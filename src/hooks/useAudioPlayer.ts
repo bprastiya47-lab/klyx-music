@@ -602,8 +602,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           });
         }
 
-        // Update OS MediaSession metadata immediately upon track switch
+        // Update OS MediaSession metadata & playing state immediately upon track switch
+        // so Android's @capgo/capacitor-media-session foreground service stays active
         updateMediaSessionMetadata(track, localArtUrl);
+        setMediaSessionPlaybackState('playing');
         updateMediaSessionPositionState(0, track.duration || 0, 1);
 
         if (offlineRecord) {
@@ -1291,14 +1293,26 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   }, [currentTrack, duration, isPlaying, syncMediaSessionPosition]);
 
   // Cross-platform Audio Lifecycle:
-  // - Background (Capacitor appStateChange / visibilitychange): keep background audio controllable via OS notification
-  // - Foreground return: reconcile UI & AudioContext with any lock-screen/notification actions
-  // - Window/App destruction (beforeunload / non-persisted pagehide / unload): cleanly stop & purge audio + clear MediaSession
+  // - Background (visibilitychange, pagehide, Capacitor appStateChange isActive: false):
+  //   NEVER pauses audio — keeps playback alive in background & reinforces OS MediaSession notification
+  // - Foreground return: reconcile UI & AudioContext with any lock-screen/notification controls
+  // - App destruction (beforeunload ONLY): cleanly stop & purge audio + clear MediaSession
   useEffect(() => {
     return subscribeAudioLifecycle({
       onBackground: () => {
         const track = activeTrackRef.current;
         if (!track) return;
+
+        // Keep Web Audio DSP graph active when leaving to Home Screen / switching apps
+        if (
+          isPlayingRef.current &&
+          activeChannelRef.current === 'dsp' &&
+          audioCtxRef.current?.state === 'suspended'
+        ) {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+
+        // Reinforce persistent Android/iOS/Desktop MediaSession notification without pausing audio
         setMediaSessionMetadata(track, currentArtworkUrlRef.current);
         setMediaSessionPlaybackState(isPlayingRef.current ? 'playing' : 'paused');
         syncMediaSessionPosition();
