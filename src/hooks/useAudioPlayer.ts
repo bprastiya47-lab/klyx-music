@@ -4,10 +4,12 @@ import { getOfflineBlob } from '../db/offlineStore';
 import { apiUrl } from '../lib/api';
 import {
   clearMediaSession,
+  registerAndroidMediaCommandBridge,
   registerMediaSessionHandlers,
   setMediaSessionMetadata,
   setMediaSessionPlaybackState,
   subscribeAudioLifecycle,
+  syncAndroidNativeMedia,
   updateMediaSessionPositionState,
 } from '../lib/mediaLifecycle';
 import { fetchTrackLyrics, resolveFullPlayback } from '../services/musicEngine';
@@ -247,6 +249,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const prevTrackFnRef = useRef<() => Promise<void>>(async () => {});
   const playPlaybackFnRef = useRef<() => Promise<void>>(async () => {});
   const pausePlaybackFnRef = useRef<() => void>(() => {});
+  const togglePlayPauseFnRef = useRef<() => Promise<void>>(async () => {});
   const stopPlaybackFnRef = useRef<() => void>(() => {});
   const seekToFnRef = useRef<(seconds: number) => void>(() => {});
 
@@ -547,6 +550,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       analyserRef.current = null;
     }
 
+    syncAndroidNativeMedia(activeTrackRef.current, false);
     clearMediaSession();
   }, [cleanupObjectUrls, clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
 
@@ -950,16 +954,38 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const stopPlayback = useCallback(() => {
     clearPausePurgeTimer();
-    pausedOnlineSrcRef.current = null;
-    stopAndPurgeAudioElement(dspAudioRef.current);
-    stopAndPurgeAudioElement(directAudioRef.current);
-    stopYouTubeEngine();
+
+    if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        ytPlayerRef.current.pauseVideo();
+        ytPlayerRef.current.seekTo(0, true);
+      } catch {
+        // Ignore
+      }
+    } else {
+      const audio = getActiveHtmlAudio();
+      if (audio) {
+        audio.pause();
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // Ignore
+        }
+        if (activeOriginRef.current === 'stream' && audio.src) {
+          pausedOnlineSrcRef.current = { url: audio.src, time: 0 };
+          stopAndPurgeAudioElement(audio);
+        } else if (pausedOnlineSrcRef.current) {
+          pausedOnlineSrcRef.current = { ...pausedOnlineSrcRef.current, time: 0 };
+        }
+      }
+    }
+
     setIsPlaying(false);
     setIsLoading(false);
     setCurrentTime(0);
     setMediaSessionPlaybackState('none');
     updateMediaSessionPositionState(0, durationRef.current || 0, 1);
-  }, [clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
+  }, [clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement]);
 
   const togglePlayPause = useCallback(async () => {
     if (!activeTrackRef.current) return;
@@ -972,6 +998,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   playPlaybackFnRef.current = playPlayback;
   pausePlaybackFnRef.current = pausePlayback;
+  togglePlayPauseFnRef.current = togglePlayPause;
   stopPlaybackFnRef.current = stopPlayback;
 
   const seekTo = useCallback(
@@ -1292,8 +1319,38 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return () => window.clearInterval(interval);
   }, [currentTrack, duration, isPlaying, syncMediaSessionPosition]);
 
+  // Sync metadata & playback status to native Android TaktAudioService whenever track or play state changes
+  useEffect(() => {
+    if (!currentTrack) return;
+    syncAndroidNativeMedia(currentTrack, isPlaying);
+  }, [currentTrack, isPlaying]);
+
+  // Receive media button commands ('prev', 'next', 'toggle', 'play', 'pause', 'stop') from Android notification
+  useEffect(() => {
+    return registerAndroidMediaCommandBridge({
+      onPrev: () => {
+        prevTrackFnRef.current();
+      },
+      onNext: () => {
+        nextTrackFnRef.current();
+      },
+      onToggle: () => {
+        togglePlayPauseFnRef.current();
+      },
+      onPlay: () => {
+        playPlaybackFnRef.current();
+      },
+      onPause: () => {
+        pausePlaybackFnRef.current();
+      },
+      onStop: () => {
+        stopPlaybackFnRef.current();
+      },
+    });
+  }, []);
+
   // Cross-platform Audio Lifecycle:
-  // - Background (visibilitychange, pagehide, Capacitor appStateChange isActive: false):
+  // - Background (visibilitychange, pagehide, blur, Capacitor appStateChange isActive: false):
   //   NEVER pauses audio — keeps playback alive in background & reinforces OS MediaSession notification
   // - Foreground return: reconcile UI & AudioContext with any lock-screen/notification controls
   // - App destruction (beforeunload ONLY): cleanly stop & purge audio + clear MediaSession
@@ -1315,6 +1372,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         // Reinforce persistent Android/iOS/Desktop MediaSession notification without pausing audio
         setMediaSessionMetadata(track, currentArtworkUrlRef.current);
         setMediaSessionPlaybackState(isPlayingRef.current ? 'playing' : 'paused');
+        syncAndroidNativeMedia(track, isPlayingRef.current);
         syncMediaSessionPosition();
       },
       onForeground: () => {

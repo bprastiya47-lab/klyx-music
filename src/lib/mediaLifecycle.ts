@@ -19,10 +19,25 @@ interface CapacitorWindowBridge {
   };
 }
 
+interface TaktAndroidMediaBridge {
+  syncState?: (title: string, artist: string, coverUrl: string, playing: boolean) => void;
+}
+
 declare global {
   interface Window {
     Capacitor?: CapacitorWindowBridge;
+    TaktAndroidMedia?: TaktAndroidMediaBridge;
+    __taktNativeMediaCmd?: (cmd: string) => void;
   }
+}
+
+export interface AndroidMediaCommandCallbacks {
+  onPrev: () => void;
+  onNext: () => void;
+  onToggle: () => void;
+  onPlay: () => void;
+  onPause: () => void;
+  onStop: () => void;
 }
 
 export interface MediaSessionActionCallbacks {
@@ -72,6 +87,78 @@ function resolveCoverUrl(rawUrl: string): string {
     return toAbsoluteUrl(apiUrl(rawUrl));
   }
   return toAbsoluteUrl(mediaProxyUrl(rawUrl));
+}
+
+function resolveAndroidCoverUrl(track: Track): string {
+  const raw = track.artworkHdUrl || track.artworkUrl || '';
+  if (!raw) return '';
+  if (/^(blob:|data:)/i.test(raw)) return '';
+  const resolved = raw.startsWith('/api/') ? apiUrl(raw) : mediaProxyUrl(raw);
+  const abs = toAbsoluteUrl(resolved);
+  return /^https?:\/\//i.test(abs) ? abs : '';
+}
+
+/**
+ * Pushes current track metadata & playback state to Android's native TaktAudioService
+ * via the WebView JavascriptInterface (`window.TaktAndroidMedia.syncState`).
+ */
+export function syncAndroidNativeMedia(track: Track | null, isPlaying: boolean): void {
+  if (typeof window === 'undefined') return;
+  const bridge = window.TaktAndroidMedia;
+  if (!bridge || typeof bridge.syncState !== 'function') return;
+
+  try {
+    const title = track?.title || 'TAKT Music';
+    const artist = track?.artist || 'Unknown Artist';
+    const coverUrl = track ? resolveAndroidCoverUrl(track) : '';
+    bridge.syncState(title, artist, coverUrl, Boolean(isPlaying));
+  } catch {
+    // Ignore native WebView bridge errors
+  }
+}
+
+/**
+ * Registers the global `window.__taktNativeMediaCmd` receiver invoked by Android's
+ * `MainActivity.sendMediaCommand` when the user taps Previous, Play/Pause, Next, or Stop
+ * in the native media notification or lock screen.
+ */
+export function registerAndroidMediaCommandBridge(
+  callbacks: AndroidMediaCommandCallbacks
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const handler = (cmd: string) => {
+    switch (cmd) {
+      case 'prev':
+        callbacks.onPrev();
+        break;
+      case 'next':
+        callbacks.onNext();
+        break;
+      case 'toggle':
+        callbacks.onToggle();
+        break;
+      case 'play':
+        callbacks.onPlay();
+        break;
+      case 'pause':
+        callbacks.onPause();
+        break;
+      case 'stop':
+        callbacks.onStop();
+        break;
+      default:
+        break;
+    }
+  };
+
+  window.__taktNativeMediaCmd = handler;
+
+  return () => {
+    if (window.__taktNativeMediaCmd === handler) {
+      delete window.__taktNativeMediaCmd;
+    }
+  };
 }
 
 export function buildMediaSessionArtwork(
