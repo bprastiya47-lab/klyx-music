@@ -63,7 +63,7 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
 
-      - name: Setup Capacitor Android & Native Background Audio
+      - name: Setup Capacitor Android & Spotify-Style Media Notification
         run: |
           rm -rf android
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
@@ -84,72 +84,251 @@ jobs:
               return null;
             }
 
+            // 1. Tambah dependency androidx.media:media untuk MediaStyle Notification
+            const appGradlePath = "android/app/build.gradle";
+            let appGradle = fs.readFileSync(appGradlePath, "utf8");
+            appGradle = appGradle.replace(
+              "dependencies {",
+              "dependencies {\n    implementation \"androidx.media:media:1.7.0\""
+            );
+            fs.writeFileSync(appGradlePath, appGradle);
+
             const mainActPath = findFile("android/app/src/main/java", "MainActivity.java");
             const pkgDir = path.dirname(mainActPath);
             const mainActSrc = fs.readFileSync(mainActPath, "utf8");
             const pkgMatch = mainActSrc.match(/package\s+([^;]+);/);
             const pkgName = pkgMatch ? pkgMatch[1] : "com.takt.music";
 
-            // 1. Buat Foreground Service agar Android tidak mematikan audio saat minimize
+            // 2. Buat Foreground Media Service bergaya Spotify (Previous, Play/Pause, Next, Stop)
             const serviceCode = `package ${pkgName};
             import android.app.*;
             import android.content.*;
+            import android.graphics.*;
             import android.os.*;
+            import android.support.v4.media.MediaMetadataCompat;
+            import android.support.v4.media.session.MediaSessionCompat;
+            import android.support.v4.media.session.PlaybackStateCompat;
             import androidx.core.app.NotificationCompat;
+            import androidx.media.app.NotificationCompat.MediaStyle;
+            import java.io.InputStream;
+            import java.net.HttpURLConnection;
+            import java.net.URL;
 
             public class TaktAudioService extends Service {
-                private static final String CHANNEL_ID = "takt_playback_channel";
+                public static final String CHANNEL_ID = "takt_media_channel";
+                public static final String ACTION_PREV = "com.takt.ACTION_PREV";
+                public static final String ACTION_PLAY_PAUSE = "com.takt.ACTION_PLAY_PAUSE";
+                public static final String ACTION_NEXT = "com.takt.ACTION_NEXT";
+                public static final String ACTION_STOP = "com.takt.ACTION_STOP";
+
+                public static TaktAudioService instance;
+                private MediaSessionCompat mediaSession;
+                private String currentTitle = "TAKT Music";
+                private String currentArtist = "Siap memutar lagu";
+                private String lastCoverUrl = "";
+                private Bitmap currentCover = null;
+                private boolean isPlaying = false;
+
                 @Override
                 public void onCreate() {
                     super.onCreate();
+                    instance = this;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         NotificationChannel ch = new NotificationChannel(
-                            CHANNEL_ID, "TAKT Background Audio", NotificationManager.IMPORTANCE_LOW
+                            CHANNEL_ID, "TAKT Media Player", NotificationManager.IMPORTANCE_LOW
                         );
                         ch.setShowBadge(false);
+                        ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                         getSystemService(NotificationManager.class).createNotificationChannel(ch);
                     }
+
+                    mediaSession = new MediaSessionCompat(this, "TaktMediaSession");
+                    mediaSession.setCallback(new MediaSessionCompat.Callback() {
+                        @Override public void onPlay() { dispatchToWeb("play"); }
+                        @Override public void onPause() { dispatchToWeb("pause"); }
+                        @Override public void onSkipToNext() { dispatchToWeb("next"); }
+                        @Override public void onSkipToPrevious() { dispatchToWeb("prev"); }
+                        @Override public void onStop() { handleStop(); }
+                    });
+                    mediaSession.setActive(true);
+                }
+
+                private void dispatchToWeb(String cmd) {
+                    if (MainActivity.instance != null) {
+                        MainActivity.instance.sendMediaCommand(cmd);
+                    }
+                }
+
+                public void handleStop() {
+                    isPlaying = false;
+                    dispatchToWeb("stop");
+                    stopForeground(true);
+                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(1001);
+                }
+
+                public void updateMedia(String title, String artist, String coverUrl, boolean playing) {
+                    if (title != null && !title.isEmpty()) this.currentTitle = title;
+                    if (artist != null && !artist.isEmpty()) this.currentArtist = artist;
+                    this.isPlaying = playing;
+
+                    if (coverUrl != null && !coverUrl.isEmpty() && !coverUrl.equals(lastCoverUrl)) {
+                        lastCoverUrl = coverUrl;
+                        new Thread(() -> {
+                            try {
+                                HttpURLConnection conn = (HttpURLConnection) new URL(coverUrl).openConnection();
+                                conn.setConnectTimeout(4000);
+                                conn.setReadTimeout(4000);
+                                InputStream in = conn.getInputStream();
+                                Bitmap bmp = BitmapFactory.decodeStream(in);
+                                if (bmp != null) {
+                                    currentCover = bmp;
+                                    updateNotification();
+                                }
+                            } catch (Exception ignored) {}
+                        }).start();
+                    }
+                    updateNotification();
+                }
+
+                private PendingIntent actionIntent(String action, int reqCode) {
+                    Intent i = new Intent(this, TaktAudioService.class);
+                    i.setAction(action);
+                    return PendingIntent.getService(this, reqCode, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                }
+
+                public void updateNotification() {
+                    int state = isPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
+                    long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
+                                   PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
+                                   PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_STOP;
+                    mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
+                        .setActions(actions)
+                        .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+                        .build());
+
+                    MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
+                        .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+                        .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist);
+                    if (currentCover != null) {
+                        meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentCover);
+                    }
+                    mediaSession.setMetadata(meta.build());
+
                     Intent openIntent = new Intent(this, MainActivity.class);
                     openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                    PendingIntent pi = PendingIntent.getActivity(
-                        this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE
-                    );
-                    Notification notif = new NotificationCompat.Builder(this, CHANNEL_ID)
-                        .setContentTitle("TAKT Music")
-                        .setContentText("Memutar audio di latar belakang")
+                    PendingIntent contentPi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
+
+                    int playPauseIcon = isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+                    String playPauseLabel = isPlaying ? "Pause" : "Play";
+
+                    NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
+                        .setContentTitle(currentTitle)
+                        .setContentText(currentArtist)
+                        .setSubText("TAKT")
                         .setSmallIcon(android.R.drawable.ic_media_play)
-                        .setContentIntent(pi)
-                        .setOngoing(true)
-                        .build();
-                    startForeground(1001, notif);
+                        .setLargeIcon(currentCover)
+                        .setContentIntent(contentPi)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setOnlyAlertOnce(true)
+                        .setOngoing(isPlaying)
+                        .addAction(android.R.drawable.ic_media_previous, "Previous", actionIntent(ACTION_PREV, 1))
+                        .addAction(playPauseIcon, playPauseLabel, actionIntent(ACTION_PLAY_PAUSE, 2))
+                        .addAction(android.R.drawable.ic_media_next, "Next", actionIntent(ACTION_NEXT, 3))
+                        .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", actionIntent(ACTION_STOP, 4))
+                        .setStyle(new MediaStyle()
+                            .setMediaSession(mediaSession.getSessionToken())
+                            .setShowActionsInCompactView(0, 1, 2));
+
+                    Notification notif = builder.build();
+                    if (isPlaying) {
+                        startForeground(1001, notif);
+                    } else {
+                        stopForeground(false);
+                        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                        if (nm != null) nm.notify(1001, notif);
+                    }
                 }
+
                 @Override
                 public int onStartCommand(Intent intent, int flags, int startId) {
+                    if (intent != null && intent.getAction() != null) {
+                        switch (intent.getAction()) {
+                            case ACTION_PREV: dispatchToWeb("prev"); break;
+                            case ACTION_PLAY_PAUSE: dispatchToWeb("toggle"); break;
+                            case ACTION_NEXT: dispatchToWeb("next"); break;
+                            case ACTION_STOP: handleStop(); break;
+                        }
+                    }
                     return START_STICKY;
                 }
+
+                @Override
+                public void onDestroy() {
+                    if (mediaSession != null) mediaSession.release();
+                    instance = null;
+                    super.onDestroy();
+                }
+
                 @Override
                 public IBinder onBind(Intent intent) { return null; }
             }`;
             fs.writeFileSync(path.join(pkgDir, "TaktAudioService.java"), serviceCode);
 
-            // 2. Patch MainActivity agar menjalankan Foreground Service & mencegah WebView menjeda audio saat onPause
+            // 3. Patch MainActivity: sambungkan bridge JS <-> TaktAudioService & cegah WebView pause saat minimize
             const newMainAct = `package ${pkgName};
             import android.content.Intent;
             import android.os.Build;
             import android.os.Bundle;
+            import android.webkit.JavascriptInterface;
+            import android.webkit.WebView;
             import com.getcapacitor.BridgeActivity;
 
             public class MainActivity extends BridgeActivity {
+                public static MainActivity instance;
+
+                public class TaktMediaBridge {
+                    @JavascriptInterface
+                    public void syncState(String title, String artist, String coverUrl, boolean playing) {
+                        runOnUiThread(() -> {
+                            Intent svc = new Intent(MainActivity.this, TaktAudioService.class);
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(svc);
+                            } else {
+                                startService(svc);
+                            }
+                            if (TaktAudioService.instance != null) {
+                                TaktAudioService.instance.updateMedia(title, artist, coverUrl, playing);
+                            }
+                        });
+                    }
+                }
+
                 @Override
                 public void onCreate(Bundle savedInstanceState) {
                     super.onCreate(savedInstanceState);
+                    instance = this;
                     Intent svc = new Intent(this, TaktAudioService.class);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         startForegroundService(svc);
                     } else {
                         startService(svc);
                     }
+                    if (this.bridge != null && this.bridge.getWebView() != null) {
+                        WebView wv = this.bridge.getWebView();
+                        wv.addJavascriptInterface(new TaktMediaBridge(), "TaktAndroidMedia");
+                    }
                 }
+
+                public void sendMediaCommand(String cmd) {
+                    runOnUiThread(() -> {
+                        if (this.bridge != null && this.bridge.getWebView() != null) {
+                            String js = "window.__taktNativeMediaCmd && window.__taktNativeMediaCmd(\x27" + cmd + "\x27);";
+                            this.bridge.getWebView().evaluateJavascript(js, null);
+                        }
+                    });
+                }
+
                 @Override
                 public void onPause() {
                     super.onPause();
@@ -158,15 +337,17 @@ jobs:
                         this.bridge.getWebView().resumeTimers();
                     }
                 }
+
                 @Override
                 public void onDestroy() {
                     stopService(new Intent(this, TaktAudioService.class));
+                    instance = null;
                     super.onDestroy();
                 }
             }`;
             fs.writeFileSync(mainActPath, newMainAct);
 
-            // 3. Daftarkan Service & Permissions di AndroidManifest.xml
+            // 4. Daftarkan Service & Permissions di AndroidManifest.xml
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
             let manifest = fs.readFileSync(manifestPath, "utf8");
             const perms = [
