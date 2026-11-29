@@ -10,8 +10,14 @@ import {
   Play,
   RotateCcw,
   Search,
+  Settings,
   X,
 } from 'lucide-react';
+import {
+  isAndroidNativeBridgeAvailable,
+  openAndroidAppSettings,
+  requestAndroidPermission,
+} from '../lib/mediaLifecycle';
 import { recognizeAudioSample, recognizeByLyrics } from '../services/musicEngine';
 import type { DownloadState, RecognitionMatch, Track } from '../types/music';
 import { formatDuration } from '../utils/dataTracker';
@@ -70,6 +76,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
   const [statusDetail, setStatusDetail] = useState('');
   const [matchResult, setMatchResult] = useState<RecognitionMatch | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [micPermanentlyDenied, setMicPermanentlyDenied] = useState(false);
 
   const scopeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -292,10 +299,28 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
     onPauseCurrentBeforeListen?.();
 
     setErrorMsg(null);
+    setMicPermanentlyDenied(false);
     setMatchResult(null);
     setLiveTranscript('');
     transcriptRef.current = '';
     setSecondsLeft(LISTEN_DURATION_SEC);
+
+    // On Android APK WebView, request runtime RECORD_AUDIO permission via native bridge BEFORE getUserMedia
+    if (isAndroidNativeBridgeAvailable() && window.TaktAndroidMedia?.requestMicPermission) {
+      setStatusDetail('Meminta izin mikrofon perangkat...');
+      const perm = await requestAndroidPermission('mic');
+      if (cancelledRef.current) return;
+      if (!perm.granted) {
+        setPhase('error');
+        setMicPermanentlyDenied(perm.permanentlyDenied);
+        setErrorMsg(
+          perm.permanentlyDenied
+            ? 'Izin mikrofon ditolak permanen. Buka Pengaturan aplikasi untuk mengaktifkan izin Mikrofon agar TAKT Listen dapat mendeteksi lagu.'
+            : 'Izin mikrofon belum diberikan. Ketuk Rekam Ulang untuk mengizinkan, atau cocokkan lagu lewat potongan lirik di bawah.'
+        );
+        return;
+      }
+    }
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setPhase('error');
@@ -821,14 +846,26 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={startListening}
-                    className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Rekam Ulang</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={startListening}
+                      className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Rekam Ulang</span>
+                    </button>
+                    {phase === 'error' && isAndroidNativeBridgeAvailable() && (
+                      <button
+                        type="button"
+                        onClick={openAndroidAppSettings}
+                        className="min-h-[42px] px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                        <span>{micPermanentlyDenied ? 'Buka Pengaturan' : 'Pengaturan Izin'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 

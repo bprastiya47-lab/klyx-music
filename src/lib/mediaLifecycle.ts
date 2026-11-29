@@ -22,6 +22,12 @@ interface CapacitorWindowBridge {
 interface TaktAndroidMediaBridge {
   syncState?: (title: string, artist: string, coverUrl: string, playing: boolean) => void;
   syncTiming?: (positionMs: number, durationMs: number) => void;
+  hasNotificationPermission?: () => boolean;
+  requestNotificationPermission?: () => void;
+  requestMicPermission?: () => void;
+  openAppSettings?: () => void;
+  isIgnoringBatteryOptimizations?: () => boolean;
+  requestBatteryOptimizationExemption?: () => void;
 }
 
 declare global {
@@ -29,6 +35,7 @@ declare global {
     Capacitor?: CapacitorWindowBridge;
     TaktAndroidMedia?: TaktAndroidMediaBridge;
     __taktNativeMediaCmd?: (cmd: string) => void;
+    __taktPermissionResult?: (kind: string, granted: boolean, permanentlyDenied?: boolean) => void;
   }
 }
 
@@ -242,6 +249,137 @@ export function registerAndroidMediaCommandBridge(
       delete window.__taktNativeMediaCmd;
     }
   };
+}
+
+// --- Android Runtime Permission Bridge (POST_NOTIFICATIONS, RECORD_AUDIO, Battery Exemption) ---
+
+type PermissionResultListener = (
+  kind: string,
+  granted: boolean,
+  permanentlyDenied: boolean
+) => void;
+
+const permissionListeners = new Set<PermissionResultListener>();
+
+function ensureGlobalPermissionReceiver(): void {
+  if (typeof window === 'undefined') return;
+  if (!window.__taktPermissionResult) {
+    window.__taktPermissionResult = (
+      kind: string,
+      granted: boolean,
+      permanentlyDenied = false
+    ) => {
+      for (const listener of Array.from(permissionListeners)) {
+        try {
+          listener(kind, Boolean(granted), Boolean(permanentlyDenied));
+        } catch {
+          // Ignore individual listener errors
+        }
+      }
+    };
+  }
+}
+
+export function isAndroidNativeBridgeAvailable(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.TaktAndroidMedia);
+}
+
+export function hasAndroidNotificationPermission(): boolean {
+  if (typeof window === 'undefined') return true;
+  const bridge = window.TaktAndroidMedia;
+  if (!bridge || typeof bridge.hasNotificationPermission !== 'function') return true;
+  try {
+    return Boolean(bridge.hasNotificationPermission());
+  } catch {
+    return true;
+  }
+}
+
+export function subscribeAndroidPermissionResult(
+  listener: PermissionResultListener
+): () => void {
+  ensureGlobalPermissionReceiver();
+  permissionListeners.add(listener);
+  return () => {
+    permissionListeners.delete(listener);
+  };
+}
+
+export function requestAndroidPermission(
+  kind: 'mic' | 'notifications',
+  timeoutMs = 20_000
+): Promise<{ granted: boolean; permanentlyDenied: boolean }> {
+  if (typeof window === 'undefined') {
+    return Promise.resolve({ granted: true, permanentlyDenied: false });
+  }
+  const bridge = window.TaktAndroidMedia;
+  const fn =
+    kind === 'mic'
+      ? bridge?.requestMicPermission
+      : bridge?.requestNotificationPermission;
+
+  if (!bridge || typeof fn !== 'function') {
+    return Promise.resolve({ granted: true, permanentlyDenied: false });
+  }
+
+  ensureGlobalPermissionReceiver();
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (granted: boolean, permanentlyDenied: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      permissionListeners.delete(onResult);
+      resolve({ granted, permanentlyDenied });
+    };
+
+    const onResult: PermissionResultListener = (resKind, granted, permanentlyDenied) => {
+      if (resKind === kind) {
+        finish(granted, permanentlyDenied);
+      }
+    };
+
+    permissionListeners.add(onResult);
+    const timer = window.setTimeout(() => {
+      finish(false, false);
+    }, timeoutMs);
+
+    try {
+      fn.call(bridge);
+    } catch {
+      finish(false, false);
+    }
+  });
+}
+
+export function openAndroidAppSettings(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.TaktAndroidMedia?.openAppSettings?.();
+  } catch {
+    // Ignore
+  }
+}
+
+export function isIgnoringAndroidBatteryOptimizations(): boolean {
+  if (typeof window === 'undefined') return true;
+  const bridge = window.TaktAndroidMedia;
+  if (!bridge || typeof bridge.isIgnoringBatteryOptimizations !== 'function') return true;
+  try {
+    return Boolean(bridge.isIgnoringBatteryOptimizations());
+  } catch {
+    return true;
+  }
+}
+
+export function requestAndroidBatteryOptimizationExemption(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.TaktAndroidMedia?.requestBatteryOptimizationExemption?.();
+  } catch {
+    // Ignore
+  }
 }
 
 export function buildMediaSessionArtwork(
