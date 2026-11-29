@@ -1,3 +1,4 @@
+import { apiUrl, mediaProxyUrl } from '../lib/api';
 import type { SyncedLyricLine } from '../types/music';
 
 export function getIndonesianGreeting(): string {
@@ -33,14 +34,14 @@ export function parseLrc(raw: string | null | undefined): SyncedLyricLine[] {
   return result;
 }
 
-// Serene eye-comfort Spatial Acoustic Lounge aura tones (Champagne Gold, Soft Mist Blue, Acoustic Sage, Warm Amber)
+// Subtle warm neutral studio tones
 const LOUNGE_AURA_PALETTE = [
-  '229, 185, 128', // Warm Champagne Gold
-  '125, 162, 198', // Midnight Mist Blue
-  '120, 178, 162', // Acoustic Sage
-  '204, 152, 118', // Soft Terracotta Sand
-  '156, 146, 196', // Twilight Slate Lavender
-  '196, 168, 116', // Brushed Brass
+  '255, 77, 45',   // Signal Vermilion
+  '232, 155, 60',  // Warm Amber
+  '194, 186, 174', // Brushed Titanium
+  '168, 156, 142', // Warm Tungsten
+  '142, 141, 138', // Neutral Ash
+  '214, 122, 86',  // Terracotta Oxide
 ];
 
 export function getTrackFallbackColor(seed: string): string {
@@ -68,10 +69,11 @@ export async function extractDominantColor(
   if (cached) return cached;
 
   try {
-    const sampleUrl =
-      imageUrl.startsWith('blob:') || imageUrl.startsWith('/')
-        ? imageUrl
-        : `/api/media-proxy?url=${encodeURIComponent(imageUrl)}`;
+    const sampleUrl = imageUrl.startsWith('blob:')
+      ? imageUrl
+      : imageUrl.startsWith('/')
+        ? apiUrl(imageUrl)
+        : mediaProxyUrl(imageUrl);
 
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();

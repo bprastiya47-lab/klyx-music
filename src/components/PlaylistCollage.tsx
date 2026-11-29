@@ -12,17 +12,13 @@ interface PlaylistCollageProps {
   className?: string;
 }
 
-/**
- * Automatic 2x2 mosaic cover art for custom playlists using up to 4 unique track artworks.
- * Falls back cleanly to single artwork or 0-byte geometric cover.
- */
 export const PlaylistCollage: React.FC<PlaylistCollageProps> = ({
   playlistId,
   name,
   tracks,
   extraDataSaver,
   offlineIds,
-  className = 'w-full aspect-square rounded-xl',
+  className = 'w-full aspect-square rounded-[4px]',
 }) => {
   if (tracks.length === 0) {
     return (
@@ -52,7 +48,7 @@ export const PlaylistCollage: React.FC<PlaylistCollageProps> = ({
 
   return (
     <div
-      className={`grid grid-cols-2 grid-rows-2 overflow-hidden bg-[#14161B] border border-white/10 ${className}`}
+      className={`grid grid-cols-2 grid-rows-2 overflow-hidden bg-[#141417] border border-white/[0.08] ${className}`}
       aria-label={`Kolase sampul playlist ${name}`}
     >
       {four.map((t) => (

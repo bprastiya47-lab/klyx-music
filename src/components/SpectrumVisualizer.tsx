@@ -12,9 +12,9 @@ interface SpectrumVisualizerProps {
 }
 
 /**
- * 60 FPS Acoustic Lounge Spectrum Analyzer + Peak Meter.
- * Reads live Web Audio API AnalyserNode FFT bins; smoothly blends a harmonic
- * EQ-responsive animation when playing via external direct or YouTube full engines.
+ * 60 FPS Swiss Studio LED Spectrum Analyzer + Peak-Hold Meter.
+ * Reads live Web Audio API AnalyserNode FFT bins; uses harmonic EQ-weighted envelope
+ * when playing via direct or YouTube full engines.
  */
 export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   getAnalyserNode,
@@ -22,8 +22,8 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   dspMode,
   eqGains,
   eqEnabled,
-  height = 100,
-  barCount = 32,
+  height = 88,
+  barCount = 36,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const peaksRef = useRef<number[]>(new Array(barCount).fill(0));
@@ -47,7 +47,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(120, Math.floor(rect.width));
-      const h = Math.max(48, Math.floor(rect.height));
+      const h = Math.max(44, Math.floor(rect.height));
 
       if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
         canvas.width = w * dpr;
@@ -57,12 +57,12 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Deep Midnight Slate background
-      ctx.fillStyle = '#0A0C10';
+      // Recessed Matte Well background
+      ctx.fillStyle = '#09090B';
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle horizontal reference grid
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      // Precision horizontal dB graticule hairlines
+      ctx.strokeStyle = 'rgba(244, 243, 239, 0.05)';
       ctx.lineWidth = 1;
       for (let g = 1; g <= 3; g++) {
         const y = Math.round((h * g) / 4) + 0.5;
@@ -82,13 +82,13 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         hasLiveSignal = energySum > 18;
       }
 
-      phase += isPlaying ? (prefersReducedMotion ? 0.02 : 0.062) : 0.01;
+      phase += isPlaying ? (prefersReducedMotion ? 0.02 : 0.058) : 0.008;
 
       const paddingX = 8;
-      const gap = 3;
+      const gap = 2.5;
       const usableW = w - paddingX * 2;
       const barW = Math.max(2, (usableW - gap * (barCount - 1)) / barCount);
-      const maxBarH = h - 14;
+      const maxBarH = h - 12;
 
       const peaks = peaksRef.current;
       const smooth = smoothBarsRef.current;
@@ -119,49 +119,49 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
               : 0;
             const eqBoost = 1 + eqGain / 24;
 
-            const pulse1 = Math.sin(phase * 1.8 + i * 0.42) * 0.21;
-            const pulse2 = Math.cos(phase * 2.9 - i * 0.27) * 0.15;
-            const beat = Math.pow(Math.abs(Math.sin(phase * 1.15)), 4) * (1 - pos * 0.65) * 0.3;
-            const rolloff = 0.54 - pos * 0.32;
-            norm = Math.max(0.05, Math.min(0.95, (rolloff + pulse1 + pulse2 + beat) * eqBoost));
+            const pulse1 = Math.sin(phase * 1.7 + i * 0.42) * 0.2;
+            const pulse2 = Math.cos(phase * 2.8 - i * 0.27) * 0.14;
+            const beat = Math.pow(Math.abs(Math.sin(phase * 1.15)), 4) * (1 - pos * 0.65) * 0.28;
+            const rolloff = 0.52 - pos * 0.3;
+            norm = Math.max(0.04, Math.min(0.95, (rolloff + pulse1 + pulse2 + beat) * eqBoost));
           }
         } else {
-          norm = 0.03;
+          norm = 0.02;
         }
 
-        smooth[i] = smooth[i] + (norm - smooth[i]) * (norm > smooth[i] ? 0.34 : 0.15);
+        smooth[i] = smooth[i] + (norm - smooth[i]) * (norm > smooth[i] ? 0.36 : 0.14);
         const val = smooth[i];
 
         if (val >= peaks[i]) {
           peaks[i] = val;
         } else {
-          peaks[i] = Math.max(0.03, peaks[i] - 0.011);
+          peaks[i] = Math.max(0.02, peaks[i] - 0.01);
         }
 
         const x = paddingX + i * (barW + gap);
         const barH = Math.max(2, val * maxBarH);
 
-        const segH = 3;
+        const segH = 2.5;
         const segGap = 1.5;
         const totalSegs = Math.max(1, Math.floor(barH / (segH + segGap)));
 
         for (let s = 0; s < totalSegs; s++) {
-          const sy = h - 6 - (s + 1) * (segH + segGap) + segGap;
+          const sy = h - 5 - (s + 1) * (segH + segGap) + segGap;
           const segRatio = (s * (segH + segGap)) / maxBarH;
-          if (segRatio > 0.68) {
-            ctx.fillStyle = '#E5B980'; // Warm Champagne Gold peak zone
+          if (segRatio > 0.72) {
+            ctx.fillStyle = '#FF4D2D'; // Signal Vermilion peak zone
           } else if (segRatio > 0.38) {
-            ctx.fillStyle = '#CBD5E1';
+            ctx.fillStyle = '#C8C6C0'; // Brushed Ivory mid zone
           } else {
-            ctx.fillStyle = '#475569';
+            ctx.fillStyle = '#474644'; // Warm Ash base zone
           }
           ctx.fillRect(x, sy, barW, segH);
         }
 
-        // Peak cap in Champagne Gold
-        const peakY = h - 6 - Math.max(2, peaks[i] * maxBarH) - 2;
-        ctx.fillStyle = isPlaying ? '#F0CCA0' : '#334155';
-        ctx.fillRect(x, Math.max(4, peakY), barW, 2);
+        // Sharp peak-hold cap
+        const peakY = h - 5 - Math.max(2, peaks[i] * maxBarH) - 2;
+        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#FF4D2D' : '#2C2C30';
+        ctx.fillRect(x, Math.max(3, peakY), barW, 1.5);
       }
 
       ctx.restore();
@@ -173,12 +173,12 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   }, [barCount, dspMode, eqEnabled, eqGains, getAnalyserNode, isPlaying]);
 
   return (
-    <div className="w-full rounded-xl border border-white/[0.06] bg-[#0A0C10] overflow-hidden">
+    <div className="w-full rounded-[4px] border border-white/[0.07] bg-[#09090B] overflow-hidden">
       <canvas
         ref={canvasRef}
         style={{ height: `${height}px` }}
         className="w-full block"
-        aria-label="Spektrum audio real-time 60 FPS"
+        aria-label="Spektrum audio studio real-time 60 FPS"
       />
     </div>
   );

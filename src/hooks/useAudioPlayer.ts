@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineBlob } from '../db/offlineStore';
+import { apiUrl } from '../lib/api';
+import {
+  clearMediaSession,
+  registerMediaSessionHandlers,
+  setMediaSessionMetadata,
+  setMediaSessionPlaybackState,
+  subscribeAudioLifecycle,
+  updateMediaSessionPositionState,
+} from '../lib/mediaLifecycle';
 import { fetchTrackLyrics, resolveFullPlayback } from '../services/musicEngine';
 import {
   EQ_BANDS,
@@ -224,6 +233,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const queueRef = useRef<Track[]>(queue);
   const queueIndexRef = useRef<number>(queueIndex);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  const currentTimeRef = useRef<number>(currentTime);
+  const durationRef = useRef<number>(duration);
   const shuffleRef = useRef<boolean>(shuffle);
   const repeatRef = useRef<RepeatMode>(repeat);
   const eqEnabledRef = useRef<boolean>(eqEnabled);
@@ -232,9 +244,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const extraDataSaverRef = useRef<boolean>(extraDataSaver);
   const onTrackStartedRef = useRef(onTrackStarted);
   const nextTrackFnRef = useRef<() => Promise<void>>(async () => {});
+  const prevTrackFnRef = useRef<() => Promise<void>>(async () => {});
+  const playPlaybackFnRef = useRef<() => Promise<void>>(async () => {});
+  const pausePlaybackFnRef = useRef<() => void>(() => {});
+  const stopPlaybackFnRef = useRef<() => void>(() => {});
+  const seekToFnRef = useRef<(seconds: number) => void>(() => {});
 
   queueRef.current = queue;
   queueIndexRef.current = queueIndex;
+  isPlayingRef.current = isPlaying;
+  currentTimeRef.current = currentTime;
+  durationRef.current = duration;
   shuffleRef.current = shuffle;
   repeatRef.current = repeat;
   eqEnabledRef.current = eqEnabled;
@@ -387,15 +407,27 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               setIsPlaying(true);
               setIsLoading(false);
               const dur = e.target.getDuration();
+              const pos = e.target.getCurrentTime();
               if (Number.isFinite(dur) && dur > 0) setDuration(dur);
-              if ('mediaSession' in navigator) {
-                navigator.mediaSession.playbackState = 'playing';
+              if (activeTrackRef.current) {
+                setMediaSessionMetadata(activeTrackRef.current, currentArtworkUrlRef.current);
               }
+              setMediaSessionPlaybackState('playing');
+              updateMediaSessionPositionState(
+                Number.isFinite(pos) ? pos : currentTimeRef.current,
+                Number.isFinite(dur) && dur > 0 ? dur : durationRef.current,
+                1
+              );
             } else if (e.data === PS.PAUSED) {
               setIsPlaying(false);
-              if ('mediaSession' in navigator) {
-                navigator.mediaSession.playbackState = 'paused';
-              }
+              setMediaSessionPlaybackState('paused');
+              const dur = e.target.getDuration();
+              const pos = e.target.getCurrentTime();
+              updateMediaSessionPositionState(
+                Number.isFinite(pos) ? pos : currentTimeRef.current,
+                Number.isFinite(dur) && dur > 0 ? dur : durationRef.current,
+                1
+              );
             } else if (e.data === PS.BUFFERING) {
               setIsLoading(true);
             } else if (e.data === PS.ENDED) {
@@ -406,6 +438,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
             if (activeChannelRef.current !== 'youtube') return;
             setIsLoading(false);
             setIsPlaying(false);
+            setMediaSessionPlaybackState('paused');
             setError('Video ini membatasi pemutaran embed. Silakan pilih versi audio / remix lain.');
           },
         },
@@ -433,26 +466,89 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
   }, []);
 
-  const updateMediaSessionMetadata = useCallback((track: Track, artworkSrc: string | null) => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    try {
-      const artwork: MediaImage[] = [];
-      if (artworkSrc) {
-        artwork.push({ src: artworkSrc, sizes: '320x180', type: 'image/jpeg' });
+  const readLiveTiming = useCallback((): { position: number; duration: number } => {
+    if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        const pos = ytPlayerRef.current.getCurrentTime();
+        const dur = ytPlayerRef.current.getDuration();
+        return {
+          position: Number.isFinite(pos) && pos >= 0 ? pos : currentTimeRef.current,
+          duration: Number.isFinite(dur) && dur > 0 ? dur : durationRef.current,
+        };
+      } catch {
+        // Fallback to refs
       }
-      artwork.push({ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' });
-      artwork.push({ src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' });
-
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: track.artist,
-        album: track.album || `TAKT · ${track.genre}`,
-        artwork,
-      });
-    } catch {
-      // Ignore
+    } else {
+      const audio = getActiveHtmlAudio();
+      if (audio && audio.src) {
+        return {
+          position: Number.isFinite(audio.currentTime) ? audio.currentTime : currentTimeRef.current,
+          duration:
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? audio.duration
+              : durationRef.current,
+        };
+      }
     }
+    return {
+      position: currentTimeRef.current,
+      duration: durationRef.current,
+    };
+  }, [getActiveHtmlAudio]);
+
+  const syncMediaSessionPosition = useCallback(
+    (overridePos?: number, overrideDur?: number) => {
+      const live = readLiveTiming();
+      const pos = overridePos !== undefined ? overridePos : live.position;
+      const dur = overrideDur !== undefined ? overrideDur : live.duration;
+      updateMediaSessionPositionState(pos, dur, 1);
+    },
+    [readLiveTiming]
+  );
+
+  const updateMediaSessionMetadata = useCallback((track: Track, localArtworkSrc: string | null) => {
+    setMediaSessionMetadata(track, localArtworkSrc);
   }, []);
+
+  const destroyAudioSession = useCallback(() => {
+    playRequestIdRef.current += 1;
+    clearPausePurgeTimer();
+    pausedOnlineSrcRef.current = null;
+    stopAndPurgeAudioElement(dspAudioRef.current);
+    stopAndPurgeAudioElement(directAudioRef.current);
+    stopYouTubeEngine();
+
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.destroy();
+      } catch {
+        // Ignore
+      }
+      ytPlayerRef.current = null;
+      ytReadyRef.current = false;
+    }
+
+    if (ytContainerRef.current) {
+      ytContainerRef.current.remove();
+      ytContainerRef.current = null;
+    }
+
+    cleanupObjectUrls();
+
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close().catch(() => {});
+      } catch {
+        // Ignore
+      }
+      audioCtxRef.current = null;
+      sourceNodeRef.current = null;
+      filterNodesRef.current = [];
+      analyserRef.current = null;
+    }
+
+    clearMediaSession();
+  }, [cleanupObjectUrls, clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
 
   const loadAndPlayInternal = useCallback(
     async (track: Track) => {
@@ -506,7 +602,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           });
         }
 
-        updateMediaSessionMetadata(track, localArtUrl || track.artworkHdUrl || track.artworkUrl);
+        // Update OS MediaSession metadata immediately upon track switch
+        updateMediaSessionMetadata(track, localArtUrl);
+        updateMediaSessionPositionState(0, track.duration || 0, 1);
 
         if (offlineRecord) {
           const mediaUrl = URL.createObjectURL(offlineRecord.audioBlob);
@@ -527,7 +625,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           if (reqId !== playRequestIdRef.current) return;
           setIsPlaying(true);
           setIsLoading(false);
-          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+          setMediaSessionPlaybackState('playing');
+          syncMediaSessionPosition(0, dspEl.duration || track.duration || 0);
           return;
         }
 
@@ -552,7 +651,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           if (reqId !== playRequestIdRef.current) return;
           setIsPlaying(true);
           setIsLoading(false);
-          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+          setMediaSessionPlaybackState('playing');
+          syncMediaSessionPosition(0, dspEl.duration || track.duration || 0);
           return;
         }
 
@@ -560,6 +660,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           setIsLoading(false);
           setIsPlaying(false);
+          setMediaSessionPlaybackState('paused');
           setError('Mode offline aktif. Putar lagu yang sudah disimpan di Offline Deck.');
           return;
         }
@@ -576,20 +677,25 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
         // Case A: Direct HTML5 Full Audio Stream (Audius MP3 / Piped / Invidious) with Web Audio 5-Band EQ!
         if (resolved.engine === 'html-audio' && resolved.playableUrl) {
+          const finalAudioUrl = apiUrl(resolved.playableUrl);
           const dspEl = dspAudioRef.current;
           if (!dspEl) return;
           ensureWebAudioGraph();
           activeChannelRef.current = 'dsp';
           setDspMode('live');
           dspEl.volume = volumeRef.current;
-          dspEl.src = resolved.playableUrl;
+          dspEl.src = finalAudioUrl;
 
           try {
             await dspEl.play();
             if (reqId !== playRequestIdRef.current) return;
             setIsPlaying(true);
             setIsLoading(false);
-            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+            setMediaSessionPlaybackState('playing');
+            syncMediaSessionPosition(
+              0,
+              dspEl.duration || resolved.resolvedDuration || track.duration || 0
+            );
             return;
           } catch {
             // Try direct non-CORS element before falling back to YouTube Full Engine
@@ -598,13 +704,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               activeChannelRef.current = 'direct';
               setDspMode('direct');
               directAudioRef.current.volume = volumeRef.current;
-              directAudioRef.current.src = resolved.playableUrl;
+              directAudioRef.current.src = finalAudioUrl;
               try {
                 await directAudioRef.current.play();
                 if (reqId !== playRequestIdRef.current) return;
                 setIsPlaying(true);
                 setIsLoading(false);
-                if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+                setMediaSessionPlaybackState('playing');
+                syncMediaSessionPosition(
+                  0,
+                  directAudioRef.current.duration || resolved.resolvedDuration || track.duration || 0
+                );
                 return;
               } catch {
                 // Fall through to YouTube Full Engine if videoId exists
@@ -628,6 +738,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (reqId !== playRequestIdRef.current) return;
         setIsLoading(false);
         setIsPlaying(false);
+        setMediaSessionPlaybackState('paused');
         setError(
           err instanceof Error
             ? err.message
@@ -642,6 +753,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       ensureYouTubePlayer,
       stopAndPurgeAudioElement,
       stopYouTubeEngine,
+      syncMediaSessionPosition,
       updateMediaSessionMetadata,
     ]
   );
@@ -681,6 +793,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         ytPlayerRef.current.seekTo(0, true);
         ytPlayerRef.current.playVideo();
         setIsPlaying(true);
+        setMediaSessionPlaybackState('playing');
+        syncMediaSessionPosition(0);
         return;
       }
       const audio = getActiveHtmlAudio();
@@ -688,6 +802,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         audio.currentTime = 0;
         await audio.play().catch(() => {});
         setIsPlaying(true);
+        setMediaSessionPlaybackState('playing');
+        syncMediaSessionPosition(0, audio.duration);
       }
       return;
     }
@@ -704,6 +820,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           nextIdx = 0;
         } else {
           setIsPlaying(false);
+          setMediaSessionPlaybackState('paused');
+          syncMediaSessionPosition();
           return;
         }
       }
@@ -711,12 +829,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     setQueueIndex(nextIdx);
     await loadAndPlayInternal(list[nextIdx]);
-  }, [getActiveHtmlAudio, loadAndPlayInternal]);
+  }, [getActiveHtmlAudio, loadAndPlayInternal, syncMediaSessionPosition]);
 
   nextTrackFnRef.current = nextTrack;
 
   const prevTrack = useCallback(async () => {
-    if (currentTime > 3) {
+    if (currentTimeRef.current > 3) {
       if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         ytPlayerRef.current.seekTo(0, true);
       } else {
@@ -724,6 +842,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (audio) audio.currentTime = 0;
       }
       setCurrentTime(0);
+      syncMediaSessionPosition(0);
       return;
     }
 
@@ -736,89 +855,138 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
     setQueueIndex(prevIdx);
     await loadAndPlayInternal(list[prevIdx]);
-  }, [currentTime, getActiveHtmlAudio, loadAndPlayInternal]);
+  }, [getActiveHtmlAudio, loadAndPlayInternal, syncMediaSessionPosition]);
 
-  const togglePlayPause = useCallback(async () => {
+  prevTrackFnRef.current = prevTrack;
+
+  const pausePlayback = useCallback(() => {
     const track = activeTrackRef.current;
     if (!track) return;
 
     if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
-      if (isPlaying) {
+      try {
         ytPlayerRef.current.pauseVideo();
-        setIsPlaying(false);
-      } else {
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
+      } catch {
+        // Ignore
       }
+      setIsPlaying(false);
+      setMediaSessionPlaybackState('paused');
+      syncMediaSessionPosition();
       return;
     }
 
     const audio = getActiveHtmlAudio();
     if (!audio) return;
 
-    if (isPlaying) {
-      audio.pause();
-      setIsPlaying(false);
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    audio.pause();
+    setIsPlaying(false);
+    setMediaSessionPlaybackState('paused');
+    syncMediaSessionPosition(audio.currentTime, audio.duration);
 
-      // DATA SAVER: Release open online stream buffer shortly after pause
-      if (activeOriginRef.current === 'stream' && audio.src) {
-        const resumeUrl = audio.src;
-        const resumeTime = audio.currentTime;
-        clearPausePurgeTimer();
-        pausePurgeTimerRef.current = window.setTimeout(() => {
-          if (audio.paused && activeOriginRef.current === 'stream') {
-            pausedOnlineSrcRef.current = { url: resumeUrl, time: resumeTime };
-            stopAndPurgeAudioElement(audio);
-          }
-        }, 2500);
-      }
-    } else {
+    // DATA SAVER: Release open online stream buffer shortly after pause
+    if (activeOriginRef.current === 'stream' && audio.src) {
+      const resumeUrl = audio.src;
+      const resumeTime = audio.currentTime;
       clearPausePurgeTimer();
-      if (activeChannelRef.current === 'dsp') ensureWebAudioGraph();
-      if (pausedOnlineSrcRef.current) {
-        const { url, time } = pausedOnlineSrcRef.current;
-        pausedOnlineSrcRef.current = null;
-        setIsLoading(true);
-        audio.src = url;
-        const onLoaded = () => {
-          audio.removeEventListener('loadedmetadata', onLoaded);
-          if (Number.isFinite(time) && time > 0) audio.currentTime = time;
-        };
-        audio.addEventListener('loadedmetadata', onLoaded);
-      }
-
-      try {
-        await audio.play();
-        setIsPlaying(true);
-        setIsLoading(false);
-        setError(null);
-        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-      } catch {
-        setIsLoading(false);
-        setError('Tidak dapat melanjutkan pemutaran.');
-      }
+      pausePurgeTimerRef.current = window.setTimeout(() => {
+        if (audio.paused && activeOriginRef.current === 'stream') {
+          pausedOnlineSrcRef.current = { url: resumeUrl, time: resumeTime };
+          stopAndPurgeAudioElement(audio);
+        }
+      }, 2500);
     }
-  }, [
-    clearPausePurgeTimer,
-    ensureWebAudioGraph,
-    getActiveHtmlAudio,
-    isPlaying,
-    stopAndPurgeAudioElement,
-  ]);
+  }, [clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement, syncMediaSessionPosition]);
+
+  const playPlayback = useCallback(async () => {
+    const track = activeTrackRef.current;
+    if (!track) return;
+
+    if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        ytPlayerRef.current.playVideo();
+      } catch {
+        // Ignore
+      }
+      setIsPlaying(true);
+      setMediaSessionMetadata(track, currentArtworkUrlRef.current);
+      setMediaSessionPlaybackState('playing');
+      syncMediaSessionPosition();
+      return;
+    }
+
+    const audio = getActiveHtmlAudio();
+    if (!audio) return;
+
+    clearPausePurgeTimer();
+    if (activeChannelRef.current === 'dsp') ensureWebAudioGraph();
+    if (pausedOnlineSrcRef.current) {
+      const { url, time } = pausedOnlineSrcRef.current;
+      pausedOnlineSrcRef.current = null;
+      setIsLoading(true);
+      audio.src = url;
+      const onLoaded = () => {
+        audio.removeEventListener('loadedmetadata', onLoaded);
+        if (Number.isFinite(time) && time > 0) audio.currentTime = time;
+      };
+      audio.addEventListener('loadedmetadata', onLoaded);
+    }
+
+    try {
+      await audio.play();
+      setIsPlaying(true);
+      setIsLoading(false);
+      setError(null);
+      setMediaSessionMetadata(track, currentArtworkUrlRef.current);
+      setMediaSessionPlaybackState('playing');
+      syncMediaSessionPosition(audio.currentTime, audio.duration);
+    } catch {
+      setIsLoading(false);
+      setMediaSessionPlaybackState('paused');
+      setError('Tidak dapat melanjutkan pemutaran.');
+    }
+  }, [clearPausePurgeTimer, ensureWebAudioGraph, getActiveHtmlAudio, syncMediaSessionPosition]);
+
+  const stopPlayback = useCallback(() => {
+    clearPausePurgeTimer();
+    pausedOnlineSrcRef.current = null;
+    stopAndPurgeAudioElement(dspAudioRef.current);
+    stopAndPurgeAudioElement(directAudioRef.current);
+    stopYouTubeEngine();
+    setIsPlaying(false);
+    setIsLoading(false);
+    setCurrentTime(0);
+    setMediaSessionPlaybackState('none');
+    updateMediaSessionPositionState(0, durationRef.current || 0, 1);
+  }, [clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
+
+  const togglePlayPause = useCallback(async () => {
+    if (!activeTrackRef.current) return;
+    if (isPlayingRef.current) {
+      pausePlayback();
+    } else {
+      await playPlayback();
+    }
+  }, [pausePlayback, playPlayback]);
+
+  playPlaybackFnRef.current = playPlayback;
+  pausePlaybackFnRef.current = pausePlayback;
+  stopPlaybackFnRef.current = stopPlayback;
 
   const seekTo = useCallback(
     (seconds: number) => {
-      const clamped = Math.max(0, Math.min(seconds, duration || seconds));
+      const totalDur = durationRef.current || seconds;
+      const clamped = Math.max(0, Math.min(seconds, totalDur));
       setCurrentTime(clamped);
 
       if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         ytPlayerRef.current.seekTo(clamped, true);
+        syncMediaSessionPosition(clamped, totalDur);
         return;
       }
 
       if (pausedOnlineSrcRef.current) {
         pausedOnlineSrcRef.current.time = clamped;
+        syncMediaSessionPosition(clamped, totalDur);
         return;
       }
 
@@ -830,9 +998,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           // Ignore
         }
       }
+      syncMediaSessionPosition(clamped, totalDur);
     },
-    [duration, getActiveHtmlAudio]
+    [getActiveHtmlAudio, syncMediaSessionPosition]
   );
+
+  seekToFnRef.current = seekTo;
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -993,7 +1164,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       };
       const onLoadedMetadata = () => {
         if (activeChannelRef.current !== channel) return;
-        if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDuration(el.duration);
+          updateMediaSessionPositionState(el.currentTime, el.duration, 1);
+        }
       };
       const onEnded = () => {
         if (activeChannelRef.current !== channel) return;
@@ -1007,6 +1181,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (activeChannelRef.current !== channel) return;
         setIsLoading(false);
         setIsPlaying(true);
+        setMediaSessionPlaybackState('playing');
+        updateMediaSessionPositionState(el.currentTime, el.duration || durationRef.current, 1);
+      };
+      const onPause = () => {
+        if (activeChannelRef.current !== channel) return;
+        // Ignore purge/source-reset pauses when switching tracks or ending
+        if (!el.src || el.ended || !activeTrackRef.current) return;
+        setIsPlaying(false);
+        setMediaSessionPlaybackState('paused');
+        updateMediaSessionPositionState(el.currentTime, el.duration || durationRef.current, 1);
       };
 
       el.addEventListener('timeupdate', onTimeUpdate);
@@ -1014,6 +1198,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       el.addEventListener('ended', onEnded);
       el.addEventListener('waiting', onWaiting);
       el.addEventListener('playing', onPlaying);
+      el.addEventListener('pause', onPause);
 
       return () => {
         el.removeEventListener('timeupdate', onTimeUpdate);
@@ -1021,6 +1206,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         el.removeEventListener('ended', onEnded);
         el.removeEventListener('waiting', onWaiting);
         el.removeEventListener('playing', onPlaying);
+        el.removeEventListener('pause', onPause);
       };
     };
 
@@ -1030,21 +1216,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return () => {
       detachDsp();
       detachDirect();
-      clearPausePurgeTimer();
-      stopAndPurgeAudioElement(dsp);
-      stopAndPurgeAudioElement(direct);
-      stopYouTubeEngine();
-      if (ytContainerRef.current) {
-        ytContainerRef.current.remove();
-        ytContainerRef.current = null;
-      }
-      cleanupObjectUrls();
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
-      }
+      destroyAudioSession();
     };
-  }, [cleanupObjectUrls, clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
+  }, [destroyAudioSession]);
 
   // Live online stream usage counter (~16 KB/s online, 0 KB for IndexedDB Offline / Studio)
   useEffect(() => {
@@ -1059,16 +1233,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   useEffect(() => {
     if (sleepRemainingSec === null) return;
     if (sleepRemainingSec <= 0) {
-      if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
-        ytPlayerRef.current.pauseVideo();
-      } else {
-        const audio = getActiveHtmlAudio();
-        if (audio) audio.pause();
-      }
-      setIsPlaying(false);
+      pausePlayback();
       setSleepTimerMinutes(null);
       setSleepRemainingSec(null);
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
       return;
     }
 
@@ -1077,50 +1244,109 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [getActiveHtmlAudio, sleepRemainingSec]);
+  }, [pausePlayback, sleepRemainingSec]);
 
-  // Lock Screen & Keyboard Media Keys
+  // Register OS MediaSession Action Handlers once (Android/iOS Lock Screen & Windows SMTC)
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
-    const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
-      try {
-        ms.setActionHandler(action, handler);
-      } catch {
-        // Unsupported
-      }
-    };
+    return registerMediaSessionHandlers({
+      onPlay: () => {
+        playPlaybackFnRef.current();
+      },
+      onPause: () => {
+        pausePlaybackFnRef.current();
+      },
+      onStop: () => {
+        stopPlaybackFnRef.current();
+      },
+      onPreviousTrack: () => {
+        prevTrackFnRef.current();
+      },
+      onNextTrack: () => {
+        nextTrackFnRef.current();
+      },
+      onSeekTo: (seconds) => {
+        seekToFnRef.current(seconds);
+      },
+      onSeekOffset: (deltaSeconds) => {
+        const live = readLiveTiming();
+        const maxDur = live.duration > 0 ? live.duration : durationRef.current;
+        const nextPos = Math.max(
+          0,
+          maxDur > 0 ? Math.min(maxDur, live.position + deltaSeconds) : live.position + deltaSeconds
+        );
+        seekToFnRef.current(nextPos);
+      },
+    });
+  }, [readLiveTiming]);
 
-    safeSet('play', () => {
-      if (!isPlaying) togglePlayPause();
-    });
-    safeSet('pause', () => {
-      if (isPlaying) togglePlayPause();
-    });
-    safeSet('previoustrack', () => prevTrack());
-    safeSet('nexttrack', () => nextTrack());
-    safeSet('seekto', (details) => {
-      if (typeof details.seekTime === 'number') seekTo(details.seekTime);
-    });
-    safeSet('seekbackward', (details) => {
-      seekTo(Math.max(0, currentTime - (details.seekOffset || 10)));
-    });
-    safeSet('seekforward', (details) => {
-      seekTo(Math.min(duration, currentTime + (details.seekOffset || 10)));
-    });
+  // Keep MediaSession position state synchronized periodically while playing
+  useEffect(() => {
+    if (!currentTrack) return;
+    syncMediaSessionPosition();
+    if (!isPlaying) return;
+    const interval = window.setInterval(() => {
+      syncMediaSessionPosition();
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [currentTrack, duration, isPlaying, syncMediaSessionPosition]);
 
-    if (typeof ms.setPositionState === 'function' && duration > 0 && Number.isFinite(duration)) {
-      try {
-        ms.setPositionState({
-          duration,
-          playbackRate: 1,
-          position: Math.min(currentTime, duration),
-        });
-      } catch {
-        // Ignore
-      }
-    }
-  }, [currentTime, duration, isPlaying, nextTrack, prevTrack, seekTo, togglePlayPause]);
+  // Cross-platform Audio Lifecycle:
+  // - Background (Capacitor appStateChange / visibilitychange): keep background audio controllable via OS notification
+  // - Foreground return: reconcile UI & AudioContext with any lock-screen/notification actions
+  // - Window/App destruction (beforeunload / non-persisted pagehide / unload): cleanly stop & purge audio + clear MediaSession
+  useEffect(() => {
+    return subscribeAudioLifecycle({
+      onBackground: () => {
+        const track = activeTrackRef.current;
+        if (!track) return;
+        setMediaSessionMetadata(track, currentArtworkUrlRef.current);
+        setMediaSessionPlaybackState(isPlayingRef.current ? 'playing' : 'paused');
+        syncMediaSessionPosition();
+      },
+      onForeground: () => {
+        const track = activeTrackRef.current;
+        if (!track) return;
+
+        let enginePlaying = isPlayingRef.current;
+        if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            const PS = window.YT?.PlayerState;
+            const state = ytPlayerRef.current.getPlayerState();
+            if (PS) {
+              enginePlaying = state === PS.PLAYING || state === PS.BUFFERING;
+            }
+          } catch {
+            // Keep ref state
+          }
+        } else {
+          const audio = getActiveHtmlAudio();
+          if (audio && audio.src) {
+            enginePlaying = !audio.paused && !audio.ended;
+          }
+        }
+
+        const live = readLiveTiming();
+        setIsPlaying(enginePlaying);
+        setCurrentTime(live.position);
+        if (live.duration > 0) setDuration(live.duration);
+
+        if (
+          enginePlaying &&
+          activeChannelRef.current === 'dsp' &&
+          audioCtxRef.current?.state === 'suspended'
+        ) {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+
+        setMediaSessionMetadata(track, currentArtworkUrlRef.current);
+        setMediaSessionPlaybackState(enginePlaying ? 'playing' : 'paused');
+        updateMediaSessionPositionState(live.position, live.duration, 1);
+      },
+      onTerminate: () => {
+        destroyAudioSession();
+      },
+    });
+  }, [destroyAudioSession, getActiveHtmlAudio, readLiveTiming, syncMediaSessionPosition]);
 
   return {
     currentTrack,

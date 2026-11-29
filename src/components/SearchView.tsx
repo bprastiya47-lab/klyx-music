@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   AudioLines,
   Check,
-  Compass,
   Download,
   Loader2,
   MoreHorizontal,
@@ -45,84 +44,74 @@ interface SearchViewProps {
   onOpenContextMenu: (track: Track) => void;
 }
 
-const MOOD_MESH_GRADIENTS: Record<ExploreVisualStyle, string> = {
-  charts:
-    'radial-gradient(circle at 85% 15%, rgba(229,185,128,0.20) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 12% 90%, rgba(148,163,184,0.10) 0%, transparent 55%)',
-  electronic:
-    'radial-gradient(circle at 82% 18%, rgba(99,179,237,0.18) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 15% 88%, rgba(229,185,128,0.10) 0%, transparent 55%)',
-  indie:
-    'radial-gradient(circle at 86% 16%, rgba(196,181,253,0.17) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 10% 85%, rgba(229,185,128,0.08) 0%, transparent 55%)',
-  ambient:
-    'radial-gradient(circle at 84% 18%, rgba(94,234,212,0.15) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 15% 92%, rgba(148,163,184,0.12) 0%, transparent 55%)',
-  acoustic:
-    'radial-gradient(circle at 86% 16%, rgba(244,178,136,0.19) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 12% 88%, rgba(229,185,128,0.09) 0%, transparent 55%)',
-  focus:
-    'radial-gradient(circle at 84% 18%, rgba(148,163,184,0.20) 0%, rgba(19,22,30,0.0) 58%), radial-gradient(circle at 18% 90%, rgba(229,185,128,0.11) 0%, transparent 55%)',
-};
-
-const MoodCornerIllustration: React.FC<{ style: ExploreVisualStyle }> = ({ style }) => {
+/**
+ * Monochrome architectural acoustic schematics (Warm Ash hairlines + single Signal Vermilion node).
+ * Zero purple/blue/teal neon gradients.
+ */
+const MoodSchematicGlyph: React.FC<{ style: ExploreVisualStyle }> = ({ style }) => {
   switch (style) {
     case 'charts':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
-          <circle cx="92" cy="24" r="30" fill="none" stroke="#E5B980" strokeWidth="1" strokeOpacity="0.45" />
-          <circle cx="92" cy="24" r="19" fill="none" stroke="#E5B980" strokeWidth="1" strokeOpacity="0.65" />
-          <path d="M 18 66 Q 54 32, 92 24" fill="none" stroke="#E5B980" strokeWidth="1.4" />
-          <circle cx="92" cy="24" r="3" fill="#F0CCA0" />
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
+          <circle cx="84" cy="24" r="24" fill="none" stroke="#323237" strokeWidth="1" />
+          <circle cx="84" cy="24" r="14" fill="none" stroke="#4A4A50" strokeWidth="1" />
+          <path d="M 16 58 Q 48 30, 84 24" fill="none" stroke="#8E8D8A" strokeWidth="1.2" />
+          <circle cx="84" cy="24" r="2.8" fill="#FF4D2D" />
         </svg>
       );
     case 'electronic':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
           <path
-            d="M 12 58 L 32 58 L 42 26 L 56 64 L 72 18 L 86 48 L 108 48"
+            d="M 10 48 L 28 48 L 38 20 L 52 54 L 68 14 L 82 40 L 102 40"
             fill="none"
-            stroke="#93C5FD"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            stroke="#8E8D8A"
+            strokeWidth="1.2"
+            strokeLinecap="square"
+            strokeLinejoin="miter"
           />
-          <line x1="12" y1="70" x2="108" y2="70" stroke="#94A3B8" strokeWidth="0.8" strokeDasharray="3 4" />
+          <circle cx="68" cy="14" r="2.5" fill="#FF4D2D" />
+          <line x1="10" y1="62" x2="102" y2="62" stroke="#2D2D32" strokeWidth="0.8" strokeDasharray="3 3" />
         </svg>
       );
     case 'indie':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
-          <path d="M 14 64 C 34 16, 74 72, 108 20" fill="none" stroke="#C4B5FD" strokeWidth="1.4" />
-          <path d="M 22 72 C 48 34, 82 54, 110 34" fill="none" stroke="#E5B980" strokeWidth="1" strokeOpacity="0.6" />
-          <circle cx="76" cy="44" r="2.5" fill="#C4B5FD" />
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
+          <path d="M 12 56 C 32 14, 70 62, 102 18" fill="none" stroke="#8E8D8A" strokeWidth="1.2" />
+          <path d="M 20 64 C 46 30, 78 48, 104 30" fill="none" stroke="#3B3B40" strokeWidth="1" />
+          <circle cx="72" cy="39" r="2.5" fill="#FF4D2D" />
         </svg>
       );
     case 'ambient':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
-          <ellipse cx="76" cy="36" rx="34" ry="14" fill="none" stroke="#5EEAD4" strokeWidth="1.1" strokeOpacity="0.55" />
-          <ellipse cx="76" cy="36" rx="22" ry="9" fill="none" stroke="#E5B980" strokeWidth="1" strokeOpacity="0.5" />
-          <ellipse cx="76" cy="36" rx="10" ry="4" fill="none" stroke="#F1F5F9" strokeWidth="1" strokeOpacity="0.5" />
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
+          <ellipse cx="70" cy="34" rx="32" ry="12" fill="none" stroke="#323237" strokeWidth="1" />
+          <ellipse cx="70" cy="34" rx="20" ry="8" fill="none" stroke="#525258" strokeWidth="1" />
+          <ellipse cx="70" cy="34" rx="8" ry="3.5" fill="none" stroke="#FF4D2D" strokeWidth="1.2" />
         </svg>
       );
     case 'acoustic':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
-          <line x1="20" y1="22" x2="108" y2="22" stroke="#E5B980" strokeWidth="0.9" strokeOpacity="0.4" />
-          <line x1="20" y1="36" x2="108" y2="36" stroke="#E5B980" strokeWidth="0.9" strokeOpacity="0.55" />
-          <line x1="20" y1="50" x2="108" y2="50" stroke="#E5B980" strokeWidth="0.9" strokeOpacity="0.4" />
-          <circle cx="82" cy="36" r="14" fill="none" stroke="#F0CCA0" strokeWidth="1.3" />
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
+          <line x1="16" y1="20" x2="100" y2="20" stroke="#36363C" strokeWidth="0.9" />
+          <line x1="16" y1="34" x2="100" y2="34" stroke="#5E5D5A" strokeWidth="0.9" />
+          <line x1="16" y1="48" x2="100" y2="48" stroke="#36363C" strokeWidth="0.9" />
+          <circle cx="76" cy="34" r="13" fill="none" stroke="#8E8D8A" strokeWidth="1.2" />
+          <circle cx="76" cy="34" r="2.5" fill="#FF4D2D" />
         </svg>
       );
     case 'focus':
       return (
-        <svg viewBox="0 0 120 84" className="w-28 h-20" aria-hidden="true">
+        <svg viewBox="0 0 112 72" className="w-24 h-16" aria-hidden="true">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <rect
               key={i}
-              x={30 + i * 13}
-              y={58 - [16, 28, 38, 22, 32, 18][i]}
-              width="6"
-              height={[16, 28, 38, 22, 32, 18][i]}
-              rx="3"
-              fill={i === 2 ? '#E5B980' : '#94A3B8'}
-              fillOpacity={i === 2 ? '0.75' : '0.35'}
+              x={24 + i * 12}
+              y={54 - [14, 26, 36, 20, 30, 16][i]}
+              width="5"
+              height={[14, 26, 36, 20, 30, 16][i]}
+              rx="1"
+              fill={i === 2 ? '#FF4D2D' : '#3A3A40'}
             />
           ))}
         </svg>
@@ -152,43 +141,42 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onOpenContextMenu,
 }) => {
   return (
-    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-9">
-      {/* Header + Search Input with Integrated TAKT Listen Recognizer Trigger */}
-      <div className="space-y-5">
+    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-7 sm:pt-10 pb-8 space-y-9">
+      {/* Editorial Header + Studio Search Bar */}
+      <div className="space-y-6 pb-6 border-b border-white/[0.07]">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#E5B980]">
+          <p className="font-mono text-[11px] text-[#8E8D8A]">
             Katalog Global · Mood, Tempo &amp; Spektrum
           </p>
-          <h1 className="mt-1 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#F1F5F9]">
+          <h1 className="mt-1.5 font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#F4F3EF] leading-[1.05]">
             Eksplorasi Musik
           </h1>
-          <p className="mt-1.5 text-sm text-[#94A3B8] max-w-2xl">
-            Cari lagu rilis resmi, remix, sesi akustik, hingga instrumental dari seluruh dunia — atau
-            deteksi lagu yang sedang terdengar di sekitar Anda.
+          <p className="mt-2 text-xs sm:text-sm text-[#8E8D8A] max-w-2xl">
+            Cari rilis resmi, remix, sesi akustik, hingga instrumental dari seluruh dunia — atau
+            deteksi audio di sekitar Anda lewat osiloskop TAKT Listen.
           </p>
         </div>
 
-        {/* Search Input + Right-Side TAKT Listen (Audio & Hum Recognizer) Button */}
+        {/* Search Input + Integrated TAKT Listen Button */}
         <div className="flex items-center gap-2.5 max-w-2xl">
           <div className="relative flex-1">
-            <Search className="w-5 h-5 text-[#94A3B8] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#5E5D5A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchInput}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Cari judul lagu, artis, genre, BPM, remix, atau akustik..."
               aria-label="Cari katalog musik global berdurasi penuh"
-              className="w-full h-13 pl-12 pr-24 rounded-2xl bg-[#13161E] border border-white/[0.08] focus:border-[#E5B980]/60 text-sm text-[#F1F5F9] placeholder-[#94A3B8]/70 focus:outline-none shadow-[0_12px_32px_rgba(0,0,0,0.34)] transition-colors"
+              className="w-full h-12 pl-11 pr-28 rounded-[4px] bg-[#141417] border border-white/[0.09] focus:border-[#FF4D2D] text-sm text-[#F4F3EF] placeholder:text-[#5E5D5A] focus:outline-none transition-colors"
             />
 
-            {/* Right controls inside search bar: Clear + TAKT Listen Soundwave Button */}
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
                   aria-label="Hapus pencarian"
-                  className="w-8 h-8 rounded-xl hover:bg-white/[0.08] text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-[3px] hover:bg-white/[0.06] text-[#8E8D8A] hover:text-[#F4F3EF] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -197,22 +185,22 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenListenModal}
-                title="Deteksi lagu lewat mikrofon atau senandung lirik (TAKT Listen)"
+                title="Deteksi lagu lewat mikrofon atau lirik (TAKT Listen)"
                 aria-label="Buka TAKT Listen — Pendeteksi Lagu"
-                className="h-9 px-3 rounded-xl bg-[#E5B980]/14 hover:bg-[#E5B980] border border-[#E5B980]/35 text-[#E5B980] hover:text-[#0A0C10] inline-flex items-center gap-1.5 text-xs font-semibold transition-all cursor-pointer"
+                className="group h-9 px-3 rounded-[3px] bg-[#0D0D0F] hover:bg-[#FF4D2D] border border-white/[0.09] hover:border-[#FF4D2D] text-[#F4F3EF] hover:text-[#0D0D0F] inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
               >
-                <AudioLines className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">Deteksi</span>
+                <AudioLines className="w-3.5 h-3.5 text-[#FF4D2D] group-hover:text-current shrink-0 transition-colors" />
+                <span className="hidden sm:inline">Listen</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* 6 Globally Neutral Category Filter Chips */}
+        {/* Clean Segmented Filter Tabs */}
         <div
           role="group"
           aria-label="Filter kategori pencarian global"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-1.5"
         >
           {SEARCH_FILTER_OPTIONS.map((opt) => {
             const active = filterMode === opt.id;
@@ -221,10 +209,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onFilterModeChange(opt.id)}
-                className={`h-9 px-4 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`h-9 px-3.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#E5B980] text-[#0A0C10] shadow-[0_4px_16px_rgba(229,185,128,0.28)]'
-                    : 'bg-[#13161E] border border-white/[0.06] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-white/[0.15]'
+                    ? 'bg-[#F4F3EF] text-[#0D0D0F]'
+                    : 'bg-[#141417] border border-white/[0.07] text-[#8E8D8A] hover:text-[#F4F3EF] hover:border-white/[0.16]'
                 }`}
               >
                 {opt.label}
@@ -234,54 +222,47 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       </div>
 
-      {/* Empty Search State -> 6 Universal Neutral Exploration Cards with Gradient Mesh & Hover Lift */}
+      {/* Empty Search State -> 6 Swiss Architectural Catalog Plates */}
       {!debouncedQuery ? (
         <section aria-label="Kategori Eksplorasi Universal" className="space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.16em] text-[#94A3B8]">
-              <Compass className="w-4 h-4 text-[#E5B980]" />
-              <span>Spektrum Suasana &amp; Tempo Global</span>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-2xl font-semibold text-[#F4F3EF]">
+              Spektrum Suasana &amp; Tempo
+            </h2>
             <button
               type="button"
               onClick={onOpenListenModal}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E5B980] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FF4D2D] hover:underline cursor-pointer"
             >
               <AudioLines className="w-3.5 h-3.5" />
-              <span>Sedang mendengar lagu? Deteksi sekarang</span>
+              <span>Sedang mendengar lagu? Buka TAKT Listen</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {EXPLORE_MOODS.map((mood) => (
               <button
                 key={mood.id}
                 type="button"
                 onClick={() => onQuickExploreMood(mood.query, mood.mode)}
-                style={{ backgroundImage: MOOD_MESH_GRADIENTS[mood.visualStyle] }}
-                className="group relative text-left rounded-2xl p-5 sm:p-6 bg-[#13161E] border border-white/[0.06] hover:border-[#E5B980]/45 hover:-translate-y-1 hover:shadow-[0_18px_42px_rgba(229,185,128,0.11)] transition-all duration-300 overflow-hidden cursor-pointer flex flex-col justify-between min-h-[154px]"
+                className="group relative text-left rounded-[4px] p-5 bg-[#141417] border border-white/[0.07] hover:border-white/[0.2] transition-colors overflow-hidden cursor-pointer flex flex-col justify-between min-h-[156px]"
               >
-                {/* Distinct Fine-Line Geometric Illustration in Top-Right Corner */}
-                <div className="absolute right-1 top-1 opacity-45 group-hover:opacity-85 group-hover:scale-105 transition-all duration-500 pointer-events-none">
-                  <MoodCornerIllustration style={mood.visualStyle} />
+                <div className="absolute right-2 top-2 opacity-70 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  <MoodSchematicGlyph style={mood.visualStyle} />
                 </div>
 
-                {/* Top Meta: Index Code + BPM Spectrum */}
                 <div className="relative z-10 flex items-center justify-between gap-3">
-                  <span className="font-mono text-[11px] tracking-[0.16em] text-[#E5B980] font-semibold">
-                    {mood.indexCode} · {mood.bpmRange}
+                  <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+                    <span className="text-[#FF4D2D]">{mood.indexCode}</span> · {mood.bpmRange}
                   </span>
-                  <span className="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.06] group-hover:border-[#E5B980]/40 group-hover:bg-[#E5B980]/15 flex items-center justify-center transition-colors">
-                    <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#E5B980] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-[#5E5D5A] group-hover:text-[#FF4D2D] transition-colors shrink-0" />
                 </div>
 
-                {/* Card Copy */}
-                <div className="relative z-10 mt-6">
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#F1F5F9] group-hover:text-[#E5B980] transition-colors">
+                <div className="relative z-10 mt-8">
+                  <h3 className="font-display text-2xl font-semibold text-[#F4F3EF] group-hover:text-white transition-colors">
                     {mood.label}
-                  </h2>
-                  <p className="mt-1.5 text-xs text-[#94A3B8] leading-relaxed line-clamp-2 max-w-[90%]">
+                  </h3>
+                  <p className="mt-1 text-xs text-[#8E8D8A] leading-relaxed line-clamp-2 max-w-[92%]">
                     {mood.subtitle}
                   </p>
                 </div>
@@ -290,54 +271,52 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </div>
         </section>
       ) : (
-        /* Search Results Section */
+        /* Search Results Section: Clean Architectural Track List */
         <section aria-label="Hasil Pencarian" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-[#94A3B8]">
+            <div className="text-sm text-[#8E8D8A]">
               {isLoading ? (
-                <span className="inline-flex items-center gap-2 text-[#F1F5F9]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#E5B980]" />
+                <span className="inline-flex items-center gap-2 text-[#F4F3EF]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF4D2D]" />
                   <span>Mencari audio penuh untuk &ldquo;{debouncedQuery}&rdquo;...</span>
                 </span>
               ) : (
                 <span>
-                  Menampilkan{' '}
-                  <strong className="text-[#F1F5F9] font-semibold">{results.length}</strong> lagu
-                  penuh untuk &ldquo;<span className="text-[#E5B980]">{debouncedQuery}</span>&rdquo;
+                  <strong className="font-mono tabular-nums text-[#F4F3EF]">
+                    {results.length}
+                  </strong>{' '}
+                  hasil untuk &ldquo;<span className="text-[#F4F3EF]">{debouncedQuery}</span>&rdquo;
                 </span>
               )}
             </div>
 
             {!isLoading && results.length > 0 && (
-              <span className="font-mono text-[11px] text-[#94A3B8]">
-                {fromCache ? 'CACHE 30M · 0 KB' : 'FULL STREAM · KATALOG GLOBAL'}
+              <span className="font-mono text-[11px] text-[#8E8D8A]">
+                {fromCache ? 'Cache 30m · 0 KB' : 'Full Stream · Katalog Global'}
               </span>
             )}
           </div>
 
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-28 rounded-2xl bg-[#13161E] border border-white/[0.06] animate-pulse"
-                />
+            <div className="divide-y divide-white/[0.07] border-y border-white/[0.07]">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-16 bg-[#141417]/50 animate-pulse my-1 rounded-[3px]" />
               ))}
             </div>
           ) : results.length === 0 ? (
-            <div className="rounded-3xl bg-[#13161E] border border-white/[0.06] p-10 text-center space-y-2">
-              <p className="font-display text-lg font-bold text-[#F1F5F9]">
+            <div className="rounded-[4px] bg-[#141417] border border-white/[0.07] p-10 text-center space-y-2">
+              <p className="font-display text-2xl font-semibold text-[#F4F3EF]">
                 Belum ditemukan trek yang cocok
               </p>
-              <p className="text-xs text-[#94A3B8] max-w-md mx-auto">
-                Coba ganti filter ke <strong className="text-[#E5B980]">Semua</strong>, ubah kata
-                kunci, atau gunakan <strong className="text-[#E5B980]">TAKT Listen</strong> untuk
-                mencocokkan audio maupun lirik.
+              <p className="text-xs text-[#8E8D8A] max-w-md mx-auto leading-relaxed">
+                Ubah filter ke <strong className="text-[#F4F3EF]">Semua</strong>, periksa kata
+                kunci, atau gunakan <strong className="text-[#FF4D2D]">TAKT Listen</strong> untuk
+                mendeteksi audio maupun potongan lirik.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {results.map((track) => {
+            <div className="divide-y divide-white/[0.07] border-y border-white/[0.07]">
+              {results.map((track, idx) => {
                 const active = currentTrack?.id === track.id;
                 const saved = offlineIds.has(track.id);
                 const dl = downloads[track.id];
@@ -345,89 +324,96 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 return (
                   <article
                     key={track.id}
-                    className={`group rounded-2xl p-3.5 bg-[#13161E] border transition-all duration-200 flex flex-col justify-between gap-3 ${
-                      active
-                        ? 'border-[#E5B980]/55 shadow-[0_12px_32px_rgba(229,185,128,0.12)]'
-                        : 'border-white/[0.06] hover:border-[#E5B980]/30 hover:-translate-y-0.5 hover:bg-[#171B26]'
+                    className={`group py-3 px-2 -mx-2 rounded-[4px] flex items-center gap-3 sm:gap-4 transition-colors ${
+                      active ? 'bg-[#141417]' : 'hover:bg-[#141417]/60'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          active ? onTogglePlayPause() : onPlayTrack(track, results)
-                        }
-                        className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-[#0A0C10] cursor-pointer"
-                      >
-                        <TrackArtwork
-                          track={track}
-                          extraDataSaver={extraDataSaver}
-                          isOfflineSaved={saved}
-                          isActive={active}
-                          className="w-full h-full rounded-xl"
-                        />
-                        <div
-                          className={`absolute inset-0 bg-[#0A0C10]/55 flex items-center justify-center transition-opacity ${
-                            active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                        >
-                          <span className="w-9 h-9 rounded-full bg-[#E5B980] text-[#0A0C10] flex items-center justify-center shadow-lg">
-                            {active && isPlaying ? (
-                              <Pause className="w-4 h-4 fill-[#0A0C10]" />
-                            ) : (
-                              <Play className="w-4 h-4 fill-[#0A0C10] ml-0.5" />
-                            )}
-                          </span>
-                        </div>
-                      </button>
+                    <span
+                      className={`hidden sm:inline-block font-mono text-[11px] tabular-nums w-6 text-right shrink-0 ${
+                        active ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
 
-                      <div className="min-w-0 flex-1">
-                        <h3
-                          onClick={() =>
-                            active ? onTogglePlayPause() : onPlayTrack(track, results)
-                          }
-                          className={`text-sm font-semibold line-clamp-1 cursor-pointer ${
-                            active ? 'text-[#E5B980]' : 'text-[#F1F5F9]'
-                          }`}
-                        >
-                          {track.title}
-                        </h3>
-                        <p className="text-xs text-[#94A3B8] truncate mt-0.5">{track.artist}</p>
-                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[10px] text-[#94A3B8]">
-                          <span className="tabular-nums text-[#F1F5F9]/80">
-                            {formatDuration(track.duration)}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">
-                            {track.source === 'audius'
-                              ? 'Audius Full'
-                              : track.source === 'studio'
-                                ? 'TAKT Studio'
-                                : 'Full Stream'}
-                          </span>
-                        </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        active ? onTogglePlayPause() : onPlayTrack(track, results)
+                      }
+                      className="relative w-12 h-12 rounded-[3px] overflow-hidden border border-white/[0.08] shrink-0 bg-[#09090B] cursor-pointer"
+                    >
+                      <TrackArtwork
+                        track={track}
+                        extraDataSaver={extraDataSaver}
+                        isOfflineSaved={saved}
+                        isActive={active}
+                        className="w-full h-full rounded-none"
+                      />
+                      <div
+                        className={`absolute inset-0 bg-black/55 flex items-center justify-center transition-opacity ${
+                          active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        {active && isPlaying ? (
+                          <Pause className="w-4 h-4 text-[#FF4D2D] fill-[#FF4D2D]" />
+                        ) : (
+                          <Play className="w-4 h-4 text-[#F4F3EF] fill-[#F4F3EF] ml-0.5" />
+                        )}
+                      </div>
+                    </button>
+
+                    <div
+                      onClick={() =>
+                        active ? onTogglePlayPause() : onPlayTrack(track, results)
+                      }
+                      className="min-w-0 flex-1 cursor-pointer"
+                    >
+                      <h3
+                        className={`text-sm font-medium truncate ${
+                          active ? 'text-[#FF4D2D]' : 'text-[#F4F3EF]'
+                        }`}
+                      >
+                        {track.title}
+                      </h3>
+                      <div className="flex items-center gap-1.5 text-xs text-[#8E8D8A] truncate mt-0.5">
+                        <span className="truncate">{track.artist}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono text-[11px] shrink-0">
+                          {track.source === 'audius'
+                            ? 'Audius'
+                            : track.source === 'studio'
+                              ? 'Studio'
+                              : 'Full Audio'}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.05]">
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                      <span className="font-mono text-xs tabular-nums text-[#8E8D8A]">
+                        {formatDuration(track.duration)}
+                      </span>
+
                       {saved ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#E5B980]">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>OFFLINE DECK</span>
+                        <span
+                          title="Tersimpan di Offline Deck"
+                          className="w-9 h-9 flex items-center justify-center text-[#FF4D2D]"
+                        >
+                          <Check className="w-4 h-4" />
                         </span>
                       ) : dl?.status === 'downloading' ? (
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums text-[#F1F5F9]">
-                          <Loader2 className="w-3 h-3 animate-spin text-[#E5B980]" />
-                          <span>Mengunduh {dl.progress}%</span>
+                        <span className="w-9 h-9 font-mono text-[10px] tabular-nums text-[#FF4D2D] flex items-center justify-center">
+                          {dl.progress}%
                         </span>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onDownloadTrack(track)}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#94A3B8] hover:text-[#E5B980] transition-colors cursor-pointer"
+                          aria-label={`Simpan offline ${track.title}`}
+                          title="Simpan ke Offline Deck"
+                          className="w-9 h-9 rounded-[4px] hover:bg-white/[0.06] text-[#8E8D8A] hover:text-[#F4F3EF] flex items-center justify-center transition-colors cursor-pointer"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Simpan Offline</span>
+                          <Download className="w-4 h-4" />
                         </button>
                       )}
 
@@ -435,7 +421,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                         type="button"
                         onClick={() => onOpenContextMenu(track)}
                         aria-label={`Opsi untuk ${track.title}`}
-                        className="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-9 h-9 rounded-[4px] hover:bg-white/[0.06] text-[#8E8D8A] hover:text-[#F4F3EF] flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <MoreHorizontal className="w-4 h-4" />
                       </button>

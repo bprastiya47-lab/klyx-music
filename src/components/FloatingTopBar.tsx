@@ -1,6 +1,8 @@
 import React from 'react';
 import {
+  AudioLines,
   Compass,
+  Disc3,
   EyeOff,
   HardDrive,
   Image as ImageIcon,
@@ -8,9 +10,6 @@ import {
   RotateCcw,
   Search,
   Sliders,
-  Sparkles,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 import type { NavTab } from '../types/music';
@@ -31,9 +30,16 @@ interface FloatingTopBarProps {
   eqEnabled: boolean;
   onToggleExtraDataSaver: () => void;
   onOpenEq: () => void;
+  onOpenListen: () => void;
   onReplayIntro: () => void;
 }
 
+/**
+ * Responsive Navigation Shell:
+ * - Desktop (md+): Fixed Matte Charcoal Left Studio Rail (236px) with clean typography,
+ *   hairline dividers, hardware utility triggers, and integrated search.
+ * - Mobile (<md): Compact 52px solid Matte Obsidian top bar strictly within mobile sticky cap.
+ */
 export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   activeTab,
   onSelectTab,
@@ -47,163 +53,232 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   eqEnabled,
   onToggleExtraDataSaver,
   onOpenEq,
+  onOpenListen,
   onReplayIntro,
 }) => {
-  const navItems: { id: NavTab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'home', label: 'Jelajah', icon: <Sparkles className="w-4 h-4" /> },
+  const navItems: { id: NavTab; label: string; icon: React.ReactNode; count?: number }[] = [
+    { id: 'home', label: 'Jelajah', icon: <Disc3 className="w-4 h-4" /> },
     { id: 'search', label: 'Eksplorasi', icon: <Compass className="w-4 h-4" /> },
     { id: 'playlists', label: 'Playlist', icon: <ListMusic className="w-4 h-4" /> },
     {
       id: 'offline',
       label: 'Offline Deck',
       icon: <HardDrive className="w-4 h-4" />,
-      badge: offlineCount > 0 ? offlineCount : undefined,
+      count: offlineCount > 0 ? offlineCount : undefined,
     },
   ];
 
   return (
-    <header className="sticky top-3 z-30 px-3 sm:px-6 pt-3 pointer-events-none">
-      <div className="pointer-events-auto max-w-[1400px] mx-auto rounded-2xl bg-[#13161E]/85 backdrop-blur-2xl border border-white/[0.06] shadow-[0_14px_40px_rgba(0,0,0,0.48)] px-3 sm:px-4 h-15 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left: TAKT Brand + Replay Intro trigger */}
-        <div className="flex items-center gap-2 shrink-0">
+    <>
+      {/* MOBILE TOP BAR (Compact 52px solid bar) */}
+      <header className="md:hidden sticky top-0 z-30 h-[52px] px-4 bg-[#0D0D0F] border-b border-white/[0.07] flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onSelectTab('home')}
+          aria-label="Kembali ke Jelajah TAKT"
+          className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FF4D2D] rounded-sm"
+        >
+          <TaktLogo compact />
+        </button>
+
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onSelectTab('home')}
-            className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5B980] rounded-lg"
-            aria-label="Kembali ke Jelajah TAKT"
+            onClick={onOpenListen}
+            aria-label="Buka TAKT Listen — Pendeteksi Lagu"
+            className="w-10 h-10 rounded-[4px] border border-white/[0.07] bg-[#141417] text-[#FF4D2D] flex items-center justify-center cursor-pointer"
           >
-            <TaktLogo compact />
+            <AudioLines className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={onReplayIntro}
-            title="Putar ulang animasi intro"
-            aria-label="Putar ulang animasi intro TAKT"
-            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-[#E5B980]/15 border border-white/[0.06] text-[#94A3B8] hover:text-[#E5B980] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Center: 4 Main Navigation Tabs (Desktop) */}
-        <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1 shrink-0">
-          {navItems.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                className={`relative px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#E5B980]/14 text-[#F1F5F9] border border-[#E5B980]/30'
-                    : 'text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-white/[0.04] border border-transparent'
-                }`}
-              >
-                <span className={active ? 'text-[#E5B980]' : 'text-[#94A3B8]'}>{item.icon}</span>
-                <span>{item.label}</span>
-                {item.badge !== undefined && (
-                  <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-md bg-[#E5B980]/15 text-[#E5B980] font-semibold">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Quick Search Input (Desktop XL/LG) */}
-        <div className="hidden lg:flex items-center relative flex-1 max-w-[270px]">
-          <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 pointer-events-none" />
-          <input
-            type="search"
-            value={searchInput}
-            onFocus={onQuickSearchFocus}
-            onChange={(e) => onQuickSearchChange(e.target.value)}
-            placeholder="Cari lagu global, genre, remix, akustik..."
-            aria-label="Pencarian cepat katalog global penuh"
-            className="w-full h-9 pl-8 pr-7 rounded-xl bg-[#0A0C10]/75 border border-white/[0.07] focus:border-[#E5B980]/60 text-xs text-[#F1F5F9] placeholder-[#94A3B8]/70 focus:outline-none transition-colors"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => onQuickSearchChange('')}
-              aria-label="Hapus pencarian"
-              className="absolute right-2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Right: Data Saver Telemetry, Status & Quick Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Hemat Kuota / Session Telemetry */}
-          <div
-            title={`Mode Hemat Kuota Aktif · Pemakaian sesi ini: ${formatBytes(sessionBytes)}`}
-            className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-[#0A0C10]/70 border border-white/[0.06] whitespace-nowrap"
-          >
-            {isOnline ? (
-              <Wifi className="w-3 h-3 text-[#E5B980] shrink-0" />
-            ) : (
-              <WifiOff className="w-3 h-3 text-[#94A3B8] shrink-0" />
-            )}
-            <span className="hidden sm:inline font-mono text-[10px] text-[#94A3B8]">
-              {isOnline ? 'Hemat Kuota' : 'OFFLINE'}
-            </span>
-            <span className="hidden sm:inline text-white/15">·</span>
-            <span className="font-mono text-[10px] sm:text-[11px] tabular-nums text-[#E5B980] font-semibold">
-              {formatBytes(sessionBytes)}
-            </span>
-          </div>
-
-          {/* Extra Data Saver (0-byte SVG cover toggle) */}
           <button
             type="button"
             onClick={onToggleExtraDataSaver}
             aria-pressed={extraDataSaver}
-            title={
+            aria-label={extraDataSaver ? 'Matikan mode hemat ekstra' : 'Aktifkan mode hemat ekstra'}
+            className={`w-10 h-10 rounded-[4px] border flex items-center justify-center cursor-pointer ${
               extraDataSaver
-                ? 'Mode Hemat Ekstra aktif (sampul SVG 0-byte)'
-                : 'Aktifkan Mode Hemat Ekstra (sembunyikan gambar)'
-            }
-            className={`h-8 px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              extraDataSaver
-                ? 'bg-[#E5B980]/15 border-[#E5B980]/45 text-[#E5B980]'
-                : 'bg-white/[0.03] border-white/[0.06] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-white/15'
+                ? 'border-[#FF4D2D]/50 bg-[#FF4D2D]/10 text-[#FF4D2D]'
+                : 'border-white/[0.07] bg-[#141417] text-[#8E8D8A]'
             }`}
           >
-            {extraDataSaver ? (
-              <EyeOff className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="hidden xl:inline">{extraDataSaver ? '0-Byte SVG' : 'Hemat Ekstra'}</span>
+            {extraDataSaver ? <EyeOff className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
           </button>
 
-          {/* 5-Band Studio EQ Trigger */}
           <button
             type="button"
             onClick={onOpenEq}
-            title="Equalizer 5-Band & Statistik Kuota"
             aria-label="Buka Equalizer 5-Band"
-            className={`h-8 px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`w-10 h-10 rounded-[4px] border flex items-center justify-center cursor-pointer ${
               eqEnabled
-                ? 'bg-[#E5B980]/12 border-[#E5B980]/35 text-[#F1F5F9]'
-                : 'bg-white/[0.03] border-white/[0.06] text-[#94A3B8] hover:text-[#F1F5F9]'
+                ? 'border-[#FF4D2D]/40 bg-[#141417] text-[#F4F3EF]'
+                : 'border-white/[0.07] bg-[#141417] text-[#8E8D8A]'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5 text-[#E5B980] shrink-0" />
-            <span className="hidden sm:inline font-mono text-[10px]">EQ</span>
+            <Sliders className="w-4 h-4 text-[#FF4D2D]" />
           </button>
+        </div>
+      </header>
 
-          {/* PWA Install Button */}
-          <div className="hidden sm:block">
-            <PWAInstallButton variant="header" />
+      {/* DESKTOP STUDIO RAIL (Fixed 236px left rail) */}
+      <aside
+        aria-label="Studio Rail TAKT"
+        className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#111114] border-r border-white/[0.07] flex-col justify-between select-none"
+      >
+        <div className="flex flex-col min-h-0">
+          {/* Brand Plate */}
+          <div className="h-16 px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectTab('home')}
+              aria-label="Kembali ke Jelajah TAKT"
+              className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FF4D2D] rounded-sm"
+            >
+              <TaktLogo compact />
+            </button>
+
+            <button
+              type="button"
+              onClick={onReplayIntro}
+              title="Putar ulang animasi intro"
+              aria-label="Putar ulang animasi intro TAKT"
+              className="w-8 h-8 rounded-[4px] hover:bg-white/[0.05] text-[#5E5D5A] hover:text-[#F4F3EF] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Quick Catalog Search Field */}
+          <div className="px-4 pt-4 pb-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#5E5D5A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchInput}
+                onFocus={onQuickSearchFocus}
+                onChange={(e) => onQuickSearchChange(e.target.value)}
+                placeholder="Cari katalog..."
+                aria-label="Pencarian cepat katalog global"
+                className="w-full h-9 pl-8 pr-7 rounded-[4px] bg-[#09090B] border border-white/[0.07] focus:border-[#FF4D2D] text-xs text-[#F4F3EF] placeholder:text-[#5E5D5A] focus:outline-none transition-colors"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => onQuickSearchChange('')}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Primary Navigation */}
+          <nav aria-label="Navigasi utama" className="px-3 py-3 space-y-0.5">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  className={`relative w-full h-10 px-3 rounded-[4px] text-[13px] font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white/[0.05] text-[#F4F3EF]'
+                      : 'text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.025]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-[2px] bg-[#FF4D2D]"
+                    />
+                  )}
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <span className={active ? 'text-[#FF4D2D]' : 'text-[#8E8D8A]'}>
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.count !== undefined && (
+                    <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Hardware Instruments Section */}
+          <div className="mx-4 my-2 border-t border-white/[0.07]" />
+
+          <div className="px-3 py-2 space-y-1">
+            <button
+              type="button"
+              onClick={onOpenListen}
+              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span className="inline-flex items-center gap-3">
+                <AudioLines className="w-4 h-4 text-[#FF4D2D]" />
+                <span>TAKT Listen</span>
+              </span>
+              <span className="font-mono text-[10px] text-[#5E5D5A]">MIC</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenEq}
+              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span className="inline-flex items-center gap-3">
+                <Sliders className={`w-4 h-4 ${eqEnabled ? 'text-[#FF4D2D]' : 'text-[#8E8D8A]'}`} />
+                <span>Equalizer 5-Band</span>
+              </span>
+              <span
+                className={`font-mono text-[10px] tabular-nums ${
+                  eqEnabled ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
+                }`}
+              >
+                {eqEnabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleExtraDataSaver}
+              aria-pressed={extraDataSaver}
+              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span className="inline-flex items-center gap-3">
+                {extraDataSaver ? (
+                  <EyeOff className="w-4 h-4 text-[#FF4D2D]" />
+                ) : (
+                  <ImageIcon className="w-4 h-4 text-[#8E8D8A]" />
+                )}
+                <span>Hemat Ekstra</span>
+              </span>
+              <span
+                className={`font-mono text-[10px] tabular-nums ${
+                  extraDataSaver ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
+                }`}
+              >
+                {extraDataSaver ? '0 KB' : 'STD'}
+              </span>
+            </button>
           </div>
         </div>
-      </div>
-    </header>
+
+        {/* Bottom Quiet Session Info + Optional PWA Install */}
+        <div className="p-4 border-t border-white/[0.07] space-y-3">
+          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+            <span className="text-[#8E8D8A]">{isOnline ? 'Hemat Kuota' : 'Offline Mode'}</span>
+            <span className="text-[#F4F3EF]">{formatBytes(sessionBytes)}</span>
+          </div>
+          <PWAInstallButton variant="header" />
+        </div>
+      </aside>
+    </>
   );
 };

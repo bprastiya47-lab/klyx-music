@@ -2,6 +2,12 @@ const { app, BrowserWindow, session } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 
+// Aktifkan Windows System Media Transport Controls (SMTC) & tombol media hardware
+app.commandLine.appendSwitch(
+  'enable-features',
+  'HardwareMediaKeyHandling,MediaSessionService'
+);
+
 let mainWindow;
 let serverProcess;
 
@@ -22,6 +28,17 @@ function startBackendServer() {
   });
 }
 
+function stopBackendServer() {
+  if (serverProcess) {
+    try {
+      serverProcess.kill();
+    } catch {
+      // Ignore
+    }
+    serverProcess = null;
+  }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -29,7 +46,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 640,
     title: 'TAKT',
-    backgroundColor: '#0A0C10',
+    backgroundColor: '#0D0D0F',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'public', 'pwa-512x512.png'),
     webPreferences: {
@@ -45,12 +62,24 @@ function createWindow() {
   });
 
   const loadApp = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.loadURL('http://localhost:3000').catch(() => {
       setTimeout(loadApp, 800);
     });
   };
 
   loadApp();
+
+  // Pastikan audio dihentikan & dimute seketika saat jendela utama ditutup
+  mainWindow.on('close', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        mainWindow.webContents.setAudioMuted(true);
+      } catch {
+        // Ignore
+      }
+    }
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -62,7 +91,11 @@ app.whenReady().then(() => {
   setTimeout(createWindow, 1200);
 });
 
+app.on('before-quit', () => {
+  stopBackendServer();
+});
+
 app.on('window-all-closed', () => {
-  if (serverProcess) serverProcess.kill();
+  stopBackendServer();
   if (process.platform !== 'darwin') app.quit();
 });

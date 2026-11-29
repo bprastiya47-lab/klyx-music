@@ -7,6 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -15,14 +16,14 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'TAKT — Spatial Acoustic Lounge & Offline Deck',
+          name: 'TAKT — Precision Hi-Fi Audio & Offline Deck',
           short_name: 'TAKT',
-          description: 'Pemutar musik berdurasi penuh hemat kuota dengan katalog Indonesia, Pop Jawa, Remix, Cover & Global serta simpan offline IndexedDB.',
-          theme_color: '#0A0C10',
-          background_color: '#0A0C10',
+          description: 'Pemutar musik berdurasi penuh hemat kuota dengan katalog global, pendeteksi lagu, Equalizer 5-Band, dan simpan offline IndexedDB.',
+          theme_color: '#0D0D0F',
+          background_color: '#0D0D0F',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: './',
+          scope: './',
           icons: [
             {
               src: '/pwa-192x192.png',

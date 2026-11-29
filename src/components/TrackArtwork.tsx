@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getOfflineBlob } from '../db/offlineStore';
+import { apiUrl, mediaProxyUrl } from '../lib/api';
 import type { Track } from '../types/music';
 import { dataTracker } from '../utils/dataTracker';
 import { GeometricCover } from './GeometricCover';
@@ -21,9 +22,10 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   isActive = false,
   preferHd = false,
   size = 'sm',
-  className = 'w-12 h-12 rounded-lg',
+  className = 'w-12 h-12 rounded-sm',
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  // 0 = proxied via apiUrl('/api/media-proxy?...'), 1 = direct remoteUrl fallback, 2 = failed (SVG fallback)
+  const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
   const [localArtUrl, setLocalArtUrl] = useState<string | null>(null);
 
   const remoteUrl = preferHd
@@ -31,7 +33,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     : track.artworkUrl || track.artworkHdUrl;
 
   useEffect(() => {
-    setImgFailed(false);
+    setFallbackStage(0);
   }, [track.id, remoteUrl]);
 
   // Prioritize local IndexedDB thumbnail when saved offline (0 KB network!)
@@ -57,7 +59,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     };
   }, [extraDataSaver, isOfflineSaved, track.id]);
 
-  if (extraDataSaver || imgFailed || (!localArtUrl && !remoteUrl)) {
+  if (extraDataSaver || fallbackStage === 2 || (!localArtUrl && !remoteUrl)) {
     return (
       <GeometricCover
         seed={track.id}
@@ -69,11 +71,20 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     );
   }
 
-  const src = localArtUrl || remoteUrl!;
+  let src: string;
+  if (localArtUrl) {
+    src = localArtUrl;
+  } else if (remoteUrl!.startsWith('/api/')) {
+    src = apiUrl(remoteUrl!);
+  } else if (fallbackStage === 0) {
+    src = mediaProxyUrl(remoteUrl!);
+  } else {
+    src = remoteUrl!;
+  }
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#14161B] shrink-0 ${className}`}
+      className={`relative overflow-hidden bg-[#141417] shrink-0 ${className}`}
     >
       <img
         src={src}
@@ -86,7 +97,13 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
             dataTracker.addArtworkLoad(remoteUrl, preferHd ? 24000 : 12000);
           }
         }}
-        onError={() => setImgFailed(true)}
+        onError={() => {
+          if (!localArtUrl && fallbackStage === 0 && remoteUrl && !remoteUrl.startsWith('/api/')) {
+            setFallbackStage(1);
+          } else {
+            setFallbackStage(2);
+          }
+        }}
         className="w-full h-full object-cover block"
       />
     </div>

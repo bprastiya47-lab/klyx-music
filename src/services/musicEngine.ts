@@ -1,5 +1,6 @@
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineMeta } from '../db/offlineStore';
+import { apiUrl, mediaProxyUrl } from '../lib/api';
 import {
   SEARCH_FILTER_OPTIONS,
   type HomeShelf,
@@ -30,9 +31,11 @@ async function queryFullCatalogApi(
 ): Promise<Track[]> {
   try {
     const res = await fetch(
-      `/api/catalog/search?q=${encodeURIComponent(query)}&mode=${encodeURIComponent(
-        mode
-      )}&limit=${limit}`,
+      apiUrl(
+        `/api/catalog/search?q=${encodeURIComponent(query)}&mode=${encodeURIComponent(
+          mode
+        )}&limit=${limit}`
+      ),
       { signal }
     );
     if (!res.ok) return [];
@@ -256,7 +259,7 @@ export async function recognizeAudioSample(
     reader.readAsDataURL(audioBlob);
   });
 
-  const res = await fetch('/api/recognize/audio', {
+  const res = await fetch(apiUrl('/api/recognize/audio'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -311,7 +314,7 @@ export async function recognizeByLyrics(query: string): Promise<{
   const clean = query.trim();
   if (clean.length < 3) return { matched: false, tracks: [] };
 
-  const res = await fetch(`/api/recognize/lyrics?q=${encodeURIComponent(clean)}`);
+  const res = await fetch(apiUrl(`/api/recognize/lyrics?q=${encodeURIComponent(clean)}`));
   if (!res.ok) return { matched: false, tracks: [] };
 
   const text = await res.text();
@@ -388,7 +391,7 @@ export async function resolveFullPlayback(track: Track): Promise<FullStreamResol
   if (track.source === 'audius' && track.streamUrl) {
     return {
       engine: 'html-audio',
-      playableUrl: `/api/media-proxy?url=${encodeURIComponent(track.streamUrl)}`,
+      playableUrl: mediaProxyUrl(track.streamUrl),
       providerLabel: 'Audius Full MP3',
       resolvedDuration: track.duration,
     };
@@ -402,7 +405,7 @@ export async function resolveFullPlayback(track: Track): Promise<FullStreamResol
     });
     if (track.videoId) params.set('videoId', track.videoId);
 
-    const res = await fetch(`/api/resolve-full-stream?${params.toString()}`);
+    const res = await fetch(apiUrl(`/api/resolve-full-stream?${params.toString()}`));
     if (res.ok) {
       const data = (await res.json()) as {
         mode?: 'direct-audio' | 'youtube-iframe';
@@ -415,7 +418,7 @@ export async function resolveFullPlayback(track: Track): Promise<FullStreamResol
       if (data.mode === 'direct-audio' && data.streamUrl) {
         return {
           engine: 'html-audio',
-          playableUrl: `/api/media-proxy?url=${encodeURIComponent(data.streamUrl)}`,
+          playableUrl: mediaProxyUrl(data.streamUrl),
           providerLabel: data.providerLabel || 'Piped Full Audio',
           resolvedDuration: data.duration || track.duration,
         };
@@ -492,7 +495,7 @@ export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
       artist: track.artist,
       duration: String(Math.round(track.duration || 0)),
     });
-    const res = await fetch(`/api/lyrics?${params.toString()}`);
+    const res = await fetch(apiUrl(`/api/lyrics?${params.toString()}`));
     if (!res.ok) return { synced: [], plain: null };
     const text = await res.text();
     dataTracker.addApiBytes(new Blob([text]).size);
@@ -545,7 +548,7 @@ export async function downloadTrackBundle(
     if (best?.streamUrl) {
       resolved = {
         engine: 'html-audio',
-        playableUrl: `/api/media-proxy?url=${encodeURIComponent(best.streamUrl)}`,
+        playableUrl: mediaProxyUrl(best.streamUrl),
         providerLabel: 'Audius Full MP3',
         resolvedDuration: best.duration,
       };
@@ -557,7 +560,7 @@ export async function downloadTrackBundle(
   }
 
   onProgress(18);
-  const response = await fetch(resolved.playableUrl!);
+  const response = await fetch(apiUrl(resolved.playableUrl!));
   if (!response.ok) {
     throw new Error(`Gagal mengunduh audio (HTTP ${response.status}).`);
   }
@@ -597,7 +600,7 @@ export async function downloadTrackBundle(
 
   const artPromise: Promise<Blob | null> =
     !skipArtwork && track.artworkUrl
-      ? fetch(`/api/media-proxy?url=${encodeURIComponent(track.artworkUrl)}`)
+      ? fetch(mediaProxyUrl(track.artworkUrl))
           .then(async (r) => {
             if (!r.ok) return null;
             const b = await r.blob();

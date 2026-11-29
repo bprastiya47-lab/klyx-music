@@ -523,7 +523,7 @@ export default function App() {
   const hasCurrentTrack = Boolean(player.currentTrack);
 
   return (
-    <div className="relative min-h-screen bg-[#0A0C10] text-[#F1F5F9] flex flex-col">
+    <div className="relative min-h-screen bg-[#0D0D0F] text-[#F4F3EF] flex flex-col">
       {/* Curved-Path 1.30s Intro Splash Screen */}
       {showSplash && (
         <SplashIntro
@@ -533,16 +533,7 @@ export default function App() {
         />
       )}
 
-      {/* Soft Ambient Acoustic Aura at Top of Viewport */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-x-0 top-0 h-[440px] pointer-events-none transition-all duration-1000 z-0"
-        style={{
-          background: `radial-gradient(ellipse 70% 55% at 50% -10%, rgba(${player.ambientColor}, 0.16) 0%, rgba(${player.ambientColor}, 0.04) 48%, transparent 78%)`,
-        }}
-      />
-
-      {/* Floating Top Bar */}
+      {/* Desktop Studio Rail (left 236px) & Compact Mobile Top Bar */}
       <FloatingTopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -562,152 +553,152 @@ export default function App() {
         eqEnabled={player.eqEnabled}
         onToggleExtraDataSaver={handleToggleExtraDataSaver}
         onOpenEq={() => setEqOpen(true)}
+        onOpenListen={() => setListenOpen(true)}
         onReplayIntro={handleReplayIntro}
       />
 
-      {/* Offline Banner */}
-      {!isOnline && (
-        <div className="relative z-20 mx-3 sm:mx-6 mt-3">
-          <div className="max-w-[1400px] mx-auto rounded-2xl bg-[#13161E]/95 border border-[#E5B980]/30 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-[#F1F5F9]">
-              <WifiOff className="w-3.5 h-3.5 text-[#E5B980] shrink-0" />
-              <span>Offline Deck Aktif — Memutar lagu tersimpan lokal (0 KB kuota).</span>
+      {/* Main Content Workspace (offset right of Desktop Studio Rail) */}
+      <div className="md:pl-[236px] flex-1 flex flex-col min-w-0">
+        {/* Offline Banner */}
+        {!isOnline && (
+          <div className="border-b border-white/[0.07] bg-[#141417] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium text-[#F4F3EF]">
+              <WifiOff className="w-3.5 h-3.5 text-[#FF4D2D] shrink-0" />
+              <span>Offline Deck Aktif — Memutar rekaman tersimpan lokal (0 KB).</span>
             </span>
             {activeTab !== 'offline' && (
               <button
                 type="button"
                 onClick={() => setActiveTab('offline')}
-                className="font-mono text-[11px] font-semibold text-[#E5B980] hover:underline whitespace-nowrap cursor-pointer"
+                className="font-mono text-[11px] text-[#FF4D2D] hover:underline whitespace-nowrap cursor-pointer"
               >
                 Buka Offline Deck
               </button>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Playback Error Banner */}
-      {player.error && (
-        <div className="relative z-20 mx-3 sm:mx-6 mt-3">
-          <div className="max-w-[1400px] mx-auto rounded-2xl bg-[#13161E] border border-[#E5B980]/45 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="text-[#F1F5F9]">{player.error}</span>
+        {/* Playback Error Banner */}
+        {player.error && (
+          <div className="border-b border-[#FF4D2D]/35 bg-[#141417] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="text-[#F4F3EF]">{player.error}</span>
             <button
               type="button"
               onClick={player.clearError}
               aria-label="Tutup pesan kesalahan"
-              className="text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+              className="text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Main Canvas with Smooth Tab Transitions */}
-      <main
-        className={`relative z-10 flex-1 ${hasCurrentTrack ? 'pb-44 md:pb-28' : 'pb-24 md:pb-12'}`}
-      >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {activeTab === 'home' && (
-              <HomeView
-                shelves={shelves}
-                recentlyPlayed={recentlyPlayed}
-                isLoading={homeLoading}
-                fromCache={homeFromCache}
-                isOnline={isOnline}
-                extraDataSaver={extraDataSaver}
-                currentTrack={player.currentTrack}
-                isPlaying={player.isPlaying}
-                offlineIds={offlineIds}
-                downloads={downloads}
-                onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
-                onPlayTrack={player.playTrack}
-                onTogglePlayPause={player.togglePlayPause}
-                onDownloadTrack={(t) => handleDownloadTrack(t)}
-                onOpenContextMenu={setContextTrack}
-                onGoExplore={() => setActiveTab('search')}
-              />
-            )}
+        {/* Main Canvas */}
+        <main
+          className={`flex-1 ${hasCurrentTrack ? 'pb-36 md:pb-24' : 'pb-20 md:pb-10'}`}
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {activeTab === 'home' && (
+                <HomeView
+                  shelves={shelves}
+                  recentlyPlayed={recentlyPlayed}
+                  isLoading={homeLoading}
+                  fromCache={homeFromCache}
+                  isOnline={isOnline}
+                  extraDataSaver={extraDataSaver}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  offlineIds={offlineIds}
+                  downloads={downloads}
+                  onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
+                  onPlayTrack={player.playTrack}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onOpenContextMenu={setContextTrack}
+                  onGoExplore={() => setActiveTab('search')}
+                />
+              )}
 
-            {activeTab === 'search' && (
-              <SearchView
-                searchInput={searchInput}
-                debouncedQuery={debouncedQuery}
-                filterMode={searchFilterMode}
-                results={searchResults}
-                isLoading={searchLoading}
-                fromCache={searchFromCache}
-                extraDataSaver={extraDataSaver}
-                currentTrack={player.currentTrack}
-                isPlaying={player.isPlaying}
-                offlineIds={offlineIds}
-                downloads={downloads}
-                onSearchChange={setSearchInput}
-                onFilterModeChange={handleFilterModeChange}
-                onQuickExploreMood={handleQuickExploreMood}
-                onOpenListenModal={() => setListenOpen(true)}
-                onPlayTrack={player.playTrack}
-                onTogglePlayPause={player.togglePlayPause}
-                onDownloadTrack={(t) => handleDownloadTrack(t)}
-                onOpenContextMenu={setContextTrack}
-              />
-            )}
+              {activeTab === 'search' && (
+                <SearchView
+                  searchInput={searchInput}
+                  debouncedQuery={debouncedQuery}
+                  filterMode={searchFilterMode}
+                  results={searchResults}
+                  isLoading={searchLoading}
+                  fromCache={searchFromCache}
+                  extraDataSaver={extraDataSaver}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  offlineIds={offlineIds}
+                  downloads={downloads}
+                  onSearchChange={setSearchInput}
+                  onFilterModeChange={handleFilterModeChange}
+                  onQuickExploreMood={handleQuickExploreMood}
+                  onOpenListenModal={() => setListenOpen(true)}
+                  onPlayTrack={player.playTrack}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onOpenContextMenu={setContextTrack}
+                />
+              )}
 
-            {activeTab === 'playlists' && (
-              <PlaylistsView
-                playlists={playlists}
-                selectedPlaylistId={selectedPlaylistId}
-                extraDataSaver={extraDataSaver}
-                currentTrack={player.currentTrack}
-                isPlaying={player.isPlaying}
-                offlineIds={offlineIds}
-                downloads={downloads}
-                batchProgress={batchProgress}
-                showCreateModal={showCreatePlaylistModal}
-                onSetShowCreateModal={setShowCreatePlaylistModal}
-                onSelectPlaylist={setSelectedPlaylistId}
-                onCreatePlaylist={handleCreatePlaylist}
-                onDeletePlaylist={handleDeletePlaylist}
-                onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
-                onReorderPlaylistTrack={handleReorderPlaylistTrack}
-                onDownloadAllPlaylist={handleDownloadAllPlaylist}
-                onPlayTrack={player.playTrack}
-                onTogglePlayPause={player.togglePlayPause}
-                onDownloadTrack={(t) => handleDownloadTrack(t)}
-                onOpenContextMenu={setContextTrack}
-                onGoSearch={() => setActiveTab('search')}
-              />
-            )}
+              {activeTab === 'playlists' && (
+                <PlaylistsView
+                  playlists={playlists}
+                  selectedPlaylistId={selectedPlaylistId}
+                  extraDataSaver={extraDataSaver}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  offlineIds={offlineIds}
+                  downloads={downloads}
+                  batchProgress={batchProgress}
+                  showCreateModal={showCreatePlaylistModal}
+                  onSetShowCreateModal={setShowCreatePlaylistModal}
+                  onSelectPlaylist={setSelectedPlaylistId}
+                  onCreatePlaylist={handleCreatePlaylist}
+                  onDeletePlaylist={handleDeletePlaylist}
+                  onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+                  onReorderPlaylistTrack={handleReorderPlaylistTrack}
+                  onDownloadAllPlaylist={handleDownloadAllPlaylist}
+                  onPlayTrack={player.playTrack}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onOpenContextMenu={setContextTrack}
+                  onGoSearch={() => setActiveTab('search')}
+                />
+              )}
 
-            {activeTab === 'offline' && (
-              <OfflineDeckView
-                offlineTracks={offlineTracks}
-                extraDataSaver={extraDataSaver}
-                isOnline={isOnline}
-                currentTrack={player.currentTrack}
-                isPlaying={player.isPlaying}
-                onPlayTrack={player.playTrack}
-                onTogglePlayPause={player.togglePlayPause}
-                onOpenContextMenu={setContextTrack}
-                onDeleteOffline={handleDeleteOffline}
-                onClearAllOffline={handleClearAllOffline}
-                onGoExplore={() => setActiveTab('home')}
-                onSaveStarterPack={handleSaveStarterPack}
-                isSavingStarter={isSavingStarter}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+              {activeTab === 'offline' && (
+                <OfflineDeckView
+                  offlineTracks={offlineTracks}
+                  extraDataSaver={extraDataSaver}
+                  isOnline={isOnline}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  onPlayTrack={player.playTrack}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onOpenContextMenu={setContextTrack}
+                  onDeleteOffline={handleDeleteOffline}
+                  onClearAllOffline={handleClearAllOffline}
+                  onGoExplore={() => setActiveTab('home')}
+                  onSaveStarterPack={handleSaveStarterPack}
+                  isSavingStarter={isSavingStarter}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
 
-      {/* Centered Floating Dynamic Island Dock */}
+      {/* Docked Precision Transport Console + Full-Screen Studio Deck */}
       <DynamicIslandPlayer
         player={player}
         expanded={islandExpanded}
@@ -722,7 +713,7 @@ export default function App() {
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
       />
 
-      {/* Mobile Floating Pill Navigation */}
+      {/* Mobile Bottom Dock */}
       <MobileBottomNav
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -732,7 +723,7 @@ export default function App() {
         offlineCount={offlineTracks.length}
       />
 
-      {/* TAKT Listen Song Recognizer Modal (Audio + Web Speech / LRCLIB) */}
+      {/* TAKT Listen Precision Oscilloscope & VU-Meter Modal */}
       <TaktListenModal
         open={listenOpen}
         extraDataSaver={extraDataSaver}
@@ -749,7 +740,7 @@ export default function App() {
         }}
       />
 
-      {/* Track Context Menu (•••) */}
+      {/* Track Context Menu */}
       <TrackContextMenu
         track={contextTrack}
         playlists={playlists}
@@ -792,13 +783,13 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* Toast Feedback */}
+      {/* Clean Matte Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm rounded-2xl border border-[#E5B980]/40 bg-[#13161E]/95 backdrop-blur-2xl px-4 py-3 text-xs text-[#F1F5F9] shadow-2xl flex items-center justify-between gap-3 ${
-            hasCurrentTrack ? 'bottom-40 md:bottom-24' : 'bottom-24 md:bottom-6'
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm rounded-[4px] border border-white/[0.12] bg-[#141417] px-4 py-3 text-xs text-[#F4F3EF] shadow-2xl flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-36 md:bottom-24' : 'bottom-20 md:bottom-6'
           }`}
         >
           <span>{toast}</span>
@@ -806,7 +797,7 @@ export default function App() {
             type="button"
             onClick={() => setToast(null)}
             aria-label="Tutup notifikasi"
-            className="text-[#94A3B8] hover:text-[#F1F5F9] shrink-0 cursor-pointer"
+            className="text-[#8E8D8A] hover:text-[#F4F3EF] shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

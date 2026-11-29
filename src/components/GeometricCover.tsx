@@ -18,7 +18,7 @@ function hashSeed(str: string): number {
 }
 
 /**
- * Deterministic 0-byte Acoustic Lounge SVG cover art.
+ * Deterministic 0-byte Swiss Acoustic SVG cover art (Braun / Dieter Rams grille geometry).
  * Replaces external images completely when Extra Data Saver mode is active.
  */
 export const GeometricCover: React.FC<GeometricCoverProps> = ({
@@ -35,19 +35,19 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#0D1017] border border-white/[0.06] flex items-center justify-center select-none ${className}`}
-      aria-label={label ? `Sampul geometris ${label}` : 'Sampul geometris'}
+      className={`relative overflow-hidden bg-[#111114] border border-white/[0.07] flex items-center justify-center select-none ${className}`}
+      aria-label={label ? `Sampul akustik ${label}` : 'Sampul akustik'}
     >
       <svg viewBox="0 0 100 100" className="w-full h-full block" aria-hidden="true">
-        <rect width="100" height="100" fill="#0D1017" />
+        <rect width="100" height="100" fill="#111114" />
 
-        {/* Pattern 0: Acoustic Perforation Matrix */}
+        {/* Pattern 0: Braun Speaker Perforation Matrix */}
         {patternType === 0 && (
           <g>
             {Array.from({ length: 6 }).map((_, r) =>
               Array.from({ length: 6 }).map((__, c) => {
                 const idx = r * 6 + c;
-                const isGold = isActive
+                const isSignal = isActive
                   ? r === 2 && c >= 1 && c <= 4
                   : idx === (h % 24) + 6;
                 return (
@@ -55,8 +55,8 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                     key={`${r}-${c}`}
                     cx={17 + c * 13.2}
                     cy={17 + r * 13.2}
-                    r={2.6}
-                    fill={isGold ? '#E5B980' : (r + c) % 2 === 0 ? '#242A38' : '#181C26'}
+                    r={2.4}
+                    fill={isSignal ? '#FF4D2D' : (r + c) % 2 === 0 ? '#2C2C31' : '#1E1E22'}
                   />
                 );
               })
@@ -64,27 +64,34 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
           </g>
         )}
 
-        {/* Pattern 1: Concentric Vinyl Grooves */}
+        {/* Pattern 1: Concentric Turntable Platter Grooves */}
         {patternType === 1 && (
           <g>
-            <circle cx="50" cy="50" r="40" fill="none" stroke="#1A1F2B" strokeWidth="1.2" />
-            <circle cx="50" cy="50" r="31" fill="none" stroke="#222836" strokeWidth="1.2" />
-            <circle cx="50" cy="50" r="22" fill="none" stroke="#2B3345" strokeWidth="1.4" />
-            <circle cx="50" cy="50" r="13" fill="none" stroke={isActive ? '#E5B980' : '#3A4358'} strokeWidth="1.8" />
-            <circle cx="50" cy="50" r="4.5" fill="#E5B980" />
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#1E1E22" strokeWidth="1" />
+            <circle cx="50" cy="50" r="31" fill="none" stroke="#26262B" strokeWidth="1" />
+            <circle cx="50" cy="50" r="22" fill="none" stroke="#303036" strokeWidth="1.2" />
+            <circle
+              cx="50"
+              cy="50"
+              r="13"
+              fill="none"
+              stroke={isActive ? '#FF4D2D' : '#45454B'}
+              strokeWidth="1.4"
+            />
+            <circle cx="50" cy="50" r="3.5" fill="#FF4D2D" />
             <line
               x1="50"
               y1="50"
               x2={accentSlot % 2 === 0 ? '82' : '18'}
               y2="18"
-              stroke="#E5B980"
-              strokeOpacity="0.7"
-              strokeWidth="1.4"
+              stroke="#FF4D2D"
+              strokeOpacity="0.85"
+              strokeWidth="1.2"
             />
           </g>
         )}
 
-        {/* Pattern 2: Harmonic Lounge Bars */}
+        {/* Pattern 2: Precision Metering Columns */}
         {patternType === 2 && (
           <g>
             {[0, 1, 2, 3, 4, 5, 6].map((i) => {
@@ -93,52 +100,57 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
               return (
                 <rect
                   key={i}
-                  x={12 + i * 11.5}
+                  x={13 + i * 11.2}
                   y={84 - barH}
-                  width="6.5"
-                  rx="3.25"
+                  width="5.5"
+                  rx="1"
                   height={barH}
-                  fill={highlight ? '#E5B980' : '#1E2432'}
+                  fill={highlight ? '#FF4D2D' : '#26262B'}
                 />
               );
             })}
-            <line x1="10" y1="84" x2="90" y2="84" stroke="#2D3546" strokeWidth="1.2" />
+            <line x1="10" y1="84" x2="90" y2="84" stroke="#36363C" strokeWidth="1" />
           </g>
         )}
 
-        {/* Pattern 3: Acoustic Curve & Node */}
+        {/* Pattern 3: Harmonic Phase Curve */}
         {patternType === 3 && (
           <g>
             <path
               d="M12 72 C 30 22, 65 24, 88 54"
               fill="none"
-              stroke="#273043"
-              strokeWidth="2.5"
+              stroke="#2A2A30"
+              strokeWidth="2"
               strokeLinecap="round"
             />
             <path
               d="M12 58 C 34 26, 62 32, 86 24"
               fill="none"
-              stroke={isActive ? '#E5B980' : '#475569'}
-              strokeWidth="2.2"
+              stroke={isActive ? '#FF4D2D' : '#5E5D5A'}
+              strokeWidth="1.8"
               strokeLinecap="round"
             />
-            <circle cx={accentSlot % 2 === 0 ? 74 : 28} cy={accentSlot < 2 ? 32 : 62} r="7" fill="#E5B980" />
+            <circle
+              cx={accentSlot % 2 === 0 ? 74 : 28}
+              cy={accentSlot < 2 ? 32 : 62}
+              r="5.5"
+              fill="#FF4D2D"
+            />
           </g>
         )}
 
-        {/* Pattern 4: Louvered Acoustic Panel */}
+        {/* Pattern 4: Machined Louvered Grille */}
         {patternType === 4 && (
           <g>
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <rect
                 key={i}
                 x="12"
-                y={14 + i * 13}
-                width={i === accentSlot + 1 ? 52 : 76}
-                height="5.5"
-                rx="2.75"
-                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#E5B980' : '#1E2330'}
+                y={15 + i * 13}
+                width={i === accentSlot + 1 ? 48 : 76}
+                height="4.5"
+                rx="1"
+                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#FF4D2D' : '#242429'}
               />
             ))}
           </g>
@@ -146,9 +158,9 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
       </svg>
 
       {size === 'lg' && (
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between font-mono text-[10px] tracking-wider text-[#94A3B8]">
+        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between font-mono text-[10px] tracking-wider text-[#8E8D8A]">
           <span>TK-{code}</span>
-          <span className={isActive ? 'text-[#E5B980]' : ''}>0 KB SVG</span>
+          <span className={isActive ? 'text-[#FF4D2D]' : ''}>0 KB SVG</span>
         </div>
       )}
     </div>

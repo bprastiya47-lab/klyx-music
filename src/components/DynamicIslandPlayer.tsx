@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronDown,
+  ChevronUp,
   Download,
   ListMusic,
   Loader2,
@@ -11,13 +12,13 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  Radio,
   Repeat,
   Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
   Sliders,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -44,6 +45,26 @@ interface DynamicIslandPlayerProps {
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
 
+/**
+ * Generates a deterministic acoustic waveform profile per track for the tactile scrubber.
+ */
+function buildWaveformBars(seed: string, count = 64): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const bars: number[] = [];
+  for (let i = 0; i < count; i++) {
+    h = (Math.imul(h ^ (i * 374761393), 668265263) >>> 0);
+    const base = 0.24 + ((h % 1000) / 1000) * 0.62;
+    const envelope = Math.sin((i / (count - 1)) * Math.PI);
+    const shaped = Math.min(1, Math.max(0.16, base * (0.45 + envelope * 0.65)));
+    bars.push(shaped);
+  }
+  return bars;
+}
+
 export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   player,
   expanded,
@@ -59,11 +80,17 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
 }) => {
   const [mobilePanel, setMobilePanel] = useState<'player' | 'lyrics'>('player');
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
+  const waveformRef = useRef<HTMLDivElement | null>(null);
 
   const track = player.currentTrack;
 
   const psychProfile = useMemo(
     () => (track ? analyzeTrackPsychology(track) : null),
+    [track]
+  );
+
+  const waveformBars = useMemo(
+    () => (track ? buildWaveformBars(track.id, 64) : []),
     [track]
   );
 
@@ -99,219 +126,300 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     player.setSleepTimer(SLEEP_CYCLE[(idx + 1) % SLEEP_CYCLE.length]);
   };
 
-  const isLocalDeck = player.playbackOrigin === 'offline' || player.playbackOrigin === 'studio';
-  const sourceStatusBadge = isLocalDeck ? 'OFFLINE DECK' : 'FULL STREAM';
-  const expandedOriginLabel =
-    player.playbackOrigin === 'offline'
-      ? 'OFFLINE DECK · 0 KB KUOTA'
-      : player.playbackOrigin === 'studio'
-        ? 'OFFLINE DECK · STUDIO 0 KB'
-        : `FULL STREAM · ${(player.providerLabel || 'GLOBAL AUDIO').toUpperCase()}`;
+  const handleWaveformSeek = (clientX: number) => {
+    if (!waveformRef.current || player.duration <= 0) return;
+    const rect = waveformRef.current.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    player.seekTo(ratio * player.duration);
+  };
 
-  const shouldMarquee = track.title.length > 22;
+  const isLocalDeck = player.playbackOrigin === 'offline' || player.playbackOrigin === 'studio';
+  const sourceLabel =
+    player.playbackOrigin === 'offline'
+      ? 'Offline Deck · 0 KB'
+      : player.playbackOrigin === 'studio'
+        ? 'Studio Master · 0 KB'
+        : player.providerLabel || 'Global Audio Stream';
 
   return (
     <>
-      {/* 1. COMPACT FLOATING DYNAMIC ISLAND PILL */}
+      {/* 1. COMPACT PRECISION TRANSPORT CONSOLE (Docked Bottom) */}
       <AnimatePresence>
         {!expanded && (
           <motion.div
-            key="dynamic-island-compact"
-            initial={{ y: 40, opacity: 0, scale: 0.92 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 20, opacity: 0, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="fixed bottom-[82px] md:bottom-5 left-3 right-3 md:left-6 md:right-6 z-40 flex justify-center pointer-events-none"
+            key="takt-transport-console"
+            initial={{ y: 24, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 16, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed left-0 right-0 md:left-[236px] bottom-[56px] md:bottom-0 z-40 bg-[#141417] border-t border-white/[0.08]"
           >
+            {/* Razor-thin top progress line (interactive on desktop) */}
             <div
-              onClick={() => onSetExpanded(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSetExpanded(true);
-                }
+              onClick={(e) => {
+                if (player.duration <= 0) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                player.seekTo(ratio * player.duration);
               }}
-              aria-label={`Buka pemutar penuh untuk ${track.title}`}
-              style={{
-                boxShadow: `0 18px 46px rgba(0,0,0,0.72), 0 0 0 1px rgba(255,255,255,0.08), 0 4px 28px rgba(${player.ambientColor}, 0.22)`,
-              }}
-              className="pointer-events-auto relative w-full max-w-[600px] rounded-full bg-[#13161E]/95 backdrop-blur-2xl px-2.5 py-2 flex items-center gap-3 overflow-hidden cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-transform"
+              className="relative h-[3px] w-full bg-white/[0.07] cursor-pointer group"
+              role="presentation"
             >
               <div
-                aria-hidden="true"
-                className="absolute inset-0 pointer-events-none opacity-22"
-                style={{
-                  background: `radial-gradient(circle at 12% 50%, rgba(${player.ambientColor}, 0.65), transparent 55%)`,
-                }}
+                className="h-full bg-[#FF4D2D] transition-[width] duration-150 ease-linear"
+                style={{ width: `${progressPct}%` }}
               />
+            </div>
 
-              {/* Rotating Mini Album Art Disc */}
+            <div className="h-[64px] md:h-[76px] px-3 sm:px-6 flex items-center justify-between gap-3 md:gap-6">
+              {/* Left: Precision Framed Artwork + Track Title/Artist */}
               <div
-                className={`relative w-11 h-11 rounded-full overflow-hidden ring-2 ring-[#E5B980]/30 shrink-0 ${
-                  player.isPlaying ? 'animate-takt-spin' : 'animate-takt-spin-paused'
-                }`}
+                onClick={() => onSetExpanded(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSetExpanded(true);
+                  }
+                }}
+                aria-label={`Buka dek pemutar penuh untuk ${track.title}`}
+                className="flex items-center gap-3 min-w-0 flex-1 md:flex-initial md:w-[30%] cursor-pointer group"
               >
-                <TrackArtwork
-                  track={track}
-                  extraDataSaver={extraDataSaver}
-                  isOfflineSaved={isOfflineSaved}
-                  isActive
-                  className="w-full h-full rounded-full"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 m-auto w-2.5 h-2.5 rounded-full bg-[#0A0C10] border border-white/25"
-                />
-              </div>
+                <div className="relative w-11 h-11 md:w-12 md:h-12 rounded-[3px] overflow-hidden border border-white/[0.1] bg-[#09090B] shrink-0">
+                  <TrackArtwork
+                    track={track}
+                    extraDataSaver={extraDataSaver}
+                    isOfflineSaved={isOfflineSaved}
+                    isActive
+                    className="w-full h-full rounded-none"
+                  />
+                </div>
 
-              {/* Marquee Title + Artist + Audio Source Status Indicator */}
-              <div className="relative min-w-0 flex-1 overflow-hidden">
-                <div className="overflow-hidden whitespace-nowrap">
-                  <p
-                    className={`text-sm font-semibold tracking-tight text-[#F1F5F9] ${
-                      shouldMarquee ? 'animate-takt-marquee' : 'truncate'
-                    }`}
-                  >
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] md:text-sm font-semibold text-[#F4F3EF] truncate group-hover:text-[#FF4D2D] transition-colors">
                     {track.title}
                   </p>
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#8E8D8A] truncate mt-0.5">
+                    <span className="truncate">{track.artist}</span>
+                    <span aria-hidden="true" className="hidden sm:inline text-white/20">
+                      ·
+                    </span>
+                    <span
+                      className={`hidden sm:inline font-mono text-[10px] shrink-0 ${
+                        isLocalDeck ? 'text-[#FF4D2D]' : 'text-[#8E8D8A]'
+                      }`}
+                    >
+                      {isLocalDeck ? 'Offline' : 'Stream'}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#94A3B8] truncate">
-                  <span className="truncate">{track.artist}</span>
-                  <span aria-hidden="true" className="text-white/20">
-                    ·
-                  </span>
-                  <span
-                    className={`font-mono text-[9.5px] font-semibold tracking-wider shrink-0 ${
-                      isLocalDeck ? 'text-[#E5B980]' : 'text-[#94A3B8]'
+              </div>
+
+              {/* Center: Desktop Full Transport + Timecode */}
+              <div className="hidden md:flex flex-col items-center justify-center flex-1 max-w-[440px]">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={player.toggleShuffle}
+                    aria-label="Mode acak"
+                    aria-pressed={player.shuffle}
+                    className={`w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
+                      player.shuffle
+                        ? 'text-[#FF4D2D]'
+                        : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
                     }`}
                   >
-                    {sourceStatusBadge}
-                  </span>
+                    <Shuffle className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={player.prevTrack}
+                    aria-label="Trek sebelumnya"
+                    className="w-9 h-9 rounded-[4px] text-[#F4F3EF] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <SkipBack className="w-4 h-4 fill-current" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={player.togglePlayPause}
+                    aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                    className="w-11 h-11 rounded-full bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    {player.isLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : player.isPlaying ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={player.nextTrack}
+                    aria-label="Trek berikutnya"
+                    className="w-9 h-9 rounded-[4px] text-[#F4F3EF] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <SkipForward className="w-4 h-4 fill-current" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={player.cycleRepeat}
+                    aria-label={`Ulang: ${player.repeat}`}
+                    className={`w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
+                      player.repeat !== 'off'
+                        ? 'text-[#FF4D2D]'
+                        : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
+                    }`}
+                  >
+                    {player.repeat === 'one' ? (
+                      <Repeat1 className="w-4 h-4" />
+                    ) : (
+                      <Repeat className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-[#8E8D8A] mt-0.5">
+                  <span className="text-[#F4F3EF]">{formatDuration(player.currentTime)}</span>
+                  <span aria-hidden="true">/</span>
+                  <span>{formatDuration(player.duration)}</span>
                 </div>
               </div>
 
-              {/* Animated Mini Waveform Equalizer */}
-              <div
-                aria-hidden="true"
-                className="hidden sm:flex items-end gap-[2.5px] h-4 px-1 shrink-0"
-              >
-                <span
-                  className={`w-[2.5px] h-full rounded-full bg-[#E5B980] origin-bottom ${
-                    player.isPlaying ? 'takt-wave-1' : 'scale-y-[0.28]'
-                  }`}
-                />
-                <span
-                  className={`w-[2.5px] h-full rounded-full bg-[#F0CCA0] origin-bottom ${
-                    player.isPlaying ? 'takt-wave-2' : 'scale-y-[0.45]'
-                  }`}
-                />
-                <span
-                  className={`w-[2.5px] h-full rounded-full bg-[#E5B980] origin-bottom ${
-                    player.isPlaying ? 'takt-wave-3' : 'scale-y-[0.25]'
-                  }`}
-                />
-                <span
-                  className={`w-[2.5px] h-full rounded-full bg-[#94A3B8] origin-bottom ${
-                    player.isPlaying ? 'takt-wave-4' : 'scale-y-[0.35]'
-                  }`}
-                />
-              </div>
+              {/* Right: Mobile Quick Controls / Desktop Utility & Volume */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 md:w-[30%] md:justify-end">
+                {/* Mobile Play & Next */}
+                <div className="flex md:hidden items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={player.togglePlayPause}
+                    aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                    className="w-11 h-11 rounded-full bg-[#FF4D2D] text-[#0D0D0F] active:scale-95 transition-transform flex items-center justify-center cursor-pointer"
+                  >
+                    {player.isLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : player.isPlaying ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    )}
+                  </button>
 
-              {/* Quick Transport Buttons */}
-              <div
-                className="relative flex items-center gap-1 shrink-0"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  onClick={() => onFindSimilarByPsychology(track)}
-                  title="Cari lagu serupa berdasarkan profil psikologi musik"
-                  aria-label="Cari lagu serupa"
-                  className="hidden sm:flex w-9 h-9 rounded-full bg-white/[0.05] hover:bg-[#E5B980]/15 text-[#94A3B8] hover:text-[#E5B980] items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={player.nextTrack}
+                    aria-label="Lagu berikutnya"
+                    className="w-11 h-11 rounded-[4px] text-[#F4F3EF] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <SkipForward className="w-4 h-4" />
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={player.togglePlayPause}
-                  aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                  className="w-10 h-10 rounded-full bg-[#E5B980] hover:bg-[#F0CCA0] text-[#0A0C10] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                >
-                  {player.isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : player.isPlaying ? (
-                    <Pause className="w-4 h-4 fill-[#0A0C10]" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-[#0A0C10] ml-0.5" />
-                  )}
-                </button>
+                {/* Desktop Volume + EQ + Queue + Expand */}
+                <div className="hidden md:flex items-center gap-2.5">
+                  <div className="hidden xl:flex items-center gap-2 w-28">
+                    <button
+                      type="button"
+                      onClick={() => player.setVolume(player.volume > 0 ? 0 : 0.9)}
+                      aria-label={player.volume > 0 ? 'Bisukan' : 'Aktifkan suara'}
+                      className="text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                    >
+                      {player.volume === 0 ? (
+                        <VolumeX className="w-4 h-4 text-[#FF4D2D]" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={player.volume}
+                      onChange={(e) => player.setVolume(parseFloat(e.target.value))}
+                      aria-label="Volume"
+                      className="takt-range w-full"
+                    />
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={player.nextTrack}
-                  aria-label="Lagu berikutnya"
-                  className="w-10 h-10 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[#F1F5F9] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <SkipForward className="w-4 h-4" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={onOpenEq}
+                    title="Equalizer 5-Band"
+                    aria-label="Buka Equalizer 5-Band"
+                    className={`h-9 px-2.5 rounded-[4px] border text-[11px] font-mono inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      player.eqEnabled
+                        ? 'border-[#FF4D2D]/40 text-[#F4F3EF] bg-[#FF4D2D]/10'
+                        : 'border-white/[0.07] text-[#8E8D8A] hover:text-[#F4F3EF]'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-[#FF4D2D]" />
+                    <span>EQ</span>
+                  </button>
 
-              {/* Curved Bottom Hairline Progress */}
-              <div className="absolute bottom-0 left-6 right-6 h-[2px] bg-white/[0.08] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#E5B980] transition-[width] duration-150 ease-linear"
-                  style={{ width: `${progressPct}%` }}
-                />
+                  <button
+                    type="button"
+                    onClick={onOpenQueue}
+                    title="Antrean putar"
+                    aria-label="Buka antrean putar"
+                    className="w-9 h-9 rounded-[4px] border border-white/[0.07] text-[#8E8D8A] hover:text-[#F4F3EF] hover:border-white/[0.16] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ListMusic className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSetExpanded(true)}
+                    title="Buka Now Playing penuh & lirik"
+                    aria-label="Perluas dek pemutar penuh"
+                    className="w-9 h-9 rounded-[4px] border border-white/[0.07] text-[#F4F3EF] hover:border-[#FF4D2D]/50 hover:text-[#FF4D2D] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ChevronUp className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 2. EXPANDED DYNAMIC ISLAND / FULL-SCREEN NOW PLAYING */}
+      {/* 2. EXPANDED FULL-SCREEN STUDIO NOW PLAYING DECK */}
       <AnimatePresence>
         {expanded && (
           <motion.div
-            key="dynamic-island-expanded"
-            initial={{ opacity: 0, y: 60, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-            className="fixed inset-0 z-50 bg-[#0A0C10] flex flex-col overflow-hidden"
+            key="takt-studio-deck-expanded"
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-50 bg-[#0D0D0F] flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
-            aria-label="Pemutar Layar Penuh Now Playing"
+            aria-label="Dek Pemutar Studio Now Playing"
           >
-            {/* Dynamic Ambient Cover Aura */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 pointer-events-none transition-all duration-700"
-              style={{
-                background: `radial-gradient(circle at 26% 18%, rgba(${player.ambientColor}, 0.34) 0%, rgba(${player.ambientColor}, 0.1) 40%, rgba(10, 12, 16, 0.97) 78%)`,
-              }}
-            />
-
-            {/* Top Bar with Explicit Source Indicator (FULL STREAM / OFFLINE DECK) */}
-            <div className="relative z-10 px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-4">
+            {/* Top Instrument Header */}
+            <div className="px-4 sm:px-8 h-16 border-b border-white/[0.07] flex items-center justify-between gap-4 shrink-0">
               <button
                 type="button"
                 onClick={() => onSetExpanded(false)}
-                aria-label="Perkecil ke Dynamic Island"
-                className="min-w-[44px] min-h-[44px] rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#F1F5F9] transition-colors cursor-pointer"
+                aria-label="Tutup layar penuh"
+                className="min-w-[44px] min-h-[44px] rounded-[4px] border border-white/[0.07] hover:border-white/[0.18] flex items-center justify-center text-[#F4F3EF] transition-colors cursor-pointer"
               >
                 <ChevronDown className="w-5 h-5" />
               </button>
 
               <div className="text-center min-w-0">
-                <p className="font-mono text-[10px] tracking-[0.18em] text-[#E5B980] font-semibold truncate">
-                  {expandedOriginLabel}
+                <p className="font-mono text-[11px] tabular-nums text-[#F4F3EF] truncate">
+                  {sourceLabel}
                 </p>
-                <p className="text-xs text-[#94A3B8] truncate mt-0.5">
+                <p className="text-xs text-[#8E8D8A] truncate mt-0.5">
                   {psychProfile
-                    ? `${psychProfile.quadrantLabel} · ~${psychProfile.estimatedBpm} BPM`
+                    ? `${psychProfile.quadrantLabel} · ${psychProfile.estimatedBpm} BPM`
                     : track.album || track.genre}
                 </p>
               </div>
@@ -319,34 +427,34 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenContextMenu(track)}
-                aria-label="Opsi lagu & tambah playlist"
-                className="min-w-[44px] min-h-[44px] rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#F1F5F9] transition-colors cursor-pointer"
+                aria-label="Opsi lagu dan playlist"
+                className="min-w-[44px] min-h-[44px] rounded-[4px] border border-white/[0.07] hover:border-white/[0.18] flex items-center justify-center text-[#F4F3EF] transition-colors cursor-pointer"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Mobile Segmented Switch: Pemutar | Lirik */}
-            <div className="relative z-10 lg:hidden px-6 pt-1 pb-2 flex justify-center">
-              <div className="inline-flex p-1 rounded-full bg-[#13161E] border border-white/[0.06]">
+            {/* Mobile Segmented Switch: Dek | Lirik */}
+            <div className="lg:hidden px-4 py-2.5 border-b border-white/[0.07] flex justify-center shrink-0">
+              <div className="inline-flex bg-[#141417] border border-white/[0.07] p-0.5 rounded-[4px]">
                 <button
                   type="button"
                   onClick={() => setMobilePanel('player')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-5 py-1.5 rounded-[3px] text-xs font-medium transition-colors cursor-pointer ${
                     mobilePanel === 'player'
-                      ? 'bg-[#E5B980] text-[#0A0C10]'
-                      : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                      ? 'bg-[#F4F3EF] text-[#0D0D0F]'
+                      : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
                   }`}
                 >
-                  Pemutar
+                  Dek Audio
                 </button>
                 <button
                   type="button"
                   onClick={() => setMobilePanel('lyrics')}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-5 py-1.5 rounded-[3px] text-xs font-medium transition-colors cursor-pointer ${
                     mobilePanel === 'lyrics'
-                      ? 'bg-[#E5B980] text-[#0A0C10]'
-                      : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                      ? 'bg-[#F4F3EF] text-[#0D0D0F]'
+                      : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
                   }`}
                 >
                   <Mic2 className="w-3.5 h-3.5" />
@@ -355,95 +463,121 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               </div>
             </div>
 
-            {/* Main Split Body */}
-            <div className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-8 py-4 lg:py-6">
-              <div className="max-w-6xl mx-auto h-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-                {/* LEFT COLUMN: Cover Art + Controls */}
+            {/* Main Studio Split Canvas */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-8 lg:px-12 py-6 lg:py-8">
+              <div className="max-w-[1200px] mx-auto h-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+                {/* LEFT COLUMN: Precision Framed Cover + Tactile Transport Deck */}
                 <div
-                  className={`lg:col-span-6 flex flex-col justify-center space-y-5 max-w-md mx-auto w-full ${
+                  className={`lg:col-span-5 flex flex-col justify-center space-y-6 max-w-md mx-auto w-full ${
                     mobilePanel === 'lyrics' ? 'hidden lg:flex' : 'flex'
                   }`}
                 >
-                  <div className="relative w-full aspect-square max-w-[320px] sm:max-w-[360px] mx-auto">
-                    <div
-                      aria-hidden="true"
-                      className="absolute -inset-4 rounded-3xl blur-3xl opacity-40 transition-colors duration-700"
-                      style={{ backgroundColor: `rgb(${player.ambientColor})` }}
-                    />
-                    <TrackArtwork
-                      track={track}
-                      extraDataSaver={extraDataSaver}
-                      isOfflineSaved={isOfflineSaved}
-                      isActive
-                      preferHd
-                      size="lg"
-                      className="relative w-full h-full rounded-2xl shadow-2xl border border-white/[0.1]"
-                    />
+                  {/* Precision Recessed Sleeve Frame */}
+                  <div className="w-full max-w-[330px] sm:max-w-[360px] mx-auto bg-[#141417] p-2.5 border border-white/[0.08] rounded-[4px]">
+                    <div className="aspect-square w-full overflow-hidden rounded-[2px] bg-[#09090B]">
+                      <TrackArtwork
+                        track={track}
+                        extraDataSaver={extraDataSaver}
+                        isOfflineSaved={isOfflineSaved}
+                        isActive
+                        preferHd
+                        size="lg"
+                        className="w-full h-full rounded-none"
+                      />
+                    </div>
                   </div>
 
-                  {/* Title, Artist & Offline Action */}
-                  <div className="flex items-start justify-between gap-3">
+                  {/* Editorial Track Heading & Offline Action */}
+                  <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F1F5F9] truncate">
+                      <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#F4F3EF] leading-[1.1] line-clamp-2">
                         {track.title}
                       </h2>
-                      <p className="text-sm sm:text-base text-[#94A3B8] truncate mt-0.5">
+                      <p className="text-sm text-[#8E8D8A] truncate mt-1.5">
                         {track.artist}
                       </p>
                     </div>
-                    {isOfflineSaved ? (
-                      <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E5B980]/15 border border-[#E5B980]/40 font-mono text-[10px] font-semibold text-[#E5B980]">
-                        <Check className="w-3 h-3" />
-                        OFFLINE DECK
-                      </span>
-                    ) : downloadState?.status === 'downloading' ? (
-                      <span className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] font-mono text-[11px] tabular-nums text-[#F1F5F9]">
-                        <Loader2 className="w-3 h-3 animate-spin text-[#E5B980]" />
-                        {downloadState.progress}%
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onDownloadTrack(track)}
-                        className="shrink-0 min-h-[38px] px-3.5 rounded-full bg-white/[0.06] hover:bg-[#E5B980] hover:text-[#0A0C10] border border-white/[0.08] text-xs font-semibold text-[#F1F5F9] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Simpan Offline</span>
-                      </button>
-                    )}
+
+                    <div className="shrink-0 pt-1">
+                      {isOfflineSaved ? (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#FF4D2D]">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Offline</span>
+                        </span>
+                      ) : downloadState?.status === 'downloading' ? (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-[#F4F3EF]">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF4D2D]" />
+                          <span>{downloadState.progress}%</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onDownloadTrack(track)}
+                          className="min-h-[38px] px-3 rounded-[4px] border border-white/[0.1] bg-[#141417] hover:border-[#FF4D2D] text-xs font-medium text-[#F4F3EF] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#FF4D2D]" />
+                          <span>Simpan</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Seek Bar */}
-                  <div className="space-y-1.5">
-                    <input
-                      type="range"
-                      min={0}
-                      max={player.duration || 100}
-                      step={0.5}
-                      value={Math.min(player.currentTime, player.duration || 100)}
-                      onChange={(e) => player.seekTo(parseFloat(e.target.value))}
-                      aria-label="Geser waktu lagu"
-                      className="takt-range w-full"
-                    />
-                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-[#94A3B8]">
-                      <span>{formatDuration(player.currentTime)}</span>
+                  {/* High-Precision Interactive Waveform Scrubber */}
+                  <div className="space-y-2">
+                    <div
+                      ref={waveformRef}
+                      onClick={(e) => handleWaveformSeek(e.clientX)}
+                      className="relative h-12 w-full flex items-center gap-[2px] cursor-pointer select-none"
+                      role="presentation"
+                    >
+                      {waveformBars.map((amp, i) => {
+                        const barPosPct = ((i + 0.5) / waveformBars.length) * 100;
+                        const isPlayed = barPosPct <= progressPct;
+                        return (
+                          <span
+                            key={i}
+                            className="flex-1 rounded-[1px] transition-colors duration-100"
+                            style={{
+                              height: `${Math.round(amp * 100)}%`,
+                              backgroundColor: isPlayed
+                                ? '#FF4D2D'
+                                : 'rgba(244, 243, 239, 0.16)',
+                            }}
+                          />
+                        );
+                      })}
+                      {/* Accessible Range Overlay for Dragging & Keyboard Seeking */}
+                      <input
+                        type="range"
+                        min={0}
+                        max={player.duration || 100}
+                        step={0.5}
+                        value={Math.min(player.currentTime, player.duration || 100)}
+                        onChange={(e) => player.seekTo(parseFloat(e.target.value))}
+                        aria-label="Geser posisi waktu lagu"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+                      <span className="text-[#F4F3EF]">{formatDuration(player.currentTime)}</span>
                       <span>
                         -{formatDuration(Math.max(0, (player.duration || 0) - player.currentTime))}
                       </span>
                     </div>
                   </div>
 
-                  {/* Primary Transport Controls */}
+                  {/* Large Tactile Machined Transport Controls */}
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={player.toggleShuffle}
                       aria-label="Mode acak"
                       aria-pressed={player.shuffle}
-                      className={`min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`min-w-[44px] min-h-[44px] rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
                         player.shuffle
-                          ? 'text-[#E5B980] bg-[#E5B980]/15'
-                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                          ? 'text-[#FF4D2D] bg-[#FF4D2D]/10'
+                          : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
                       }`}
                     >
                       <Shuffle className="w-5 h-5" />
@@ -453,23 +587,23 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       type="button"
                       onClick={player.prevTrack}
                       aria-label="Trek sebelumnya"
-                      className="min-w-[48px] min-h-[48px] rounded-full text-[#F1F5F9] hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                      className="min-w-[50px] min-h-[50px] rounded-[4px] bg-[#141417] border border-white/[0.07] hover:border-white/[0.18] text-[#F4F3EF] active:scale-95 flex items-center justify-center transition-all cursor-pointer"
                     >
-                      <SkipBack className="w-6 h-6 fill-[#F1F5F9]" />
+                      <SkipBack className="w-5 h-5 fill-current" />
                     </button>
 
                     <button
                       type="button"
                       onClick={player.togglePlayPause}
                       aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                      className="w-16 h-16 rounded-full bg-[#E5B980] hover:bg-[#F0CCA0] text-[#0A0C10] hover:scale-105 active:scale-95 transition-all flex items-center justify-center shadow-[0_10px_28px_rgba(229,185,128,0.3)] cursor-pointer"
+                      className="w-16 h-16 rounded-full bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] active:scale-[0.95] transition-all flex items-center justify-center cursor-pointer"
                     >
                       {player.isLoading ? (
                         <Loader2 className="w-7 h-7 animate-spin" />
                       ) : player.isPlaying ? (
-                        <Pause className="w-7 h-7 fill-[#0A0C10]" />
+                        <Pause className="w-7 h-7 fill-current" />
                       ) : (
-                        <Play className="w-7 h-7 fill-[#0A0C10] ml-1" />
+                        <Play className="w-7 h-7 fill-current ml-1" />
                       )}
                     </button>
 
@@ -477,19 +611,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       type="button"
                       onClick={player.nextTrack}
                       aria-label="Trek berikutnya"
-                      className="min-w-[48px] min-h-[48px] rounded-full text-[#F1F5F9] hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                      className="min-w-[50px] min-h-[50px] rounded-[4px] bg-[#141417] border border-white/[0.07] hover:border-white/[0.18] text-[#F4F3EF] active:scale-95 flex items-center justify-center transition-all cursor-pointer"
                     >
-                      <SkipForward className="w-6 h-6 fill-[#F1F5F9]" />
+                      <SkipForward className="w-5 h-5 fill-current" />
                     </button>
 
                     <button
                       type="button"
                       onClick={player.cycleRepeat}
                       aria-label={`Ulang: ${player.repeat}`}
-                      className={`min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`min-w-[44px] min-h-[44px] rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
                         player.repeat !== 'off'
-                          ? 'text-[#E5B980] bg-[#E5B980]/15'
-                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                          ? 'text-[#FF4D2D] bg-[#FF4D2D]/10'
+                          : 'text-[#8E8D8A] hover:text-[#F4F3EF]'
                       }`}
                     >
                       {player.repeat === 'one' ? (
@@ -500,16 +634,16 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </button>
                   </div>
 
-                  {/* Volume Slider */}
-                  <div className="flex items-center gap-3">
+                  {/* Linear Volume Attenuator */}
+                  <div className="flex items-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => player.setVolume(player.volume > 0 ? 0 : 0.9)}
                       aria-label={player.volume > 0 ? 'Bisukan' : 'Aktifkan suara'}
-                      className="text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                      className="text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
                     >
                       {player.volume === 0 ? (
-                        <VolumeX className="w-4 h-4 text-[#E5B980]" />
+                        <VolumeX className="w-4 h-4 text-[#FF4D2D]" />
                       ) : (
                         <Volume2 className="w-4 h-4" />
                       )}
@@ -524,30 +658,33 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       aria-label="Volume"
                       className="takt-range flex-1"
                     />
+                    <span className="font-mono text-[10px] tabular-nums text-[#8E8D8A] w-8 text-right">
+                      {Math.round(player.volume * 100)}%
+                    </span>
                   </div>
 
-                  {/* Utility Action Bar: Serupa (Psikologi Musik), Sleep Timer, Equalizer 5-Band, Queue */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  {/* Utility Hardware Keys */}
+                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/[0.07]">
                     <button
                       type="button"
                       onClick={() => {
                         onSetExpanded(false);
                         onFindSimilarByPsychology(track);
                       }}
-                      title="Cari lagu global serupa berdasarkan profil Circumplex lagu ini"
-                      className="min-h-[42px] px-3 rounded-xl border border-[#E5B980]/35 bg-[#E5B980]/12 hover:bg-[#E5B980]/20 text-xs font-semibold text-[#E5B980] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      title="Cari lagu global serupa berdasarkan profil ritme dan suasana"
+                      className="min-h-[42px] px-2 rounded-[4px] border border-white/[0.07] bg-[#141417] hover:border-[#FF4D2D]/60 text-xs font-medium text-[#F4F3EF] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <Radio className="w-3.5 h-3.5 text-[#FF4D2D] shrink-0" />
                       <span>Serupa</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={cycleSleepTimer}
-                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`min-h-[42px] px-2 rounded-[4px] border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         player.sleepRemainingSec !== null
-                          ? 'border-[#E5B980]/60 bg-[#E5B980]/15 text-[#E5B980]'
-                          : 'border-white/[0.06] bg-[#13161E] text-[#F1F5F9] hover:border-white/[0.15]'
+                          ? 'border-[#FF4D2D]/50 bg-[#FF4D2D]/10 text-[#FF4D2D]'
+                          : 'border-white/[0.07] bg-[#141417] text-[#F4F3EF] hover:border-white/[0.16]'
                       }`}
                     >
                       <Moon className="w-3.5 h-3.5 shrink-0" />
@@ -561,54 +698,52 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     <button
                       type="button"
                       onClick={onOpenEq}
-                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`min-h-[42px] px-2 rounded-[4px] border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         player.eqEnabled
-                          ? 'border-[#E5B980]/45 bg-[#E5B980]/12 text-[#F1F5F9]'
-                          : 'border-white/[0.06] bg-[#13161E] text-[#F1F5F9] hover:border-white/[0.15]'
+                          ? 'border-[#FF4D2D]/40 bg-[#FF4D2D]/10 text-[#F4F3EF]'
+                          : 'border-white/[0.07] bg-[#141417] text-[#F4F3EF] hover:border-white/[0.16]'
                       }`}
                     >
-                      <Sliders className="w-3.5 h-3.5 text-[#E5B980] shrink-0" />
-                      <span>EQ 5-Band</span>
+                      <Sliders className="w-3.5 h-3.5 text-[#FF4D2D] shrink-0" />
+                      <span>EQ</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={onOpenQueue}
-                      className="min-h-[42px] px-3 rounded-xl border border-white/[0.06] bg-[#13161E] hover:border-white/[0.15] text-xs font-medium text-[#F1F5F9] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[42px] px-2 rounded-[4px] border border-white/[0.07] bg-[#141417] hover:border-white/[0.16] text-xs font-medium text-[#F4F3EF] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <ListMusic className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                      <ListMusic className="w-3.5 h-3.5 text-[#8E8D8A] shrink-0" />
                       <span>Antrean</span>
                     </button>
                   </div>
                 </div>
 
-                {/* RIGHT COLUMN: Synchronized LRCLIB Lyrics + 60 FPS Live Spectrum */}
+                {/* RIGHT COLUMN: Open Editorial Synchronized Lyrics + Studio LED Spectrum */}
                 <div
-                  className={`lg:col-span-6 flex flex-col h-full max-h-[72vh] rounded-3xl bg-[#13161E]/75 border border-white/[0.06] backdrop-blur-xl overflow-hidden ${
+                  className={`lg:col-span-7 flex flex-col h-full max-h-[76vh] lg:border-l lg:border-white/[0.07] lg:pl-12 ${
                     mobilePanel === 'player' ? 'hidden lg:flex' : 'flex'
                   }`}
                 >
-                  <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Mic2 className="w-4 h-4 text-[#E5B980]" />
-                      <span className="text-xs font-bold tracking-wide text-[#F1F5F9]">
-                        LIRIK TERSINKRONISASI
-                      </span>
-                    </div>
-                    <span className="font-mono text-[10px] text-[#94A3B8]">
+                  <div className="pb-4 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+                    <span className="text-xs font-medium text-[#F4F3EF]">
+                      Lirik Tersinkronisasi
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
                       {player.lyrics?.fromOffline
-                        ? 'OFFLINE CACHE'
+                        ? 'Offline Cache'
                         : player.lyrics?.synced?.length
-                          ? 'LRCLIB SYNC'
+                          ? `${player.lyrics.synced.length} baris · LRCLIB`
                           : 'LRCLIB'}
                     </span>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-4">
+                  {/* Clean Open Editorial Lyrics Canvas (Zero Noisy Boxes) */}
+                  <div className="flex-1 overflow-y-auto py-8 pr-2 space-y-6">
                     {player.lyricsLoading ? (
-                      <div className="h-full flex flex-col items-center justify-center text-center gap-3 py-12">
-                        <Loader2 className="w-6 h-6 animate-spin text-[#E5B980]" />
-                        <p className="text-xs text-[#94A3B8]">Mengambil lirik dari LRCLIB...</p>
+                      <div className="h-full flex flex-col items-center justify-center text-center gap-3 py-16">
+                        <Loader2 className="w-5 h-5 animate-spin text-[#FF4D2D]" />
+                        <p className="text-xs text-[#8E8D8A]">Memuat lirik tersinkronisasi...</p>
                       </div>
                     ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
                       player.lyrics.synced.map((line, idx) => {
@@ -620,46 +755,59 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             ref={isActive ? activeLyricRef : null}
                             type="button"
                             onClick={() => player.seekTo(line.time)}
-                            className={`block w-full text-left transition-all duration-300 cursor-pointer ${
-                              isActive
-                                ? 'text-xl sm:text-2xl font-bold text-[#E5B980] scale-[1.01] origin-left'
-                                : isPast
-                                  ? 'text-base sm:text-lg font-semibold text-white/30 hover:text-white/65'
-                                  : 'text-base sm:text-lg font-semibold text-white/55 hover:text-white/85'
-                            }`}
+                            className="group w-full text-left flex items-baseline gap-4 sm:gap-6 transition-all duration-300 cursor-pointer"
                           >
-                            {line.text}
+                            <span
+                              className={`font-mono text-[11px] tabular-nums shrink-0 w-10 transition-colors ${
+                                isActive
+                                  ? 'text-[#FF4D2D] font-medium'
+                                  : 'text-[#5E5D5A] group-hover:text-[#8E8D8A]'
+                              }`}
+                            >
+                              {formatDuration(line.time)}
+                            </span>
+                            <span
+                              className={`block transition-all duration-300 leading-snug ${
+                                isActive
+                                  ? 'font-display text-2xl sm:text-3xl font-semibold text-[#F4F3EF]'
+                                  : isPast
+                                    ? 'font-display text-xl sm:text-2xl font-medium text-[#F4F3EF]/25 group-hover:text-[#F4F3EF]/55'
+                                    : 'font-display text-xl sm:text-2xl font-medium text-[#F4F3EF]/45 group-hover:text-[#F4F3EF]/80'
+                              }`}
+                            >
+                              {line.text}
+                            </span>
                           </button>
                         );
                       })
                     ) : player.lyrics?.plain ? (
-                      <div className="whitespace-pre-line text-base sm:text-lg leading-relaxed font-medium text-[#F1F5F9]/80">
+                      <div className="whitespace-pre-line font-display text-xl sm:text-2xl leading-relaxed text-[#F4F3EF]/80 max-w-xl">
                         {player.lyrics.plain}
                       </div>
                     ) : (
-                      <div className="h-full flex flex-col items-center justify-center text-center py-12 px-4">
-                        <p className="text-sm font-semibold text-[#F1F5F9]">
+                      <div className="h-full flex flex-col items-center justify-center text-center py-16 px-4">
+                        <p className="font-display text-2xl font-semibold text-[#F4F3EF]">
                           {player.lyrics?.instrumental
-                            ? 'Trek Instrumental'
-                            : 'Lirik belum tersedia untuk trek ini'}
+                            ? 'Komposisi Instrumental'
+                            : 'Lirik belum tersedia'}
                         </p>
-                        <p className="mt-1.5 text-xs text-[#94A3B8] max-w-xs">
-                          Nikmati audio penuh dengan Equalizer 5-Band &amp; Spectrum Analyzer di
-                          bawah ini.
+                        <p className="mt-2 text-xs text-[#8E8D8A] max-w-xs leading-relaxed">
+                          Audio berdurasi penuh diputar langsung melalui jalur DSP 5-Band Equalizer.
                         </p>
                       </div>
                     )}
                   </div>
 
-                  <div className="p-4 border-t border-white/[0.06] bg-[#0A0C10]/45">
+                  {/* Studio Spectrum Analyzer Footer */}
+                  <div className="pt-4 border-t border-white/[0.07] shrink-0">
                     <SpectrumVisualizer
                       getAnalyserNode={player.getAnalyserNode}
                       isPlaying={player.isPlaying}
                       dspMode={player.dspMode}
                       eqGains={player.eqGains}
                       eqEnabled={player.eqEnabled}
-                      height={64}
-                      barCount={36}
+                      height={58}
+                      barCount={44}
                     />
                   </div>
                 </div>

@@ -20,21 +20,21 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#0A0C10]/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex justify-end bg-black/75"
       role="dialog"
       aria-modal="true"
       aria-label="Antrean Putar TAKT"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#13161E] border-l border-white/[0.06] h-full flex flex-col shadow-2xl"
+        className="w-full max-w-md bg-[#141417] border-l border-white/[0.08] h-full flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 h-16 border-b border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="px-5 h-16 border-b border-white/[0.07] flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-bold text-[#F1F5F9]">Antrean Putar</h2>
-            <p className="font-mono text-[11px] tabular-nums text-[#94A3B8]">
-              {player.queue.length} lagu dalam antrean
+            <h2 className="font-display text-2xl font-semibold text-[#F4F3EF]">Antrean Putar</h2>
+            <p className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+              {player.queue.length} trek dalam daftar
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -42,7 +42,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               <button
                 type="button"
                 onClick={player.clearQueue}
-                className="min-h-[36px] px-3 rounded-full bg-white/[0.06] text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                className="min-h-[36px] px-3 rounded-[4px] border border-white/[0.08] text-xs text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
               >
                 Bersihkan
               </button>
@@ -51,17 +51,17 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Tutup antrean"
-              className="w-10 h-10 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+              className="w-9 h-9 rounded-[4px] border border-white/[0.08] hover:border-white/[0.2] flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+        <div className="flex-1 overflow-y-auto px-4 divide-y divide-white/[0.07]">
           {player.queue.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#94A3B8]">
-              Antrean masih kosong. Putar lagu atau ketuk menu titik tiga pada lagu mana pun.
+            <div className="p-10 text-center text-xs text-[#8E8D8A]">
+              Antrean masih kosong. Putar lagu atau pilih menu titik tiga pada lagu mana pun.
             </div>
           ) : (
             player.queue.map((track, idx) => {
@@ -71,10 +71,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               return (
                 <div
                   key={`${track.id}-${idx}`}
-                  className={`rounded-xl flex items-center gap-3 px-3 py-2.5 transition-colors ${
-                    isCurrent
-                      ? 'bg-[#E5B980]/12 border border-[#E5B980]/40'
-                      : 'hover:bg-white/[0.04]'
+                  className={`flex items-center gap-3 py-3 transition-colors ${
+                    isCurrent ? 'text-[#FF4D2D]' : ''
                   }`}
                 >
                   <button
@@ -84,12 +82,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     }
                     className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <span className="font-mono text-xs tabular-nums w-6 text-[#94A3B8] shrink-0">
+                    <span className="font-mono text-xs tabular-nums w-6 text-[#5E5D5A] shrink-0">
                       {isCurrent ? (
                         player.isPlaying ? (
-                          <Pause className="w-3.5 h-3.5 text-[#E5B980] fill-[#E5B980]" />
+                          <Pause className="w-3.5 h-3.5 text-[#FF4D2D] fill-[#FF4D2D]" />
                         ) : (
-                          <Play className="w-3.5 h-3.5 text-[#E5B980] fill-[#E5B980]" />
+                          <Play className="w-3.5 h-3.5 text-[#FF4D2D] fill-[#FF4D2D]" />
                         )
                       ) : (
                         String(idx + 1).padStart(2, '0')
@@ -97,20 +95,20 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-sm font-semibold truncate ${
-                          isCurrent ? 'text-[#E5B980]' : 'text-[#F1F5F9]'
+                        className={`text-sm font-medium truncate ${
+                          isCurrent ? 'text-[#FF4D2D]' : 'text-[#F4F3EF]'
                         }`}
                       >
                         {track.title}
                       </p>
-                      <p className="text-xs text-[#94A3B8] truncate">
+                      <p className="text-xs text-[#8E8D8A] truncate">
                         {track.artist}
-                        {isSaved ? ' · OFFLINE' : ''}
+                        {isSaved ? ' · Offline' : ''}
                       </p>
                     </div>
                   </button>
 
-                  <span className="font-mono text-[11px] tabular-nums text-[#94A3B8] shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A] shrink-0">
                     {formatDuration(track.duration)}
                   </span>
 
@@ -119,7 +117,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       type="button"
                       onClick={() => player.removeFromQueue(idx)}
                       aria-label={`Hapus ${track.title} dari antrean`}
-                      className="w-8 h-8 rounded-full hover:bg-red-500/15 flex items-center justify-center text-[#94A3B8] hover:text-red-400 cursor-pointer"
+                      className="w-8 h-8 rounded-[4px] hover:bg-red-500/10 flex items-center justify-center text-[#8E8D8A] hover:text-red-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

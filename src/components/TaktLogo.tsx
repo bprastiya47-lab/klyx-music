@@ -7,12 +7,12 @@ interface TaktBeatMarkProps {
 
 /**
  * TAKT "The Beat Mark":
- * Three precision vertical capsule bars — no enclosing box, no border, no glow.
- * - Left bar: short vertical capsule (Ivory White #F4F4F5)
- * - Center bar: tall capsule tilted 12deg like a precision metronome needle (Warm Champagne #E5B980)
- * - Right bar: medium vertical capsule (Ivory White #F4F4F5)
+ * Three precision vertical machined bars — no enclosing box, no glow.
+ * - Left bar: short vertical bar (Off-White #F4F3EF)
+ * - Center bar: tall metronome needle tilted 12deg (Signal Vermilion #FF4D2D)
+ * - Right bar: medium vertical bar (Off-White #F4F3EF)
  */
-export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({ size = 28, className = '' }) => {
+export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({ size = 26, className = '' }) => {
   return (
     <svg
       width={size}
@@ -22,22 +22,17 @@ export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({ size = 28, className
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      {/* Left short capsule bar */}
-      <rect x="3.5" y="16" width="4.4" height="12" rx="2.2" fill="#F4F4F5" />
-
-      {/* Center tall metronome needle bar tilted 12 degrees */}
+      <rect x="3.5" y="16" width="4" height="12" rx="1" fill="#F4F3EF" />
       <rect
-        x="14.6"
+        x="14.8"
         y="4"
-        width="4.4"
+        width="4"
         height="24"
-        rx="2.2"
-        fill="#E5B980"
+        rx="1"
+        fill="#FF4D2D"
         transform="rotate(12 16.8 16)"
       />
-
-      {/* Right medium capsule bar */}
-      <rect x="25" y="10" width="4.4" height="18" rx="2.2" fill="#F4F4F5" />
+      <rect x="25.2" y="10" width="4" height="18" rx="1" fill="#F4F3EF" />
     </svg>
   );
 };
@@ -49,19 +44,19 @@ interface TaktLogoProps {
 
 export const TaktLogo: React.FC<TaktLogoProps> = ({ compact = false, size }) => {
   const resolvedSize = size ?? (compact ? 'sm' : 'md');
-  const markSize = resolvedSize === 'lg' ? 40 : resolvedSize === 'md' ? 28 : 25;
+  const markSize = resolvedSize === 'lg' ? 38 : resolvedSize === 'md' ? 26 : 22;
   const wordmarkClass =
     resolvedSize === 'lg'
-      ? 'text-[42px] sm:text-[46px]'
+      ? 'text-[40px] sm:text-[44px]'
       : resolvedSize === 'md'
-        ? 'text-[21px]'
-        : 'text-[19px] sm:text-[20px]';
+        ? 'text-[19px]'
+        : 'text-[17px] sm:text-[18px]';
 
   return (
     <div className="inline-flex items-center gap-2.5 shrink-0 select-none">
       <TaktBeatMark size={markSize} />
       <span
-        className={`font-sans font-extrabold uppercase tracking-[-0.04em] text-[#F4F4F5] leading-none whitespace-nowrap ${wordmarkClass}`}
+        className={`font-sans font-bold uppercase tracking-[0.06em] text-[#F4F3EF] leading-none whitespace-nowrap ${wordmarkClass}`}
       >
         TAKT
       </span>

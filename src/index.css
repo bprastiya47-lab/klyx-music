@@ -1,26 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Syne", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-slate-deep: #0A0C10;
-  --color-lounge: #13161E;
-  --color-lounge-hover: #191D28;
-  --color-champagne: #E5B980;
-  --color-champagne-bright: #F0CCA0;
-  --color-mist: #94A3B8;
-  --color-ink: #F1F5F9;
+  --color-obsidian: #0D0D0F;
+  --color-charcoal: #141417;
+  --color-charcoal-elevated: #1A1A1E;
+  --color-well: #09090B;
+  --color-signal: #FF4D2D;
+  --color-signal-hover: #FF6245;
+  --color-ash: #8E8D8A;
+  --color-ash-muted: #5E5D5A;
+  --color-ivory: #F4F3EF;
 }
 
 @layer base {
   html,
   body {
-    background-color: #0A0C10;
-    color: #F1F5F9;
-    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    background-color: #0D0D0F;
+    color: #F4F3EF;
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.005em;
     -webkit-tap-highlight-color: transparent;
     overflow-x: hidden;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
   }
 
   ::-webkit-scrollbar {
@@ -31,15 +39,15 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.18);
-    border-radius: 9999px;
+    background: rgba(244, 243, 239, 0.14);
+    border-radius: 2px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(229, 185, 128, 0.35);
+    background: rgba(255, 77, 45, 0.45);
   }
 }
 
-/* Eye-comfort Champagne Gold tactile range slider */
+/* Swiss Hi-Fi Machined Linear Attenuator Slider */
 input[type="range"].takt-range {
   -webkit-appearance: none;
   appearance: none;
@@ -48,54 +56,55 @@ input[type="range"].takt-range {
 }
 
 input[type="range"].takt-range:focus-visible {
-  outline: 2px solid #E5B980;
-  outline-offset: 2px;
-  border-radius: 9999px;
+  outline: 1.5px solid #FF4D2D;
+  outline-offset: 4px;
+  border-radius: 2px;
 }
 
 input[type="range"].takt-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.22);
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(244, 243, 239, 0.18);
 }
 
 input[type="range"].takt-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: #F1F5F9;
-  border: 2px solid #E5B980;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #F4F3EF;
+  border: 1.5px solid #0D0D0F;
   margin-top: -5px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
 }
 
 input[type="range"].takt-range:hover::-webkit-slider-thumb {
-  transform: scale(1.2);
+  background: #FF4D2D;
+  transform: scale(1.12);
 }
 
 input[type="range"].takt-range::-moz-range-track {
-  height: 4px;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.22);
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(244, 243, 239, 0.18);
   border: none;
 }
 
 input[type="range"].takt-range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: #F1F5F9;
-  border: 2px solid #E5B980;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #F4F3EF;
+  border: 1.5px solid #0D0D0F;
 }
 
 /* ============================================================================
    TAKT 1.30s Precision Splash Intro (60 FPS GPU-Composited)
    Phase 1 (0.00s–0.55s): Curved Bezier arc point + thin fading trail
    Phase 2 (0.55s–0.95s): Spring Beat Mark bars + horizontal clip-path TAKT reveal
-   Phase 3 (0.95s–1.30s): Smooth lift & fade out (handled on overlay container)
+   Phase 3 (0.95s–1.30s): Smooth lift & fade out
    ============================================================================ */
 @keyframes takt-intro-point-move {
   0% {
@@ -110,7 +119,7 @@ input[type="range"].takt-range::-moz-range-thumb {
   88% {
     offset-distance: 100%;
     opacity: 1;
-    transform: scale(1.15);
+    transform: scale(1.1);
   }
   100% {
     offset-distance: 100%;
@@ -138,7 +147,7 @@ input[type="range"].takt-range::-moz-range-thumb {
   72% {
     stroke-dasharray: 32 100;
     stroke-dashoffset: -74;
-    opacity: 0.72;
+    opacity: 0.7;
   }
   100% {
     stroke-dasharray: 18 100;
@@ -158,11 +167,11 @@ input[type="range"].takt-range::-moz-range-thumb {
   }
   55% {
     opacity: 1;
-    transform: scaleY(1.12);
+    transform: scaleY(1.1);
   }
   80% {
     opacity: 1;
-    transform: scaleY(0.96);
+    transform: scaleY(0.97);
   }
   100% {
     opacity: 1;
@@ -213,45 +222,10 @@ input[type="range"].takt-range::-moz-range-thumb {
   animation: takt-intro-wordmark-clip 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.58s forwards;
 }
 
-/* Marquee animation for Dynamic Island compact title */
-@keyframes takt-marquee {
-  0%, 15% {
-    transform: translateX(0%);
-  }
-  85%, 100% {
-    transform: translateX(-45%);
-  }
-}
-
-.animate-takt-marquee {
-  display: inline-block;
-  white-space: nowrap;
-  animation: takt-marquee 11s linear infinite alternate;
-}
-
-/* Gentle album disc spin for Dynamic Island compact pill */
-@keyframes takt-spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-takt-spin {
-  animation: takt-spin-slow 14s linear infinite;
-}
-
-.animate-takt-spin-paused {
-  animation: takt-spin-slow 14s linear infinite;
-  animation-play-state: paused;
-}
-
-/* Mini waveform equalizer bars inside Dynamic Island */
+/* Precision active-track level bars */
 @keyframes takt-wave-bar {
   0%, 100% {
-    transform: scaleY(0.28);
+    transform: scaleY(0.24);
   }
   50% {
     transform: scaleY(1);
@@ -284,8 +258,6 @@ input[type="range"].takt-range::-moz-range-thumb {
     transform: none !important;
     clip-path: none !important;
   }
-  .animate-takt-marquee,
-  .animate-takt-spin,
   .takt-wave-1,
   .takt-wave-2,
   .takt-wave-3,
