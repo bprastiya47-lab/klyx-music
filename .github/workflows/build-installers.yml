@@ -12,6 +12,8 @@ jobs:
   build-windows-exe:
     name: Build Windows Installer (.exe)
     runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,7 +29,7 @@ jobs:
           npm install -D electron electron-builder --legacy-peer-deps
 
       - name: Build TAKT Windows .exe
-        run: npm run electron:build
+        run: npx vite build && npx electron-builder --win nsis --config.win.signAndEditExecutable=false
 
       - name: Upload Windows .exe Artifact
         uses: actions/upload-artifact@v4
@@ -60,6 +62,7 @@ jobs:
 
       - name: Setup Capacitor Android
         run: |
+          rm -rf android
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           npx cap add android
           npx cap sync android
@@ -100,6 +103,7 @@ jobs:
 
       - name: Setup Capacitor iOS
         run: |
+          rm -rf ios
           npm install @capacitor/core @capacitor/cli @capacitor/ios --legacy-peer-deps
           npx cap add ios
           npx cap sync ios
