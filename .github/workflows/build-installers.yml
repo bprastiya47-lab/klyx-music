@@ -122,12 +122,15 @@ jobs:
                 public static final String ACTION_STOP = "com.takt.ACTION_STOP";
 
                 public static TaktAudioService instance;
+                private PowerManager.WakeLock wakeLock;
                 private MediaSessionCompat mediaSession;
                 private String currentTitle = "TAKT Music";
                 private String currentArtist = "Siap memutar lagu";
                 private String lastCoverUrl = "";
                 private Bitmap currentCover = null;
                 private boolean isPlaying = false;
+                private long currentPositionMs = 0L;
+                private long currentDurationMs = 0L;
 
                 @Override
                 public void onCreate() {
@@ -148,9 +151,16 @@ jobs:
                         @Override public void onPause() { dispatchToWeb("pause"); }
                         @Override public void onSkipToNext() { dispatchToWeb("next"); }
                         @Override public void onSkipToPrevious() { dispatchToWeb("prev"); }
+                        @Override public void onSeekTo(long pos) { dispatchToWeb("seek:" + (pos / 1000.0)); }
                         @Override public void onStop() { handleStop(); }
                     });
                     mediaSession.setActive(true);
+
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) {
+                        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TAKT:AudioWakeLock");
+                        wakeLock.acquire();
+                    }
                 }
 
                 private void dispatchToWeb(String cmd) {
@@ -197,19 +207,53 @@ jobs:
                     return PendingIntent.getService(this, reqCode, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 }
 
+                public void updateTiming(long positionMs, long durationMs) {
+                    boolean durationChanged = durationMs > 0 && durationMs != this.currentDurationMs;
+                    if (positionMs >= 0) this.currentPositionMs = positionMs;
+                    if (durationMs > 0) this.currentDurationMs = durationMs;
+
+                    if (mediaSession == null) return;
+                    int state = isPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
+                    long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
+                                   PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
+                                   PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO |
+                                   PlaybackStateCompat.ACTION_STOP;
+                    long pos = this.currentDurationMs > 0 ? this.currentPositionMs : PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN;
+                    mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
+                        .setActions(actions)
+                        .setState(state, pos, isPlaying ? 1.0f : 0.0f)
+                        .build());
+
+                    if (durationChanged) {
+                        MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
+                            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+                            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+                            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
+                        if (currentCover != null) {
+                            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentCover);
+                        }
+                        mediaSession.setMetadata(meta.build());
+                    }
+                }
+
                 public void updateNotification() {
                     int state = isPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
                     long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
                                    PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
-                                   PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_STOP;
+                                   PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO |
+                                   PlaybackStateCompat.ACTION_STOP;
+                    long pos = currentDurationMs > 0 ? currentPositionMs : PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN;
                     mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
                         .setActions(actions)
-                        .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+                        .setState(state, pos, isPlaying ? 1.0f : 0.0f)
                         .build());
 
                     MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
                         .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
                         .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist);
+                    if (currentDurationMs > 0) {
+                        meta.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
+                    }
                     if (currentCover != null) {
                         meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentCover);
                     }
@@ -267,6 +311,9 @@ jobs:
                 public void onDestroy() {
                     if (mediaSession != null) mediaSession.release();
                     instance = null;
+                    if (wakeLock != null && wakeLock.isHeld()) {
+                        wakeLock.release();
+                    }
                     super.onDestroy();
                 }
 
@@ -299,6 +346,15 @@ jobs:
                             }
                             if (TaktAudioService.instance != null) {
                                 TaktAudioService.instance.updateMedia(title, artist, coverUrl, playing);
+                            }
+                        });
+                    }
+
+                    @JavascriptInterface
+                    public void syncTiming(long positionMs, long durationMs) {
+                        runOnUiThread(() -> {
+                            if (TaktAudioService.instance != null) {
+                                TaktAudioService.instance.updateTiming(positionMs, durationMs);
                             }
                         });
                     }

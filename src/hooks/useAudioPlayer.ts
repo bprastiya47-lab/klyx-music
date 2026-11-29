@@ -231,6 +231,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const activeOriginRef = useRef<PlaybackOrigin>(null);
   const pausedOnlineSrcRef = useRef<{ url: string; time: number } | null>(null);
   const pausePurgeTimerRef = useRef<number | null>(null);
+  const autoResumeTimerRef = useRef<number | null>(null);
+  const lastTimingSyncRef = useRef<number>(0);
+  const userPausedRef = useRef<boolean>(false);
   const playRequestIdRef = useRef<number>(0);
 
   const queueRef = useRef<Track[]>(queue);
@@ -422,6 +425,28 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                 1
               );
             } else if (e.data === PS.PAUSED) {
+              if (!userPausedRef.current) {
+                setIsPlaying(true);
+                if (autoResumeTimerRef.current !== null) {
+                  window.clearTimeout(autoResumeTimerRef.current);
+                }
+                autoResumeTimerRef.current = window.setTimeout(() => {
+                  autoResumeTimerRef.current = null;
+                  if (
+                    activeChannelRef.current === 'youtube' &&
+                    !userPausedRef.current &&
+                    ytPlayerRef.current &&
+                    ytReadyRef.current
+                  ) {
+                    try {
+                      ytPlayerRef.current.playVideo();
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                }, 100);
+                return;
+              }
               setIsPlaying(false);
               setMediaSessionPlaybackState('paused');
               const dur = e.target.getDuration();
@@ -466,6 +491,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     if (pausePurgeTimerRef.current !== null) {
       window.clearTimeout(pausePurgeTimerRef.current);
       pausePurgeTimerRef.current = null;
+    }
+  }, []);
+
+  const clearAutoResumeTimer = useCallback(() => {
+    if (autoResumeTimerRef.current !== null) {
+      window.clearTimeout(autoResumeTimerRef.current);
+      autoResumeTimerRef.current = null;
     }
   }, []);
 
@@ -514,8 +546,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   }, []);
 
   const destroyAudioSession = useCallback(() => {
+    userPausedRef.current = true;
     playRequestIdRef.current += 1;
     clearPausePurgeTimer();
+    clearAutoResumeTimer();
     pausedOnlineSrcRef.current = null;
     stopAndPurgeAudioElement(dspAudioRef.current);
     stopAndPurgeAudioElement(directAudioRef.current);
@@ -552,12 +586,20 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     syncAndroidNativeMedia(activeTrackRef.current, false);
     clearMediaSession();
-  }, [cleanupObjectUrls, clearPausePurgeTimer, stopAndPurgeAudioElement, stopYouTubeEngine]);
+  }, [
+    cleanupObjectUrls,
+    clearAutoResumeTimer,
+    clearPausePurgeTimer,
+    stopAndPurgeAudioElement,
+    stopYouTubeEngine,
+  ]);
 
   const loadAndPlayInternal = useCallback(
     async (track: Track) => {
       const reqId = ++playRequestIdRef.current;
+      userPausedRef.current = false;
       clearPausePurgeTimer();
+      clearAutoResumeTimer();
       pausedOnlineSrcRef.current = null;
       setError(null);
       setIsLoading(true);
@@ -742,6 +784,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         throw new Error('Tidak dapat memulai audio penuh untuk trek ini.');
       } catch (err) {
         if (reqId !== playRequestIdRef.current) return;
+        userPausedRef.current = true;
         setIsLoading(false);
         setIsPlaying(false);
         setMediaSessionPlaybackState('paused');
@@ -753,6 +796,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       }
     },
     [
+      clearAutoResumeTimer,
       clearPausePurgeTimer,
       cleanupObjectUrls,
       ensureWebAudioGraph,
@@ -795,6 +839,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     if (list.length === 0) return;
 
     if (repeatRef.current === 'one' && activeTrackRef.current) {
+      userPausedRef.current = false;
+      clearAutoResumeTimer();
       if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         ytPlayerRef.current.seekTo(0, true);
         ytPlayerRef.current.playVideo();
@@ -825,6 +871,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (repeatRef.current === 'all') {
           nextIdx = 0;
         } else {
+          userPausedRef.current = true;
           setIsPlaying(false);
           setMediaSessionPlaybackState('paused');
           syncMediaSessionPosition();
@@ -835,7 +882,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     setQueueIndex(nextIdx);
     await loadAndPlayInternal(list[nextIdx]);
-  }, [getActiveHtmlAudio, loadAndPlayInternal, syncMediaSessionPosition]);
+  }, [clearAutoResumeTimer, getActiveHtmlAudio, loadAndPlayInternal, syncMediaSessionPosition]);
 
   nextTrackFnRef.current = nextTrack;
 
@@ -869,6 +916,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     const track = activeTrackRef.current;
     if (!track) return;
 
+    userPausedRef.current = true;
+    clearAutoResumeTimer();
+
     if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
         ytPlayerRef.current.pauseVideo();
@@ -889,23 +939,32 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setMediaSessionPlaybackState('paused');
     syncMediaSessionPosition(audio.currentTime, audio.duration);
 
-    // DATA SAVER: Release open online stream buffer shortly after pause
+    // DATA SAVER: Release open online stream buffer shortly after manual pause
     if (activeOriginRef.current === 'stream' && audio.src) {
       const resumeUrl = audio.src;
       const resumeTime = audio.currentTime;
       clearPausePurgeTimer();
       pausePurgeTimerRef.current = window.setTimeout(() => {
-        if (audio.paused && activeOriginRef.current === 'stream') {
+        if (userPausedRef.current && audio.paused && activeOriginRef.current === 'stream') {
           pausedOnlineSrcRef.current = { url: resumeUrl, time: resumeTime };
           stopAndPurgeAudioElement(audio);
         }
       }, 2500);
     }
-  }, [clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement, syncMediaSessionPosition]);
+  }, [
+    clearAutoResumeTimer,
+    clearPausePurgeTimer,
+    getActiveHtmlAudio,
+    stopAndPurgeAudioElement,
+    syncMediaSessionPosition,
+  ]);
 
   const playPlayback = useCallback(async () => {
     const track = activeTrackRef.current;
     if (!track) return;
+
+    userPausedRef.current = false;
+    clearAutoResumeTimer();
 
     if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
@@ -950,10 +1009,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       setMediaSessionPlaybackState('paused');
       setError('Tidak dapat melanjutkan pemutaran.');
     }
-  }, [clearPausePurgeTimer, ensureWebAudioGraph, getActiveHtmlAudio, syncMediaSessionPosition]);
+  }, [
+    clearAutoResumeTimer,
+    clearPausePurgeTimer,
+    ensureWebAudioGraph,
+    getActiveHtmlAudio,
+    syncMediaSessionPosition,
+  ]);
 
   const stopPlayback = useCallback(() => {
+    userPausedRef.current = true;
     clearPausePurgeTimer();
+    clearAutoResumeTimer();
 
     if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
@@ -985,7 +1052,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setCurrentTime(0);
     setMediaSessionPlaybackState('none');
     updateMediaSessionPositionState(0, durationRef.current || 0, 1);
-  }, [clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement]);
+  }, [clearAutoResumeTimer, clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement]);
 
   const togglePlayPause = useCallback(async () => {
     if (!activeTrackRef.current) return;
@@ -1189,13 +1256,27 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       const onTimeUpdate = () => {
         if (activeChannelRef.current !== channel) return;
         setCurrentTime(el.currentTime);
-        if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDuration(el.duration);
+          const now = Date.now();
+          if (now - lastTimingSyncRef.current >= 950) {
+            lastTimingSyncRef.current = now;
+            updateMediaSessionPositionState(el.currentTime, el.duration, 1);
+            if (activeTrackRef.current) {
+              syncAndroidNativeMedia(activeTrackRef.current, !el.paused || !userPausedRef.current);
+            }
+          }
+        }
       };
-      const onLoadedMetadata = () => {
+      const syncRealDuration = () => {
         if (activeChannelRef.current !== channel) return;
         if (Number.isFinite(el.duration) && el.duration > 0) {
           setDuration(el.duration);
+          lastTimingSyncRef.current = Date.now();
           updateMediaSessionPositionState(el.currentTime, el.duration, 1);
+          if (activeTrackRef.current) {
+            syncAndroidNativeMedia(activeTrackRef.current, !el.paused || !userPausedRef.current);
+          }
         }
       };
       const onEnded = () => {
@@ -1211,19 +1292,49 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         setIsLoading(false);
         setIsPlaying(true);
         setMediaSessionPlaybackState('playing');
-        updateMediaSessionPositionState(el.currentTime, el.duration || durationRef.current, 1);
+        const realDur =
+          Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationRef.current;
+        if (realDur > 0) setDuration(realDur);
+        updateMediaSessionPositionState(el.currentTime, realDur, 1);
       };
       const onPause = () => {
         if (activeChannelRef.current !== channel) return;
         // Ignore purge/source-reset pauses when switching tracks or ending
         if (!el.src || el.ended || !activeTrackRef.current) return;
+
+        // If Android/WebView unilaterally paused audio on screen lock or app switch
+        // (user did NOT press Pause/Stop), keep isPlaying=true and resume after 100ms
+        if (!userPausedRef.current && !el.ended) {
+          setIsPlaying(true);
+          if (autoResumeTimerRef.current !== null) {
+            window.clearTimeout(autoResumeTimerRef.current);
+          }
+          autoResumeTimerRef.current = window.setTimeout(() => {
+            autoResumeTimerRef.current = null;
+            if (
+              activeChannelRef.current === channel &&
+              !userPausedRef.current &&
+              !el.ended &&
+              el.paused &&
+              el.src
+            ) {
+              if (channel === 'dsp' && audioCtxRef.current?.state === 'suspended') {
+                audioCtxRef.current.resume().catch(() => {});
+              }
+              el.play().catch(() => {});
+            }
+          }, 100);
+          return;
+        }
+
         setIsPlaying(false);
         setMediaSessionPlaybackState('paused');
         updateMediaSessionPositionState(el.currentTime, el.duration || durationRef.current, 1);
       };
 
       el.addEventListener('timeupdate', onTimeUpdate);
-      el.addEventListener('loadedmetadata', onLoadedMetadata);
+      el.addEventListener('loadedmetadata', syncRealDuration);
+      el.addEventListener('durationchange', syncRealDuration);
       el.addEventListener('ended', onEnded);
       el.addEventListener('waiting', onWaiting);
       el.addEventListener('playing', onPlaying);
@@ -1231,7 +1342,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
       return () => {
         el.removeEventListener('timeupdate', onTimeUpdate);
-        el.removeEventListener('loadedmetadata', onLoadedMetadata);
+        el.removeEventListener('loadedmetadata', syncRealDuration);
+        el.removeEventListener('durationchange', syncRealDuration);
         el.removeEventListener('ended', onEnded);
         el.removeEventListener('waiting', onWaiting);
         el.removeEventListener('playing', onPlaying);
@@ -1345,6 +1457,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       },
       onStop: () => {
         stopPlaybackFnRef.current();
+      },
+      onSeekTo: (seconds) => {
+        seekToFnRef.current(seconds);
       },
     });
   }, []);
