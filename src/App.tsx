@@ -248,6 +248,7 @@ export default function App() {
     audioQuality: preferences.audioQuality,
     crossfadeSec: preferences.crossfadeSec,
     skipSilenceEnabled: preferences.skipSilenceEnabled,
+    loadTimeoutSec: preferences.loadTimeoutSec,
     onTrackStarted: handleTrackStarted,
     onQueueEnded: handleQueueEnded,
   });
@@ -529,11 +530,33 @@ export default function App() {
       } else if (e.key === 'ArrowLeft' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         player.seekTo(Math.max(0, player.currentTime - 5));
+      } else if (e.key.toLowerCase() === 'v' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const cur = preferencesRef.current.videoMode;
+        const next = cur === 'auto' ? 'now-playing' : cur === 'now-playing' ? 'hidden' : 'auto';
+        handleUpdatePreferences({ videoMode: next });
+        const label =
+          next === 'auto'
+            ? 'Otomatis'
+            : next === 'now-playing'
+              ? 'Hanya di Now Playing'
+              : 'Sembunyikan';
+        showToast(`Mode Video: ${label}`);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [contextTrack, eqOpen, islandExpanded, listenOpen, player, queueOpen, settingsOpen]);
+  }, [
+    contextTrack,
+    eqOpen,
+    handleUpdatePreferences,
+    islandExpanded,
+    listenOpen,
+    player,
+    queueOpen,
+    settingsOpen,
+    showToast,
+  ]);
 
   const handleToggleExtraDataSaver = useCallback(() => {
     setExtraDataSaver((prev) => {
@@ -1168,13 +1191,22 @@ export default function App() {
                 <RefreshCw className="w-3 h-3" />
                 <span>Coba lagi</span>
               </button>
+              {player.loadingTimedOut && (
+                <button
+                  type="button"
+                  onClick={() => void player.extendLoadingTimeout(30)}
+                  className="h-7 px-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.16] border border-[var(--takt-accent)]/35 text-[var(--takt-accent)] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Tambah waktu +30 dtk</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void player.playAlternateVersion()}
                 className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 <Radio className="w-3 h-3 text-[var(--takt-accent)]" />
-                <span>Versi lain</span>
+                <span>Putar versi lain</span>
               </button>
               <button
                 type="button"
@@ -1371,6 +1403,8 @@ export default function App() {
         offlineIds={offlineIds}
         downloadState={player.currentTrack ? downloads[player.currentTrack.id] : undefined}
         language={preferences.language}
+        videoMode={preferences.videoMode}
+        onUpdateVideoMode={(mode) => handleUpdatePreferences({ videoMode: mode })}
         onDownloadTrack={(t) => handleDownloadTrack(t)}
         onCancelDownload={handleCancelDownload}
         onToggleLike={handleToggleLike}

@@ -2,6 +2,7 @@ export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
 export type AppLanguage = 'id' | 'en';
 export type AccentTheme = 'lime' | 'white';
+export type VideoModePreference = 'auto' | 'now-playing' | 'hidden';
 export type RegionCode = 'ID' | 'US' | 'JP' | 'KR' | 'GB' | 'BR' | 'IN' | 'NG' | 'SA' | 'GLOBAL';
 
 export interface RegionOption {
@@ -118,6 +119,8 @@ export interface AppPreferences {
   regionCode: RegionCode;
   autoRadioEnabled: boolean;
   skipSilenceEnabled: boolean;
+  loadTimeoutSec: number; // 10 to 60 seconds, or 0 for unlimited (cancel button only)
+  videoMode: VideoModePreference; // 'auto' | 'now-playing' | 'hidden'
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -134,6 +137,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   regionCode: 'ID',
   autoRadioEnabled: true,
   skipSilenceEnabled: false,
+  loadTimeoutSec: 30,
+  videoMode: 'auto',
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
@@ -200,6 +205,18 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.skipSilenceEnabled === 'boolean'
           ? parsed.skipSilenceEnabled
           : DEFAULT_PREFERENCES.skipSilenceEnabled,
+      loadTimeoutSec:
+        typeof parsed.loadTimeoutSec === 'number' && Number.isFinite(parsed.loadTimeoutSec)
+          ? parsed.loadTimeoutSec <= 0
+            ? 0
+            : Math.max(10, Math.min(60, Math.round(parsed.loadTimeoutSec)))
+          : DEFAULT_PREFERENCES.loadTimeoutSec,
+      videoMode:
+        parsed.videoMode === 'auto' ||
+        parsed.videoMode === 'now-playing' ||
+        parsed.videoMode === 'hidden'
+          ? parsed.videoMode
+          : DEFAULT_PREFERENCES.videoMode,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

@@ -42,6 +42,7 @@ import {
   getTranslations,
   triggerHaptic,
   type AppLanguage,
+  type VideoModePreference,
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
@@ -58,6 +59,8 @@ interface DynamicIslandPlayerProps {
   offlineIds?: Set<string>;
   downloadState?: DownloadState;
   language?: AppLanguage;
+  videoMode?: VideoModePreference;
+  onUpdateVideoMode?: (mode: VideoModePreference) => void;
   onDownloadTrack: (track: Track) => void;
   onCancelDownload?: (trackId: string) => void;
   onToggleLike?: (track: Track) => void;
@@ -87,6 +90,37 @@ function readConnectionBadge(): string | null {
   return null;
 }
 
+type VideoCorner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+
+function getViewportBucket(): 'mobile' | 'tablet' | 'desktop' {
+  if (typeof window === 'undefined') return 'desktop';
+  if (window.innerWidth < 768) return 'mobile';
+  if (window.innerWidth < 1024) return 'tablet';
+  return 'desktop';
+}
+
+function loadSavedVideoCorner(bucket: 'mobile' | 'tablet' | 'desktop'): VideoCorner {
+  try {
+    const raw = localStorage.getItem(`takt_video_corner_${bucket}`);
+    if (
+      raw === 'bottom-right' ||
+      raw === 'bottom-left' ||
+      raw === 'top-right' ||
+      raw === 'top-left'
+    ) {
+      return raw;
+    }
+  } catch {
+    // Default
+  }
+  return 'bottom-right';
+}
+
+function isCoarsePointerDevice(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
 export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   player,
   expanded,
@@ -97,6 +131,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   offlineIds = new Set<string>(),
   downloadState,
   language = 'id',
+  videoMode = 'auto',
+  onUpdateVideoMode,
   onDownloadTrack,
   onCancelDownload,
   onToggleLike,
@@ -111,12 +147,37 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
   const [lyricsFullscreen, setLyricsFullscreen] = useState(false);
   const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
+  const [miniPopoutOpen, setMiniPopoutOpen] = useState(false);
+  const [viewportBucket, setViewportBucket] = useState<'mobile' | 'tablet' | 'desktop'>(
+    getViewportBucket
+  );
+  const [videoCorner, setVideoCorner] = useState<VideoCorner>(() =>
+    loadSavedVideoCorner(getViewportBucket())
+  );
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(isCoarsePointerDevice);
 
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
   const miniTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const expandedTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const ytExpandedHostRef = useRef<HTMLDivElement | null>(null);
-  const ytMiniHostRef = useRef<HTMLDivElement | null>(null);
+  const ytMobilePillHostRef = useRef<HTMLDivElement | null>(null);
+  const ytDesktopPillHostRef = useRef<HTMLDivElement | null>(null);
+  const ytPopoutHostRef = useRef<HTMLDivElement | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const playActionVerb = isTouchDevice ? 'Ketuk' : 'Klik';
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      const nextBucket = getViewportBucket();
+      setViewportBucket(nextBucket);
+      setVideoCorner(loadSavedVideoCorner(nextBucket));
+      setIsTouchDevice(isCoarsePointerDevice());
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // K10: Subscribe to Network Information changes when available
   useEffect(() => {
@@ -132,20 +193,82 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     return () => conn.removeEventListener('change', onChange);
   }, []);
 
-  // Attach visible >=200x200px YouTube IFrame host cleanly whether expanded or minimized
+  // Attach YouTube IFrame cleanly based on Video Mode preference & viewport (NEVER blocking lists!)
   useEffect(() => {
-    if (!player.youtubeVideoActive) {
+    if (!player.youtubeVideoActive || videoMode === 'hidden') {
       player.attachYouTubeHost(null);
       return;
     }
-    const target = expanded ? ytExpandedHostRef.current : ytMiniHostRef.current;
-    if (target) {
-      player.attachYouTubeHost(target);
+
+    if (expanded) {
+      if (ytExpandedHostRef.current) {
+        player.attachYouTubeHost(ytExpandedHostRef.current);
+      }
+      return;
     }
-    return () => {
-      // Do not clear while switching between mini & expanded; next effect immediately reattaches
+
+    if (videoMode === 'now-playing') {
+      player.attachYouTubeHost(null);
+      return;
+    }
+
+    // videoMode === 'auto' while minimized: mount in draggable popout (if opened) OR 56x56 mini pill inside player bar
+    if (miniPopoutOpen && ytPopoutHostRef.current) {
+      player.attachYouTubeHost(ytPopoutHostRef.current);
+      return;
+    }
+
+    const isMobileViewport = viewportBucket === 'mobile';
+    const pillHost = isMobileViewport ? ytMobilePillHostRef.current : ytDesktopPillHostRef.current;
+    if (pillHost) {
+      player.attachYouTubeHost(pillHost);
+    } else {
+      player.attachYouTubeHost(null);
+    }
+  }, [expanded, miniPopoutOpen, player, player.youtubeVideoActive, videoMode, viewportBucket]);
+
+  const snapVideoCornerFromPoint = (clientX: number, clientY: number) => {
+    if (typeof window === 'undefined') return;
+    const horiz = clientX < window.innerWidth / 2 ? 'left' : 'right';
+    const vert = clientY < window.innerHeight / 2 ? 'top' : 'bottom';
+    const nextCorner = `${vert}-${horiz}` as VideoCorner;
+    setVideoCorner(nextCorner);
+    try {
+      localStorage.setItem(`takt_video_corner_${viewportBucket}`, nextCorner);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleRequestDesktopPip = async () => {
+    const win = window as Window & {
+      documentPictureInPicture?: {
+        requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
+      };
     };
-  }, [expanded, player, player.youtubeVideoActive]);
+    if (!win.documentPictureInPicture || !ytExpandedHostRef.current) return;
+    try {
+      const pipWin = await win.documentPictureInPicture.requestWindow({ width: 340, height: 220 });
+      const slot = pipWin.document.createElement('div');
+      slot.style.width = '100vw';
+      slot.style.height = '100vh';
+      slot.style.background = '#0B0F0C';
+      pipWin.document.body.style.margin = '0';
+      pipWin.document.body.appendChild(slot);
+      player.attachYouTubeHost(slot);
+      pipWin.addEventListener('pagehide', () => {
+        const target = expanded
+          ? ytExpandedHostRef.current
+          : viewportBucket === 'mobile'
+            ? ytMobilePillHostRef.current
+            : ytDesktopPillHostRef.current;
+        player.attachYouTubeHost(target);
+      });
+    } catch {
+      // Fallback: open draggable mini popout
+      setMiniPopoutOpen(true);
+    }
+  };
 
   const track = player.currentTrack;
 
@@ -278,43 +401,77 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     }
   };
 
+  const popoutCornerClass: Record<VideoCorner, string> = {
+    'bottom-right': 'right-4 bottom-[164px] md:bottom-[92px]',
+    'bottom-left': 'left-4 md:left-[252px] bottom-[164px] md:bottom-[92px]',
+    'top-right': 'right-4 top-20 md:top-6',
+    'top-left': 'left-4 md:left-[252px] top-20 md:top-6',
+  };
+
+  const supportsDocumentPip =
+    typeof window !== 'undefined' && 'documentPictureInPicture' in window;
+
   return (
     <>
-      {/* FLOATING VISIBLE >=200x200px YOUTUBE MODE VIDEO DOCK WHEN MINIMIZED */}
-      {!expanded && player.youtubeVideoActive && (
+      {/* OPTIONAL USER-OPENED DRAGGABLE VIDEO POPOUT (z-25: strictly BELOW nav, sidebar, mini player, modals, toast) */}
+      {!expanded && player.youtubeVideoActive && videoMode === 'auto' && miniPopoutOpen && (
         <div
-          className="fixed right-4 z-40 w-[212px] rounded-2xl overflow-hidden bg-[#0B0F0C] border border-[var(--takt-accent)]/40 shadow-[0_14px_40px_rgba(0,0,0,0.75)] bottom-[164px] md:bottom-[92px]"
-          aria-label="Mode Video YouTube"
+          className={`fixed z-[25] w-[220px] rounded-2xl overflow-hidden bg-[#0B0F0C] border border-[var(--takt-accent)]/40 shadow-[0_14px_40px_rgba(0,0,0,0.75)] ${popoutCornerClass[videoCorner]}`}
+          aria-label="Mode Video YouTube (Pop-out)"
         >
-          <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-[#141B16] border-b border-white/[0.06]">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.12em] text-[var(--takt-accent)]">
+          <div
+            onPointerDown={(e) => {
+              dragStartRef.current = { x: e.clientX, y: e.clientY };
+            }}
+            onPointerUp={(e) => {
+              if (!dragStartRef.current) return;
+              const dx = Math.abs(e.clientX - dragStartRef.current.x);
+              const dy = Math.abs(e.clientY - dragStartRef.current.y);
+              dragStartRef.current = null;
+              if (dx > 24 || dy > 24) {
+                snapVideoCornerFromPoint(e.clientX, e.clientY);
+              }
+            }}
+            title="Geser ke sudut layar mana pun"
+            className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 bg-[#141B16] border-b border-white/[0.06] cursor-grab active:cursor-grabbing select-none"
+          >
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--takt-accent)]">
               <Tv className="w-3 h-3" />
-              <span>Mode Video</span>
+              <span>Geser</span>
             </span>
-            <button
-              type="button"
-              onClick={() => onSetExpanded(true)}
-              className="text-[10px] text-white/70 hover:text-white cursor-pointer"
-            >
-              Perbesar
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSetExpanded(true)}
+                className="text-[10px] text-white/75 hover:text-white cursor-pointer"
+              >
+                Perbesar
+              </button>
+              <button
+                type="button"
+                onClick={() => setMiniPopoutOpen(false)}
+                className="text-[10px] text-white/60 hover:text-[var(--takt-accent)] cursor-pointer"
+              >
+                Perkecil
+              </button>
+            </div>
           </div>
-          <div className="relative w-[212px] h-[200px] bg-black">
-            <div ref={ytMiniHostRef} className="w-full h-full" />
+          <div className="relative w-[220px] h-[200px] bg-black">
+            <div ref={ytPopoutHostRef} className="w-full h-full" />
             {player.youtubeAutoplayBlocked && (
-              <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    player.triggerManualYouTubePlay();
-                  }}
-                  className="px-3.5 py-2 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-bold inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
-                >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(10);
+                  player.triggerManualYouTubePlay();
+                }}
+                className="absolute inset-0 z-10 bg-black/55 hover:bg-black/45 flex items-center justify-center p-3 cursor-pointer"
+              >
+                <span className="px-3.5 py-2 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-bold inline-flex items-center gap-1.5 takt-lime-glow">
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Ketuk untuk memutar</span>
-                </button>
-              </div>
+                  <span>{playActionVerb} untuk memutar</span>
+                </span>
+              </button>
             )}
           </div>
         </div>
@@ -334,7 +491,52 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             style={{ bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)' }}
             className="md:hidden fixed left-4 right-4 z-40 rounded-full takt-glass shadow-[0_12px_36px_rgba(0,0,0,0.65)] overflow-hidden"
           >
-            <div className="h-[58px] pl-2.5 pr-2 flex items-center justify-between gap-2.5">
+            <div className="h-[62px] pl-1.5 pr-2 flex items-center justify-between gap-2.5">
+              {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
+              {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
+                <div className="relative w-[56px] h-[56px] rounded-full overflow-hidden border border-[var(--takt-accent)]/45 bg-black shrink-0">
+                  <div ref={ytMobilePillHostRef} className="w-full h-full" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic(6);
+                      if (player.youtubeAutoplayBlocked) {
+                        player.triggerManualYouTubePlay();
+                      } else {
+                        setMiniPopoutOpen(true);
+                      }
+                    }}
+                    aria-label={
+                      player.youtubeAutoplayBlocked
+                        ? `${playActionVerb} untuk memutar`
+                        : 'Perbesar Mode Video'
+                    }
+                    className="absolute inset-0 bg-black/25 hover:bg-black/40 flex items-end justify-center pb-0.5 cursor-pointer"
+                  >
+                    <span className="px-1.5 py-0.2 rounded-full bg-black/75 text-[8.5px] font-mono text-[var(--takt-accent)]">
+                      {player.youtubeAutoplayBlocked ? 'PUTAR' : 'VIDEO'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onSetExpanded(true);
+                  }}
+                  className="w-11 h-11 ml-1 rounded-full overflow-hidden border border-white/15 bg-[#0B0F0C] shrink-0 cursor-pointer"
+                >
+                  <TrackArtwork
+                    track={track}
+                    extraDataSaver={extraDataSaver}
+                    isOfflineSaved={isOfflineSaved}
+                    isActive
+                    className="w-full h-full rounded-none"
+                  />
+                </div>
+              )}
+
               <div
                 onClick={() => {
                   triggerHaptic(6);
@@ -349,31 +551,38 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   }
                 }}
                 aria-label={`Buka layar penuh ${track.title}`}
-                className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
               >
-                <div className="w-10 h-10 rounded-full overflow-hidden border border-white/15 bg-[#0B0F0C] shrink-0">
-                  <TrackArtwork
-                    track={track}
-                    extraDataSaver={extraDataSaver}
-                    isOfflineSaved={isOfflineSaved}
-                    isActive
-                    className="w-full h-full rounded-none"
-                  />
-                </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-semibold text-white truncate leading-tight">
                     {track.title}
                   </p>
                   <p className="text-[11px] text-white/60 truncate mt-0.5 leading-tight">
-                    {player.isLoading && player.playbackStatusText
-                      ? player.playbackStatusText
+                    {player.isLoading
+                      ? `${player.playbackStatusText || 'Menyiapkan...'}${
+                          player.loadingRemainingSec !== null
+                            ? ` (${player.loadingRemainingSec}d)`
+                            : ''
+                        }`
                       : track.artist}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                {player.youtubeAutoplayBlocked ? (
+                {player.isLoading ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      player.cancelPlaybackLoading();
+                    }}
+                    className="h-9 px-3 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Loader2 className="w-3 h-3 animate-spin text-[var(--takt-accent)]" />
+                    <span>Batal</span>
+                  </button>
+                ) : player.youtubeAutoplayBlocked ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -395,13 +604,20 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
                     className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
                   >
-                    {player.isLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : player.isPlaying ? (
+                    {player.isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
                     ) : (
                       <Play className="w-4 h-4 fill-current ml-0.5" />
                     )}
+                  </button>
+                )}
+                {player.youtubeVideoActive && videoMode === 'hidden' && onUpdateVideoMode && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateVideoMode('auto')}
+                    className="h-8 px-2 rounded-full bg-white/[0.08] text-[10px] font-medium text-[var(--takt-accent)] cursor-pointer"
+                  >
+                    Tampilkan
                   </button>
                 )}
                 <button
@@ -457,34 +673,65 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             </div>
 
             <div className="h-[76px] px-6 flex items-center justify-between gap-6">
-              <div
-                onClick={() => onSetExpanded(true)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSetExpanded(true);
-                  }
-                }}
-                className="flex items-center gap-3.5 min-w-0 w-[30%] cursor-pointer group"
-              >
-                <div className="w-12 h-12 rounded-2xl overflow-hidden border border-white/10 bg-[#0B0F0C] shrink-0">
-                  <TrackArtwork
-                    track={track}
-                    extraDataSaver={extraDataSaver}
-                    isOfflineSaved={isOfflineSaved}
-                    isActive
-                    className="w-full h-full rounded-none"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-3.5 min-w-0 w-[30%] group">
+                {/* 56x56px mini video pill docked near cover on desktop transport bar (never blocks lists!) */}
+                {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
+                  <div className="relative w-[56px] h-[56px] rounded-2xl overflow-hidden border border-[var(--takt-accent)]/45 bg-black shrink-0">
+                    <div ref={ytDesktopPillHostRef} className="w-full h-full" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (player.youtubeAutoplayBlocked) {
+                          player.triggerManualYouTubePlay();
+                        } else {
+                          setMiniPopoutOpen(true);
+                        }
+                      }}
+                      title="Perbesar Mode Video (pintasan V)"
+                      className="absolute inset-0 bg-black/20 hover:bg-black/45 flex items-end justify-center pb-0.5 cursor-pointer"
+                    >
+                      <span className="px-1.5 rounded-full bg-black/75 text-[8.5px] font-mono text-[var(--takt-accent)]">
+                        {player.youtubeAutoplayBlocked ? 'KLIK' : 'VIDEO'}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => onSetExpanded(true)}
+                    className="w-12 h-12 rounded-2xl overflow-hidden border border-white/10 bg-[#0B0F0C] shrink-0 cursor-pointer"
+                  >
+                    <TrackArtwork
+                      track={track}
+                      extraDataSaver={extraDataSaver}
+                      isOfflineSaved={isOfflineSaved}
+                      isActive
+                      className="w-full h-full rounded-none"
+                    />
+                  </div>
+                )}
+                <div
+                  onClick={() => onSetExpanded(true)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSetExpanded(true);
+                    }
+                  }}
+                  className="min-w-0 flex-1 cursor-pointer"
+                >
                   <p className="text-sm font-semibold text-white truncate group-hover:text-[var(--takt-accent)] transition-colors">
                     {track.title}
                   </p>
                   <p className="text-xs text-white/60 truncate mt-0.5">
-                    {player.isLoading && player.playbackStatusText
-                      ? player.playbackStatusText
+                    {player.isLoading
+                      ? `${player.playbackStatusText || 'Menyiapkan...'}${
+                          player.loadingRemainingSec !== null
+                            ? ` (${player.loadingRemainingSec} dtk)`
+                            : ''
+                        }`
                       : track.artist}
                   </p>
                 </div>
@@ -511,14 +758,28 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   >
                     <SkipBack className="w-4 h-4 fill-current" />
                   </button>
-                  {player.youtubeAutoplayBlocked ? (
+                  {player.isLoading ? (
+                    <button
+                      type="button"
+                      onClick={player.cancelPlaybackLoading}
+                      className="h-10 px-4 rounded-full bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+                      <span>
+                        Batal
+                        {player.loadingRemainingSec !== null
+                          ? ` (${player.loadingRemainingSec}d)`
+                          : ''}
+                      </span>
+                    </button>
+                  ) : player.youtubeAutoplayBlocked ? (
                     <button
                       type="button"
                       onClick={() => player.triggerManualYouTubePlay()}
                       className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Ketuk untuk memutar</span>
+                      <span>{playActionVerb} untuk memutar</span>
                     </button>
                   ) : (
                     <button
@@ -527,9 +788,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
                       className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                     >
-                      {player.isLoading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : player.isPlaying ? (
+                      {player.isPlaying ? (
                         <Pause className="w-4 h-4 fill-current" />
                       ) : (
                         <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -660,7 +919,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     onTouchEnd={onExpandedHeaderTouchEnd}
                     className="relative w-full aspect-[4/4.2] sm:aspect-square lg:rounded-[28px] overflow-hidden bg-[#141B16]"
                   >
-                    {!player.youtubeVideoActive && (
+                    {(!player.youtubeVideoActive || videoMode === 'hidden') && (
                       <TrackArtwork
                         track={track}
                         extraDataSaver={extraDataSaver}
@@ -672,32 +931,66 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       />
                     )}
 
-                    {/* Visible >=200x200px YouTube Mode Video container (strictly policy-compliant) */}
-                    {player.youtubeVideoActive && (
+                    {/* Visible >=200x200px YouTube Mode Video embedded cleanly in Now Playing cover area */}
+                    {player.youtubeVideoActive && videoMode !== 'hidden' && (
                       <div className="w-full h-full min-h-[240px] bg-black relative">
                         <div ref={ytExpandedHostRef} className="w-full h-full" />
-                        <span className="absolute left-4 bottom-4 px-2.5 py-1 rounded-full bg-black/75 border border-[var(--takt-accent)]/40 text-[10.5px] font-mono text-[var(--takt-accent)] inline-flex items-center gap-1.5 pointer-events-none">
-                          <Tv className="w-3 h-3" />
-                          <span>Mode Video</span>
-                        </span>
+                        <div className="absolute left-4 right-4 bottom-4 flex items-center justify-between gap-2 pointer-events-none">
+                          <span className="px-2.5 py-1 rounded-full bg-black/75 border border-[var(--takt-accent)]/40 text-[10.5px] font-mono text-[var(--takt-accent)] inline-flex items-center gap-1.5">
+                            <Tv className="w-3 h-3" />
+                            <span>Mode Video</span>
+                          </span>
+                          <div className="flex items-center gap-1.5 pointer-events-auto">
+                            {supportsDocumentPip && (
+                              <button
+                                type="button"
+                                onClick={() => void handleRequestDesktopPip()}
+                                className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white hover:border-[var(--takt-accent)]/50 cursor-pointer"
+                              >
+                                PiP
+                              </button>
+                            )}
+                            {onUpdateVideoMode && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateVideoMode('hidden')}
+                                className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white/80 hover:text-white cursor-pointer"
+                              >
+                                Sembunyikan
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     )}
 
-                    {/* Autoplay-blocked explicit user-gesture button */}
+                    {/* Show "Tampilkan Video" pill when videoMode is hidden while YouTube engine is active */}
+                    {player.youtubeVideoActive && videoMode === 'hidden' && onUpdateVideoMode && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateVideoMode('auto')}
+                        className="absolute left-4 bottom-4 z-10 px-3.5 py-1.5 rounded-full bg-black/75 border border-[var(--takt-accent)]/45 text-xs font-semibold text-[var(--takt-accent)] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Tv className="w-3.5 h-3.5" />
+                        <span>Tampilkan Video</span>
+                      </button>
+                    )}
+
+                    {/* Universal autoplay-blocked transparent overlay directly over YouTube iframe */}
                     {player.youtubeAutoplayBlocked && (
-                      <div className="absolute inset-0 z-20 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(10);
-                            player.triggerManualYouTubePlay();
-                          }}
-                          className="px-5 py-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-bold text-sm inline-flex items-center gap-2 takt-lime-glow active:scale-95 transition-transform cursor-pointer"
-                        >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(10);
+                          player.triggerManualYouTubePlay();
+                        }}
+                        className="absolute inset-0 z-20 bg-black/55 hover:bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
+                      >
+                        <span className="px-5 py-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-bold text-sm inline-flex items-center gap-2 takt-lime-glow active:scale-95 transition-transform">
                           <Play className="w-4 h-4 fill-current" />
-                          <span>Ketuk untuk memutar</span>
-                        </button>
-                      </div>
+                          <span>{playActionVerb} untuk memutar</span>
+                        </span>
+                      </button>
                     )}
 
                     {/* Measured Gradient Scrim Top & Bottom */}
@@ -782,11 +1075,30 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             </span>
                           )}
                         </div>
-                        {player.playbackStatusText && (
-                          <p className="text-[11.5px] text-[var(--takt-accent)] mt-1 flex items-center gap-1.5">
-                            {player.isLoading && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>{player.playbackStatusText}</span>
-                          </p>
+                        {(player.playbackStatusText || player.isLoading) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <p className="text-[11.5px] text-[var(--takt-accent)] flex items-center gap-1.5">
+                              {player.isLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                              <span>
+                                {player.playbackStatusText || 'Menyiapkan audio...'}
+                                {player.isLoading && player.loadingRemainingSec !== null
+                                  ? ` · ${player.loadingRemainingSec} dtk`
+                                  : ''}
+                              </span>
+                            </p>
+                            {player.isLoading && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  player.cancelPlaybackLoading();
+                                }}
+                                className="px-2.5 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10.5px] font-medium text-white/85 cursor-pointer"
+                              >
+                                Batal
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -834,6 +1146,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             <RefreshCw className="w-3 h-3" />
                             <span>Coba lagi</span>
                           </button>
+                          {player.loadingTimedOut && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(8);
+                                void player.extendLoadingTimeout(30);
+                              }}
+                              className="h-8 px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] border border-[var(--takt-accent)]/35 text-[var(--takt-accent)] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Clock className="w-3 h-3" />
+                              <span>Tambah waktu +30 dtk</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
