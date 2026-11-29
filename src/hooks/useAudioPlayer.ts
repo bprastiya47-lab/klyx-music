@@ -603,7 +603,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         }
 
         // Update OS MediaSession metadata & playing state immediately upon track switch
-        // so Android's @capgo/capacitor-media-session foreground service stays active
+        // so Android/iOS/Desktop media controls stay active and synced
         updateMediaSessionMetadata(track, localArtUrl);
         setMediaSessionPlaybackState('playing');
         updateMediaSessionPositionState(0, track.duration || 0, 1);

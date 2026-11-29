@@ -1,10 +1,3 @@
-import { Capacitor } from '@capacitor/core';
-import {
-  MediaSession as CapgoMediaSession,
-  type MediaImage as CapgoMediaImage,
-  type MediaSessionAction as CapgoMediaSessionAction,
-  type MediaSessionPlaybackState as CapgoPlaybackState,
-} from '@capgo/capacitor-media-session';
 import { apiUrl, mediaProxyUrl } from './api';
 import type { Track } from '../types/music';
 
@@ -48,7 +41,7 @@ export interface AudioLifecycleCallbacks {
   onTerminate: () => void;
 }
 
-const SUPPORTED_ACTIONS: CapgoMediaSessionAction[] = [
+const SUPPORTED_ACTIONS: MediaSessionAction[] = [
   'play',
   'pause',
   'stop',
@@ -58,14 +51,6 @@ const SUPPORTED_ACTIONS: CapgoMediaSessionAction[] = [
   'seekbackward',
   'seekforward',
 ];
-
-function shouldUseCapgoNativeMediaSession(): boolean {
-  try {
-    return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MediaSession');
-  } catch {
-    return false;
-  }
-}
 
 function toAbsoluteUrl(url: string): string {
   if (!url) return '';
@@ -92,8 +77,8 @@ function resolveCoverUrl(rawUrl: string): string {
 export function buildMediaSessionArtwork(
   track: Track,
   localArtworkSrc?: string | null
-): CapgoMediaImage[] {
-  const artwork: CapgoMediaImage[] = [];
+): MediaImage[] {
+  const artwork: MediaImage[] = [];
   const seen = new Set<string>();
 
   const pushUnique = (src: string, sizes: string, type: string) => {
@@ -131,9 +116,9 @@ export function buildMediaSessionArtwork(
   return artwork;
 }
 
-function setBrowserMediaSessionMetadata(
+export function setMediaSessionMetadata(
   track: Track | null,
-  artwork: CapgoMediaImage[]
+  localArtworkSrc?: string | null
 ): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   try {
@@ -141,6 +126,8 @@ function setBrowserMediaSessionMetadata(
       navigator.mediaSession.metadata = null;
       return;
     }
+
+    const artwork = buildMediaSessionArtwork(track, localArtworkSrc);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
@@ -152,38 +139,7 @@ function setBrowserMediaSessionMetadata(
   }
 }
 
-export function setMediaSessionMetadata(
-  track: Track | null,
-  localArtworkSrc?: string | null
-): void {
-  const artwork = track ? buildMediaSessionArtwork(track, localArtworkSrc) : [];
-
-  if (shouldUseCapgoNativeMediaSession()) {
-    if (!track) {
-      CapgoMediaSession.setMetadata({
-        title: '',
-        artist: '',
-        album: 'TAKT',
-        artwork: [],
-      }).catch(() => {});
-      return;
-    }
-
-    CapgoMediaSession.setMetadata({
-      title: track.title,
-      artist: track.artist,
-      album: 'TAKT',
-      artwork,
-    }).catch(() => {
-      setBrowserMediaSessionMetadata(track, artwork);
-    });
-    return;
-  }
-
-  setBrowserMediaSessionMetadata(track, artwork);
-}
-
-function setBrowserPlaybackState(state: CapgoPlaybackState): void {
+export function setMediaSessionPlaybackState(state: MediaSessionPlaybackState): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   try {
     navigator.mediaSession.playbackState = state;
@@ -192,37 +148,15 @@ function setBrowserPlaybackState(state: CapgoPlaybackState): void {
   }
 }
 
-export function setMediaSessionPlaybackState(state: CapgoPlaybackState): void {
-  if (shouldUseCapgoNativeMediaSession()) {
-    CapgoMediaSession.setPlaybackState({ playbackState: state }).catch(() => {
-      setBrowserPlaybackState(state);
-    });
-    return;
-  }
-
-  setBrowserPlaybackState(state);
-}
-
-function setBrowserPositionState(
-  duration: number,
-  playbackRate: number,
-  position: number
-): void {
-  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-  const ms = navigator.mediaSession;
-  if (typeof ms.setPositionState !== 'function') return;
-  try {
-    ms.setPositionState({ duration, playbackRate, position });
-  } catch {
-    // Ignore partial browser support errors
-  }
-}
-
 export function updateMediaSessionPositionState(
   positionSeconds: number,
   durationSeconds: number,
   playbackRate = 1
 ): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+  const ms = navigator.mediaSession;
+  if (typeof ms.setPositionState !== 'function') return;
+
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
 
   const safePosition = Number.isFinite(positionSeconds)
@@ -230,21 +164,20 @@ export function updateMediaSessionPositionState(
     : 0;
   const safeRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
 
-  if (shouldUseCapgoNativeMediaSession()) {
-    CapgoMediaSession.setPositionState({
+  try {
+    ms.setPositionState({
       duration: durationSeconds,
       playbackRate: safeRate,
       position: safePosition,
-    }).catch(() => {
-      setBrowserPositionState(durationSeconds, safeRate, safePosition);
     });
-    return;
+  } catch {
+    // Ignore partial browser support errors
   }
-
-  setBrowserPositionState(durationSeconds, safeRate, safePosition);
 }
 
-function registerBrowserActionHandlers(callbacks: MediaSessionActionCallbacks): () => void {
+export function registerMediaSessionHandlers(
+  callbacks: MediaSessionActionCallbacks
+): () => void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
     return () => {};
   }
@@ -254,7 +187,7 @@ function registerBrowserActionHandlers(callbacks: MediaSessionActionCallbacks): 
     try {
       ms.setActionHandler(action, handler);
     } catch {
-      // Action unsupported on this browser
+      // Action unsupported on this OS/browser
     }
   };
 
@@ -286,49 +219,7 @@ function registerBrowserActionHandlers(callbacks: MediaSessionActionCallbacks): 
   };
 }
 
-export function registerMediaSessionHandlers(
-  callbacks: MediaSessionActionCallbacks
-): () => void {
-  if (shouldUseCapgoNativeMediaSession()) {
-    const safeNativeSet = (
-      action: CapgoMediaSessionAction,
-      handler: ((details: { action: CapgoMediaSessionAction; seekTime?: number | null }) => void) | null
-    ) => {
-      CapgoMediaSession.setActionHandler({ action }, handler).catch(() => {});
-    };
-
-    safeNativeSet('play', () => callbacks.onPlay());
-    safeNativeSet('pause', () => callbacks.onPause());
-    safeNativeSet('stop', () => callbacks.onStop());
-    safeNativeSet('previoustrack', () => callbacks.onPreviousTrack());
-    safeNativeSet('nexttrack', () => callbacks.onNextTrack());
-    safeNativeSet('seekto', (details) => {
-      if (typeof details?.seekTime === 'number' && Number.isFinite(details.seekTime)) {
-        callbacks.onSeekTo(details.seekTime);
-      }
-    });
-    safeNativeSet('seekbackward', () => callbacks.onSeekOffset(-10));
-    safeNativeSet('seekforward', () => callbacks.onSeekOffset(10));
-
-    return () => {
-      for (const action of SUPPORTED_ACTIONS) {
-        safeNativeSet(action, null);
-      }
-    };
-  }
-
-  return registerBrowserActionHandlers(callbacks);
-}
-
 export function clearMediaSession(): void {
-  if (shouldUseCapgoNativeMediaSession()) {
-    CapgoMediaSession.setPlaybackState({ playbackState: 'none' }).catch(() => {});
-    for (const action of SUPPORTED_ACTIONS) {
-      CapgoMediaSession.setActionHandler({ action }, null).catch(() => {});
-    }
-    return;
-  }
-
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession;
   try {
@@ -350,10 +241,10 @@ export function clearMediaSession(): void {
 }
 
 /**
- * Coordinates OS/App lifecycle events across Android/iOS Capacitor, Web, PWA, and Electron:
- * - Background (`visibilitychange`, `pagehide`, Capacitor `appStateChange` with `isActive: false`):
+ * Coordinates OS/App lifecycle events across Android/iOS WebView, PWA, Web, and Electron:
+ * - Background (`visibilitychange`, `pagehide`, `blur`, Capacitor `appStateChange` with `isActive: false`):
  *   NEVER pauses or destroys audio — keeps playback alive in the background controlled via OS notification.
- * - Foreground (`visibilitychange` visible, Capacitor `appStateChange` with `isActive: true`):
+ * - Foreground (`visibilitychange` visible, `focus`, Capacitor `appStateChange` with `isActive: true`):
  *   Reconciles UI state with any lock-screen or notification bar controls.
  * - Destruction (`beforeunload` ONLY):
  *   Cleanly stops and releases all audio channels and clears the OS MediaSession.
@@ -385,9 +276,16 @@ export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () 
   };
 
   const handlePageHide = () => {
-    // On Android WebView, pressing Home or switching apps fires `pagehide` (often with persisted=false).
+    // On Android/iOS WebView, pressing Home or switching apps fires `pagehide`.
     // Never pause or kill audio here — keep background playback running smoothly.
     emitActiveState(false);
+  };
+
+  const handleBlur = () => {
+    // Never pause or kill audio on window blur — only sync MediaSession state cleanly.
+    if (document.visibilityState === 'hidden') {
+      emitActiveState(false);
+    }
   };
 
   const handleBeforeUnload = () => {
@@ -398,9 +296,10 @@ export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () 
 
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('pagehide', handlePageHide);
+  window.addEventListener('blur', handleBlur);
   window.addEventListener('beforeunload', handleBeforeUnload);
 
-  // Native Capacitor App plugin listener (`appStateChange`) for Android APK & iOS IPA
+  // Optional Capacitor global App plugin listener (`appStateChange`) — zero npm package dependency
   const capApp = window.Capacitor?.Plugins?.App;
   if (capApp && typeof capApp.addListener === 'function') {
     try {
@@ -435,6 +334,7 @@ export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () 
     disposed = true;
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     window.removeEventListener('pagehide', handlePageHide);
+    window.removeEventListener('blur', handleBlur);
     window.removeEventListener('beforeunload', handleBeforeUnload);
     try {
       capAppStateHandle?.remove?.();
