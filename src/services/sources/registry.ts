@@ -163,7 +163,8 @@ export async function searchAllSources(
 export async function resolveBestStream(
   track: Track,
   quality: StreamQuality = 'normal',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutBudget?: { providerMs?: number; raceMs?: number }
 ): Promise<ResolvedStream> {
   // 0. Check 20-minute resolve cache first (instant 0ms!)
   const cached = await getCachedResolvedStream(track.id, quality);
@@ -221,16 +222,18 @@ export async function resolveBestStream(
     }
   }
 
-  // 2. Race direct audio resolvers in parallel using Promise.any (3s each, 6s global race cap)
+  // 2. Race direct audio resolvers in parallel using Promise.any (scaled from user timeout budget)
   triggerInstanceDiscovery();
   const inPreview = isInIframePreview();
+  const providerTimeoutMs = Math.max(2500, timeoutBudget?.providerMs ?? 3200);
+  const raceTimeoutMs = Math.max(4500, timeoutBudget?.raceMs ?? 6000);
 
   const racePromises: Promise<ResolvedStream>[] = [];
 
   if (track.videoId) {
     // Browser-direct Piped (residential IP -> fastest & bypasses server datacenter blocks!)
     racePromises.push(
-      withTimeout(pipedProvider.resolve!(track, quality, signal), 3200, 'piped-browser').then((res) => {
+      withTimeout(pipedProvider.resolve!(track, quality, signal), providerTimeoutMs, 'piped-browser').then((res) => {
         if (!res) throw new Error('piped-browser-empty');
         return res;
       })
@@ -238,7 +241,7 @@ export async function resolveBestStream(
 
     // Browser-direct Invidious
     racePromises.push(
-      withTimeout(invidiousProvider.resolve!(track, quality, signal), 3200, 'invidious-browser').then((res) => {
+      withTimeout(invidiousProvider.resolve!(track, quality, signal), providerTimeoutMs, 'invidious-browser').then((res) => {
         if (!res) throw new Error('invidious-browser-empty');
         return res;
       })
@@ -253,7 +256,7 @@ export async function resolveBestStream(
         }
         const res = await withTimeout(
           serverCatalogProvider.resolve!(track, quality, signal),
-          3500,
+          Math.round(providerTimeoutMs * 1.1),
           'server-resolve'
         );
         if (!res) throw new Error('server-resolve-empty');
@@ -263,15 +266,15 @@ export async function resolveBestStream(
   }
 
   try {
-    const winner = await withTimeout(Promise.any(racePromises), 6000, 'stream-race');
+    const winner = await withTimeout(Promise.any(racePromises), raceTimeoutMs, 'stream-race');
     void setCachedResolvedStream(track.id, quality, winner);
     return winner;
   } catch {
-    // Direct video audio resolvers failed — try cross-source Audius exact title match (3s max)
+    // Direct video audio resolvers failed — try cross-source Audius exact title match
     try {
       const audiusFallback = await withTimeout(
         audiusProvider.resolve!(track, quality, signal),
-        2800,
+        Math.min(5000, providerTimeoutMs),
         'audius-fallback'
       );
       if (audiusFallback) {
