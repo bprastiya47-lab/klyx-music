@@ -1,4 +1,4 @@
-name: Build TAKT Installers (.exe, .apk, .ipa)
+name: Build TAKT Installers (.exe, .apk)
 
 on:
   push:
@@ -513,60 +513,15 @@ jobs:
           name: TAKT-Android-APK
           path: TAKT.apk
 
-  build-ios-ipa:
-    name: Build iPhone Installer (.ipa)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install dependencies & Build Web
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
-
-      - name: Setup Capacitor iOS & Fix Deployment Target
-        run: |
-          rm -rf ios
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6 --legacy-peer-deps
-          npx cap add ios
-          sed -i '' "s/platform :ios, '13.0'/platform :ios, '14.0'/g" ios/App/Podfile
-          npx cap sync ios
-
-      - name: Add Microphone Usage Description to Info.plist
-        run: |
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'TAKT membutuhkan akses mikrofon untuk fitur deteksi lagu.'" ios/App/App/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'TAKT mengenali lirik lagu di sekitar Anda.'" ios/App/App/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/App/App/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string 'audio'" ios/App/App/Info.plist || true
-
-      - name: Build Unsigned iOS App & Package .ipa
-        run: |
-          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r TAKT-iOS.ipa Payload
-
-      - name: Upload iPhone .ipa Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TAKT-iPhone-IPA
-          path: TAKT-iOS.ipa
-
   create-release:
-    name: Publish GitHub Release (.exe, .apk, .ipa)
-    needs: [build-windows-exe, build-android-apk, build-ios-ipa]
+    name: Publish GitHub Release (.exe, .apk)
+    needs: [build-windows-exe, build-android-apk]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
 
-      - name: Create Release with .exe, .apk, and .ipa
+      - name: Create Release with .exe and .apk
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
@@ -574,4 +529,3 @@ jobs:
           files: |
             TAKT-Windows-EXE/*.exe
             TAKT-Android-APK/TAKT.apk
-            TAKT-iPhone-IPA/TAKT-iOS.ipa

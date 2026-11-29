@@ -10,7 +10,16 @@ const canRegisterSw =
     (window.location.protocol === 'http:' && window.location.hostname === 'localhost'));
 
 if (canRegisterSw && !window.location.protocol.startsWith('capacitor')) {
-  registerSW({ immediate: true });
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      window.dispatchEvent(
+        new CustomEvent('takt:sw-update-available', {
+          detail: { reload: () => updateSW(true) },
+        })
+      );
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

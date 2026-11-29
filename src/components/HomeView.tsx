@@ -57,6 +57,7 @@ import {
   prefetchResolve,
   type LazyShelfSpec,
 } from '../services/musicEngine';
+import { cancelPrefetch } from '../services/sources/registry';
 import { TrackArtwork } from './TrackArtwork';
 
 export interface SavedSessionResume {
@@ -234,13 +235,49 @@ const ShelfTrackCard: React.FC<{
   const longPress = useLongPressHandlers(() => onOpenContextMenu(track));
   const prof = useMemo(() => analyzeTrackPsychology(track), [track]);
   const badgeText = getBadgeLabel(track.badge);
+  const cardRef = useRef<HTMLElement | null>(null);
 
   const handlePrefetch = () => {
     prefetchResolve(track, resolveEffectiveQuality(audioQuality), extraDataSaver);
   };
 
+  // F1: Speculative pre-resolve when card stays visible >= 400ms, cancel on exit
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || extraDataSaver || track.source === 'studio' || track.isPreviewOnly) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    let timer: number | null = null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (visible) {
+          if (timer === null) {
+            timer = window.setTimeout(() => {
+              timer = null;
+              prefetchResolve(track, resolveEffectiveQuality(audioQuality), extraDataSaver);
+            }, 420);
+          }
+        } else {
+          if (timer !== null) {
+            window.clearTimeout(timer);
+            timer = null;
+          }
+          cancelPrefetch(track.id);
+        }
+      },
+      { threshold: 0.6 }
+    );
+    observer.observe(el);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [audioQuality, extraDataSaver, track]);
+
   return (
     <article
+      ref={cardRef}
       onMouseEnter={handlePrefetch}
       onTouchStart={() => {
         handlePrefetch();

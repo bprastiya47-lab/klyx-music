@@ -549,10 +549,11 @@ export type FullStreamResolution = ResolvedStream;
 export async function resolveFullPlayback(
   track: Track,
   quality: AudioQuality = 'normal',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutBudget?: { providerMs?: number; raceMs?: number }
 ): Promise<FullStreamResolution> {
   const effQuality = resolveEffectiveQuality(quality);
-  return resolveBestStream(track, effQuality, signal);
+  return resolveBestStream(track, effQuality, signal, timeoutBudget);
 }
 
 /**

@@ -7,6 +7,8 @@ app.commandLine.appendSwitch(
   'enable-features',
   'HardwareMediaKeyHandling,MediaSessionService'
 );
+// Izinkan autoplay audio & YouTube embed di desktop Electron tanpa hambatan gesture
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let mainWindow;
 let serverProcess;

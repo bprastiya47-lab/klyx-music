@@ -15,7 +15,12 @@ import {
   getProviderPriority,
   normalizeTrackKey,
 } from '../normalize';
-import { TimeoutError, withTimeout } from '../timeout';
+import {
+  computeAdaptiveTimeouts,
+  getConnectionTimeoutMultiplier,
+  TimeoutError,
+  withTimeout,
+} from '../timeout';
 
 function makeTrack(overrides: Partial<Track>): Track {
   return {
@@ -182,6 +187,31 @@ describe('Timeout & Instance Health Scoring', () => {
       new Promise<string>((res) => setTimeout(() => res('slow-server-url'), 250)),
     ]);
     await expect(race).resolves.toBe('piped-direct-url');
+  });
+
+  it('scales playback timeouts proportionally from loadTimeoutSec and connection effectiveType', () => {
+    expect(getConnectionTimeoutMultiplier('4g')).toBe(1);
+    expect(getConnectionTimeoutMultiplier('3g')).toBe(1.5);
+    expect(getConnectionTimeoutMultiplier('2g')).toBe(2.5);
+    expect(getConnectionTimeoutMultiplier('slow-2g')).toBe(2.5);
+    expect(getConnectionTimeoutMultiplier(undefined)).toBe(1);
+
+    const t30 = computeAdaptiveTimeouts(30, '4g');
+    expect(t30.unlimited).toBe(false);
+    expect(t30.effectiveWatchdogSec).toBe(30);
+    expect(t30.watchdogMs).toBe(30_000);
+    expect(t30.resolveRaceMs).toBe(12_000);
+    expect(t30.htmlPlayMs).toBe(16_500);
+
+    const t30On2g = computeAdaptiveTimeouts(30, '2g');
+    expect(t30On2g.multiplier).toBe(2.5);
+    expect(t30On2g.effectiveWatchdogSec).toBe(75);
+    expect(t30On2g.watchdogMs).toBe(75_000);
+
+    const tUnlimited = computeAdaptiveTimeouts(0, '4g');
+    expect(tUnlimited.unlimited).toBe(true);
+    expect(tUnlimited.watchdogMs).toBeNull();
+    expect(tUnlimited.effectiveWatchdogSec).toBeNull();
   });
 });
 

@@ -192,9 +192,22 @@ export default function App() {
   const activeDownloadsCountRef = useRef<number>(0);
   const [isSavingStarter, setIsSavingStarter] = useState(false);
 
-  // Toast feedback
+  // Toast feedback & Service Worker auto-update prompt
   const [toast, setToast] = useState<string | null>(null);
+  const [swUpdateReload, setSwUpdateReload] = useState<(() => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSwUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ reload?: () => void }>).detail;
+      if (detail?.reload) {
+        setSwUpdateReload(() => detail.reload!);
+      }
+    };
+    window.addEventListener('takt:sw-update-available', onSwUpdate);
+    return () => window.removeEventListener('takt:sw-update-available', onSwUpdate);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -248,6 +261,7 @@ export default function App() {
     audioQuality: preferences.audioQuality,
     crossfadeSec: preferences.crossfadeSec,
     skipSilenceEnabled: preferences.skipSilenceEnabled,
+    loadTimeoutSec: preferences.loadTimeoutSec,
     onTrackStarted: handleTrackStarted,
     onQueueEnded: handleQueueEnded,
   });
@@ -529,11 +543,33 @@ export default function App() {
       } else if (e.key === 'ArrowLeft' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         player.seekTo(Math.max(0, player.currentTime - 5));
+      } else if (e.key.toLowerCase() === 'v' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const cur = preferencesRef.current.videoMode;
+        const next = cur === 'auto' ? 'now-playing' : cur === 'now-playing' ? 'hidden' : 'auto';
+        handleUpdatePreferences({ videoMode: next });
+        const label =
+          next === 'auto'
+            ? 'Otomatis'
+            : next === 'now-playing'
+              ? 'Hanya di Now Playing'
+              : 'Sembunyikan';
+        showToast(`Mode Video: ${label}`);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [contextTrack, eqOpen, islandExpanded, listenOpen, player, queueOpen, settingsOpen]);
+  }, [
+    contextTrack,
+    eqOpen,
+    handleUpdatePreferences,
+    islandExpanded,
+    listenOpen,
+    player,
+    queueOpen,
+    settingsOpen,
+    showToast,
+  ]);
 
   const handleToggleExtraDataSaver = useCallback(() => {
     setExtraDataSaver((prev) => {
@@ -1168,13 +1204,22 @@ export default function App() {
                 <RefreshCw className="w-3 h-3" />
                 <span>Coba lagi</span>
               </button>
+              {player.loadingTimedOut && (
+                <button
+                  type="button"
+                  onClick={() => void player.extendLoadingTimeout(30)}
+                  className="h-7 px-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.16] border border-[var(--takt-accent)]/35 text-[var(--takt-accent)] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Tambah waktu +30 dtk</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void player.playAlternateVersion()}
                 className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 <Radio className="w-3 h-3 text-[var(--takt-accent)]" />
-                <span>Versi lain</span>
+                <span>Putar versi lain</span>
               </button>
               <button
                 type="button"
@@ -1300,7 +1345,17 @@ export default function App() {
               )}
 
               {activeTab === 'playlists' && (
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <div className="space-y-4 py-4 animate-pulse">
+                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
+                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
+                      </div>
+                    </div>
+                  }
+                >
                   <PlaylistsView
                     playlists={playlists}
                     selectedPlaylistId={selectedPlaylistId}
@@ -1331,7 +1386,14 @@ export default function App() {
               )}
 
               {activeTab === 'offline' && (
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <div className="space-y-4 py-4 animate-pulse">
+                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="h-44 rounded-[26px] bg-[#141B16]" />
+                    </div>
+                  }
+                >
                   <OfflineDeckView
                     offlineTracks={offlineTracks}
                     isOnline={isOnline}
@@ -1371,6 +1433,8 @@ export default function App() {
         offlineIds={offlineIds}
         downloadState={player.currentTrack ? downloads[player.currentTrack.id] : undefined}
         language={preferences.language}
+        videoMode={preferences.videoMode}
+        onUpdateVideoMode={(mode) => handleUpdatePreferences({ videoMode: mode })}
         onDownloadTrack={(t) => handleDownloadTrack(t)}
         onCancelDownload={handleCancelDownload}
         onToggleLike={handleToggleLike}
@@ -1484,6 +1548,36 @@ export default function App() {
             initialFocusSection={settingsFocusSection}
           />
         </Suspense>
+      )}
+
+      {/* Service Worker Auto-Update Toast */}
+      {swUpdateReload && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[82] sm:max-w-sm rounded-full takt-glass border border-[var(--takt-accent)]/40 px-4 py-2.5 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
+          }`}
+        >
+          <span className="pl-1">Versi baru tersedia — muat ulang</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => swUpdateReload()}
+              className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] cursor-pointer"
+            >
+              Muat ulang
+            </button>
+            <button
+              type="button"
+              onClick={() => setSwUpdateReload(null)}
+              aria-label="Tutup pemberitahuan pembaruan"
+              className="text-white/55 hover:text-[#F5F7F5] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Floating Glass Toast Notification */}

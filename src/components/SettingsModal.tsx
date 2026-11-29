@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  Clock,
   Compass,
   EyeOff,
   FastForward,
@@ -17,6 +18,7 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  Tv,
   User,
   Volume2,
   X,
@@ -29,6 +31,7 @@ import {
   type AppPreferences,
   type AudioQuality,
   type RegionCode,
+  type VideoModePreference,
 } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
 import { fetchSourceDiagnostics } from '../services/sources/registry';
@@ -382,6 +385,125 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }`}
                     />
                   </button>
+                </div>
+
+                {/* A. Configurable Track Load Timeout (10-60s, default 30s, or Unlimited) */}
+                <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-[#F5F7F5]">
+                      <Clock className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>
+                        {isEn ? 'Track preparation timeout' : 'Batas waktu menyiapkan lagu'}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[12px] text-[var(--takt-accent)]">
+                      {preferences.loadTimeoutSec === 0
+                        ? isEn
+                          ? 'Unlimited'
+                          : 'Tanpa batas'
+                        : `${preferences.loadTimeoutSec} dtk`}
+                    </span>
+                  </div>
+
+                  {preferences.loadTimeoutSec > 0 && (
+                    <>
+                      <input
+                        type="range"
+                        min={10}
+                        max={60}
+                        step={5}
+                        value={Math.max(10, Math.min(60, preferences.loadTimeoutSec))}
+                        onChange={(e) =>
+                          onUpdatePreferences({ loadTimeoutSec: Number(e.target.value) })
+                        }
+                        aria-label="Batas waktu menyiapkan lagu"
+                        className="takt-range w-full"
+                        style={{
+                          background: `linear-gradient(to right, var(--takt-accent) ${((Math.max(10, Math.min(60, preferences.loadTimeoutSec)) - 10) / 50) * 100}%, rgba(255,255,255,0.12) ${((Math.max(10, Math.min(60, preferences.loadTimeoutSec)) - 10) / 50) * 100}%)`,
+                        }}
+                      />
+                      <div className="flex justify-between font-mono text-[10px] text-[#9EA89F]">
+                        <span>10 dtk</span>
+                        <span>30 dtk</span>
+                        <span>60 dtk</span>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-[11.5px] text-[#9EA89F]">
+                      {isEn
+                        ? 'Unlimited (manual Cancel button only)'
+                        : 'Tanpa batas (hanya tombol Batal)'}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={preferences.loadTimeoutSec === 0}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onUpdatePreferences({
+                          loadTimeoutSec: preferences.loadTimeoutSec === 0 ? 30 : 0,
+                        });
+                      }}
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                        preferences.loadTimeoutSec === 0
+                          ? 'bg-[var(--takt-accent)]'
+                          : 'bg-white/15'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                          preferences.loadTimeoutSec === 0 ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* C. Video Mode Preference (Auto / Now Playing Only / Hidden) */}
+                <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+                  <div className="flex items-center gap-2 text-[13px] font-medium text-[#F5F7F5]">
+                    <Tv className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                    <span>{isEn ? 'Video Mode' : 'Mode Video'}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'auto', label: isEn ? 'Auto' : 'Otomatis' },
+                        {
+                          id: 'now-playing',
+                          label: isEn ? 'Now Playing Only' : 'Hanya di Now Playing',
+                        },
+                        { id: 'hidden', label: isEn ? 'Hide' : 'Sembunyikan' },
+                      ] as { id: VideoModePreference; label: string }[]
+                    ).map((opt) => {
+                      const active = preferences.videoMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            onUpdatePreferences({ videoMode: opt.id });
+                          }}
+                          className={`py-2 px-2 rounded-2xl border text-[11.5px] leading-tight text-center transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[var(--takt-accent)] text-[#0B0F0C] border-transparent font-semibold'
+                              : 'bg-[#0B0F0C]/70 border-white/[0.08] text-white/80 hover:border-white/20'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {preferences.videoMode === 'hidden' && (
+                    <p className="text-[11px] text-amber-200/85 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2 leading-relaxed">
+                      Kebijakan YouTube meminta pemutar tetap terlihat; sebagian lagu bisa berhenti
+                      bila disembunyikan.
+                    </p>
+                  )}
                 </div>
               </section>
 
