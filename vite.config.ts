@@ -76,6 +76,34 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/api\/catalog\/.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'takt-catalog-api-v2',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 5,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/api\/suggest.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'takt-suggest-api-v2',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 5,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {

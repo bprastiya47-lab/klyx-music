@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Clock,
   Download,
+  FastForward,
   Gauge,
   Heart,
   ListMusic,
@@ -19,6 +20,7 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   Repeat,
   Repeat1,
   Share2,
@@ -28,8 +30,10 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  Tv,
   Volume2,
   VolumeX,
+  Wifi,
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
@@ -50,11 +54,13 @@ interface DynamicIslandPlayerProps {
   onSetExpanded: (open: boolean) => void;
   extraDataSaver: boolean;
   isOfflineSaved: boolean;
+  isLiked?: boolean;
   offlineIds?: Set<string>;
   downloadState?: DownloadState;
   language?: AppLanguage;
   onDownloadTrack: (track: Track) => void;
   onCancelDownload?: (trackId: string) => void;
+  onToggleLike?: (track: Track) => void;
   onOpenQueue: () => void;
   onOpenEq: () => void;
   onOpenContextMenu: (track: Track) => void;
@@ -65,17 +71,35 @@ interface DynamicIslandPlayerProps {
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
 const SPEED_CYCLE = [0.75, 1, 1.25, 1.5];
 
+function readConnectionBadge(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { effectiveType?: string; saveData?: boolean };
+    }
+  ).connection;
+  if (!conn) return null;
+  if (conn.saveData) return 'Hemat Data';
+  const eff = conn.effectiveType?.toLowerCase();
+  if (eff === '4g') return '4G';
+  if (eff === '3g') return '3G';
+  if (eff === '2g' || eff === 'slow-2g') return '2G';
+  return null;
+}
+
 export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   player,
   expanded,
   onSetExpanded,
   extraDataSaver,
   isOfflineSaved,
+  isLiked = false,
   offlineIds = new Set<string>(),
   downloadState,
   language = 'id',
   onDownloadTrack,
   onCancelDownload,
+  onToggleLike,
   onOpenQueue,
   onOpenEq,
   onOpenContextMenu,
@@ -86,10 +110,42 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
   const [lyricsFullscreen, setLyricsFullscreen] = useState(false);
+  const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
 
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
   const miniTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const expandedTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const ytExpandedHostRef = useRef<HTMLDivElement | null>(null);
+  const ytMiniHostRef = useRef<HTMLDivElement | null>(null);
+
+  // K10: Subscribe to Network Information changes when available
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const conn = (
+      navigator as Navigator & {
+        connection?: EventTarget & { effectiveType?: string; saveData?: boolean };
+      }
+    ).connection;
+    if (!conn || typeof conn.addEventListener !== 'function') return;
+    const onChange = () => setConnectionBadge(readConnectionBadge());
+    conn.addEventListener('change', onChange);
+    return () => conn.removeEventListener('change', onChange);
+  }, []);
+
+  // Attach visible >=200x200px YouTube IFrame host cleanly whether expanded or minimized
+  useEffect(() => {
+    if (!player.youtubeVideoActive) {
+      player.attachYouTubeHost(null);
+      return;
+    }
+    const target = expanded ? ytExpandedHostRef.current : ytMiniHostRef.current;
+    if (target) {
+      player.attachYouTubeHost(target);
+    }
+    return () => {
+      // Do not clear while switching between mini & expanded; next effect immediately reattaches
+    };
+  }, [expanded, player, player.youtubeVideoActive]);
 
   const track = player.currentTrack;
 
@@ -145,9 +201,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       onShareTrack(track);
       return;
     }
-    const shareUrl = `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(
-      `${track.title} ${track.artist}`
-    )}`;
+    const shareUrl = track.videoId
+      ? `${window.location.origin}${window.location.pathname}?v=${encodeURIComponent(track.videoId)}`
+      : `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(
+          `${track.title} ${track.artist}`
+        )}`;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       navigator
         .share({
@@ -222,6 +280,46 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
 
   return (
     <>
+      {/* FLOATING VISIBLE >=200x200px YOUTUBE MODE VIDEO DOCK WHEN MINIMIZED */}
+      {!expanded && player.youtubeVideoActive && (
+        <div
+          className="fixed right-4 z-40 w-[212px] rounded-2xl overflow-hidden bg-[#0B0F0C] border border-[var(--takt-accent)]/40 shadow-[0_14px_40px_rgba(0,0,0,0.75)] bottom-[164px] md:bottom-[92px]"
+          aria-label="Mode Video YouTube"
+        >
+          <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-[#141B16] border-b border-white/[0.06]">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.12em] text-[var(--takt-accent)]">
+              <Tv className="w-3 h-3" />
+              <span>Mode Video</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onSetExpanded(true)}
+              className="text-[10px] text-white/70 hover:text-white cursor-pointer"
+            >
+              Perbesar
+            </button>
+          </div>
+          <div className="relative w-[212px] h-[200px] bg-black">
+            <div ref={ytMiniHostRef} className="w-full h-full" />
+            {player.youtubeAutoplayBlocked && (
+              <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    player.triggerManualYouTubePlay();
+                  }}
+                  className="px-3.5 py-2 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-bold inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Ketuk untuk memutar</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 1A. MOBILE FLOATING GLASS MINI PLAYER PILL (12px above floating bottom nav) */}
       <AnimatePresence>
         {!expanded && (
@@ -267,29 +365,45 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     {track.title}
                   </p>
                   <p className="text-[11px] text-white/60 truncate mt-0.5 leading-tight">
-                    {track.artist}
+                    {player.isLoading && player.playbackStatusText
+                      ? player.playbackStatusText
+                      : track.artist}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    player.togglePlayPause();
-                  }}
-                  aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                  className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                >
-                  {player.isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : player.isPlaying ? (
-                    <Pause className="w-4 h-4 fill-current" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  )}
-                </button>
+                {player.youtubeAutoplayBlocked ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      player.triggerManualYouTubePlay();
+                    }}
+                    className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>Putar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      player.togglePlayPause();
+                    }}
+                    aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                    className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                  >
+                    {player.isLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : player.isPlaying ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -368,7 +482,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <p className="text-sm font-semibold text-white truncate group-hover:text-[var(--takt-accent)] transition-colors">
                     {track.title}
                   </p>
-                  <p className="text-xs text-white/60 truncate mt-0.5">{track.artist}</p>
+                  <p className="text-xs text-white/60 truncate mt-0.5">
+                    {player.isLoading && player.playbackStatusText
+                      ? player.playbackStatusText
+                      : track.artist}
+                  </p>
                 </div>
               </div>
 
@@ -393,20 +511,31 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   >
                     <SkipBack className="w-4 h-4 fill-current" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={player.togglePlayPause}
-                    aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                    className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                  >
-                    {player.isLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : player.isPlaying ? (
-                      <Pause className="w-4 h-4 fill-current" />
-                    ) : (
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    )}
-                  </button>
+                  {player.youtubeAutoplayBlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => player.triggerManualYouTubePlay()}
+                      className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Ketuk untuk memutar</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={player.togglePlayPause}
+                      aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                      className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                    >
+                      {player.isLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : player.isPlaying ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={player.nextTrack}
@@ -436,6 +565,12 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <span className="text-white">{formatDuration(player.currentTime)}</span>
                   <span aria-hidden="true">/</span>
                   <span>{formatDuration(player.duration)}</span>
+                  {connectionBadge && (
+                    <span className="ml-1 inline-flex items-center gap-1 text-[var(--takt-accent)]/85">
+                      <Wifi className="w-2.5 h-2.5" />
+                      {connectionBadge}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -525,25 +660,57 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     onTouchEnd={onExpandedHeaderTouchEnd}
                     className="relative w-full aspect-[4/4.2] sm:aspect-square lg:rounded-[28px] overflow-hidden bg-[#141B16]"
                   >
-                    <TrackArtwork
-                      track={track}
-                      extraDataSaver={extraDataSaver}
-                      isOfflineSaved={isOfflineSaved}
-                      isActive
-                      preferHd
-                      size="lg"
-                      className="w-full h-full rounded-none"
-                    />
+                    {!player.youtubeVideoActive && (
+                      <TrackArtwork
+                        track={track}
+                        extraDataSaver={extraDataSaver}
+                        isOfflineSaved={isOfflineSaved}
+                        isActive
+                        preferHd
+                        size="lg"
+                        className="w-full h-full rounded-none"
+                      />
+                    )}
+
+                    {/* Visible >=200x200px YouTube Mode Video container (strictly policy-compliant) */}
+                    {player.youtubeVideoActive && (
+                      <div className="w-full h-full min-h-[240px] bg-black relative">
+                        <div ref={ytExpandedHostRef} className="w-full h-full" />
+                        <span className="absolute left-4 bottom-4 px-2.5 py-1 rounded-full bg-black/75 border border-[var(--takt-accent)]/40 text-[10.5px] font-mono text-[var(--takt-accent)] inline-flex items-center gap-1.5 pointer-events-none">
+                          <Tv className="w-3 h-3" />
+                          <span>Mode Video</span>
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Autoplay-blocked explicit user-gesture button */}
+                    {player.youtubeAutoplayBlocked && (
+                      <div className="absolute inset-0 z-20 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(10);
+                            player.triggerManualYouTubePlay();
+                          }}
+                          className="px-5 py-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-bold text-sm inline-flex items-center gap-2 takt-lime-glow active:scale-95 transition-transform cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Ketuk untuk memutar</span>
+                        </button>
+                      </div>
+                    )}
 
                     {/* Measured Gradient Scrim Top & Bottom */}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-b from-[#0B0F0C]/65 via-transparent to-[#0B0F0C] pointer-events-none"
-                    />
+                    {!player.youtubeVideoActive && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-b from-[#0B0F0C]/65 via-transparent to-[#0B0F0C] pointer-events-none"
+                      />
+                    )}
 
                     {/* Top Floating Overlay Bar (Back · "Sedang Diputar" · Share & More) */}
                     <div
-                      className="absolute top-0 inset-x-0 px-4 flex items-center justify-between gap-2"
+                      className="absolute top-0 inset-x-0 z-10 px-4 flex items-center justify-between gap-2"
                       style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
                     >
                       <button
@@ -583,38 +750,104 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </div>
 
                     {/* Centered Glass Pill Badge over Cover: "Visualizer" */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(8);
-                        setVisualizerFullscreen(true);
-                      }}
-                      aria-label="Buka Spectrum Visualizer layar penuh"
-                      className="absolute left-1/2 bottom-10 -translate-x-1/2 px-4 py-2 rounded-full takt-glass text-xs font-semibold text-white inline-flex items-center gap-2 hover:border-[var(--takt-accent)]/60 active:scale-95 transition-all cursor-pointer shadow-xl"
-                    >
-                      <AudioLines className="w-4 h-4 text-[var(--takt-accent)]" />
-                      <span>Visualizer</span>
-                    </button>
+                    {!player.youtubeVideoActive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          setVisualizerFullscreen(true);
+                        }}
+                        aria-label="Buka Spectrum Visualizer layar penuh"
+                        className="absolute left-1/2 bottom-10 -translate-x-1/2 px-4 py-2 rounded-full takt-glass text-xs font-semibold text-white inline-flex items-center gap-2 hover:border-[var(--takt-accent)]/60 active:scale-95 transition-all cursor-pointer shadow-xl"
+                      >
+                        <AudioLines className="w-4 h-4 text-[var(--takt-accent)]" />
+                        <span>Visualizer</span>
+                      </button>
+                    )}
                   </div>
 
-                  {/* Track Title, Artist & Live Time */}
+                  {/* Track Title, Artist, Heart & Live Status */}
                   <div className="px-5 lg:px-1 -mt-3 relative z-10 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight line-clamp-2">
                           {track.title}
                         </h2>
-                        <p className="text-sm text-white/60 truncate mt-1">{track.artist}</p>
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <p className="text-sm text-white/60 truncate">{track.artist}</p>
+                          {connectionBadge && (
+                            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] font-mono text-[10px] text-white/70 inline-flex items-center gap-1">
+                              <Wifi className="w-2.5 h-2.5 text-[var(--takt-accent)]" />
+                              {connectionBadge}
+                            </span>
+                          )}
+                        </div>
+                        {player.playbackStatusText && (
+                          <p className="text-[11.5px] text-[var(--takt-accent)] mt-1 flex items-center gap-1.5">
+                            {player.isLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                            <span>{player.playbackStatusText}</span>
+                          </p>
+                        )}
                       </div>
-                      <div className="text-right shrink-0">
-                        <span className="font-display text-lg font-bold takt-tabular text-[var(--takt-accent)] block">
-                          {formatDuration(player.duration)}
-                        </span>
-                        <span className="font-mono text-[10px] takt-tabular text-white/50">
-                          {formatDuration(player.currentTime)}
-                        </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {onToggleLike && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              onToggleLike(track);
+                            }}
+                            aria-label={isLiked ? 'Hapus dari Disukai' : 'Tambahkan ke Disukai'}
+                            className={`w-11 h-11 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                              isLiked
+                                ? 'bg-[var(--takt-accent)]/15 border-[var(--takt-accent)]/50 text-[var(--takt-accent)]'
+                                : 'bg-[#141B16] border-white/[0.08] text-white/70 hover:text-white'
+                            }`}
+                          >
+                            <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
+                        <div className="text-right">
+                          <span className="font-display text-lg font-bold takt-tabular text-[var(--takt-accent)] block">
+                            {formatDuration(player.duration)}
+                          </span>
+                          <span className="font-mono text-[10px] takt-tabular text-white/50">
+                            {formatDuration(player.currentTime)}
+                          </span>
+                        </div>
                       </div>
                     </div>
+
+                    {/* Inline Actionable Playback Error Card */}
+                    {player.error && (
+                      <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3.5 space-y-2.5">
+                        <p className="text-xs text-amber-100 leading-relaxed">{player.error}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              player.retryCurrentTrack();
+                            }}
+                            className="h-8 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Coba lagi</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              player.playAlternateVersion();
+                            }}
+                            className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Radio className="w-3 h-3 text-[var(--takt-accent)]" />
+                            <span>Putar versi lain</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* B4. ROW OF 4 INFO CARDS (BPM, Mood, Kualitas, Durasi) */}
                     <div className="grid grid-cols-4 gap-2">
@@ -758,8 +991,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       </button>
                     </div>
 
-                    {/* Compact Utility Icons Row (EQ · Speed · Sleep · Radio Serupa) */}
-                    <div className="flex items-center justify-between gap-2 pt-1">
+                    {/* Compact Utility Icons Row (EQ · Speed · +15s Intro · Sleep · Serupa) */}
+                    <div className="grid grid-cols-5 gap-1.5 pt-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -767,13 +1000,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           onOpenEq();
                         }}
                         aria-label="Equalizer 5-Band"
-                        className={`flex-1 min-h-[40px] px-2.5 rounded-full border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                           player.eqEnabled
                             ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
                             : 'border-white/[0.06] bg-[#141B16] text-white/70'
                         }`}
                       >
-                        <Sliders className="w-3.5 h-3.5" />
+                        <Sliders className="w-3.5 h-3.5 shrink-0" />
                         <span>EQ</span>
                       </button>
 
@@ -781,21 +1014,35 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         type="button"
                         onClick={cyclePlaybackSpeed}
                         aria-label="Kecepatan putar"
-                        className={`flex-1 min-h-[40px] px-2.5 rounded-full border text-xs font-mono takt-tabular font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-mono takt-tabular font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                           (player.playbackRate ?? 1) !== 1
                             ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
                             : 'border-white/[0.06] bg-[#141B16] text-white/70'
                         }`}
                       >
-                        <Gauge className="w-3.5 h-3.5" />
+                        <Gauge className="w-3.5 h-3.5 shrink-0" />
                         <span>{player.playbackRate ?? 1}×</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          player.skipIntro(15);
+                        }}
+                        aria-label="Lewati intro 15 detik"
+                        title="Lewati intro (+15 detik)"
+                        className="min-h-[40px] px-2 rounded-full border border-white/[0.06] bg-[#141B16] hover:border-[var(--takt-accent)]/50 text-[11px] font-mono text-white/75 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <FastForward className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
+                        <span>+15s</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={cycleSleepTimer}
                         aria-label="Timer tidur"
-                        className={`flex-1 min-h-[40px] px-2.5 rounded-full border text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                           player.sleepTimerMinutes !== null
                             ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
                             : 'border-white/[0.06] bg-[#141B16] text-white/70'
@@ -813,10 +1060,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           onFindSimilarByPsychology(track);
                         }}
                         aria-label="Cari lagu serupa"
-                        className="flex-1 min-h-[40px] px-2.5 rounded-full border border-white/[0.06] bg-[#141B16] hover:border-[var(--takt-accent)]/50 text-xs font-medium text-white/80 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="min-h-[40px] px-2 rounded-full border border-white/[0.06] bg-[#141B16] hover:border-[var(--takt-accent)]/50 text-[11px] font-medium text-white/80 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
                       >
-                        <Radio className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                        <span>Serupa</span>
+                        <Radio className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
+                        <span className="truncate">Serupa</span>
                       </button>
                     </div>
                   </div>

@@ -11,7 +11,14 @@ export const ALLOWED_PROXY_HOST_PATTERNS: readonly RegExp[] = [
   /(^|\.)googlevideo\.com$/i,
   /(^|\.)ytimg\.com$/i,
   /(^|\.)ggpht\.com$/i,
+  /(^|\.)youtube-nocookie\.com$/i,
   /(^|\.)archive\.org$/i,
+  /(^|\.)jamendo\.com$/i,
+  /(^|\.)jamen\.do$/i,
+  /(^|\.)dzcdn\.net$/i,
+  /(^|\.)deezer\.com$/i,
+  /(^|\.)mzstatic\.com$/i,
+  /(^|\.)itunes\.apple\.com$/i,
   /(^|\.)kavin\.rocks$/i,
   /(^|\.)private\.coffee$/i,
   /(^|\.)tokhmi\.xyz$/i,
@@ -21,6 +28,19 @@ export const ALLOWED_PROXY_HOST_PATTERNS: readonly RegExp[] = [
   /(^|\.)yewtu\.be$/i,
   /(^|\.)chocolatemoo53\.com$/i,
   /(^|\.)piped\.video$/i,
+  /(^|\.)adminforge\.de$/i,
+  /(^|\.)smnz\.de$/i,
+  /(^|\.)lunar\.icu$/i,
+  /(^|\.)whatever\.social$/i,
+  /(^|\.)invidious\.io$/i,
+  /(^|\.)nerdvpn\.de$/i,
+  /(^|\.)jing\.rocks$/i,
+  /(^|\.)tux\.pizza$/i,
+  /(^|\.)protokolla\.fi$/i,
+  /(^|\.)puffyan\.us$/i,
+  /(^|\.)ggtyler\.dev$/i,
+  /(^|\.)datura\.network$/i,
+  /(^|\.)perennialte\.ch$/i,
   // Trusted Audius decentralized content nodes
   /^[a-z0-9-]+\.(theblueprint\.xyz|monophonic\.digital|figment\.io|staked\.cloud|cultur3stake\.com|blockdaemon\.com|creatornode\d*\.audius\.co)$/i,
 ];
@@ -81,6 +101,60 @@ export function isSafeMediaUrl(rawUrl: string): URL | null {
     if (!host || isPrivateOrLoopbackHost(host)) return null;
 
     return ALLOWED_PROXY_HOST_PATTERNS.some((re) => re.test(host)) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface SafePlaylistLink {
+  kind: 'youtube' | 'spotify';
+  url: URL;
+  playlistId?: string;
+  videoId?: string;
+  spotifyType?: 'playlist' | 'track' | 'album';
+  spotifyId?: string;
+}
+
+export function isSafePlaylistImportUrl(rawUrl: string): SafePlaylistLink | null {
+  if (!rawUrl || rawUrl.length > 512) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== '443') return null;
+
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) return null;
+
+    if (
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtu.be'
+    ) {
+      const list = parsed.searchParams.get('list') || '';
+      const v =
+        parsed.searchParams.get('v') ||
+        (host === 'youtu.be' ? parsed.pathname.replace(/^\//, '').split('/')[0] : '');
+      const playlistId = /^[A-Za-z0-9_-]{10,64}$/.test(list) ? list : undefined;
+      const videoId = isValidVideoId(v) ? v : undefined;
+      if (!playlistId && !videoId) return null;
+      return { kind: 'youtube', url: parsed, playlistId, videoId };
+    }
+
+    if (host === 'open.spotify.com') {
+      const m = parsed.pathname.match(/^\/(playlist|track|album)\/([A-Za-z0-9]{10,40})/);
+      if (!m) return null;
+      return {
+        kind: 'spotify',
+        url: parsed,
+        spotifyType: m[1] as 'playlist' | 'track' | 'album',
+        spotifyId: m[2],
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }

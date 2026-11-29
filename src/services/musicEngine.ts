@@ -1,220 +1,367 @@
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineMeta } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
-import { selectAudioStreamByQuality, type StreamQuality } from '../lib/proxySecurity';
 import {
-  SEARCH_FILTER_OPTIONS,
   type HomeShelf,
   type LyricsData,
   type SearchFilterMode,
   type Track,
 } from '../types/music';
+import {
+  REGION_OPTIONS,
+  resolveEffectiveQuality,
+  type AudioQuality,
+  type RegionCode,
+} from '../utils/appPreferences';
 import { getTrackFallbackColor, parseLrc } from '../utils/colorAndLyrics';
 import {
   dataTracker,
   getCachedApiResponse,
   setCachedApiResponse,
 } from '../utils/dataTracker';
+import { audiusProvider } from './sources/providers/audius';
+import {
+  findAlternateVersions,
+  prefetchResolve,
+  resolveBestStream,
+  searchAllSources,
+} from './sources/registry';
+import type { ResolvedStream } from './sources/types';
 
-// Client-side rotating Piped instances (runs on user's residential IP for extra stream resilience!)
-const CLIENT_PIPED_NODES = [
-  'https://api.piped.private.coffee',
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.tokhmi.xyz',
-  'https://api.piped.projectsegfau.lt',
+export interface LazyShelfSpec {
+  id: string;
+  title: string;
+  subtitle: string;
+  query: string;
+  mode: SearchFilterMode;
+}
+
+export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
+  {
+    id: 'kpop-global',
+    title: 'K-Pop & Korean Hits',
+    subtitle: 'Idol pop, K-R&B, dan OST Korea populer',
+    query: 'kpop hits korean pop music',
+    mode: 'all',
+  },
+  {
+    id: 'jpop-anime',
+    title: 'J-Pop & City Pop',
+    subtitle: 'Pop Jepang, anime OST, dan city pop klasik',
+    query: 'jpop city pop anime hits music',
+    mode: 'all',
+  },
+  {
+    id: 'latin-reggaeton',
+    title: 'Latin & Reggaeton',
+    subtitle: 'Ritme Latin, reggaeton, dan pop Spanyol global',
+    query: 'latin pop reggaeton hits musica',
+    mode: 'all',
+  },
+  {
+    id: 'afrobeats-amapiano',
+    title: 'Afrobeats & Amapiano',
+    subtitle: 'Groove Afrika modern paling dicari di dunia',
+    query: 'afrobeats amapiano top songs',
+    mode: 'all',
+  },
+  {
+    id: 'bollywood-hindi',
+    title: 'Bollywood & Indi-Pop',
+    subtitle: 'Musik film India, Hindi, dan Punjabi terpopuler',
+    query: 'bollywood hindi punjabi top songs',
+    mode: 'all',
+  },
+  {
+    id: 'arabic-khaleeji',
+    title: 'Arab & Khaleeji',
+    subtitle: 'Pop Timur Tengah, Arab modern, dan oud akustik',
+    query: 'arabic pop music hits',
+    mode: 'all',
+  },
+  {
+    id: 'rock-metal',
+    title: 'Rock, Alt & Metal',
+    subtitle: 'Gitar distorsi, alternative rock, dan anthems klasik',
+    query: 'rock alternative metal classic hits',
+    mode: 'all',
+  },
+  {
+    id: 'hiphop-rnb',
+    title: 'Hip-Hop & R&B',
+    subtitle: 'Rap global, R&B kontemporer, dan soul',
+    query: 'hip hop rnb soul top songs',
+    mode: 'all',
+  },
+  {
+    id: 'jazz-classical',
+    title: 'Jazz & Klasik',
+    subtitle: 'Komposisi piano, saksofon jazz, dan orkestra hangat',
+    query: 'smooth jazz piano classical relaxing music',
+    mode: 'instrumental',
+  },
 ];
 
-async function queryFullCatalogApi(
-  query: string,
-  mode: SearchFilterMode = 'all',
-  limit = 12,
-  signal?: AbortSignal
-): Promise<Track[]> {
-  try {
-    const res = await fetch(
-      apiUrl(
-        `/api/catalog/search?q=${encodeURIComponent(query)}&mode=${encodeURIComponent(
-          mode
-        )}&limit=${limit}`
-      ),
-      { signal }
-    );
-    if (!res.ok) return [];
-    const text = await res.text();
-    dataTracker.addApiBytes(new Blob([text]).size);
-    const parsed = JSON.parse(text) as { tracks?: Track[] };
-    return (parsed.tracks || []).map((t) => ({
-      ...t,
-      dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
-    }));
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    return [];
-  }
+export function buildStudioBuiltInShelf(): HomeShelf {
+  return {
+    id: 'studio-builtin',
+    title: 'TAKT Studio (Bawaan)',
+    subtitle: 'Katalog instrumental sintetis bawaan — selalu siap 0 KB tanpa internet',
+    tracks: BUILTIN_STUDIO_TRACKS,
+    isStudioShelf: true,
+  };
 }
 
-async function queryAudiusDirect(query: string, limit = 8, signal?: AbortSignal): Promise<Track[]> {
-  try {
-    const res = await fetch(
-      `https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(
-        query
-      )}&limit=${limit}&app_name=TAKT_AUDIO_LOUNGE`,
-      { signal }
-    );
-    if (!res.ok) return [];
-    const text = await res.text();
-    dataTracker.addApiBytes(new Blob([text]).size);
-    const parsed = JSON.parse(text) as {
-      data?: Array<{
-        id?: string;
-        title?: string;
-        genre?: string;
-        duration?: number;
-        user?: { name?: string; handle?: string };
-        artwork?: { '150x150'?: string; '480x480'?: string } | null;
-      }>;
-    };
-    return (parsed.data || [])
-      .filter((t) => t.id && t.title && (t.duration ?? 0) >= 60)
-      .map((t) => {
-        const id = `audius-${t.id}`;
-        return {
-          id,
-          title: (t.title || 'Untitled').trim(),
-          artist: (t.user?.name || t.user?.handle || 'Audius Artist').trim(),
-          genre: t.genre || 'Audius Full',
-          duration: t.duration || 180,
-          artworkUrl: t.artwork?.['150x150'] || t.artwork?.['480x480'] || null,
-          artworkHdUrl: t.artwork?.['480x480'] || t.artwork?.['150x150'] || null,
-          streamUrl: `https://api.audius.co/v1/tracks/${encodeURIComponent(
-            t.id!
-          )}/stream?app_name=TAKT_AUDIO_LOUNGE`,
-          source: 'audius' as const,
-          dominantColor: getTrackFallbackColor(id),
-        };
-      });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    return [];
-  }
-}
-
-function dedupeTracks(list: Track[]): Track[] {
-  const seen = new Set<string>();
-  const out: Track[] = [];
-  for (const t of list) {
-    const sig = t.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 26);
-    if (seen.has(t.id) || (sig && seen.has(sig))) continue;
-    seen.add(t.id);
-    if (sig) seen.add(sig);
-    out.push(t);
-  }
-  return out;
-}
-
-/**
- * Loads curated 100% Globally Neutral Full-Length Home Shelves (3-60+ min tracks):
- * 1. Global Charts
- * 2. Electronic & Club
- * 3. Indie, Acoustic & Live
- * 4. Slowed, Ambient & Deep Focus
- */
-export async function fetchHomeShelves(forceRefresh = false): Promise<{
+export interface HomeShelvesResult {
   shelves: HomeShelf[];
   fromCache: boolean;
-}> {
-  const cacheKey = 'takt_global_shelves_v4';
-  if (!forceRefresh) {
-    const cached = getCachedApiResponse<HomeShelf[]>(cacheKey);
-    if (cached && cached.data.length >= 3) {
-      return { shelves: cached.data, fromCache: true };
-    }
-  }
+  updatedAt: number;
+  onlineFailed: boolean;
+}
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      shelves: [
-        {
-          id: 'studio-offline',
-          title: 'TAKT Studio Instrumental (0 KB)',
-          subtitle: 'Katalog instrumental bawaan siap diputar tanpa internet',
-          tracks: BUILTIN_STUDIO_TRACKS,
-        },
-      ],
-      fromCache: false,
-    };
-  }
-
-  const [globalCharts, electronicClub, indieAcoustic, ambientFocus, audiusElectronicBackup] =
-    await Promise.all([
-      queryFullCatalogApi('global top hits official audio 2025', 'trending', 12),
-      queryFullCatalogApi('deep house synthwave electronic remix club mix', 'remix', 12),
-      queryFullCatalogApi('indie alternative acoustic unplugged live session', 'acoustic', 12),
-      queryFullCatalogApi('slowed reverb ambient deep focus lofi beats', 'instrumental', 12),
-      queryAudiusDirect('electronic house ambient', 4),
-    ]);
-
-  const mergedElectronic = dedupeTracks([...electronicClub, ...audiusElectronicBackup]).slice(0, 12);
-
-  const shelves: HomeShelf[] = [
-    {
-      id: 'global-charts',
-      title: 'Global Charts',
-      subtitle: 'Tangga lagu paling banyak diputar di seluruh dunia',
-      tracks: globalCharts.length > 0 ? globalCharts : BUILTIN_STUDIO_TRACKS.slice(0, 6),
-    },
-    {
-      id: 'electronic-club',
-      title: 'Electronic & Club',
-      subtitle: 'House, synthwave, remix, dan ritme energik lintas negara',
-      tracks: mergedElectronic.length > 0 ? mergedElectronic : BUILTIN_STUDIO_TRACKS.slice(2, 8),
-    },
-    {
-      id: 'indie-acoustic',
-      title: 'Indie, Acoustic & Unplugged',
-      subtitle: 'Eksplorasi independen, vokal murni, dan rekaman sesi live',
-      tracks: indieAcoustic.length > 0 ? indieAcoustic : BUILTIN_STUDIO_TRACKS.slice(3, 9),
-    },
-    {
-      id: 'ambient-focus',
-      title: 'Slowed, Ambient & Deep Focus',
-      subtitle: 'Atmosfer malam santai, reverb luas, dan ketukan presisi',
-      tracks:
-        ambientFocus.length > 0
-          ? dedupeTracks([...ambientFocus, ...BUILTIN_STUDIO_TRACKS.slice(0, 3)]).slice(0, 12)
-          : BUILTIN_STUDIO_TRACKS,
-    },
-  ];
-
-  if (globalCharts.length > 0 || mergedElectronic.length > 0 || indieAcoustic.length > 0) {
-    setCachedApiResponse(cacheKey, shelves);
-  }
-
-  return { shelves, fromCache: false };
+function getRegionMeta(regionCode: RegionCode) {
+  return REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
 }
 
 /**
- * Full-Length Multi-Source Global Search with 6 neutral category modes:
- * Semua | Trending Global | Rilis Resmi | Remix & Edit | Akustik & Live | Instrumental & Lo-Fi
+ * Stale-while-revalidate Home Shelves loader.
+ * - NEVER silently masks online catalog failure with BUILTIN_STUDIO_TRACKS.
+ * - Always keeps TAKT Studio in its own explicitly labeled shelf.
+ * - Supports regional shelves (ID, US, JP, KR, etc.) + progressive updates.
+ */
+export async function fetchHomeShelves(
+  forceRefresh = false,
+  regionCode: RegionCode = 'ID',
+  onBackgroundRefresh?: (fresh: HomeShelvesResult) => void
+): Promise<HomeShelvesResult> {
+  const cacheKey = `takt_global_shelves_v5:${regionCode}`;
+  const studioShelf = buildStudioBuiltInShelf();
+
+  const cached = getCachedApiResponse<{ shelves: HomeShelf[]; updatedAt: number }>(cacheKey);
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (cached && cached.data.shelves.length > 0) {
+      return {
+        shelves: [...cached.data.shelves, studioShelf],
+        fromCache: true,
+        updatedAt: cached.data.updatedAt,
+        onlineFailed: false,
+      };
+    }
+    return {
+      shelves: [studioShelf],
+      fromCache: false,
+      updatedAt: Date.now(),
+      onlineFailed: true,
+    };
+  }
+
+  const fetchFresh = async (): Promise<HomeShelvesResult> => {
+    const reg = getRegionMeta(regionCode);
+
+    const primarySpecs: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      query: string;
+      mode: SearchFilterMode;
+    }> = [
+      {
+        id: `trending-${regionCode.toLowerCase()}`,
+        title: regionCode === 'GLOBAL' ? 'Trending Global' : `Trending di ${reg.label}`,
+        subtitle: `Lagu paling banyak diputar dan dicari saat ini (${reg.label})`,
+        query: reg.trendingQuery,
+        mode: 'all',
+      },
+      {
+        id: 'pop-world',
+        title: 'Pop Dunia & Viral',
+        subtitle: 'Hits pop internasional, rilisan baru, dan lagu viral global',
+        query: 'global pop hits music 2025',
+        mode: 'all',
+      },
+      {
+        id: `local-${regionCode.toLowerCase()}`,
+        title: reg.localShelfTitle,
+        subtitle: reg.localShelfSubtitle,
+        query: reg.localShelfQuery,
+        mode: 'all',
+      },
+      {
+        id: 'cover-acoustic-live',
+        title: 'Cover Akustik & Live Session',
+        subtitle: 'Cover populer, vokal akustik intim, dan rekaman panggung live',
+        query: 'acoustic cover live session music',
+        mode: 'cover',
+      },
+      {
+        id: 'remix-electronic',
+        title: 'Remix Viral & Electronic',
+        subtitle: 'Remix, slowed reverb, house, dan edit klub lintas negara',
+        query: 'remix slowed reverb electronic house music',
+        mode: 'remix',
+      },
+      {
+        id: 'lofi-chill-focus',
+        title: 'Lo-Fi, Chill & Deep Focus',
+        subtitle: 'Atmosfer tenang, beats fokus kerja, dan instrumental malam',
+        query: 'lofi chill beats ambient focus instrumental',
+        mode: 'instrumental',
+      },
+    ];
+
+    const results = await Promise.all(
+      primarySpecs.map(async (spec) => {
+        const outcome = await searchAllSources(spec.query, {
+          mode: spec.mode,
+          limit: 12,
+          regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+          language: reg.lang,
+          expandUnofficial: false,
+        });
+        return { spec, outcome };
+      })
+    );
+
+    const onlineShelves: HomeShelf[] = [];
+    for (const { spec, outcome } of results) {
+      if (outcome.tracks.length > 0) {
+        onlineShelves.push({
+          id: spec.id,
+          title: spec.title,
+          subtitle: spec.subtitle,
+          tracks: outcome.tracks,
+          query: spec.query,
+          mode: spec.mode,
+          regionCode,
+        });
+      }
+    }
+
+    const updatedAt = Date.now();
+    if (onlineShelves.length > 0) {
+      setCachedApiResponse(cacheKey, { shelves: onlineShelves, updatedAt });
+      return {
+        shelves: [...onlineShelves, studioShelf],
+        fromCache: false,
+        updatedAt,
+        onlineFailed: false,
+      };
+    }
+
+    // Honest failure: DO NOT disguise Studio tracks as Global Charts!
+    return {
+      shelves: [studioShelf],
+      fromCache: false,
+      updatedAt,
+      onlineFailed: true,
+    };
+  };
+
+  // Stale-while-revalidate: show cached shelves immediately and refresh silently in background
+  if (!forceRefresh && cached && cached.data.shelves.length > 0) {
+    if (onBackgroundRefresh && cached.ageMs > 3 * 60 * 1000) {
+      void fetchFresh().then((fresh) => {
+        if (!fresh.onlineFailed) {
+          onBackgroundRefresh(fresh);
+        }
+      });
+    }
+    return {
+      shelves: [...cached.data.shelves, studioShelf],
+      fromCache: true,
+      updatedAt: cached.data.updatedAt,
+      onlineFailed: false,
+    };
+  }
+
+  return fetchFresh();
+}
+
+/**
+ * Loads a single lazy regional/genre shelf when it scrolls near the viewport.
+ */
+export async function fetchLazyHomeShelf(
+  spec: LazyShelfSpec,
+  regionCode: RegionCode = 'ID'
+): Promise<HomeShelf | null> {
+  const cacheKey = `takt_lazy_shelf_v1:${spec.id}`;
+  const cached = getCachedApiResponse<HomeShelf>(cacheKey);
+  if (cached && cached.data.tracks.length > 0) {
+    return { ...cached.data, lazyLoaded: true };
+  }
+
+  const outcome = await searchAllSources(spec.query, {
+    mode: spec.mode,
+    limit: 12,
+    regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+    expandUnofficial: false,
+  });
+
+  if (outcome.tracks.length === 0) return null;
+
+  const shelf: HomeShelf = {
+    id: spec.id,
+    title: spec.title,
+    subtitle: spec.subtitle,
+    tracks: outcome.tracks,
+    query: spec.query,
+    mode: spec.mode,
+    lazyLoaded: true,
+  };
+  setCachedApiResponse(cacheKey, shelf);
+  return shelf;
+}
+
+export interface SearchCatalogOptions {
+  signal?: AbortSignal;
+  regionCode?: RegionCode;
+  language?: string;
+  pageToken?: string;
+  limit?: number;
+  expandUnofficial?: boolean;
+  bypassCache?: boolean;
+  onPartialResults?: (tracks: Track[], providerId: string) => void;
+}
+
+export interface SearchCatalogResult {
+  tracks: Track[];
+  fromCache: boolean;
+  nextPageToken?: string;
+  allFailed: boolean;
+  providersSucceeded: string[];
+}
+
+/**
+ * Multi-Source Progressive Global Search (official + unofficial: covers, remixes, live, lyrics, indie).
  */
 export async function searchFullCatalog(
   rawQuery: string,
   mode: SearchFilterMode,
-  signal?: AbortSignal
-): Promise<{ tracks: Track[]; fromCache: boolean }> {
+  signalOrOpts?: AbortSignal | SearchCatalogOptions
+): Promise<SearchCatalogResult> {
+  const opts: SearchCatalogOptions =
+    signalOrOpts && 'aborted' in signalOrOpts
+      ? { signal: signalOrOpts }
+      : (signalOrOpts as SearchCatalogOptions) || {};
+
   const clean = rawQuery.trim();
-  if (!clean) return { tracks: [], fromCache: false };
+  if (!clean) {
+    return { tracks: [], fromCache: false, allFailed: false, providersSucceeded: [] };
+  }
 
-  const filterCfg = SEARCH_FILTER_OPTIONS.find((f) => f.id === mode) || SEARCH_FILTER_OPTIONS[0];
-  const effectiveQuery =
-    filterCfg.querySuffix && !clean.toLowerCase().includes(filterCfg.querySuffix.split(' ')[0])
-      ? `${clean} ${filterCfg.querySuffix}`
-      : clean;
-
-  const cacheKey = `full_search_v4:${mode}:${clean.toLowerCase()}`;
-  const cached = getCachedApiResponse<Track[]>(cacheKey);
-  if (cached && cached.data.length > 0) {
-    return { tracks: cached.data, fromCache: true };
+  const cacheKey = `full_search_v5:${mode}:${opts.regionCode || 'ID'}:${opts.pageToken || 'p1'}:${clean.toLowerCase()}`;
+  if (!opts.bypassCache && !opts.pageToken) {
+    const cached = getCachedApiResponse<{ tracks: Track[]; nextPageToken?: string }>(cacheKey);
+    if (cached && cached.data.tracks.length > 0) {
+      return {
+        tracks: cached.data.tracks,
+        nextPageToken: cached.data.nextPageToken,
+        fromCache: true,
+        allFailed: false,
+        providersSucceeded: ['cache'],
+      };
+    }
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -223,30 +370,50 @@ export async function searchFullCatalog(
         t.title.toLowerCase().includes(clean.toLowerCase()) ||
         t.artist.toLowerCase().includes(clean.toLowerCase())
     );
-    return { tracks: local, fromCache: false };
+    return { tracks: local, fromCache: false, allFailed: false, providersSucceeded: ['studio-offline'] };
   }
 
-  let tracks = await queryFullCatalogApi(effectiveQuery, mode, 16, signal);
-  if (tracks.length < 4) {
-    const backup = await queryAudiusDirect(clean, 10, signal);
-    tracks = dedupeTracks([...tracks, ...backup]).slice(0, 16);
+  const reg = getRegionMeta(opts.regionCode || 'ID');
+  const outcome = await searchAllSources(
+    clean,
+    {
+      mode,
+      limit: opts.limit || 24,
+      pageToken: opts.pageToken,
+      regionCode: opts.regionCode && opts.regionCode !== 'GLOBAL' ? opts.regionCode : undefined,
+      language: opts.language || reg.lang,
+      expandUnofficial: opts.expandUnofficial !== false,
+      signal: opts.signal,
+    },
+    opts.onPartialResults
+  );
+
+  if (outcome.tracks.length > 0 && !opts.pageToken) {
+    setCachedApiResponse(cacheKey, {
+      tracks: outcome.tracks,
+      nextPageToken: outcome.nextPageToken,
+    });
   }
 
-  if (tracks.length > 0) {
-    setCachedApiResponse(cacheKey, tracks);
-  }
-
-  return { tracks, fromCache: false };
+  return {
+    tracks: outcome.tracks,
+    nextPageToken: outcome.nextPageToken,
+    fromCache: false,
+    allFailed: outcome.allFailed,
+    providersSucceeded: outcome.providersSucceeded,
+  };
 }
 
 /**
- * TAKT LISTEN Layer 1: Sends a 5-7s recorded audio sample to /api/recognize/audio (AudD Public Trial)
+ * TAKT LISTEN Layer 1: Sends a 5-7s recorded audio sample to /api/recognize/audio
  */
 export async function recognizeAudioSample(
   audioBlob: Blob
 ): Promise<{
   matched: boolean;
   quotaLimited?: boolean;
+  notConfigured?: boolean;
+  errorMessage?: string;
   title?: string;
   artist?: string;
   album?: string;
@@ -269,21 +436,38 @@ export async function recognizeAudioSample(
     }),
   });
 
-  if (!res.ok) {
-    return { matched: false, quotaLimited: true, tracks: [] };
-  }
-
   const text = await res.text();
   dataTracker.addApiBytes(new Blob([text]).size);
-  const data = JSON.parse(text) as {
+  let data: {
     matched?: boolean;
     quotaLimited?: boolean;
+    notConfigured?: boolean;
+    error?: string;
     title?: string;
     artist?: string;
     album?: string;
     confidenceLabel?: string;
     tracks?: Track[];
-  };
+  } = {};
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // Fallback
+  }
+
+  if (res.status === 503 || data.notConfigured) {
+    return {
+      matched: false,
+      notConfigured: true,
+      errorMessage:
+        data.error || 'Deteksi sidik jari akustik belum dikonfigurasi pada server.',
+      tracks: [],
+    };
+  }
+
+  if (!res.ok) {
+    return { matched: false, quotaLimited: true, errorMessage: data.error, tracks: [] };
+  }
 
   return {
     matched: Boolean(data.matched),
@@ -331,6 +515,20 @@ export async function recognizeByLyrics(query: string): Promise<{
     tracks?: Track[];
   };
 
+  let tracks: Track[] = (data.tracks || []).map((t) => ({
+    ...t,
+    dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
+  }));
+
+  // If server catalog returned empty due to datacenter block, enrich via browser multi-source!
+  if (data.matched && data.title && tracks.length === 0) {
+    const clientMatch = await searchAllSources(`${data.title} ${data.artist || ''}`.trim(), {
+      limit: 6,
+      expandUnofficial: false,
+    }).catch(() => ({ tracks: [] as Track[] }));
+    tracks = clientMatch.tracks;
+  }
+
   return {
     matched: Boolean(data.matched),
     title: data.title,
@@ -339,121 +537,87 @@ export async function recognizeByLyrics(query: string): Promise<{
     method: data.method,
     confidenceLabel: data.confidenceLabel,
     matchedSnippet: data.matchedSnippet,
-    tracks: (data.tracks || []).map((t) => ({
+    tracks,
+  };
+}
+
+export type FullStreamResolution = ResolvedStream;
+
+/**
+ * Resolves FULL-LENGTH audio fast using Promise.any race across browser-direct + server providers.
+ */
+export async function resolveFullPlayback(
+  track: Track,
+  quality: AudioQuality = 'normal',
+  signal?: AbortSignal
+): Promise<FullStreamResolution> {
+  const effQuality = resolveEffectiveQuality(quality);
+  return resolveBestStream(track, effQuality, signal);
+}
+
+/**
+ * Finds related songs for Auto-Radio when queue reaches end, avoiding recently played tracks.
+ */
+export async function fetchAutoRadioTracks(
+  seedTrack: Track,
+  excludeTrackIds: string[],
+  regionCode: RegionCode = 'ID'
+): Promise<Track[]> {
+  const excluded = new Set(excludeTrackIds);
+  excluded.add(seedTrack.id);
+
+  const cleanArtist = seedTrack.artist
+    .replace(/\s*(official|music|channel|vevo|topic)$/i, '')
+    .trim();
+  const query =
+    cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
+      ? `${cleanArtist} mix similar songs`
+      : `${seedTrack.genre || 'pop'} ${seedTrack.title.split(' ').slice(0, 2).join(' ')}`;
+
+  const outcome = await searchAllSources(query, {
+    limit: 12,
+    regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+    expandUnofficial: false,
+  }).catch(() => ({ tracks: [] as Track[] }));
+
+  return outcome.tracks
+    .filter((t) => !excluded.has(t.id) && !t.isPreviewOnly)
+    .slice(0, 6);
+}
+
+/**
+ * Imports a public YouTube or Spotify playlist link via /api/import-playlist.
+ */
+export async function importPublicPlaylist(url: string): Promise<{
+  name: string;
+  description: string;
+  tracks: Track[];
+}> {
+  const res = await fetch(apiUrl('/api/import-playlist'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+  const data = (await res.json()) as {
+    name?: string;
+    description?: string;
+    tracks?: Track[];
+    error?: string;
+  };
+
+  if (!res.ok || !Array.isArray(data.tracks) || data.tracks.length === 0) {
+    throw new Error(data.error || 'Gagal mengimpor tautan playlist.');
+  }
+
+  return {
+    name: data.name || 'Playlist Impor',
+    description: data.description || 'Diimpor dari tautan publik',
+    tracks: data.tracks.map((t) => ({
       ...t,
       dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
     })),
   };
-}
-
-export interface FullStreamResolution {
-  engine: 'html-audio' | 'youtube-iframe';
-  playableUrl?: string;
-  videoId?: string;
-  providerLabel: string;
-  resolvedDuration?: number;
-}
-
-/**
- * Client-side probe to rotating Piped public instances (uses visitor's residential IP).
- */
-async function tryClientPipedStream(
-  videoId: string,
-  quality: StreamQuality = 'normal'
-): Promise<string | null> {
-  for (const base of CLIENT_PIPED_NODES.slice(0, 2)) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 2400);
-    try {
-      const res = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
-        signal: controller.signal,
-      });
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        audioStreams?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
-      };
-      const chosen = selectAudioStreamByQuality(data.audioStreams || [], quality);
-      if (chosen?.url) return chosen.url;
-    } catch {
-      // Rotate next
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-  return null;
-}
-
-/**
- * Resolves FULL-LENGTH audio (3-60+ min) on demand (ZERO 30-second previews!).
- */
-export async function resolveFullPlayback(
-  track: Track,
-  quality: StreamQuality = 'normal'
-): Promise<FullStreamResolution> {
-  // 1. Audius tracks always stream full-length MP3 cleanly via media proxy
-  if (track.source === 'audius' && track.streamUrl) {
-    return {
-      engine: 'html-audio',
-      playableUrl: mediaProxyUrl(track.streamUrl),
-      providerLabel: 'Audius Full MP3',
-      resolvedDuration: track.duration,
-    };
-  }
-
-  // 2. YouTube / Piped / Invidious tracks: try server resolver first (Piped -> Invidious -> Audius full MP3)
-  try {
-    const params = new URLSearchParams({
-      title: track.title,
-      artist: track.artist,
-      quality,
-    });
-    if (track.videoId) params.set('videoId', track.videoId);
-
-    const res = await fetch(apiUrl(`/api/resolve-full-stream?${params.toString()}`));
-    if (res.ok) {
-      const data = (await res.json()) as {
-        mode?: 'direct-audio' | 'youtube-iframe';
-        streamUrl?: string;
-        videoId?: string;
-        duration?: number;
-        providerLabel?: string;
-      };
-
-      if (data.mode === 'direct-audio' && data.streamUrl) {
-        return {
-          engine: 'html-audio',
-          playableUrl: mediaProxyUrl(data.streamUrl),
-          providerLabel: data.providerLabel || 'Piped Full Audio',
-          resolvedDuration: data.duration || track.duration,
-        };
-      }
-    }
-  } catch {
-    // Continue to client-side Piped & YouTube full engine
-  }
-
-  // 3. Try browser-side Piped instance directly (works cleanly on residential networks)
-  if (track.videoId) {
-    const clientUrl = await tryClientPipedStream(track.videoId, quality);
-    if (clientUrl) {
-      return {
-        engine: 'html-audio',
-        playableUrl: clientUrl,
-        providerLabel: 'Piped Direct Full',
-        resolvedDuration: track.duration,
-      };
-    }
-
-    // 4. Guaranteed Full-Length Playback via hidden YouTube Audio Engine (3-60+ min, zero 30s limit!)
-    return {
-      engine: 'youtube-iframe',
-      videoId: track.videoId,
-      providerLabel: 'YouTube Full Audio',
-      resolvedDuration: track.duration,
-    };
-  }
-
-  throw new Error('Sumber audio penuh tidak tersedia untuk trek ini.');
 }
 
 /**
@@ -527,7 +691,7 @@ export async function downloadTrackBundle(
   track: Track,
   skipArtwork: boolean,
   onProgress: (percent: number) => void,
-  quality: StreamQuality = 'normal',
+  quality: AudioQuality = 'normal',
   signal?: AbortSignal
 ): Promise<{
   audioBlob: Blob;
@@ -543,30 +707,42 @@ export async function downloadTrackBundle(
     return { audioBlob, artworkBlob: null, syncedLyricsRaw: null, plainLyrics: null };
   }
 
+  const effQuality = resolveEffectiveQuality(quality);
   onProgress(8);
-  let resolved = await resolveFullPlayback(track, quality);
+  let resolved = await resolveBestStream(track, effQuality, signal);
 
-  // If Piped/Invidious stream proxy is currently throttled for a YouTube video,
-  // try matching an open Audius full-length MP3 so offline save can still capture real full audio!
-  if (resolved.engine !== 'html-audio' || !resolved.playableUrl) {
-    const audiusFallback = await queryAudiusDirect(`${track.title} ${track.artist}`, 4, signal);
-    const best = audiusFallback[0];
-    if (best?.streamUrl) {
-      resolved = {
-        engine: 'html-audio',
-        playableUrl: mediaProxyUrl(best.streamUrl),
-        providerLabel: 'Audius Full MP3',
-        resolvedDuration: best.duration,
-      };
+  if (resolved.engine !== 'html-audio' || (!resolved.playableUrl && !resolved.directBrowserUrl)) {
+    const audiusFallback = await audiusProvider.resolve!(track, effQuality, signal).catch(() => null);
+    if (audiusFallback) {
+      resolved = audiusFallback;
     } else {
       throw new Error(
-        'Node Piped publik sedang sibuk untuk unduhan biner lagu ini. Coba trek Audius atau ulangi beberapa saat lagi.'
+        'Sumber unduhan langsung untuk lagu ini sedang sibuk. Coba lagu lain atau ulangi sebentar lagi.'
       );
     }
   }
 
   onProgress(18);
-  const response = await fetch(apiUrl(resolved.playableUrl!), { signal });
+  const fetchCandidate =
+    resolved.playableUrl && resolved.playableUrl.startsWith('/api/')
+      ? apiUrl(resolved.playableUrl)
+      : resolved.playableUrl || resolved.directBrowserUrl!;
+
+  let response: Response;
+  try {
+    response = await fetch(fetchCandidate, { signal });
+    if (!response.ok && resolved.directBrowserUrl && fetchCandidate !== resolved.directBrowserUrl) {
+      response = await fetch(mediaProxyUrl(resolved.directBrowserUrl), { signal });
+    }
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (resolved.directBrowserUrl) {
+      response = await fetch(mediaProxyUrl(resolved.directBrowserUrl), { signal });
+    } else {
+      throw err;
+    }
+  }
+
   if (!response.ok) {
     throw new Error(`Gagal mengunduh audio (HTTP ${response.status}).`);
   }
@@ -643,3 +819,5 @@ export async function downloadTrackBundle(
     plainLyrics: lyricsData.plain || null,
   };
 }
+
+export { findAlternateVersions, prefetchResolve };

@@ -82,9 +82,16 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     src = remoteUrl!;
   }
 
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [src]);
+
   return (
     <div
-      className={`relative overflow-hidden bg-[#141417] shrink-0 ${className}`}
+      className={`relative overflow-hidden shrink-0 ${className}`}
+      style={{ backgroundColor: track.dominantColor || '#141B16' }}
     >
       <img
         src={src}
@@ -93,6 +100,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
         decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => {
+          setImgLoaded(true);
           if (!localArtUrl && remoteUrl) {
             dataTracker.addArtworkLoad(remoteUrl, preferHd ? 24000 : 12000);
           }
@@ -104,7 +112,9 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
             setFallbackStage(2);
           }
         }}
-        className="w-full h-full object-cover block"
+        className={`w-full h-full object-cover block transition-opacity duration-300 ${
+          imgLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
     </div>
   );

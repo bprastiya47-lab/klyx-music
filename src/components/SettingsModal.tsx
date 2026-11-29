@@ -1,11 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Activity,
+  Compass,
   EyeOff,
+  FastForward,
   Globe,
   HardDrive,
   Image as ImageIcon,
+  Info,
   Palette,
+  Radio,
+  RefreshCw,
   RotateCcw,
   Settings,
   Sliders,
@@ -16,13 +22,17 @@ import {
   X,
 } from 'lucide-react';
 import {
+  REGION_OPTIONS,
   triggerHaptic,
   type AccentTheme,
   type AppLanguage,
   type AppPreferences,
   type AudioQuality,
+  type RegionCode,
 } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
+import { fetchSourceDiagnostics } from '../services/sources/registry';
+import type { SourceDiagnosticItem } from '../services/sources/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -37,9 +47,11 @@ interface SettingsModalProps {
   onClearApiCache: () => void;
   onClearSearchHistory: () => void;
   onReplayIntro: () => void;
+  initialFocusSection?: 'diagnostics' | null;
 }
 
 const QUALITY_OPTIONS: { id: AudioQuality; label: string; desc: string }[] = [
+  { id: 'auto', label: 'Otomatis', desc: 'Sesuai sinyal' },
   { id: 'low', label: 'Hemat', desc: '~64 kbps' },
   { id: 'normal', label: 'Normal', desc: '~128 kbps' },
   { id: 'high', label: 'Tinggi', desc: 'Terbaik' },
@@ -57,10 +69,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearApiCache,
   onClearSearchHistory,
   onReplayIntro,
+  initialFocusSection = null,
 }) => {
   const isEn = preferences.language === 'en';
   const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
   const offlineUsagePct = Math.min(100, Math.round((offlineUsedBytes / Math.max(1, limitBytes)) * 100));
+
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagItems, setDiagItems] = useState<SourceDiagnosticItem[]>([]);
+  const [diagCheckedAt, setDiagCheckedAt] = useState<number | null>(null);
+
+  const runDiagnostics = async (fresh = true) => {
+    setDiagLoading(true);
+    try {
+      const res = await fetchSourceDiagnostics(fresh);
+      setDiagItems(res.items);
+      setDiagCheckedAt(res.checkedAt);
+    } finally {
+      setDiagLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && initialFocusSection === 'diagnostics') {
+      setDiagOpen(true);
+      void runDiagnostics(true);
+    }
+  }, [open, initialFocusSection]);
+
+  const statusDotClass = (status: SourceDiagnosticItem['status']) => {
+    if (status === 'ok') return 'bg-[#C6F432] shadow-[0_0_8px_rgba(198,244,50,0.7)]';
+    if (status === 'degraded' || status === 'unconfigured') return 'bg-amber-400';
+    return 'bg-rose-500';
+  };
+
+  const statusText = (status: SourceDiagnosticItem['status']) => {
+    if (status === 'ok') return isEn ? 'Healthy' : 'Aktif';
+    if (status === 'degraded') return isEn ? 'Slow' : 'Lambat';
+    if (status === 'unconfigured') return isEn ? 'Optional' : 'Opsional';
+    return isEn ? 'Unreachable' : 'Gangguan';
+  };
 
   return (
     <AnimatePresence>
@@ -82,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={isEn ? 'Settings' : 'Pengaturan'}
-            className="relative w-full md:max-w-[540px] max-h-[88vh] flex flex-col bg-[#101612] border-t md:border border-white/[0.10] rounded-t-[28px] md:rounded-[28px] shadow-[0_30px_90px_rgba(0,0,0,0.8)] overflow-hidden"
+            className="relative w-full md:max-w-[560px] max-h-[88vh] flex flex-col bg-[#101612] border-t md:border border-white/[0.10] rounded-t-[28px] md:rounded-[28px] shadow-[0_30px_90px_rgba(0,0,0,0.8)] overflow-hidden"
           >
             {/* Mobile Drag Handle */}
             <div className="md:hidden pt-2.5 pb-1 flex justify-center">
@@ -100,7 +149,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {isEn ? 'Settings' : 'Pengaturan TAKT'}
                   </h2>
                   <p className="text-[12px] text-[#9EA89F]">
-                    {isEn ? 'Audio, offline storage & personalization' : 'Audio, penyimpanan offline & personalisasi'}
+                    {isEn ? 'Audio, sources, offline storage & personalization' : 'Audio, sumber katalog, offline & personalisasi'}
                   </p>
                 </div>
               </div>
@@ -116,30 +165,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Settings Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 pb-8">
-              {/* 1. Listener Profile */}
-              <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4">
-                <div className="flex items-center gap-2 mb-2.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#9EA89F]">
-                  <User className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                  <span>{isEn ? 'Listener Name' : 'Nama Sapaan'}</span>
+              {/* 1. Listener Profile & Region */}
+              <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-2.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#9EA89F]">
+                    <User className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                    <span>{isEn ? 'Listener Name' : 'Nama Sapaan'}</span>
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={preferences.listenerName}
+                    onChange={(e) => onUpdatePreferences({ listenerName: e.target.value })}
+                    placeholder={isEn ? 'Your name...' : 'Nama panggilanmu...'}
+                    className="w-full h-11 px-4 rounded-full bg-[#0B0F0C] border border-white/[0.08] focus:border-[var(--takt-accent)]/50 focus:outline-none text-[14px] text-[#F5F7F5] placeholder:text-white/35"
+                  />
                 </div>
-                <input
-                  type="text"
-                  maxLength={32}
-                  value={preferences.listenerName}
-                  onChange={(e) => onUpdatePreferences({ listenerName: e.target.value })}
-                  placeholder={isEn ? 'Your name...' : 'Nama panggilanmu...'}
-                  className="w-full h-11 px-4 rounded-full bg-[#0B0F0C] border border-white/[0.08] focus:border-[var(--takt-accent)]/50 focus:outline-none text-[14px] text-[#F5F7F5] placeholder:text-white/35"
-                />
+
+                <div className="pt-3 border-t border-white/[0.06]">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#9EA89F]">
+                      <Compass className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>{isEn ? 'Catalog Region' : 'Negara / Wilayah Katalog'}</span>
+                    </div>
+                    <span className="font-mono text-[11px] text-[var(--takt-accent)]">
+                      {preferences.regionCode}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REGION_OPTIONS.map((reg) => {
+                      const active = preferences.regionCode === reg.code;
+                      return (
+                        <button
+                          key={reg.code}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            onUpdatePreferences({ regionCode: reg.code as RegionCode });
+                          }}
+                          className={`h-8 px-3 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold'
+                              : 'bg-[#0B0F0C]/70 border border-white/[0.08] text-white/75 hover:border-white/20'
+                          }`}
+                        >
+                          {reg.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </section>
 
-              {/* 2. Audio Quality */}
+              {/* 2. Audio Quality, Crossfade, Auto-Radio, Skip Silence */}
               <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-4">
                 <div>
                   <div className="flex items-center gap-2 mb-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#9EA89F]">
                     <Volume2 className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
                     <span>{isEn ? 'Streaming Quality' : 'Kualitas Streaming'}</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {QUALITY_OPTIONS.map((opt) => {
                       const active = preferences.audioQuality === opt.id;
                       return (
@@ -156,7 +241,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               : 'bg-[#0B0F0C]/70 border-white/[0.08] text-white/80 hover:border-white/20'
                           }`}
                         >
-                          <div className="text-[13px] leading-tight">{opt.label}</div>
+                          <div className="text-[12.5px] leading-tight">{opt.label}</div>
                           <div className={`text-[10px] font-mono mt-0.5 ${active ? 'text-[#0B0F0C]/75' : 'text-[#9EA89F]'}`}>
                             {opt.desc}
                           </div>
@@ -166,12 +251,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Crossfade Slider */}
+                {/* Crossfade Slider (0-8s) */}
                 <div className="pt-3 border-t border-white/[0.06]">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2 text-[13px] font-medium text-[#F5F7F5]">
                       <Sliders className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                      <span>Crossfade</span>
+                      <span>Crossfade &amp; Gapless</span>
                     </div>
                     <span className="font-mono text-[12px] text-[var(--takt-accent)]">
                       {preferences.crossfadeSec === 0
@@ -184,20 +269,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <input
                     type="range"
                     min={0}
-                    max={12}
+                    max={8}
                     step={1}
-                    value={preferences.crossfadeSec}
+                    value={Math.min(8, preferences.crossfadeSec)}
                     onChange={(e) => onUpdatePreferences({ crossfadeSec: Number(e.target.value) })}
                     className="takt-range w-full"
                     style={{
-                      background: `linear-gradient(to right, var(--takt-accent) ${(preferences.crossfadeSec / 12) * 100}%, rgba(255,255,255,0.12) ${(preferences.crossfadeSec / 12) * 100}%)`,
+                      background: `linear-gradient(to right, var(--takt-accent) ${(Math.min(8, preferences.crossfadeSec) / 8) * 100}%, rgba(255,255,255,0.12) ${(Math.min(8, preferences.crossfadeSec) / 8) * 100}%)`,
                     }}
                   />
                   <div className="flex justify-between font-mono text-[10px] text-[#9EA89F] mt-1">
                     <span>0s</span>
-                    <span>6s</span>
-                    <span>12s</span>
+                    <span>4s</span>
+                    <span>8s</span>
                   </div>
+                </div>
+
+                {/* Auto-Radio Toggle */}
+                <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13.5px] font-medium text-[#F5F7F5] flex items-center gap-1.5">
+                      <Radio className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>{isEn ? 'Auto-Radio' : 'Auto-Radio Tanpa Henti'}</span>
+                    </p>
+                    <p className="text-[11.5px] text-[#9EA89F]">
+                      {isEn
+                        ? 'Find similar tracks automatically when queue ends'
+                        : 'Cari & putar lagu serupa otomatis saat antrean habis'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={preferences.autoRadioEnabled}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onUpdatePreferences({ autoRadioEnabled: !preferences.autoRadioEnabled });
+                    }}
+                    className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                      preferences.autoRadioEnabled ? 'bg-[var(--takt-accent)]' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                        preferences.autoRadioEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
                 </div>
 
                 {/* Smart Auto-Mix Toggle */}
@@ -209,8 +327,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                     <p className="text-[11.5px] text-[#9EA89F]">
                       {isEn
-                        ? 'Queue similar mood tracks automatically at queue end'
-                        : 'Tambahkan lagu bermood selaras saat antrean hampir habis'}
+                        ? 'Queue similar mood tracks from local catalog'
+                        : 'Tambahkan lagu bermood selaras berdasarkan psikologi musik'}
                     </p>
                   </div>
                   <button
@@ -232,9 +350,121 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </button>
                 </div>
+
+                {/* Skip Silence Toggle */}
+                <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13.5px] font-medium text-[#F5F7F5] flex items-center gap-1.5">
+                      <FastForward className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>{isEn ? 'Skip Long Silence' : 'Lewati Senyap Panjang'}</span>
+                    </p>
+                    <p className="text-[11.5px] text-[#9EA89F]">
+                      {isEn
+                        ? 'Automatically advance past quiet intros/outros'
+                        : 'Lewati otomatis jeda senyap panjang pada intro/outro lagu'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={preferences.skipSilenceEnabled}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onUpdatePreferences({ skipSilenceEnabled: !preferences.skipSilenceEnabled });
+                    }}
+                    className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                      preferences.skipSilenceEnabled ? 'bg-[var(--takt-accent)]' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                        preferences.skipSilenceEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </section>
 
-              {/* 3. Appearance & Language */}
+              {/* 3. Diagnostik Sumber (Multi-Source Health) */}
+              <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F5F7F5]">
+                      <Activity className="w-4 h-4 text-[var(--takt-accent)]" />
+                      <span>{isEn ? 'Source Diagnostics' : 'Diagnostik Sumber'}</span>
+                    </div>
+                    <p className="text-[11.5px] text-[#9EA89F] mt-0.5">
+                      {isEn
+                        ? 'Live status of browser & server catalog sources'
+                        : 'Status langsung sumber katalog dari browser & server'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={diagLoading}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setDiagOpen(true);
+                      void runDiagnostics(true);
+                    }}
+                    className="h-9 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${diagLoading ? 'animate-spin' : ''}`} />
+                    <span>{diagLoading ? 'Menguji...' : 'Uji sekarang'}</span>
+                  </button>
+                </div>
+
+                {(diagOpen || diagItems.length > 0) && (
+                  <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                    {diagItems.length === 0 && diagLoading ? (
+                      <div className="py-3 text-center text-[12px] text-[#9EA89F]">
+                        Menguji jalur Piped, Invidious, Audius, Archive, dan server TAKT...
+                      </div>
+                    ) : (
+                      diagItems.map((item) => (
+                        <div
+                          key={`${item.scope}-${item.id}`}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#0B0F0C]/80 border border-white/[0.05]"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass(item.status)}`} />
+                              <span className="text-[12.5px] font-medium text-[#F5F7F5] truncate">
+                                {item.label}
+                              </span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-[#9EA89F]">
+                                {item.scope === 'browser' ? 'Browser' : 'Server'}
+                              </span>
+                            </div>
+                            {item.detail && (
+                              <p className="text-[11px] text-[#9EA89F] truncate pl-4 mt-0.5">
+                                {item.detail}
+                              </p>
+                            )}
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[11px] font-semibold text-white/85">
+                              {statusText(item.status)}
+                            </div>
+                            {item.latencyMs > 0 && (
+                              <div className="font-mono text-[10px] text-[#9EA89F]">
+                                {item.latencyMs} ms
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                    {diagCheckedAt && (
+                      <p className="text-[10.5px] font-mono text-[#9EA89F] text-right">
+                        Diperiksa pukul {new Date(diagCheckedAt).toLocaleTimeString('id-ID')}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {/* 4. Appearance & Language */}
               <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-[13px] font-medium text-[#F5F7F5]">
@@ -293,7 +523,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </section>
 
-              {/* 4. Data Saver & Offline Storage Limit */}
+              {/* 5. Data Saver & Offline Storage Limit */}
               <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -307,8 +537,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                     <p className="text-[11.5px] text-[#9EA89F]">
                       {isEn
-                        ? 'Replace album covers with 0-byte geometric art'
-                        : 'Ganti sampul lagu dengan pola geometris 0-byte'}
+                        ? 'Replace album covers with 0-byte geometric art & pause audio prefetch'
+                        : 'Ganti sampul lagu dengan pola geometris 0-byte & hentikan prefetch audio'}
                     </p>
                   </div>
                   <button
@@ -406,6 +636,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <PWAInstallButton variant="panel" />
                 </div>
               </section>
+
+              {/* 6. Tentang TAKT (Honest third-party source availability disclosure) */}
+              <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-2">
+                <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#F5F7F5]">
+                  <Info className="w-4 h-4 text-[var(--takt-accent)]" />
+                  <span>{isEn ? 'About TAKT' : 'Tentang TAKT'}</span>
+                </div>
+                <p className="text-[11.5px] text-[#9EA89F] leading-relaxed">
+                  {isEn
+                    ? 'TAKT streams audio from multiple open third-party catalogs (YouTube/Piped/Invidious, Audius, Jamendo, Internet Archive, and LRCLIB). Availability of individual songs depends on those external services and your network. TAKT Studio tracks are built-in offline instrumentals.'
+                    : 'TAKT memutar musik melalui beberapa katalog pihak ketiga (YouTube/Piped/Invidious, Audius, Jamendo, Internet Archive, serta LRCLIB untuk lirik). Ketersediaan tiap lagu bergantung pada layanan eksternal tersebut dan kondisi jaringan Anda. Katalog TAKT Studio adalah instrumental bawaan untuk mode offline.'}
+                </p>
+              </section>
             </div>
           </motion.div>
         </div>
@@ -413,3 +656,4 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </AnimatePresence>
   );
 };
+

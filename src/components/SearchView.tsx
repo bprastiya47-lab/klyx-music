@@ -1,16 +1,23 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AudioLines,
   Check,
   Clock,
   Compass,
   Download,
+  FileText,
+  Flame,
+  Heart,
   History,
+  ListPlus,
   Loader2,
   MoreHorizontal,
   Pause,
   Play,
+  RefreshCw,
   Search,
+  Shuffle,
   Sparkles,
   WifiOff,
   X,
@@ -20,9 +27,18 @@ import {
   type DownloadState,
   type SearchFilterMode,
   type Track,
+  type TrackBadge,
 } from '../types/music';
-import { getTranslations, triggerHaptic, type AppLanguage } from '../utils/appPreferences';
+import {
+  getTranslations,
+  resolveEffectiveQuality,
+  triggerHaptic,
+  type AppLanguage,
+  type AudioQuality,
+} from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { fetchSearchSuggestions } from '../services/sources/registry';
+import { prefetchResolve, recognizeByLyrics } from '../services/musicEngine';
 import { TrackArtwork } from './TrackArtwork';
 
 interface SearchViewProps {
@@ -32,25 +48,48 @@ interface SearchViewProps {
   onFilterModeChange: (mode: SearchFilterMode) => void;
   results: Track[];
   isLoading: boolean;
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
+  allSourcesFailed?: boolean;
   fromCache: boolean;
   isOnline: boolean;
   extraDataSaver: boolean;
+  audioQuality?: AudioQuality;
   currentTrack: Track | null;
   isPlaying: boolean;
   offlineIds: Set<string>;
+  likedIds?: Set<string>;
   downloads: Record<string, DownloadState>;
   searchHistory?: string[];
   language?: AppLanguage;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
   onSelectHistory?: (term: string) => void;
   onRemoveHistory?: (term: string) => void;
   onClearHistory?: () => void;
+  onLoadMore?: () => void;
+  onRetrySearch?: () => void;
+  onOpenDiagnostics?: () => void;
   onOpenListen?: () => void;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
+  onShufflePlay?: (tracks: Track[]) => void;
+  onAddToQueue?: (track: Track) => void;
+  onToggleLike?: (track: Track) => void;
   onTogglePlayPause: () => void;
   onDownloadTrack: (track: Track) => void;
   onOpenContextMenu: (track: Track) => void;
   onQuickExploreMood: (query: string, mode: SearchFilterMode) => void;
 }
+
+const TRENDING_SEARCH_CHIPS = [
+  'Pesan Terakhir Lyodra',
+  'Bernadya Satu Bulan',
+  'YOASOBI Idol',
+  'Die With A Smile',
+  'Acoustic Guitar Cover',
+  'Slowed Reverb Midnight',
+  'Dangdut Koplo Live',
+  'Lo-Fi Beats Focus',
+];
 
 const EXPLORE_CURATIONS: {
   title: string;
@@ -60,48 +99,85 @@ const EXPLORE_CURATIONS: {
   tag: string;
 }[] = [
   {
-    title: 'Global Pop & Mainstream',
-    subtitle: 'Rilis resmi paling sering diputar secara internasional',
-    query: 'global pop hits official audio',
-    mode: 'official',
+    title: 'Pop Global & Viral',
+    subtitle: 'Lagu paling banyak diputar dari seluruh dunia, resmi maupun versi fans',
+    query: 'global pop hits music 2025',
+    mode: 'all',
     tag: 'GLOBAL',
   },
   {
-    title: 'Electronic, House & Club',
-    subtitle: 'Synthwave, melodic techno, dan remix penuh energi',
-    query: 'electronic house club remix full',
-    mode: 'remix',
-    tag: 'CLUB',
+    title: 'Cover Akustik & Unplugged',
+    subtitle: 'Versi cover gitar, piano, dan sesi akustik intim dari musisi dunia',
+    query: 'popular song acoustic guitar cover',
+    mode: 'cover',
+    tag: 'COVER',
   },
   {
-    title: 'Indie & Acoustic Sessions',
-    subtitle: 'Rekaman studio live, gitar akustik, dan vokal intim',
-    query: 'indie acoustic live unplugged session',
-    mode: 'acoustic',
+    title: 'Remix, Slowed & Nightcore',
+    subtitle: 'Club edit, slowed + reverb, mashup, dan elektronik penuh energi',
+    query: 'electronic remix slowed reverb mashup',
+    mode: 'remix',
+    tag: 'REMIX',
+  },
+  {
+    title: 'Live Concert & Studio Session',
+    subtitle: 'Rekaman panggung langsung, konser akustik, dan sesi live',
+    query: 'live performance concert studio session music',
+    mode: 'live',
     tag: 'LIVE',
   },
   {
-    title: 'Slowed, Reverb & Late Night',
-    subtitle: 'Atmosfer santai malam hari dengan ruang suara lebar',
-    query: 'slowed reverb midnight chill full',
-    mode: 'remix',
-    tag: 'NIGHT',
+    title: 'Lirik & Sing-Along',
+    subtitle: 'Video lirik populer lintas bahasa untuk bernyanyi bersama',
+    query: 'lagu populer lirik lyrics video',
+    mode: 'lyrics',
+    tag: 'LIRIK',
   },
   {
-    title: 'Deep Focus & Lo-Fi Study',
-    subtitle: 'Instrumental jernih untuk kerja dan membaca tanpa distraksi',
-    query: 'lofi hip hop instrumental study focus beats',
+    title: 'Deep Focus, Lo-Fi & Karaoke',
+    subtitle: 'Instrumental jernih untuk kerja, belajar, dan karaoke tanpa vokal',
+    query: 'lofi hip hop instrumental study focus karaoke',
     mode: 'instrumental',
     tag: 'FOCUS',
   },
-  {
-    title: 'Jazz, Soul & Classical',
-    subtitle: 'Komposisi organik hangat untuk istirahat sore',
-    query: 'smooth jazz soul instrumental full album',
-    mode: 'instrumental',
-    tag: 'JAZZ',
-  },
 ];
+
+function getBadgeStyle(badge?: TrackBadge): { label: string; className: string } | null {
+  switch (badge) {
+    case 'resmi':
+      return {
+        label: 'Resmi',
+        className: 'bg-[var(--takt-accent-soft)] text-[var(--takt-accent)] border-[var(--takt-accent)]/30',
+      };
+    case 'cover':
+      return {
+        label: 'Cover',
+        className: 'bg-sky-500/15 text-sky-300 border-sky-400/25',
+      };
+    case 'remix':
+      return {
+        label: 'Remix',
+        className: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/25',
+      };
+    case 'live':
+      return {
+        label: 'Live',
+        className: 'bg-rose-500/15 text-rose-300 border-rose-400/25',
+      };
+    case 'lirik':
+      return {
+        label: 'Lirik',
+        className: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
+      };
+    case 'fans':
+      return {
+        label: 'Fans',
+        className: 'bg-white/[0.06] text-white/70 border-white/[0.10]',
+      };
+    default:
+      return null;
+  }
+}
 
 export const SearchView: React.FC<SearchViewProps> = ({
   query,
@@ -110,26 +186,135 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onFilterModeChange,
   results,
   isLoading,
+  isLoadingMore = false,
+  hasMore = false,
+  allSourcesFailed = false,
   fromCache,
   isOnline,
   extraDataSaver,
+  audioQuality = 'auto',
   currentTrack,
   isPlaying,
   offlineIds,
+  likedIds = new Set<string>(),
   downloads,
   searchHistory = [],
   language = 'id',
+  inputRef,
   onSelectHistory,
   onRemoveHistory,
   onClearHistory,
+  onLoadMore,
+  onRetrySearch,
+  onOpenDiagnostics,
   onOpenListen,
   onPlayTrack,
+  onShufflePlay,
+  onAddToQueue,
+  onToggleLike,
   onTogglePlayPause,
   onDownloadTrack,
   onOpenContextMenu,
   onQuickExploreMood,
 }) => {
   const t = getTranslations(language);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [lyricMode, setLyricMode] = useState(false);
+  const [lyricSearching, setLyricSearching] = useState(false);
+  const [lyricMatchBanner, setLyricMatchBanner] = useState<{
+    title: string;
+    artist: string;
+    snippet?: string;
+    tracks: Track[];
+  } | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(60);
+
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const effQuality = resolveEffectiveQuality(audioQuality);
+
+  // Reset window slice when query changes
+  useEffect(() => {
+    setVisibleLimit(60);
+    setLyricMatchBanner(null);
+  }, [query, filterMode]);
+
+  // Autocomplete suggestions (180ms debounce via /api/suggest)
+  useEffect(() => {
+    const clean = query.trim();
+    if (!isOnline || clean.length < 2 || lyricMode) {
+      setSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchSearchSuggestions(clean, controller.signal).then((list) => {
+        if (!controller.signal.aborted) {
+          setSuggestions(list);
+        }
+      });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOnline, lyricMode, query]);
+
+  // Infinite scroll sentinel
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || !hasMore || isLoading || isLoadingMore || !onLoadMore) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: '200px 0px' }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [hasMore, isLoading, isLoadingMore, onLoadMore]);
+
+  const handleLyricSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = query.trim();
+    if (!lyricMode || clean.length < 3) return;
+    setLyricSearching(true);
+    try {
+      const res = await recognizeByLyrics(clean);
+      if (res.matched && res.title) {
+        setLyricMatchBanner({
+          title: res.title,
+          artist: res.artist || 'Unknown Artist',
+          snippet: res.matchedSnippet,
+          tracks: res.tracks,
+        });
+      } else {
+        setLyricMatchBanner(null);
+      }
+    } finally {
+      setLyricSearching(false);
+    }
+  };
+
+  const displayedResults = useMemo(() => {
+    if (lyricMode && lyricMatchBanner && lyricMatchBanner.tracks.length > 0) {
+      return lyricMatchBanner.tracks;
+    }
+    return results.length > 60 ? results.slice(0, visibleLimit) : results;
+  }, [lyricMatchBanner, lyricMode, results, visibleLimit]);
+
+  const spellingSuggestion = useMemo(() => {
+    if (suggestions.length === 0) return null;
+    const first = suggestions[0];
+    if (first.toLowerCase() === query.trim().toLowerCase()) return suggestions[1] || null;
+    return first;
+  }, [query, suggestions]);
 
   return (
     <div className="space-y-6 pb-8">
@@ -138,59 +323,142 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
-              TAKT EXPLORE
+              TAKT EXPLORE · MULTI-SUMBER
             </p>
             <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
-              {language === 'en' ? 'Global Catalog' : 'Eksplorasi Global'}
+              {language === 'en' ? 'All Songs Worldwide' : 'Semua Lagu Dunia'}
             </h1>
           </div>
-          {fromCache && results.length > 0 && (
-            <span className="h-7 px-3 rounded-full bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-[#9EA89F] inline-flex items-center">
-              CACHE 0 KB
-            </span>
-          )}
-        </div>
-
-        {/* Glass Pill Search Bar */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-white/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              aria-label="Cari lagu global"
-              className="w-full h-12 pl-11 pr-11 rounded-full bg-white/[0.06] border border-white/[0.10] focus:border-[var(--takt-accent)]/55 focus:bg-white/[0.08] focus:outline-none text-[14px] text-[#F5F7F5] placeholder:text-white/40 transition-colors"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => onQueryChange('')}
-                aria-label="Hapus kata kunci"
-                className="w-8 h-8 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-white/55 hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <div className="flex items-center gap-2">
+            {isLoading && results.length > 0 && (
+              <span className="h-7 px-3 rounded-full bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/30 font-mono text-[10px] text-[var(--takt-accent)] inline-flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Mencari sumber lain...</span>
+              </span>
+            )}
+            {fromCache && results.length > 0 && !isLoading && (
+              <span className="h-7 px-3 rounded-full bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-[#9EA89F] inline-flex items-center">
+                CACHE 0 KB
+              </span>
             )}
           </div>
-          {onOpenListen && (
+        </div>
+
+        {/* Glass Pill Search Bar + Autocomplete Dropdown + Lyric Mode Toggle (K5) */}
+        <form onSubmit={handleLyricSearchSubmit} className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-white/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onFocus={() => setSuggestOpen(true)}
+                onBlur={() => window.setTimeout(() => setSuggestOpen(false), 180)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setSuggestOpen(false);
+                }}
+                onChange={(e) => {
+                  onQueryChange(e.target.value);
+                  setSuggestOpen(true);
+                }}
+                placeholder={
+                  lyricMode
+                    ? 'Ketik penggalan lirik lagu yang Anda ingat lalu tekan Enter...'
+                    : t.searchPlaceholder
+                }
+                aria-label="Cari lagu global"
+                className="w-full h-12 pl-11 pr-11 rounded-full bg-white/[0.06] border border-white/[0.10] focus:border-[var(--takt-accent)]/55 focus:bg-white/[0.08] focus:outline-none text-[14px] text-[#F5F7F5] placeholder:text-white/40 transition-colors"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQueryChange('');
+                    setSuggestions([]);
+                    setLyricMatchBanner(null);
+                  }}
+                  aria-label="Hapus kata kunci"
+                  className="w-8 h-8 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-white/55 hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+
+              {/* Autocomplete Suggestions Popover */}
+              {suggestOpen && !lyricMode && suggestions.length > 0 && query.trim().length >= 2 && (
+                <div className="absolute left-0 right-0 top-[54px] z-30 rounded-[22px] bg-[#121A14]/95 backdrop-blur-xl border border-white/[0.10] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden py-1.5">
+                  {suggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        triggerHaptic(5);
+                        onQueryChange(s);
+                        setSuggestOpen(false);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[13.5px] text-white/85 hover:bg-white/[0.07] hover:text-[var(--takt-accent)] flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Search className="w-3.5 h-3.5 text-white/35 shrink-0" />
+                      <span className="truncate">{s}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Cari Lewat Lirik Toggle (K5) */}
             <button
               type="button"
               onClick={() => {
-                triggerHaptic(8);
-                onOpenListen();
+                triggerHaptic(6);
+                setLyricMode((v) => !v);
+                setLyricMatchBanner(null);
               }}
-              aria-label="Cari lewat suara TAKT Listen"
-              title="TAKT Listen — Deteksi Lagu"
-              className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
+              aria-pressed={lyricMode}
+              title="Cari lagu lewat penggalan lirik (LRCLIB)"
+              className={`h-12 px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                lyricMode
+                  ? 'bg-[var(--takt-accent)] text-[#0B0F0C] border-transparent'
+                  : 'bg-[#141B16] border-white/[0.09] text-white/75 hover:border-white/25'
+              }`}
             >
-              <AudioLines className="w-5 h-5" />
+              <FileText className="w-4 h-4" />
+              <span className="hidden sm:inline">Cari Lirik</span>
             </button>
-          )}
-        </div>
 
-        {/* Horizontal Filter Chips */}
+            {onOpenListen && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenListen();
+                }}
+                aria-label="Cari lewat suara TAKT Listen"
+                title="TAKT Listen — Deteksi Lagu"
+                className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
+              >
+                <AudioLines className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+
+          {lyricMode && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/30 text-xs text-white/90">
+              <span>Mode Cari Lewat Lirik aktif — masukkan potongan lirik lalu klik Cocokkan.</span>
+              <button
+                type="submit"
+                disabled={lyricSearching || query.trim().length < 3}
+                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-xs shrink-0 disabled:opacity-50 cursor-pointer"
+              >
+                {lyricSearching ? 'Mencari...' : 'Cocokkan'}
+              </button>
+            </div>
+          )}
+        </form>
+
+        {/* Horizontal Filter Chips: Semua · Resmi · Cover · Remix · Live · Akustik · Lirik · Instrumental */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0">
           {SEARCH_FILTER_OPTIONS.map((opt) => {
             const active = filterMode === opt.id;
@@ -214,53 +482,94 @@ export const SearchView: React.FC<SearchViewProps> = ({
           })}
         </div>
 
-        {/* Search History Chips (when idle or browsing) */}
-        {!query.trim() && searchHistory.length > 0 && (
-          <div className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#9EA89F]">
-                <History className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                <span>{language === 'en' ? 'Recent Searches' : 'Pencarian Terakhir'}</span>
-              </div>
-              {onClearHistory && (
-                <button
-                  type="button"
-                  onClick={onClearHistory}
-                  className="text-[11.5px] text-white/50 hover:text-[var(--takt-accent)] transition-colors cursor-pointer"
-                >
-                  {language === 'en' ? 'Clear all' : 'Hapus semua'}
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {searchHistory.map((term) => (
-                <div
-                  key={term}
-                  className="inline-flex items-center rounded-full bg-[#141B16] border border-white/[0.08] overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectHistory?.(term)}
-                    className="h-8 pl-3.5 pr-2 text-[12px] text-white/80 hover:text-white cursor-pointer"
-                  >
-                    {term}
-                  </button>
-                  {onRemoveHistory && (
+        {/* Search History + Trending Chips (when search input is empty) */}
+        {!query.trim() && (
+          <div className="space-y-4 pt-1">
+            {searchHistory.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#9EA89F]">
+                    <History className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                    <span>{language === 'en' ? 'Recent Searches' : 'Pencarian Terakhir'}</span>
+                  </div>
+                  {onClearHistory && (
                     <button
                       type="button"
-                      onClick={() => onRemoveHistory(term)}
-                      aria-label={`Hapus riwayat ${term}`}
-                      className="h-8 pr-2.5 pl-1 text-white/40 hover:text-white cursor-pointer"
+                      onClick={onClearHistory}
+                      className="text-[11.5px] text-white/50 hover:text-[var(--takt-accent)] transition-colors cursor-pointer"
                     >
-                      <X className="w-3 h-3" />
+                      {language === 'en' ? 'Clear all' : 'Hapus semua'}
                     </button>
                   )}
                 </div>
-              ))}
+                <div className="flex flex-wrap gap-2">
+                  {searchHistory.map((term) => (
+                    <div
+                      key={term}
+                      className="inline-flex items-center rounded-full bg-[#141B16] border border-white/[0.08] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectHistory?.(term)}
+                        className="h-8 pl-3.5 pr-2 text-[12px] text-white/80 hover:text-white cursor-pointer"
+                      >
+                        {term}
+                      </button>
+                      {onRemoveHistory && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveHistory(term)}
+                          aria-label={`Hapus riwayat ${term}`}
+                          className="h-8 pr-2.5 pl-1 text-white/40 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#9EA89F]">
+                <Flame className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                <span>Trending Pencarian</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {TRENDING_SEARCH_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onQueryChange(chip);
+                    }}
+                    className="h-8 px-3.5 rounded-full bg-[#141B16] hover:bg-[#1B251E] border border-white/[0.07] hover:border-[var(--takt-accent)]/40 text-[12px] text-white/80 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
       </section>
+
+      {/* Lyric Match Result Banner (K5) */}
+      {lyricMatchBanner && (
+        <div className="rounded-[22px] bg-[#141B16] border border-[var(--takt-accent)]/35 p-4 space-y-1">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--takt-accent)]">
+            Cocok lewat lirik · LRCLIB
+          </span>
+          <h2 className="font-display text-lg font-bold text-white">
+            {lyricMatchBanner.title} — {lyricMatchBanner.artist}
+          </h2>
+          {lyricMatchBanner.snippet && (
+            <p className="text-xs italic text-white/75">&ldquo;{lyricMatchBanner.snippet}&rdquo;</p>
+          )}
+        </div>
+      )}
 
       {/* Offline Banner inside Search */}
       {!isOnline && (
@@ -270,8 +579,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       )}
 
-      {/* Loading Skeleton */}
-      {isLoading && (
+      {/* Loading Skeleton (ONLY while results are still empty!) */}
+      {isLoading && displayedResults.length === 0 && (
         <div className="space-y-2.5">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
@@ -288,40 +597,60 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       )}
 
-      {/* Results List */}
-      {!isLoading && query.trim() && results.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between px-1">
+      {/* Progressive Results List */}
+      {query.trim() && displayedResults.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-[12px] font-medium text-[#9EA89F]">
-              {results.length} hasil penuh ditemukan
+              {results.length} hasil ditemukan
+              {isLoading ? ' (melengkapi...)' : ''}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                onPlayTrack(results[0], results);
-              }}
-              className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Putar Semua</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {onShufflePlay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    onShufflePlay(displayedResults);
+                  }}
+                  className="h-8 px-3 rounded-full bg-[#141B16] border border-white/[0.09] hover:border-white/25 text-white/85 text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Shuffle className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                  <span>Acak</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onPlayTrack(displayedResults[0], displayedResults);
+                }}
+                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Putar Semua</span>
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">
-            {results.map((track) => {
+            {displayedResults.map((track) => {
               const isActive = currentTrack?.id === track.id;
               const isSaved = offlineIds.has(track.id);
+              const isLiked = likedIds.has(track.id);
               const dl = downloads[track.id];
               const isDownloading = dl?.status === 'downloading';
+              const badgeInfo = getBadgeStyle(track.badge);
 
               return (
                 <div
                   key={track.id}
+                  onMouseEnter={() => prefetchResolve(track, effQuality, extraDataSaver)}
+                  onTouchStart={() => prefetchResolve(track, effQuality, extraDataSaver)}
                   onClick={() => {
                     triggerHaptic(6);
                     if (isActive) onTogglePlayPause();
-                    else onPlayTrack(track, results);
+                    else onPlayTrack(track, displayedResults);
                   }}
                   className={`group rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                     isActive
@@ -349,27 +678,79 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-[14px] font-semibold truncate ${
-                        isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
-                      }`}
-                    >
-                      {track.title}
-                    </p>
-                    <p className="text-[12px] text-[#9EA89F] truncate mt-0.5">
-                      {track.artist}
-                      <span className="mx-1.5 text-white/25">·</span>
-                      <span className="font-mono text-[11px]">{formatDuration(track.duration)}</span>
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p
+                        className={`text-[14px] font-semibold truncate ${
+                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                      <span className="text-[12px] text-[#9EA89F] truncate max-w-[160px] sm:max-w-[260px]">
+                        {track.artist}
+                      </span>
+                      <span className="text-white/25">·</span>
+                      <span className="font-mono text-[11px] text-[#9EA89F]">
+                        {formatDuration(track.duration)}
+                      </span>
+                      {track.isPreviewOnly ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-medium text-amber-200">
+                          Pratinjau 30 dtk
+                        </span>
+                      ) : (
+                        badgeInfo && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full border text-[10px] font-medium ${badgeInfo.className}`}
+                          >
+                            {badgeInfo.label}
+                          </span>
+                        )
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-0.5 sm:gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {onToggleLike && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          onToggleLike(track);
+                        }}
+                        aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                          isLiked
+                            ? 'text-[var(--takt-accent)]'
+                            : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+                      </button>
+                    )}
+
+                    {onAddToQueue && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          onAddToQueue(track);
+                        }}
+                        aria-label="Tambah ke antrean"
+                        title="Tambah ke antrean"
+                        className="hidden sm:flex w-9 h-9 rounded-full text-white/55 hover:text-white hover:bg-white/[0.06] items-center justify-center cursor-pointer"
+                      >
+                        <ListPlus className="w-4 h-4" />
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => onDownloadTrack(track)}
-                      disabled={isSaved || isDownloading}
+                      disabled={isSaved || isDownloading || Boolean(track.isPreviewOnly)}
                       aria-label={isSaved ? 'Tersimpan offline' : 'Simpan offline'}
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 ${
                         isSaved
                           ? 'text-[var(--takt-accent)] bg-[var(--takt-accent-soft)]'
                           : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -383,11 +764,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
                         <Download className="w-4 h-4" />
                       )}
                     </button>
+
                     <button
                       type="button"
                       onClick={() => onOpenContextMenu(track)}
                       aria-label="Menu opsi lagu"
-                      className="w-10 h-10 rounded-full text-white/55 hover:text-white hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 rounded-full text-white/55 hover:text-white hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
@@ -396,21 +778,107 @@ export const SearchView: React.FC<SearchViewProps> = ({
               );
             })}
           </div>
+
+          {/* Windowing "Tampilkan lebih banyak" for >60 results */}
+          {results.length > visibleLimit && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((v) => v + 60)}
+                className="h-10 px-5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white cursor-pointer"
+              >
+                Tampilkan lebih banyak ({results.length - visibleLimit} tersisa)
+              </button>
+            </div>
+          )}
+
+          {/* Infinite Scroll / Pagination Trigger */}
+          {hasMore && onLoadMore && (
+            <div ref={loadMoreRef} className="pt-3 flex justify-center">
+              <button
+                type="button"
+                disabled={isLoadingMore}
+                onClick={onLoadMore}
+                className="h-10 px-5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white/90 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isLoadingMore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+                    <span>Memuat halaman berikutnya...</span>
+                  </>
+                ) : (
+                  <span>Muat lebih banyak</span>
+                )}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
-      {/* Empty Search Result */}
-      {!isLoading && query.trim() && results.length === 0 && (
-        <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-8 text-center space-y-3">
+      {/* Honest Empty / All-Sources-Failed Result (ONLY shown after ALL providers finish!) */}
+      {!isLoading && !lyricSearching && query.trim() && displayedResults.length === 0 && (
+        <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-7 text-center space-y-4">
           <div className="w-12 h-12 rounded-full bg-white/[0.05] mx-auto flex items-center justify-center text-[#9EA89F]">
             <Compass className="w-5 h-5" />
           </div>
-          <p className="font-display text-[17px] font-semibold text-[#F5F7F5]">
-            Tidak ada hasil untuk &ldquo;{query}&rdquo;
-          </p>
-          <p className="text-[12.5px] text-[#9EA89F] max-w-sm mx-auto">
-            Coba kata kunci artis, judul asli, atau ganti filter ke &ldquo;Semua&rdquo;.
-          </p>
+          <div className="space-y-1.5">
+            <p className="font-display text-[17px] font-semibold text-[#F5F7F5]">
+              {allSourcesFailed
+                ? 'Sumber katalog belum merespons'
+                : `Tidak ada hasil untuk "${query}"`}
+            </p>
+            <p className="text-[12.5px] text-[#9EA89F] max-w-md mx-auto leading-relaxed">
+              {allSourcesFailed
+                ? 'Semua sumber pencarian sedang sibuk atau dibatasi jaringan saat ini. Coba ulangi atau periksa Diagnostik Sumber.'
+                : 'Coba cari tanpa filter, periksa ejaan judul/artis, atau gunakan pencarian lirik.'}
+            </p>
+          </div>
+
+          {spellingSuggestion && (
+            <div className="text-xs text-white/75">
+              Maksud Anda{' '}
+              <button
+                type="button"
+                onClick={() => onQueryChange(spellingSuggestion)}
+                className="text-[var(--takt-accent)] font-semibold hover:underline cursor-pointer"
+              >
+                &ldquo;{spellingSuggestion}&rdquo;
+              </button>
+              ?
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {filterMode !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onFilterModeChange('all')}
+                className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold cursor-pointer"
+              >
+                Coba tanpa filter
+              </button>
+            )}
+            {onRetrySearch && (
+              <button
+                type="button"
+                onClick={onRetrySearch}
+                className="h-9 px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                <span>Cari di sumber lain</span>
+              </button>
+            )}
+            {onOpenDiagnostics && (
+              <button
+                type="button"
+                onClick={onOpenDiagnostics}
+                className="h-9 px-4 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-white/80 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                <span>Diagnostik</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

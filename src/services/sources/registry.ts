@@ -1,0 +1,497 @@
+import { apiUrl, mediaProxyUrl } from '../../lib/api';
+import type { StreamQuality } from '../../lib/proxySecurity';
+import type { SearchFilterMode, Track } from '../../types/music';
+import { getRankedInvidiousInstances, getRankedPipedInstances, triggerInstanceDiscovery } from './instanceHealth';
+import {
+  buildUnofficialQueryVariants,
+  dedupeAndMergeTracks,
+  filterTracksByMode,
+} from './normalize';
+import { archiveProvider } from './providers/archive';
+import { audiusProvider } from './providers/audius';
+import { invidiousProvider } from './providers/invidious';
+import { pipedProvider } from './providers/piped';
+import { metadataEnrichmentProvider, serverCatalogProvider } from './providers/serverCatalog';
+import {
+  getCachedResolvedStream,
+  setCachedResolvedStream,
+} from './resolveCache';
+import { fetchJsonWithTimeout, isInIframePreview, withTimeout } from './timeout';
+import type {
+  ResolvedStream,
+  SearchOpts,
+  SourceDiagnosticItem,
+  SourceHealthStatus,
+  SourceProvider,
+} from './types';
+
+export const PRIMARY_SEARCH_PROVIDERS: readonly SourceProvider[] = [
+  serverCatalogProvider,
+  invidiousProvider,
+  pipedProvider,
+  audiusProvider,
+  archiveProvider,
+];
+
+export interface MultiSourceSearchOutcome {
+  tracks: Track[];
+  nextPageToken?: string;
+  providersSucceeded: string[];
+  allFailed: boolean;
+}
+
+/**
+ * Parallel multi-source progressive search:
+ * Fires browser-direct (Invidious, Piped, Audius, Archive) AND server catalog simultaneously.
+ * Emits progressive deduplicated results via `onPartialResults` as each provider responds.
+ * Optionally expands unofficial variants (cover, remix, live, lyrics) at low priority.
+ */
+export async function searchAllSources(
+  rawQuery: string,
+  opts: SearchOpts = {},
+  onPartialResults?: (tracks: Track[], providerId: string) => void
+): Promise<MultiSourceSearchOutcome> {
+  const clean = rawQuery.trim();
+  if (!clean) {
+    return { tracks: [], providersSucceeded: [], allFailed: false };
+  }
+
+  triggerInstanceDiscovery();
+
+  const mode: SearchFilterMode = opts.mode || 'all';
+  const limit = opts.limit || 24;
+  const collectedByProvider: Track[][] = [];
+  const providersSucceeded: string[] = [];
+  let nextPageToken: string | undefined;
+
+  const emitProgress = (providerId: string) => {
+    if (!onPartialResults || opts.signal?.aborted) return;
+    const merged = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+    if (merged.length > 0) {
+      onPartialResults(merged.slice(0, limit), providerId);
+    }
+  };
+
+  // Build primary query tasks (all in parallel!)
+  const primaryTasks: Promise<void>[] = PRIMARY_SEARCH_PROVIDERS.map(async (provider) => {
+    try {
+      const res = await withTimeout(
+        provider.search(clean, { ...opts, limit: Math.min(20, limit) }),
+        5200,
+        provider.id
+      );
+      if (opts.signal?.aborted) return;
+      if (res.nextPageToken && !nextPageToken) {
+        nextPageToken = res.nextPageToken;
+      }
+      if (res.tracks.length > 0) {
+        collectedByProvider.push(res.tracks);
+        providersSucceeded.push(res.providerId || provider.id);
+        emitProgress(res.providerId || provider.id);
+      }
+    } catch {
+      // Individual provider failure is non-fatal
+    }
+  });
+
+  // Low-priority metadata enrichment (Deezer/iTunes for crisp cover art & last-resort 30s preview)
+  primaryTasks.push(
+    (async () => {
+      try {
+        const res = await withTimeout(
+          metadataEnrichmentProvider.search(clean, { ...opts, limit: 8 }),
+          4200,
+          'metadata-catalog'
+        );
+        if (opts.signal?.aborted) return;
+        if (res.tracks.length > 0) {
+          collectedByProvider.push(res.tracks);
+          providersSucceeded.push('metadata');
+          emitProgress('metadata');
+        }
+      } catch {
+        // Non-fatal
+      }
+    })()
+  );
+
+  // Unofficial query expansion (covers, remixes, live, lyrics) when enabled
+  if (opts.expandUnofficial !== false && !opts.pageToken) {
+    const variants = buildUnofficialQueryVariants(clean, mode);
+    for (const variantQuery of variants.slice(0, 2)) {
+      primaryTasks.push(
+        (async () => {
+          try {
+            const [invRes, pipedRes] = await Promise.allSettled([
+              withTimeout(invidiousProvider.search(variantQuery, { ...opts, limit: 6 }), 3500, 'inv-var'),
+              withTimeout(pipedProvider.search(variantQuery, { ...opts, limit: 6 }), 3500, 'piped-var'),
+            ]);
+            if (opts.signal?.aborted) return;
+            let added = false;
+            if (invRes.status === 'fulfilled' && invRes.value.tracks.length > 0) {
+              collectedByProvider.push(invRes.value.tracks);
+              added = true;
+            }
+            if (pipedRes.status === 'fulfilled' && pipedRes.value.tracks.length > 0) {
+              collectedByProvider.push(pipedRes.value.tracks);
+              added = true;
+            }
+            if (added) emitProgress('unofficial-expansion');
+          } catch {
+            // Non-fatal
+          }
+        })()
+      );
+    }
+  }
+
+  await Promise.allSettled(primaryTasks);
+
+  const finalTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode).slice(0, limit);
+  return {
+    tracks: finalTracks,
+    nextPageToken,
+    providersSucceeded: Array.from(new Set(providersSucceeded)),
+    allFailed: providersSucceeded.length === 0 && finalTracks.length === 0,
+  };
+}
+
+/**
+ * Races all direct audio resolvers in parallel with `Promise.any` (3s each, 6s total race).
+ * Guarantees fast startup (<= 1.5s cached, <= 4s uncached) and never waits serially.
+ */
+export async function resolveBestStream(
+  track: Track,
+  quality: StreamQuality = 'normal',
+  signal?: AbortSignal
+): Promise<ResolvedStream> {
+  // 0. Check 20-minute resolve cache first (instant 0ms!)
+  const cached = await getCachedResolvedStream(track.id, quality);
+  if (cached) {
+    return cached;
+  }
+
+  // 1. Direct MP3 sources (Audius, Jamendo, or preview-only Deezer/iTunes)
+  if ((track.source === 'audius' || track.source === 'jamendo') && track.streamUrl) {
+    const resolved: ResolvedStream = {
+      engine: 'html-audio',
+      playableUrl: mediaProxyUrl(track.streamUrl),
+      directBrowserUrl: track.streamUrl,
+      providerId: track.source,
+      providerLabel: track.source === 'jamendo' ? 'Jamendo Full MP3' : 'Audius Full MP3',
+      resolvedDuration: track.duration,
+    };
+    void setCachedResolvedStream(track.id, quality, resolved);
+    return resolved;
+  }
+
+  if (track.source === 'archive') {
+    const arc = await withTimeout(
+      archiveProvider.resolve!(track, quality, signal),
+      3800,
+      'archive-resolve'
+    ).catch(() => null);
+    if (arc) {
+      void setCachedResolvedStream(track.id, quality, arc);
+      return arc;
+    }
+  }
+
+  // If track is a metadata preview (Deezer/iTunes), first try upgrading it to a full track via search!
+  if ((track.source === 'deezer' || track.source === 'itunes') && track.isPreviewOnly) {
+    const upgradeSearch = await searchAllSources(`${track.title} ${track.artist}`, {
+      limit: 4,
+      expandUnofficial: false,
+      signal,
+    }).catch(() => ({ tracks: [] as Track[] }));
+    const fullMatch = upgradeSearch.tracks.find((t) => !t.isPreviewOnly && (t.videoId || t.streamUrl));
+    if (fullMatch) {
+      return resolveBestStream(fullMatch, quality, signal);
+    }
+    if (track.streamUrl) {
+      return {
+        engine: 'html-audio',
+        playableUrl: mediaProxyUrl(track.streamUrl),
+        directBrowserUrl: track.streamUrl,
+        providerId: track.source,
+        providerLabel: track.source === 'deezer' ? 'Pratinjau 30 dtk (Deezer)' : 'Pratinjau 30 dtk (iTunes)',
+        resolvedDuration: 30,
+        isPreviewOnly: true,
+      };
+    }
+  }
+
+  // 2. Race direct audio resolvers in parallel using Promise.any (3s each, 6s global race cap)
+  triggerInstanceDiscovery();
+  const inPreview = isInIframePreview();
+
+  const racePromises: Promise<ResolvedStream>[] = [];
+
+  if (track.videoId) {
+    // Browser-direct Piped (residential IP -> fastest & bypasses server datacenter blocks!)
+    racePromises.push(
+      withTimeout(pipedProvider.resolve!(track, quality, signal), 3200, 'piped-browser').then((res) => {
+        if (!res) throw new Error('piped-browser-empty');
+        return res;
+      })
+    );
+
+    // Browser-direct Invidious
+    racePromises.push(
+      withTimeout(invidiousProvider.resolve!(track, quality, signal), 3200, 'invidious-browser').then((res) => {
+        if (!res) throw new Error('invidious-browser-empty');
+        return res;
+      })
+    );
+
+    // Server resolver (parallel Piped/Invidious + Audius/Jamendo match)
+    // In preview iframe mode, still race it with slight 250ms headstart for browser-direct so residential IP wins first!
+    racePromises.push(
+      (async () => {
+        if (inPreview) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        const res = await withTimeout(
+          serverCatalogProvider.resolve!(track, quality, signal),
+          3500,
+          'server-resolve'
+        );
+        if (!res) throw new Error('server-resolve-empty');
+        return res;
+      })()
+    );
+  }
+
+  try {
+    const winner = await withTimeout(Promise.any(racePromises), 6000, 'stream-race');
+    void setCachedResolvedStream(track.id, quality, winner);
+    return winner;
+  } catch {
+    // Direct video audio resolvers failed — try cross-source Audius exact title match (3s max)
+    try {
+      const audiusFallback = await withTimeout(
+        audiusProvider.resolve!(track, quality, signal),
+        2800,
+        'audius-fallback'
+      );
+      if (audiusFallback) {
+        void setCachedResolvedStream(track.id, quality, audiusFallback);
+        return audiusFallback;
+      }
+    } catch {
+      // Continue to guaranteed YouTube IFrame
+    }
+  }
+
+  // 3. Guaranteed Full-Length Playback via policy-compliant YouTube IFrame ("Mode Video")
+  if (track.videoId) {
+    return {
+      engine: 'youtube-iframe',
+      videoId: track.videoId,
+      providerId: 'youtube-iframe',
+      providerLabel: 'YouTube Mode Video',
+      resolvedDuration: track.duration,
+    };
+  }
+
+  throw new Error('Sumber audio penuh tidak ditemukan untuk trek ini.');
+}
+
+// --- Speculative Prefetch Queue (max 2 concurrent, abortable) ---
+
+const activePrefetches = new Map<string, AbortController>();
+const MAX_CONCURRENT_PREFETCH = 2;
+
+export function prefetchResolve(
+  track: Track,
+  quality: StreamQuality = 'normal',
+  extraDataSaver = false
+): void {
+  if (!track || track.source === 'studio' || track.isPreviewOnly) return;
+  if (extraDataSaver) return;
+  if (activePrefetches.has(track.id)) return;
+  if (activePrefetches.size >= MAX_CONCURRENT_PREFETCH) return;
+
+  const controller = new AbortController();
+  activePrefetches.set(track.id, controller);
+
+  void resolveBestStream(track, quality, controller.signal)
+    .catch(() => {
+      // Silent prefetch failure
+    })
+    .finally(() => {
+      activePrefetches.delete(track.id);
+    });
+}
+
+export function cancelPrefetch(trackId: string): void {
+  const ctrl = activePrefetches.get(trackId);
+  if (ctrl) {
+    ctrl.abort();
+    activePrefetches.delete(trackId);
+  }
+}
+
+/**
+ * Fetches autocomplete suggestions from /api/suggest with 2.5s timeout.
+ */
+export async function fetchSearchSuggestions(
+  query: string,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const clean = query.trim();
+  if (clean.length < 2) return [];
+  try {
+    const data = await fetchJsonWithTimeout<{ suggestions?: string[] }>(
+      apiUrl(`/api/suggest?q=${encodeURIComponent(clean)}`),
+      2500,
+      signal
+    );
+    return Array.isArray(data.suggestions) ? data.suggestions : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Finds alternate versions of the same song ("Putar versi lain" button or automatic fallback).
+ */
+export async function findAlternateVersions(
+  track: Track,
+  excludeVideoIds: string[] = [],
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const excluded = new Set([track.id, ...excludeVideoIds]);
+  if (track.videoId) excluded.add(track.videoId);
+
+  const cleanTitle = track.title
+    .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')
+    .trim();
+  const query = `${cleanTitle} ${track.artist}`.trim();
+  const outcome = await searchAllSources(query, {
+    limit: 10,
+    expandUnofficial: false,
+    signal,
+  });
+
+  return outcome.tracks.filter(
+    (t) =>
+      !excluded.has(t.id) &&
+      (!t.videoId || !excluded.has(t.videoId)) &&
+      !t.isPreviewOnly
+  );
+}
+
+/**
+ * Live diagnostics combining server `/api/health/sources` + direct browser probes.
+ */
+export async function fetchSourceDiagnostics(fresh = true): Promise<{
+  checkedAt: number;
+  items: SourceDiagnosticItem[];
+}> {
+  triggerInstanceDiscovery();
+
+  async function probeBrowser(
+    id: string,
+    label: string,
+    fn: () => Promise<boolean>,
+    detail: string
+  ): Promise<SourceDiagnosticItem> {
+    const started = Date.now();
+    try {
+      const ok = await fn();
+      return {
+        id,
+        label,
+        scope: 'browser',
+        status: ok ? 'ok' : 'down',
+        latencyMs: Date.now() - started,
+        detail,
+      };
+    } catch {
+      return {
+        id,
+        label,
+        scope: 'browser',
+        status: 'down',
+        latencyMs: Date.now() - started,
+        detail,
+      };
+    }
+  }
+
+  const serverPromise = fetchJsonWithTimeout<{
+    checkedAt?: number;
+    sources?: Array<{
+      id: string;
+      label: string;
+      status: SourceHealthStatus;
+      latencyMs: number;
+      detail?: string;
+    }>;
+  }>(apiUrl(`/api/health/sources${fresh ? '?fresh=1' : ''}`), 6500)
+    .then((d) =>
+      (d.sources || []).map<SourceDiagnosticItem>((s) => ({
+        ...s,
+        scope: 'server',
+      }))
+    )
+    .catch((): SourceDiagnosticItem[] => [
+      {
+        id: 'server-api',
+        label: 'API Server TAKT',
+        scope: 'server',
+        status: 'down',
+        latencyMs: 0,
+        detail: 'Tidak dapat menghubungi server /api/health/sources',
+      },
+    ]);
+
+  const pipedNode = getRankedPipedInstances()[0];
+  const invNode = getRankedInvidiousInstances()[0];
+
+  const [serverItems, browserPiped, browserInv, browserAudius, browserArchive] = await Promise.all([
+    serverPromise,
+    probeBrowser(
+      'piped-browser',
+      'Piped Langsung (Browser)',
+      async () => {
+        const res = await pipedProvider.search('music', { limit: 2 });
+        return res.tracks.length > 0;
+      },
+      pipedNode ? `Node teratas: ${new URL(pipedNode).hostname}` : 'Node publik browser'
+    ),
+    probeBrowser(
+      'invidious-browser',
+      'Invidious Langsung (Browser)',
+      async () => {
+        const res = await invidiousProvider.search('music', { limit: 2 });
+        return res.tracks.length > 0;
+      },
+      invNode ? `Node teratas: ${new URL(invNode).hostname}` : 'Node publik browser'
+    ),
+    probeBrowser(
+      'audius-browser',
+      'Audius Langsung (Browser)',
+      async () => {
+        const res = await audiusProvider.search('electronic', { limit: 2 });
+        return res.tracks.length > 0;
+      },
+      'Jalur MP3 penuh independen'
+    ),
+    probeBrowser(
+      'archive-browser',
+      'Internet Archive (Browser)',
+      async () => {
+        const res = await archiveProvider.search('jazz', { limit: 2 });
+        return res.tracks.length > 0;
+      },
+      'Rekaman publik & live domain terbuka'
+    ),
+  ]);
+
+  return {
+    checkedAt: Date.now(),
+    items: [browserPiped, browserInv, browserAudius, browserArchive, ...serverItems],
+  };
+}

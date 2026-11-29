@@ -6,17 +6,73 @@ const SEARCH_HISTORY_KEY = 'takt_search_history_v1';
 const MAX_RECENT = 16;
 const MAX_SEARCH_HISTORY = 10;
 
+export const LIKED_PLAYLIST_ID = 'pl-disukai-takt';
+
+export function ensureLikedPlaylist(playlists: CustomPlaylist[]): CustomPlaylist[] {
+  const existingIdx = playlists.findIndex(
+    (p) => p.id === LIKED_PLAYLIST_ID || p.isSystemLiked
+  );
+  if (existingIdx >= 0) {
+    const existing = { ...playlists[existingIdx], id: LIKED_PLAYLIST_ID, isSystemLiked: true };
+    if (existingIdx === 0) return [existing, ...playlists.slice(1)];
+    return [existing, ...playlists.filter((_, i) => i !== existingIdx)];
+  }
+  const now = Date.now();
+  const likedPlaylist: CustomPlaylist = {
+    id: LIKED_PLAYLIST_ID,
+    name: 'Disukai',
+    description: 'Semua lagu yang kamu sukai dengan ikon hati di TAKT.',
+    tracks: [],
+    createdAt: now,
+    updatedAt: now,
+    isSystemLiked: true,
+  };
+  return [likedPlaylist, ...playlists];
+}
+
+export function getLikedTrackIds(playlists: CustomPlaylist[]): Set<string> {
+  const liked = playlists.find((p) => p.id === LIKED_PLAYLIST_ID || p.isSystemLiked);
+  return new Set((liked?.tracks || []).map((t) => t.id));
+}
+
+export function toggleTrackLiked(
+  playlists: CustomPlaylist[],
+  track: Track
+): { playlists: CustomPlaylist[]; liked: boolean } {
+  const ensured = ensureLikedPlaylist(playlists);
+  let nowLiked = false;
+  const next = ensured.map((pl) => {
+    if (pl.id !== LIKED_PLAYLIST_ID && !pl.isSystemLiked) return pl;
+    const exists = pl.tracks.some((t) => t.id === track.id);
+    if (exists) {
+      nowLiked = false;
+      return {
+        ...pl,
+        tracks: pl.tracks.filter((t) => t.id !== track.id),
+        updatedAt: Date.now(),
+      };
+    }
+    nowLiked = true;
+    return {
+      ...pl,
+      tracks: [track, ...pl.tracks],
+      updatedAt: Date.now(),
+    };
+  });
+  return { playlists: next, liked: nowLiked };
+}
+
 export function loadPlaylists(): CustomPlaylist[] {
   try {
     const raw = localStorage.getItem(PLAYLISTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as CustomPlaylist[];
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return ensureLikedPlaylist(parsed);
     }
   } catch {
     // Fall back to default
   }
-  return [
+  return ensureLikedPlaylist([
     {
       id: 'pl-favorit-takt',
       name: 'Favorit Saya',
@@ -25,7 +81,7 @@ export function loadPlaylists(): CustomPlaylist[] {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     },
-  ];
+  ]);
 }
 
 export function savePlaylists(playlists: CustomPlaylist[]): void {
@@ -131,7 +187,13 @@ function sanitizeImportedTrack(raw: unknown): Track | null {
   if (!id || !title) return null;
 
   const source =
-    obj.source === 'youtube' || obj.source === 'audius' || obj.source === 'studio'
+    obj.source === 'youtube' ||
+    obj.source === 'audius' ||
+    obj.source === 'jamendo' ||
+    obj.source === 'archive' ||
+    obj.source === 'deezer' ||
+    obj.source === 'itunes' ||
+    obj.source === 'studio'
       ? obj.source
       : 'youtube';
 
@@ -143,6 +205,8 @@ function sanitizeImportedTrack(raw: unknown): Track | null {
   return {
     id,
     videoId: typeof obj.videoId === 'string' ? obj.videoId.slice(0, 24) : undefined,
+    providerId: typeof obj.providerId === 'string' ? obj.providerId.slice(0, 120) : undefined,
+    channelName: typeof obj.channelName === 'string' ? obj.channelName.slice(0, 120) : undefined,
     title,
     artist,
     album: typeof obj.album === 'string' ? obj.album.slice(0, 160) : undefined,
@@ -154,6 +218,7 @@ function sanitizeImportedTrack(raw: unknown): Track | null {
     streamUrl:
       typeof obj.streamUrl === 'string' && /^https:\/\//i.test(obj.streamUrl) ? obj.streamUrl : null,
     source,
+    isPreviewOnly: Boolean(obj.isPreviewOnly),
     dominantColor: typeof obj.dominantColor === 'string' ? obj.dominantColor.slice(0, 32) : undefined,
   };
 }

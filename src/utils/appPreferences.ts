@@ -1,28 +1,161 @@
-export type AudioQuality = 'low' | 'normal' | 'high';
+export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
+export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
 export type AppLanguage = 'id' | 'en';
 export type AccentTheme = 'lime' | 'white';
+export type RegionCode = 'ID' | 'US' | 'JP' | 'KR' | 'GB' | 'BR' | 'IN' | 'NG' | 'SA' | 'GLOBAL';
+
+export interface RegionOption {
+  code: RegionCode;
+  label: string;
+  lang: string;
+  trendingQuery: string;
+  localShelfTitle: string;
+  localShelfSubtitle: string;
+  localShelfQuery: string;
+}
+
+export const REGION_OPTIONS: RegionOption[] = [
+  {
+    code: 'ID',
+    label: 'Indonesia',
+    lang: 'id',
+    trendingQuery: 'lagu indonesia populer hits terbaru',
+    localShelfTitle: 'Pop & Dangdut Indonesia',
+    localShelfSubtitle: 'Lagu lokal populer, pop nusantara, dangdut koplo, dan indie Indonesia',
+    localShelfQuery: 'lagu pop indonesia dangdut koplo hits',
+  },
+  {
+    code: 'US',
+    label: 'Amerika Serikat',
+    lang: 'en',
+    trendingQuery: 'us top hits billboard pop hip hop',
+    localShelfTitle: 'Pop & Hip-Hop US',
+    localShelfSubtitle: 'Hits tangga lagu Amerika, R&B, dan hip-hop terbaru',
+    localShelfQuery: 'american pop rnb hip hop hits',
+  },
+  {
+    code: 'JP',
+    label: 'Jepang',
+    lang: 'ja',
+    trendingQuery: 'jpop hits japan top music',
+    localShelfTitle: 'J-Pop & Anime Essentials',
+    localShelfSubtitle: 'Pop Jepang, city pop, dan soundtrack populer',
+    localShelfQuery: 'jpop city pop anime song hits',
+  },
+  {
+    code: 'KR',
+    label: 'Korea Selatan',
+    lang: 'ko',
+    trendingQuery: 'kpop hits korea top chart',
+    localShelfTitle: 'K-Pop & K-R&B',
+    localShelfSubtitle: 'Chart Korea Selatan, K-Pop, dan ballad populer',
+    localShelfQuery: 'kpop krnb korean hits music',
+  },
+  {
+    code: 'GB',
+    label: 'Inggris',
+    lang: 'en',
+    trendingQuery: 'uk top chart pop indie grime',
+    localShelfTitle: 'UK Indie & Electronic',
+    localShelfSubtitle: 'Indie rock Inggris, garage, dan pop chart UK',
+    localShelfQuery: 'uk indie rock electronic pop hits',
+  },
+  {
+    code: 'BR',
+    label: 'Brasil',
+    lang: 'pt',
+    trendingQuery: 'brasil top music sertanejo funk mpb',
+    localShelfTitle: 'Brasil & Latin Beats',
+    localShelfSubtitle: 'MPB, bossa nova, sertanejo, dan funk Brasil',
+    localShelfQuery: 'brazilian music bossa nova funk sertanejo',
+  },
+  {
+    code: 'IN',
+    label: 'India',
+    lang: 'hi',
+    trendingQuery: 'bollywood hindi top songs hits',
+    localShelfTitle: 'Bollywood & Indie India',
+    localShelfSubtitle: 'Hits Hindi, Punjabi, dan musik film India',
+    localShelfQuery: 'bollywood punjabi hindi hit songs',
+  },
+  {
+    code: 'NG',
+    label: 'Nigeria',
+    lang: 'en',
+    trendingQuery: 'afrobeats nigeria top hits amapiano',
+    localShelfTitle: 'Afrobeats & Amapiano',
+    localShelfSubtitle: 'Ritme Afrika modern, Afrobeats, dan Amapiano',
+    localShelfQuery: 'afrobeats amapiano top songs',
+  },
+  {
+    code: 'SA',
+    label: 'Arab Saudi',
+    lang: 'ar',
+    trendingQuery: 'arabic pop khaleeji top songs',
+    localShelfTitle: 'Musik Arab & Khaleeji',
+    localShelfSubtitle: 'Pop Arab modern, Khaleeji, dan melodi Timur Tengah',
+    localShelfQuery: 'arabic pop music hits khaleeji',
+  },
+  {
+    code: 'GLOBAL',
+    label: 'Global',
+    lang: 'en',
+    trendingQuery: 'global top 50 hits music',
+    localShelfTitle: 'Lintas Budaya Dunia',
+    localShelfSubtitle: 'Kurasi musik dunia lintas bahasa dan genre',
+    localShelfQuery: 'world music global viral hits',
+  },
+];
 
 export interface AppPreferences {
   listenerName: string;
   audioQuality: AudioQuality;
-  crossfadeSec: number; // 0 to 12 seconds
+  crossfadeSec: number; // 0 to 8 seconds
   language: AppLanguage;
   accentTheme: AccentTheme;
-  offlineLimitMb: number; // 100 to 2048 MB
+  offlineLimitMb: number; // 128 to 2048 MB
   autoMixEnabled: boolean;
+  regionCode: RegionCode;
+  autoRadioEnabled: boolean;
+  skipSilenceEnabled: boolean;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
+const VALID_REGIONS = new Set<RegionCode>(REGION_OPTIONS.map((r) => r.code));
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   listenerName: 'Pendengar',
-  audioQuality: 'normal',
+  audioQuality: 'auto',
   crossfadeSec: 0,
   language: 'id',
   accentTheme: 'lime',
   offlineLimitMb: 512,
   autoMixEnabled: true,
+  regionCode: 'ID',
+  autoRadioEnabled: true,
+  skipSilenceEnabled: false,
 };
+
+export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
+  if (quality === 'low' || quality === 'normal' || quality === 'high') return quality;
+  if (typeof navigator !== 'undefined') {
+    const conn = (
+      navigator as unknown as {
+        connection?: { effectiveType?: string; saveData?: boolean; downlink?: number };
+      }
+    ).connection;
+    if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
+      return 'low';
+    }
+    if (conn?.effectiveType === '3g' || (typeof conn?.downlink === 'number' && conn.downlink < 2)) {
+      return 'normal';
+    }
+    if (typeof conn?.downlink === 'number' && conn.downlink >= 6) {
+      return 'high';
+    }
+  }
+  return 'normal';
+}
 
 export function loadAppPreferences(): AppPreferences {
   try {
@@ -35,6 +168,7 @@ export function loadAppPreferences(): AppPreferences {
           ? parsed.listenerName.trim().slice(0, 32)
           : DEFAULT_PREFERENCES.listenerName,
       audioQuality:
+        parsed.audioQuality === 'auto' ||
         parsed.audioQuality === 'low' ||
         parsed.audioQuality === 'normal' ||
         parsed.audioQuality === 'high'
@@ -42,18 +176,30 @@ export function loadAppPreferences(): AppPreferences {
           : DEFAULT_PREFERENCES.audioQuality,
       crossfadeSec:
         typeof parsed.crossfadeSec === 'number' && Number.isFinite(parsed.crossfadeSec)
-          ? Math.max(0, Math.min(12, Math.round(parsed.crossfadeSec)))
+          ? Math.max(0, Math.min(8, Math.round(parsed.crossfadeSec)))
           : DEFAULT_PREFERENCES.crossfadeSec,
       language: parsed.language === 'en' ? 'en' : 'id',
       accentTheme: parsed.accentTheme === 'white' ? 'white' : 'lime',
       offlineLimitMb:
         typeof parsed.offlineLimitMb === 'number' && Number.isFinite(parsed.offlineLimitMb)
-          ? Math.max(64, Math.min(4096, Math.round(parsed.offlineLimitMb)))
+          ? Math.max(128, Math.min(4096, Math.round(parsed.offlineLimitMb)))
           : DEFAULT_PREFERENCES.offlineLimitMb,
       autoMixEnabled:
         typeof parsed.autoMixEnabled === 'boolean'
           ? parsed.autoMixEnabled
           : DEFAULT_PREFERENCES.autoMixEnabled,
+      regionCode:
+        typeof parsed.regionCode === 'string' && VALID_REGIONS.has(parsed.regionCode as RegionCode)
+          ? (parsed.regionCode as RegionCode)
+          : DEFAULT_PREFERENCES.regionCode,
+      autoRadioEnabled:
+        typeof parsed.autoRadioEnabled === 'boolean'
+          ? parsed.autoRadioEnabled
+          : DEFAULT_PREFERENCES.autoRadioEnabled,
+      skipSilenceEnabled:
+        typeof parsed.skipSilenceEnabled === 'boolean'
+          ? parsed.skipSilenceEnabled
+          : DEFAULT_PREFERENCES.skipSilenceEnabled,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

@@ -7,6 +7,8 @@ import {
   Download,
   FileDown,
   FileUp,
+  Heart,
+  Link2,
   ListMusic,
   Loader2,
   MoreHorizontal,
@@ -40,6 +42,7 @@ interface PlaylistsViewProps {
   onReorderPlaylistTrack?: (playlistId: string, fromIdx: number, toIdx: number) => void;
   onExportPlaylists?: () => void;
   onImportPlaylistsJson?: (rawJson: string) => void;
+  onImportPublicUrl?: (url: string) => Promise<{ ok: boolean; message: string }>;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
   onDownloadTrack: (track: Track) => void;
@@ -66,6 +69,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onReorderPlaylistTrack,
   onExportPlaylists,
   onImportPlaylistsJson,
+  onImportPublicUrl,
   onPlayTrack,
   onTogglePlayPause,
   onDownloadTrack,
@@ -78,9 +82,35 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [newDesc, setNewDesc] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [showImportLinkModal, setShowImportLinkModal] = useState(false);
+  const [importLinkUrl, setImportLinkUrl] = useState('');
+  const [importLinkLoading, setImportLinkLoading] = useState(false);
+  const [importLinkError, setImportLinkError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
+
+  const handleImportLinkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onImportPublicUrl || !importLinkUrl.trim() || importLinkLoading) return;
+    setImportLinkLoading(true);
+    setImportLinkError(null);
+    try {
+      const res = await onImportPublicUrl(importLinkUrl.trim());
+      if (res.ok) {
+        setImportLinkUrl('');
+        setShowImportLinkModal(false);
+      } else {
+        setImportLinkError(res.message);
+      }
+    } catch (err) {
+      setImportLinkError(
+        err instanceof Error ? err.message : 'Gagal mengimpor tautan playlist publik.'
+      );
+    } finally {
+      setImportLinkLoading(false);
+    }
+  };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +157,22 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               </h1>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onImportPublicUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setImportLinkError(null);
+                    setShowImportLinkModal(true);
+                  }}
+                  title="Impor Tautan YouTube / Spotify"
+                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-[var(--takt-accent)]/35 hover:border-[var(--takt-accent)]/70 text-[12px] text-[var(--takt-accent)] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Impor Tautan</span>
+                </button>
+              )}
               {onImportPlaylistsJson && (
                 <button
                   type="button"
@@ -136,7 +181,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   className="h-10 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileUp className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Impor</span>
+                  <span className="hidden sm:inline">JSON</span>
                 </button>
               )}
               {onExportPlaylists && (
@@ -187,9 +232,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     className="w-20 h-20 rounded-2xl shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-[17px] font-semibold text-[#F5F7F5] truncate group-hover:text-[var(--takt-accent)] transition-colors">
-                      {pl.name}
-                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      {pl.isSystemLiked && (
+                        <Heart className="w-4 h-4 text-[var(--takt-accent)] fill-current shrink-0" />
+                      )}
+                      <h3 className="font-display text-[17px] font-semibold text-[#F5F7F5] truncate group-hover:text-[var(--takt-accent)] transition-colors">
+                        {pl.name}
+                      </h3>
+                    </div>
                     <p className="text-[12px] text-[#9EA89F] line-clamp-1 mt-0.5">
                       {pl.description || 'Koleksi kustom TAKT'}
                     </p>
@@ -260,10 +310,13 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 </form>
               ) : (
                 <div className="flex items-center justify-center sm:justify-start gap-2">
+                  {selectedPlaylist.isSystemLiked && (
+                    <Heart className="w-5 h-5 text-[var(--takt-accent)] fill-current shrink-0" />
+                  )}
                   <h2 className="font-display text-[24px] font-bold text-[#F5F7F5] truncate">
                     {selectedPlaylist.name}
                   </h2>
-                  {onRenamePlaylist && (
+                  {onRenamePlaylist && !selectedPlaylist.isSystemLiked && (
                     <button
                       type="button"
                       onClick={() => {
@@ -323,7 +376,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   )}
                 </button>
 
-                {playlists.length > 1 && (
+                {playlists.length > 1 && !selectedPlaylist.isSystemLiked && (
                   <button
                     type="button"
                     onClick={() => {
@@ -509,6 +562,71 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[14px] takt-lime-glow cursor-pointer"
             >
               Simpan Playlist
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Import Public YouTube / Spotify Playlist Modal (K8) */}
+      {showImportLinkModal && (
+        <div className="fixed inset-0 z-[72] flex items-end md:items-center justify-center md:p-6">
+          <div
+            onClick={() => !importLinkLoading && setShowImportLinkModal(false)}
+            className="absolute inset-0 bg-black/75 backdrop-blur-md"
+          />
+          <form
+            onSubmit={handleImportLinkSubmit}
+            className="relative w-full md:max-w-[460px] rounded-t-[28px] md:rounded-[28px] bg-[#101612] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-[20px] font-bold text-[#F5F7F5]">
+                  Impor Playlist Publik
+                </h3>
+                <p className="text-[12px] text-[#9EA89F] mt-0.5">
+                  Tempel tautan playlist YouTube atau Spotify yang bersifat publik.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importLinkLoading}
+                onClick={() => setShowImportLinkModal(false)}
+                className="w-9 h-9 rounded-full bg-white/[0.06] flex items-center justify-center text-white/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                type="url"
+                required
+                value={importLinkUrl}
+                onChange={(e) => setImportLinkUrl(e.target.value)}
+                placeholder="https://www.youtube.com/playlist?list=... atau https://open.spotify.com/playlist/..."
+                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#F5F7F5]"
+              />
+              {importLinkError && (
+                <p className="text-[12px] text-amber-300 px-1">{importLinkError}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={importLinkLoading || !importLinkUrl.trim()}
+              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[14px] takt-lime-glow disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {importLinkLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memuat daftar lagu...</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-4 h-4" />
+                  <span>Impor Sekarang</span>
+                </>
+              )}
             </button>
           </form>
         </div>

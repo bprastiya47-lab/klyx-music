@@ -4,9 +4,23 @@ export type SearchFilterMode =
   | 'all'
   | 'trending'
   | 'official'
+  | 'cover'
   | 'remix'
+  | 'live'
   | 'acoustic'
+  | 'lyrics'
   | 'instrumental';
+
+export type TrackBadge = 'resmi' | 'cover' | 'remix' | 'live' | 'lirik' | 'fans';
+
+export type TrackSource =
+  | 'youtube'
+  | 'audius'
+  | 'jamendo'
+  | 'archive'
+  | 'deezer'
+  | 'itunes'
+  | 'studio';
 
 export interface SearchFilterOption {
   id: SearchFilterMode;
@@ -20,37 +34,49 @@ export const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
     id: 'all',
     label: 'Semua',
     querySuffix: '',
-    defaultQuery: 'global top music full audio',
-  },
-  {
-    id: 'trending',
-    label: 'Trending Global',
-    querySuffix: 'global hits top chart',
-    defaultQuery: 'global top 50 hits official audio',
+    defaultQuery: 'global top hits music',
   },
   {
     id: 'official',
-    label: 'Rilis Resmi',
+    label: 'Resmi',
     querySuffix: 'official audio',
     defaultQuery: 'new music release official audio',
   },
   {
+    id: 'cover',
+    label: 'Cover',
+    querySuffix: 'cover',
+    defaultQuery: 'popular acoustic vocal cover song',
+  },
+  {
     id: 'remix',
-    label: 'Remix & Edit',
-    querySuffix: 'remix edit club mix',
-    defaultQuery: 'electronic house remix club edit full',
+    label: 'Remix',
+    querySuffix: 'remix',
+    defaultQuery: 'electronic house remix edit slowed reverb',
+  },
+  {
+    id: 'live',
+    label: 'Live',
+    querySuffix: 'live performance',
+    defaultQuery: 'live concert session performance music',
   },
   {
     id: 'acoustic',
-    label: 'Akustik & Live',
-    querySuffix: 'acoustic unplugged live session',
-    defaultQuery: 'acoustic unplugged live studio session',
+    label: 'Akustik',
+    querySuffix: 'acoustic unplugged',
+    defaultQuery: 'acoustic unplugged guitar vocal session',
+  },
+  {
+    id: 'lyrics',
+    label: 'Lirik',
+    querySuffix: 'lirik lyrics',
+    defaultQuery: 'lagu populer lirik video',
   },
   {
     id: 'instrumental',
-    label: 'Instrumental & Lo-Fi',
-    querySuffix: 'instrumental lofi beats ambient',
-    defaultQuery: 'lofi beats deep focus instrumental study',
+    label: 'Instrumental',
+    querySuffix: 'instrumental karaoke lofi',
+    defaultQuery: 'lofi beats deep focus instrumental karaoke',
   },
 ];
 
@@ -65,7 +91,11 @@ export interface Track {
   artworkUrl: string | null; // Compressed thumbnail
   artworkHdUrl?: string | null; // Medium HD for Now Playing
   streamUrl: string | null;
-  source: 'youtube' | 'audius' | 'studio';
+  source: TrackSource;
+  badge?: TrackBadge;
+  isPreviewOnly?: boolean;
+  providerId?: string;
+  channelName?: string;
   dominantColor?: string;
   bpm?: number;
   offlineSizeBytes?: number;
@@ -80,7 +110,8 @@ export interface OfflineTrackMeta {
   album?: string;
   genre: string;
   duration: number;
-  source: 'youtube' | 'audius' | 'studio';
+  source: TrackSource;
+  badge?: TrackBadge;
   artworkUrl: string | null;
   artworkHdUrl?: string | null;
   streamUrl: string | null;
@@ -112,6 +143,7 @@ export interface CustomPlaylist {
   tracks: Track[];
   createdAt: number;
   updatedAt: number;
+  isSystemLiked?: boolean;
 }
 
 export interface HomeShelf {
@@ -119,6 +151,13 @@ export interface HomeShelf {
   title: string;
   subtitle: string;
   tracks: Track[];
+  query?: string;
+  mode?: SearchFilterMode;
+  regionCode?: string;
+  isStudioShelf?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  lazyLoaded?: boolean;
 }
 
 export type ExploreVisualStyle =
@@ -276,7 +315,7 @@ export interface DataUsageStats {
 export interface DownloadState {
   trackId: string;
   progress: number;
-  status: 'downloading' | 'error';
+  status: 'queued' | 'downloading' | 'error';
   errorMessage?: string;
 }
 

@@ -255,8 +255,12 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
             setPhase('matched');
             return;
           }
-          if (auddRes.quotaLimited) {
-            setStatusDetail('Kuota trial publik sedang padat · Beralih ke Lapis 2 (LRCLIB)...');
+          if (auddRes.notConfigured) {
+            setStatusDetail(
+              'Sidik jari akustik AudD belum dikonfigurasi pada server · Beralih otomatis ke pencocokan lirik (LRCLIB)...'
+            );
+          } else if (auddRes.quotaLimited) {
+            setStatusDetail('Kuota AudD sedang padat · Beralih ke Lapis 2 (LRCLIB)...');
           }
         } catch {
           // Proceed cleanly to Layer 2

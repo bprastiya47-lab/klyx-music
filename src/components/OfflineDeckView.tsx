@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Database,
@@ -12,9 +12,10 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { offlineMetaToTrack } from '../db/offlineStore';
-import type { DataUsageStats, OfflineTrackMeta, Track } from '../types/music';
+import type { DataUsageStats, DownloadState, OfflineTrackMeta, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatBytes, formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
@@ -28,6 +29,9 @@ interface OfflineDeckViewProps {
   currentTrack: Track | null;
   isPlaying: boolean;
   isSavingStarter: boolean;
+  downloads?: Record<string, DownloadState>;
+  downloadTracks?: Record<string, Track>;
+  onCancelDownload?: (trackId: string) => void;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
   onDeleteOfflineTrack: (id: string) => void;
@@ -47,6 +51,9 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   currentTrack,
   isPlaying,
   isSavingStarter,
+  downloads = {},
+  downloadTracks = {},
+  onCancelDownload,
   onPlayTrack,
   onTogglePlayPause,
   onDeleteOfflineTrack,
@@ -56,10 +63,35 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   onOpenContextMenu,
   cacheClearedMsg,
 }) => {
+  const [deviceEstimate, setDeviceEstimate] = useState<{ usage: number; quota: number } | null>(
+    null
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      navigator.storage
+        .estimate()
+        .then((est) => {
+          if (!active) return;
+          if (typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
+            setDeviceEstimate({ usage: est.usage, quota: est.quota });
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [offlineTracks.length]);
+
   const totalBytes = offlineTracks.reduce((acc, t) => acc + (t.byteSize || 0), 0);
   const limitBytes = Math.max(64, offlineLimitMb) * 1024 * 1024;
   const usagePercent = Math.min(100, Math.round((totalBytes / limitBytes) * 100));
   const playableList = offlineTracks.map(offlineMetaToTrack);
+  const activeDownloads = Object.values(downloads).filter(
+    (d) => d.status === 'downloading' || d.status === 'queued'
+  );
 
   return (
     <div className="space-y-6 pb-8">
@@ -134,11 +166,19 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
         </div>
 
         {/* Lime Storage Bar */}
-        <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-[var(--takt-accent)] transition-all duration-300"
-            style={{ width: `${Math.max(usagePercent, offlineTracks.length > 0 ? 3 : 0)}%` }}
-          />
+        <div className="space-y-1.5">
+          <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--takt-accent)] transition-all duration-300"
+              style={{ width: `${Math.max(usagePercent, offlineTracks.length > 0 ? 3 : 0)}%` }}
+            />
+          </div>
+          {deviceEstimate && (
+            <p className="font-mono text-[10.5px] text-white/50">
+              Penyimpanan perangkat: {formatBytes(deviceEstimate.usage)} terpakai dari{' '}
+              {formatBytes(deviceEstimate.quota)} tersedia
+            </p>
+          )}
         </div>
 
         {/* Compact Data Breakdown */}
@@ -198,6 +238,56 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           </p>
         )}
       </section>
+
+      {/* Active & Queued Downloads (K9) */}
+      {activeDownloads.length > 0 && (
+        <section className="rounded-[24px] bg-[#141B16] border border-[var(--takt-accent)]/25 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[12px] font-semibold text-[var(--takt-accent)] inline-flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Antrean Unduhan ({activeDownloads.length})</span>
+            </p>
+          </div>
+          <div className="space-y-2">
+            {activeDownloads.map((dl) => {
+              const dlTrack = downloadTracks[dl.trackId];
+              return (
+                <div
+                  key={dl.trackId}
+                  className="rounded-2xl bg-[#0B0F0C]/70 border border-white/[0.06] px-3.5 py-2.5 flex items-center gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                      <span className="font-medium text-white truncate">
+                        {dlTrack?.title || 'Mengunduh trek...'}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--takt-accent)] shrink-0">
+                        {dl.status === 'queued' ? 'Antre' : `${dl.progress}%`}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--takt-accent)] transition-all duration-200"
+                        style={{ width: `${dl.status === 'queued' ? 4 : Math.max(5, dl.progress)}%` }}
+                      />
+                    </div>
+                  </div>
+                  {onCancelDownload && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelDownload(dl.trackId)}
+                      aria-label="Batalkan unduhan"
+                      className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-red-500/20 text-white/70 hover:text-red-300 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Saved Tracks List */}
       {offlineTracks.length === 0 ? (
