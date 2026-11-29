@@ -1,6 +1,7 @@
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineMeta } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
+import { selectAudioStreamByQuality, type StreamQuality } from '../lib/proxySecurity';
 import {
   SEARCH_FILTER_OPTIONS,
   type HomeShelf,
@@ -356,7 +357,10 @@ export interface FullStreamResolution {
 /**
  * Client-side probe to rotating Piped public instances (uses visitor's residential IP).
  */
-async function tryClientPipedStream(videoId: string): Promise<string | null> {
+async function tryClientPipedStream(
+  videoId: string,
+  quality: StreamQuality = 'normal'
+): Promise<string | null> {
   for (const base of CLIENT_PIPED_NODES.slice(0, 2)) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 2400);
@@ -368,11 +372,7 @@ async function tryClientPipedStream(videoId: string): Promise<string | null> {
       const data = (await res.json()) as {
         audioStreams?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
       };
-      const streams = (data.audioStreams || []).filter((s) => s.url);
-      const mp4 = streams
-        .filter((s) => s.mimeType?.includes('audio/mp4'))
-        .sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0));
-      const chosen = mp4[0] || streams[0];
+      const chosen = selectAudioStreamByQuality(data.audioStreams || [], quality);
       if (chosen?.url) return chosen.url;
     } catch {
       // Rotate next
@@ -386,7 +386,10 @@ async function tryClientPipedStream(videoId: string): Promise<string | null> {
 /**
  * Resolves FULL-LENGTH audio (3-60+ min) on demand (ZERO 30-second previews!).
  */
-export async function resolveFullPlayback(track: Track): Promise<FullStreamResolution> {
+export async function resolveFullPlayback(
+  track: Track,
+  quality: StreamQuality = 'normal'
+): Promise<FullStreamResolution> {
   // 1. Audius tracks always stream full-length MP3 cleanly via media proxy
   if (track.source === 'audius' && track.streamUrl) {
     return {
@@ -402,6 +405,7 @@ export async function resolveFullPlayback(track: Track): Promise<FullStreamResol
     const params = new URLSearchParams({
       title: track.title,
       artist: track.artist,
+      quality,
     });
     if (track.videoId) params.set('videoId', track.videoId);
 
@@ -430,7 +434,7 @@ export async function resolveFullPlayback(track: Track): Promise<FullStreamResol
 
   // 3. Try browser-side Piped instance directly (works cleanly on residential networks)
   if (track.videoId) {
-    const clientUrl = await tryClientPipedStream(track.videoId);
+    const clientUrl = await tryClientPipedStream(track.videoId, quality);
     if (clientUrl) {
       return {
         engine: 'html-audio',
@@ -522,7 +526,9 @@ export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
 export async function downloadTrackBundle(
   track: Track,
   skipArtwork: boolean,
-  onProgress: (percent: number) => void
+  onProgress: (percent: number) => void,
+  quality: StreamQuality = 'normal',
+  signal?: AbortSignal
 ): Promise<{
   audioBlob: Blob;
   artworkBlob: Blob | null;
@@ -538,12 +544,12 @@ export async function downloadTrackBundle(
   }
 
   onProgress(8);
-  let resolved = await resolveFullPlayback(track);
+  let resolved = await resolveFullPlayback(track, quality);
 
   // If Piped/Invidious stream proxy is currently throttled for a YouTube video,
   // try matching an open Audius full-length MP3 so offline save can still capture real full audio!
   if (resolved.engine !== 'html-audio' || !resolved.playableUrl) {
-    const audiusFallback = await queryAudiusDirect(`${track.title} ${track.artist}`, 4);
+    const audiusFallback = await queryAudiusDirect(`${track.title} ${track.artist}`, 4, signal);
     const best = audiusFallback[0];
     if (best?.streamUrl) {
       resolved = {
@@ -560,7 +566,7 @@ export async function downloadTrackBundle(
   }
 
   onProgress(18);
-  const response = await fetch(apiUrl(resolved.playableUrl!));
+  const response = await fetch(apiUrl(resolved.playableUrl!), { signal });
   if (!response.ok) {
     throw new Error(`Gagal mengunduh audio (HTTP ${response.status}).`);
   }
@@ -575,6 +581,14 @@ export async function downloadTrackBundle(
     let received = 0;
 
     while (true) {
+      if (signal?.aborted) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Ignore
+        }
+        throw new DOMException('Unduhan dibatalkan.', 'AbortError');
+      }
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
@@ -600,7 +614,7 @@ export async function downloadTrackBundle(
 
   const artPromise: Promise<Blob | null> =
     !skipArtwork && track.artworkUrl
-      ? fetch(mediaProxyUrl(track.artworkUrl))
+      ? fetch(mediaProxyUrl(track.artworkUrl), { signal })
           .then(async (r) => {
             if (!r.ok) return null;
             const b = await r.blob();

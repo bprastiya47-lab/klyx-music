@@ -1,255 +1,292 @@
 import React from 'react';
 import {
-  Compass,
+  CheckCircle2,
+  Database,
   Download,
   HardDrive,
-  Mic2,
+  Loader2,
   MoreHorizontal,
   Pause,
   Play,
-  Shuffle,
+  Sparkles,
   Trash2,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { offlineMetaToTrack } from '../db/offlineStore';
-import type { OfflineTrackMeta, Track } from '../types/music';
+import type { DataUsageStats, OfflineTrackMeta, Track } from '../types/music';
+import { triggerHaptic } from '../utils/appPreferences';
 import { formatBytes, formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
 
 interface OfflineDeckViewProps {
   offlineTracks: OfflineTrackMeta[];
-  extraDataSaver: boolean;
   isOnline: boolean;
+  extraDataSaver: boolean;
+  dataStats: DataUsageStats;
+  offlineLimitMb?: number;
   currentTrack: Track | null;
   isPlaying: boolean;
-  onPlayTrack: (track: Track, list: Track[]) => void;
-  onTogglePlayPause: () => void;
-  onOpenContextMenu: (track: Track) => void;
-  onDeleteOffline: (id: string) => void;
-  onClearAllOffline: () => void;
-  onGoExplore: () => void;
-  onSaveStarterPack: () => void;
   isSavingStarter: boolean;
+  onPlayTrack: (track: Track, contextList?: Track[]) => void;
+  onTogglePlayPause: () => void;
+  onDeleteOfflineTrack: (id: string) => void;
+  onClearAllOffline: () => void;
+  onSaveStarterPack: () => void;
+  onClearApiCache: () => void;
+  onOpenContextMenu: (track: Track) => void;
+  cacheClearedMsg: string | null;
 }
 
 export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   offlineTracks,
-  extraDataSaver,
   isOnline,
+  extraDataSaver,
+  dataStats,
+  offlineLimitMb = 512,
   currentTrack,
   isPlaying,
+  isSavingStarter,
   onPlayTrack,
   onTogglePlayPause,
-  onOpenContextMenu,
-  onDeleteOffline,
+  onDeleteOfflineTrack,
   onClearAllOffline,
-  onGoExplore,
   onSaveStarterPack,
-  isSavingStarter,
+  onClearApiCache,
+  onOpenContextMenu,
+  cacheClearedMsg,
 }) => {
-  const totalBytes = offlineTracks.reduce((acc, t) => acc + t.byteSize, 0);
-  const trackList = offlineTracks.map(offlineMetaToTrack);
+  const totalBytes = offlineTracks.reduce((acc, t) => acc + (t.byteSize || 0), 0);
+  const limitBytes = Math.max(64, offlineLimitMb) * 1024 * 1024;
+  const usagePercent = Math.min(100, Math.round((totalBytes / limitBytes) * 100));
+  const playableList = offlineTracks.map(offlineMetaToTrack);
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-7 sm:pt-10 pb-8 space-y-8">
-      {/* Studio Offline Deck Header */}
-      <header className="pb-6 border-b border-white/[0.07] flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-        <div className="space-y-2">
-          <p className="font-mono text-[11px] text-[#FF4D2D]">
-            {isOnline
-              ? 'IndexedDB Local Vault · Prioritas 0 KB Kuota'
-              : 'Mode Offline Aktif · Memutar Memori Perangkat'}
+    <div className="space-y-6 pb-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
+            INDEXEDDB VAULT · 0 KB STREAM
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#F4F3EF] leading-[1.05]">
+          <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
             Offline Deck
           </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8E8D8A]">
-            <span className="font-mono tabular-nums text-[#F4F3EF]">
-              {offlineTracks.length} trek tersimpan
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">
-              Memori terpakai: <strong className="text-[#F4F3EF]">{formatBytes(totalBytes)}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Audio, Lirik &amp; Sampul Lokal</span>
-          </div>
         </div>
 
-        {offlineTracks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onPlayTrack(trackList[0], trackList)}
-              className="min-h-[44px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Putar Semua</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const shuffled = [...trackList].sort(() => Math.random() - 0.5);
-                onPlayTrack(shuffled[0], shuffled);
-              }}
-              className="min-h-[44px] px-4 rounded-[4px] bg-[#141417] hover:bg-[#1A1A1E] border border-white/[0.08] text-[#F4F3EF] text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Shuffle className="w-4 h-4 text-[#8E8D8A]" />
-              <span>Acak</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClearAllOffline}
-              className="min-h-[44px] px-4 rounded-[4px] border border-white/[0.07] hover:border-red-500/40 hover:text-red-400 text-[#8E8D8A] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Bersihkan</span>
-            </button>
-          </div>
-        )}
-      </header>
+        <span
+          className={`h-8 px-3.5 rounded-full text-[11.5px] font-mono inline-flex items-center gap-1.5 border ${
+            isOnline
+              ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/30 text-[var(--takt-accent)]'
+              : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
+          }`}
+        >
+          {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+          <span>{isOnline ? 'ONLINE SIAP' : 'MODE OFFLINE'}</span>
+        </span>
+      </div>
 
-      {offlineTracks.length === 0 ? (
-        <div className="rounded-[4px] bg-[#141417] border border-white/[0.07] p-8 sm:p-12 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-[4px] bg-[#09090B] border border-white/[0.08] flex items-center justify-center text-[#FF4D2D]">
-            <HardDrive className="w-5 h-5" />
+      {/* Storage & Quota Card */}
+      <section className="rounded-[26px] bg-[#141B16] border border-white/[0.07] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/25 flex items-center justify-center text-[var(--takt-accent)]">
+              <HardDrive className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-display text-[17px] font-semibold text-[#F5F7F5]">
+                {offlineTracks.length} Lagu Tersimpan
+              </p>
+              <p className="font-mono text-[11.5px] text-[#9EA89F]">
+                {formatBytes(totalBytes)} / {offlineLimitMb} MB ({usagePercent}%)
+              </p>
+            </div>
           </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#F4F3EF]">
-            Belum Ada Rekaman di Offline Deck
-          </h2>
-          <p className="text-xs sm:text-sm text-[#8E8D8A] max-w-md mx-auto leading-relaxed">
-            Simpan lagu atau playlist favorit ke IndexedDB. Trek yang tersimpan diputar langsung
-            dari penyimpanan lokal dengan <strong className="text-[#F4F3EF]">0 KB kuota</strong>.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onGoExplore}
-              className="min-h-[44px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Compass className="w-4 h-4" />
-              <span>Jelajahi Katalog</span>
-            </button>
+
+          <div className="flex items-center gap-2">
+            {playableList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onPlayTrack(playableList[0], playableList);
+                }}
+                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[12.5px] inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Putar Semua</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onSaveStarterPack}
               disabled={isSavingStarter}
-              className="min-h-[44px] px-5 rounded-[4px] border border-white/[0.1] hover:border-white/[0.24] text-[#F4F3EF] text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#F5F7F5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#FF4D2D]" />
-              <span>
-                {isSavingStarter
-                  ? 'Menyimpan 3 Trek Studio...'
-                  : 'Simpan 3 Trek Studio Bawaan (0 KB)'}
-              </span>
+              {isSavingStarter ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+              )}
+              <span>Paket Studio 0 KB</span>
             </button>
           </div>
         </div>
+
+        {/* Lime Storage Bar */}
+        <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[var(--takt-accent)] transition-all duration-300"
+            style={{ width: `${Math.max(usagePercent, offlineTracks.length > 0 ? 3 : 0)}%` }}
+          />
+        </div>
+
+        {/* Compact Data Breakdown */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#9EA89F]">API Katalog</p>
+            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+              {formatBytes(dataStats.apiBytes)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#9EA89F]">Sampul</p>
+            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+              {formatBytes(dataStats.artworkBytes)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#9EA89F]">Streaming</p>
+            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+              {formatBytes(dataStats.streamBytes)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#9EA89F]">Unduhan Offline</p>
+            <p className="font-mono text-[13px] font-semibold text-[var(--takt-accent)] mt-0.5">
+              {formatBytes(dataStats.offlineDownloadBytes)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClearApiCache}
+            className="h-8 px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.09] text-[11.5px] text-white/75 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Bersihkan Cache API</span>
+          </button>
+
+          {offlineTracks.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearAllOffline}
+              className="h-8 px-3 rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-400/20 text-[11.5px] text-red-300 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Hapus Semua Offline</span>
+            </button>
+          )}
+        </div>
+
+        {cacheClearedMsg && (
+          <p className="text-[12px] text-[var(--takt-accent)] flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{cacheClearedMsg}</span>
+          </p>
+        )}
+      </section>
+
+      {/* Saved Tracks List */}
+      {offlineTracks.length === 0 ? (
+        <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-8 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-[var(--takt-accent-soft)] text-[var(--takt-accent)] mx-auto flex items-center justify-center">
+            <Download className="w-5 h-5" />
+          </div>
+          <p className="font-display text-[18px] font-semibold text-[#F5F7F5]">
+            Belum ada lagu di Offline Deck
+          </p>
+          <p className="text-[12.5px] text-[#9EA89F] max-w-sm mx-auto">
+            Tekan ikon unduh pada lagu mana pun atau simpan Paket Studio 0 KB untuk pemutaran tanpa internet.
+          </p>
+        </div>
       ) : (
-        <div className="divide-y divide-white/[0.07] border-b border-white/[0.07]">
-          {offlineTracks.map((meta, idx) => {
-            const track = trackList[idx];
-            const isCurrent = currentTrack?.id === meta.id;
-            const isTrackPlaying = isCurrent && isPlaying;
-            const hasLyrics = Boolean(meta.syncedLyricsRaw || meta.plainLyrics);
+        <div className="space-y-2">
+          {offlineTracks.map((meta) => {
+            const track = offlineMetaToTrack(meta);
+            const isActive = currentTrack?.id === meta.id;
 
             return (
-              <article
+              <div
                 key={meta.id}
-                className={`group py-3 px-2 -mx-2 rounded-[4px] flex items-center gap-3 sm:gap-4 transition-colors ${
-                  isCurrent ? 'bg-[#141417]' : 'hover:bg-[#141417]/60'
+                onClick={() => {
+                  triggerHaptic(6);
+                  if (isActive) onTogglePlayPause();
+                  else onPlayTrack(track, playableList);
+                }}
+                className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
+                    : 'bg-[#141B16] border-white/[0.06] hover:border-white/[0.14]'
                 }`}
               >
-                <span
-                  className={`hidden sm:inline-block font-mono text-xs tabular-nums w-6 text-right shrink-0 ${
-                    isCurrent ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
-                  }`}
-                >
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    isCurrent ? onTogglePlayPause() : onPlayTrack(track, trackList)
-                  }
-                  className="relative w-12 h-12 rounded-[3px] overflow-hidden border border-white/[0.08] shrink-0 cursor-pointer"
-                >
+                <div className="relative shrink-0">
                   <TrackArtwork
                     track={track}
                     extraDataSaver={extraDataSaver}
-                    isOfflineSaved
-                    isActive={isCurrent}
-                    className="w-full h-full rounded-none"
+                    className="w-12 h-12 rounded-2xl"
                   />
-                  <div
-                    className={`absolute inset-0 bg-black/55 flex items-center justify-center transition-opacity ${
-                      isCurrent ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                    }`}
-                  >
-                    {isTrackPlaying ? (
-                      <Pause className="w-4 h-4 text-[#FF4D2D] fill-[#FF4D2D]" />
-                    ) : (
-                      <Play className="w-4 h-4 text-[#F4F3EF] fill-[#F4F3EF] ml-0.5" />
-                    )}
-                  </div>
-                </button>
+                  {isActive && (
+                    <div className="absolute inset-0 rounded-2xl bg-black/50 flex items-center justify-center">
+                      {isPlaying ? (
+                        <Pause className="w-4 h-4 text-[var(--takt-accent)] fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 text-white fill-current ml-0.5" />
+                      )}
+                    </div>
+                  )}
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    isCurrent ? onTogglePlayPause() : onPlayTrack(track, trackList)
-                  }
-                  className="min-w-0 flex-1 text-left cursor-pointer"
-                >
+                <div className="min-w-0 flex-1">
                   <p
-                    className={`text-sm font-medium truncate ${
-                      isCurrent ? 'text-[#FF4D2D]' : 'text-[#F4F3EF]'
+                    className={`text-[14px] font-semibold truncate ${
+                      isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
                     }`}
                   >
                     {meta.title}
                   </p>
-                  <div className="flex items-center gap-1.5 text-xs text-[#8E8D8A] truncate mt-0.5">
-                    <span className="truncate">{meta.artist}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono text-[11px] tabular-nums shrink-0">
+                  <p className="text-[12px] text-[#9EA89F] truncate mt-0.5">
+                    {meta.artist}
+                    <span className="mx-1.5 text-white/25">·</span>
+                    <span className="font-mono text-[11px]">{formatDuration(meta.duration)}</span>
+                    <span className="mx-1.5 text-white/25">·</span>
+                    <span className="font-mono text-[11px] text-[var(--takt-accent)]">
                       {formatBytes(meta.byteSize)}
                     </span>
-                    {hasLyrics && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#F4F3EF]/75 shrink-0">
-                          <Mic2 className="w-3 h-3 text-[#FF4D2D]" />
-                          Lirik
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </button>
+                  </p>
+                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-xs tabular-nums text-[#8E8D8A]">
-                    {formatDuration(meta.duration)}
-                  </span>
-
+                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    onClick={() => onOpenContextMenu(track)}
-                    aria-label={`Opsi ${meta.title}`}
-                    className="w-9 h-9 rounded-[4px] hover:bg-white/[0.06] flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
-                  >
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onDeleteOffline(meta.id)}
-                    aria-label={`Hapus ${meta.title} dari offline`}
-                    className="w-9 h-9 rounded-[4px] hover:bg-red-500/10 flex items-center justify-center text-[#8E8D8A] hover:text-red-400 cursor-pointer"
+                    onClick={() => onDeleteOfflineTrack(meta.id)}
+                    aria-label="Hapus dari offline"
+                    className="w-10 h-10 rounded-full text-white/45 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenContextMenu(track)}
+                    aria-label="Opsi lagu"
+                    className="w-10 h-10 rounded-full text-white/50 hover:text-white hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
                 </div>
-              </article>
+              </div>
             );
           })}
         </div>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pause, Play, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pause, Play, Trash2, X } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 
 interface QueueDrawerProps {
@@ -20,20 +21,24 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/75"
+      className="fixed inset-0 z-[72] flex items-end md:items-stretch md:justify-end bg-black/75 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="Antrean Putar TAKT"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#141417] border-l border-white/[0.08] h-full flex flex-col shadow-2xl"
+        className="w-full md:max-w-md max-h-[85vh] md:max-h-none md:h-full rounded-t-[28px] md:rounded-none bg-[#101612] border-t md:border-t-0 md:border-l border-white/[0.10] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 h-16 border-b border-white/[0.07] flex items-center justify-between gap-3">
+        <div className="md:hidden pt-2.5 pb-1 flex justify-center">
+          <div className="w-10 h-1 rounded-full bg-white/20" />
+        </div>
+
+        <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-[#F4F3EF]">Antrean Putar</h2>
-            <p className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+            <h2 className="font-display text-[20px] font-bold text-[#F5F7F5]">Antrean Putar</h2>
+            <p className="font-mono text-[11px] tabular-nums text-[#9EA89F]">
               {player.queue.length} trek dalam daftar
             </p>
           </div>
@@ -41,8 +46,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             {player.queue.length > 1 && (
               <button
                 type="button"
-                onClick={player.clearQueue}
-                className="min-h-[36px] px-3 rounded-[4px] border border-white/[0.08] text-xs text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                onClick={() => {
+                  triggerHaptic(8);
+                  player.clearQueue();
+                }}
+                className="min-h-[36px] px-3.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-white/80 cursor-pointer"
               >
                 Bersihkan
               </button>
@@ -51,16 +59,16 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Tutup antrean"
-              className="w-9 h-9 rounded-[4px] border border-white/[0.08] hover:border-white/[0.2] flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-white/75 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 divide-y divide-white/[0.07]">
+        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5 pb-8">
           {player.queue.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#8E8D8A]">
+            <div className="p-10 text-center text-xs text-[#9EA89F]">
               Antrean masih kosong. Putar lagu atau pilih menu titik tiga pada lagu mana pun.
             </div>
           ) : (
@@ -71,23 +79,27 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               return (
                 <div
                   key={`${track.id}-${idx}`}
-                  className={`flex items-center gap-3 py-3 transition-colors ${
-                    isCurrent ? 'text-[#FF4D2D]' : ''
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-[18px] border transition-colors ${
+                    isCurrent
+                      ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
+                      : 'bg-[#141B16] border-white/[0.05] hover:border-white/[0.12]'
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() =>
-                      isCurrent ? player.togglePlayPause() : player.jumpToQueueIndex(idx)
-                    }
+                    onClick={() => {
+                      triggerHaptic(6);
+                      if (isCurrent) player.togglePlayPause();
+                      else player.jumpToQueueIndex(idx);
+                    }}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <span className="font-mono text-xs tabular-nums w-6 text-[#5E5D5A] shrink-0">
+                    <span className="font-mono text-xs tabular-nums w-6 text-[#9EA89F] shrink-0 flex justify-center">
                       {isCurrent ? (
                         player.isPlaying ? (
-                          <Pause className="w-3.5 h-3.5 text-[#FF4D2D] fill-[#FF4D2D]" />
+                          <Pause className="w-3.5 h-3.5 text-[var(--takt-accent)] fill-current" />
                         ) : (
-                          <Play className="w-3.5 h-3.5 text-[#FF4D2D] fill-[#FF4D2D]" />
+                          <Play className="w-3.5 h-3.5 text-[var(--takt-accent)] fill-current" />
                         )
                       ) : (
                         String(idx + 1).padStart(2, '0')
@@ -95,33 +107,62 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-sm font-medium truncate ${
-                          isCurrent ? 'text-[#FF4D2D]' : 'text-[#F4F3EF]'
+                        className={`text-[13.5px] font-semibold truncate ${
+                          isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
                         }`}
                       >
                         {track.title}
                       </p>
-                      <p className="text-xs text-[#8E8D8A] truncate">
+                      <p className="text-[11.5px] text-[#9EA89F] truncate">
                         {track.artist}
                         {isSaved ? ' · Offline' : ''}
                       </p>
                     </div>
                   </button>
 
-                  <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A] shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums text-[#9EA89F] shrink-0 hidden sm:inline">
                     {formatDuration(track.duration)}
                   </span>
 
-                  {!isCurrent && (
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => player.removeFromQueue(idx)}
-                      aria-label={`Hapus ${track.title} dari antrean`}
-                      className="w-8 h-8 rounded-[4px] hover:bg-red-500/10 flex items-center justify-center text-[#8E8D8A] hover:text-red-400 cursor-pointer"
+                      disabled={idx === 0}
+                      onClick={() => {
+                        triggerHaptic(5);
+                        player.moveQueueItem(idx, idx - 1);
+                      }}
+                      aria-label={`Naikkan ${track.title}`}
+                      className="w-7 h-7 rounded-full hover:bg-white/[0.08] disabled:opacity-20 flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <ArrowUp className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      disabled={idx === player.queue.length - 1}
+                      onClick={() => {
+                        triggerHaptic(5);
+                        player.moveQueueItem(idx, idx + 1);
+                      }}
+                      aria-label={`Turunkan ${track.title}`}
+                      className="w-7 h-7 rounded-full hover:bg-white/[0.08] disabled:opacity-20 flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          player.removeFromQueue(idx);
+                        }}
+                        aria-label={`Hapus ${track.title} dari antrean`}
+                        className="w-8 h-8 rounded-full hover:bg-red-500/15 flex items-center justify-center text-white/50 hover:text-red-300 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })

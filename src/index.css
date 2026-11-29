@@ -1,26 +1,54 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-obsidian: #0D0D0F;
-  --color-charcoal: #141417;
-  --color-charcoal-elevated: #1A1A1E;
-  --color-well: #09090B;
-  --color-signal: #FF4D2D;
-  --color-signal-hover: #FF6245;
-  --color-ash: #8E8D8A;
-  --color-ash-muted: #5E5D5A;
-  --color-ivory: #F4F3EF;
+  --color-obsidian: #0B0F0C;
+  --color-obsidian-soft: #101812;
+  --color-surface: #141B16;
+  --color-surface-elevated: #1B241E;
+  --color-well: #080C09;
+  --color-lime-accent: #C6F432;
+  --color-lime-hover: #D4FA55;
+  --color-ash: rgba(255, 255, 255, 0.6);
+  --color-ash-muted: rgba(255, 255, 255, 0.42);
+  --color-ivory: #FFFFFF;
+}
+
+:root {
+  --takt-bg: #0B0F0C;
+  --takt-bg-grad: #101812;
+  --takt-surface: #141B16;
+  --takt-surface-elevated: #1B241E;
+  --takt-well: #080C09;
+  --takt-border: rgba(255, 255, 255, 0.06);
+  --takt-accent: #C6F432;
+  --takt-accent-hover: #D4FA55;
+  --takt-accent-fg: #0B0F0C;
+  --takt-accent-glow: 0 0 32px rgba(198, 244, 50, 0.35);
+  --takt-accent-rgb: 198, 244, 50;
+  --takt-text: #FFFFFF;
+  --takt-text-muted: rgba(255, 255, 255, 0.6);
+  --takt-text-dim: rgba(255, 255, 255, 0.42);
+}
+
+:root[data-accent="white"] {
+  --takt-accent: #FFFFFF;
+  --takt-accent-hover: #E8ECE9;
+  --takt-accent-fg: #0B0F0C;
+  --takt-accent-glow: 0 0 28px rgba(255, 255, 255, 0.25);
+  --takt-accent-rgb: 255, 255, 255;
 }
 
 @layer base {
   html,
   body {
-    background-color: #0D0D0F;
-    color: #F4F3EF;
-    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--takt-bg);
+    background-image: radial-gradient(circle at 80% 0%, rgba(16, 24, 18, 0.9) 0%, var(--takt-bg) 55%);
+    background-attachment: fixed;
+    color: var(--takt-text);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     letter-spacing: 0.005em;
     -webkit-tap-highlight-color: transparent;
     overflow-x: hidden;
@@ -39,15 +67,37 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(244, 243, 239, 0.14);
-    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 77, 45, 0.45);
+    background: rgba(var(--takt-accent-rgb), 0.5);
   }
 }
 
-/* Swiss Hi-Fi Machined Linear Attenuator Slider */
+.takt-glass {
+  background: rgba(20, 27, 22, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.takt-glass-light {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.takt-lime-glow {
+  box-shadow: var(--takt-accent-glow);
+}
+
+.takt-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision Linear Attenuator Slider (Lime Accent) */
 input[type="range"].takt-range {
   -webkit-appearance: none;
   appearance: none;
@@ -56,55 +106,52 @@ input[type="range"].takt-range {
 }
 
 input[type="range"].takt-range:focus-visible {
-  outline: 1.5px solid #FF4D2D;
+  outline: 2px solid var(--takt-accent);
   outline-offset: 4px;
-  border-radius: 2px;
+  border-radius: 999px;
 }
 
 input[type="range"].takt-range::-webkit-slider-runnable-track {
-  height: 2px;
-  border-radius: 1px;
-  background: rgba(244, 243, 239, 0.18);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 input[type="range"].takt-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #F4F3EF;
-  border: 1.5px solid #0D0D0F;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--takt-accent);
+  border: 2px solid #0B0F0C;
   margin-top: -5px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 0 12px rgba(var(--takt-accent-rgb), 0.45);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
 }
 
 input[type="range"].takt-range:hover::-webkit-slider-thumb {
-  background: #FF4D2D;
-  transform: scale(1.12);
+  background: var(--takt-accent-hover);
+  transform: scale(1.15);
 }
 
 input[type="range"].takt-range::-moz-range-track {
-  height: 2px;
-  border-radius: 1px;
-  background: rgba(244, 243, 239, 0.18);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
   border: none;
 }
 
 input[type="range"].takt-range::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #F4F3EF;
-  border: 1.5px solid #0D0D0F;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--takt-accent);
+  border: 2px solid #0B0F0C;
 }
 
 /* ============================================================================
-   TAKT 1.30s Precision Splash Intro (60 FPS GPU-Composited)
-   Phase 1 (0.00s–0.55s): Curved Bezier arc point + thin fading trail
-   Phase 2 (0.55s–0.95s): Spring Beat Mark bars + horizontal clip-path TAKT reveal
-   Phase 3 (0.95s–1.30s): Smooth lift & fade out
+   TAKT <= 1.15s Precision Splash Intro (60 FPS GPU-Composited)
    ============================================================================ */
 @keyframes takt-intro-point-move {
   0% {
@@ -132,7 +179,7 @@ input[type="range"].takt-range::-moz-range-thumb {
   offset-path: path("M 24 332 C 62 182, 132 132, 212 180");
   offset-rotate: 0deg;
   offset-anchor: center;
-  animation: takt-intro-point-move 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: takt-intro-point-move 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes takt-intro-trail-draw {
@@ -157,7 +204,7 @@ input[type="range"].takt-range::-moz-range-thumb {
 }
 
 .takt-intro-trail {
-  animation: takt-intro-trail-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: takt-intro-trail-draw 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes takt-intro-bar-spring {
@@ -188,15 +235,15 @@ input[type="range"].takt-range::-moz-range-thumb {
 }
 
 .takt-intro-bar-center {
-  animation: takt-intro-bar-spring 0.34s cubic-bezier(0.16, 1, 0.3, 1) 0.53s forwards;
+  animation: takt-intro-bar-spring 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
 }
 
 .takt-intro-bar-left {
-  animation: takt-intro-bar-spring 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.58s forwards;
+  animation: takt-intro-bar-spring 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.46s forwards;
 }
 
 .takt-intro-bar-right {
-  animation: takt-intro-bar-spring 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.62s forwards;
+  animation: takt-intro-bar-spring 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.50s forwards;
 }
 
 @keyframes takt-intro-wordmark-clip {
@@ -219,10 +266,9 @@ input[type="range"].takt-range::-moz-range-thumb {
   opacity: 0;
   clip-path: inset(0 100% 0 0);
   will-change: clip-path, transform, opacity;
-  animation: takt-intro-wordmark-clip 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.58s forwards;
+  animation: takt-intro-wordmark-clip 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.46s forwards;
 }
 
-/* Precision active-track level bars */
 @keyframes takt-wave-bar {
   0%, 100% {
     transform: scaleY(0.24);
@@ -268,6 +314,10 @@ input[type="range"].takt-range::-moz-range-thumb {
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .no-scrollbar::-webkit-scrollbar {

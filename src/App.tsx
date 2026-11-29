@@ -11,6 +11,7 @@ import { OfflineDeckView } from './components/OfflineDeckView';
 import { PlaylistsView } from './components/PlaylistsView';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SearchView } from './components/SearchView';
+import { SettingsModal } from './components/SettingsModal';
 import { SplashIntro } from './components/SplashIntro';
 import { TaktListenModal } from './components/TaktListenModal';
 import { TrackContextMenu } from './components/TrackContextMenu';
@@ -39,27 +40,54 @@ import {
   type Track,
 } from './types/music';
 import {
+  applyAccentTheme,
+  loadAppPreferences,
+  saveAppPreferences,
+  type AppPreferences,
+} from './utils/appPreferences';
+import {
   clearApiCache,
   dataTracker,
   loadExtraDataSaver,
   saveExtraDataSaver,
 } from './utils/dataTracker';
-import { analyzeTrackPsychology } from './utils/musicPsychology';
+import { analyzeTrackPsychology, rankTracksByPsychology } from './utils/musicPsychology';
 import {
+  clearSearchHistory,
+  exportPlaylistsToJson,
   loadPlaylists,
   loadRecentlyPlayed,
+  loadSearchHistory,
+  parseImportedPlaylistsJson,
   pushRecentlyPlayed,
+  pushSearchHistory,
+  removeSearchHistoryItem,
   savePlaylists,
 } from './utils/playlistsStorage';
 
 export default function App() {
   const isOnline = useOnlineStatus();
 
-  // Curved-path 1.3s Splash Intro (plays on load & replayable anytime from top bar)
+  // Preferences (listener name, audio quality, crossfade, accent theme, language, offline limit, auto-mix)
+  const [preferences, setPreferences] = useState<AppPreferences>(loadAppPreferences);
+
+  useEffect(() => {
+    applyAccentTheme(preferences.accentTheme);
+  }, [preferences.accentTheme]);
+
+  const handleUpdatePreferences = useCallback((patch: Partial<AppPreferences>) => {
+    setPreferences((prev) => {
+      const next: AppPreferences = { ...prev, ...patch };
+      saveAppPreferences(next);
+      return next;
+    });
+  }, []);
+
+  // Curved-path <=1.15s skippable Splash Intro
   const [showSplash, setShowSplash] = useState(true);
   const [splashKey, setSplashKey] = useState(0);
 
-  // Primary 4-tab Lounge navigation: Jelajah, Eksplorasi, Playlist, Offline Deck
+  // Primary 4-tab navigation: Home, Search, Playlists, Offline Deck
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'home'
   );
@@ -69,6 +97,7 @@ export default function App() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [eqOpen, setEqOpen] = useState(false);
   const [listenOpen, setListenOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [contextTrack, setContextTrack] = useState<Track | null>(null);
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
 
@@ -84,13 +113,14 @@ export default function App() {
   const [homeRefreshNonce, setHomeRefreshNonce] = useState(0);
   const [recentlyPlayed, setRecentlyPlayed] = useState<Track[]>(loadRecentlyPlayed);
 
-  // Full-Length Global Search State (600ms debounced + 6 neutral filter modes)
+  // Full-Length Global Search State (600ms debounced + 6 neutral filter modes + search history)
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchFilterMode, setSearchFilterMode] = useState<SearchFilterMode>('all');
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchFromCache, setSearchFromCache] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>(loadSearchHistory);
 
   // Custom Playlists
   const [playlists, setPlaylists] = useState<CustomPlaylist[]>(loadPlaylists);
@@ -101,9 +131,10 @@ export default function App() {
     total: number;
   } | null>(null);
 
-  // IndexedDB Offline Deck
+  // IndexedDB Offline Deck & Cancellable Downloads
   const [offlineTracks, setOfflineTracks] = useState<OfflineTrackMeta[]>([]);
   const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
+  const downloadControllersRef = useRef<Map<string, AbortController>>(new Map());
   const [isSavingStarter, setIsSavingStarter] = useState(false);
 
   // Toast feedback
@@ -122,10 +153,16 @@ export default function App() {
 
   const player = useAudioPlayer({
     extraDataSaver,
+    audioQuality: preferences.audioQuality,
+    crossfadeSec: preferences.crossfadeSec,
     onTrackStarted: handleTrackStarted,
   });
 
   const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
+  const offlineUsedBytes = useMemo(
+    () => offlineTracks.reduce((acc, t) => acc + (t.byteSize || 0), 0),
+    [offlineTracks]
+  );
 
   const totalSessionBytes =
     dataStats.apiBytes +
@@ -135,6 +172,18 @@ export default function App() {
 
   useEffect(() => {
     return dataTracker.subscribe(setDataStats);
+  }, []);
+
+  // Support deep-link ?q=... shared track URLs on launch
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const sharedQuery = params.get('q')?.trim();
+    if (sharedQuery) {
+      setActiveTab('search');
+      setSearchInput(sharedQuery);
+      setDebouncedQuery(sharedQuery);
+    }
   }, []);
 
   const refreshOfflineVault = useCallback(async () => {
@@ -157,6 +206,32 @@ export default function App() {
     }
     prevOnlineRef.current = isOnline;
   }, [isOnline, showToast]);
+
+  // Smart Auto-Mix Psychology: when playing the final song in queue, seamlessly queue 3 mood-aligned tracks
+  const autoMixLastTrackIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!preferences.autoMixEnabled || !player.currentTrack || !player.isPlaying) return;
+    if (player.queue.length === 0 || player.queueIndex < player.queue.length - 1) return;
+    if (autoMixLastTrackIdRef.current === player.currentTrack.id) return;
+
+    const pool = [...shelves.flatMap((s) => s.tracks), ...recentlyPlayed];
+    const existingIds = new Set(player.queue.map((t) => t.id));
+    const candidates = pool.filter((t) => !existingIds.has(t.id));
+    if (candidates.length === 0) return;
+
+    const ranked = rankTracksByPsychology(candidates, [player.currentTrack, ...recentlyPlayed]).slice(0, 3);
+    if (ranked.length > 0) {
+      autoMixLastTrackIdRef.current = player.currentTrack.id;
+      for (const rec of ranked) {
+        player.addToQueue(rec);
+      }
+    }
+  }, [
+    player,
+    preferences.autoMixEnabled,
+    recentlyPlayed,
+    shelves,
+  ]);
 
   // Fetch Curated 100% Globally Neutral Home Shelves
   useEffect(() => {
@@ -205,6 +280,9 @@ export default function App() {
         setSearchResults(res.tracks);
         setSearchFromCache(res.fromCache);
         setSearchLoading(false);
+        if (res.tracks.length > 0) {
+          setSearchHistory(pushSearchHistory(debouncedQuery));
+        }
       })
       .catch(() => {
         if (!mounted || controller.signal.aborted) return;
@@ -221,7 +299,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (listenOpen) setListenOpen(false);
+        if (settingsOpen) setSettingsOpen(false);
+        else if (listenOpen) setListenOpen(false);
         else if (contextTrack) setContextTrack(null);
         else if (eqOpen) setEqOpen(false);
         else if (queueOpen) setQueueOpen(false);
@@ -231,6 +310,7 @@ export default function App() {
       if (
         e.code === 'Space' &&
         !listenOpen &&
+        !settingsOpen &&
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLTextAreaElement) &&
         !(e.target instanceof HTMLButtonElement) &&
@@ -242,7 +322,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [contextTrack, eqOpen, islandExpanded, listenOpen, player, queueOpen]);
+  }, [contextTrack, eqOpen, islandExpanded, listenOpen, player, queueOpen, settingsOpen]);
 
   const handleToggleExtraDataSaver = useCallback(() => {
     setExtraDataSaver((prev) => {
@@ -280,16 +360,29 @@ export default function App() {
     [searchInput]
   );
 
+  const handleHomeSelectCategory = useCallback((mode: SearchFilterMode) => {
+    setSearchFilterMode(mode);
+    if (mode !== 'all') {
+      const found = SEARCH_FILTER_OPTIONS.find((f) => f.id === mode);
+      if (found) {
+        setSearchInput(found.defaultQuery);
+        setDebouncedQuery(found.defaultQuery);
+        setActiveTab('search');
+      }
+    }
+  }, []);
+
   const handleQuickExploreMood = useCallback((query: string, mode: SearchFilterMode) => {
     setSearchFilterMode(mode);
     setSearchInput(query);
     setDebouncedQuery(query);
   }, []);
 
-  // Psychological similarity search triggered from Dynamic Island Player
+  // Psychological similarity search triggered from Full Player or TrackContextMenu
   const handleFindSimilarByPsychology = useCallback(
     (track: Track) => {
       const profile = analyzeTrackPsychology(track);
+      setIslandExpanded(false);
       setActiveTab('search');
       setSearchFilterMode(profile.recommendedFilter);
       setSearchInput(profile.similarQuery);
@@ -301,11 +394,67 @@ export default function App() {
     [showToast]
   );
 
+  const handleShareTrack = useCallback(
+    async (track: Track) => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(`${track.title} ${track.artist}`)}`;
+      const shareText = `Dengarkan "${track.title}" oleh ${track.artist} di TAKT`;
+      try {
+        if (navigator.share) {
+          await navigator.share({
+            title: `${track.title} — TAKT`,
+            text: shareText,
+            url: shareUrl,
+          });
+          return;
+        }
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(`${shareText} · ${shareUrl}`);
+          showToast('Tautan lagu disalin ke papan klip.');
+          return;
+        }
+        showToast(shareText);
+      } catch {
+        // User cancelled native share sheet
+      }
+    },
+    [showToast]
+  );
+
+  const handleCancelDownload = useCallback(
+    (trackId: string) => {
+      const controller = downloadControllersRef.current.get(trackId);
+      if (controller) {
+        controller.abort();
+        downloadControllersRef.current.delete(trackId);
+      }
+      setDownloads((prev) => {
+        const next = { ...prev };
+        delete next[trackId];
+        return next;
+      });
+      showToast('Unduhan offline dibatalkan.');
+    },
+    [showToast]
+  );
+
   const handleDownloadTrack = useCallback(
     async (track: Track, silent = false) => {
       if (offlineIds.has(track.id) || downloads[track.id]?.status === 'downloading') {
         return true;
       }
+
+      const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
+      if (offlineUsedBytes >= limitBytes) {
+        if (!silent) {
+          showToast(
+            `Batas kuota offline (${preferences.offlineLimitMb} MB) tercapai. Naikkan batas di Pengaturan atau hapus lagu lama.`
+          );
+        }
+        return false;
+      }
+
+      const controller = new AbortController();
+      downloadControllersRef.current.set(track.id, controller);
 
       setDownloads((prev) => ({
         ...prev,
@@ -313,12 +462,18 @@ export default function App() {
       }));
 
       try {
-        const bundle = await downloadTrackBundle(track, extraDataSaver, (progress) => {
-          setDownloads((prev) => ({
-            ...prev,
-            [track.id]: { trackId: track.id, progress, status: 'downloading' },
-          }));
-        });
+        const bundle = await downloadTrackBundle(
+          track,
+          extraDataSaver,
+          (progress) => {
+            setDownloads((prev) => ({
+              ...prev,
+              [track.id]: { trackId: track.id, progress, status: 'downloading' },
+            }));
+          },
+          preferences.audioQuality,
+          controller.signal
+        );
 
         await saveTrackOffline(track, bundle.audioBlob, bundle.artworkBlob, {
           syncedRaw: bundle.syncedLyricsRaw,
@@ -326,6 +481,7 @@ export default function App() {
         });
         await refreshOfflineVault();
 
+        downloadControllersRef.current.delete(track.id);
         setDownloads((prev) => {
           const next = { ...prev };
           delete next[track.id];
@@ -337,19 +493,30 @@ export default function App() {
         }
         return true;
       } catch (err) {
+        downloadControllersRef.current.delete(track.id);
         setDownloads((prev) => {
           const next = { ...prev };
           delete next[track.id];
           return next;
         });
-        if (!silent) {
+        const isAbort = err instanceof DOMException && err.name === 'AbortError';
+        if (!silent && !isAbort) {
           const msg = err instanceof Error ? err.message : 'Gagal mengunduh lagu.';
           showToast(`Gagal simpan offline: ${msg}`);
         }
         return false;
       }
     },
-    [downloads, extraDataSaver, offlineIds, refreshOfflineVault, showToast]
+    [
+      downloads,
+      extraDataSaver,
+      offlineIds,
+      offlineUsedBytes,
+      preferences.audioQuality,
+      preferences.offlineLimitMb,
+      refreshOfflineVault,
+      showToast,
+    ]
   );
 
   const handleDownloadAllPlaylist = useCallback(
@@ -403,6 +570,18 @@ export default function App() {
     [showToast, updatePlaylists]
   );
 
+  const handleRenamePlaylist = useCallback(
+    (playlistId: string, newName: string) => {
+      updatePlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === playlistId ? { ...pl, name: newName, updatedAt: Date.now() } : pl
+        )
+      );
+      showToast(`Nama playlist diperbarui menjadi "${newName}".`);
+    },
+    [showToast, updatePlaylists]
+  );
+
   const handleQuickCreatePlaylistWithTrack = useCallback(
     (name: string, track: Track) => {
       const newPl: CustomPlaylist = {
@@ -451,20 +630,53 @@ export default function App() {
   );
 
   const handleReorderPlaylistTrack = useCallback(
-    (playlistId: string, index: number, direction: -1 | 1) => {
+    (playlistId: string, fromIdx: number, toIdx: number) => {
       updatePlaylists((prev) =>
         prev.map((pl) => {
           if (pl.id !== playlistId) return pl;
-          const targetIdx = index + direction;
-          if (targetIdx < 0 || targetIdx >= pl.tracks.length) return pl;
+          if (fromIdx < 0 || toIdx < 0 || fromIdx >= pl.tracks.length || toIdx >= pl.tracks.length) {
+            return pl;
+          }
           const nextTracks = [...pl.tracks];
-          const [moved] = nextTracks.splice(index, 1);
-          nextTracks.splice(targetIdx, 0, moved);
+          const [moved] = nextTracks.splice(fromIdx, 1);
+          nextTracks.splice(toIdx, 0, moved);
           return { ...pl, tracks: nextTracks, updatedAt: Date.now() };
         })
       );
     },
     [updatePlaylists]
+  );
+
+  const handleExportPlaylists = useCallback(() => {
+    try {
+      const json = exportPlaylistsToJson(playlists);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `takt-playlists-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${playlists.length} playlist diekspor ke berkas JSON.`);
+    } catch {
+      showToast('Gagal mengekspor playlist.');
+    }
+  }, [playlists, showToast]);
+
+  const handleImportPlaylistsJson = useCallback(
+    (rawJson: string) => {
+      try {
+        const imported = parseImportedPlaylistsJson(rawJson);
+        updatePlaylists((prev) => [...imported, ...prev]);
+        showToast(`${imported.length} playlist berhasil diimpor.`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Berkas JSON tidak valid.';
+        showToast(msg);
+      }
+    },
+    [showToast, updatePlaylists]
   );
 
   const handleDeletePlaylist = useCallback(
@@ -512,8 +724,14 @@ export default function App() {
   const handleClearApiCache = useCallback(() => {
     const removed = clearApiCache();
     setCacheClearedMsg(`Cache API dibersihkan (${removed} entri).`);
+    showToast(`Cache API dibersihkan (${removed} entri).`);
     window.setTimeout(() => setCacheClearedMsg(null), 3500);
-  }, []);
+  }, [showToast]);
+
+  const handleClearSearchHistory = useCallback(() => {
+    setSearchHistory(clearSearchHistory());
+    showToast('Riwayat pencarian dibersihkan.');
+  }, [showToast]);
 
   const handleResetSessionData = useCallback(() => {
     dataTracker.resetSession();
@@ -523,8 +741,17 @@ export default function App() {
   const hasCurrentTrack = Boolean(player.currentTrack);
 
   return (
-    <div className="relative min-h-screen bg-[#0D0D0F] text-[#F4F3EF] flex flex-col">
-      {/* Curved-Path 1.30s Intro Splash Screen */}
+    <div className="relative min-h-screen bg-[#0B0F0C] text-[#F5F7F5] flex flex-col overflow-x-hidden">
+      {/* Subtle Ambient Dark-Green Radial Atmosphere */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[360px] opacity-30 transition-colors duration-700"
+        style={{
+          background: `radial-gradient(ellipse 75% 55% at 50% -10%, rgba(${player.ambientColor}, 0.24), transparent 72%)`,
+        }}
+      />
+
+      {/* Skippable <=1.15s Intro Splash Screen */}
       {showSplash && (
         <SplashIntro
           key={splashKey}
@@ -533,7 +760,7 @@ export default function App() {
         />
       )}
 
-      {/* Desktop Studio Rail (left 236px) & Compact Mobile Top Bar */}
+      {/* Desktop Left Studio Rail (236px) & Sub-tab Compact Mobile Header */}
       <FloatingTopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -554,23 +781,24 @@ export default function App() {
         onToggleExtraDataSaver={handleToggleExtraDataSaver}
         onOpenEq={() => setEqOpen(true)}
         onOpenListen={() => setListenOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onReplayIntro={handleReplayIntro}
       />
 
-      {/* Main Content Workspace (offset right of Desktop Studio Rail) */}
-      <div className="md:pl-[236px] flex-1 flex flex-col min-w-0">
+      {/* Main Content Workspace */}
+      <div className="relative z-10 md:pl-[236px] flex-1 flex flex-col min-w-0">
         {/* Offline Banner */}
         {!isOnline && (
-          <div className="border-b border-white/[0.07] bg-[#141417] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-[#F4F3EF]">
-              <WifiOff className="w-3.5 h-3.5 text-[#FF4D2D] shrink-0" />
-              <span>Offline Deck Aktif — Memutar rekaman tersimpan lokal (0 KB).</span>
+          <div className="border-b border-white/[0.06] bg-[#141B16]/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium text-[#F5F7F5]">
+              <WifiOff className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
+              <span>Offline Deck Aktif — Memutar rekaman lokal (0 KB).</span>
             </span>
             {activeTab !== 'offline' && (
               <button
                 type="button"
                 onClick={() => setActiveTab('offline')}
-                className="font-mono text-[11px] text-[#FF4D2D] hover:underline whitespace-nowrap cursor-pointer"
+                className="font-mono text-[11px] text-[var(--takt-accent)] hover:underline whitespace-nowrap cursor-pointer"
               >
                 Buka Offline Deck
               </button>
@@ -580,22 +808,24 @@ export default function App() {
 
         {/* Playback Error Banner */}
         {player.error && (
-          <div className="border-b border-[#FF4D2D]/35 bg-[#141417] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="text-[#F4F3EF]">{player.error}</span>
+          <div className="border-b border-[var(--takt-accent)]/30 bg-[#141B16]/95 px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="text-[#F5F7F5]">{player.error}</span>
             <button
               type="button"
               onClick={player.clearError}
               aria-label="Tutup pesan kesalahan"
-              className="text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+              className="text-[#9EA89F] hover:text-[#F5F7F5] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* Main Canvas */}
+        {/* Main Canvas with safe mobile bottom padding for floating glass pill nav + mini player */}
         <main
-          className={`flex-1 ${hasCurrentTrack ? 'pb-36 md:pb-24' : 'pb-20 md:pb-10'}`}
+          className={`flex-1 max-w-6xl w-full mx-auto px-4 md:px-8 pt-4 md:pt-7 ${
+            hasCurrentTrack ? 'pb-[184px] md:pb-[108px]' : 'pb-[108px] md:pb-12'
+          }`}
         >
           <AnimatePresence mode="wait">
             <motion.div
@@ -617,36 +847,51 @@ export default function App() {
                   isPlaying={player.isPlaying}
                   offlineIds={offlineIds}
                   downloads={downloads}
+                  listenerName={preferences.listenerName}
+                  language={preferences.language}
+                  activeCategoryMode={searchFilterMode}
                   onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
                   onPlayTrack={player.playTrack}
                   onTogglePlayPause={player.togglePlayPause}
                   onDownloadTrack={(t) => handleDownloadTrack(t)}
                   onOpenContextMenu={setContextTrack}
                   onGoExplore={() => setActiveTab('search')}
+                  onSelectCategory={handleHomeSelectCategory}
+                  onOpenQueue={() => setQueueOpen(true)}
+                  onOpenEq={() => setEqOpen(true)}
+                  onOpenSettings={() => setSettingsOpen(true)}
                 />
               )}
 
               {activeTab === 'search' && (
                 <SearchView
-                  searchInput={searchInput}
-                  debouncedQuery={debouncedQuery}
+                  query={searchInput}
+                  onQueryChange={setSearchInput}
                   filterMode={searchFilterMode}
+                  onFilterModeChange={handleFilterModeChange}
                   results={searchResults}
                   isLoading={searchLoading}
                   fromCache={searchFromCache}
+                  isOnline={isOnline}
                   extraDataSaver={extraDataSaver}
                   currentTrack={player.currentTrack}
                   isPlaying={player.isPlaying}
                   offlineIds={offlineIds}
                   downloads={downloads}
-                  onSearchChange={setSearchInput}
-                  onFilterModeChange={handleFilterModeChange}
-                  onQuickExploreMood={handleQuickExploreMood}
-                  onOpenListenModal={() => setListenOpen(true)}
+                  searchHistory={searchHistory}
+                  language={preferences.language}
+                  onSelectHistory={(term) => {
+                    setSearchInput(term);
+                    setDebouncedQuery(term);
+                  }}
+                  onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
+                  onClearHistory={handleClearSearchHistory}
+                  onOpenListen={() => setListenOpen(true)}
                   onPlayTrack={player.playTrack}
                   onTogglePlayPause={player.togglePlayPause}
                   onDownloadTrack={(t) => handleDownloadTrack(t)}
                   onOpenContextMenu={setContextTrack}
+                  onQuickExploreMood={handleQuickExploreMood}
                 />
               )}
 
@@ -654,43 +899,48 @@ export default function App() {
                 <PlaylistsView
                   playlists={playlists}
                   selectedPlaylistId={selectedPlaylistId}
+                  onSelectPlaylist={setSelectedPlaylistId}
                   extraDataSaver={extraDataSaver}
                   currentTrack={player.currentTrack}
                   isPlaying={player.isPlaying}
                   offlineIds={offlineIds}
                   downloads={downloads}
                   batchProgress={batchProgress}
-                  showCreateModal={showCreatePlaylistModal}
-                  onSetShowCreateModal={setShowCreatePlaylistModal}
-                  onSelectPlaylist={setSelectedPlaylistId}
                   onCreatePlaylist={handleCreatePlaylist}
+                  onRenamePlaylist={handleRenamePlaylist}
                   onDeletePlaylist={handleDeletePlaylist}
                   onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                   onReorderPlaylistTrack={handleReorderPlaylistTrack}
-                  onDownloadAllPlaylist={handleDownloadAllPlaylist}
+                  onExportPlaylists={handleExportPlaylists}
+                  onImportPlaylistsJson={handleImportPlaylistsJson}
                   onPlayTrack={player.playTrack}
                   onTogglePlayPause={player.togglePlayPause}
                   onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onBatchDownloadPlaylist={handleDownloadAllPlaylist}
                   onOpenContextMenu={setContextTrack}
-                  onGoSearch={() => setActiveTab('search')}
+                  showCreateModal={showCreatePlaylistModal}
+                  onSetShowCreateModal={setShowCreatePlaylistModal}
                 />
               )}
 
               {activeTab === 'offline' && (
                 <OfflineDeckView
                   offlineTracks={offlineTracks}
-                  extraDataSaver={extraDataSaver}
                   isOnline={isOnline}
+                  extraDataSaver={extraDataSaver}
+                  dataStats={dataStats}
+                  offlineLimitMb={preferences.offlineLimitMb}
                   currentTrack={player.currentTrack}
                   isPlaying={player.isPlaying}
+                  isSavingStarter={isSavingStarter}
                   onPlayTrack={player.playTrack}
                   onTogglePlayPause={player.togglePlayPause}
-                  onOpenContextMenu={setContextTrack}
-                  onDeleteOffline={handleDeleteOffline}
+                  onDeleteOfflineTrack={handleDeleteOffline}
                   onClearAllOffline={handleClearAllOffline}
-                  onGoExplore={() => setActiveTab('home')}
                   onSaveStarterPack={handleSaveStarterPack}
-                  isSavingStarter={isSavingStarter}
+                  onClearApiCache={handleClearApiCache}
+                  onOpenContextMenu={setContextTrack}
+                  cacheClearedMsg={cacheClearedMsg}
                 />
               )}
             </motion.div>
@@ -698,32 +948,38 @@ export default function App() {
         </main>
       </div>
 
-      {/* Docked Precision Transport Console + Full-Screen Studio Deck */}
+      {/* Floating Glass Mini Player + Full-Screen Now Playing */}
       <DynamicIslandPlayer
         player={player}
         expanded={islandExpanded}
         onSetExpanded={setIslandExpanded}
         extraDataSaver={extraDataSaver}
         isOfflineSaved={Boolean(player.currentTrack && offlineIds.has(player.currentTrack.id))}
+        offlineIds={offlineIds}
         downloadState={player.currentTrack ? downloads[player.currentTrack.id] : undefined}
+        language={preferences.language}
         onDownloadTrack={(t) => handleDownloadTrack(t)}
+        onCancelDownload={handleCancelDownload}
         onOpenQueue={() => setQueueOpen(true)}
         onOpenEq={() => setEqOpen(true)}
         onOpenContextMenu={setContextTrack}
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
+        onShareTrack={handleShareTrack}
       />
 
-      {/* Mobile Bottom Dock */}
+      {/* Mobile Floating Dark-Green Glass Pill Bottom Nav */}
       <MobileBottomNav
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setActiveTab(tab);
           if (tab !== 'playlists') setSelectedPlaylistId(null);
         }}
+        onOpenListen={() => setListenOpen(true)}
         offlineCount={offlineTracks.length}
+        language={preferences.language}
       />
 
-      {/* TAKT Listen Precision Oscilloscope & VU-Meter Modal */}
+      {/* TAKT Listen Acoustic Oscilloscope & Lyric Modal */}
       <TaktListenModal
         open={listenOpen}
         extraDataSaver={extraDataSaver}
@@ -740,7 +996,7 @@ export default function App() {
         }}
       />
 
-      {/* Track Context Menu */}
+      {/* Track Context Bottom Sheet */}
       <TrackContextMenu
         track={contextTrack}
         playlists={playlists}
@@ -760,6 +1016,8 @@ export default function App() {
         onDownloadOffline={(t) => handleDownloadTrack(t)}
         onAddTrackToPlaylist={handleAddTrackToPlaylist}
         onQuickCreatePlaylist={handleQuickCreatePlaylistWithTrack}
+        onFindSimilar={handleFindSimilarByPsychology}
+        onShareTrack={handleShareTrack}
       />
 
       {/* 5-Band Equalizer & Data Saver Modal */}
@@ -783,21 +1041,36 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* Clean Matte Toast Notification */}
+      {/* Settings & Personalization Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        preferences={preferences}
+        onUpdatePreferences={handleUpdatePreferences}
+        extraDataSaver={extraDataSaver}
+        onToggleExtraDataSaver={handleToggleExtraDataSaver}
+        offlineUsedBytes={offlineUsedBytes}
+        sessionBytes={totalSessionBytes}
+        onClearApiCache={handleClearApiCache}
+        onClearSearchHistory={handleClearSearchHistory}
+        onReplayIntro={handleReplayIntro}
+      />
+
+      {/* Floating Glass Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm rounded-[4px] border border-white/[0.12] bg-[#141417] px-4 py-3 text-xs text-[#F4F3EF] shadow-2xl flex items-center justify-between gap-3 ${
-            hasCurrentTrack ? 'bottom-36 md:bottom-24' : 'bottom-20 md:bottom-6'
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[80] sm:max-w-sm rounded-full takt-glass px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.65)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[162px] md:bottom-24' : 'bottom-[88px] md:bottom-6'
           }`}
         >
-          <span>{toast}</span>
+          <span className="pl-1">{toast}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Tutup notifikasi"
-            className="text-[#8E8D8A] hover:text-[#F4F3EF] shrink-0 cursor-pointer"
+            className="text-white/55 hover:text-[#F5F7F5] shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

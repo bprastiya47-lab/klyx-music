@@ -4,6 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import {
+  createRateLimiter,
+  isSafeMediaUrl,
+  isValidRangeHeader,
+  isValidVideoId,
+  normalizeStreamQuality,
+  selectAudioStreamByQuality,
+  type StreamQuality,
+} from './src/lib/proxySecurity';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +26,18 @@ interface CacheItem {
 }
 const serverCache = new Map<string, CacheItem>();
 const SERVER_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+
+const checkGeneralLimit = createRateLimiter(120, 60_000);
+const checkRecognizeLimit = createRateLimiter(20, 60_000);
+const checkProxyLimit = createRateLimiter(240, 60_000);
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
 
 function getCache<T>(key: string): T | null {
   const hit = serverCache.get(key);
@@ -36,46 +57,37 @@ function setCache(key: string, data: unknown) {
   serverCache.set(key, { expiresAt: Date.now() + SERVER_CACHE_TTL, data });
 }
 
-// Strict SSRF-safe allowlist for audio & thumbnail proxying
-const ALLOWED_PROXY_HOST_PATTERNS = [
-  /(^|\.)audius\.co$/i,
-  /(^|\.)audiuscontent\.com$/i,
-  /(^|\.)googlevideo\.com$/i,
-  /(^|\.)ytimg\.com$/i,
-  /(^|\.)ggpht\.com$/i,
-  /(^|\.)archive\.org$/i,
-  /piped/i,
-  /invidious/i,
-  /kavin\.rocks$/i,
-  /private\.coffee$/i,
-  /tokhmi\.xyz$/i,
-  /projectsegfau\.lt$/i,
-  /leptons\.xyz$/i,
-  /nadeko\.net$/i,
-  /creatornode/i,
-  /audius/i,
-];
+async function fetchMediaWithSafeRedirects(
+  initialUrl: URL,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  maxRedirects = 3
+): Promise<globalThis.Response> {
+  let currentUrl = initialUrl;
 
-function isSafeMediaUrl(rawUrl: string): URL | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return null;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host.startsWith('127.') ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      host === '::1' ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    ) {
-      return null;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const res = await fetch(currentUrl.toString(), {
+      headers,
+      redirect: 'manual',
+      signal,
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) return res;
+      const nextRaw = new URL(loc, currentUrl).toString();
+      const safeNext = isSafeMediaUrl(nextRaw);
+      if (!safeNext) {
+        throw new Error('Redirect target blocked by SSRF allowlist.');
+      }
+      currentUrl = safeNext;
+      continue;
     }
-    return ALLOWED_PROXY_HOST_PATTERNS.some((re) => re.test(host)) ? parsed : null;
-  } catch {
-    return null;
+
+    return res;
   }
+
+  throw new Error('Too many media proxy redirects.');
 }
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4200): Promise<T> {
@@ -369,7 +381,10 @@ async function searchViaAudius(query: string, limit: number): Promise<Normalized
 /**
  * Resolves a direct audio stream URL for a YouTube videoId using rotating Piped & Invidious nodes.
  */
-async function resolveDirectAudioForVideo(videoId: string): Promise<{
+async function resolveDirectAudioForVideo(
+  videoId: string,
+  quality: StreamQuality = 'normal'
+): Promise<{
   streamUrl: string;
   duration?: number;
   providerLabel: string;
@@ -382,17 +397,7 @@ async function resolveDirectAudioForVideo(videoId: string): Promise<{
         audioStreams?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
       }>(`${base}/streams/${encodeURIComponent(videoId)}`, 3000);
 
-      const streams = (data.audioStreams || []).filter((s) => s.url);
-      if (streams.length === 0) continue;
-
-      const mp4 = streams
-        .filter((s) => s.mimeType?.includes('audio/mp4'))
-        .sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0));
-      const chosen =
-        mp4.find((s) => (s.bitrate || 0) >= 64000) ||
-        mp4[0] ||
-        streams.sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0))[0];
-
+      const chosen = selectAudioStreamByQuality(data.audioStreams || [], quality);
       if (chosen?.url) {
         return {
           streamUrl: chosen.url,
@@ -413,15 +418,14 @@ async function resolveDirectAudioForVideo(videoId: string): Promise<{
         adaptiveFormats?: Array<{ url?: string; type?: string; bitrate?: string }>;
       }>(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, 3000);
 
-      const audio = (data.adaptiveFormats || []).filter(
-        (f) => f.url && f.type?.startsWith('audio/')
-      );
-      if (audio.length === 0) continue;
-
-      const mp4 = audio
-        .filter((f) => f.type?.includes('audio/mp4'))
-        .sort((a, b) => Number(a.bitrate || 0) - Number(b.bitrate || 0));
-      const chosen = mp4[0] || audio[0];
+      const audio = (data.adaptiveFormats || [])
+        .filter((f) => f.url && f.type?.startsWith('audio/'))
+        .map((f) => ({
+          url: f.url,
+          mimeType: f.type,
+          bitrate: Number(f.bitrate || 0),
+        }));
+      const chosen = selectAudioStreamByQuality(audio, quality);
       if (chosen?.url) {
         return {
           streamUrl: chosen.url,
@@ -440,6 +444,11 @@ async function resolveDirectAudioForVideo(videoId: string): Promise<{
 async function createServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
 
   async function searchCatalogCombined(
     q: string,
@@ -482,6 +491,13 @@ async function createServer() {
 
   // 1. Full-Length Multi-Source Global Search (Piped -> Invidious -> YouTube Page + Audius backup)
   app.get('/api/catalog/search', async (req: Request, res: Response) => {
+    const rl = checkGeneralLimit(getClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ tracks: [], error: 'Terlalu banyak permintaan. Coba lagi sebentar.' });
+      return;
+    }
+
     const q = String(req.query.q || '').trim().slice(0, 160);
     const mode = String(req.query.mode || 'all'); // all | trending | official | remix | acoustic | instrumental
     const limit = Math.min(20, Math.max(4, Number(req.query.limit) || 14));
@@ -513,6 +529,13 @@ async function createServer() {
     '/api/recognize/audio',
     express.json({ limit: '4mb' }),
     async (req: Request, res: Response) => {
+      const rl = checkRecognizeLimit(getClientIp(req));
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        res.status(429).json({ matched: false, error: 'Batas deteksi audio sementara tercapai.' });
+        return;
+      }
+
       const body = req.body as { audioBase64?: unknown; mimeType?: unknown };
       if (typeof body?.audioBase64 !== 'string' || body.audioBase64.length < 256) {
         res.status(400).json({ matched: false, error: 'Sampel audio terlalu pendek atau tidak valid.' });
@@ -707,11 +730,25 @@ async function createServer() {
 
   // 2. Full-Length Direct Stream Resolver (Piped -> Invidious -> Audius match, ZERO 30s previews!)
   app.get('/api/resolve-full-stream', async (req: Request, res: Response) => {
-    const videoId = String(req.query.videoId || '').trim();
-    const title = String(req.query.title || '').trim();
-    const artist = String(req.query.artist || '').trim();
+    const rl = checkGeneralLimit(getClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Terlalu banyak permintaan stream.' });
+      return;
+    }
 
-    const cacheKey = `fullstream:${videoId || `${title}:${artist}`.toLowerCase()}`;
+    const rawVideoId = String(req.query.videoId || '').trim();
+    const videoId = rawVideoId && isValidVideoId(rawVideoId) ? rawVideoId : '';
+    const title = String(req.query.title || '').trim().slice(0, 180);
+    const artist = String(req.query.artist || '').trim().slice(0, 120);
+    const quality = normalizeStreamQuality(req.query.quality);
+
+    if (rawVideoId && !videoId) {
+      res.status(400).json({ error: 'ID video tidak valid.' });
+      return;
+    }
+
+    const cacheKey = `fullstream:${quality}:${videoId || `${title}:${artist}`.toLowerCase()}`;
     const cached = getCache<unknown>(cacheKey);
     if (cached) {
       res.json(cached);
@@ -719,7 +756,7 @@ async function createServer() {
     }
 
     if (videoId) {
-      const direct = await resolveDirectAudioForVideo(videoId);
+      const direct = await resolveDirectAudioForVideo(videoId, quality);
       if (direct) {
         const result = {
           mode: 'direct-audio',
@@ -841,8 +878,15 @@ async function createServer() {
     }
   });
 
-  // 4. SSRF-Safe Media & Thumbnail Proxy (supports Range seeking & Web Audio CORS!)
+  // 4. SSRF-Safe Media & Thumbnail Proxy (validates every redirect hop, Range header, and timeout)
   app.get('/api/media-proxy', async (req: Request, res: Response) => {
+    const rl = checkProxyLimit(getClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Terlalu banyak permintaan media.' });
+      return;
+    }
+
     const rawUrl = String(req.query.url || '').trim();
     const safeUrl = isSafeMediaUrl(rawUrl);
     if (!safeUrl) {
@@ -851,21 +895,26 @@ async function createServer() {
     }
 
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    req.on('close', () => {
+      clearTimeout(timeout);
+      controller.abort();
+    });
 
     try {
       const forwardHeaders: Record<string, string> = {
         'User-Agent': 'Mozilla/5.0 (compatible; TAKT-Audio-Lounge/3.0)',
       };
-      if (req.headers.range) {
-        forwardHeaders.Range = String(req.headers.range);
+      if (typeof req.headers.range === 'string') {
+        if (!isValidRangeHeader(req.headers.range)) {
+          res.status(400).json({ error: 'Header Range tidak valid.' });
+          return;
+        }
+        forwardHeaders.Range = req.headers.range;
       }
 
-      const upstream = await fetch(safeUrl.toString(), {
-        headers: forwardHeaders,
-        redirect: 'follow',
-        signal: controller.signal,
-      });
+      const upstream = await fetchMediaWithSafeRedirects(safeUrl, forwardHeaders, controller.signal);
+      clearTimeout(timeout);
 
       if (!upstream.ok && upstream.status !== 206) {
         res.status(upstream.status).end();
@@ -898,6 +947,7 @@ async function createServer() {
       });
       nodeStream.pipe(res);
     } catch {
+      clearTimeout(timeout);
       if (!res.headersSent) {
         res.status(502).json({ error: 'Gagal meneruskan aliran media.' });
       }

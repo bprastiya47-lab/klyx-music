@@ -34,14 +34,14 @@ export function parseLrc(raw: string | null | undefined): SyncedLyricLine[] {
   return result;
 }
 
-// Subtle warm neutral studio tones
+// Subtle dark-green obsidian & lime-compatible ambient tones
 const LOUNGE_AURA_PALETTE = [
-  '255, 77, 45',   // Signal Vermilion
-  '232, 155, 60',  // Warm Amber
-  '194, 186, 174', // Brushed Titanium
-  '168, 156, 142', // Warm Tungsten
-  '142, 141, 138', // Neutral Ash
-  '214, 122, 86',  // Terracotta Oxide
+  '198, 244, 50',  // Signature Lime
+  '132, 204, 22',  // Forest Lime
+  '52, 211, 153',  // Emerald Mist
+  '148, 163, 184', // Slate Fog
+  '163, 230, 53',  // Bright Moss
+  '94, 234, 212',  // Cool Mint
 ];
 
 export function getTrackFallbackColor(seed: string): string {

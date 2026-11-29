@@ -35,13 +35,13 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#111114] border border-white/[0.07] flex items-center justify-center select-none ${className}`}
+      className={`relative overflow-hidden bg-[#101812] border border-white/[0.06] flex items-center justify-center select-none ${className}`}
       aria-label={label ? `Sampul akustik ${label}` : 'Sampul akustik'}
     >
       <svg viewBox="0 0 100 100" className="w-full h-full block" aria-hidden="true">
-        <rect width="100" height="100" fill="#111114" />
+        <rect width="100" height="100" fill="#101812" />
 
-        {/* Pattern 0: Braun Speaker Perforation Matrix */}
+        {/* Pattern 0: Acoustic Perforation Matrix */}
         {patternType === 0 && (
           <g>
             {Array.from({ length: 6 }).map((_, r) =>
@@ -56,7 +56,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                     cx={17 + c * 13.2}
                     cy={17 + r * 13.2}
                     r={2.4}
-                    fill={isSignal ? '#FF4D2D' : (r + c) % 2 === 0 ? '#2C2C31' : '#1E1E22'}
+                    fill={isSignal ? '#C6F432' : (r + c) % 2 === 0 ? '#243228' : '#18221B'}
                   />
                 );
               })
@@ -64,27 +64,27 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
           </g>
         )}
 
-        {/* Pattern 1: Concentric Turntable Platter Grooves */}
+        {/* Pattern 1: Concentric Platter Grooves */}
         {patternType === 1 && (
           <g>
-            <circle cx="50" cy="50" r="40" fill="none" stroke="#1E1E22" strokeWidth="1" />
-            <circle cx="50" cy="50" r="31" fill="none" stroke="#26262B" strokeWidth="1" />
-            <circle cx="50" cy="50" r="22" fill="none" stroke="#303036" strokeWidth="1.2" />
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#19251D" strokeWidth="1" />
+            <circle cx="50" cy="50" r="31" fill="none" stroke="#223227" strokeWidth="1" />
+            <circle cx="50" cy="50" r="22" fill="none" stroke="#2C3E32" strokeWidth="1.2" />
             <circle
               cx="50"
               cy="50"
               r="13"
               fill="none"
-              stroke={isActive ? '#FF4D2D' : '#45454B'}
+              stroke={isActive ? '#C6F432' : '#405647'}
               strokeWidth="1.4"
             />
-            <circle cx="50" cy="50" r="3.5" fill="#FF4D2D" />
+            <circle cx="50" cy="50" r="3.5" fill="#C6F432" />
             <line
               x1="50"
               y1="50"
               x2={accentSlot % 2 === 0 ? '82' : '18'}
               y2="18"
-              stroke="#FF4D2D"
+              stroke="#C6F432"
               strokeOpacity="0.85"
               strokeWidth="1.2"
             />
@@ -103,13 +103,13 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                   x={13 + i * 11.2}
                   y={84 - barH}
                   width="5.5"
-                  rx="1"
+                  rx="2.5"
                   height={barH}
-                  fill={highlight ? '#FF4D2D' : '#26262B'}
+                  fill={highlight ? '#C6F432' : '#213026'}
                 />
               );
             })}
-            <line x1="10" y1="84" x2="90" y2="84" stroke="#36363C" strokeWidth="1" />
+            <line x1="10" y1="84" x2="90" y2="84" stroke="#2F4235" strokeWidth="1" />
           </g>
         )}
 
@@ -119,14 +119,14 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
             <path
               d="M12 72 C 30 22, 65 24, 88 54"
               fill="none"
-              stroke="#2A2A30"
+              stroke="#243329"
               strokeWidth="2"
               strokeLinecap="round"
             />
             <path
               d="M12 58 C 34 26, 62 32, 86 24"
               fill="none"
-              stroke={isActive ? '#FF4D2D' : '#5E5D5A'}
+              stroke={isActive ? '#C6F432' : '#4E6655'}
               strokeWidth="1.8"
               strokeLinecap="round"
             />
@@ -134,12 +134,12 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
               cx={accentSlot % 2 === 0 ? 74 : 28}
               cy={accentSlot < 2 ? 32 : 62}
               r="5.5"
-              fill="#FF4D2D"
+              fill="#C6F432"
             />
           </g>
         )}
 
-        {/* Pattern 4: Machined Louvered Grille */}
+        {/* Pattern 4: Louvered Acoustic Grille */}
         {patternType === 4 && (
           <g>
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -149,8 +149,8 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                 y={15 + i * 13}
                 width={i === accentSlot + 1 ? 48 : 76}
                 height="4.5"
-                rx="1"
-                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#FF4D2D' : '#242429'}
+                rx="2"
+                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#C6F432' : '#202E24'}
               />
             ))}
           </g>
@@ -158,9 +158,9 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
       </svg>
 
       {size === 'lg' && (
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between font-mono text-[10px] tracking-wider text-[#8E8D8A]">
+        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between font-mono text-[10px] tracking-wider text-white/60">
           <span>TK-{code}</span>
-          <span className={isActive ? 'text-[#FF4D2D]' : ''}>0 KB SVG</span>
+          <span className={isActive ? 'text-[var(--takt-accent)]' : ''}>0 KB SVG</span>
         </div>
       )}
     </div>

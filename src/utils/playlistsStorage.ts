@@ -2,7 +2,9 @@ import type { CustomPlaylist, Track } from '../types/music';
 
 const PLAYLISTS_KEY = 'takt_custom_playlists_v1';
 const RECENT_KEY = 'takt_recently_played_v1';
-const MAX_RECENT = 14;
+const SEARCH_HISTORY_KEY = 'takt_search_history_v1';
+const MAX_RECENT = 16;
+const MAX_SEARCH_HISTORY = 10;
 
 export function loadPlaylists(): CustomPlaylist[] {
   try {
@@ -56,4 +58,152 @@ export function pushRecentlyPlayed(track: Track): Track[] {
     // Ignore
   }
   return next;
+}
+
+export function loadSearchHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .slice(0, MAX_SEARCH_HISTORY);
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+export function pushSearchHistory(query: string): string[] {
+  const clean = query.trim().slice(0, 120);
+  if (clean.length < 2) return loadSearchHistory();
+  const current = loadSearchHistory().filter((q) => q.toLowerCase() !== clean.toLowerCase());
+  const next = [clean, ...current].slice(0, MAX_SEARCH_HISTORY);
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
+
+export function removeSearchHistoryItem(query: string): string[] {
+  const next = loadSearchHistory().filter((q) => q.toLowerCase() !== query.toLowerCase());
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
+
+export function clearSearchHistory(): string[] {
+  try {
+    localStorage.removeItem(SEARCH_HISTORY_KEY);
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+export function exportPlaylistsToJson(playlists: CustomPlaylist[]): string {
+  return JSON.stringify(
+    {
+      app: 'TAKT',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      playlists,
+    },
+    null,
+    2
+  );
+}
+
+function sanitizeImportedTrack(raw: unknown): Track | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 120) : '';
+  const title = typeof obj.title === 'string' ? obj.title.trim().slice(0, 200) : '';
+  const artist = typeof obj.artist === 'string' ? obj.artist.trim().slice(0, 160) : 'Unknown Artist';
+  if (!id || !title) return null;
+
+  const source =
+    obj.source === 'youtube' || obj.source === 'audius' || obj.source === 'studio'
+      ? obj.source
+      : 'youtube';
+
+  const duration =
+    typeof obj.duration === 'number' && Number.isFinite(obj.duration) && obj.duration > 0
+      ? Math.min(21600, Math.round(obj.duration))
+      : 180;
+
+  return {
+    id,
+    videoId: typeof obj.videoId === 'string' ? obj.videoId.slice(0, 24) : undefined,
+    title,
+    artist,
+    album: typeof obj.album === 'string' ? obj.album.slice(0, 160) : undefined,
+    genre: typeof obj.genre === 'string' ? obj.genre.slice(0, 80) : 'Full Audio',
+    duration,
+    artworkUrl: typeof obj.artworkUrl === 'string' && /^https:\/\//i.test(obj.artworkUrl) ? obj.artworkUrl : null,
+    artworkHdUrl:
+      typeof obj.artworkHdUrl === 'string' && /^https:\/\//i.test(obj.artworkHdUrl) ? obj.artworkHdUrl : null,
+    streamUrl:
+      typeof obj.streamUrl === 'string' && /^https:\/\//i.test(obj.streamUrl) ? obj.streamUrl : null,
+    source,
+    dominantColor: typeof obj.dominantColor === 'string' ? obj.dominantColor.slice(0, 32) : undefined,
+  };
+}
+
+export function parseImportedPlaylistsJson(rawJson: string): CustomPlaylist[] {
+  const parsed = JSON.parse(rawJson) as unknown;
+  const candidateList = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { playlists?: unknown }).playlists)
+      ? ((parsed as { playlists: unknown[] }).playlists)
+      : null;
+
+  if (!candidateList) {
+    throw new Error('Format JSON playlist tidak dikenali.');
+  }
+
+  const now = Date.now();
+  const validPlaylists: CustomPlaylist[] = [];
+
+  for (const item of candidateList.slice(0, 50)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : '';
+    if (!name) continue;
+
+    const rawTracks = Array.isArray(obj.tracks) ? obj.tracks : [];
+    const seenTrackIds = new Set<string>();
+    const tracks: Track[] = [];
+    for (const rawTrack of rawTracks.slice(0, 300)) {
+      const sanitized = sanitizeImportedTrack(rawTrack);
+      if (sanitized && !seenTrackIds.has(sanitized.id)) {
+        seenTrackIds.add(sanitized.id);
+        tracks.push(sanitized);
+      }
+    }
+
+    validPlaylists.push({
+      id: `pl-imp-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      description:
+        typeof obj.description === 'string' ? obj.description.trim().slice(0, 200) : 'Diimpor dari JSON',
+      tracks,
+      createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : now,
+      updatedAt: now,
+    });
+  }
+
+  if (validPlaylists.length === 0) {
+    throw new Error('Tidak ada playlist valid ditemukan di berkas JSON.');
+  }
+
+  return validPlaylists;
 }

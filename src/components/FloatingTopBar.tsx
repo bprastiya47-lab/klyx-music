@@ -9,6 +9,7 @@ import {
   ListMusic,
   RotateCcw,
   Search,
+  Settings,
   Sliders,
   X,
 } from 'lucide-react';
@@ -31,14 +32,15 @@ interface FloatingTopBarProps {
   onToggleExtraDataSaver: () => void;
   onOpenEq: () => void;
   onOpenListen: () => void;
+  onOpenSettings?: () => void;
   onReplayIntro: () => void;
 }
 
 /**
  * Responsive Navigation Shell:
- * - Desktop (md+): Fixed Matte Charcoal Left Studio Rail (236px) with clean typography,
- *   hairline dividers, hardware utility triggers, and integrated search.
- * - Mobile (<md): Compact 52px solid Matte Obsidian top bar strictly within mobile sticky cap.
+ * - Desktop (md+): Fixed Dark-Green Left Studio Rail (236px) with lime accent tokens.
+ * - Mobile (<md): Hidden on Home (Home has its own dedicated dark-green glass mobile header)
+ *   and compact sleek bar on sub-tabs to stay well under the mobile sticky height budget.
  */
 export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   activeTab,
@@ -54,10 +56,11 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   onToggleExtraDataSaver,
   onOpenEq,
   onOpenListen,
+  onOpenSettings,
   onReplayIntro,
 }) => {
   const navItems: { id: NavTab; label: string; icon: React.ReactNode; count?: number }[] = [
-    { id: 'home', label: 'Jelajah', icon: <Disc3 className="w-4 h-4" /> },
+    { id: 'home', label: 'Beranda', icon: <Disc3 className="w-4 h-4" /> },
     { id: 'search', label: 'Eksplorasi', icon: <Compass className="w-4 h-4" /> },
     { id: 'playlists', label: 'Playlist', icon: <ListMusic className="w-4 h-4" /> },
     {
@@ -70,88 +73,91 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
 
   return (
     <>
-      {/* MOBILE TOP BAR (Compact 52px solid bar) */}
-      <header className="md:hidden sticky top-0 z-30 h-[52px] px-4 bg-[#0D0D0F] border-b border-white/[0.07] flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => onSelectTab('home')}
-          aria-label="Kembali ke Jelajah TAKT"
-          className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FF4D2D] rounded-sm"
-        >
-          <TaktLogo compact />
-        </button>
-
-        <div className="flex items-center gap-1.5">
+      {/* MOBILE TOP BAR (Shown on Search / Playlists / Offline; Home uses its own mobile header) */}
+      {activeTab !== 'home' && (
+        <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#0B0F0C]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={onOpenListen}
-            aria-label="Buka TAKT Listen — Pendeteksi Lagu"
-            className="w-10 h-10 rounded-[4px] border border-white/[0.07] bg-[#141417] text-[#FF4D2D] flex items-center justify-center cursor-pointer"
+            onClick={() => onSelectTab('home')}
+            aria-label="Kembali ke Beranda TAKT"
+            className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--takt-accent)] rounded-full"
           >
-            <AudioLines className="w-4 h-4" />
+            <TaktLogo compact />
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleExtraDataSaver}
-            aria-pressed={extraDataSaver}
-            aria-label={extraDataSaver ? 'Matikan mode hemat ekstra' : 'Aktifkan mode hemat ekstra'}
-            className={`w-10 h-10 rounded-[4px] border flex items-center justify-center cursor-pointer ${
-              extraDataSaver
-                ? 'border-[#FF4D2D]/50 bg-[#FF4D2D]/10 text-[#FF4D2D]'
-                : 'border-white/[0.07] bg-[#141417] text-[#8E8D8A]'
-            }`}
-          >
-            {extraDataSaver ? <EyeOff className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenEq}
+              aria-label="Buka Equalizer 5-Band"
+              className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
+                eqEnabled
+                  ? 'border-[var(--takt-accent)]/40 bg-[#141B16] text-[var(--takt-accent)]'
+                  : 'border-white/[0.08] bg-[#141B16] text-white/60'
+              }`}
+            >
+              <Sliders className="w-4 h-4" />
+            </button>
 
-          <button
-            type="button"
-            onClick={onOpenEq}
-            aria-label="Buka Equalizer 5-Band"
-            className={`w-10 h-10 rounded-[4px] border flex items-center justify-center cursor-pointer ${
-              eqEnabled
-                ? 'border-[#FF4D2D]/40 bg-[#141417] text-[#F4F3EF]'
-                : 'border-white/[0.07] bg-[#141417] text-[#8E8D8A]'
-            }`}
-          >
-            <Sliders className="w-4 h-4 text-[#FF4D2D]" />
-          </button>
-        </div>
-      </header>
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                aria-label="Buka Pengaturan"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-white/70 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </header>
+      )}
 
       {/* DESKTOP STUDIO RAIL (Fixed 236px left rail) */}
       <aside
         aria-label="Studio Rail TAKT"
-        className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#111114] border-r border-white/[0.07] flex-col justify-between select-none"
+        className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#0F1611] border-r border-white/[0.06] flex-col justify-between select-none"
       >
         <div className="flex flex-col min-h-0">
           {/* Brand Plate */}
-          <div className="h-16 px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+          <div className="h-16 px-5 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onSelectTab('home')}
-              aria-label="Kembali ke Jelajah TAKT"
-              className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FF4D2D] rounded-sm"
+              aria-label="Kembali ke Beranda TAKT"
+              className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--takt-accent)] rounded-full"
             >
               <TaktLogo compact />
             </button>
 
-            <button
-              type="button"
-              onClick={onReplayIntro}
-              title="Putar ulang animasi intro"
-              aria-label="Putar ulang animasi intro TAKT"
-              className="w-8 h-8 rounded-[4px] hover:bg-white/[0.05] text-[#5E5D5A] hover:text-[#F4F3EF] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onReplayIntro}
+                title="Putar ulang animasi intro"
+                aria-label="Putar ulang animasi intro TAKT"
+                className="w-8 h-8 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  title="Pengaturan"
+                  aria-label="Buka Pengaturan"
+                  className="w-8 h-8 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Quick Catalog Search Field */}
           <div className="px-4 pt-4 pb-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#5E5D5A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchInput}
@@ -159,14 +165,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 onChange={(e) => onQuickSearchChange(e.target.value)}
                 placeholder="Cari katalog..."
                 aria-label="Pencarian cepat katalog global"
-                className="w-full h-9 pl-8 pr-7 rounded-[4px] bg-[#09090B] border border-white/[0.07] focus:border-[#FF4D2D] text-xs text-[#F4F3EF] placeholder:text-[#5E5D5A] focus:outline-none transition-colors"
+                className="w-full h-10 pl-9 pr-8 rounded-full bg-[#141B16] border border-white/[0.06] focus:border-[var(--takt-accent)] text-xs text-white placeholder:text-white/40 focus:outline-none transition-colors"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => onQuickSearchChange('')}
                   aria-label="Hapus pencarian"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -175,7 +181,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           </div>
 
           {/* Primary Navigation */}
-          <nav aria-label="Navigasi utama" className="px-3 py-3 space-y-0.5">
+          <nav aria-label="Navigasi utama" className="px-3 py-3 space-y-1">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -183,26 +189,22 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative w-full h-10 px-3 rounded-[4px] text-[13px] font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`relative w-full h-10 px-3.5 rounded-full text-[13px] font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-white/[0.05] text-[#F4F3EF]'
-                      : 'text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.025]'
+                      ? 'bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold'
+                      : 'text-white/65 hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-2 bottom-2 w-[2px] bg-[#FF4D2D]"
-                    />
-                  )}
                   <span className="inline-flex items-center gap-3 min-w-0">
-                    <span className={active ? 'text-[#FF4D2D]' : 'text-[#8E8D8A]'}>
-                      {item.icon}
-                    </span>
+                    <span>{item.icon}</span>
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.count !== undefined && (
-                    <span className="font-mono text-[11px] tabular-nums text-[#8E8D8A]">
+                    <span
+                      className={`font-mono text-[11px] takt-tabular ${
+                        active ? 'text-[#0B0F0C]/80 font-semibold' : 'text-white/50'
+                      }`}
+                    >
                       {item.count}
                     </span>
                   )}
@@ -212,33 +214,35 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           </nav>
 
           {/* Hardware Instruments Section */}
-          <div className="mx-4 my-2 border-t border-white/[0.07]" />
+          <div className="mx-4 my-2 border-t border-white/[0.06]" />
 
           <div className="px-3 py-2 space-y-1">
             <button
               type="button"
               onClick={onOpenListen}
-              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-3">
-                <AudioLines className="w-4 h-4 text-[#FF4D2D]" />
+                <AudioLines className="w-4 h-4 text-[var(--takt-accent)]" />
                 <span>TAKT Listen</span>
               </span>
-              <span className="font-mono text-[10px] text-[#5E5D5A]">MIC</span>
+              <span className="font-mono text-[10px] text-white/45">MIC</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenEq}
-              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-3">
-                <Sliders className={`w-4 h-4 ${eqEnabled ? 'text-[#FF4D2D]' : 'text-[#8E8D8A]'}`} />
+                <Sliders
+                  className={`w-4 h-4 ${eqEnabled ? 'text-[var(--takt-accent)]' : 'text-white/60'}`}
+                />
                 <span>Equalizer 5-Band</span>
               </span>
               <span
-                className={`font-mono text-[10px] tabular-nums ${
-                  eqEnabled ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
+                className={`font-mono text-[10px] takt-tabular ${
+                  eqEnabled ? 'text-[var(--takt-accent)]' : 'text-white/45'
                 }`}
               >
                 {eqEnabled ? 'ON' : 'OFF'}
@@ -249,19 +253,19 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               type="button"
               onClick={onToggleExtraDataSaver}
               aria-pressed={extraDataSaver}
-              className="w-full h-10 px-3 rounded-[4px] text-[13px] font-medium text-[#8E8D8A] hover:text-[#F4F3EF] hover:bg-white/[0.04] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-3">
                 {extraDataSaver ? (
-                  <EyeOff className="w-4 h-4 text-[#FF4D2D]" />
+                  <EyeOff className="w-4 h-4 text-[var(--takt-accent)]" />
                 ) : (
-                  <ImageIcon className="w-4 h-4 text-[#8E8D8A]" />
+                  <ImageIcon className="w-4 h-4 text-white/60" />
                 )}
                 <span>Hemat Ekstra</span>
               </span>
               <span
-                className={`font-mono text-[10px] tabular-nums ${
-                  extraDataSaver ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
+                className={`font-mono text-[10px] takt-tabular ${
+                  extraDataSaver ? 'text-[var(--takt-accent)]' : 'text-white/45'
                 }`}
               >
                 {extraDataSaver ? '0 KB' : 'STD'}
@@ -271,10 +275,10 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
         </div>
 
         {/* Bottom Quiet Session Info + Optional PWA Install */}
-        <div className="p-4 border-t border-white/[0.07] space-y-3">
-          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-            <span className="text-[#8E8D8A]">{isOnline ? 'Hemat Kuota' : 'Offline Mode'}</span>
-            <span className="text-[#F4F3EF]">{formatBytes(sessionBytes)}</span>
+        <div className="p-4 border-t border-white/[0.06] space-y-3">
+          <div className="flex items-center justify-between text-[11px] font-mono takt-tabular">
+            <span className="text-white/60">{isOnline ? 'Hemat Kuota' : 'Offline Mode'}</span>
+            <span className="text-white">{formatBytes(sessionBytes)}</span>
           </div>
           <PWAInstallButton variant="header" />
         </div>

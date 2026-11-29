@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Check,
   Download,
+  FileDown,
+  FileUp,
+  ListMusic,
   Loader2,
   MoreHorizontal,
   Pause,
+  Pencil,
   Play,
   Plus,
-  Shuffle,
   Trash2,
   X,
 } from 'lucide-react';
 import type { CustomPlaylist, DownloadState, Track } from '../types/music';
+import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { PlaylistCollage } from './PlaylistCollage';
 import { TrackArtwork } from './TrackArtwork';
@@ -22,111 +26,274 @@ import { TrackArtwork } from './TrackArtwork';
 interface PlaylistsViewProps {
   playlists: CustomPlaylist[];
   selectedPlaylistId: string | null;
+  onSelectPlaylist: (id: string | null) => void;
   extraDataSaver: boolean;
   currentTrack: Track | null;
   isPlaying: boolean;
   offlineIds: Set<string>;
   downloads: Record<string, DownloadState>;
   batchProgress: { playlistId: string; done: number; total: number } | null;
-  showCreateModal: boolean;
-  onSetShowCreateModal: (open: boolean) => void;
-  onSelectPlaylist: (id: string | null) => void;
   onCreatePlaylist: (name: string, description: string) => void;
-  onDeletePlaylist: (id: string) => void;
+  onRenamePlaylist?: (playlistId: string, newName: string) => void;
+  onDeletePlaylist: (playlistId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
-  onReorderPlaylistTrack: (playlistId: string, index: number, direction: -1 | 1) => void;
-  onDownloadAllPlaylist: (playlist: CustomPlaylist) => void;
-  onPlayTrack: (track: Track, list: Track[]) => void;
+  onReorderPlaylistTrack?: (playlistId: string, fromIdx: number, toIdx: number) => void;
+  onExportPlaylists?: () => void;
+  onImportPlaylistsJson?: (rawJson: string) => void;
+  onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
   onDownloadTrack: (track: Track) => void;
+  onBatchDownloadPlaylist: (playlist: CustomPlaylist) => void;
   onOpenContextMenu: (track: Track) => void;
-  onGoSearch: () => void;
+  showCreateModal: boolean;
+  onSetShowCreateModal: (open: boolean) => void;
 }
 
 export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   playlists,
   selectedPlaylistId,
+  onSelectPlaylist,
   extraDataSaver,
   currentTrack,
   isPlaying,
   offlineIds,
   downloads,
   batchProgress,
-  showCreateModal,
-  onSetShowCreateModal,
-  onSelectPlaylist,
   onCreatePlaylist,
+  onRenamePlaylist,
   onDeletePlaylist,
   onRemoveTrackFromPlaylist,
   onReorderPlaylistTrack,
-  onDownloadAllPlaylist,
+  onExportPlaylists,
+  onImportPlaylistsJson,
   onPlayTrack,
   onTogglePlayPause,
   onDownloadTrack,
+  onBatchDownloadPlaylist,
   onOpenContextMenu,
-  onGoSearch,
+  showCreateModal,
+  onSetShowCreateModal,
 }) => {
-  const [nameInput, setNameInput] = useState('');
-  const [descInput, setDescInput] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const activePlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
+  const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = nameInput.trim();
-    if (!cleanName) return;
-    onCreatePlaylist(cleanName, descInput.trim());
-    setNameInput('');
-    setDescInput('');
+    if (!newName.trim()) return;
+    onCreatePlaylist(newName.trim(), newDesc.trim());
+    setNewName('');
+    setNewDesc('');
     onSetShowCreateModal(false);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onImportPlaylistsJson) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onImportPlaylistsJson(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-7 sm:pt-10 pb-8">
-      {activePlaylist ? (
-        <div className="space-y-8">
+    <div className="space-y-6 pb-8">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+
+      {!selectedPlaylist ? (
+        <>
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
+                KOLEKSI PRIBADI
+              </p>
+              <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
+                Playlist Saya
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {onImportPlaylistsJson && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Impor JSON Playlist"
+                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Impor</span>
+                </button>
+              )}
+              {onExportPlaylists && (
+                <button
+                  type="button"
+                  onClick={onExportPlaylists}
+                  title="Ekspor JSON Playlist"
+                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Ekspor</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onSetShowCreateModal(true);
+                }}
+                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[12.5px] inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Playlist Baru</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Playlist Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {playlists.map((pl) => {
+              const totalDur = pl.tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
+              const offlineCount = pl.tracks.filter((t) => offlineIds.has(t.id)).length;
+              return (
+                <div
+                  key={pl.id}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onSelectPlaylist(pl.id);
+                  }}
+                  className="group rounded-[24px] bg-[#141B16] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
+                >
+                  <PlaylistCollage
+                    playlistId={pl.id}
+                    name={pl.name}
+                    tracks={pl.tracks}
+                    extraDataSaver={extraDataSaver}
+                    offlineIds={offlineIds}
+                    className="w-20 h-20 rounded-2xl shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-[17px] font-semibold text-[#F5F7F5] truncate group-hover:text-[var(--takt-accent)] transition-colors">
+                      {pl.name}
+                    </h3>
+                    <p className="text-[12px] text-[#9EA89F] line-clamp-1 mt-0.5">
+                      {pl.description || 'Koleksi kustom TAKT'}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-white/55">
+                      <span>{pl.tracks.length} lagu</span>
+                      <span>·</span>
+                      <span>{formatDuration(totalDur)}</span>
+                      {offlineCount > 0 && (
+                        <>
+                          <span>·</span>
+                          <span className="text-[var(--takt-accent)]">{offlineCount} offline</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        /* Selected Playlist Detail */
+        <div className="space-y-5">
           <button
             type="button"
             onClick={() => onSelectPlaylist(null)}
-            className="inline-flex items-center gap-2 text-xs font-medium text-[#8E8D8A] hover:text-[#F4F3EF] transition-colors cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] text-[12.5px] text-white/80 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Daftar Playlist</span>
+            <span>Semua Playlist</span>
           </button>
 
-          {/* Editorial Playlist Header */}
-          <div className="pb-8 border-b border-white/[0.07] flex flex-col sm:flex-row gap-6 items-start sm:items-end">
+          {/* Hero Card */}
+          <div className="rounded-[28px] bg-[#141B16] border border-white/[0.07] p-5 flex flex-col sm:flex-row sm:items-center gap-5">
             <PlaylistCollage
-              playlistId={activePlaylist.id}
-              name={activePlaylist.name}
-              tracks={activePlaylist.tracks}
+              playlistId={selectedPlaylist.id}
+              name={selectedPlaylist.name}
+              tracks={selectedPlaylist.tracks}
               extraDataSaver={extraDataSaver}
               offlineIds={offlineIds}
-              className="w-40 h-40 sm:w-48 sm:h-48 rounded-[4px] border border-white/[0.1] shrink-0"
+              className="w-28 h-28 sm:w-32 sm:h-32 rounded-[22px] shrink-0 mx-auto sm:mx-0"
             />
-
-            <div className="flex-1 min-w-0 space-y-3">
-              <p className="font-mono text-[11px] text-[#FF4D2D]">Playlist Kustom</p>
-              <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight text-[#F4F3EF] leading-[1.06]">
-                {activePlaylist.name}
-              </h1>
-              {activePlaylist.description && (
-                <p className="text-sm text-[#8E8D8A] max-w-xl">{activePlaylist.description}</p>
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              {renamingId === selectedPlaylist.id ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (renameValue.trim() && onRenamePlaylist) {
+                      onRenamePlaylist(selectedPlaylist.id, renameValue.trim());
+                    }
+                    setRenamingId(null);
+                  }}
+                  className="flex items-center gap-2 justify-center sm:justify-start"
+                >
+                  <input
+                    type="text"
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    autoFocus
+                    className="h-10 px-3.5 rounded-full bg-[#0B0F0C] border border-[var(--takt-accent)]/50 text-[15px] text-white focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Simpan
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center justify-center sm:justify-start gap-2">
+                  <h2 className="font-display text-[24px] font-bold text-[#F5F7F5] truncate">
+                    {selectedPlaylist.name}
+                  </h2>
+                  {onRenamePlaylist && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingId(selectedPlaylist.id);
+                        setRenameValue(selectedPlaylist.name);
+                      }}
+                      aria-label="Ubah nama playlist"
+                      className="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
-              <p className="font-mono text-xs text-[#8E8D8A] tabular-nums">
-                {activePlaylist.tracks.length} trek ·{' '}
-                {activePlaylist.tracks.filter((t) => offlineIds.has(t.id)).length} tersimpan offline
+
+              <p className="text-[13px] text-[#9EA89F] mt-1">
+                {selectedPlaylist.description || 'Koleksi kustom TAKT'}
               </p>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <button
                   type="button"
-                  disabled={activePlaylist.tracks.length === 0}
-                  onClick={() =>
-                    activePlaylist.tracks.length > 0 &&
-                    onPlayTrack(activePlaylist.tracks[0], activePlaylist.tracks)
-                  }
-                  className="min-h-[44px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] disabled:opacity-40 text-[#0D0D0F] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  disabled={selectedPlaylist.tracks.length === 0}
+                  onClick={() => {
+                    if (selectedPlaylist.tracks[0]) {
+                      triggerHaptic(8);
+                      onPlayTrack(selectedPlaylist.tracks[0], selectedPlaylist.tracks);
+                    }
+                  }}
+                  className="h-11 px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[13px] inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Putar Playlist</span>
@@ -134,203 +301,157 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
                 <button
                   type="button"
-                  disabled={activePlaylist.tracks.length < 2}
-                  onClick={() => {
-                    const shuffled = [...activePlaylist.tracks].sort(() => Math.random() - 0.5);
-                    onPlayTrack(shuffled[0], shuffled);
-                  }}
-                  className="min-h-[44px] px-4 rounded-[4px] bg-[#141417] hover:bg-[#1A1A1E] border border-white/[0.08] disabled:opacity-40 text-[#F4F3EF] text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Shuffle className="w-4 h-4 text-[#8E8D8A]" />
-                  <span>Acak</span>
-                </button>
-
-                <button
-                  type="button"
                   disabled={
-                    activePlaylist.tracks.length === 0 ||
-                    batchProgress?.playlistId === activePlaylist.id
+                    selectedPlaylist.tracks.length === 0 ||
+                    batchProgress?.playlistId === selectedPlaylist.id
                   }
-                  onClick={() => onDownloadAllPlaylist(activePlaylist)}
-                  className="min-h-[44px] px-4 rounded-[4px] bg-[#141417] hover:border-[#FF4D2D] border border-white/[0.08] disabled:opacity-50 text-[#F4F3EF] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  onClick={() => onBatchDownloadPlaylist(selectedPlaylist)}
+                  className="h-11 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[#F5F7F5] text-[12.5px] font-medium inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
                 >
-                  {batchProgress?.playlistId === activePlaylist.id ? (
+                  {batchProgress?.playlistId === selectedPlaylist.id ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin text-[#FF4D2D]" />
-                      <span className="font-mono tabular-nums">
-                        Mengunduh {batchProgress.done}/{batchProgress.total}...
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />
+                      <span>
+                        {batchProgress.done}/{batchProgress.total}
                       </span>
                     </>
                   ) : (
                     <>
-                      <Download className="w-4 h-4 text-[#FF4D2D]" />
-                      <span>Unduh Semua</span>
+                      <Download className="w-4 h-4 text-[var(--takt-accent)]" />
+                      <span>Simpan Semua Offline</span>
                     </>
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onDeletePlaylist(activePlaylist.id)}
-                  title="Hapus playlist"
-                  className="min-h-[44px] px-3.5 rounded-[4px] border border-white/[0.07] hover:border-red-500/40 hover:text-red-400 text-[#8E8D8A] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Hapus</span>
-                </button>
+                {playlists.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeletePlaylist(selectedPlaylist.id);
+                      onSelectPlaylist(null);
+                    }}
+                    aria-label="Hapus playlist"
+                    className="w-11 h-11 rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-400/25 text-red-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
 
-          {activePlaylist.tracks.length === 0 ? (
-            <div className="rounded-[4px] bg-[#141417] border border-white/[0.07] p-10 text-center space-y-3">
-              <p className="font-display text-2xl font-semibold text-[#F4F3EF]">
-                Playlist ini masih kosong
+          {/* Track List */}
+          {selectedPlaylist.tracks.length === 0 ? (
+            <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-8 text-center space-y-2">
+              <ListMusic className="w-8 h-8 text-white/30 mx-auto" />
+              <p className="font-display text-[16px] font-semibold text-[#F5F7F5]">
+                Playlist masih kosong
               </p>
-              <p className="text-xs sm:text-sm text-[#8E8D8A] max-w-md mx-auto">
-                Ketuk ikon titik tiga (<strong className="text-[#F4F3EF]">•••</strong>) pada lagu
-                mana pun di Jelajah atau Eksplorasi, lalu pilih Tambahkan ke Playlist.
+              <p className="text-[12.5px] text-[#9EA89F]">
+                Tambahkan lagu dari tombol titik tiga atau layar Sedang Diputar.
               </p>
-              <button
-                type="button"
-                onClick={onGoSearch}
-                className="min-h-[44px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] text-xs font-semibold cursor-pointer"
-              >
-                Eksplorasi Lagu
-              </button>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.07] border-b border-white/[0.07]">
-              {activePlaylist.tracks.map((track, idx) => {
-                const isCurrent = currentTrack?.id === track.id;
-                const isTrackPlaying = isCurrent && isPlaying;
+            <div className="space-y-2">
+              {selectedPlaylist.tracks.map((track, idx) => {
+                const isActive = currentTrack?.id === track.id;
                 const isSaved = offlineIds.has(track.id);
-                const dl = downloads[track.id];
+                const isDownloading = downloads[track.id]?.status === 'downloading';
 
                 return (
                   <div
-                    key={`${track.id}-${idx}`}
-                    className={`py-3 px-2 -mx-2 rounded-[4px] flex items-center gap-3 transition-colors ${
-                      isCurrent ? 'bg-[#141417]' : 'hover:bg-[#141417]/60'
+                    key={track.id}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      if (isActive) onTogglePlayPause();
+                      else onPlayTrack(track, selectedPlaylist.tracks);
+                    }}
+                    className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
+                        : 'bg-[#141B16] border-white/[0.06] hover:border-white/[0.14]'
                     }`}
                   >
-                    <span
-                      className={`font-mono text-xs tabular-nums w-6 text-right shrink-0 ${
-                        isCurrent ? 'text-[#FF4D2D]' : 'text-[#5E5D5A]'
-                      }`}
-                    >
-                      {String(idx + 1).padStart(2, '0')}
+                    <span className="font-mono text-[11px] text-white/40 w-5 text-center shrink-0">
+                      {idx + 1}
                     </span>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        isCurrent
-                          ? onTogglePlayPause()
-                          : onPlayTrack(track, activePlaylist.tracks)
-                      }
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <div className="relative w-11 h-11 rounded-[3px] overflow-hidden border border-white/[0.08] shrink-0">
-                        <TrackArtwork
-                          track={track}
-                          extraDataSaver={extraDataSaver}
-                          isOfflineSaved={isSaved}
-                          isActive={isCurrent}
-                          className="w-full h-full rounded-none"
-                        />
-                        {isCurrent && (
-                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                            {isTrackPlaying ? (
-                              <Pause className="w-4 h-4 text-[#FF4D2D] fill-[#FF4D2D]" />
-                            ) : (
-                              <Play className="w-4 h-4 text-[#FF4D2D] fill-[#FF4D2D]" />
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-medium truncate ${
-                            isCurrent ? 'text-[#FF4D2D]' : 'text-[#F4F3EF]'
-                          }`}
-                        >
-                          {track.title}
-                        </p>
-                        <div className="flex items-center gap-1.5 text-xs text-[#8E8D8A] truncate mt-0.5">
-                          <span className="truncate">{track.artist}</span>
-                          <span>·</span>
-                          <span className="font-mono text-[11px] tabular-nums shrink-0">
-                            {formatDuration(track.duration)}
-                          </span>
-                          {isSaved && (
-                            <>
-                              <span>·</span>
-                              <span className="font-mono text-[10px] text-[#FF4D2D] shrink-0">
-                                Offline
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => onReorderPlaylistTrack(activePlaylist.id, idx, -1)}
-                        aria-label="Geser ke atas"
-                        className="w-8 h-8 rounded-[4px] hover:bg-white/[0.06] disabled:opacity-25 flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                    <TrackArtwork
+                      track={track}
+                      extraDataSaver={extraDataSaver}
+                      className="w-11 h-11 rounded-2xl shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[13.5px] font-semibold truncate ${
+                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                        }`}
                       >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === activePlaylist.tracks.length - 1}
-                        onClick={() => onReorderPlaylistTrack(activePlaylist.id, idx, 1)}
-                        aria-label="Geser ke bawah"
-                        className="w-8 h-8 rounded-[4px] hover:bg-white/[0.06] disabled:opacity-25 flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
+                        {track.title}
+                      </p>
+                      <p className="text-[12px] text-[#9EA89F] truncate">
+                        {track.artist} · {formatDuration(track.duration)}
+                      </p>
+                    </div>
 
-                      {!isSaved ? (
-                        <button
-                          type="button"
-                          onClick={() => onDownloadTrack(track)}
-                          disabled={dl?.status === 'downloading'}
-                          aria-label={`Simpan offline ${track.title}`}
-                          className="w-8 h-8 rounded-[4px] hover:bg-white/[0.06] flex items-center justify-center text-[#8E8D8A] hover:text-[#FF4D2D] cursor-pointer"
-                        >
-                          {dl?.status === 'downloading' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF4D2D]" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="w-8 h-8 flex items-center justify-center text-[#FF4D2D]">
-                          <Check className="w-3.5 h-3.5" />
-                        </span>
+                    <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      {onReorderPlaylistTrack && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => onReorderPlaylistTrack(selectedPlaylist.id, idx, idx - 1)}
+                            aria-label="Naikkan urutan"
+                            className="w-8 h-8 rounded-full text-white/45 hover:text-white disabled:opacity-20 flex items-center justify-center cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === selectedPlaylist.tracks.length - 1}
+                            onClick={() => onReorderPlaylistTrack(selectedPlaylist.id, idx, idx + 1)}
+                            aria-label="Turunkan urutan"
+                            className="w-8 h-8 rounded-full text-white/45 hover:text-white disabled:opacity-20 flex items-center justify-center cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
-
+                      <button
+                        type="button"
+                        onClick={() => onDownloadTrack(track)}
+                        disabled={isSaved || isDownloading}
+                        aria-label="Simpan offline"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
+                          isSaved ? 'text-[var(--takt-accent)]' : 'text-white/55 hover:text-white'
+                        }`}
+                      >
+                        {isDownloading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />
+                        ) : isSaved ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <Download className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTrackFromPlaylist(selectedPlaylist.id, track.id)}
+                        aria-label="Hapus dari playlist"
+                        className="w-9 h-9 rounded-full text-white/45 hover:text-red-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => onOpenContextMenu(track)}
                         aria-label="Opsi lagu"
-                        className="hidden sm:flex w-8 h-8 rounded-[4px] hover:bg-white/[0.06] items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                        className="w-9 h-9 rounded-full text-white/45 hover:text-white flex items-center justify-center cursor-pointer"
                       >
-                        <MoreHorizontal className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onRemoveTrackFromPlaylist(activePlaylist.id, track.id)}
-                        aria-label={`Keluarkan ${track.title} dari playlist`}
-                        className="w-8 h-8 rounded-[4px] hover:bg-red-500/10 flex items-center justify-center text-[#8E8D8A] hover:text-red-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {isActive && isPlaying ? (
+                          <Pause className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                        ) : (
+                          <MoreHorizontal className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -339,161 +460,56 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             </div>
           )}
         </div>
-      ) : (
-        <div className="space-y-8">
-          <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-white/[0.07]">
-            <div>
-              <p className="font-mono text-[11px] text-[#8E8D8A]">Koleksi Pribadi</p>
-              <h1 className="mt-1.5 font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#F4F3EF] leading-[1.05]">
-                Playlist Kamu
-              </h1>
-              <p className="text-xs sm:text-sm text-[#8E8D8A] mt-2">
-                Sampul kolase 4 trek otomatis dengan unduh satu klik ke Offline Deck.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onSetShowCreateModal(true)}
-              className="min-h-[44px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] text-[#0D0D0F] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Buat Playlist</span>
-            </button>
-          </header>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
-            {playlists.map((pl) => {
-              const savedCount = pl.tracks.filter((t) => offlineIds.has(t.id)).length;
-              return (
-                <article
-                  key={pl.id}
-                  onClick={() => onSelectPlaylist(pl.id)}
-                  className="group cursor-pointer flex flex-col"
-                >
-                  <div className="relative rounded-[4px] overflow-hidden border border-white/[0.08] group-hover:border-white/[0.22] transition-colors bg-[#141417]">
-                    <PlaylistCollage
-                      playlistId={pl.id}
-                      name={pl.name}
-                      tracks={pl.tracks}
-                      extraDataSaver={extraDataSaver}
-                      offlineIds={offlineIds}
-                      className="w-full aspect-square rounded-none border-0"
-                    />
-                    {pl.tracks.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onPlayTrack(pl.tracks[0], pl.tracks);
-                        }}
-                        aria-label={`Putar playlist ${pl.name}`}
-                        className="absolute bottom-2.5 right-2.5 w-10 h-10 rounded-full bg-[#FF4D2D] text-[#0D0D0F] flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all cursor-pointer"
-                      >
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="mt-2.5">
-                    <h2 className="font-display text-xl font-semibold text-[#F4F3EF] truncate group-hover:text-white">
-                      {pl.name}
-                    </h2>
-                    <p className="font-mono text-[11px] tabular-nums text-[#8E8D8A] truncate mt-0.5">
-                      {pl.tracks.length} trek
-                      {savedCount > 0 ? ` · ${savedCount} offline` : ''}
-                    </p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
       )}
 
-      {/* CREATE PLAYLIST MODAL */}
+      {/* Create Playlist Modal */}
       {showCreateModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Buat Playlist Baru"
-          onClick={() => onSetShowCreateModal(false)}
-        >
+        <div className="fixed inset-0 z-[72] flex items-end md:items-center justify-center md:p-6">
+          <div
+            onClick={() => onSetShowCreateModal(false)}
+            className="absolute inset-0 bg-black/75 backdrop-blur-md"
+          />
           <form
             onSubmit={handleCreateSubmit}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-[6px] bg-[#141417] border border-white/[0.1] p-6 space-y-5 shadow-2xl"
+            className="relative w-full md:max-w-[440px] rounded-t-[28px] md:rounded-[28px] bg-[#101612] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
           >
-            <div className="flex items-center justify-between border-b border-white/[0.07] pb-4">
-              <h2 className="font-display text-2xl font-semibold text-[#F4F3EF]">
-                Buat Playlist Kustom
-              </h2>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-[20px] font-bold text-[#F5F7F5]">
+                Buat Playlist Baru
+              </h3>
               <button
                 type="button"
                 onClick={() => onSetShowCreateModal(false)}
-                aria-label="Tutup dialog"
-                className="w-9 h-9 rounded-[4px] border border-white/[0.07] hover:border-white/[0.2] flex items-center justify-center text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
+                className="w-9 h-9 rounded-full bg-white/[0.06] flex items-center justify-center text-white/70 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="playlist-name-input"
-                  className="block text-xs font-medium text-[#8E8D8A] mb-1.5"
-                >
-                  Nama Playlist
-                </label>
-                <input
-                  id="playlist-name-input"
-                  type="text"
-                  required
-                  maxLength={50}
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Misal: Late Night Ambient & Focus"
-                  className="w-full h-11 px-3.5 rounded-[4px] bg-[#09090B] border border-white/[0.08] text-sm text-[#F4F3EF] placeholder:text-[#5E5D5A] focus:outline-none focus:border-[#FF4D2D]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="playlist-desc-input"
-                  className="block text-xs font-medium text-[#8E8D8A] mb-1.5"
-                >
-                  Deskripsi (Opsional)
-                </label>
-                <textarea
-                  id="playlist-desc-input"
-                  rows={2}
-                  maxLength={140}
-                  value={descInput}
-                  onChange={(e) => setDescInput(e.target.value)}
-                  placeholder="Koleksi lagu untuk perjalanan tanpa sinyal..."
-                  className="w-full p-3.5 rounded-[4px] bg-[#09090B] border border-white/[0.08] text-sm text-[#F4F3EF] placeholder:text-[#5E5D5A] focus:outline-none focus:border-[#FF4D2D] resize-none"
-                />
-              </div>
+            <div className="space-y-3">
+              <input
+                type="text"
+                required
+                maxLength={64}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Nama playlist (mis. Malam Tenang)"
+                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[14px] text-[#F5F7F5]"
+              />
+              <input
+                type="text"
+                maxLength={140}
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="Deskripsi singkat (opsional)"
+                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#F5F7F5]"
+              />
             </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => onSetShowCreateModal(false)}
-                className="min-h-[42px] px-4 rounded-[4px] border border-white/[0.08] text-xs font-medium text-[#8E8D8A] hover:text-[#F4F3EF] cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={!nameInput.trim()}
-                className="min-h-[42px] px-5 rounded-[4px] bg-[#FF4D2D] hover:bg-[#FF6245] disabled:opacity-40 text-[#0D0D0F] text-xs font-semibold cursor-pointer"
-              >
-                Simpan Playlist
-              </button>
-            </div>
+            <button
+              type="submit"
+              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[14px] takt-lime-glow cursor-pointer"
+            >
+              Simpan Playlist
+            </button>
           </form>
         </div>
       )}

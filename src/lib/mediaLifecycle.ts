@@ -119,17 +119,73 @@ export function syncAndroidNativeMedia(track: Track | null, isPlaying: boolean):
   }
 }
 
+export interface LiveDurationCandidates {
+  audioDuration?: number | null;
+  youtubeDuration?: number | null;
+  resolvedDuration?: number | null;
+}
+
+function isValidDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Single authoritative duration resolver with strict priority:
+ * audio.duration -> ytPlayer.getDuration() -> resolved.resolvedDuration -> track.duration -> 0 (unknown).
+ */
+export function getBestDuration(
+  track: Pick<Track, 'duration'> | null | undefined,
+  liveDuration?: number | LiveDurationCandidates | null
+): number {
+  if (typeof liveDuration === 'number') {
+    if (isValidDuration(liveDuration)) return liveDuration;
+  } else if (liveDuration && typeof liveDuration === 'object') {
+    if (isValidDuration(liveDuration.audioDuration)) return liveDuration.audioDuration;
+    if (isValidDuration(liveDuration.youtubeDuration)) return liveDuration.youtubeDuration;
+    if (isValidDuration(liveDuration.resolvedDuration)) return liveDuration.resolvedDuration;
+  }
+  if (isValidDuration(track?.duration)) return track.duration;
+  return 0;
+}
+
+/**
+ * Clamps playback position (seconds) cleanly to [0, duration] when duration is known, or [0, +inf) otherwise.
+ */
+export function clampPlaybackPosition(positionSeconds: number, durationSeconds: number): number {
+  const safePos = Number.isFinite(positionSeconds) && positionSeconds > 0 ? positionSeconds : 0;
+  if (isValidDuration(durationSeconds)) {
+    return Math.min(safePos, durationSeconds);
+  }
+  return safePos;
+}
+
+let hasWarnedMissingSyncTiming = false;
+
+export function resetMissingSyncTimingWarningForTest(): void {
+  hasWarnedMissingSyncTiming = false;
+}
+
 export function syncAndroidNativeTiming(positionSeconds: number, durationSeconds: number): void {
   if (typeof window === 'undefined') return;
   const bridge = window.TaktAndroidMedia;
-  if (!bridge || typeof bridge.syncTiming !== 'function') return;
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
+  if (!bridge) return;
+  if (typeof bridge.syncTiming !== 'function') {
+    if (!hasWarnedMissingSyncTiming) {
+      hasWarnedMissingSyncTiming = true;
+      console.warn(
+        '[TAKT] window.TaktAndroidMedia terdeteksi tetapi method syncTiming(positionMs, durationMs) belum tersedia di APK native.'
+      );
+    }
+    return;
+  }
 
-  const safePos = Number.isFinite(positionSeconds)
-    ? Math.max(0, Math.min(positionSeconds, durationSeconds))
-    : 0;
+  const hasValidDur = isValidDuration(durationSeconds);
+  const safePos = clampPlaybackPosition(positionSeconds, hasValidDur ? durationSeconds : 0);
+  const posMs = Math.round(safePos * 1000);
+  const durMs = hasValidDur ? Math.round(durationSeconds * 1000) : -1;
+
   try {
-    bridge.syncTiming(Math.round(safePos * 1000), Math.round(durationSeconds * 1000));
+    bridge.syncTiming(posMs, durMs);
   } catch {
     // Ignore native WebView bridge errors
   }
@@ -139,6 +195,7 @@ export function syncAndroidNativeTiming(positionSeconds: number, durationSeconds
  * Registers the global `window.__taktNativeMediaCmd` receiver invoked by Android's
  * `MainActivity.sendMediaCommand` when the user taps Previous, Play/Pause, Next, Seek, or Stop
  * in the native media notification or lock screen.
+ * `seek:<posMs>` receives milliseconds from Android MediaSessionCompat.Callback.onSeekTo(long posMs).
  */
 export function registerAndroidMediaCommandBridge(
   callbacks: AndroidMediaCommandCallbacks
@@ -147,9 +204,9 @@ export function registerAndroidMediaCommandBridge(
 
   const handler = (cmd: string) => {
     if (cmd.startsWith('seek:')) {
-      const sec = Number.parseFloat(cmd.slice(5));
-      if (Number.isFinite(sec) && sec >= 0) {
-        callbacks.onSeekTo?.(sec);
+      const posMs = Number.parseFloat(cmd.slice(5));
+      if (Number.isFinite(posMs) && posMs >= 0) {
+        callbacks.onSeekTo?.(posMs / 1000);
       }
       return;
     }
@@ -266,16 +323,14 @@ export function updateMediaSessionPositionState(
   durationSeconds: number,
   playbackRate = 1
 ): void {
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
-
-  const safePosition = Number.isFinite(positionSeconds)
-    ? Math.max(0, Math.min(positionSeconds, durationSeconds))
-    : 0;
+  const hasValidDur = isValidDuration(durationSeconds);
+  const safePosition = clampPlaybackPosition(positionSeconds, hasValidDur ? durationSeconds : 0);
   const safeRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
 
-  // Always keep Android native TaktAudioService notification duration & progress in sync
-  syncAndroidNativeTiming(safePosition, durationSeconds);
+  // Always push timing to Android native TaktAudioService (sends durationMs = -1 when unknown)
+  syncAndroidNativeTiming(safePosition, hasValidDur ? durationSeconds : -1);
 
+  if (!hasValidDur) return;
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession;
   if (typeof ms.setPositionState !== 'function') return;

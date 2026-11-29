@@ -22,17 +22,17 @@ export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({ size = 26, className
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      <rect x="3.5" y="16" width="4" height="12" rx="1" fill="#F4F3EF" />
+      <rect x="3.5" y="16" width="4" height="12" rx="1.5" fill="#FFFFFF" />
       <rect
         x="14.8"
         y="4"
         width="4"
         height="24"
-        rx="1"
-        fill="#FF4D2D"
+        rx="1.5"
+        style={{ fill: 'var(--takt-accent, #C6F432)' }}
         transform="rotate(12 16.8 16)"
       />
-      <rect x="25.2" y="10" width="4" height="18" rx="1" fill="#F4F3EF" />
+      <rect x="25.2" y="10" width="4" height="18" rx="1.5" fill="#FFFFFF" />
     </svg>
   );
 };
@@ -56,7 +56,7 @@ export const TaktLogo: React.FC<TaktLogoProps> = ({ compact = false, size }) => 
     <div className="inline-flex items-center gap-2.5 shrink-0 select-none">
       <TaktBeatMark size={markSize} />
       <span
-        className={`font-sans font-bold uppercase tracking-[0.06em] text-[#F4F3EF] leading-none whitespace-nowrap ${wordmarkClass}`}
+        className={`font-display font-bold uppercase tracking-[0.06em] text-white leading-none whitespace-nowrap ${wordmarkClass}`}
       >
         TAKT
       </span>

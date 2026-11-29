@@ -57,12 +57,12 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Recessed Matte Well background
-      ctx.fillStyle = '#09090B';
+      // Recessed Dark-Green Well background
+      ctx.fillStyle = '#080C09';
       ctx.fillRect(0, 0, w, h);
 
       // Precision horizontal dB graticule hairlines
-      ctx.strokeStyle = 'rgba(244, 243, 239, 0.05)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
       ctx.lineWidth = 1;
       for (let g = 1; g <= 3; g++) {
         const y = Math.round((h * g) / 4) + 0.5;
@@ -148,19 +148,19 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         for (let s = 0; s < totalSegs; s++) {
           const sy = h - 5 - (s + 1) * (segH + segGap) + segGap;
           const segRatio = (s * (segH + segGap)) / maxBarH;
-          if (segRatio > 0.72) {
-            ctx.fillStyle = '#FF4D2D'; // Signal Vermilion peak zone
-          } else if (segRatio > 0.38) {
-            ctx.fillStyle = '#C8C6C0'; // Brushed Ivory mid zone
+          if (segRatio > 0.62) {
+            ctx.fillStyle = '#C6F432'; // Lime peak zone
+          } else if (segRatio > 0.34) {
+            ctx.fillStyle = 'rgba(198, 244, 50, 0.55)'; // Soft lime mid zone
           } else {
-            ctx.fillStyle = '#474644'; // Warm Ash base zone
+            ctx.fillStyle = '#2B3A30'; // Deep green base zone
           }
           ctx.fillRect(x, sy, barW, segH);
         }
 
         // Sharp peak-hold cap
         const peakY = h - 5 - Math.max(2, peaks[i] * maxBarH) - 2;
-        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#FF4D2D' : '#2C2C30';
+        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#C6F432' : '#243128';
         ctx.fillRect(x, Math.max(3, peakY), barW, 1.5);
       }
 
@@ -173,7 +173,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   }, [barCount, dspMode, eqEnabled, eqGains, getAnalyserNode, isPlaying]);
 
   return (
-    <div className="w-full rounded-[4px] border border-white/[0.07] bg-[#09090B] overflow-hidden">
+    <div className="w-full rounded-[20px] border border-white/[0.06] bg-[#080C09] overflow-hidden">
       <canvas
         ref={canvasRef}
         style={{ height: `${height}px` }}
