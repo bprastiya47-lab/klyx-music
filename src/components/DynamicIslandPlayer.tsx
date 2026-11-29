@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -46,8 +46,11 @@ import {
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
-import { SpectrumVisualizer } from './SpectrumVisualizer';
 import { TrackArtwork } from './TrackArtwork';
+
+const SpectrumVisualizer = lazy(() =>
+  import('./SpectrumVisualizer').then((m) => ({ default: m.SpectrumVisualizer }))
+);
 
 interface DynamicIslandPlayerProps {
   player: AudioPlayerController;
@@ -1661,15 +1664,21 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         </div>
 
                         <div className="space-y-3">
-                          <SpectrumVisualizer
-                            getAnalyserNode={player.getAnalyserNode}
-                            isPlaying={player.isPlaying}
-                            dspMode={player.dspMode}
-                            eqGains={player.eqGains}
-                            eqEnabled={player.eqEnabled}
-                            height={54}
-                            barCount={36}
-                          />
+                          <Suspense
+                            fallback={
+                              <div className="h-[54px] w-full rounded-2xl bg-white/[0.04] animate-pulse" />
+                            }
+                          >
+                            <SpectrumVisualizer
+                              getAnalyserNode={player.getAnalyserNode}
+                              isPlaying={player.isPlaying}
+                              dspMode={player.dspMode}
+                              eqGains={player.eqGains}
+                              eqEnabled={player.eqEnabled}
+                              height={54}
+                              barCount={36}
+                            />
+                          </Suspense>
 
                           <button
                             type="button"
@@ -1781,15 +1790,21 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             </div>
 
             <div className="my-auto py-8">
-              <SpectrumVisualizer
-                getAnalyserNode={player.getAnalyserNode}
-                isPlaying={player.isPlaying}
-                dspMode={player.dspMode}
-                eqGains={player.eqGains}
-                eqEnabled={player.eqEnabled}
-                height={260}
-                barCount={48}
-              />
+              <Suspense
+                fallback={
+                  <div className="h-[260px] w-full rounded-3xl bg-white/[0.04] animate-pulse" />
+                }
+              >
+                <SpectrumVisualizer
+                  getAnalyserNode={player.getAnalyserNode}
+                  isPlaying={player.isPlaying}
+                  dspMode={player.dspMode}
+                  eqGains={player.eqGains}
+                  eqEnabled={player.eqEnabled}
+                  height={260}
+                  barCount={48}
+                />
+              </Suspense>
             </div>
 
             <div className="flex items-center justify-center gap-5 pb-4">

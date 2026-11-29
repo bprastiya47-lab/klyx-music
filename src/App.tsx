@@ -1332,7 +1332,17 @@ export default function App() {
               )}
 
               {activeTab === 'playlists' && (
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <div className="space-y-4 py-4 animate-pulse">
+                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
+                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
+                      </div>
+                    </div>
+                  }
+                >
                   <PlaylistsView
                     playlists={playlists}
                     selectedPlaylistId={selectedPlaylistId}
@@ -1363,7 +1373,14 @@ export default function App() {
               )}
 
               {activeTab === 'offline' && (
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <div className="space-y-4 py-4 animate-pulse">
+                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="h-44 rounded-[26px] bg-[#141B16]" />
+                    </div>
+                  }
+                >
                   <OfflineDeckView
                     offlineTracks={offlineTracks}
                     isOnline={isOnline}
