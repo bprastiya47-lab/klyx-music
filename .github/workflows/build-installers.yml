@@ -26,10 +26,10 @@ jobs:
       - name: Install dependencies & Electron
         run: |
           npm install --legacy-peer-deps
-          npm install -D electron electron-builder --legacy-peer-deps
+          npm install -D electron@31 electron-builder@24 --legacy-peer-deps
 
       - name: Build TAKT Windows .exe
-        run: npx vite build && npx electron-builder --win nsis --config.win.signAndEditExecutable=false
+        run: npx vite build && npx electron-builder --win nsis --config.win.signAndEditExecutable=false --config.win.icon=null
 
       - name: Upload Windows .exe Artifact
         uses: actions/upload-artifact@v4
@@ -63,7 +63,7 @@ jobs:
       - name: Setup Capacitor Android
         run: |
           rm -rf android
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
           npx cap add android
           npx cap sync android
 
@@ -101,11 +101,12 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
 
-      - name: Setup Capacitor iOS
+      - name: Setup Capacitor iOS & Fix Deployment Target
         run: |
           rm -rf ios
-          npm install @capacitor/core @capacitor/cli @capacitor/ios --legacy-peer-deps
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6 --legacy-peer-deps
           npx cap add ios
+          sed -i '' "s/platform :ios, '13.0'/platform :ios, '14.0'/g" ios/App/Podfile
           npx cap sync ios
 
       - name: Add Microphone Usage Description to Info.plist
@@ -115,7 +116,7 @@ jobs:
 
       - name: Build Unsigned iOS App & Package .ipa
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          xcodebuild -project ios/App/App.xcodeproj -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/App.app Payload/
           zip -r TAKT-iOS.ipa Payload
