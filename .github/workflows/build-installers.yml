@@ -61,6 +61,7 @@ jobs:
       - name: Install dependencies & Build Web
         run: |
           npm install --legacy-peer-deps
+          npm uninstall @capgo/capacitor-media-session --legacy-peer-deps || true
           npm run build
 
       - name: Setup Capacitor Android
@@ -102,6 +103,7 @@ jobs:
       - name: Install dependencies & Build Web
         run: |
           npm install --legacy-peer-deps
+          npm uninstall @capgo/capacitor-media-session --legacy-peer-deps || true
           npm run build
 
       - name: Setup Capacitor iOS & Fix Deployment Target
