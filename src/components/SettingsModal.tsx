@@ -34,6 +34,11 @@ import {
   type VideoModePreference,
 } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
+import {
+  isAndroidNativeBridgeAvailable,
+  isIgnoringAndroidBatteryOptimizations,
+  requestAndroidBatteryOptimizationExemption,
+} from '../lib/mediaLifecycle';
 import { fetchSourceDiagnostics } from '../services/sources/registry';
 import type { SourceDiagnosticItem } from '../services/sources/types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -505,6 +510,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                   )}
                 </div>
+
+                {/* Android APK Optional Battery Optimization Exemption (user-triggered only) */}
+                {isAndroidNativeBridgeAvailable() &&
+                  typeof window !== 'undefined' &&
+                  typeof window.TaktAndroidMedia?.requestBatteryOptimizationExemption ===
+                    'function' && (
+                    <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[13.5px] font-medium text-[#F5F7F5]">
+                          {isEn
+                            ? 'Stable background playback'
+                            : 'Putar stabil di latar belakang'}
+                        </p>
+                        <p className="text-[11.5px] text-[#9EA89F]">
+                          {isIgnoringAndroidBatteryOptimizations()
+                            ? isEn
+                              ? 'Battery optimization exemption is active'
+                              : 'Pengecualian optimasi baterai sudah aktif'
+                            : isEn
+                              ? 'Prevent Android from stopping audio when screen is off'
+                              : 'Minta pengecualian optimasi baterai agar audio tidak terhenti saat layar mati'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          requestAndroidBatteryOptimizationExemption();
+                        }}
+                        className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-[11.5px] font-semibold text-[var(--takt-accent)] shrink-0 cursor-pointer"
+                      >
+                        {isIgnoringAndroidBatteryOptimizations() ? 'Aktif' : 'Atur'}
+                      </button>
+                    </div>
+                  )}
               </section>
 
               {/* 3. Diagnostik Sumber (Multi-Source Health) */}
