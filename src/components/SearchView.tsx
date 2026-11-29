@@ -231,6 +231,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(60);
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const swipeRowStartRef = useRef<{ x: number; y: number; trackId: string } | null>(null);
+  const swipeConsumedRef = useRef<boolean>(false);
   const effQuality = resolveEffectiveQuality(audioQuality);
 
   // Reset window slice when query changes
@@ -646,8 +648,37 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 <div
                   key={track.id}
                   onMouseEnter={() => prefetchResolve(track, effQuality, extraDataSaver)}
-                  onTouchStart={() => prefetchResolve(track, effQuality, extraDataSaver)}
+                  onTouchStart={(e) => {
+                    prefetchResolve(track, effQuality, extraDataSaver);
+                    const touch = e.touches[0];
+                    if (touch) {
+                      swipeConsumedRef.current = false;
+                      swipeRowStartRef.current = {
+                        x: touch.clientX,
+                        y: touch.clientY,
+                        trackId: track.id,
+                      };
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    const start = swipeRowStartRef.current;
+                    swipeRowStartRef.current = null;
+                    const touch = e.changedTouches[0];
+                    if (!start || !touch || start.trackId !== track.id) return;
+                    const dx = touch.clientX - start.x;
+                    const dy = touch.clientY - start.y;
+                    // K4: Swipe right on a result row -> quick add to queue
+                    if (dx > 64 && Math.abs(dy) < 36 && onAddToQueue) {
+                      swipeConsumedRef.current = true;
+                      triggerHaptic(10);
+                      onAddToQueue(track);
+                    }
+                  }}
                   onClick={() => {
+                    if (swipeConsumedRef.current) {
+                      swipeConsumedRef.current = false;
+                      return;
+                    }
                     triggerHaptic(6);
                     if (isActive) onTogglePlayPause();
                     else onPlayTrack(track, displayedResults);
