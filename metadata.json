@@ -1,0 +1,6 @@
+{
+  "name": "TAKT",
+  "description": "Precision Global Audio Streaming & Offline Deck. Pemutar musik hemat kuota dengan katalog global berdurasi penuh, pendeteksi lagu, simpan offline IndexedDB, Equalizer 5-Band, dan dukungan PWA.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

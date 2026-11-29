@@ -1,0 +1,178 @@
+import type { OfflineTrackMeta, Track } from '../types/music';
+
+const DB_NAME = 'takt_offline_deck_v2';
+const DB_VERSION = 1;
+const STORE_META = 'tracks_meta';
+const STORE_BLOBS = 'tracks_blobs';
+
+export interface OfflineBlobRecord {
+  id: string;
+  audioBlob: Blob;
+  artworkBlob: Blob | null;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openOfflineDB(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB tidak tersedia di perangkat ini.'));
+      return;
+    }
+
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_META)) {
+        db.createObjectStore(STORE_META, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_BLOBS)) {
+        db.createObjectStore(STORE_BLOBS, { keyPath: 'id' });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('Gagal membuka IndexedDB.'));
+    };
+  });
+
+  return dbPromise;
+}
+
+export async function saveTrackOffline(
+  track: Track,
+  audioBlob: Blob,
+  artworkBlob: Blob | null,
+  lyrics?: { syncedRaw?: string | null; plain?: string | null }
+): Promise<OfflineTrackMeta> {
+  const db = await openOfflineDB();
+  const totalBytes = audioBlob.size + (artworkBlob ? artworkBlob.size : 0);
+
+  const meta: OfflineTrackMeta = {
+    id: track.id,
+    videoId: track.videoId,
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    genre: track.genre,
+    duration: track.duration,
+    source: track.source,
+    artworkUrl: track.artworkUrl,
+    artworkHdUrl: track.artworkHdUrl,
+    streamUrl: track.streamUrl,
+    dominantColor: track.dominantColor,
+    syncedLyricsRaw: lyrics?.syncedRaw || null,
+    plainLyrics: lyrics?.plain || null,
+    byteSize: totalBytes,
+    hasArtworkBlob: Boolean(artworkBlob),
+    savedAt: Date.now(),
+  };
+
+  const blobRecord: OfflineBlobRecord = {
+    id: track.id,
+    audioBlob,
+    artworkBlob,
+  };
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_META, STORE_BLOBS], 'readwrite');
+    tx.objectStore(STORE_META).put(meta);
+    tx.objectStore(STORE_BLOBS).put(blobRecord);
+
+    tx.oncomplete = () => resolve(meta);
+    tx.onerror = () => reject(tx.error || new Error('Gagal menyimpan lagu ke memori lokal.'));
+    tx.onabort = () => reject(tx.error || new Error('Penyimpanan dibatalkan (kuota penuh).'));
+  });
+}
+
+export async function getOfflineMeta(id: string): Promise<OfflineTrackMeta | null> {
+  try {
+    const db = await openOfflineDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_META, 'readonly');
+      const req = tx.objectStore(STORE_META).get(id);
+      req.onsuccess = () => resolve((req.result as OfflineTrackMeta) || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getAllOfflineTracks(): Promise<OfflineTrackMeta[]> {
+  try {
+    const db = await openOfflineDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_META, 'readonly');
+      const req = tx.objectStore(STORE_META).getAll();
+      req.onsuccess = () => {
+        const items = (req.result as OfflineTrackMeta[]) || [];
+        items.sort((a, b) => b.savedAt - a.savedAt);
+        resolve(items);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getOfflineBlob(id: string): Promise<OfflineBlobRecord | null> {
+  try {
+    const db = await openOfflineDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_BLOBS, 'readonly');
+      const req = tx.objectStore(STORE_BLOBS).get(id);
+      req.onsuccess = () => resolve((req.result as OfflineBlobRecord) || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteOfflineTrack(id: string): Promise<void> {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_META, STORE_BLOBS], 'readwrite');
+    tx.objectStore(STORE_META).delete(id);
+    tx.objectStore(STORE_BLOBS).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function clearAllOfflineTracks(): Promise<void> {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_META, STORE_BLOBS], 'readwrite');
+    tx.objectStore(STORE_META).clear();
+    tx.objectStore(STORE_BLOBS).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export function offlineMetaToTrack(meta: OfflineTrackMeta): Track {
+  return {
+    id: meta.id,
+    videoId: meta.videoId,
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album,
+    genre: meta.genre,
+    duration: meta.duration,
+    artworkUrl: meta.artworkUrl,
+    artworkHdUrl: meta.artworkHdUrl,
+    streamUrl: meta.streamUrl,
+    source: meta.source,
+    dominantColor: meta.dominantColor,
+    offlineSizeBytes: meta.byteSize,
+    savedAt: meta.savedAt,
+  };
+}

@@ -1,0 +1,141 @@
+name: Build TAKT Installers (.exe, .apk, .ipa)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    name: Build Windows Installer (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies & Electron
+        run: |
+          npm install --legacy-peer-deps
+          npm install -D electron electron-builder --legacy-peer-deps
+
+      - name: Build TAKT Windows .exe
+        run: npm run electron:build
+
+      - name: Upload Windows .exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAKT-Windows-EXE
+          path: release-win/*.exe
+
+  build-android-apk:
+    name: Build Android Installer (.apk)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies & Build Web
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Setup Capacitor Android
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npx cap add android
+          npx cap sync android
+
+      - name: Add Microphone Permission to AndroidManifest
+        run: |
+          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+
+      - name: Compile Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          mv app/build/outputs/apk/debug/app-debug.apk ../TAKT.apk
+
+      - name: Upload Android .apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAKT-Android-APK
+          path: TAKT.apk
+
+  build-ios-ipa:
+    name: Build iPhone Installer (.ipa)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies & Build Web
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Setup Capacitor iOS
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/ios --legacy-peer-deps
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Add Microphone Usage Description to Info.plist
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'TAKT membutuhkan akses mikrofon untuk fitur deteksi lagu.'" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'TAKT mengenali lirik lagu di sekitar Anda.'" ios/App/App/Info.plist || true
+
+      - name: Build Unsigned iOS App & Package .ipa
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r TAKT-iOS.ipa Payload
+
+      - name: Upload iPhone .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAKT-iPhone-IPA
+          path: TAKT-iOS.ipa
+
+  create-release:
+    name: Publish GitHub Release (.exe, .apk, .ipa)
+    needs: [build-windows-exe, build-android-apk, build-ios-ipa]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Create Release with .exe, .apk, and .ipa
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: TAKT v1.0.${{ github.run_number }}
+          files: |
+            TAKT-Windows-EXE/*.exe
+            TAKT-Android-APK/TAKT.apk
+            TAKT-iPhone-IPA/TAKT-iOS.ipa

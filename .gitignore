@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+release-win/
+android/
+ios/App/build/
+*.exe
+*.apk
+*.ipa

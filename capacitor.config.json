@@ -1,0 +1,19 @@
+{
+  "appId": "id.my.ohternyatapedia.takt",
+  "appName": "TAKT",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "backgroundColor": "#0A0C10",
+    "allowMixedContent": true
+  },
+  "ios": {
+    "backgroundColor": "#0A0C10",
+    "contentInset": "automatic",
+    "allowsLinkPreview": false
+  }
+}
