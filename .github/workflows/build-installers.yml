@@ -28,9 +28,10 @@ jobs:
           npm install --legacy-peer-deps
           npm install -D electron@31 electron-builder@24 --legacy-peer-deps
 
-      - name: Remove Missing Icon Reference & Build TAKT Windows .exe
+      - name: Connect Cloud API & Build TAKT Windows .exe
         run: |
           node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json')); if(p.build&&p.build.win) delete p.build.win.icon; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));"
+          node -e "const fs=require('fs'); let h=fs.readFileSync('index.html','utf8'); const hook='<script>(function(){const B=\"https://takt-music.vercel.app\";const f=window.fetch;window.fetch=function(u,o){if(typeof u===\"string\"&&u.startsWith(\"/api/\"))u=B+u;else if(u&&typeof u.url===\"string\"&&new URL(u.url).pathname.startsWith(\"/api/\"))u=new Request(B+new URL(u.url).pathname+new URL(u.url).search,u);return f.call(this,u,o);};})();</script>'; h=h.replace('<head>','<head>'+hook); fs.writeFileSync('index.html',h);"
           npx vite build
           npx electron-builder --win nsis --publish never --config.win.signAndEditExecutable=false
 
@@ -48,102 +49,4 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Install dependencies & Build Web
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
-
-      - name: Setup Capacitor Android
-        run: |
-          rm -rf android
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
-          npx cap add android
-          npx cap sync android
-
-      - name: Add Microphone Permission to AndroidManifest
-        run: |
-          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
-
-      - name: Compile Android APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          mv app/build/outputs/apk/debug/app-debug.apk ../TAKT.apk
-
-      - name: Upload Android .apk Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TAKT-Android-APK
-          path: TAKT.apk
-
-  build-ios-ipa:
-    name: Build iPhone Installer (.ipa)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install dependencies & Build Web
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
-
-      - name: Setup Capacitor iOS & Fix Deployment Target
-        run: |
-          rm -rf ios
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6 --legacy-peer-deps
-          npx cap add ios
-          sed -i '' "s/platform :ios, '13.0'/platform :ios, '14.0'/g" ios/App/Podfile
-          npx cap sync ios
-
-      - name: Add Microphone Usage Description to Info.plist
-        run: |
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'TAKT membutuhkan akses mikrofon untuk fitur deteksi lagu.'" ios/App/App/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'TAKT mengenali lirik lagu di sekitar Anda.'" ios/App/App/Info.plist || true
-
-      - name: Build Unsigned iOS App & Package .ipa
-        run: |
-          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r TAKT-iOS.ipa Payload
-
-      - name: Upload iPhone .ipa Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TAKT-iPhone-IPA
-          path: TAKT-iOS.ipa
-
-  create-release:
-    name: Publish GitHub Release (.exe, .apk, .ipa)
-    needs: [build-windows-exe, build-android-apk, build-ios-ipa]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-
-      - name: Create Release with .exe, .apk, and .ipa
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: TAKT v1.0.${{ github.run_number }}
-          files: |
-            TAKT-Windows-EXE/*.exe
-            TAKT-Android-APK/TAKT.apk
-            TAKT-iPhone-IPA/TAKT-iOS.ipa
+        uses: actions/setup-node
