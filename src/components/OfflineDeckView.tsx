@@ -66,19 +66,36 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   const [deviceEstimate, setDeviceEstimate] = useState<{ usage: number; quota: number } | null>(
     null
   );
+  const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
+  const isIOSDevice =
+    typeof navigator !== 'undefined' &&
+    (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' &&
+        typeof navigator.maxTouchPoints === 'number' &&
+        navigator.maxTouchPoints > 1));
 
   useEffect(() => {
     let active = true;
-    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
-      navigator.storage
-        .estimate()
-        .then((est) => {
-          if (!active) return;
-          if (typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
-            setDeviceEstimate({ usage: est.usage, quota: est.quota });
-          }
-        })
-        .catch(() => {});
+    if (typeof navigator !== 'undefined' && navigator.storage) {
+      if (typeof navigator.storage.persist === 'function') {
+        navigator.storage
+          .persist()
+          .then((granted) => {
+            if (active) setStoragePersisted(granted);
+          })
+          .catch(() => {});
+      }
+      if (typeof navigator.storage.estimate === 'function') {
+        navigator.storage
+          .estimate()
+          .then((est) => {
+            if (!active) return;
+            if (typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
+              setDeviceEstimate({ usage: est.usage, quota: est.quota });
+            }
+          })
+          .catch(() => {});
+      }
     }
     return () => {
       active = false;
@@ -236,6 +253,15 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>{cacheClearedMsg}</span>
           </p>
+        )}
+
+        {isIOSDevice && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 px-3.5 py-2.5 text-[11.5px] text-amber-100/90 leading-relaxed">
+            <strong>Catatan iPhone/iPad:</strong> Sistem iOS dapat membersihkan data unduhan
+            luring bila TAKT tidak dibuka selama ±7 hari. Pasang TAKT ke Layar Utama (Bagikan →
+            Tambah ke Layar Utama) dan buka berkala agar penyimpanan tetap terjaga
+            {storagePersisted === true ? ' (penyimpanan persisten aktif).' : '.'}
+          </div>
         )}
       </section>
 

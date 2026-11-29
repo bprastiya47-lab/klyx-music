@@ -192,9 +192,22 @@ export default function App() {
   const activeDownloadsCountRef = useRef<number>(0);
   const [isSavingStarter, setIsSavingStarter] = useState(false);
 
-  // Toast feedback
+  // Toast feedback & Service Worker auto-update prompt
   const [toast, setToast] = useState<string | null>(null);
+  const [swUpdateReload, setSwUpdateReload] = useState<(() => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSwUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ reload?: () => void }>).detail;
+      if (detail?.reload) {
+        setSwUpdateReload(() => detail.reload!);
+      }
+    };
+    window.addEventListener('takt:sw-update-available', onSwUpdate);
+    return () => window.removeEventListener('takt:sw-update-available', onSwUpdate);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -1535,6 +1548,36 @@ export default function App() {
             initialFocusSection={settingsFocusSection}
           />
         </Suspense>
+      )}
+
+      {/* Service Worker Auto-Update Toast */}
+      {swUpdateReload && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[82] sm:max-w-sm rounded-full takt-glass border border-[var(--takt-accent)]/40 px-4 py-2.5 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
+          }`}
+        >
+          <span className="pl-1">Versi baru tersedia — muat ulang</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => swUpdateReload()}
+              className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] cursor-pointer"
+            >
+              Muat ulang
+            </button>
+            <button
+              type="button"
+              onClick={() => setSwUpdateReload(null)}
+              aria-label="Tutup pemberitahuan pembaruan"
+              className="text-white/55 hover:text-[#F5F7F5] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Floating Glass Toast Notification */}
