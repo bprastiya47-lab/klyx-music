@@ -973,17 +973,24 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   ]);
 
   const toNativeQueueItem = useCallback(
-    (t: Track, quality: 'low' | 'normal' | 'high', localFileUriOverride?: string | null): QueueItem => ({
-      id: t.id,
-      title: t.title,
-      artist: t.artist,
-      artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
-      videoId: t.videoId || null,
-      streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
-      localFileUri: localFileUriOverride || nativeFileUriCacheRef.current.get(t.id) || null,
-      durationSec: t.duration || null,
-      quality,
-    }),
+    (t: Track, quality: 'low' | 'normal' | 'high', localFileUriOverride?: string | null): QueueItem => {
+      const item: QueueItem = {
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        durationSec: t.duration || undefined,
+        quality,
+      };
+      const art = t.artworkHdUrl || t.artworkUrl;
+      if (art) item.artworkUrl = art;
+      if (t.videoId) item.videoId = t.videoId;
+      if (t.streamUrl && /^https?:\/\//i.test(t.streamUrl)) item.streamUrl = t.streamUrl;
+      const localUri = localFileUriOverride || nativeFileUriCacheRef.current.get(t.id);
+      if (localUri && /^(file|content):\/\//i.test(localUri)) {
+        item.localFileUri = localUri;
+      }
+      return item;
+    },
     []
   );
 

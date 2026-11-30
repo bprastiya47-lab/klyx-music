@@ -356,21 +356,32 @@ public class TaktPlayerPlugin extends Plugin {
         return new ParseResult(items, rejected);
     }
 
+    private static String safeOptString(JSONObject obj, String key, String fallback) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) {
+            return fallback;
+        }
+        String val = obj.optString(key, fallback);
+        if (val == null || val.isEmpty() || "null".equals(val)) {
+            return fallback;
+        }
+        return val;
+    }
+
     @Nullable
     private MediaItem buildSingleMediaItem(JSONObject item, int fallbackIdx, JSArray rejectedOut) {
-        String id = item.optString("id", "track-" + fallbackIdx);
-        String title = item.optString("title", "TAKT Music");
-        String artist = item.optString("artist", "");
-        String artwork = item.optString("artworkUrl", "");
-        String localFileUri = item.optString("localFileUri", "");
-        String streamUrl = item.optString("streamUrl", "");
-        String videoId = item.optString("videoId", "");
-        String quality = item.optString("quality", "normal");
+        String id = safeOptString(item, "id", "track-" + fallbackIdx);
+        String title = safeOptString(item, "title", "TAKT Music");
+        String artist = safeOptString(item, "artist", "");
+        String artwork = safeOptString(item, "artworkUrl", "");
+        String localFileUri = safeOptString(item, "localFileUri", "");
+        String streamUrl = safeOptString(item, "streamUrl", "");
+        String videoId = safeOptString(item, "videoId", "");
+        String quality = safeOptString(item, "quality", "normal");
 
         Uri mediaUri;
-        if (!localFileUri.isEmpty()) {
+        if (!localFileUri.isEmpty() && (localFileUri.startsWith("file://") || localFileUri.startsWith("content://"))) {
             mediaUri = Uri.parse(localFileUri);
-        } else if (!streamUrl.isEmpty()) {
+        } else if (!streamUrl.isEmpty() && (streamUrl.startsWith("http://") || streamUrl.startsWith("https://"))) {
             mediaUri = Uri.parse(streamUrl);
         } else if (!videoId.isEmpty()) {
             mediaUri = Uri.parse("takt://track/" + Uri.encode(id)

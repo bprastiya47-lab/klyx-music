@@ -21,11 +21,29 @@ public class MainActivity extends BridgeActivity {
     public static final int REQ_POST_NOTIFICATIONS = 101;
     private static final int REQ_RECORD_AUDIO = 102;
     private PermissionRequest pendingWebPermissionRequest = null;
+    private boolean askedStartupNotificationPerm = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TaktPlayerPlugin.class);
         super.onCreate(savedInstanceState);
+
+        // Request Android 13+ notification permission directly inside the app on launch
+        // so lock-screen & shade media controls work immediately without manual OS settings.
+        if (!askedStartupNotificationPerm && Build.VERSION.SDK_INT >= 33) {
+            askedStartupNotificationPerm = true;
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+                try {
+                    requestPermissions(
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        REQ_POST_NOTIFICATIONS
+                    );
+                } catch (Throwable t) {
+                    Log.w(TAG, "Startup POST_NOTIFICATIONS request skipped", t);
+                }
+            }
+        }
 
         boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(isDebuggable);

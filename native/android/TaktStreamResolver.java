@@ -287,6 +287,12 @@ public final class TaktStreamResolver {
         }
     }
 
+    private static String safeOptString(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return "";
+        String val = obj.optString(key, "");
+        return (val == null || "null".equals(val)) ? "" : val;
+    }
+
     private static ResolvedStream resolveViaPiped(String videoId, String normQuality) {
         for (String instance : DEFAULT_PIPED_INSTANCES) {
             if (Thread.currentThread().isInterrupted()) return null;
@@ -305,10 +311,10 @@ public final class TaktStreamResolver {
                 for (int i = 0; i < audioArr.length(); i++) {
                     JSONObject item = audioArr.optJSONObject(i);
                     if (item == null) continue;
-                    String streamUrl = item.optString("url", "");
+                    String streamUrl = safeOptString(item, "url");
                     int bitrate = item.optInt("bitrate", 128000);
                     int kbps = bitrate > 1000 ? bitrate / 1000 : bitrate;
-                    String mime = item.optString("mimeType", "");
+                    String mime = safeOptString(item, "mimeType");
                     if (!streamUrl.isEmpty()) {
                         candidates.add(new AudioStreamSelector.Candidate(streamUrl, kbps, mime));
                     }
@@ -340,9 +346,9 @@ public final class TaktStreamResolver {
             try (okhttp3.Response resp = SHARED_HTTP_CLIENT.newCall(req).execute()) {
                 if (!resp.isSuccessful() || resp.body() == null) return null;
                 JSONObject json = new JSONObject(resp.body().string());
-                String playable = json.optString("playableUrl", "");
+                String playable = safeOptString(json, "playableUrl");
                 if (playable.isEmpty()) {
-                    playable = json.optString("directBrowserUrl", "");
+                    playable = safeOptString(json, "directBrowserUrl");
                 }
                 if (playable.isEmpty()) return null;
                 if (playable.startsWith("/")) {
