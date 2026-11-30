@@ -28,12 +28,98 @@ interface TaktPlayerCapacitorPlugin {
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
+interface CapacitorNativeBridge {
+  isNativePlatform?: () => boolean;
+  isPluginAvailable?: (name: string) => boolean;
+  registerPlugin?: <T>(name: string) => T;
+  nativePromise?: <T = unknown>(
+    pluginName: string,
+    methodName: string,
+    options?: Record<string, unknown>
+  ) => Promise<T>;
+  addListener?: (
+    pluginName: string,
+    eventName: string,
+    cb: (data: unknown) => void
+  ) => { remove: () => Promise<void> } | Promise<{ remove: () => Promise<void> }>;
+  Plugins?: Record<string, unknown>;
+}
+
+let cachedNativePlugin: TaktPlayerCapacitorPlugin | null = null;
+
+function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacitorPlugin {
+  const invoke = <T = void>(method: string, opts: Record<string, unknown> = {}): Promise<T> => {
+    if (typeof cap.nativePromise === 'function') {
+      return cap.nativePromise<T>('TaktPlayer', method, opts);
+    }
+    return Promise.reject(new Error(`Capacitor nativePromise unavailable for TaktPlayer.${method}`));
+  };
+
+  return {
+    load: (opts) => invoke('load', opts as unknown as Record<string, unknown>),
+    play: () => invoke('play'),
+    pause: () => invoke('pause'),
+    seekTo: (opts) => invoke('seekTo', opts),
+    next: () => invoke('next'),
+    previous: () => invoke('previous'),
+    setRepeat: (opts) => invoke('setRepeat', opts),
+    setShuffle: (opts) => invoke('setShuffle', opts),
+    setRate: (opts) => invoke('setRate', opts),
+    setVolume: (opts) => invoke('setVolume', opts),
+    setEq: (opts) => invoke('setEq', opts),
+    setForegroundActive: (opts) => invoke('setForegroundActive', opts),
+    getSnapshot: () => invoke<EngineSnapshot>('getSnapshot'),
+    resolveOnly: (opts) => invoke('resolveOnly', opts),
+    addListener: async (eventName, cb) => {
+      if (typeof cap.addListener === 'function') {
+        const handle = await cap.addListener('TaktPlayer', eventName, cb);
+        if (handle && typeof handle.remove === 'function') {
+          return handle;
+        }
+      }
+      return { remove: async () => {} };
+    },
+  };
+}
+
 function getNativePlugin(): TaktPlayerCapacitorPlugin | null {
   if (typeof window === 'undefined') return null;
-  const plugins = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } })
-    .Capacitor?.Plugins;
-  const plugin = plugins?.TaktPlayer as TaktPlayerCapacitorPlugin | undefined;
-  return plugin && typeof plugin.load === 'function' ? plugin : null;
+  if (cachedNativePlugin) return cachedNativePlugin;
+
+  const cap = (window as unknown as { Capacitor?: CapacitorNativeBridge }).Capacitor;
+  if (!cap) return null;
+
+  const directProxy = cap.Plugins?.TaktPlayer as TaktPlayerCapacitorPlugin | undefined;
+  if (directProxy && typeof directProxy.load === 'function') {
+    cachedNativePlugin = directProxy;
+    return cachedNativePlugin;
+  }
+
+  const pluginRegistered =
+    typeof cap.isPluginAvailable === 'function'
+      ? cap.isPluginAvailable('TaktPlayer')
+      : Boolean(cap.isNativePlatform?.());
+
+  if (!pluginRegistered) return null;
+
+  if (typeof cap.registerPlugin === 'function') {
+    const reg = cap.registerPlugin<TaktPlayerCapacitorPlugin>('TaktPlayer');
+    if (reg && typeof reg.load === 'function') {
+      cachedNativePlugin = reg;
+      return cachedNativePlugin;
+    }
+  }
+
+  if (typeof cap.nativePromise === 'function') {
+    cachedNativePlugin = createDirectBridgePlugin(cap);
+    return cachedNativePlugin;
+  }
+
+  return null;
+}
+
+export function resetNativeAndroidPluginCacheForTest(): void {
+  cachedNativePlugin = null;
 }
 
 export function isNativeAndroidPlayerAvailable(): boolean {

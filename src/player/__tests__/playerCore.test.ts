@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDurationLabel, formatPositionLabel, resolveDuration } from '../resolveDuration';
 import { mapFiveBandEqToDeviceBands } from '../eq';
 import { deserializePlaybackSession, serializePlaybackSession } from '../session';
 import { buildExpandedVariantQueries, classifyTrackBadge } from '../trackBadge';
+import {
+  isNativeAndroidPlayerAvailable,
+  NativeAndroidPlayerEngine,
+  resetNativeAndroidPluginCacheForTest,
+} from '../engine/nativeAndroid';
 import type { Track } from '../../types/music';
 
 describe('resolveDuration & time formatting', () => {
@@ -129,5 +134,45 @@ describe('classifyTrackBadge & variant query expansion', () => {
     expect(queries).toContain('pesan terakhir koplo');
     expect(queries).toContain('pesan terakhir cover');
     expect(queries).toContain('pesan terakhir live');
+  });
+});
+
+describe('NativeAndroidPlayerEngine — Capacitor 6 direct bridge detection', () => {
+  const originalWindow = globalThis.window;
+
+  afterEach(() => {
+    resetNativeAndroidPluginCacheForTest();
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
+  });
+
+  it('activates via Capacitor.nativePromise when Plugins.TaktPlayer is not pre-populated', async () => {
+    const nativePromise = vi.fn().mockResolvedValue(undefined);
+    const addListener = vi.fn().mockReturnValue({ remove: vi.fn().mockResolvedValue(undefined) });
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        Capacitor: {
+          isNativePlatform: () => true,
+          isPluginAvailable: (name: string) => name === 'TaktPlayer',
+          nativePromise,
+          addListener,
+          Plugins: {},
+        },
+      },
+    });
+
+    expect(isNativeAndroidPlayerAvailable()).toBe(true);
+    const engine = new NativeAndroidPlayerEngine();
+    await engine.load([{ id: '1', title: 'Test', artist: 'Artist', videoId: 'dQw4w9WgXcQ' }], 0, 0);
+    await engine.play();
+
+    expect(nativePromise).toHaveBeenCalledWith(
+      'TaktPlayer',
+      'load',
+      expect.objectContaining({ startIndex: 0, startPositionMs: 0 })
+    );
+    expect(nativePromise).toHaveBeenCalledWith('TaktPlayer', 'play', {});
+    engine.dispose();
   });
 });
