@@ -9,6 +9,7 @@ import type {
 
 interface TaktPlayerCapacitorPlugin {
   load(opts: { queue: QueueItem[]; startIndex: number; startPositionMs?: number }): Promise<void>;
+  appendQueue?(opts: { items: QueueItem[] }): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
   seekTo(opts: { positionMs: number }): Promise<void>;
@@ -57,6 +58,7 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
 
   return {
     load: (opts) => invoke('load', opts as unknown as Record<string, unknown>),
+    appendQueue: (opts) => invoke('appendQueue', opts as unknown as Record<string, unknown>),
     play: () => invoke('play'),
     pause: () => invoke('pause'),
     seekTo: (opts) => invoke('seekTo', opts),
@@ -194,6 +196,12 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
   async load(queue: QueueItem[], startIndex: number, startPositionMs = 0): Promise<void> {
     this.queue = queue.slice();
     await this.plugin.load({ queue: this.queue, startIndex, startPositionMs });
+  }
+
+  async appendQueue(items: QueueItem[]): Promise<void> {
+    if (!items || items.length === 0) return;
+    this.queue.push(...items);
+    await this.plugin.appendQueue?.({ items });
   }
 
   async play(): Promise<void> {

@@ -217,6 +217,50 @@ public class TaktPlayerPlugin extends Plugin {
         notifyListeners("snapshot", buildSnapshotJson());
     }
 
+    private List<MediaItem> parseQueueItems(JSArray queueArr) throws Exception {
+        List<MediaItem> items = new ArrayList<>();
+        for (int i = 0; i < queueArr.length(); i++) {
+            JSONObject item = queueArr.getJSONObject(i);
+            String id = item.optString("id", "track-" + i);
+            String title = item.optString("title", "TAKT Music");
+            String artist = item.optString("artist", "");
+            String artwork = item.optString("artworkUrl", "");
+            String localFileUri = item.optString("localFileUri", "");
+            String streamUrl = item.optString("streamUrl", "");
+            String videoId = item.optString("videoId", "");
+            String quality = item.optString("quality", "normal");
+
+            Uri mediaUri;
+            if (!localFileUri.isEmpty()) {
+                mediaUri = Uri.parse(localFileUri);
+            } else if (!streamUrl.isEmpty()) {
+                mediaUri = Uri.parse(streamUrl);
+            } else if (!videoId.isEmpty()) {
+                mediaUri = Uri.parse("takt://track/" + Uri.encode(id)
+                    + "?v=" + Uri.encode(videoId)
+                    + "&q=" + Uri.encode(quality));
+            } else {
+                continue;
+            }
+
+            MediaMetadata.Builder meta = new MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist);
+            if (!artwork.isEmpty()) {
+                meta.setArtworkUri(Uri.parse(artwork));
+            }
+
+            items.add(
+                new MediaItem.Builder()
+                    .setMediaId(id)
+                    .setUri(mediaUri)
+                    .setMediaMetadata(meta.build())
+                    .build()
+            );
+        }
+        return items;
+    }
+
     @PluginMethod
     public void load(PluginCall call) {
         JSArray queueArr = call.getArray("queue");
@@ -228,47 +272,9 @@ public class TaktPlayerPlugin extends Plugin {
             return;
         }
 
-        List<MediaItem> items = new ArrayList<>();
+        List<MediaItem> items;
         try {
-            for (int i = 0; i < queueArr.length(); i++) {
-                JSONObject item = queueArr.getJSONObject(i);
-                String id = item.optString("id", "track-" + i);
-                String title = item.optString("title", "TAKT Music");
-                String artist = item.optString("artist", "");
-                String artwork = item.optString("artworkUrl", "");
-                String localFileUri = item.optString("localFileUri", "");
-                String streamUrl = item.optString("streamUrl", "");
-                String videoId = item.optString("videoId", "");
-                String quality = item.optString("quality", "normal");
-
-                Uri mediaUri;
-                if (!localFileUri.isEmpty()) {
-                    mediaUri = Uri.parse(localFileUri);
-                } else if (!streamUrl.isEmpty()) {
-                    mediaUri = Uri.parse(streamUrl);
-                } else if (!videoId.isEmpty()) {
-                    mediaUri = Uri.parse("takt://track/" + Uri.encode(id)
-                        + "?v=" + Uri.encode(videoId)
-                        + "&q=" + Uri.encode(quality));
-                } else {
-                    continue;
-                }
-
-                MediaMetadata.Builder meta = new MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setArtist(artist);
-                if (!artwork.isEmpty()) {
-                    meta.setArtworkUri(Uri.parse(artwork));
-                }
-
-                items.add(
-                    new MediaItem.Builder()
-                        .setMediaId(id)
-                        .setUri(mediaUri)
-                        .setMediaMetadata(meta.build())
-                        .build()
-                );
-            }
+            items = parseQueueItems(queueArr);
         } catch (Throwable t) {
             call.reject("Invalid queue payload: " + t.getMessage());
             return;
@@ -283,6 +289,30 @@ public class TaktPlayerPlugin extends Plugin {
             int safeIndex = Math.max(0, Math.min(startIndex, items.size() - 1));
             controller.setMediaItems(items, safeIndex, Math.max(0L, startPosMs));
             controller.prepare();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void appendQueue(PluginCall call) {
+        JSArray queueArr = call.getArray("items");
+        if (queueArr == null || queueArr.length() == 0) {
+            call.resolve();
+            return;
+        }
+        List<MediaItem> items;
+        try {
+            items = parseQueueItems(queueArr);
+        } catch (Throwable t) {
+            call.reject("Invalid appendQueue payload: " + t.getMessage());
+            return;
+        }
+        if (items.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        runWithController(() -> {
+            controller.addMediaItems(items);
             call.resolve();
         });
     }

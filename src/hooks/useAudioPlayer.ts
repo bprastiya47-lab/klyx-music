@@ -312,6 +312,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const ytAutoplayTimerRef = useRef<number | null>(null);
   const activeChannelRef = useRef<'dsp' | 'direct' | 'youtube' | 'native'>('dsp');
   const nativeEngineRef = useRef<NativeAndroidPlayerEngine | null>(null);
+  const nativeEndedHandledRef = useRef<boolean>(false);
+  const nativeRadioFetchingRef = useRef<boolean>(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -1137,6 +1139,58 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           (Boolean(track.videoId) || (Boolean(track.streamUrl) && /^https?:\/\//i.test(track.streamUrl || '')))
         ) {
           try {
+            const toNativeItem = (t: Track, quality: 'low' | 'normal' | 'high'): QueueItem => ({
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
+              videoId: t.videoId || null,
+              streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
+              durationSec: t.duration || null,
+              quality,
+            });
+
+            const maybePrefillNativeRadio = (seedTrack: Track, currentIdx: number) => {
+              if (
+                nativeRadioFetchingRef.current ||
+                repeatRef.current !== 'off' ||
+                !onQueueEndedRef.current
+              ) {
+                return;
+              }
+              const list = queueRef.current;
+              const remaining = list.length - 1 - currentIdx;
+              if (remaining > 2) return;
+
+              nativeRadioFetchingRef.current = true;
+              const quality =
+                audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
+                  ? audioQualityRef.current
+                  : 'normal';
+
+              void withTimeout(onQueueEndedRef.current(seedTrack), 6500, 'native-auto-radio')
+                .then((radioTracks) => {
+                  const latest = queueRef.current;
+                  const existingIds = new Set(latest.map((t) => t.id));
+                  const fresh = radioTracks.filter(
+                    (t) =>
+                      !existingIds.has(t.id) &&
+                      (Boolean(t.videoId) || (Boolean(t.streamUrl) && /^https?:\/\//i.test(t.streamUrl || '')))
+                  );
+                  if (fresh.length > 0) {
+                    setQueue([...latest, ...fresh]);
+                    const nativeFresh = fresh.map((t) => toNativeItem(t, quality));
+                    void nativeEngineRef.current?.appendQueue(nativeFresh);
+                  }
+                })
+                .catch(() => {
+                  // Auto-Radio prefill failure is non-fatal; ended handler retries if needed
+                })
+                .finally(() => {
+                  nativeRadioFetchingRef.current = false;
+                });
+            };
+
             if (!nativeEngineRef.current) {
               const engine = new NativeAndroidPlayerEngine();
               engine.on('snapshot', (snap) => {
@@ -1147,14 +1201,23 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                 if (snap.durationMs && snap.durationMs > 0) {
                   setDuration(snap.durationMs / 1000);
                 }
+                if (snap.status === 'playing') {
+                  nativeEndedHandledRef.current = false;
+                } else if (snap.status === 'ended' && !nativeEndedHandledRef.current) {
+                  nativeEndedHandledRef.current = true;
+                  void nextTrackFnRef.current();
+                }
               });
               engine.on('trackChanged', (idx) => {
                 if (activeChannelRef.current !== 'native') return;
+                nativeEndedHandledRef.current = false;
                 const list = queueRef.current;
                 if (idx >= 0 && idx < list.length) {
+                  const nextItem = list[idx];
                   setQueueIndex(idx);
-                  setCurrentTrack(list[idx]);
-                  activeTrackRef.current = list[idx];
+                  setCurrentTrack(nextItem);
+                  activeTrackRef.current = nextItem;
+                  maybePrefillNativeRadio(nextItem, idx);
                 }
               });
               engine.on('error', (err) => {
@@ -1174,17 +1237,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                 ? audioQualityRef.current
                 : 'normal';
 
-            const queueItems: QueueItem[] = qList.map((t) => ({
-              id: t.id,
-              title: t.title,
-              artist: t.artist,
-              artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
-              videoId: t.videoId || null,
-              streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
-              durationSec: t.duration || null,
-              quality: nativeQuality,
-            }));
+            const queueItems: QueueItem[] = qList.map((t) => toNativeItem(t, nativeQuality));
 
+            nativeEndedHandledRef.current = false;
             activeChannelRef.current = 'native';
             setPlaybackOrigin('stream');
             activeOriginRef.current = 'stream';
@@ -1193,14 +1248,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
             await nativeEngineRef.current.load(queueItems, startIdx, 0);
             if (reqId !== playRequestIdRef.current) return;
-            await nativeEngineRef.current.play();
+            nativeEngineRef.current.setRepeat(repeatRef.current);
+            nativeEngineRef.current.setShuffle(shuffleRef.current);
             nativeEngineRef.current.setVolume(volumeRef.current);
             nativeEngineRef.current.setRate(playbackRateRef.current);
+            nativeEngineRef.current.applyEq(eqEnabledRef.current ? eqGains : [0, 0, 0, 0, 0]);
+            await nativeEngineRef.current.play();
             clearWatchdog();
             setLoadingTimedOut(false);
             setPlaybackStatusText('');
             setIsPlaying(true);
             setIsLoading(false);
+            maybePrefillNativeRadio(track, startIdx);
             return;
           } catch (nativeErr) {
             diagLog(
@@ -1816,9 +1875,19 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     [readLiveTiming, seekTo]
   );
 
-  const toggleShuffle = useCallback(() => setShuffle((prev) => !prev), []);
+  const toggleShuffle = useCallback(() => {
+    setShuffle((prev) => {
+      const next = !prev;
+      nativeEngineRef.current?.setShuffle(next);
+      return next;
+    });
+  }, []);
   const cycleRepeat = useCallback(() => {
-    setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'));
+    setRepeat((prev) => {
+      const next = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
+      nativeEngineRef.current?.setRepeat(next);
+      return next;
+    });
   }, []);
 
   const addToQueue = useCallback((track: Track) => {
