@@ -19,13 +19,6 @@ import {
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
-  hasAndroidNotificationPermission,
-  isAndroidNativeBridgeAvailable,
-  openAndroidAppSettings,
-  requestAndroidPermission,
-  subscribeAndroidPermissionResult,
-} from './lib/mediaLifecycle';
-import {
   downloadTrackBundle,
   fetchAutoRadioTracks,
   fetchHomeShelves,
@@ -202,22 +195,7 @@ export default function App() {
   // Toast feedback & Service Worker auto-update prompt
   const [toast, setToast] = useState<string | null>(null);
   const [swUpdateReload, setSwUpdateReload] = useState<(() => void) | null>(null);
-  const [notifPromptOpen, setNotifPromptOpen] = useState(false);
-  const [notifPermanentlyDenied, setNotifPermanentlyDenied] = useState(false);
-  const notifPlayPromptedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return subscribeAndroidPermissionResult((kind, granted, permanentlyDenied) => {
-      if (kind !== 'notifications') return;
-      if (granted) {
-        setNotifPromptOpen(false);
-        setNotifPermanentlyDenied(false);
-      } else {
-        setNotifPermanentlyDenied(permanentlyDenied);
-      }
-    });
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -244,17 +222,6 @@ export default function App() {
       ...playedHistoryIdsRef.current.filter((id) => id !== track.id),
     ].slice(0, 20);
     setSavedSession(null);
-
-    // On Android 13+ APK: if notification permission was previously denied on launch,
-    // show a brief rationale banner on the user's first Play action (non-blocking)
-    if (
-      !notifPlayPromptedRef.current &&
-      isAndroidNativeBridgeAvailable() &&
-      !hasAndroidNotificationPermission()
-    ) {
-      notifPlayPromptedRef.current = true;
-      setNotifPromptOpen(true);
-    }
   }, []);
 
   const shelvesRef = useRef<HomeShelf[]>(shelves);
@@ -1224,53 +1191,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Android 13+ Notification Permission Rationale Banner (shown once on first Play if denied) */}
-        {notifPromptOpen && (
-          <div className="border-b border-[var(--takt-accent)]/30 bg-[#141B16]/95 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="text-[#F5F7F5] flex-1 min-w-[200px]">
-              TAKT butuh izin notifikasi agar kontrol musik muncul di layar kunci.
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              {notifPermanentlyDenied ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    openAndroidAppSettings();
-                    setNotifPromptOpen(false);
-                  }}
-                  className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] cursor-pointer"
-                >
-                  Buka Pengaturan
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await requestAndroidPermission('notifications');
-                    if (res.granted) {
-                      setNotifPromptOpen(false);
-                      showToast('Izin notifikasi aktif — kontrol musik siap di layar kunci.');
-                    } else if (res.permanentlyDenied) {
-                      setNotifPermanentlyDenied(true);
-                    }
-                  }}
-                  className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] cursor-pointer"
-                >
-                  Izinkan
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setNotifPromptOpen(false)}
-                aria-label="Tutup banner izin notifikasi"
-                className="text-[#9EA89F] hover:text-[#F5F7F5] cursor-pointer ml-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Actionable Playback Error Banner */}
         {player.error && (
           <div className="border-b border-amber-400/30 bg-[#141B16]/95 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -1626,8 +1546,55 @@ export default function App() {
             onClearSearchHistory={handleClearSearchHistory}
             onReplayIntro={handleReplayIntro}
             initialFocusSection={settingsFocusSection}
+            playbackDiagnostics={{
+              activeEngineKind: player.activeEngineKind,
+              queueParityInSync: player.queueParityInSync,
+              consecutiveNativeFailures: player.consecutiveNativeFailures,
+              lastStateGuard: player.lastStateGuard,
+              failedTracks: player.failedTracks,
+            }}
           />
         </Suspense>
+      )}
+
+      {/* Contextual Android Notification Permission Banner (shown once after first playback, dismissible) */}
+      {player.notificationPermissionBanner.visible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-amber-400/35 px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
+          }`}
+        >
+          <span className="leading-snug">
+            {player.notificationPermissionBanner.permanentlyDenied
+              ? 'Izin notifikasi mati. Buka Pengaturan agar kontrol layar kunci tampil.'
+              : 'Izinkan notifikasi agar kontrol pemutar tampil di layar kunci.'}
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (player.notificationPermissionBanner.permanentlyDenied) {
+                  player.openNativeAppSettings();
+                } else {
+                  void player.requestNotificationPermission();
+                }
+              }}
+              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold cursor-pointer"
+            >
+              {player.notificationPermissionBanner.permanentlyDenied ? 'Pengaturan' : 'Izinkan'}
+            </button>
+            <button
+              type="button"
+              onClick={player.dismissNotificationBanner}
+              aria-label="Tutup banner izin notifikasi"
+              className="px-2 py-1.5 rounded-full bg-white/[0.08] text-white/75 hover:text-white cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Service Worker Auto-Update Toast */}

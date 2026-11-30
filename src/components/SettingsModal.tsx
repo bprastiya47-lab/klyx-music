@@ -35,7 +35,6 @@ import {
 } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
 import {
-  isAndroidNativeBridgeAvailable,
   isIgnoringAndroidBatteryOptimizations,
   requestAndroidBatteryOptimizationExemption,
 } from '../lib/mediaLifecycle';
@@ -60,6 +59,13 @@ interface SettingsModalProps {
   onClearSearchHistory: () => void;
   onReplayIntro: () => void;
   initialFocusSection?: 'diagnostics' | null;
+  playbackDiagnostics?: {
+    activeEngineKind: 'native-android' | 'web';
+    queueParityInSync: boolean;
+    consecutiveNativeFailures: number;
+    lastStateGuard: { from: string; to: string; reason: string } | null;
+    failedTracks: Record<string, { kind: string; message: string }>;
+  };
 }
 
 const QUALITY_OPTIONS: { id: AudioQuality; label: string; desc: string }[] = [
@@ -82,6 +88,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearSearchHistory,
   onReplayIntro,
   initialFocusSection = null,
+  playbackDiagnostics,
 }) => {
   const isEn = preferences.language === 'en';
   const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
@@ -93,8 +100,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [diagCheckedAt, setDiagCheckedAt] = useState<number | null>(null);
   const [diagCopied, setDiagCopied] = useState(false);
   const [batteryGuideOpen, setBatteryGuideOpen] = useState(false);
+  const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [trayOnClose, setTrayOnClose] = useState<boolean>(true);
   const isDesktop = isDesktopElectronRuntime();
+  const isNativeAndroid = isNativeAndroidPlayerAvailable();
+
+  useEffect(() => {
+    if (!open || !isNativeAndroid) return;
+    void isIgnoringAndroidBatteryOptimizations().then(setIgnoringBatteryOpt);
+  }, [open, isNativeAndroid]);
 
   useEffect(() => {
     if (!open || !isDesktop) return;
@@ -106,8 +120,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleCopyDiagReport = async () => {
     const report = exportDiagReport({
       appVersion: window.taktDesktop?.version || '1.0.32',
-      engineKind: isNativeAndroidPlayerAvailable() ? 'native-android-media3' : 'web-audio',
-      platform: window.taktDesktop?.platform || (isAndroidNativeBridgeAvailable() ? 'android' : 'web'),
+      engineKind: isNativeAndroid ? 'native-android-media3' : 'web-audio',
+      platform: window.taktDesktop?.platform || (isNativeAndroid ? 'android' : 'web'),
       sources: diagItems.map((item) => ({ name: item.label, status: item.status })),
     });
     try {
@@ -543,10 +557,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {/* Android APK Optional Battery Optimization Exemption (user-triggered only) */}
-                {isAndroidNativeBridgeAvailable() &&
-                  typeof window !== 'undefined' &&
-                  typeof window.TaktAndroidMedia?.requestBatteryOptimizationExemption ===
-                    'function' && (
+                {isNativeAndroid && (
                     <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
                       <div>
                         <p className="text-[13.5px] font-medium text-[#F5F7F5]">
@@ -555,7 +566,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             : 'Putar stabil di latar belakang'}
                         </p>
                         <p className="text-[11.5px] text-[#9EA89F]">
-                          {isIgnoringAndroidBatteryOptimizations()
+                          {ignoringBatteryOpt
                             ? isEn
                               ? 'Battery optimization exemption is active'
                               : 'Pengecualian optimasi baterai sudah aktif'
@@ -572,7 +583,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }}
                         className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-[11.5px] font-semibold text-[var(--takt-accent)] shrink-0 cursor-pointer"
                       >
-                        {isIgnoringAndroidBatteryOptimizations() ? 'Aktif' : 'Atur'}
+                        {ignoringBatteryOpt ? 'Aktif' : 'Atur'}
                       </button>
                     </div>
                   )}
@@ -606,6 +617,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span>{diagLoading ? 'Menguji...' : 'Uji sekarang'}</span>
                   </button>
                 </div>
+
+                {playbackDiagnostics && (
+                  <div className="pt-2 border-t border-white/[0.06] grid grid-cols-2 gap-2 text-[11.5px]">
+                    <div className="px-3 py-2 rounded-xl bg-[#0B0F0C]/80 border border-white/[0.05]">
+                      <div className="text-[#9EA89F]">Mesin aktif</div>
+                      <div className="font-mono font-semibold text-[#F5F7F5] mt-0.5">
+                        {playbackDiagnostics.activeEngineKind === 'native-android'
+                          ? 'Native · Media3'
+                          : 'Web · Audio'}
+                      </div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-[#0B0F0C]/80 border border-white/[0.05]">
+                      <div className="text-[#9EA89F]">Antrean sinkron</div>
+                      <div
+                        className={`font-semibold mt-0.5 ${
+                          playbackDiagnostics.queueParityInSync ? 'text-emerald-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {playbackDiagnostics.queueParityInSync ? 'Ya' : 'Tidak (rekonsiliasi)'}
+                      </div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-[#0B0F0C]/80 border border-white/[0.05]">
+                      <div className="text-[#9EA89F]">Gagal beruntun</div>
+                      <div className="font-mono font-semibold text-[#F5F7F5] mt-0.5">
+                        {playbackDiagnostics.consecutiveNativeFailures} / 3
+                      </div>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-[#0B0F0C]/80 border border-white/[0.05]">
+                      <div className="text-[#9EA89F]">STATE_GUARD terakhir</div>
+                      <div className="font-mono text-[10.5px] text-[#F5F7F5] truncate mt-0.5">
+                        {playbackDiagnostics.lastStateGuard
+                          ? `${playbackDiagnostics.lastStateGuard.from}→${playbackDiagnostics.lastStateGuard.to}`
+                          : 'Belum ada'}
+                      </div>
+                    </div>
+                    {Object.keys(playbackDiagnostics.failedTracks).length > 0 && (
+                      <div className="col-span-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/20">
+                        <div className="text-amber-300 font-semibold mb-1">
+                          Lagu gagal ({Object.keys(playbackDiagnostics.failedTracks).length})
+                        </div>
+                        <div className="space-y-0.5 max-h-20 overflow-y-auto font-mono text-[10.5px] text-amber-100/80">
+                          {Object.entries(playbackDiagnostics.failedTracks).map(([id, info]) => (
+                            <div key={id} className="truncate">
+                              {id}: {info.kind} — {info.message}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {(diagOpen || diagItems.length > 0) && (
                   <div className="pt-2 border-t border-white/[0.06] space-y-2">

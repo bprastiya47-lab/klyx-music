@@ -75,6 +75,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             player.queue.map((track, idx) => {
               const isCurrent = idx === player.queueIndex;
               const isSaved = offlineIds.has(track.id);
+              const failedInfo = player.failedTracks[track.id];
 
               return (
                 <div
@@ -82,7 +83,9 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-[18px] border transition-colors ${
                     isCurrent
                       ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
-                      : 'bg-[#141B16] border-white/[0.05] hover:border-white/[0.12]'
+                      : failedInfo
+                        ? 'bg-red-500/10 border-red-400/25'
+                        : 'bg-[#141B16] border-white/[0.05] hover:border-white/[0.12]'
                   }`}
                 >
                   <button
@@ -117,6 +120,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                         {track.artist}
                         {isSaved ? ' · Offline' : ''}
                       </p>
+                      {failedInfo && (
+                        <p className="text-[10.5px] text-amber-300 truncate mt-0.5">
+                          Gagal: {failedInfo.kind} — ketuk untuk coba ulang
+                        </p>
+                      )}
                     </div>
                   </button>
 

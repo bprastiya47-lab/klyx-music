@@ -114,16 +114,16 @@ jobs:
 
       - name: Install dependencies, lint, test & build Web
         run: |
-          npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
           npm run lint
           npm test
+          npm run test:java
           npm run android:check
           npm run build
 
       - name: Prepare Capacitor Android project
         run: |
           rm -rf android
-          npm install @capacitor/core@6 @capacitor/app@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
           npx cap add android
           npx cap sync android
           npm run android:prepare
@@ -141,7 +141,7 @@ jobs:
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
           cd android
           chmod +x gradlew
-          ./gradlew lintRelease assembleRelease
+          ./gradlew testDebugUnitTest lintRelease assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "../TAKT-v1.0.${{ github.run_number }}.apk"
           rm -f /tmp/takt-release.jks
           cd ..
