@@ -256,6 +256,9 @@ export interface AudioPlayerController {
   requestNotificationPermission: () => Promise<void>;
   dismissNotificationBanner: () => void;
   openNativeAppSettings: () => void;
+  batteryOptimizationBannerVisible: boolean;
+  requestBatteryExemptionFromBanner: () => Promise<void>;
+  dismissBatteryBanner: () => void;
 }
 
 interface UseAudioPlayerOptions {
@@ -322,8 +325,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     visible: boolean;
     permanentlyDenied: boolean;
   }>({ visible: false, permanentlyDenied: false });
+  const [batteryOptimizationBannerVisible, setBatteryOptimizationBannerVisible] = useState<boolean>(false);
   const notifPromptCheckedRef = useRef<boolean>(false);
   const notifBannerDismissedRef = useRef<boolean>(false);
+  const batteryPromptCheckedRef = useRef<boolean>(false);
   const nativeFileUriCacheRef = useRef<Map<string, string>>(new Map());
 
   const audioQualityRef = useRef<AudioQuality>(audioQuality);
@@ -1136,6 +1141,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               setNotificationPermissionBanner({ visible: true, permanentlyDenied: false });
             }
           });
+        }
+        if (!batteryPromptCheckedRef.current) {
+          batteryPromptCheckedRef.current = true;
+          let dismissed = false;
+          try {
+            dismissed = localStorage.getItem('takt_battery_prompt_dismissed_v1') === '1';
+          } catch {
+            dismissed = false;
+          }
+          if (!dismissed) {
+            void engine.isIgnoringBatteryOptimizations().then((ignoring) => {
+              if (!ignoring) {
+                setBatteryOptimizationBannerVisible(true);
+              }
+            });
+          }
         }
       }
     });
@@ -2847,6 +2868,27 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     void nativeEngineRef.current?.openAppSettings();
   }, []);
 
+  const requestBatteryExemptionFromBanner = useCallback(async () => {
+    const engine = nativeEngineRef.current || (isNativeAndroidPlayerAvailable() ? ensureNativeEngine() : null);
+    if (!engine) return;
+    await engine.requestBatteryOptimizationExemption();
+    setBatteryOptimizationBannerVisible(false);
+    try {
+      localStorage.setItem('takt_battery_prompt_dismissed_v1', '1');
+    } catch {
+      // Ignore storage error
+    }
+  }, [ensureNativeEngine]);
+
+  const dismissBatteryBanner = useCallback(() => {
+    setBatteryOptimizationBannerVisible(false);
+    try {
+      localStorage.setItem('takt_battery_prompt_dismissed_v1', '1');
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
   return {
     currentTrack,
     queue,
@@ -2913,5 +2955,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     requestNotificationPermission,
     dismissNotificationBanner,
     openNativeAppSettings,
+    batteryOptimizationBannerVisible,
+    requestBatteryExemptionFromBanner,
+    dismissBatteryBanner,
   };
 }

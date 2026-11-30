@@ -1597,6 +1597,39 @@ export default function App() {
         </div>
       )}
 
+      {/* One-tap In-App Battery Exemption Banner (shown once after playback starts if OS restricts background) */}
+      {!player.notificationPermissionBanner.visible && player.batteryOptimizationBannerVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-[var(--takt-accent)]/35 px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
+          }`}
+        >
+          <span className="leading-snug">
+            Izinkan TAKT berjalan di latar belakang agar lagu tidak berhenti saat layar mati.
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                void player.requestBatteryExemptionFromBanner();
+              }}
+              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold cursor-pointer"
+            >
+              Izinkan
+            </button>
+            <button
+              type="button"
+              onClick={player.dismissBatteryBanner}
+              className="px-2 py-1.5 rounded-full bg-white/[0.08] text-white/75 hover:text-white cursor-pointer"
+            >
+              Nanti
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Service Worker Auto-Update Toast */}
       {swUpdateReload && (
         <div
