@@ -47,6 +47,8 @@ export interface AndroidMediaCommandCallbacks {
   onPause: () => void;
   onStop: () => void;
   onSeekTo?: (seconds: number) => void;
+  onDuck?: () => void;
+  onUnduck?: () => void;
 }
 
 export interface MediaSessionActionCallbacks {
@@ -236,6 +238,12 @@ export function registerAndroidMediaCommandBridge(
         break;
       case 'stop':
         callbacks.onStop();
+        break;
+      case 'duck':
+        callbacks.onDuck?.();
+        break;
+      case 'unduck':
+        callbacks.onUnduck?.();
         break;
       default:
         break;

@@ -5,11 +5,11 @@
   "server": {
     "androidScheme": "https",
     "iosScheme": "https",
-    "cleartext": true
+    "cleartext": false
   },
   "android": {
     "backgroundColor": "#0D0D0F",
-    "allowMixedContent": true
+    "allowMixedContent": false
   },
   "ios": {
     "backgroundColor": "#0D0D0F",
