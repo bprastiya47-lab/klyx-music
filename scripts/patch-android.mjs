@@ -151,7 +151,7 @@ export function patchBuildGradleContent(content) {
     }
     next = next.replace(
       versionCodeRegex,
-      'versionCode (System.getenv("TAKT_VERSION_CODE") ?: "1").toInteger()'
+      'versionCode = (System.getenv("TAKT_VERSION_CODE") ?: "1").toInteger()'
     );
   }
 
@@ -162,7 +162,7 @@ export function patchBuildGradleContent(content) {
     }
     next = next.replace(
       versionNameRegex,
-      'versionName (System.getenv("TAKT_VERSION_NAME") ?: "1.0.0")'
+      'versionName = System.getenv("TAKT_VERSION_NAME") ?: "1.0.0"'
     );
   }
 

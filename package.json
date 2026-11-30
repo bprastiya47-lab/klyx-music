@@ -60,9 +60,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "artifactName": "TAKT-Setup-${version}.${ext}"
-    },
-    "zip": {
-      "artifactName": "TAKT-Portable-${version}-win-x64.${ext}"
     }
   },
   "dependencies": {
