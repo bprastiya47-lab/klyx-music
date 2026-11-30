@@ -49,13 +49,14 @@ public final class RadioExtender {
                 maxToAdd
             );
             if (!filtered.isEmpty()) {
+                Collections.shuffle(filtered);
                 return filtered;
             }
         }
 
         // 2. Fallback: TAKT server /api/suggest
         List<RadioFilter.Candidate> serverRaw = fetchFromServerSuggest(seedTitle, seedArtist);
-        return RadioFilter.filterCandidates(
+        List<RadioFilter.Candidate> serverFiltered = RadioFilter.filterCandidates(
             serverRaw,
             existingVideoIds,
             recentlyPlayedIds,
@@ -63,6 +64,8 @@ public final class RadioExtender {
             RadioFilter.MAX_AUTO_QUEUE_SIZE,
             maxToAdd
         );
+        Collections.shuffle(serverFiltered);
+        return serverFiltered;
     }
 
     private static List<RadioFilter.Candidate> fetchFromServerSuggest(String title, String artist) {

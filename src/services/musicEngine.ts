@@ -431,14 +431,22 @@ export async function recognizeAudioSample(
     reader.readAsDataURL(audioBlob);
   });
 
-  const res = await fetch(apiUrl('/api/recognize/audio'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      audioBase64: base64,
-      mimeType: audioBlob.type || 'audio/webm',
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  let res: Response;
+  try {
+    res = await fetch(apiUrl('/api/recognize/audio'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        audioBase64: base64,
+        mimeType: audioBlob.type || 'audio/webm',
+      }),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   const text = await res.text();
   dataTracker.addApiBytes(new Blob([text]).size);
@@ -503,46 +511,117 @@ export async function recognizeByLyrics(query: string): Promise<{
   const clean = query.trim();
   if (clean.length < 3) return { matched: false, tracks: [] };
 
-  const res = await fetch(apiUrl(`/api/recognize/lyrics?q=${encodeURIComponent(clean)}`));
-  if (!res.ok) return { matched: false, tracks: [] };
+  // 1. Try TAKT server endpoint first (with 6s timeout)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(apiUrl(`/api/recognize/lyrics?q=${encodeURIComponent(clean)}`), {
+      signal: ctrl.signal,
+    }).finally(() => clearTimeout(t));
 
-  const text = await res.text();
-  dataTracker.addApiBytes(new Blob([text]).size);
-  const data = JSON.parse(text) as {
-    matched?: boolean;
-    title?: string;
-    artist?: string;
-    album?: string;
-    method?: 'lrclib' | 'catalog';
-    confidenceLabel?: string;
-    matchedSnippet?: string;
-    tracks?: Track[];
-  };
+    if (res.ok) {
+      const text = await res.text();
+      dataTracker.addApiBytes(new Blob([text]).size);
+      const data = JSON.parse(text) as {
+        matched?: boolean;
+        title?: string;
+        artist?: string;
+        album?: string;
+        method?: 'lrclib' | 'catalog';
+        confidenceLabel?: string;
+        matchedSnippet?: string;
+        tracks?: Track[];
+      };
 
-  let tracks: Track[] = (data.tracks || []).map((t) => ({
-    ...t,
-    dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
-  }));
+      if (data.matched && data.title) {
+        let tracks: Track[] = (data.tracks || []).map((tr) => ({
+          ...tr,
+          dominantColor: tr.dominantColor || getTrackFallbackColor(tr.id),
+        }));
 
-  // If server catalog returned empty due to datacenter block, enrich via browser multi-source!
-  if (data.matched && data.title && tracks.length === 0) {
-    const clientMatch = await searchAllSources(`${data.title} ${data.artist || ''}`.trim(), {
-      limit: 6,
-      expandUnofficial: false,
-    }).catch(() => ({ tracks: [] as Track[] }));
-    tracks = clientMatch.tracks;
+        if (tracks.length === 0) {
+          const clientMatch = await searchAllSources(`${data.title} ${data.artist || ''}`.trim(), {
+            limit: 6,
+            expandUnofficial: false,
+          }).catch(() => ({ tracks: [] as Track[] }));
+          tracks = clientMatch.tracks;
+        }
+
+        return {
+          matched: true,
+          title: data.title,
+          artist: data.artist,
+          album: data.album,
+          method: data.method,
+          confidenceLabel: data.confidenceLabel,
+          matchedSnippet: data.matchedSnippet,
+          tracks,
+        };
+      }
+    }
+  } catch {
+    // Fall through to direct LRCLIB + multi-source fallback
   }
 
-  return {
-    matched: Boolean(data.matched),
-    title: data.title,
-    artist: data.artist,
-    album: data.album,
-    method: data.method,
-    confidenceLabel: data.confidenceLabel,
-    matchedSnippet: data.matchedSnippet,
-    tracks,
-  };
+  // 2. Direct browser/WebView fallback to LRCLIB public API (CORS-enabled)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 6500);
+    const lrcRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(clean)}`, {
+      signal: ctrl.signal,
+    }).finally(() => clearTimeout(t));
+
+    if (lrcRes.ok) {
+      const list = (await lrcRes.json()) as Array<{
+        trackName?: string;
+        artistName?: string;
+        albumName?: string;
+        plainLyrics?: string;
+      }>;
+      const best = Array.isArray(list) ? list.find((item) => item?.trackName) : undefined;
+      if (best?.trackName) {
+        const artist = best.artistName || 'Unknown Artist';
+        const matchedTracks = await searchAllSources(`${best.trackName} ${artist}`.trim(), {
+          limit: 6,
+          expandUnofficial: false,
+        }).catch(() => ({ tracks: [] as Track[] }));
+
+        return {
+          matched: true,
+          title: best.trackName,
+          artist,
+          album: best.albumName,
+          method: 'lrclib',
+          confidenceLabel: 'Pencocokan Lirik · LRCLIB Langsung',
+          matchedSnippet: clean,
+          tracks: matchedTracks.tracks,
+        };
+      }
+    }
+  } catch {
+    // Fall through to direct catalog search
+  }
+
+  // 3. Direct multi-source catalog search fallback for lyric/title phrase
+  const catalogRes = await searchAllSources(`${clean} lyrics`, {
+    limit: 6,
+    expandUnofficial: false,
+  }).catch(() => ({ tracks: [] as Track[] }));
+
+  if (catalogRes.tracks.length > 0) {
+    const top = catalogRes.tracks[0];
+    return {
+      matched: true,
+      title: top.title,
+      artist: top.artist,
+      method: 'catalog',
+      confidenceLabel: 'Pencocokan Katalog TAKT',
+      matchedSnippet: clean,
+      tracks: catalogRes.tracks,
+    };
+  }
+
+  return { matched: false, tracks: [] };
 }
 
 export type FullStreamResolution = ResolvedStream;
@@ -574,20 +653,60 @@ export async function fetchAutoRadioTracks(
   const cleanArtist = seedTrack.artist
     .replace(/\s*(official|music|channel|vevo|topic)$/i, '')
     .trim();
-  const query =
+
+  // Diverse randomized radio discovery queries so queue never repeats search results
+  const discoverySeeds =
+    regionCode === 'ID'
+      ? [
+          'lagu indonesia hits populer',
+          'indie pop indonesia santai',
+          'top charts music mix',
+          'chill acoustic hits',
+          'pop hits viral terbaru',
+        ]
+      : [
+          'top pop hits mix',
+          'indie chill vibes playlist',
+          'global viral hits music',
+          'acoustic pop favorites',
+          'feel good music mix',
+        ];
+
+  const primaryQuery =
     cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
-      ? `${cleanArtist} mix similar songs`
-      : `${seedTrack.genre || 'pop'} ${seedTrack.title.split(' ').slice(0, 2).join(' ')}`;
+      ? `${cleanArtist} radio mix`
+      : `${seedTrack.genre || 'pop'} hits mix`;
+  const randomSeed = discoverySeeds[Math.floor(Math.random() * discoverySeeds.length)];
 
-  const outcome = await searchAllSources(query, {
-    limit: 12,
-    regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
-    expandUnofficial: false,
-  }).catch(() => ({ tracks: [] as Track[] }));
+  const [resPrimary, resVariety] = await Promise.all([
+    searchAllSources(primaryQuery, {
+      limit: 10,
+      regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+      expandUnofficial: false,
+    }).catch(() => ({ tracks: [] as Track[] })),
+    searchAllSources(randomSeed, {
+      limit: 10,
+      regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+      expandUnofficial: false,
+    }).catch(() => ({ tracks: [] as Track[] })),
+  ]);
 
-  return outcome.tracks
-    .filter((t) => !excluded.has(t.id) && !t.isPreviewOnly)
-    .slice(0, 6);
+  const seenIds = new Set<string>(excluded);
+  const pool: Track[] = [];
+  for (const t of [...resPrimary.tracks, ...resVariety.tracks]) {
+    if (!seenIds.has(t.id) && !t.isPreviewOnly) {
+      seenIds.add(t.id);
+      pool.push(t);
+    }
+  }
+
+  // Fisher-Yates shuffle for genuinely random queue order
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  return pool.slice(0, 10);
 }
 
 /**

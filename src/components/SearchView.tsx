@@ -681,7 +681,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     }
                     triggerHaptic(6);
                     if (isActive) onTogglePlayPause();
-                    else onPlayTrack(track, displayedResults);
+                    else onPlayTrack(track, [track]);
                   }}
                   className={`group rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                     isActive
