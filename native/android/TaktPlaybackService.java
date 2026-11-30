@@ -1,11 +1,15 @@
 package __TAKT_PACKAGE__;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -216,10 +220,33 @@ public class TaktPlaybackService extends MediaSessionService {
         }
     }
 
+    private void ensurePlaybackNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    NotificationChannel ch = new NotificationChannel(
+                        "takt_playback",
+                        getString(R.string.takt_channel_name),
+                        NotificationManager.IMPORTANCE_LOW
+                    );
+                    ch.setDescription("Kontrol pemutaran musik TAKT di notifikasi dan layar kunci");
+                    ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                    ch.setShowBadge(false);
+                    nm.createNotificationChannel(ch);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed creating playback notification channel", t);
+            }
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         instance = this;
+
+        ensurePlaybackNotificationChannel();
 
         DefaultMediaNotificationProvider notificationProvider =
             new DefaultMediaNotificationProvider.Builder(this)
@@ -228,6 +255,12 @@ public class TaktPlaybackService extends MediaSessionService {
                 .build();
         notificationProvider.setSmallIcon(R.drawable.ic_stat_takt);
         setMediaNotificationProvider(notificationProvider);
+        setListener(new MediaSessionService.Listener() {
+            @Override
+            public void onForegroundServiceStartNotAllowedException() {
+                Log.e(TAG, "ForegroundServiceStartNotAllowedException: OS blocked media FGS start");
+            }
+        });
 
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
             .setUserAgent(TaktStreamResolver.USER_AGENT)
@@ -263,14 +296,19 @@ public class TaktPlaybackService extends MediaSessionService {
             }
         );
 
-        CacheDataSource.Factory cacheDataSourceFactory = new CacheDataSource.Factory()
-            .setCache(getOrCreateCache(this))
-            .setUpstreamDataSourceFactory(resolvingFactory)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+        androidx.media3.datasource.DataSource.Factory effectiveDataSourceFactory = resolvingFactory;
+        try {
+            effectiveDataSourceFactory = new CacheDataSource.Factory()
+                .setCache(getOrCreateCache(this))
+                .setUpstreamDataSourceFactory(resolvingFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+        } catch (Throwable cacheErr) {
+            Log.w(TAG, "SimpleCache init failed, falling back to uncached ResolvingDataSource", cacheErr);
+        }
 
         DefaultMediaSourceFactory mediaSourceFactory =
             new DefaultMediaSourceFactory(this)
-                .setDataSourceFactory(cacheDataSourceFactory)
+                .setDataSourceFactory(effectiveDataSourceFactory)
                 .setLoadErrorHandlingPolicy(new TaktLoadErrorHandlingPolicy());
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()

@@ -76,6 +76,7 @@ public class TaktPlayerPlugin extends Plugin {
     private final List<Runnable> pendingActions = new ArrayList<>();
     private final Deque<BufferedEvent> backgroundEventBuffer = new ArrayDeque<>();
     private volatile boolean foregroundActive = true;
+    private volatile boolean promptedNotificationPermOnce = false;
 
     private final Runnable snapshotTicker = new Runnable() {
         @Override
@@ -674,6 +675,21 @@ public class TaktPlayerPlugin extends Plugin {
     @PluginMethod
     public void play(PluginCall call) {
         try {
+            if (!promptedNotificationPermOnce
+                && Build.VERSION.SDK_INT >= 33
+                && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+                && getActivity() != null) {
+                promptedNotificationPermOnce = true;
+                try {
+                    getActivity().requestPermissions(
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        MainActivity.REQ_POST_NOTIFICATIONS
+                    );
+                } catch (Throwable permErr) {
+                    Log.w(TAG, "POST_NOTIFICATIONS request skipped", permErr);
+                }
+            }
             runWithController(call, () -> {
                 if (TaktPlaybackService.instance != null) {
                     TaktPlaybackService.instance.markExplicitStop(false);

@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type {
   EngineError,
   EngineEvents,
@@ -95,6 +96,7 @@ interface CapacitorNativeBridge {
   Plugins?: Record<string, unknown>;
 }
 
+const RegisteredTaktPlayer = registerPlugin<TaktPlayerCapacitorPlugin>('TaktPlayer');
 let cachedNativePlugin: TaktPlayerCapacitorPlugin | null = null;
 
 function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacitorPlugin {
@@ -153,6 +155,20 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
 function getNativePlugin(): TaktPlayerCapacitorPlugin | null {
   if (typeof window === 'undefined') return null;
   if (cachedNativePlugin) return cachedNativePlugin;
+
+  // Primary: Official Capacitor 6 bridge via @capacitor/core registerPlugin()
+  try {
+    if (
+      Capacitor.isNativePlatform() &&
+      Capacitor.getPlatform() === 'android' &&
+      Capacitor.isPluginAvailable('TaktPlayer')
+    ) {
+      cachedNativePlugin = RegisteredTaktPlayer;
+      return cachedNativePlugin;
+    }
+  } catch {
+    // Fall through to window.Capacitor inspection for non-standard/test environments
+  }
 
   const cap = (window as unknown as { Capacitor?: CapacitorNativeBridge }).Capacitor;
   if (!cap) return null;
