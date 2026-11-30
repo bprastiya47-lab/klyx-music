@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 /**
- * Idempotent Android project patcher for TAKT.
+ * Idempotent Android project patcher for TAKT (Media3 + NewPipeExtractor).
  * Copies native Java sources & ProGuard rules from native/android/ into the
- * generated Capacitor android/ project and patches build.gradle + AndroidManifest.xml.
+ * generated Capacitor android/ project and patches root build.gradle, app/build.gradle,
+ * and AndroidManifest.xml.
  *
  * Exits with code 1 if any required anchor is missing (never silently skips).
- *
- * Usage:
- *   node scripts/patch-android.mjs          # apply patch to android/
- *   node scripts/patch-android.mjs --check  # verify native sources & idempotency logic
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +17,15 @@ const ROOT = path.resolve(__dirname, '..');
 const NATIVE_DIR = path.join(ROOT, 'native', 'android');
 const ANDROID_DIR = path.join(ROOT, 'android');
 
+const JAVA_SOURCES = [
+  'MainActivity.java',
+  'TaktPlaybackService.java',
+  'TaktPlayerPlugin.java',
+  'TaktStreamResolver.java',
+];
+
 const REQUIRED_PERMISSIONS = [
+  'android.permission.INTERNET',
   'android.permission.RECORD_AUDIO',
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
@@ -29,9 +34,16 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
 ];
 
-const TAKT_GRADLE_MARKER = '// TAKT_PATCH_APPLIED_V1';
+const MEDIA3_VERSION = '1.11.1';
+const NEWPIPE_VERSION = 'v0.27.1';
+const OKHTTP_VERSION = '4.12.0';
+const DESUGAR_NIO_VERSION = '2.1.4';
+
+const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V3';
+const TAKT_DESUGAR_MARKER = '// TAKT_DESUGAR_V3';
 const TAKT_SIGNING_MARKER = '// TAKT_SIGNING_CONFIG_V1';
-const TAKT_SERVICE_MARKER = 'android:name=".TaktAudioService"';
+const TAKT_JITPACK_MARKER = 'https://jitpack.io';
+const TAKT_SERVICE_MARKER = 'android:name=".TaktPlaybackService"';
 
 function fail(message) {
   console.error(`[patch-android] ERROR: ${message}`);
@@ -52,8 +64,34 @@ function findFile(dir, targetName) {
   return null;
 }
 
+export function patchRootBuildGradleContent(content) {
+  if (content.includes(TAKT_JITPACK_MARKER)) return content;
+  const anchor = 'mavenCentral()';
+  if (!content.includes(anchor)) {
+    throw new Error(`Anchor "${anchor}" not found in android/build.gradle`);
+  }
+  return content.replaceAll(anchor, `${anchor}\n        maven { url "${TAKT_JITPACK_MARKER}" }`);
+}
+
 export function patchBuildGradleContent(content) {
   let next = content;
+
+  if (!next.includes(TAKT_DESUGAR_MARKER)) {
+    const androidAnchor = 'android {';
+    if (!next.includes(androidAnchor)) {
+      throw new Error(`Anchor "${androidAnchor}" not found in android/app/build.gradle`);
+    }
+    next = next.replace(
+      androidAnchor,
+      `${androidAnchor}
+    ${TAKT_DESUGAR_MARKER}
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }`
+    );
+  }
 
   if (!next.includes(TAKT_GRADLE_MARKER)) {
     const depAnchor = 'dependencies {';
@@ -62,7 +100,14 @@ export function patchBuildGradleContent(content) {
     }
     next = next.replace(
       depAnchor,
-      `${depAnchor}\n    ${TAKT_GRADLE_MARKER}\n    implementation "androidx.media:media:1.7.0"`
+      `${depAnchor}
+    ${TAKT_GRADLE_MARKER}
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs_nio:${DESUGAR_NIO_VERSION}"
+    implementation "androidx.media3:media3-exoplayer:${MEDIA3_VERSION}"
+    implementation "androidx.media3:media3-session:${MEDIA3_VERSION}"
+    implementation "androidx.media3:media3-datasource:${MEDIA3_VERSION}"
+    implementation "com.squareup.okhttp3:okhttp:${OKHTTP_VERSION}"
+    implementation "com.github.TeamNewPipe:NewPipeExtractor:${NEWPIPE_VERSION}"`
     );
   }
 
@@ -99,7 +144,6 @@ export function patchBuildGradleContent(content) {
     next = `${before}\n            signingConfig signingConfigs.release\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-takt.pro'${after}`;
   }
 
-  // Dynamic versionCode / versionName from env vars if provided (idempotent)
   if (!next.includes('TAKT_VERSION_CODE')) {
     const versionCodeRegex = /versionCode\s+\d+/;
     if (!versionCodeRegex.test(next)) {
@@ -145,8 +189,16 @@ export function patchManifestContent(content) {
     if (!next.includes(appCloseAnchor)) {
       throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
     }
-    const serviceDecl =
-      '        <service android:name=".TaktAudioService" android:enabled="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    ';
+    const serviceDecl = `        <service
+            android:name=".TaktPlaybackService"
+            android:enabled="true"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    `;
     next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
   }
 
@@ -154,50 +206,50 @@ export function patchManifestContent(content) {
 }
 
 function runCheck() {
-  const requiredFiles = ['MainActivity.java', 'TaktAudioService.java', 'proguard-takt.pro'];
-  for (const f of requiredFiles) {
+  for (const f of [...JAVA_SOURCES, 'proguard-takt.pro']) {
     const p = path.join(NATIVE_DIR, f);
     if (!fs.existsSync(p)) {
       fail(`Missing native source file: ${p}`);
     }
   }
 
-  // Self-test idempotency and hard-fail behavior on synthetic inputs
+  const sampleRootGradle = `allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n`;
+  if (
+    patchRootBuildGradleContent(sampleRootGradle) !==
+    patchRootBuildGradleContent(patchRootBuildGradleContent(sampleRootGradle))
+  ) {
+    fail('patchRootBuildGradleContent is not idempotent');
+  }
+
   const sampleGradle = `android {\n    defaultConfig {\n        versionCode 1\n        versionName "1.0"\n    }\n    buildTypes {\n        release {\n            minifyEnabled false\n        }\n    }\n}\ndependencies {\n    implementation "androidx.appcompat:appcompat:1.6.1"\n}\n`;
   const onceGradle = patchBuildGradleContent(sampleGradle);
-  const twiceGradle = patchBuildGradleContent(onceGradle);
-  if (onceGradle !== twiceGradle) {
+  if (onceGradle !== patchBuildGradleContent(onceGradle)) {
     fail('patchBuildGradleContent is not idempotent');
   }
 
   const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n    </application>\n</manifest>\n`;
   const onceManifest = patchManifestContent(sampleManifest);
-  const twiceManifest = patchManifestContent(onceManifest);
-  if (onceManifest !== twiceManifest) {
+  if (onceManifest !== patchManifestContent(onceManifest)) {
     fail('patchManifestContent is not idempotent');
   }
 
-  let gradleThrew = false;
-  try {
-    patchBuildGradleContent('android {}');
-  } catch {
-    gradleThrew = true;
-  }
-  if (!gradleThrew) {
-    fail('patchBuildGradleContent did not fail hard on missing anchor');
-  }
-
-  let manifestThrew = false;
-  try {
-    patchManifestContent('<manifest></manifest>');
-  } catch {
-    manifestThrew = true;
-  }
-  if (!manifestThrew) {
-    fail('patchManifestContent did not fail hard on missing anchor');
+  for (const [name, fn, badInput] of [
+    ['patchRootBuildGradleContent', patchRootBuildGradleContent, 'allprojects {}'],
+    ['patchBuildGradleContent', patchBuildGradleContent, 'android {}'],
+    ['patchManifestContent', patchManifestContent, '<manifest></manifest>'],
+  ]) {
+    let threw = false;
+    try {
+      fn(badInput);
+    } catch {
+      threw = true;
+    }
+    if (!threw) {
+      fail(`${name} did not fail hard on missing anchor`);
+    }
   }
 
-  console.log('[patch-android] --check passed: native sources present, patchers idempotent and fail-fast.');
+  console.log('[patch-android] --check passed: Media3 + NewPipeExtractor sources present, patchers idempotent & fail-fast.');
 }
 
 function runPatch() {
@@ -205,63 +257,54 @@ function runPatch() {
     fail(`android/ directory not found at ${ANDROID_DIR}. Run "npx cap add android" first.`);
   }
 
+  const rootGradlePath = path.join(ANDROID_DIR, 'build.gradle');
   const appGradlePath = path.join(ANDROID_DIR, 'app', 'build.gradle');
-  if (!fs.existsSync(appGradlePath)) {
-    fail(`Missing ${appGradlePath}`);
-  }
-
   const manifestPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'AndroidManifest.xml');
-  if (!fs.existsSync(manifestPath)) {
-    fail(`Missing ${manifestPath}`);
+  for (const p of [rootGradlePath, appGradlePath, manifestPath]) {
+    if (!fs.existsSync(p)) fail(`Missing ${p}`);
   }
 
   const javaRoot = path.join(ANDROID_DIR, 'app', 'src', 'main', 'java');
   const mainActPath = findFile(javaRoot, 'MainActivity.java');
-  if (!mainActPath) {
-    fail(`MainActivity.java not found under ${javaRoot}`);
-  }
+  if (!mainActPath) fail(`MainActivity.java not found under ${javaRoot}`);
 
   const pkgDir = path.dirname(mainActPath);
   const mainActSrc = fs.readFileSync(mainActPath, 'utf8');
   const pkgMatch = mainActSrc.match(/package\s+([^;]+);/);
-  if (!pkgMatch) {
-    fail(`Could not parse package declaration from ${mainActPath}`);
-  }
+  if (!pkgMatch) fail(`Could not parse package declaration from ${mainActPath}`);
   const pkgName = pkgMatch[1].trim();
 
-  // Copy Java sources with package substitution
-  for (const javaFile of ['MainActivity.java', 'TaktAudioService.java']) {
-    const srcPath = path.join(NATIVE_DIR, javaFile);
-    const template = fs.readFileSync(srcPath, 'utf8');
-    const rendered = template.replaceAll('__TAKT_PACKAGE__', pkgName);
-    fs.writeFileSync(path.join(pkgDir, javaFile), rendered, 'utf8');
+  for (const javaFile of JAVA_SOURCES) {
+    const template = fs.readFileSync(path.join(NATIVE_DIR, javaFile), 'utf8');
+    fs.writeFileSync(path.join(pkgDir, javaFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
 
-  // Copy ProGuard rules
   fs.copyFileSync(
     path.join(NATIVE_DIR, 'proguard-takt.pro'),
     path.join(ANDROID_DIR, 'app', 'proguard-takt.pro')
   );
 
-  // Patch build.gradle
   try {
-    const gradleOrig = fs.readFileSync(appGradlePath, 'utf8');
-    const gradlePatched = patchBuildGradleContent(gradleOrig);
-    fs.writeFileSync(appGradlePath, gradlePatched, 'utf8');
+    fs.writeFileSync(
+      rootGradlePath,
+      patchRootBuildGradleContent(fs.readFileSync(rootGradlePath, 'utf8')),
+      'utf8'
+    );
+    fs.writeFileSync(
+      appGradlePath,
+      patchBuildGradleContent(fs.readFileSync(appGradlePath, 'utf8')),
+      'utf8'
+    );
+    fs.writeFileSync(
+      manifestPath,
+      patchManifestContent(fs.readFileSync(manifestPath, 'utf8')),
+      'utf8'
+    );
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
 
-  // Patch AndroidManifest.xml
-  try {
-    const manifestOrig = fs.readFileSync(manifestPath, 'utf8');
-    const manifestPatched = patchManifestContent(manifestOrig);
-    fs.writeFileSync(manifestPath, manifestPatched, 'utf8');
-  } catch (err) {
-    fail(err instanceof Error ? err.message : String(err));
-  }
-
-  console.log(`[patch-android] Successfully patched Android project (package=${pkgName}).`);
+  console.log(`[patch-android] Successfully patched Media3 + NewPipeExtractor Android project (package=${pkgName}).`);
 }
 
 const isDirectRun =
