@@ -1,0 +1,161 @@
+package __TAKT_PACKAGE__;
+
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+/**
+ * Pure JVM JUnit 4 tests for TAKT native playback error policy,
+ * NewPipe exception classification, audio stream selector, and radio filter.
+ */
+public class TaktNativeLogicTest {
+
+    // Lightweight exception subclasses mirroring NewPipeExtractor class names
+    private static class ExtractionException extends Exception {
+        ExtractionException(String msg) { super(msg); }
+    }
+    private static class ParsingException extends ExtractionException {
+        ParsingException(String msg) { super(msg); }
+    }
+    private static class ContentNotAvailableException extends ParsingException {
+        ContentNotAvailableException(String msg) { super(msg); }
+    }
+    private static class GeographicRestrictionException extends ContentNotAvailableException {
+        GeographicRestrictionException(String msg) { super(msg); }
+    }
+    private static class AgeRestrictedContentException extends ContentNotAvailableException {
+        AgeRestrictedContentException(String msg) { super(msg); }
+    }
+    private static class PrivateContentException extends ContentNotAvailableException {
+        PrivateContentException(String msg) { super(msg); }
+    }
+    private static class PaidContentException extends ContentNotAvailableException {
+        PaidContentException(String msg) { super(msg); }
+    }
+    private static class ReCaptchaException extends ExtractionException {
+        ReCaptchaException(String msg) { super(msg); }
+    }
+
+    @Test
+    public void testExceptionClassification() {
+        assertEquals(ErrorKind.GEO_BLOCKED,
+            ResolveException.classifyThrowable(new GeographicRestrictionException("geo")));
+        assertEquals(ErrorKind.AGE_RESTRICTED,
+            ResolveException.classifyThrowable(new AgeRestrictedContentException("age")));
+        assertEquals(ErrorKind.REMOVED,
+            ResolveException.classifyThrowable(new PrivateContentException("private")));
+        assertEquals(ErrorKind.REMOVED,
+            ResolveException.classifyThrowable(new PaidContentException("paid")));
+        assertEquals(ErrorKind.REMOVED,
+            ResolveException.classifyThrowable(new ContentNotAvailableException("gone")));
+        assertEquals(ErrorKind.HTTP_FORBIDDEN_OR_GONE,
+            ResolveException.classifyThrowable(new ReCaptchaException("429")));
+        assertEquals(ErrorKind.EXTRACTOR_BROKEN,
+            ResolveException.classifyThrowable(new ParsingException("parse")));
+        assertEquals(ErrorKind.TIMEOUT,
+            ResolveException.classifyThrowable(new SocketTimeoutException("read timed out")));
+        assertEquals(ErrorKind.NETWORK,
+            ResolveException.classifyThrowable(new UnknownHostException("no dns")));
+    }
+
+    @Test
+    public void testPlaybackErrorPolicyRetryAndSkip() {
+        // 403/410 on takt:// retries up to 2 times, then skips to next
+        assertEquals(PlaybackErrorPolicy.Decision.RETRY_SAME,
+            PlaybackErrorPolicy.decide(ErrorKind.HTTP_FORBIDDEN_OR_GONE, 0, 0, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.RETRY_SAME,
+            PlaybackErrorPolicy.decide(ErrorKind.HTTP_FORBIDDEN_OR_GONE, 1, 0, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.SKIP_NEXT,
+            PlaybackErrorPolicy.decide(ErrorKind.HTTP_FORBIDDEN_OR_GONE, 2, 0, true, true, true));
+
+        // Non-retryable REMOVED / GEO_BLOCKED / AGE_RESTRICTED skips immediately
+        assertEquals(PlaybackErrorPolicy.Decision.SKIP_NEXT,
+            PlaybackErrorPolicy.decide(ErrorKind.REMOVED, 0, 0, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.SKIP_NEXT,
+            PlaybackErrorPolicy.decide(ErrorKind.GEO_BLOCKED, 0, 0, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.SKIP_NEXT,
+            PlaybackErrorPolicy.decide(ErrorKind.AGE_RESTRICTED, 0, 0, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.SKIP_NEXT,
+            PlaybackErrorPolicy.decide(ErrorKind.EXTRACTOR_BROKEN, 0, 0, true, true, true));
+
+        // End of queue with autoRadio=true -> extend then skip
+        assertEquals(PlaybackErrorPolicy.Decision.EXTEND_QUEUE_THEN_SKIP,
+            PlaybackErrorPolicy.decide(ErrorKind.REMOVED, 0, 0, false, true, true));
+
+        // End of queue with autoRadio=false -> pause & keep session alive
+        assertEquals(PlaybackErrorPolicy.Decision.PAUSE_KEEP_SESSION,
+            PlaybackErrorPolicy.decide(ErrorKind.REMOVED, 0, 0, false, false, true));
+
+        // 3 consecutive failures -> always PAUSE_KEEP_SESSION
+        assertEquals(PlaybackErrorPolicy.Decision.PAUSE_KEEP_SESSION,
+            PlaybackErrorPolicy.decide(ErrorKind.HTTP_FORBIDDEN_OR_GONE, 0, 3, true, true, true));
+        assertEquals(PlaybackErrorPolicy.Decision.PAUSE_KEEP_SESSION,
+            PlaybackErrorPolicy.decide(ErrorKind.REMOVED, 0, 3, true, true, true));
+
+        // Network failure after retries exhausted pauses & keeps session (does not skip whole queue)
+        assertEquals(PlaybackErrorPolicy.Decision.PAUSE_KEEP_SESSION,
+            PlaybackErrorPolicy.decide(ErrorKind.NETWORK, 2, 0, true, true, true));
+    }
+
+    @Test
+    public void testAudioStreamSelectorPrefersMp4AndBitrate() {
+        List<AudioStreamSelector.Candidate> candidates = Arrays.asList(
+            new AudioStreamSelector.Candidate("https://a/1.webm", 160, "audio/webm"),
+            new AudioStreamSelector.Candidate("https://a/2.m4a", 64, "audio/mp4"),
+            new AudioStreamSelector.Candidate("https://a/3.m4a", 128, "audio/mp4"),
+            new AudioStreamSelector.Candidate("https://a/4.m4a", 256, "audio/mp4"),
+            new AudioStreamSelector.Candidate("https://a/5.bad", 320, "video/3gpp")
+        );
+
+        assertEquals("https://a/3.m4a", AudioStreamSelector.selectBest(candidates, "normal").url);
+        assertEquals("https://a/2.m4a", AudioStreamSelector.selectBest(candidates, "low").url);
+        assertEquals("https://a/4.m4a", AudioStreamSelector.selectBest(candidates, "high").url);
+
+        // Falls back to audio/webm when no mp4 is available
+        List<AudioStreamSelector.Candidate> webmOnly = Collections.singletonList(
+            new AudioStreamSelector.Candidate("https://a/1.webm", 128, "audio/webm")
+        );
+        assertEquals("https://a/1.webm", AudioStreamSelector.selectBest(webmOnly, "normal").url);
+
+        // Expire parsing subtracts 5 minutes safety margin
+        long now = 1_700_000_000_000L;
+        long expireSec = 1_700_003_600L; // +1 hour
+        long computed = AudioStreamSelector.computeExpiresAtMs(
+            "https://rr1.googlevideo.com/videoplayback?expire=" + expireSec + "&itag=140",
+            now
+        );
+        assertEquals(expireSec * 1000L - AudioStreamSelector.EXPIRE_SAFETY_MARGIN_MS, computed);
+    }
+
+    @Test
+    public void testRadioFilterRules() {
+        List<RadioFilter.Candidate> raw = Arrays.asList(
+            new RadioFilter.Candidate("vidExisting1", "Dup Queue", "A", "", 200, false),
+            new RadioFilter.Candidate("vidRecent01", "Dup Recent", "A", "", 200, false),
+            new RadioFilter.Candidate("vidLive0001", "Live", "A", "", 200, true),
+            new RadioFilter.Candidate("vidShort001", "Too Short", "A", "", 45, false),
+            new RadioFilter.Candidate("vidLong0001", "Too Long", "A", "", 1000, false),
+            new RadioFilter.Candidate("vidGood0001", "Good 1", "A", "", 180, false),
+            new RadioFilter.Candidate("vidGood0001", "Good 1 Dup", "A", "", 180, false),
+            new RadioFilter.Candidate("vidGood0002", "Good 2", "B", "", 240, false),
+            new RadioFilter.Candidate("vidGood0003", "Good 3", "C", "", 300, false)
+        );
+        Set<String> existing = new HashSet<>(Collections.singletonList("vidExisting1"));
+        Set<String> recent = new HashSet<>(Collections.singletonList("vidRecent01"));
+
+        List<RadioFilter.Candidate> filtered = RadioFilter.filterCandidates(raw, existing, recent, 48, 50, 5);
+        // Only 2 slots left before cap 50!
+        assertEquals(2, filtered.size());
+        assertEquals("vidGood0001", filtered.get(0).videoId);
+        assertEquals("vidGood0002", filtered.get(1).videoId);
+
+        assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5"));
+        assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"));
+    }
+}

@@ -2,59 +2,90 @@ package __TAKT_PACKAGE__;
 
 import android.util.Log;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.RequestBody;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.downloader.Request;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
+import org.schabi.newpipe.extractor.localization.ContentCountry;
+import org.schabi.newpipe.extractor.localization.Localization;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 
 /**
- * On-device audio stream resolver using NewPipeExtractor (GPLv3) over OkHttp.
- * Runs on ExoPlayer's background loader thread so screen-off autoplay requires zero JS.
+ * On-device audio stream resolver using NewPipeExtractor (GPLv3) over OkHttp,
+ * with hard 10-second timeout, typed ResolveException, expire-aware cache TTL,
+ * and native fallback chain (NewPipe -> Piped/Invidious -> Server /api/resolve-full-stream).
  */
 public final class TaktStreamResolver {
     private static final String TAG = "TAKT";
-    private static final long CACHE_TTL_MS = 30L * 60L * 1000L; // 30 minutes
+    public static final long RESOLVE_TIMEOUT_SECONDS = 10L;
+    public static final String USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+    private static final String[] DEFAULT_PIPED_INSTANCES = {
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.adminforge.de",
+        "https://api.piped.private.coffee"
+    };
+
     private static volatile boolean initialized = false;
+    private static volatile String apiBaseUrl = "https://takt.ohternyatapedia.my.id";
 
     public static final class ResolvedStream {
         public final String url;
         public final long durationMs;
         public final long expiresAtMs;
+        public final String source;
 
-        public ResolvedStream(String url, long durationMs, long expiresAtMs) {
+        public ResolvedStream(String url, long durationMs, long expiresAtMs, String source) {
             this.url = url;
             this.durationMs = durationMs;
             this.expiresAtMs = expiresAtMs;
+            this.source = source != null ? source : "NewPipe";
         }
     }
 
     private static final ConcurrentHashMap<String, ResolvedStream> CACHE = new ConcurrentHashMap<>();
+    private static final ExecutorService RESOLVE_POOL = Executors.newCachedThreadPool();
+
+    private static final OkHttpClient SHARED_HTTP_CLIENT = new OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build();
 
     private static final class OkHttpDownloader extends Downloader {
-        private final OkHttpClient client = new OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build();
-
         @Override
         public Response execute(Request request) throws IOException, ReCaptchaException {
-            okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url(request.url());
+            okhttp3.Request.Builder builder = new okhttp3.Request.Builder()
+                .url(request.url())
+                .header("User-Agent", USER_AGENT);
             Map<String, List<String>> headers = request.headers();
             if (headers != null) {
                 for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+                    if ("User-Agent".equalsIgnoreCase(entry.getKey())) {
+                        continue;
+                    }
                     for (String val : entry.getValue()) {
                         builder.addHeader(entry.getKey(), val);
                     }
@@ -73,7 +104,7 @@ public final class TaktStreamResolver {
             }
             builder.method(request.httpMethod(), body);
 
-            try (okhttp3.Response resp = client.newCall(builder.build()).execute()) {
+            try (okhttp3.Response resp = SHARED_HTTP_CLIENT.newCall(builder.build()).execute()) {
                 if (resp.code() == 429) {
                     throw new ReCaptchaException("reCaptcha Challenge requested", request.url());
                 }
@@ -89,9 +120,36 @@ public final class TaktStreamResolver {
         }
     }
 
+    private TaktStreamResolver() {}
+
+    public static void setApiBaseUrl(String baseUrl) {
+        if (baseUrl != null && !baseUrl.trim().isEmpty()) {
+            String clean = baseUrl.trim();
+            while (clean.endsWith("/")) {
+                clean = clean.substring(0, clean.length() - 1);
+            }
+            apiBaseUrl = clean;
+        }
+    }
+
+    public static String getApiBaseUrl() {
+        return apiBaseUrl;
+    }
+
+    public static OkHttpClient getHttpClient() {
+        return SHARED_HTTP_CLIENT;
+    }
+
     public static synchronized void ensureInitialized() {
         if (!initialized) {
-            NewPipe.init(new OkHttpDownloader());
+            Locale locale = Locale.getDefault();
+            String lang = locale != null && !locale.getLanguage().isEmpty() ? locale.getLanguage() : "id";
+            String country = locale != null && !locale.getCountry().isEmpty() ? locale.getCountry() : "ID";
+            NewPipe.init(
+                new OkHttpDownloader(),
+                new Localization(lang, country),
+                new ContentCountry(country)
+            );
             initialized = true;
         }
     }
@@ -105,13 +163,24 @@ public final class TaktStreamResolver {
         }
     }
 
-    public static ResolvedStream resolve(String videoId, String quality, boolean bypassCache) throws IOException {
-        if (videoId == null || videoId.trim().isEmpty()) {
-            throw new IOException("Invalid videoId");
+    public static ResolvedStream getCached(String videoId, String quality) {
+        if (videoId == null || videoId.trim().isEmpty()) return null;
+        String normQuality = (quality == null || quality.isEmpty()) ? "normal" : quality.toLowerCase(Locale.ROOT);
+        ResolvedStream hit = CACHE.get(videoId + ":" + normQuality);
+        if (hit != null && hit.expiresAtMs > System.currentTimeMillis()) {
+            return hit;
         }
-        String normQuality = (quality == null || quality.isEmpty()) ? "normal" : quality.toLowerCase();
-        String cacheKey = videoId + ":" + normQuality;
-        long now = System.currentTimeMillis();
+        return null;
+    }
+
+    public static ResolvedStream resolve(String videoId, String quality, boolean bypassCache) throws ResolveException {
+        if (videoId == null || videoId.trim().isEmpty()) {
+            throw new ResolveException(ErrorKind.REMOVED, "VideoId tidak valid");
+        }
+        final String cleanVideoId = videoId.trim();
+        final String normQuality = (quality == null || quality.isEmpty()) ? "normal" : quality.toLowerCase(Locale.ROOT);
+        final String cacheKey = cleanVideoId + ":" + normQuality;
+        final long now = System.currentTimeMillis();
 
         if (!bypassCache) {
             ResolvedStream hit = CACHE.get(cacheKey);
@@ -120,63 +189,220 @@ public final class TaktStreamResolver {
             }
         }
 
+        Future<ResolvedStream> future = RESOLVE_POOL.submit(() -> resolveChain(cleanVideoId, normQuality));
+        try {
+            ResolvedStream resolved = future.get(RESOLVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            CACHE.put(cacheKey, resolved);
+            return resolved;
+        } catch (TimeoutException te) {
+            future.cancel(true);
+            Log.w(TAG, "Resolve timed out (>10s) for " + cleanVideoId);
+            throw new ResolveException(ErrorKind.TIMEOUT, "Waktu resolve habis (>10 dtk)", te);
+        } catch (InterruptedException ie) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new ResolveException(ErrorKind.TIMEOUT, "Resolve terhenti", ie);
+        } catch (ExecutionException ee) {
+            Throwable cause = ee.getCause();
+            if (cause instanceof ResolveException) {
+                throw (ResolveException) cause;
+            }
+            ErrorKind kind = ResolveException.classifyThrowable(cause);
+            throw new ResolveException(
+                kind,
+                cause != null && cause.getMessage() != null ? cause.getMessage() : "Resolve gagal",
+                cause
+            );
+        }
+    }
+
+    private static ResolvedStream resolveChain(String videoId, String normQuality) throws ResolveException {
+        ResolveException primaryError = null;
+
+        // 1. Primary: On-device NewPipeExtractor
+        try {
+            return resolveViaNewPipe(videoId, normQuality);
+        } catch (ResolveException re) {
+            primaryError = re;
+            // Do not waste time on fallbacks for hard content unavailability
+            if (re.getKind() == ErrorKind.AGE_RESTRICTED
+                || re.getKind() == ErrorKind.REMOVED
+                || re.getKind() == ErrorKind.GEO_BLOCKED) {
+                throw re;
+            }
+            Log.w(TAG, "NewPipe resolve failed (" + re.getKind() + ") for " + videoId + ", trying fallback chain");
+        }
+
+        // 2. Fallback: Public Piped instances via OkHttp
+        ResolvedStream piped = resolveViaPiped(videoId, normQuality);
+        if (piped != null) {
+            return piped;
+        }
+
+        // 3. Fallback: TAKT server /api/resolve-full-stream
+        ResolvedStream server = resolveViaServer(videoId, normQuality);
+        if (server != null) {
+            return server;
+        }
+
+        throw primaryError != null
+            ? primaryError
+            : new ResolveException(ErrorKind.EXTRACTOR_BROKEN, "Semua sumber stream gagal untuk " + videoId);
+    }
+
+    private static ResolvedStream resolveViaNewPipe(String videoId, String normQuality) throws ResolveException {
         ensureInitialized();
         String watchUrl = "https://www.youtube.com/watch?v=" + videoId;
         try {
             StreamInfo info = StreamInfo.getInfo(watchUrl);
             List<AudioStream> audioStreams = info.getAudioStreams();
             if (audioStreams == null || audioStreams.isEmpty()) {
-                throw new IOException("EXTRACTOR_BROKEN: No audio streams returned for " + videoId);
+                throw new ResolveException(ErrorKind.EXTRACTOR_BROKEN, "Tidak ada stream audio untuk " + videoId);
             }
 
-            AudioStream chosen = selectAudioStream(audioStreams, normQuality);
-            String streamUrl = chosen != null ? chosen.getContent() : null;
-            if (streamUrl == null || streamUrl.isEmpty()) {
-                throw new IOException("EXTRACTOR_BROKEN: Empty stream content URL for " + videoId);
+            List<AudioStreamSelector.Candidate> candidates = new ArrayList<>();
+            for (AudioStream s : audioStreams) {
+                if (s == null || s.getContent() == null || s.getContent().isEmpty()) continue;
+                String mime = s.getFormat() != null ? s.getFormat().getMimeType() : "";
+                candidates.add(new AudioStreamSelector.Candidate(s.getContent(), s.getAverageBitrate(), mime));
+            }
+
+            AudioStreamSelector.Candidate chosen = AudioStreamSelector.selectBest(candidates, normQuality);
+            if (chosen == null) {
+                throw new ResolveException(ErrorKind.UNSUPPORTED_FORMAT, "Format audio tidak didukung untuk " + videoId);
             }
 
             long durMs = info.getDuration() > 0 ? info.getDuration() * 1000L : -1L;
-            ResolvedStream resolved = new ResolvedStream(streamUrl, durMs, now + CACHE_TTL_MS);
-            CACHE.put(cacheKey, resolved);
-            return resolved;
-        } catch (IOException io) {
-            throw io;
+            long expiresAtMs = AudioStreamSelector.computeExpiresAtMs(chosen.url, System.currentTimeMillis());
+            return new ResolvedStream(chosen.url, durMs, expiresAtMs, "NewPipe");
+        } catch (ResolveException re) {
+            throw re;
         } catch (Throwable t) {
-            Log.w(TAG, "NewPipeExtractor resolve failed for " + videoId + ": " + t.getMessage());
-            throw new IOException("EXTRACTOR_BROKEN: " + t.getMessage(), t);
+            ErrorKind kind = ResolveException.classifyThrowable(t);
+            if (kind == ErrorKind.UNKNOWN) {
+                kind = ErrorKind.EXTRACTOR_BROKEN;
+            }
+            Log.w(TAG, "NewPipeExtractor error (" + kind + ") for " + videoId + ": " + t.getMessage());
+            throw new ResolveException(kind, t.getMessage() != null ? t.getMessage() : kind.name(), t);
         }
     }
 
-    private static AudioStream selectAudioStream(List<AudioStream> streams, String quality) {
-        List<AudioStream> valid = new java.util.ArrayList<>();
-        for (AudioStream s : streams) {
-            if (s != null && s.getContent() != null && !s.getContent().isEmpty()) {
-                valid.add(s);
-            }
-        }
-        if (valid.isEmpty()) return null;
+    private static ResolvedStream resolveViaPiped(String videoId, String normQuality) {
+        for (String instance : DEFAULT_PIPED_INSTANCES) {
+            if (Thread.currentThread().isInterrupted()) return null;
+            String url = instance + "/streams/" + videoId;
+            okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build();
+            try (okhttp3.Response resp = SHARED_HTTP_CLIENT.newCall(req).execute()) {
+                if (!resp.isSuccessful() || resp.body() == null) continue;
+                JSONObject json = new JSONObject(resp.body().string());
+                JSONArray audioArr = json.optJSONArray("audioStreams");
+                if (audioArr == null || audioArr.length() == 0) continue;
 
-        Collections.sort(valid, Comparator.comparingInt(AudioStream::getAverageBitrate));
+                List<AudioStreamSelector.Candidate> candidates = new ArrayList<>();
+                for (int i = 0; i < audioArr.length(); i++) {
+                    JSONObject item = audioArr.optJSONObject(i);
+                    if (item == null) continue;
+                    String streamUrl = item.optString("url", "");
+                    int bitrate = item.optInt("bitrate", 128000);
+                    int kbps = bitrate > 1000 ? bitrate / 1000 : bitrate;
+                    String mime = item.optString("mimeType", "");
+                    if (!streamUrl.isEmpty()) {
+                        candidates.add(new AudioStreamSelector.Candidate(streamUrl, kbps, mime));
+                    }
+                }
+                AudioStreamSelector.Candidate chosen = AudioStreamSelector.selectBest(candidates, normQuality);
+                if (chosen != null) {
+                    long durSec = json.optLong("duration", -1L);
+                    long durMs = durSec > 0 ? durSec * 1000L : -1L;
+                    long expiresAtMs = AudioStreamSelector.computeExpiresAtMs(chosen.url, System.currentTimeMillis());
+                    return new ResolvedStream(chosen.url, durMs, expiresAtMs, "Piped");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Piped fallback failed on " + instance + ": " + t.getMessage());
+            }
+        }
+        return null;
+    }
 
-        if ("low".equals(quality)) {
-            for (AudioStream s : valid) {
-                if (s.getAverageBitrate() >= 48) return s;
+    private static ResolvedStream resolveViaServer(String videoId, String normQuality) {
+        if (Thread.currentThread().isInterrupted()) return null;
+        try {
+            String url = apiBaseUrl + "/api/resolve-full-stream?videoId="
+                + URLEncoder.encode(videoId, StandardCharsets.UTF_8.name())
+                + "&quality=" + URLEncoder.encode(normQuality, StandardCharsets.UTF_8.name());
+            okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build();
+            try (okhttp3.Response resp = SHARED_HTTP_CLIENT.newCall(req).execute()) {
+                if (!resp.isSuccessful() || resp.body() == null) return null;
+                JSONObject json = new JSONObject(resp.body().string());
+                String playable = json.optString("playableUrl", "");
+                if (playable.isEmpty()) {
+                    playable = json.optString("directBrowserUrl", "");
+                }
+                if (playable.isEmpty()) return null;
+                if (playable.startsWith("/")) {
+                    playable = apiBaseUrl + playable;
+                }
+                long durSec = json.optLong("resolvedDuration", -1L);
+                long durMs = durSec > 0 ? durSec * 1000L : -1L;
+                long expiresAtMs = AudioStreamSelector.computeExpiresAtMs(playable, System.currentTimeMillis());
+                return new ResolvedStream(playable, durMs, expiresAtMs, "Server");
             }
-            return valid.get(0);
+        } catch (Throwable t) {
+            Log.w(TAG, "Server fallback resolve failed for " + videoId + ": " + t.getMessage());
+            return null;
         }
-        if ("high".equals(quality)) {
-            return valid.get(valid.size() - 1);
+    }
+
+    /**
+     * Fetches related stream candidates directly from NewPipeExtractor StreamInfo.getRelatedItems()
+     * for screen-off native Auto-Radio extension (zero JS required).
+     */
+    public static List<RadioFilter.Candidate> fetchRelatedFromNewPipe(String videoId) {
+        if (videoId == null || videoId.trim().isEmpty()) {
+            return Collections.emptyList();
         }
-        // "normal": target ~128 kbps
-        AudioStream best = valid.get(0);
-        int bestDist = Integer.MAX_VALUE;
-        for (AudioStream s : valid) {
-            int dist = Math.abs(s.getAverageBitrate() - 128);
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = s;
+        ensureInitialized();
+        Future<List<RadioFilter.Candidate>> future = RESOLVE_POOL.submit(() -> {
+            List<RadioFilter.Candidate> list = new ArrayList<>();
+            StreamInfo info = StreamInfo.getInfo("https://www.youtube.com/watch?v=" + videoId.trim());
+            List<org.schabi.newpipe.extractor.InfoItem> related = info.getRelatedItems();
+            if (related == null) return list;
+            for (org.schabi.newpipe.extractor.InfoItem item : related) {
+                if (!(item instanceof org.schabi.newpipe.extractor.stream.StreamInfoItem)) continue;
+                org.schabi.newpipe.extractor.stream.StreamInfoItem s =
+                    (org.schabi.newpipe.extractor.stream.StreamInfoItem) item;
+                String vid = RadioFilter.extractVideoId(s.getUrl());
+                if (vid == null) continue;
+                boolean isLive = s.getStreamType() == org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
+                    || s.getStreamType() == org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM;
+                String thumb = "";
+                if (s.getThumbnails() != null && !s.getThumbnails().isEmpty()) {
+                    thumb = s.getThumbnails().get(s.getThumbnails().size() - 1).getUrl();
+                }
+                list.add(new RadioFilter.Candidate(
+                    vid,
+                    s.getName() != null ? s.getName() : "TAKT Radio",
+                    s.getUploaderName() != null ? s.getUploaderName() : "",
+                    thumb,
+                    s.getDuration(),
+                    isLive
+                ));
             }
+            return list;
+        });
+
+        try {
+            return future.get(RESOLVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            future.cancel(true);
+            Log.w(TAG, "fetchRelatedFromNewPipe failed for " + videoId + ": " + t.getMessage());
+            return Collections.emptyList();
         }
-        return best;
     }
 }
