@@ -1,0 +1,191 @@
+import type { EngineErrorCode } from './engine/types';
+
+export const PLAYBACK_BUDGETS = {
+  TIER_TIMEOUT_MS: 4_000,
+  INSTANCE_TIMEOUT_MS: 2_500,
+  START_TO_SOUND_MS: 8_000,
+  OFFER_RETRY_MS: 12_000,
+  ABSOLUTE_WATCHDOG_MS: 25_000,
+  PROOF_OF_SOUND_DELTA_SEC: 0.5,
+} as const;
+
+export interface ResolveTier {
+  id: string;
+  label: string;
+  timeoutMs?: number;
+  resolve: (signal: AbortSignal) => Promise<string | null>;
+}
+
+export interface TierAttemptLog {
+  tierId: string;
+  ok: boolean;
+  durationMs: number;
+  reason?: EngineErrorCode;
+}
+
+export interface FallbackChainResult {
+  requestId: number;
+  stale: boolean;
+  url: string | null;
+  tierId: string | null;
+  reason?: EngineErrorCode;
+  userMessage?: string;
+  attempts: TierAttemptLog[];
+}
+
+export function classifyResolveError(err: unknown): EngineErrorCode {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  if (msg.includes('geo') || msg.includes('country') || msg.includes('wilayah')) {
+    return 'GEO_BLOCKED';
+  }
+  if (msg.includes('age') || msg.includes('sign in') || msg.includes('umur')) {
+    return 'AGE_RESTRICTED';
+  }
+  if (msg.includes('404') || msg.includes('removed') || msg.includes('unavailable') || msg.includes('deleted')) {
+    return 'REMOVED';
+  }
+  if (msg.includes('403') || msg.includes('410') || msg.includes('proxy_403')) {
+    return 'PROXY_403';
+  }
+  if (msg.includes('abort') || msg.includes('timeout')) {
+    return 'TIMEOUT';
+  }
+  if (msg.includes('extractor') || msg.includes('yt-dlp') || msg.includes('newpipe')) {
+    return 'EXTRACTOR_BROKEN';
+  }
+  if (msg.includes('network') || msg.includes('fetch') || msg.includes('econn')) {
+    return 'NETWORK';
+  }
+  return 'UNKNOWN';
+}
+
+export function userMessageForErrorCode(code: EngineErrorCode): string {
+  switch (code) {
+    case 'GEO_BLOCKED':
+      return 'Lagu tidak tersedia di wilayahmu. Coba putar versi lain.';
+    case 'AGE_RESTRICTED':
+      return 'Lagu ini dibatasi usia oleh sumber aslinya. Coba versi lain.';
+    case 'REMOVED':
+      return 'Lagu sudah dihapus dari sumbernya. Coba cari versi lain.';
+    case 'PROXY_403':
+      return 'Tautan audio kedaluwarsa atau ditolak server sumber. Coba lagi atau pilih versi lain.';
+    case 'TIMEOUT':
+      return 'Koneksi ke sumber terlalu lambat. Periksa internet lalu coba lagi.';
+    case 'NETWORK':
+      return 'Tidak dapat terhubung ke jaringan. Periksa koneksi internetmu.';
+    case 'EXTRACTOR_BROKEN':
+      return 'Sumber utama sedang gangguan. Coba putar versi lain.';
+    default:
+      return 'Lagu tidak bisa diputar saat ini. Coba versi lain.';
+  }
+}
+
+export class StaleRequestGuard {
+  private latestId = 0;
+
+  next(): number {
+    this.latestId += 1;
+    return this.latestId;
+  }
+
+  isCurrent(id: number): boolean {
+    return id === this.latestId;
+  }
+
+  current(): number {
+    return this.latestId;
+  }
+}
+
+export async function runTieredFallbackChain(
+  tiers: ResolveTier[],
+  guard: StaleRequestGuard,
+  externalSignal?: AbortSignal
+): Promise<FallbackChainResult> {
+  const requestId = guard.next();
+  const attempts: TierAttemptLog[] = [];
+  let lastReason: EngineErrorCode = 'UNKNOWN';
+
+  for (const tier of tiers) {
+    if (!guard.isCurrent(requestId) || externalSignal?.aborted) {
+      return {
+        requestId,
+        stale: true,
+        url: null,
+        tierId: null,
+        reason: 'TIMEOUT',
+        attempts,
+      };
+    }
+
+    const tierController = new AbortController();
+    const timeoutMs = tier.timeoutMs ?? PLAYBACK_BUDGETS.TIER_TIMEOUT_MS;
+    const onExternalAbort = () => tierController.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timer = setTimeout(() => tierController.abort(), timeoutMs);
+    const start = Date.now();
+
+    try {
+      const url = await tier.resolve(tierController.signal);
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+
+      if (!guard.isCurrent(requestId)) {
+        return { requestId, stale: true, url: null, tierId: null, attempts };
+      }
+
+      if (url && url.trim().length > 0) {
+        attempts.push({ tierId: tier.id, ok: true, durationMs: Date.now() - start });
+        return {
+          requestId,
+          stale: false,
+          url: url.trim(),
+          tierId: tier.id,
+          attempts,
+        };
+      }
+
+      attempts.push({
+        tierId: tier.id,
+        ok: false,
+        durationMs: Date.now() - start,
+        reason: 'UNKNOWN',
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+      const reason = tierController.signal.aborted ? 'TIMEOUT' : classifyResolveError(err);
+      lastReason = reason;
+      attempts.push({
+        tierId: tier.id,
+        ok: false,
+        durationMs: Date.now() - start,
+        reason,
+      });
+    }
+  }
+
+  return {
+    requestId,
+    stale: !guard.isCurrent(requestId),
+    url: null,
+    tierId: null,
+    reason: lastReason,
+    userMessage: userMessageForErrorCode(lastReason),
+    attempts,
+  };
+}
+
+/**
+ * Verifies proof-of-sound: playback is only considered successful when
+ * isPlaying() is true AND playback position advances by >= 0.5 seconds.
+ */
+export function hasProofOfSound(
+  startPosSec: number,
+  currentPosSec: number,
+  isPlaying: boolean
+): boolean {
+  if (!isPlaying) return false;
+  if (!Number.isFinite(startPosSec) || !Number.isFinite(currentPosSec)) return false;
+  return currentPosSec - startPosSec >= PLAYBACK_BUDGETS.PROOF_OF_SOUND_DELTA_SEC;
+}

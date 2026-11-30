@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { registerApiRoutes } from './core';
+import { resolveWithYtdlp } from './ytdlpResolver';
 
 export interface DesktopServerOptions {
   host?: string;
@@ -53,6 +54,18 @@ export async function startDesktopServer(
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, runtime: 'desktop', host });
+  });
+
+  app.get('/api/desktop/resolve-ytdlp', async (req: Request, res: Response) => {
+    const videoId = String(req.query.videoId || '').trim();
+    const quality = String(req.query.quality || 'normal').trim();
+    try {
+      const resolved = await resolveWithYtdlp(videoId, quality);
+      res.json({ streamUrl: resolved.url, provider: resolved.source, quality: resolved.quality });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(502).json({ error: 'Gagal menyelesaikan aliran via yt-dlp lokal.', reason: msg });
+    }
   });
 
   registerApiRoutes(app);
