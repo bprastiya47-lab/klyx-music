@@ -59,7 +59,7 @@ jobs:
             throw "app.asar tidak ditemukan di $asar"
           }
           $entries = npx asar list $asar
-          if (-not ($entries -match "electron/server\.cjs")) {
+          if (-not ($entries -match "electron[\\/]server\.cjs")) {
             throw "electron/server.cjs tidak ditemukan di dalam app.asar!"
           }
           Get-ChildItem release-win -Include *.exe,*.zip -Recurse | ForEach-Object {

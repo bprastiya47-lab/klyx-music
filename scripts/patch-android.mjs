@@ -34,7 +34,8 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
 ];
 
-const MEDIA3_VERSION = '1.11.1';
+// Media3 1.4.1 targets compileSdk 34 (matching Capacitor 6 / AGP 8.2.1)
+const MEDIA3_VERSION = '1.4.1';
 const NEWPIPE_VERSION = 'v0.27.1';
 const OKHTTP_VERSION = '4.12.0';
 const DESUGAR_NIO_VERSION = '2.1.4';

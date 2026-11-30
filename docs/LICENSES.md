@@ -8,7 +8,7 @@ Dokumen ini mencatat keputusan lisensi untuk komponen ekstraktor dan dependensi 
 |---|---|---|---|
 | **NewPipeExtractor** (`com.github.TeamNewPipe:NewPipeExtractor:v0.27.1`) | Android APK | **GNU GPLv3** | Mengemas NewPipeExtractor ke dalam APK Android yang didistribusikan berarti distribusi APK tersebut tunduk pada kewajiban **GPLv3**: kode sumber aplikasi beserta instruksi bangunnya harus tersedia di bawah lisensi yang kompatibel dengan GPLv3. |
 | **yt-dlp** | Windows Desktop (opsional, terbundel di `resources/bin/`) | **The Unlicense** (domain publik) | Dapat didistribusikan ulang secara bebas tanpa kewajiban *copyleft*. |
-| **AndroidX Media3** (`1.11.1`) | Android APK | **Apache License 2.0** | Kompatibel dengan GPLv3. |
+| **AndroidX Media3** (`1.4.1`) | Android APK | **Apache License 2.0** | Kompatibel dengan GPLv3. |
 | **OkHttp** (`4.12.0`) | Android APK | **Apache License 2.0** | Kompatibel dengan GPLv3. |
 | **Electron / React / Vite / Express** | Web & Desktop | **MIT** | Kompatibel dengan GPLv3. |
 
