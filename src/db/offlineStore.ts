@@ -1,4 +1,5 @@
 import type { OfflineTrackMeta, Track } from '../types/music';
+import { deleteOfflineFileNative } from '../player/engine/nativeAndroid';
 
 const DB_NAME = 'takt_offline_deck_v2';
 const DB_VERSION = 1;
@@ -48,10 +49,15 @@ export async function saveTrackOffline(
   track: Track,
   audioBlob: Blob,
   artworkBlob: Blob | null,
-  lyrics?: { syncedRaw?: string | null; plain?: string | null }
+  lyrics?: { syncedRaw?: string | null; plain?: string | null },
+  overrideAudioBytes?: number
 ): Promise<OfflineTrackMeta> {
   const db = await openOfflineDB();
-  const totalBytes = audioBlob.size + (artworkBlob ? artworkBlob.size : 0);
+  const audioBytes =
+    typeof overrideAudioBytes === 'number' && overrideAudioBytes > 0
+      ? overrideAudioBytes
+      : audioBlob.size;
+  const totalBytes = audioBytes + (artworkBlob ? artworkBlob.size : 0);
 
   const meta: OfflineTrackMeta = {
     id: track.id,
@@ -137,6 +143,7 @@ export async function getOfflineBlob(id: string): Promise<OfflineBlobRecord | nu
 }
 
 export async function deleteOfflineTrack(id: string): Promise<void> {
+  void deleteOfflineFileNative(id);
   const db = await openOfflineDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction([STORE_META, STORE_BLOBS], 'readwrite');

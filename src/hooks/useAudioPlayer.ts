@@ -1449,11 +1449,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
             if (offlineRecord) {
               origin = 'offline';
               badge = 'Native · Offline';
-              dataTracker.addSavedByLocalBytes(offlineRecord.audioBlob.size);
               const existingFile = await engine.getOfflineFileUri(track.id, 'audio');
-              if (existingFile?.exists && existingFile.uri && existingFile.sizeBytes === offlineRecord.audioBlob.size) {
+              if (existingFile?.exists && existingFile.uri) {
                 resolvedLocalFileUri = existingFile.uri;
-              } else {
+                dataTracker.addSavedByLocalBytes(existingFile.sizeBytes || offlineRecord.audioBlob.size);
+              } else if (offlineRecord.audioBlob.size > 0) {
+                dataTracker.addSavedByLocalBytes(offlineRecord.audioBlob.size);
                 const saved = await engine.saveAudioFile(track.id, offlineRecord.audioBlob, 'offline', 'audio');
                 if (saved && saved.sizeBytes === offlineRecord.audioBlob.size) {
                   resolvedLocalFileUri = saved.uri;
@@ -1461,7 +1462,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                   throw new Error('Gagal memverifikasi berkas offline native.');
                 }
               }
-              nativeFileUriCacheRef.current.set(track.id, resolvedLocalFileUri);
+              if (resolvedLocalFileUri) {
+                nativeFileUriCacheRef.current.set(track.id, resolvedLocalFileUri);
+              }
             } else if (track.source === 'studio') {
               origin = 'studio';
               badge = 'Native · Studio';

@@ -33,6 +33,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -993,6 +994,136 @@ public class TaktPlayerPlugin extends Plugin {
         } catch (Throwable t) {
             Log.e(TAG, "getOfflineFileUri failed", t);
             call.reject("GET_OFFLINE_FAILED", t.getMessage() != null ? t.getMessage() : "getOfflineFileUri failed");
+        }
+    }
+
+    @PluginMethod
+    public void deleteOfflineFile(PluginCall call) {
+        try {
+            String id = call.getString("id", "");
+            String ext = call.getString("ext", "audio");
+            if (id != null && !id.trim().isEmpty()) {
+                String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
+                File target = new File(new File(getContext().getFilesDir(), "offline"), safeName);
+                if (target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
+            }
+            call.resolve();
+        } catch (Throwable t) {
+            Log.w(TAG, "deleteOfflineFile failed", t);
+            call.resolve();
+        }
+    }
+
+    @PluginMethod
+    public void downloadOfflineTrack(PluginCall call) {
+        try {
+            final String id = call.getString("id", "");
+            final String videoId = call.getString("videoId", "");
+            final String streamUrl = call.getString("streamUrl", "");
+            final String quality = call.getString("quality", "normal");
+
+            if (id == null || id.trim().isEmpty()) {
+                call.reject("INVALID_ID", "Missing track id");
+                return;
+            }
+
+            ioExecutor.execute(() -> {
+                File tmpFile = null;
+                try {
+                    String targetUrl = null;
+                    if (streamUrl != null && (streamUrl.startsWith("http://") || streamUrl.startsWith("https://"))) {
+                        targetUrl = streamUrl;
+                    } else if (videoId != null && !videoId.trim().isEmpty()) {
+                        TaktStreamResolver.ResolvedStream resolved =
+                            TaktStreamResolver.resolve(videoId.trim(), quality, false);
+                        targetUrl = resolved.url;
+                    }
+                    if (targetUrl == null || targetUrl.isEmpty()) {
+                        call.reject("NO_SOURCE", "Sumber audio tidak tersedia untuk diunduh.");
+                        return;
+                    }
+
+                    File dir = new File(getContext().getFilesDir(), "offline");
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        call.reject("IO_ERROR", "Gagal membuat folder penyimpanan offline.");
+                        return;
+                    }
+
+                    String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + ".audio";
+                    File finalFile = new File(dir, safeName);
+                    tmpFile = new File(dir, safeName + ".tmp");
+
+                    okhttp3.Request req = new okhttp3.Request.Builder()
+                        .url(targetUrl)
+                        .header("User-Agent", TaktStreamResolver.USER_AGENT)
+                        .build();
+
+                    okhttp3.OkHttpClient dlClient = TaktStreamResolver.getHttpClient()
+                        .newBuilder()
+                        .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+                        .build();
+
+                    try (okhttp3.Response resp = dlClient.newCall(req).execute()) {
+                        if (!resp.isSuccessful() || resp.body() == null) {
+                            call.reject("HTTP_" + resp.code(), "Gagal mengunduh audio (HTTP " + resp.code() + ").");
+                            return;
+                        }
+                        String mime = resp.header("Content-Type", "audio/mp4");
+                        long totalBytes = resp.body().contentLength();
+                        long received = 0L;
+                        int lastPct = 10;
+
+                        try (InputStream in = resp.body().byteStream();
+                             FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                            byte[] buf = new byte[16 * 1024];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                fos.write(buf, 0, n);
+                                received += n;
+                                int pct = totalBytes > 0
+                                    ? Math.min(92, (int) ((received * 80L) / totalBytes) + 12)
+                                    : Math.min(90, 12 + (int) (received / 50_000L));
+                                if (pct >= lastPct + 5) {
+                                    lastPct = pct;
+                                    JSObject prog = new JSObject();
+                                    prog.put("id", id);
+                                    prog.put("progress", pct);
+                                    emitOrBufferEvent("downloadProgress", prog);
+                                }
+                            }
+                            fos.flush();
+                        }
+
+                        if (finalFile.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            finalFile.delete();
+                        }
+                        if (!tmpFile.renameTo(finalFile)) {
+                            call.reject("IO_ERROR", "Gagal memfinalisasi berkas offline.");
+                            return;
+                        }
+
+                        JSObject out = new JSObject();
+                        out.put("uri", Uri.fromFile(finalFile).toString());
+                        out.put("sizeBytes", finalFile.length());
+                        out.put("mimeType", mime != null ? mime : "audio/mp4");
+                        call.resolve(out);
+                    }
+                } catch (Throwable t) {
+                    if (tmpFile != null && tmpFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmpFile.delete();
+                    }
+                    Log.e(TAG, "downloadOfflineTrack failed for " + id, t);
+                    call.reject("DOWNLOAD_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal mengunduh lagu.");
+                }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "downloadOfflineTrack outer failed", t);
+            call.reject("DOWNLOAD_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal mengunduh lagu.");
         }
     }
 

@@ -43,6 +43,13 @@ interface TaktPlayerCapacitorPlugin {
     id: string;
     ext: string;
   }): Promise<{ exists: boolean; uri: string | null; sizeBytes: number }>;
+  deleteOfflineFile?(opts: { id: string; ext?: string }): Promise<void>;
+  downloadOfflineTrack?(opts: {
+    id: string;
+    videoId?: string;
+    streamUrl?: string;
+    quality?: string;
+  }): Promise<{ uri: string; sizeBytes: number; mimeType: string }>;
   hasNotificationPermission?(): Promise<{ granted: boolean }>;
   requestNotificationPermission?(): Promise<{
     granted?: boolean;
@@ -74,7 +81,8 @@ interface TaktPlayerCapacitorPlugin {
       | 'queueExtended'
       | 'stateGuard'
       | 'resumed'
-      | 'permission',
+      | 'permission'
+      | 'downloadProgress',
     cb: (payload: unknown) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
@@ -122,6 +130,8 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     stopExplicit: () => invoke('stopExplicit'),
     saveAudioFile: (opts) => invoke('saveAudioFile', opts),
     getOfflineFileUri: (opts) => invoke('getOfflineFileUri', opts),
+    deleteOfflineFile: (opts) => invoke('deleteOfflineFile', opts),
+    downloadOfflineTrack: (opts) => invoke('downloadOfflineTrack', opts),
     hasNotificationPermission: () => invoke('hasNotificationPermission'),
     requestNotificationPermission: () => invoke('requestNotificationPermission'),
     openAppSettings: () => invoke('openAppSettings'),
@@ -208,6 +218,42 @@ export function resetNativeAndroidPluginCacheForTest(): void {
 
 export function isNativeAndroidPlayerAvailable(): boolean {
   return getNativePlugin() !== null;
+}
+
+export async function downloadOfflineTrackNative(
+  opts: { id: string; videoId?: string; streamUrl?: string; quality?: string },
+  onProgress?: (percent: number) => void
+): Promise<{ uri: string; sizeBytes: number; mimeType: string }> {
+  const plugin = getNativePlugin();
+  if (!plugin?.downloadOfflineTrack) {
+    throw new Error('Native offline downloader unavailable.');
+  }
+  let handle: { remove: () => Promise<void> } | null = null;
+  if (onProgress && typeof plugin.addListener === 'function') {
+    try {
+      handle = await plugin.addListener('downloadProgress', (payload) => {
+        const p = payload as { id?: string; progress?: number } | null;
+        if (p && p.id === opts.id && typeof p.progress === 'number') {
+          onProgress(p.progress);
+        }
+      });
+    } catch {
+      handle = null;
+    }
+  }
+  try {
+    return await plugin.downloadOfflineTrack(opts);
+  } finally {
+    if (handle) {
+      await handle.remove().catch(() => {});
+    }
+  }
+}
+
+export async function deleteOfflineFileNative(id: string): Promise<void> {
+  const plugin = getNativePlugin();
+  if (!plugin?.deleteOfflineFile) return;
+  await plugin.deleteOfflineFile({ id, ext: 'audio' }).catch(() => {});
 }
 
 export async function blobToBase64(blob: Blob): Promise<string> {

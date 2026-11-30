@@ -758,10 +758,16 @@ export default function App() {
           controller.signal
         );
 
-        await saveTrackOffline(track, bundle.audioBlob, bundle.artworkBlob, {
-          syncedRaw: bundle.syncedLyricsRaw,
-          plain: bundle.plainLyrics,
-        });
+        await saveTrackOffline(
+          track,
+          bundle.audioBlob,
+          bundle.artworkBlob,
+          {
+            syncedRaw: bundle.syncedLyricsRaw,
+            plain: bundle.plainLyrics,
+          },
+          bundle.nativeByteSize
+        );
         await refreshOfflineVault();
 
         downloadControllersRef.current.delete(track.id);

@@ -2,6 +2,10 @@ import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/built
 import { getOfflineMeta } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import {
+  downloadOfflineTrackNative,
+  isNativeAndroidPlayerAvailable,
+} from '../player/engine/nativeAndroid';
+import {
   type HomeShelf,
   type LyricsData,
   type SearchFilterMode,
@@ -696,6 +700,7 @@ export async function downloadTrackBundle(
   signal?: AbortSignal
 ): Promise<{
   audioBlob: Blob;
+  nativeByteSize?: number;
   artworkBlob: Blob | null;
   syncedLyricsRaw: string | null;
   plainLyrics: string | null;
@@ -709,6 +714,38 @@ export async function downloadTrackBundle(
   }
 
   const effQuality = resolveEffectiveQuality(quality);
+
+  // Android Native path: download directly via OkHttp + NewPipeExtractor to filesDir/offline/ (zero CORS / Failed to fetch)
+  if (
+    isNativeAndroidPlayerAvailable() &&
+    (Boolean(track.videoId) || (Boolean(track.streamUrl) && /^https?:\/\//i.test(track.streamUrl || '')))
+  ) {
+    onProgress(10);
+    const nativeRes = await downloadOfflineTrackNative(
+      {
+        id: track.id,
+        videoId: track.videoId || undefined,
+        streamUrl: track.streamUrl && /^https?:\/\//i.test(track.streamUrl) ? track.streamUrl : undefined,
+        quality: effQuality,
+      },
+      onProgress
+    );
+    dataTracker.addOfflineDownloadBytes(nativeRes.sizeBytes);
+    const lyricsData = await fetchTrackLyrics(track).catch(() => ({
+      synced: [],
+      plain: null,
+      syncedRaw: null,
+    }));
+    onProgress(100);
+    return {
+      audioBlob: new Blob([], { type: nativeRes.mimeType || 'audio/mp4' }),
+      nativeByteSize: nativeRes.sizeBytes,
+      artworkBlob: null,
+      syncedLyricsRaw: lyricsData.syncedRaw || null,
+      plainLyrics: lyricsData.plain || null,
+    };
+  }
+
   onProgress(8);
   let resolved = await resolveBestStream(track, effQuality, signal);
 
