@@ -1293,7 +1293,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       setError(null);
       setLoadingTimedOut(false);
       setYoutubeAutoplayBlocked(false);
-      setPlaybackStatusText(isAlternateAttempt ? 'Mencoba versi alternatif...' : 'Menyiapkan audio...');
+      setPlaybackStatusText(
+        isAlternateAttempt
+          ? 'Mencoba versi alternatif...'
+          : isNativeAndroidPlayerAvailable()
+            ? ''
+            : 'Menyiapkan audio...'
+      );
       setIsLoading(true);
       setCurrentTrack(track);
       activeTrackRef.current = track;
@@ -1488,7 +1494,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
             setPlaybackOrigin(origin);
             activeOriginRef.current = origin;
             setProviderLabel(badge);
-            setPlaybackStatusText('Memutar di pemutar native...');
+            setPlaybackStatusText('');
 
             const loadRes = await engine.load(queueItems, startIdx, 0, track.id);
             if (reqId !== playRequestIdRef.current) return;
@@ -1798,13 +1804,21 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const playTrack = useCallback(
     async (track: Track, contextList?: Track[]) => {
+      const sameContext =
+        !contextList ||
+        (contextList.length === queueRef.current.length &&
+          contextList.every((t, i) => t.id === queueRef.current[i]?.id));
+
       if (contextList && contextList.length > 0) {
         const idx = contextList.findIndex((t) => t.id === track.id);
         if (idx >= 0) {
           setQueue(contextList);
+          queueRef.current = contextList;
           setQueueIndex(idx);
         } else {
-          setQueue([track, ...contextList]);
+          const nextQueue = [track, ...contextList];
+          setQueue(nextQueue);
+          queueRef.current = nextQueue;
           setQueueIndex(0);
         }
       } else {
@@ -1814,9 +1828,30 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         } else {
           const nextQueue = [...queueRef.current, track];
           setQueue(nextQueue);
+          queueRef.current = nextQueue;
           setQueueIndex(nextQueue.length - 1);
         }
       }
+
+      // Fast path on native Android: if track is already in the loaded native queue, jump without rebuilding ExoPlayer playlist
+      if (
+        sameContext &&
+        activeChannelRef.current === 'native' &&
+        nativeEngineRef.current &&
+        queueRef.current.some((t) => t.id === track.id)
+      ) {
+        try {
+          await nativeEngineRef.current.jumpToMediaId(track.id);
+          setCurrentTrack(track);
+          activeTrackRef.current = track;
+          setError(null);
+          setPlaybackStatusText('');
+          return;
+        } catch {
+          // Fall through to full loadAndPlayInternal if not yet in native timeline
+        }
+      }
+
       await loadAndPlayInternal(track);
     },
     [loadAndPlayInternal]

@@ -22,6 +22,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.DataSpec;
@@ -32,6 +33,7 @@ import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
@@ -247,6 +249,8 @@ public class TaktPlaybackService extends MediaSessionService {
         instance = this;
 
         ensurePlaybackNotificationChannel();
+        // Warm up NewPipeExtractor off main thread so the very first track resolves faster
+        prefetchExecutor.execute(TaktStreamResolver::ensureInitialized);
 
         DefaultMediaNotificationProvider notificationProvider =
             new DefaultMediaNotificationProvider.Builder(this)
@@ -316,8 +320,19 @@ public class TaktPlaybackService extends MediaSessionService {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build();
 
+        DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                15_000, // minBufferMs
+                60_000, // maxBufferMs
+                500,    // bufferForPlaybackMs (fast start: 0.5s instead of 2.5s)
+                1_500   // bufferForPlaybackAfterRebufferMs (1.5s instead of 5s)
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build();
+
         player = new ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -353,6 +368,13 @@ public class TaktPlaybackService extends MediaSessionService {
                 } else {
                     mainHandler.removeCallbacks(periodicSaveTask);
                     TaktPlaybackStore.save(TaktPlaybackService.this, player);
+                }
+            }
+
+            @Override
+            public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !timeline.isEmpty()) {
+                    schedulePrefetchForUpcoming();
                 }
             }
 
