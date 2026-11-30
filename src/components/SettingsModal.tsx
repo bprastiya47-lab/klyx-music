@@ -41,6 +41,10 @@ import {
 } from '../lib/mediaLifecycle';
 import { fetchSourceDiagnostics } from '../services/sources/registry';
 import type { SourceDiagnosticItem } from '../services/sources/types';
+import { exportDiagReport } from '../lib/diag';
+import { isDesktopElectronRuntime } from '../lib/api';
+import { IOS_SAFARI_BACKGROUND_NOTE, OEM_BATTERY_GUIDES } from '../data/batteryGuides';
+import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -87,6 +91,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagItems, setDiagItems] = useState<SourceDiagnosticItem[]>([]);
   const [diagCheckedAt, setDiagCheckedAt] = useState<number | null>(null);
+  const [diagCopied, setDiagCopied] = useState(false);
+  const [batteryGuideOpen, setBatteryGuideOpen] = useState(false);
+  const [trayOnClose, setTrayOnClose] = useState<boolean>(true);
+  const isDesktop = isDesktopElectronRuntime();
+
+  useEffect(() => {
+    if (!open || !isDesktop) return;
+    window.taktDesktop?.getTrayOnClose?.().then((val) => {
+      if (typeof val === 'boolean') setTrayOnClose(val);
+    }).catch(() => {});
+  }, [open, isDesktop]);
+
+  const handleCopyDiagReport = async () => {
+    const report = exportDiagReport({
+      appVersion: window.taktDesktop?.version || '1.0.32',
+      engineKind: isNativeAndroidPlayerAvailable() ? 'native-android-media3' : 'web-audio',
+      platform: window.taktDesktop?.platform || (isAndroidNativeBridgeAvailable() ? 'android' : 'web'),
+      sources: diagItems.map((item) => ({ name: item.label, status: item.status })),
+    });
+    try {
+      await navigator.clipboard.writeText(report);
+      setDiagCopied(true);
+      setTimeout(() => setDiagCopied(false), 2500);
+    } catch {
+      // Clipboard API unavailable in restricted context
+    }
+  };
 
   const runDiagnostics = async (fresh = true) => {
     setDiagLoading(true);
@@ -799,16 +830,100 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </section>
 
-              {/* 6. Tentang TAKT (Honest third-party source availability disclosure) */}
+              {/* 6. Pemutaran Latar Belakang, Tray Desktop & Laporan Diagnostik */}
+              <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-3">
+                {isDesktop && (
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.06]">
+                    <div>
+                      <p className="text-[13px] font-medium text-[#F5F7F5]">
+                        {isEn ? 'Minimize to Tray on Close' : 'Sembunyikan ke Tray saat Ditutup'}
+                      </p>
+                      <p className="text-[11px] text-[#9EA89F]">
+                        {isEn
+                          ? 'Keep music playing in background when closing the window.'
+                          : 'Musik tetap menyala saat jendela utama ditutup.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={trayOnClose}
+                      aria-label="Sembunyikan ke Tray saat Ditutup"
+                      onClick={() => {
+                        const next = !trayOnClose;
+                        setTrayOnClose(next);
+                        void window.taktDesktop?.setTrayOnClose?.(next);
+                      }}
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                        trayOnClose ? 'bg-[var(--takt-accent)]' : 'bg-white/15'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                          trayOnClose ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyDiagReport}
+                    className="min-h-[44px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] font-medium text-[#F5F7F5] cursor-pointer"
+                  >
+                    {diagCopied
+                      ? isEn ? 'Diagnostic Report Copied' : 'Laporan Diagnostik Tersalin'
+                      : isEn ? 'Copy Diagnostic Report' : 'Salin Laporan Diagnostik'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBatteryGuideOpen((v) => !v)}
+                    className="min-h-[44px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] font-medium text-[#F5F7F5] cursor-pointer"
+                  >
+                    {batteryGuideOpen
+                      ? isEn ? 'Hide Battery Guide' : 'Tutup Panduan Baterai'
+                      : isEn ? 'Background Battery Guide' : 'Panduan Baterai Latar Belakang'}
+                  </button>
+                </div>
+
+                {batteryGuideOpen && (
+                  <div className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+                    {OEM_BATTERY_GUIDES.map((g) => (
+                      <div key={g.brand} className="rounded-xl bg-black/25 p-3 space-y-1">
+                        <p className="text-[12px] font-semibold text-[var(--takt-accent)]">
+                          {g.brand} <span className="text-[#9EA89F] font-normal">({g.osName})</span>
+                        </p>
+                        <ol className="list-decimal list-inside space-y-0.5 text-[11px] text-[#C8D1CA]">
+                          {g.steps.map((step) => (
+                            <li key={step}>{step}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    ))}
+                    <p className="text-[11px] text-[#9EA89F] leading-relaxed">
+                      {IOS_SAFARI_BACKGROUND_NOTE}
+                    </p>
+                  </div>
+                )}
+              </section>
+
+              {/* 7. Tentang TAKT, Lisensi & Ketentuan Layanan */}
               <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-2">
                 <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#F5F7F5]">
                   <Info className="w-4 h-4 text-[var(--takt-accent)]" />
-                  <span>{isEn ? 'About TAKT' : 'Tentang TAKT'}</span>
+                  <span>{isEn ? 'About TAKT & Licenses' : 'Tentang TAKT & Lisensi'}</span>
                 </div>
                 <p className="text-[11.5px] text-[#9EA89F] leading-relaxed">
                   {isEn
                     ? 'TAKT streams audio from multiple open third-party catalogs (YouTube/Piped/Invidious, Audius, Jamendo, Internet Archive, and LRCLIB). Availability of individual songs depends on those external services and your network. TAKT Studio tracks are built-in offline instrumentals.'
                     : 'TAKT memutar musik melalui beberapa katalog pihak ketiga (YouTube/Piped/Invidious, Audius, Jamendo, Internet Archive, serta LRCLIB untuk lirik). Ketersediaan tiap lagu bergantung pada layanan eksternal tersebut dan kondisi jaringan Anda. Katalog TAKT Studio adalah instrumental bawaan untuk mode offline.'}
+                </p>
+                <p className="text-[11px] text-[#8A948C] leading-relaxed">
+                  {isEn
+                    ? 'Third-party extractors (NewPipeExtractor — GPLv3 on Android; yt-dlp — Unlicense on Windows) may be affected by upstream platform changes or Terms of Service restrictions. Official/open fallbacks (Audius, Jamendo, Archive, IFrame) remain available.'
+                    : 'Ekstraktor pihak ketiga (NewPipeExtractor — GPLv3 di Android; yt-dlp — Unlicense di Windows) tunduk pada perubahan sistem dan Ketentuan Layanan platform sumber. Jalur cadangan terbuka (Audius, Jamendo, Archive, IFrame resmi) tetap dipertahankan.'}
                 </p>
               </section>
             </div>

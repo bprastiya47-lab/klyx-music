@@ -8,8 +8,10 @@ coverage/
 .env*
 !.env.example
 release-win/
-android/
+/android/
 ios/App/build/
 *.exe
 *.apk
 *.ipa
+electron/server.cjs
+SHA256SUMS*.txt

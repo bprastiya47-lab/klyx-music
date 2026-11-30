@@ -9,62 +9,83 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build",
+    "build:server": "esbuild server/desktop.ts --bundle --platform=node --format=cjs --external:vite --outfile=electron/server.cjs",
+    "build:ico": "node scripts/generate-ico.mjs",
+    "android:prepare": "node scripts/patch-android.mjs",
+    "android:check": "node scripts/patch-android.mjs --check",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist server.js electron/server.cjs",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "electron:build": "vite build && electron-builder --win nsis"
+    "test:corpus": "node scripts/test-corpus.mjs",
+    "electron:build": "npm run build:ico && npm run build && npm run build:server && electron-builder --win nsis zip --publish never"
   },
   "build": {
     "appId": "id.my.ohternyatapedia.takt",
     "productName": "TAKT",
+    "copyright": "Copyright © 2026 OHTERNYATAPEDIA",
+    "extraMetadata": {
+      "author": "OHTERNYATAPEDIA"
+    },
     "directories": {
       "output": "release-win"
     },
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "server.ts",
+      "build/icon.ico",
       "package.json"
+    ],
+    "asarUnpack": [
+      "resources/bin/**/*"
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
           "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
         }
       ],
-      "icon": "public/pwa-512x512.png"
+      "icon": "build/icon.ico",
+      "legalTrademarks": "TAKT Music"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "artifactName": "TAKT-Setup-${version}.${ext}"
+    },
+    "zip": {
+      "artifactName": "TAKT-Portable-${version}-win-x64.${ext}"
     }
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "tsx": "^4.21.0",
-    "vite": "^8.3.0"
+    "react-dom": "^19.0.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
     "typescript": "^7.0.2",
+    "vite": "^8.3.0",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   },

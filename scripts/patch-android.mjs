@@ -1,0 +1,319 @@
+#!/usr/bin/env node
+/**
+ * Idempotent Android project patcher for TAKT (Media3 + NewPipeExtractor).
+ * Copies native Java sources & ProGuard rules from native/android/ into the
+ * generated Capacitor android/ project and patches root build.gradle, app/build.gradle,
+ * and AndroidManifest.xml.
+ *
+ * Exits with code 1 if any required anchor is missing (never silently skips).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const NATIVE_DIR = path.join(ROOT, 'native', 'android');
+const ANDROID_DIR = path.join(ROOT, 'android');
+
+const JAVA_SOURCES = [
+  'MainActivity.java',
+  'TaktPlaybackService.java',
+  'TaktPlayerPlugin.java',
+  'TaktStreamResolver.java',
+];
+
+const REQUIRED_PERMISSIONS = [
+  'android.permission.INTERNET',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'android.permission.WAKE_LOCK',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+];
+
+const MEDIA3_VERSION = '1.11.1';
+const NEWPIPE_VERSION = 'v0.27.1';
+const OKHTTP_VERSION = '4.12.0';
+const DESUGAR_NIO_VERSION = '2.1.4';
+
+const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V3';
+const TAKT_DESUGAR_MARKER = '// TAKT_DESUGAR_V3';
+const TAKT_SIGNING_MARKER = '// TAKT_SIGNING_CONFIG_V1';
+const TAKT_JITPACK_MARKER = 'https://jitpack.io';
+const TAKT_SERVICE_MARKER = 'android:name=".TaktPlaybackService"';
+
+function fail(message) {
+  console.error(`[patch-android] ERROR: ${message}`);
+  process.exit(1);
+}
+
+function findFile(dir, targetName) {
+  if (!fs.existsSync(dir)) return null;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = findFile(full, targetName);
+      if (found) return found;
+    } else if (entry.name === targetName) {
+      return full;
+    }
+  }
+  return null;
+}
+
+export function patchRootBuildGradleContent(content) {
+  if (content.includes(TAKT_JITPACK_MARKER)) return content;
+  const anchor = 'mavenCentral()';
+  if (!content.includes(anchor)) {
+    throw new Error(`Anchor "${anchor}" not found in android/build.gradle`);
+  }
+  return content.replaceAll(anchor, `${anchor}\n        maven { url "${TAKT_JITPACK_MARKER}" }`);
+}
+
+export function patchBuildGradleContent(content) {
+  let next = content;
+
+  if (!next.includes(TAKT_DESUGAR_MARKER)) {
+    const androidAnchor = 'android {';
+    if (!next.includes(androidAnchor)) {
+      throw new Error(`Anchor "${androidAnchor}" not found in android/app/build.gradle`);
+    }
+    next = next.replace(
+      androidAnchor,
+      `${androidAnchor}
+    ${TAKT_DESUGAR_MARKER}
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }`
+    );
+  }
+
+  if (!next.includes(TAKT_GRADLE_MARKER)) {
+    const depAnchor = 'dependencies {';
+    if (!next.includes(depAnchor)) {
+      throw new Error(`Anchor "${depAnchor}" not found in android/app/build.gradle`);
+    }
+    next = next.replace(
+      depAnchor,
+      `${depAnchor}
+    ${TAKT_GRADLE_MARKER}
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs_nio:${DESUGAR_NIO_VERSION}"
+    implementation "androidx.media3:media3-exoplayer:${MEDIA3_VERSION}"
+    implementation "androidx.media3:media3-session:${MEDIA3_VERSION}"
+    implementation "androidx.media3:media3-datasource:${MEDIA3_VERSION}"
+    implementation "com.squareup.okhttp3:okhttp:${OKHTTP_VERSION}"
+    implementation "com.github.TeamNewPipe:NewPipeExtractor:${NEWPIPE_VERSION}"`
+    );
+  }
+
+  if (!next.includes(TAKT_SIGNING_MARKER)) {
+    const buildTypesAnchor = 'buildTypes {';
+    if (!next.includes(buildTypesAnchor)) {
+      throw new Error(`Anchor "${buildTypesAnchor}" not found in android/app/build.gradle`);
+    }
+    const signingBlock = `${TAKT_SIGNING_MARKER}
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("TAKT_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("TAKT_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("TAKT_KEY_ALIAS")
+                keyPassword System.getenv("TAKT_KEY_PASSWORD")
+            }
+        }
+    }
+    ${buildTypesAnchor}`;
+    next = next.replace(buildTypesAnchor, signingBlock);
+  }
+
+  if (!next.includes('signingConfig signingConfigs.release')) {
+    const releaseAnchor = 'release {';
+    const buildTypesIdx = next.indexOf('buildTypes {');
+    const releaseIdx = buildTypesIdx >= 0 ? next.indexOf(releaseAnchor, buildTypesIdx) : -1;
+    if (releaseIdx < 0) {
+      throw new Error('Anchor "release {" inside "buildTypes {" not found in android/app/build.gradle');
+    }
+    const before = next.slice(0, releaseIdx + releaseAnchor.length);
+    const after = next.slice(releaseIdx + releaseAnchor.length);
+    next = `${before}\n            signingConfig signingConfigs.release\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-takt.pro'${after}`;
+  }
+
+  if (!next.includes('TAKT_VERSION_CODE')) {
+    const versionCodeRegex = /versionCode\s+\d+/;
+    if (!versionCodeRegex.test(next)) {
+      throw new Error('Anchor "versionCode <n>" not found in android/app/build.gradle');
+    }
+    next = next.replace(
+      versionCodeRegex,
+      'versionCode (System.getenv("TAKT_VERSION_CODE") ?: "1").toInteger()'
+    );
+  }
+
+  if (!next.includes('TAKT_VERSION_NAME')) {
+    const versionNameRegex = /versionName\s+"[^"]+"/;
+    if (!versionNameRegex.test(next)) {
+      throw new Error('Anchor "versionName \\"...\\"" not found in android/app/build.gradle');
+    }
+    next = next.replace(
+      versionNameRegex,
+      'versionName (System.getenv("TAKT_VERSION_NAME") ?: "1.0.0")'
+    );
+  }
+
+  return next;
+}
+
+export function patchManifestContent(content) {
+  let next = content;
+
+  const missingPerms = REQUIRED_PERMISSIONS.filter((p) => !next.includes(p));
+  if (missingPerms.length > 0) {
+    const appOpenAnchor = '<application';
+    if (!next.includes(appOpenAnchor)) {
+      throw new Error(`Anchor "${appOpenAnchor}" not found in AndroidManifest.xml`);
+    }
+    const permLines = missingPerms
+      .map((p) => `    <uses-permission android:name="${p}" />`)
+      .join('\n');
+    next = next.replace(appOpenAnchor, `${permLines}\n    ${appOpenAnchor}`);
+  }
+
+  if (!next.includes(TAKT_SERVICE_MARKER)) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const serviceDecl = `        <service
+            android:name=".TaktPlaybackService"
+            android:enabled="true"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    `;
+    next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
+  }
+
+  return next;
+}
+
+function runCheck() {
+  for (const f of [...JAVA_SOURCES, 'proguard-takt.pro']) {
+    const p = path.join(NATIVE_DIR, f);
+    if (!fs.existsSync(p)) {
+      fail(`Missing native source file: ${p}`);
+    }
+  }
+
+  const sampleRootGradle = `allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n`;
+  if (
+    patchRootBuildGradleContent(sampleRootGradle) !==
+    patchRootBuildGradleContent(patchRootBuildGradleContent(sampleRootGradle))
+  ) {
+    fail('patchRootBuildGradleContent is not idempotent');
+  }
+
+  const sampleGradle = `android {\n    defaultConfig {\n        versionCode 1\n        versionName "1.0"\n    }\n    buildTypes {\n        release {\n            minifyEnabled false\n        }\n    }\n}\ndependencies {\n    implementation "androidx.appcompat:appcompat:1.6.1"\n}\n`;
+  const onceGradle = patchBuildGradleContent(sampleGradle);
+  if (onceGradle !== patchBuildGradleContent(onceGradle)) {
+    fail('patchBuildGradleContent is not idempotent');
+  }
+
+  const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n    </application>\n</manifest>\n`;
+  const onceManifest = patchManifestContent(sampleManifest);
+  if (onceManifest !== patchManifestContent(onceManifest)) {
+    fail('patchManifestContent is not idempotent');
+  }
+
+  for (const [name, fn, badInput] of [
+    ['patchRootBuildGradleContent', patchRootBuildGradleContent, 'allprojects {}'],
+    ['patchBuildGradleContent', patchBuildGradleContent, 'android {}'],
+    ['patchManifestContent', patchManifestContent, '<manifest></manifest>'],
+  ]) {
+    let threw = false;
+    try {
+      fn(badInput);
+    } catch {
+      threw = true;
+    }
+    if (!threw) {
+      fail(`${name} did not fail hard on missing anchor`);
+    }
+  }
+
+  console.log('[patch-android] --check passed: Media3 + NewPipeExtractor sources present, patchers idempotent & fail-fast.');
+}
+
+function runPatch() {
+  if (!fs.existsSync(ANDROID_DIR)) {
+    fail(`android/ directory not found at ${ANDROID_DIR}. Run "npx cap add android" first.`);
+  }
+
+  const rootGradlePath = path.join(ANDROID_DIR, 'build.gradle');
+  const appGradlePath = path.join(ANDROID_DIR, 'app', 'build.gradle');
+  const manifestPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'AndroidManifest.xml');
+  for (const p of [rootGradlePath, appGradlePath, manifestPath]) {
+    if (!fs.existsSync(p)) fail(`Missing ${p}`);
+  }
+
+  const javaRoot = path.join(ANDROID_DIR, 'app', 'src', 'main', 'java');
+  const mainActPath = findFile(javaRoot, 'MainActivity.java');
+  if (!mainActPath) fail(`MainActivity.java not found under ${javaRoot}`);
+
+  const pkgDir = path.dirname(mainActPath);
+  const mainActSrc = fs.readFileSync(mainActPath, 'utf8');
+  const pkgMatch = mainActSrc.match(/package\s+([^;]+);/);
+  if (!pkgMatch) fail(`Could not parse package declaration from ${mainActPath}`);
+  const pkgName = pkgMatch[1].trim();
+
+  for (const javaFile of JAVA_SOURCES) {
+    const template = fs.readFileSync(path.join(NATIVE_DIR, javaFile), 'utf8');
+    fs.writeFileSync(path.join(pkgDir, javaFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
+  }
+
+  fs.copyFileSync(
+    path.join(NATIVE_DIR, 'proguard-takt.pro'),
+    path.join(ANDROID_DIR, 'app', 'proguard-takt.pro')
+  );
+
+  try {
+    fs.writeFileSync(
+      rootGradlePath,
+      patchRootBuildGradleContent(fs.readFileSync(rootGradlePath, 'utf8')),
+      'utf8'
+    );
+    fs.writeFileSync(
+      appGradlePath,
+      patchBuildGradleContent(fs.readFileSync(appGradlePath, 'utf8')),
+      'utf8'
+    );
+    fs.writeFileSync(
+      manifestPath,
+      patchManifestContent(fs.readFileSync(manifestPath, 'utf8')),
+      'utf8'
+    );
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+
+  console.log(`[patch-android] Successfully patched Media3 + NewPipeExtractor Android project (package=${pkgName}).`);
+}
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectRun) {
+  if (process.argv.includes('--check')) {
+    runCheck();
+  } else {
+    runPatch();
+  }
+}

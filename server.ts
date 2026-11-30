@@ -35,8 +35,9 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`TAKT Spatial Acoustic Lounge server running on http://0.0.0.0:${PORT}`);
+  const HOST = process.env.HOST || '127.0.0.1';
+  app.listen(PORT, HOST, () => {
+    console.log(`TAKT Spatial Acoustic Lounge server running on http://${HOST}:${PORT}`);
   });
 }
 
