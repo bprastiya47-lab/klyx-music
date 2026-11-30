@@ -27,11 +27,32 @@ const checkImportLimit = createRateLimiter(15, 60_000);
 const checkProxyLimit = createRateLimiter(300, 60_000);
 
 function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
+  // Prefer platform-set Vercel header over raw spoofable x-forwarded-for
+  const vercelFwd = req.headers['x-vercel-forwarded-for'];
+  if (typeof vercelFwd === 'string' && vercelFwd.trim()) {
+    return vercelFwd.split(',')[0].trim();
+  }
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
   }
   return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function resolveAllowedCorsOrigin(req: Request): string | null {
+  const origin = req.headers.origin;
+  if (!origin || typeof origin !== 'string') return null;
+  if (
+    origin === 'https://localhost' ||
+    origin === 'capacitor://localhost' ||
+    origin === 'ionic://localhost' ||
+    origin === 'https://takt-music.vercel.app' ||
+    /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin) ||
+    /^https:\/\/[a-z0-9-]+--takt-music\.vercel\.app$/i.test(origin)
+  ) {
+    return origin;
+  }
+  return null;
 }
 
 function getCache<T>(key: string): T | null {
@@ -1741,7 +1762,20 @@ export function registerApiRoutes(app: Express): void {
       clearTimeout(timeout);
 
       if (!upstream.ok && upstream.status !== 206) {
-        res.status(upstream.status).end();
+        const reason =
+          upstream.status === 403
+            ? 'PROXY_403'
+            : upstream.status === 410
+              ? 'STREAM_EXPIRED'
+              : upstream.status === 404
+                ? 'REMOVED'
+                : `UPSTREAM_${upstream.status}`;
+        res.setHeader('X-Takt-Reason', reason);
+        res.status(upstream.status === 403 || upstream.status === 410 ? 502 : upstream.status).json({
+          error: 'Aliran media tidak tersedia dari sumber.',
+          reason,
+          upstreamStatus: upstream.status,
+        });
         return;
       }
 
@@ -1757,7 +1791,11 @@ export function registerApiRoutes(app: Express): void {
         const val = upstream.headers.get(h);
         if (val) res.setHeader(h, val);
       }
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      const allowedOrigin = resolveAllowedCorsOrigin(req);
+      if (allowedOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+        res.setHeader('Vary', 'Origin');
+      }
 
       if (!upstream.body) {
         res.end();

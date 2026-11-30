@@ -6,8 +6,32 @@
 
 export const DEFAULT_CLOUD_API_BASE = 'https://takt-music.vercel.app';
 
+export interface TaktDesktopBridge {
+  platform: string;
+  version: string;
+  apiBase: string;
+  openLogs?: () => void;
+  retryApp?: () => void;
+  getTrayOnClose?: () => Promise<boolean>;
+  setTrayOnClose?: (enabled: boolean) => Promise<void>;
+  onMediaCommand?: (cb: (cmd: string) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    taktDesktop?: TaktDesktopBridge;
+  }
+}
+
+export function isDesktopElectronRuntime(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.taktDesktop);
+}
+
 export function isNativeOrStaticRuntime(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isDesktopElectronRuntime()) {
+    return false;
+  }
   const { protocol, hostname } = window.location;
   if (protocol === 'file:' || protocol === 'capacitor:' || protocol === 'ionic:') {
     return true;
@@ -19,6 +43,10 @@ export function isNativeOrStaticRuntime(): boolean {
 }
 
 export function getApiBaseUrl(): string {
+  if (isDesktopElectronRuntime()) {
+    return window.taktDesktop?.apiBase ?? '';
+  }
+
   const configured =
     typeof import.meta.env.VITE_API_BASE_URL === 'string'
       ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')

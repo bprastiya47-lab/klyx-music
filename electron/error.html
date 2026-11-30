@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TAKT — Gagal Memulai Server Lokal</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f0c;
+        --card: #131a15;
+        --border: rgba(255, 255, 255, 0.1);
+        --accent: #c6f432;
+        --text: #f3f7f4;
+        --muted: #9aa79f;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        padding: 24px;
+      }
+      .card {
+        max-width: 480px;
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 18px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .reason {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 12px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+        color: #e6eee8;
+        margin-bottom: 20px;
+        word-break: break-word;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary {
+        background: var(--accent);
+        color: #0b0f0c;
+        border-color: transparent;
+      }
+      .secondary {
+        background: transparent;
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>TAKT tidak dapat memulai layanan lokal</h1>
+      <p>
+        Server internal gagal berjalan dalam batas waktu 8 detik. Kamu bisa mencoba lagi
+        atau membuka folder log untuk memeriksa penyebabnya.
+      </p>
+      <div class="reason" id="reason">Memuat rincian kesalahan...</div>
+      <div class="actions">
+        <button class="primary" id="retryBtn" type="button">Coba lagi</button>
+        <button class="secondary" id="logsBtn" type="button">Buka folder log</button>
+      </div>
+    </main>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const msg = params.get('reason') || 'Terjadi kesalahan saat memulai server lokal.';
+      document.getElementById('reason').textContent = msg;
+      document.getElementById('retryBtn').addEventListener('click', () => {
+        window.taktDesktop?.retryApp?.();
+      });
+      document.getElementById('logsBtn').addEventListener('click', () => {
+        window.taktDesktop?.openLogs?.();
+      });
+    </script>
+  </body>
+</html>

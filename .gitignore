@@ -13,3 +13,5 @@ ios/App/build/
 *.exe
 *.apk
 *.ipa
+electron/server.cjs
+SHA256SUMS*.txt
