@@ -5,19 +5,34 @@ import { apiUrl } from '../lib/api';
 import {
   clearMediaSession,
   getBestDuration,
-  registerAndroidMediaCommandBridge,
   registerMediaSessionHandlers,
   setMediaSessionMetadata,
   setMediaSessionPlaybackState,
   subscribeAudioLifecycle,
-  syncAndroidNativeMedia,
   updateMediaSessionPositionState,
 } from '../lib/mediaLifecycle';
 import {
   isNativeAndroidPlayerAvailable,
   NativeAndroidPlayerEngine,
 } from '../player/engine/nativeAndroid';
-import type { QueueItem } from '../player/engine/types';
+import type {
+  ItemFailedEvent,
+  QueueItem,
+  StateGuardEvent,
+} from '../player/engine/types';
+import {
+  resolveTargetEngine,
+  shouldUseWebSmartCache,
+} from '../player/engineRouter';
+import {
+  addTrackToEnd,
+  checkQueueParity,
+  clearQueueKeepCurrent,
+  insertTrackAfterCurrent,
+  moveTrack,
+  removeTrackByIndex,
+  resolveTrackByMediaId,
+} from '../player/queueController';
 import { diagLog } from '../lib/diag';
 import {
   fetchTrackLyrics,
@@ -231,6 +246,16 @@ export interface AudioPlayerController {
   cancelPlaybackLoading: () => void;
   extendLoadingTimeout: (extraSec?: number) => Promise<void>;
   skipIntro: (seconds?: number) => void;
+  // Native v4 Diagnostics & Permission Banner
+  failedTracks: Record<string, { kind: string; message: string }>;
+  queueParityInSync: boolean;
+  lastStateGuard: StateGuardEvent | null;
+  consecutiveNativeFailures: number;
+  activeEngineKind: 'native-android' | 'web';
+  notificationPermissionBanner: { visible: boolean; permanentlyDenied: boolean };
+  requestNotificationPermission: () => Promise<void>;
+  dismissNotificationBanner: () => void;
+  openNativeAppSettings: () => void;
 }
 
 interface UseAudioPlayerOptions {
@@ -285,6 +310,21 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<SleepTimerMinutes>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+
+  const [failedTracks, setFailedTracks] = useState<Record<string, { kind: string; message: string }>>({});
+  const [queueParityInSync, setQueueParityInSync] = useState<boolean>(true);
+  const [lastStateGuard, setLastStateGuard] = useState<StateGuardEvent | null>(null);
+  const [consecutiveNativeFailures, setConsecutiveNativeFailures] = useState<number>(0);
+  const [activeEngineKind, setActiveEngineKind] = useState<'native-android' | 'web'>(
+    isNativeAndroidPlayerAvailable() ? 'native-android' : 'web'
+  );
+  const [notificationPermissionBanner, setNotificationPermissionBanner] = useState<{
+    visible: boolean;
+    permanentlyDenied: boolean;
+  }>({ visible: false, permanentlyDenied: false });
+  const notifPromptCheckedRef = useRef<boolean>(false);
+  const notifBannerDismissedRef = useRef<boolean>(false);
+  const nativeFileUriCacheRef = useRef<Map<string, string>>(new Map());
 
   const audioQualityRef = useRef<AudioQuality>(audioQuality);
   audioQualityRef.current = audioQuality;
@@ -382,6 +422,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const syncEqFilters = useCallback(
     (enabled: boolean, gains: [number, number, number, number, number]) => {
+      if (nativeEngineRef.current) {
+        nativeEngineRef.current.applyEq(enabled ? gains : [0, 0, 0, 0, 0]);
+      }
       const ctx = audioCtxRef.current;
       const filters = filterNodesRef.current;
       if (!ctx || filters.length !== 5) return;
@@ -696,7 +739,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                 if (bestDur > 0) setDuration(bestDur);
                 if (activeTrackRef.current) {
                   setMediaSessionMetadata(activeTrackRef.current, currentArtworkUrlRef.current);
-                  syncAndroidNativeMedia(activeTrackRef.current, true);
                 }
                 setMediaSessionPlaybackState('playing');
                 lastTimingSyncRef.current = Date.now();
@@ -736,9 +778,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                   youtubeDuration: rawDur,
                   resolvedDuration: resolvedDurationRef.current,
                 });
-                if (activeTrackRef.current) {
-                  syncAndroidNativeMedia(activeTrackRef.current, false);
-                }
                 updateMediaSessionPositionState(
                   Number.isFinite(pos) ? pos : currentTimeRef.current,
                   bestDur,
@@ -880,9 +919,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setMediaSessionMetadata(track, localArtworkSrc);
   }, []);
 
-  const destroyAudioSession = useCallback(() => {
-    userPausedRef.current = true;
-    playRequestIdRef.current += 1;
+  const destroyWebEngine = useCallback(() => {
     clearPausePurgeTimer();
     clearAutoResumeTimer();
     pausedOnlineSrcRef.current = null;
@@ -919,8 +956,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       analyserRef.current = null;
     }
 
-    syncAndroidNativeMedia(activeTrackRef.current, false);
-    clearMediaSession();
+    if (activeChannelRef.current !== 'native') {
+      clearMediaSession();
+    }
   }, [
     cleanupObjectUrls,
     clearAutoResumeTimer,
@@ -928,6 +966,267 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     stopAndPurgeAudioElement,
     stopYouTubeEngine,
   ]);
+
+  const toNativeQueueItem = useCallback(
+    (t: Track, quality: 'low' | 'normal' | 'high', localFileUriOverride?: string | null): QueueItem => ({
+      id: t.id,
+      title: t.title,
+      artist: t.artist,
+      artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
+      videoId: t.videoId || null,
+      streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
+      localFileUri: localFileUriOverride || nativeFileUriCacheRef.current.get(t.id) || null,
+      durationSec: t.duration || null,
+      quality,
+    }),
+    []
+  );
+
+  const reconcileWithNative = useCallback(async () => {
+    const engine = nativeEngineRef.current;
+    if (!engine || activeChannelRef.current !== 'native') return;
+    try {
+      const state = await engine.getQueueState();
+      if (!state) return;
+
+      const jsIds = queueRef.current.map((t) => t.id);
+      const jsCurrentId = activeTrackRef.current?.id || null;
+      const parity = checkQueueParity(jsIds, state.ids, jsCurrentId, state.currentMediaId);
+      setQueueParityInSync(parity.inSync);
+      setConsecutiveNativeFailures(state.consecutiveFailures || 0);
+
+      if (!parity.inSync) {
+        diagLog(
+          'queue',
+          'warn',
+          'QUEUE_DESYNC',
+          JSON.stringify({
+            missingInNative: parity.missingInNative,
+            extraInNative: parity.extraInNative,
+            orderMismatch: parity.orderMismatch,
+            currentMismatch: parity.currentMismatch,
+          })
+        );
+      }
+
+      // Reconcile JS queue from native authoritative order & radio additions
+      if (state.items.length > 0 && (!parity.inSync || parity.extraInNative.length > 0)) {
+        const knownById = new Map(queueRef.current.map((t) => [t.id, t]));
+        const reconciled: Track[] = state.items.map((ni) => {
+          const existing = knownById.get(ni.id);
+          if (existing) return existing;
+          return {
+            id: ni.id,
+            title: ni.title,
+            artist: ni.artist,
+            artworkUrl: ni.artworkUrl || '',
+            videoId: ni.videoId || undefined,
+            streamUrl: ni.streamUrl || undefined,
+            duration: ni.durationSec || 0,
+            source: ni.localFileUri ? 'offline' : 'youtube',
+          } as Track;
+        });
+        setQueue(reconciled);
+        queueRef.current = reconciled;
+        const resolvedCur = resolveTrackByMediaId(reconciled, state.currentMediaId);
+        if (resolvedCur.track) {
+          setQueueIndex(resolvedCur.index);
+          setCurrentTrack(resolvedCur.track);
+          activeTrackRef.current = resolvedCur.track;
+        }
+        setQueueParityInSync(true);
+      }
+
+      if (state.snapshot) {
+        setIsPlaying(state.snapshot.status === 'playing');
+        setIsLoading(state.snapshot.status === 'loading' || state.snapshot.status === 'buffering');
+        setCurrentTime(Math.max(0, state.snapshot.positionMs / 1000));
+        if (state.snapshot.durationMs && state.snapshot.durationMs > 0) {
+          setDuration(state.snapshot.durationMs / 1000);
+        }
+      }
+    } catch (err) {
+      diagLog(
+        'queue',
+        'warn',
+        'RECONCILE_FAILED',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }, []);
+
+  const maybePrefillNativeRadio = useCallback(
+    (seedTrack: Track, currentIdx: number) => {
+      if (
+        nativeRadioFetchingRef.current ||
+        repeatRef.current !== 'off' ||
+        !onQueueEndedRef.current
+      ) {
+        return;
+      }
+      const list = queueRef.current;
+      const remaining = list.length - 1 - currentIdx;
+      // Prefill immediately until at least 8 upcoming tracks exist in native queue
+      if (remaining >= 8) return;
+
+      nativeRadioFetchingRef.current = true;
+      const quality =
+        audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
+          ? audioQualityRef.current
+          : 'normal';
+
+      void withTimeout(onQueueEndedRef.current(seedTrack), 6500, 'native-auto-radio')
+        .then((radioTracks) => {
+          const latest = queueRef.current;
+          const existingIds = new Set(latest.map((t) => t.id));
+          const fresh = radioTracks.filter(
+            (t) =>
+              !existingIds.has(t.id) &&
+              (Boolean(t.videoId) || (Boolean(t.streamUrl) && /^https?:\/\//i.test(t.streamUrl || '')))
+          );
+          if (fresh.length > 0) {
+            const merged = [...latest, ...fresh];
+            setQueue(merged);
+            queueRef.current = merged;
+            const nativeFresh = fresh.map((t) => toNativeQueueItem(t, quality));
+            void nativeEngineRef.current?.addToEnd(nativeFresh);
+          }
+        })
+        .catch((err) => {
+          diagLog(
+            'native-android',
+            'warn',
+            'RADIO_PREFILL_FAIL',
+            err instanceof Error ? err.message : String(err)
+          );
+        })
+        .finally(() => {
+          nativeRadioFetchingRef.current = false;
+        });
+    },
+    [toNativeQueueItem]
+  );
+
+  const ensureNativeEngine = useCallback((): NativeAndroidPlayerEngine => {
+    if (nativeEngineRef.current) return nativeEngineRef.current;
+    const engine = new NativeAndroidPlayerEngine();
+    engine.on('snapshot', (snap) => {
+      if (activeChannelRef.current !== 'native') return;
+      setIsPlaying(snap.status === 'playing');
+      setIsLoading(snap.status === 'loading' || snap.status === 'buffering');
+      setCurrentTime(Math.max(0, snap.positionMs / 1000));
+      if (snap.durationMs && snap.durationMs > 0) {
+        setDuration(snap.durationMs / 1000);
+      }
+      if (snap.status === 'playing') {
+        nativeEndedHandledRef.current = false;
+        setConsecutiveNativeFailures(0);
+        if (snap.mediaId) {
+          setFailedTracks((prev) => {
+            if (!prev[snap.mediaId!]) return prev;
+            const copy = { ...prev };
+            delete copy[snap.mediaId!];
+            return copy;
+          });
+        }
+        if (!notifPromptCheckedRef.current && !notifBannerDismissedRef.current) {
+          notifPromptCheckedRef.current = true;
+          void engine.hasNotificationPermission().then((granted) => {
+            if (!granted && !notifBannerDismissedRef.current) {
+              setNotificationPermissionBanner({ visible: true, permanentlyDenied: false });
+            }
+          });
+        }
+      }
+    });
+
+    engine.on('trackChanged', (_idx, _item, mediaId) => {
+      if (activeChannelRef.current !== 'native') return;
+      nativeEndedHandledRef.current = false;
+      const list = queueRef.current;
+      const resolved = resolveTrackByMediaId(list, mediaId);
+      if (resolved.track) {
+        setQueueIndex(resolved.index);
+        setCurrentTrack(resolved.track);
+        activeTrackRef.current = resolved.track;
+        maybePrefillNativeRadio(resolved.track, resolved.index);
+      } else if (mediaId) {
+        diagLog('queue', 'warn', 'QUEUE_DESYNC', `trackChanged mediaId=${mediaId} not in JS queue`);
+        setQueueParityInSync(false);
+        void reconcileWithNative();
+      }
+    });
+
+    engine.on('itemFailed', (ev: ItemFailedEvent) => {
+      if (activeChannelRef.current !== 'native') return;
+      diagLog('native-android', 'warn', `ITEM_FAILED:${ev.kind}`, `${ev.mediaId}: ${ev.message}`);
+      setFailedTracks((prev) => ({
+        ...prev,
+        [ev.mediaId]: { kind: ev.kind, message: ev.message },
+      }));
+      setConsecutiveNativeFailures((c) => c + 1);
+    });
+
+    engine.on('queueExtended', (ev) => {
+      if (activeChannelRef.current !== 'native') return;
+      if (!ev.addedItems || ev.addedItems.length === 0) return;
+      setQueue((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const additions: Track[] = ev.addedItems!
+          .filter((ni) => !existingIds.has(ni.id))
+          .map(
+            (ni) =>
+              ({
+                id: ni.id,
+                title: ni.title,
+                artist: ni.artist,
+                artworkUrl: ni.artworkUrl || '',
+                videoId: ni.videoId || undefined,
+                streamUrl: ni.streamUrl || undefined,
+                duration: ni.durationSec || 0,
+                source: 'youtube',
+              }) as Track
+          );
+        if (additions.length === 0) return prev;
+        const next = [...prev, ...additions];
+        queueRef.current = next;
+        return next;
+      });
+    });
+
+    engine.on('stateGuard', (ev: StateGuardEvent) => {
+      setLastStateGuard(ev);
+      diagLog('native-android', 'warn', 'STATE_GUARD', `${ev.from}->${ev.to} (${ev.reason})`);
+    });
+
+    engine.on('resumed', () => {
+      void reconcileWithNative();
+    });
+
+    engine.on('permission', (ev) => {
+      if (ev.kind === 'notifications') {
+        if (ev.granted) {
+          setNotificationPermissionBanner({ visible: false, permanentlyDenied: false });
+        } else {
+          setNotificationPermissionBanner({
+            visible: true,
+            permanentlyDenied: Boolean(ev.permanentlyDenied),
+          });
+        }
+      }
+    });
+
+    engine.on('error', (err) => {
+      if (activeChannelRef.current !== 'native') return;
+      diagLog('native-android', 'error', err.code, err.message);
+      setIsLoading(false);
+      setIsPlaying(false);
+      setError(err.message || 'Gagal memutar lagu di pemutar native.');
+    });
+
+    nativeEngineRef.current = engine;
+    return engine;
+  }, [maybePrefillNativeRadio, reconcileWithNative]);
 
   const loadAndPlayInternal = useCallback(
     async (track: Track, isAlternateAttempt = false, extraTimeoutSec = 0) => {
@@ -1082,182 +1381,109 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           });
         }
 
-        // Strict order: metadata -> timing (reset position=0 + estimated track.duration)
-        updateMediaSessionMetadata(track, localArtUrl);
-        setMediaSessionPlaybackState('playing');
-        syncAndroidNativeMedia(track, true);
-        updateMediaSessionPositionState(0, initialDuration, playbackRateRef.current);
+        const androidNativeAvailable = isNativeAndroidPlayerAvailable();
+        const sourceKind = offlineRecord
+          ? 'offline'
+          : track.source === 'studio'
+            ? 'studio'
+            : 'online';
+        const targetEngine = resolveTargetEngine({
+          isAndroidNativeAvailable: androidNativeAvailable,
+          sourceKind,
+        });
 
-        if (offlineRecord) {
-          const mediaUrl = URL.createObjectURL(offlineRecord.audioBlob);
-          currentObjectUrlRef.current = mediaUrl;
-          setPlaybackOrigin('offline');
-          activeOriginRef.current = 'offline';
-          setProviderLabel('Memori Lokal (0 KB)');
-          dataTracker.addSavedByLocalBytes(offlineRecord.audioBlob.size);
-
-          const dspEl = dspAudioRef.current;
-          if (!dspEl) return;
-          const ok = await playHtmlAudio(dspEl, 'dsp', mediaUrl, track.duration);
-          if (ok) return;
+        // Only update Web MediaSession when using Web engine; Media3 owns Android lock-screen metadata
+        if (targetEngine === 'web') {
+          updateMediaSessionMetadata(track, localArtUrl);
+          setMediaSessionPlaybackState('playing');
+          updateMediaSessionPositionState(0, initialDuration, playbackRateRef.current);
         }
 
-        // 1b. Smart Cache Storage hit (previously played >= 30s, instant 0ms!)
-        const cachedBlobUrl = await getCachedAudioBlobUrl(track.id);
-        if (reqId !== playRequestIdRef.current) {
-          if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
-          return;
-        }
-        if (cachedBlobUrl && dspAudioRef.current) {
-          currentObjectUrlRef.current = cachedBlobUrl;
-          setPlaybackOrigin('offline');
-          activeOriginRef.current = 'offline';
-          setProviderLabel('Cache Cepat (0 KB)');
-          const ok = await playHtmlAudio(dspAudioRef.current, 'dsp', cachedBlobUrl, track.duration);
-          if (ok) return;
-        }
-
-        // 2. Built-in TAKT Studio Track (0 KB external data)
-        if (track.source === 'studio') {
-          const wavBlob = synthesizeStudioTrackBlob(track.id);
-          if (reqId !== playRequestIdRef.current) return;
-          const mediaUrl = URL.createObjectURL(wavBlob);
-          currentObjectUrlRef.current = mediaUrl;
-          setPlaybackOrigin('studio');
-          activeOriginRef.current = 'studio';
-          setProviderLabel('TAKT Studio (0 KB)');
-
-          const dspEl = dspAudioRef.current;
-          if (!dspEl) return;
-          const ok = await playHtmlAudio(dspEl, 'dsp', mediaUrl, track.duration);
-          if (ok) return;
-        }
-
-        // 2b. Android Native Media3 Engine (ExoPlayer + MediaSessionService + NewPipeExtractor)
-        if (
-          isNativeAndroidPlayerAvailable() &&
-          (Boolean(track.videoId) || (Boolean(track.streamUrl) && /^https?:\/\//i.test(track.streamUrl || '')))
-        ) {
+        // SINGLE-ENGINE ANDROID PATH (Invariant I2): online, offline, studio, and cache all play via ExoPlayer
+        if (targetEngine === 'native-android') {
           try {
-            const toNativeItem = (t: Track, quality: 'low' | 'normal' | 'high'): QueueItem => ({
-              id: t.id,
-              title: t.title,
-              artist: t.artist,
-              artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
-              videoId: t.videoId || null,
-              streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
-              durationSec: t.duration || null,
-              quality,
-            });
-
-            const maybePrefillNativeRadio = (seedTrack: Track, currentIdx: number) => {
-              if (
-                nativeRadioFetchingRef.current ||
-                repeatRef.current !== 'off' ||
-                !onQueueEndedRef.current
-              ) {
-                return;
-              }
-              const list = queueRef.current;
-              const remaining = list.length - 1 - currentIdx;
-              if (remaining > 2) return;
-
-              nativeRadioFetchingRef.current = true;
-              const quality =
-                audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
-                  ? audioQualityRef.current
-                  : 'normal';
-
-              void withTimeout(onQueueEndedRef.current(seedTrack), 6500, 'native-auto-radio')
-                .then((radioTracks) => {
-                  const latest = queueRef.current;
-                  const existingIds = new Set(latest.map((t) => t.id));
-                  const fresh = radioTracks.filter(
-                    (t) =>
-                      !existingIds.has(t.id) &&
-                      (Boolean(t.videoId) || (Boolean(t.streamUrl) && /^https?:\/\//i.test(t.streamUrl || '')))
-                  );
-                  if (fresh.length > 0) {
-                    setQueue([...latest, ...fresh]);
-                    const nativeFresh = fresh.map((t) => toNativeItem(t, quality));
-                    void nativeEngineRef.current?.appendQueue(nativeFresh);
-                  }
-                })
-                .catch(() => {
-                  // Auto-Radio prefill failure is non-fatal; ended handler retries if needed
-                })
-                .finally(() => {
-                  nativeRadioFetchingRef.current = false;
-                });
-            };
-
-            if (!nativeEngineRef.current) {
-              const engine = new NativeAndroidPlayerEngine();
-              engine.on('snapshot', (snap) => {
-                if (activeChannelRef.current !== 'native') return;
-                setIsPlaying(snap.status === 'playing');
-                setIsLoading(snap.status === 'loading' || snap.status === 'buffering');
-                setCurrentTime(Math.max(0, snap.positionMs / 1000));
-                if (snap.durationMs && snap.durationMs > 0) {
-                  setDuration(snap.durationMs / 1000);
-                }
-                if (snap.status === 'playing') {
-                  nativeEndedHandledRef.current = false;
-                } else if (snap.status === 'ended' && !nativeEndedHandledRef.current) {
-                  nativeEndedHandledRef.current = true;
-                  void nextTrackFnRef.current();
-                }
-              });
-              engine.on('trackChanged', (idx) => {
-                if (activeChannelRef.current !== 'native') return;
-                nativeEndedHandledRef.current = false;
-                const list = queueRef.current;
-                if (idx >= 0 && idx < list.length) {
-                  const nextItem = list[idx];
-                  setQueueIndex(idx);
-                  setCurrentTrack(nextItem);
-                  activeTrackRef.current = nextItem;
-                  maybePrefillNativeRadio(nextItem, idx);
-                }
-              });
-              engine.on('error', (err) => {
-                if (activeChannelRef.current !== 'native') return;
-                diagLog('native-android', 'error', err.code, err.message);
-                setIsLoading(false);
-                setIsPlaying(false);
-                setError(err.message || 'Gagal memutar lagu di pemutar native.');
-              });
-              nativeEngineRef.current = engine;
-            }
-
-            const qList = queueRef.current.length > 0 ? queueRef.current : [track];
-            const startIdx = Math.max(0, qList.findIndex((t) => t.id === track.id));
+            const engine = ensureNativeEngine();
             const nativeQuality =
               audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
                 ? audioQualityRef.current
                 : 'normal';
 
-            const queueItems: QueueItem[] = qList.map((t) => toNativeItem(t, nativeQuality));
+            let resolvedLocalFileUri: string | null = null;
+            let origin: PlaybackOrigin = 'stream';
+            let badge = 'Native · NewPipe';
+
+            if (offlineRecord) {
+              origin = 'offline';
+              badge = 'Native · Offline';
+              dataTracker.addSavedByLocalBytes(offlineRecord.audioBlob.size);
+              const existingFile = await engine.getOfflineFileUri(track.id, 'audio');
+              if (existingFile?.exists && existingFile.uri && existingFile.sizeBytes === offlineRecord.audioBlob.size) {
+                resolvedLocalFileUri = existingFile.uri;
+              } else {
+                const saved = await engine.saveAudioFile(track.id, offlineRecord.audioBlob, 'offline', 'audio');
+                if (saved && saved.sizeBytes === offlineRecord.audioBlob.size) {
+                  resolvedLocalFileUri = saved.uri;
+                } else {
+                  throw new Error('Gagal memverifikasi berkas offline native.');
+                }
+              }
+              nativeFileUriCacheRef.current.set(track.id, resolvedLocalFileUri);
+            } else if (track.source === 'studio') {
+              origin = 'studio';
+              badge = 'Native · Studio';
+              const cachedStudioUri = nativeFileUriCacheRef.current.get(track.id);
+              if (cachedStudioUri) {
+                resolvedLocalFileUri = cachedStudioUri;
+              } else {
+                const wavBlob = synthesizeStudioTrackBlob(track.id);
+                if (reqId !== playRequestIdRef.current) return;
+                const saved = await engine.saveAudioFile(track.id, wavBlob, 'studio', 'wav');
+                if (!saved?.uri) {
+                  throw new Error('Gagal menyiapkan berkas studio native.');
+                }
+                resolvedLocalFileUri = saved.uri;
+                nativeFileUriCacheRef.current.set(track.id, resolvedLocalFileUri);
+              }
+            }
+
+            if (reqId !== playRequestIdRef.current) return;
+
+            const qList = queueRef.current.length > 0 ? queueRef.current : [track];
+            const startIdx = Math.max(0, qList.findIndex((t) => t.id === track.id));
+            const queueItems: QueueItem[] = qList.map((t) =>
+              toNativeQueueItem(t, nativeQuality, t.id === track.id ? resolvedLocalFileUri : null)
+            );
 
             nativeEndedHandledRef.current = false;
             activeChannelRef.current = 'native';
-            setPlaybackOrigin('stream');
-            activeOriginRef.current = 'stream';
-            setProviderLabel('TAKT Native Media3');
+            setActiveEngineKind('native-android');
+            setPlaybackOrigin(origin);
+            activeOriginRef.current = origin;
+            setProviderLabel(badge);
             setPlaybackStatusText('Memutar di pemutar native...');
 
-            await nativeEngineRef.current.load(queueItems, startIdx, 0);
+            const loadRes = await engine.load(queueItems, startIdx, 0, track.id);
             if (reqId !== playRequestIdRef.current) return;
-            nativeEngineRef.current.setRepeat(repeatRef.current);
-            nativeEngineRef.current.setShuffle(shuffleRef.current);
-            nativeEngineRef.current.setVolume(volumeRef.current);
-            nativeEngineRef.current.setRate(playbackRateRef.current);
-            nativeEngineRef.current.applyEq(eqEnabledRef.current ? eqGains : [0, 0, 0, 0, 0]);
-            await nativeEngineRef.current.play();
+            if (loadRes && Array.isArray(loadRes.rejected) && loadRes.rejected.length > 0) {
+              setFailedTracks((prev) => {
+                const next = { ...prev };
+                for (const rej of loadRes.rejected) {
+                  next[rej.mediaId] = { kind: rej.reason, message: 'Sumber audio tidak tersedia' };
+                }
+                return next;
+              });
+            }
+
+            engine.setRepeat(repeatRef.current);
+            engine.setShuffle(shuffleRef.current);
+            engine.setVolume(volumeRef.current);
+            engine.setRate(playbackRateRef.current);
+            engine.setAutoRadio(Boolean(onQueueEndedRef.current));
+            engine.applyEq(eqEnabledRef.current ? eqGainsRef.current : [0, 0, 0, 0, 0]);
+            await engine.play();
             clearWatchdog();
             setLoadingTimedOut(false);
             setPlaybackStatusText('');
-            setIsPlaying(true);
             setIsLoading(false);
             maybePrefillNativeRadio(track, startIdx);
             return;
@@ -1268,8 +1494,69 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               'NATIVE_FALLBACK',
               nativeErr instanceof Error ? nativeErr.message : String(nativeErr)
             );
+            // Explicitly stop & release native engine before any Web fallback (Invariant I2)
+            await nativeEngineRef.current?.pauseAndRelease().catch((e) => {
+              diagLog('native-android', 'warn', 'NATIVE_RELEASE_FAIL', String(e));
+            });
             activeChannelRef.current = 'dsp';
+            setActiveEngineKind('web');
           }
+        }
+
+        // Before entering Web playback, ensure native Android engine is paused so two engines never overlap
+        if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+          await nativeEngineRef.current.pauseAndRelease().catch((e) => {
+            diagLog('native-android', 'warn', 'NATIVE_PAUSE_ON_SWITCH_FAIL', String(e));
+          });
+          activeChannelRef.current = 'dsp';
+          setActiveEngineKind('web');
+        }
+
+        if (offlineRecord) {
+          const mediaUrl = URL.createObjectURL(offlineRecord.audioBlob);
+          currentObjectUrlRef.current = mediaUrl;
+          setPlaybackOrigin('offline');
+          activeOriginRef.current = 'offline';
+          setProviderLabel('Web · Memori Lokal');
+          dataTracker.addSavedByLocalBytes(offlineRecord.audioBlob.size);
+
+          const dspEl = dspAudioRef.current;
+          if (!dspEl) return;
+          const ok = await playHtmlAudio(dspEl, 'dsp', mediaUrl, track.duration);
+          if (ok) return;
+        }
+
+        // 1b. Smart Cache Storage hit (Web only — disabled on Android where Media3 SimpleCache handles caching)
+        if (shouldUseWebSmartCache(androidNativeAvailable)) {
+          const cachedBlobUrl = await getCachedAudioBlobUrl(track.id);
+          if (reqId !== playRequestIdRef.current) {
+            if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
+            return;
+          }
+          if (cachedBlobUrl && dspAudioRef.current) {
+            currentObjectUrlRef.current = cachedBlobUrl;
+            setPlaybackOrigin('offline');
+            activeOriginRef.current = 'offline';
+            setProviderLabel('Web · Cache Cepat');
+            const ok = await playHtmlAudio(dspAudioRef.current, 'dsp', cachedBlobUrl, track.duration);
+            if (ok) return;
+          }
+        }
+
+        // 2. Built-in TAKT Studio Track (Web path)
+        if (track.source === 'studio') {
+          const wavBlob = synthesizeStudioTrackBlob(track.id);
+          if (reqId !== playRequestIdRef.current) return;
+          const mediaUrl = URL.createObjectURL(wavBlob);
+          currentObjectUrlRef.current = mediaUrl;
+          setPlaybackOrigin('studio');
+          activeOriginRef.current = 'studio';
+          setProviderLabel('Web · TAKT Studio');
+
+          const dspEl = dspAudioRef.current;
+          if (!dspEl) return;
+          const ok = await playHtmlAudio(dspEl, 'dsp', mediaUrl, track.duration);
+          if (ok) return;
         }
 
         // 3. Online Full-Length Resolution (Promise.any race: Cache -> Browser Piped/Invidious -> Server -> Audius -> YouTube Mode Video)
@@ -1402,11 +1689,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       clearWatchdog,
       clearYtAutoplayTimer,
       cleanupObjectUrls,
+      ensureNativeEngine,
       ensureWebAudioGraph,
       ensureYouTubePlayer,
+      maybePrefillNativeRadio,
       stopAndPurgeAudioElement,
       stopYouTubeEngine,
       syncMediaSessionPosition,
+      toNativeQueueItem,
       updateMediaSessionMetadata,
     ]
   );
@@ -1505,6 +1795,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   );
 
   const nextTrack = useCallback(async () => {
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      nativeEngineRef.current.next();
+      return;
+    }
+
     const list = queueRef.current;
     if (list.length === 0) return;
 
@@ -1585,6 +1880,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   nextTrackFnRef.current = nextTrack;
 
   const prevTrack = useCallback(async () => {
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      nativeEngineRef.current.previous();
+      return;
+    }
+
     if (currentTimeRef.current > 3) {
       if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         ytPlayerRef.current.seekTo(0, true);
@@ -1671,9 +1971,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     clearAutoResumeTimer();
 
     if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-      await nativeEngineRef.current.play();
-      setIsPlaying(true);
-      setIsLoading(false);
+      try {
+        await nativeEngineRef.current.play();
+      } catch (err) {
+        setIsPlaying(false);
+        setIsLoading(false);
+        setError(err instanceof Error ? err.message : 'Gagal melanjutkan pemutaran native.');
+      }
       return;
     }
 
@@ -1734,8 +2038,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     clearAutoResumeTimer();
 
     if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-      nativeEngineRef.current.pause();
-      nativeEngineRef.current.seekTo(0);
+      void nativeEngineRef.current.stopExplicit();
     } else if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
         ytPlayerRef.current.pauseVideo();
@@ -1890,63 +2193,83 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     });
   }, []);
 
-  const addToQueue = useCallback((track: Track) => {
-    setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
-  }, []);
+  const addToQueue = useCallback(
+    (track: Track) => {
+      const next = addTrackToEnd({ items: queueRef.current, currentIndex: queueIndexRef.current }, track);
+      if (next.items === queueRef.current) return;
+      setQueue(next.items);
+      queueRef.current = next.items;
+      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+        const quality =
+          audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
+            ? audioQualityRef.current
+            : 'normal';
+        void nativeEngineRef.current.addToEnd([toNativeQueueItem(track, quality)]);
+      }
+    },
+    [toNativeQueueItem]
+  );
 
-  const playNextInQueue = useCallback((track: Track) => {
-    setQueue((prev) => {
-      const filtered = prev.filter((t) => t.id !== track.id);
-      const insertAt = Math.min(filtered.length, Math.max(0, queueIndexRef.current + 1));
-      return [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
-    });
-  }, []);
+  const playNextInQueue = useCallback(
+    (track: Track) => {
+      const next = insertTrackAfterCurrent(
+        { items: queueRef.current, currentIndex: queueIndexRef.current },
+        track
+      );
+      setQueue(next.items);
+      queueRef.current = next.items;
+      setQueueIndex(next.currentIndex);
+      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+        const quality =
+          audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
+            ? audioQualityRef.current
+            : 'normal';
+        void nativeEngineRef.current.insertAfterCurrent(toNativeQueueItem(track, quality));
+      }
+    },
+    [toNativeQueueItem]
+  );
 
   const removeFromQueue = useCallback((index: number) => {
-    setQueue((prev) => {
-      if (index < 0 || index >= prev.length) return prev;
-      const next = prev.filter((_, i) => i !== index);
-      if (index < queueIndexRef.current) {
-        setQueueIndex((qi) => Math.max(0, qi - 1));
-      } else if (index === queueIndexRef.current && next.length === 0) {
-        setQueueIndex(-1);
-      }
-      return next;
-    });
+    const res = removeTrackByIndex(
+      { items: queueRef.current, currentIndex: queueIndexRef.current },
+      index
+    );
+    if (!res.removed) return;
+    setQueue(res.next.items);
+    queueRef.current = res.next.items;
+    setQueueIndex(res.next.currentIndex);
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      void nativeEngineRef.current.removeByMediaId(res.removed.id);
+    }
   }, []);
 
   const moveQueueItem = useCallback((fromIndex: number, toIndex: number) => {
-    setQueue((prev) => {
-      if (
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= prev.length ||
-        toIndex >= prev.length ||
-        fromIndex === toIndex
-      ) {
-        return prev;
-      }
-      const next = [...prev];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
-
-      setQueueIndex((currentIdx) => {
-        if (currentIdx === fromIndex) return toIndex;
-        if (fromIndex < currentIdx && toIndex >= currentIdx) return currentIdx - 1;
-        if (fromIndex > currentIdx && toIndex <= currentIdx) return currentIdx + 1;
-        return currentIdx;
-      });
-      return next;
-    });
+    const movedTrack = queueRef.current[fromIndex];
+    const next = moveTrack(
+      { items: queueRef.current, currentIndex: queueIndexRef.current },
+      fromIndex,
+      toIndex
+    );
+    if (next.items === queueRef.current) return;
+    setQueue(next.items);
+    queueRef.current = next.items;
+    setQueueIndex(next.currentIndex);
+    if (movedTrack && activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      void nativeEngineRef.current.moveByMediaId(movedTrack.id, toIndex);
+    }
   }, []);
 
   const clearQueue = useCallback(() => {
-    if (activeTrackRef.current) {
-      setQueue([activeTrackRef.current]);
-      setQueueIndex(0);
-    } else {
-      setQueue([]);
-      setQueueIndex(-1);
+    const next = clearQueueKeepCurrent({
+      items: queueRef.current,
+      currentIndex: queueIndexRef.current,
+    });
+    setQueue(next.items);
+    queueRef.current = next.items;
+    setQueueIndex(next.currentIndex);
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      void nativeEngineRef.current.clearKeepCurrent();
     }
   }, []);
 
@@ -1954,8 +2277,19 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     async (index: number) => {
       const list = queueRef.current;
       if (index < 0 || index >= list.length) return;
+      const target = list[index];
       setQueueIndex(index);
-      await loadAndPlayInternal(list[index]);
+      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+        try {
+          await nativeEngineRef.current.jumpToMediaId(target.id);
+          setCurrentTrack(target);
+          activeTrackRef.current = target;
+          return;
+        } catch {
+          // Fall through to full loadAndPlayInternal if item was missing in native
+        }
+      }
+      await loadAndPlayInternal(target);
     },
     [loadAndPlayInternal]
   );
@@ -2149,10 +2483,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         // Ignore purge/source-reset pauses when switching tracks or ending
         if (!el.src || el.ended || !activeTrackRef.current) return;
 
-        // If Android/WebView unilaterally paused audio on screen lock or app switch
-        // (user did NOT press Pause/Stop), keep isPlaying=true and resume after 100ms
-        if (!userPausedRef.current && !el.ended) {
-          setIsPlaying(true);
+        // Only attempt gentle auto-resume on pure Web engines during background visibility transitions
+        // so we never fight OS audio focus interrupts (calls, other apps) or Android native Media3.
+        if (
+          !isNativeAndroidPlayerAvailable() &&
+          document.visibilityState === 'hidden' &&
+          !userPausedRef.current &&
+          !el.ended
+        ) {
           if (autoResumeTimerRef.current !== null) {
             window.clearTimeout(autoResumeTimerRef.current);
           }
@@ -2168,9 +2506,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               if (channel === 'dsp' && audioCtxRef.current?.state === 'suspended') {
                 audioCtxRef.current.resume().catch(() => {});
               }
-              el.play().catch(() => {});
+              el.play().catch(() => {
+                setIsPlaying(false);
+                setMediaSessionPlaybackState('paused');
+              });
             }
-          }, 100);
+          }, 150);
           return;
         }
 
@@ -2211,9 +2552,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return () => {
       detachDsp();
       detachDirect();
-      destroyAudioSession();
+      destroyWebEngine();
     };
-  }, [destroyAudioSession]);
+  }, [destroyWebEngine]);
 
   // Live online stream usage counter + 30s Cache Storage background cache + session persistence
   useEffect(() => {
@@ -2386,65 +2727,44 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     });
   }, [readLiveTiming]);
 
-  // Sync metadata & playback status to native Android TaktAudioService FIRST,
-  // then immediately push timing (strict order: metadata -> timing)
+  // Keep Web MediaSession position state synchronized every 1s while playing on Web engines ONLY
+  // (Android native Media3 owns its own lock-screen/notification timeline)
   useEffect(() => {
-    if (!currentTrack) return;
-    syncAndroidNativeMedia(currentTrack, isPlaying);
-    syncMediaSessionPosition();
-  }, [currentTrack, isPlaying, syncMediaSessionPosition]);
-
-  // Keep MediaSession & Android native position state synchronized every 1s while playing
-  // (when paused, sends one final position snapshot without starting an interval)
-  useEffect(() => {
-    if (!currentTrack) return;
+    if (!currentTrack || activeChannelRef.current === 'native') return;
     syncMediaSessionPosition();
     if (!isPlaying) return;
     const interval = window.setInterval(() => {
-      syncMediaSessionPosition();
+      if (activeChannelRef.current !== 'native') {
+        syncMediaSessionPosition();
+      }
     }, 1000);
     return () => window.clearInterval(interval);
   }, [currentTrack, duration, isPlaying, syncMediaSessionPosition]);
 
-  // Receive media button commands ('prev', 'next', 'toggle', 'play', 'pause', 'stop') from Android notification
+  // Periodic Queue Parity Checker (every 20s in foreground for native Android engine)
   useEffect(() => {
-    return registerAndroidMediaCommandBridge({
-      onPrev: () => {
-        prevTrackFnRef.current();
-      },
-      onNext: () => {
-        nextTrackFnRef.current();
-      },
-      onToggle: () => {
-        togglePlayPauseFnRef.current();
-      },
-      onPlay: () => {
-        playPlaybackFnRef.current();
-      },
-      onPause: () => {
-        pausePlaybackFnRef.current();
-      },
-      onStop: () => {
-        stopPlaybackFnRef.current();
-      },
-      onSeekTo: (seconds) => {
-        seekToFnRef.current(seconds);
-      },
-    });
-  }, []);
+    if (activeEngineKind !== 'native-android') return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && activeChannelRef.current === 'native') {
+        void reconcileWithNative();
+      }
+    }, 20_000);
+    return () => window.clearInterval(interval);
+  }, [activeEngineKind, reconcileWithNative]);
 
   // Cross-platform Audio Lifecycle:
-  // - Background (visibilitychange, pagehide, blur, Capacitor appStateChange isActive: false):
-  //   NEVER pauses audio — keeps playback alive in background & reinforces OS MediaSession notification
-  // - Foreground return: reconcile UI & AudioContext with any lock-screen/notification controls
-  // - App destruction (beforeunload ONLY): cleanly stop & purge audio + clear MediaSession
+  // - Background: notify native engine (`setForegroundActive(false)`) without pausing audio
+  // - Foreground: notify native engine (`setForegroundActive(true)`) & reconcile queue/playback state
+  // - App destruction (`beforeunload`): destroy Web engine only; never kill active Media3 native session
   useEffect(() => {
     return subscribeAudioLifecycle({
       onBackground: () => {
+        if (nativeEngineRef.current) {
+          nativeEngineRef.current.setForegroundActive(false);
+        }
         const track = activeTrackRef.current;
-        if (!track) return;
+        if (!track || activeChannelRef.current === 'native') return;
 
-        // Keep Web Audio DSP graph active when leaving to Home Screen / switching apps
         if (
           isPlayingRef.current &&
           activeChannelRef.current === 'dsp' &&
@@ -2453,13 +2773,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           audioCtxRef.current.resume().catch(() => {});
         }
 
-        // Reinforce persistent Android/iOS/Desktop MediaSession notification without pausing audio
         setMediaSessionMetadata(track, currentArtworkUrlRef.current);
         setMediaSessionPlaybackState(isPlayingRef.current ? 'playing' : 'paused');
-        syncAndroidNativeMedia(track, isPlayingRef.current);
         syncMediaSessionPosition();
       },
       onForeground: () => {
+        if (nativeEngineRef.current) {
+          nativeEngineRef.current.setForegroundActive(true);
+          if (activeChannelRef.current === 'native') {
+            void reconcileWithNative();
+            return;
+          }
+        }
         const track = activeTrackRef.current;
         if (!track) return;
 
@@ -2499,10 +2824,28 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         updateMediaSessionPositionState(live.position, live.duration, 1);
       },
       onTerminate: () => {
-        destroyAudioSession();
+        destroyWebEngine();
       },
     });
-  }, [destroyAudioSession, getActiveHtmlAudio, readLiveTiming, syncMediaSessionPosition]);
+  }, [destroyWebEngine, getActiveHtmlAudio, readLiveTiming, reconcileWithNative, syncMediaSessionPosition]);
+
+  const requestNotificationPermission = useCallback(async () => {
+    const engine = nativeEngineRef.current || (isNativeAndroidPlayerAvailable() ? ensureNativeEngine() : null);
+    if (!engine) return;
+    const res = await engine.requestNotificationPermission();
+    if (res.granted) {
+      setNotificationPermissionBanner({ visible: false, permanentlyDenied: false });
+    }
+  }, [ensureNativeEngine]);
+
+  const dismissNotificationBanner = useCallback(() => {
+    notifBannerDismissedRef.current = true;
+    setNotificationPermissionBanner({ visible: false, permanentlyDenied: false });
+  }, []);
+
+  const openNativeAppSettings = useCallback(() => {
+    void nativeEngineRef.current?.openAppSettings();
+  }, []);
 
   return {
     currentTrack,
@@ -2561,5 +2904,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     cancelPlaybackLoading,
     extendLoadingTimeout,
     skipIntro,
+    failedTracks,
+    queueParityInSync,
+    lastStateGuard,
+    consecutiveNativeFailures,
+    activeEngineKind,
+    notificationPermissionBanner,
+    requestNotificationPermission,
+    dismissNotificationBanner,
+    openNativeAppSettings,
   };
 }

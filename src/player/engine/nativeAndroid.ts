@@ -2,14 +2,55 @@ import type {
   EngineError,
   EngineEvents,
   EngineSnapshot,
+  ItemFailedEvent,
+  LoadQueueResult,
+  NativeQueueIdsResult,
+  NativeQueueStateResult,
+  PermissionEvent,
   PlayerEngine,
+  QueueExtendedEvent,
   QueueItem,
   RepeatMode,
+  StateGuardEvent,
 } from './types';
 
 interface TaktPlayerCapacitorPlugin {
-  load(opts: { queue: QueueItem[]; startIndex: number; startPositionMs?: number }): Promise<void>;
-  appendQueue?(opts: { items: QueueItem[] }): Promise<void>;
+  load(opts: {
+    queue: QueueItem[];
+    startIndex: number;
+    startPositionMs?: number;
+    startMediaId?: string;
+  }): Promise<LoadQueueResult | void>;
+  appendQueue?(opts: { items: QueueItem[] }): Promise<LoadQueueResult | void>;
+  addToEnd?(opts: { items: QueueItem[] }): Promise<LoadQueueResult | void>;
+  insertAfterCurrent?(opts: { item: QueueItem }): Promise<void>;
+  removeByMediaId?(opts: { mediaId: string }): Promise<void>;
+  moveByMediaId?(opts: { mediaId: string; toIndex: number }): Promise<void>;
+  clearKeepCurrent?(): Promise<void>;
+  jumpToMediaId?(opts: { mediaId: string }): Promise<void>;
+  getQueueIds?(): Promise<NativeQueueIdsResult>;
+  getQueueState?(): Promise<NativeQueueStateResult>;
+  setAutoRadio?(opts: { enabled: boolean }): Promise<void>;
+  stopExplicit?(): Promise<void>;
+  saveAudioFile?(opts: {
+    id: string;
+    base64: string;
+    subdir: 'offline' | 'studio';
+    ext: string;
+  }): Promise<{ uri: string; sizeBytes: number }>;
+  getOfflineFileUri?(opts: {
+    id: string;
+    ext: string;
+  }): Promise<{ exists: boolean; uri: string | null; sizeBytes: number }>;
+  hasNotificationPermission?(): Promise<{ granted: boolean }>;
+  requestNotificationPermission?(): Promise<{
+    granted?: boolean;
+    permanentlyDenied?: boolean;
+    requested?: boolean;
+  }>;
+  openAppSettings?(): Promise<void>;
+  isIgnoringBatteryOptimizations?(): Promise<{ ignoring: boolean }>;
+  requestBatteryOptimizationExemption?(): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
   seekTo(opts: { positionMs: number }): Promise<void>;
@@ -24,7 +65,15 @@ interface TaktPlayerCapacitorPlugin {
   getSnapshot(): Promise<EngineSnapshot>;
   resolveOnly?(opts: { videoId: string; quality?: string }): Promise<{ url: string; durationMs?: number }>;
   addListener(
-    eventName: 'snapshot' | 'trackChanged' | 'error',
+    eventName:
+      | 'snapshot'
+      | 'trackChanged'
+      | 'error'
+      | 'itemFailed'
+      | 'queueExtended'
+      | 'stateGuard'
+      | 'resumed'
+      | 'permission',
     cb: (payload: unknown) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
@@ -59,6 +108,23 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
   return {
     load: (opts) => invoke('load', opts as unknown as Record<string, unknown>),
     appendQueue: (opts) => invoke('appendQueue', opts as unknown as Record<string, unknown>),
+    addToEnd: (opts) => invoke('addToEnd', opts as unknown as Record<string, unknown>),
+    insertAfterCurrent: (opts) => invoke('insertAfterCurrent', opts as unknown as Record<string, unknown>),
+    removeByMediaId: (opts) => invoke('removeByMediaId', opts),
+    moveByMediaId: (opts) => invoke('moveByMediaId', opts),
+    clearKeepCurrent: () => invoke('clearKeepCurrent'),
+    jumpToMediaId: (opts) => invoke('jumpToMediaId', opts),
+    getQueueIds: () => invoke<NativeQueueIdsResult>('getQueueIds'),
+    getQueueState: () => invoke<NativeQueueStateResult>('getQueueState'),
+    setAutoRadio: (opts) => invoke('setAutoRadio', opts),
+    stopExplicit: () => invoke('stopExplicit'),
+    saveAudioFile: (opts) => invoke('saveAudioFile', opts),
+    getOfflineFileUri: (opts) => invoke('getOfflineFileUri', opts),
+    hasNotificationPermission: () => invoke('hasNotificationPermission'),
+    requestNotificationPermission: () => invoke('requestNotificationPermission'),
+    openAppSettings: () => invoke('openAppSettings'),
+    isIgnoringBatteryOptimizations: () => invoke('isIgnoringBatteryOptimizations'),
+    requestBatteryOptimizationExemption: () => invoke('requestBatteryOptimizationExemption'),
     play: () => invoke('play'),
     pause: () => invoke('pause'),
     seekTo: (opts) => invoke('seekTo', opts),
@@ -128,6 +194,17 @@ export function isNativeAndroidPlayerAvailable(): boolean {
   return getNativePlugin() !== null;
 }
 
+export async function blobToBase64(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export class NativeAndroidPlayerEngine implements PlayerEngine {
   readonly kind = 'native-android' as const;
   private plugin: TaktPlayerCapacitorPlugin;
@@ -135,6 +212,7 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
   private currentSnapshot: EngineSnapshot = {
     status: 'idle',
     index: -1,
+    mediaId: null,
     positionMs: 0,
     durationMs: null,
     bufferedMs: 0,
@@ -144,10 +222,20 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
     snapshot: Set<EngineEvents['snapshot']>;
     trackChanged: Set<EngineEvents['trackChanged']>;
     error: Set<EngineEvents['error']>;
+    itemFailed: Set<EngineEvents['itemFailed']>;
+    queueExtended: Set<EngineEvents['queueExtended']>;
+    stateGuard: Set<EngineEvents['stateGuard']>;
+    resumed: Set<EngineEvents['resumed']>;
+    permission: Set<EngineEvents['permission']>;
   } = {
     snapshot: new Set(),
     trackChanged: new Set(),
     error: new Set(),
+    itemFailed: new Set(),
+    queueExtended: new Set(),
+    stateGuard: new Set(),
+    resumed: new Set(),
+    permission: new Set(),
   };
   private nativeHandles: Array<{ remove: () => Promise<void> }> = [];
 
@@ -161,47 +249,205 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
   }
 
   private bindNativeEvents(): void {
-    void this.plugin
-      .addListener('snapshot', (payload) => {
-        if (!payload || typeof payload !== 'object') return;
-        const snap = payload as EngineSnapshot;
-        this.currentSnapshot = snap;
-        for (const cb of this.listeners.snapshot) cb(snap);
-      })
-      .then((h) => this.nativeHandles.push(h))
-      .catch(() => {});
+    const bind = (
+      name:
+        | 'snapshot'
+        | 'trackChanged'
+        | 'error'
+        | 'itemFailed'
+        | 'queueExtended'
+        | 'stateGuard'
+        | 'resumed'
+        | 'permission',
+      handler: (payload: unknown) => void
+    ) => {
+      void this.plugin
+        .addListener(name, handler)
+        .then((h) => this.nativeHandles.push(h))
+        .catch((err) => {
+          console.warn(`[TAKT] Failed binding native listener ${name}:`, err);
+        });
+    };
 
-    void this.plugin
-      .addListener('trackChanged', (payload) => {
-        const idx =
-          typeof (payload as { index?: unknown })?.index === 'number'
-            ? (payload as { index: number }).index
-            : -1;
-        const item = idx >= 0 && idx < this.queue.length ? this.queue[idx] : null;
-        for (const cb of this.listeners.trackChanged) cb(idx, item);
-      })
-      .then((h) => this.nativeHandles.push(h))
-      .catch(() => {});
+    bind('snapshot', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const snap = payload as EngineSnapshot;
+      this.currentSnapshot = snap;
+      for (const cb of this.listeners.snapshot) cb(snap);
+    });
 
-    void this.plugin
-      .addListener('error', (payload) => {
-        if (!payload || typeof payload !== 'object') return;
-        const err = payload as EngineError;
-        for (const cb of this.listeners.error) cb(err);
-      })
-      .then((h) => this.nativeHandles.push(h))
-      .catch(() => {});
+    bind('trackChanged', (payload) => {
+      const p = (payload || {}) as { index?: unknown; mediaId?: unknown; reason?: unknown };
+      const idx = typeof p.index === 'number' ? p.index : -1;
+      const mediaId = typeof p.mediaId === 'string' && p.mediaId.length > 0 ? p.mediaId : null;
+      const reason = typeof p.reason === 'string' ? p.reason : undefined;
+      const item =
+        (mediaId ? this.queue.find((q) => q.id === mediaId) : null) ||
+        (idx >= 0 && idx < this.queue.length ? this.queue[idx] : null);
+      for (const cb of this.listeners.trackChanged) cb(idx, item, mediaId, reason);
+    });
+
+    bind('error', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const err = payload as EngineError;
+      for (const cb of this.listeners.error) cb(err);
+    });
+
+    bind('itemFailed', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const ev = payload as ItemFailedEvent;
+      for (const cb of this.listeners.itemFailed) cb(ev);
+    });
+
+    bind('queueExtended', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const ev = payload as QueueExtendedEvent;
+      if (Array.isArray(ev.addedItems) && ev.addedItems.length > 0) {
+        this.queue.push(...ev.addedItems);
+      }
+      for (const cb of this.listeners.queueExtended) cb(ev);
+    });
+
+    bind('stateGuard', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const ev = payload as StateGuardEvent;
+      for (const cb of this.listeners.stateGuard) cb(ev);
+    });
+
+    bind('resumed', () => {
+      for (const cb of this.listeners.resumed) cb();
+    });
+
+    bind('permission', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const ev = payload as PermissionEvent;
+      for (const cb of this.listeners.permission) cb(ev);
+    });
   }
 
-  async load(queue: QueueItem[], startIndex: number, startPositionMs = 0): Promise<void> {
+  async load(
+    queue: QueueItem[],
+    startIndex: number,
+    startPositionMs = 0,
+    startMediaId?: string
+  ): Promise<LoadQueueResult | void> {
     this.queue = queue.slice();
-    await this.plugin.load({ queue: this.queue, startIndex, startPositionMs });
+    return this.plugin.load({
+      queue: this.queue,
+      startIndex,
+      startPositionMs,
+      startMediaId: startMediaId || this.queue[startIndex]?.id,
+    });
   }
 
-  async appendQueue(items: QueueItem[]): Promise<void> {
+  async appendQueue(items: QueueItem[]): Promise<LoadQueueResult | void> {
+    return this.addToEnd(items);
+  }
+
+  async addToEnd(items: QueueItem[]): Promise<LoadQueueResult | void> {
     if (!items || items.length === 0) return;
     this.queue.push(...items);
-    await this.plugin.appendQueue?.({ items });
+    if (this.plugin.addToEnd) {
+      return this.plugin.addToEnd({ items });
+    }
+    return this.plugin.appendQueue?.({ items });
+  }
+
+  async insertAfterCurrent(item: QueueItem): Promise<void> {
+    await this.plugin.insertAfterCurrent?.({ item });
+  }
+
+  async removeByMediaId(mediaId: string): Promise<void> {
+    this.queue = this.queue.filter((q) => q.id !== mediaId);
+    await this.plugin.removeByMediaId?.({ mediaId });
+  }
+
+  async moveByMediaId(mediaId: string, toIndex: number): Promise<void> {
+    await this.plugin.moveByMediaId?.({ mediaId, toIndex });
+  }
+
+  async clearKeepCurrent(): Promise<void> {
+    await this.plugin.clearKeepCurrent?.();
+  }
+
+  async jumpToMediaId(mediaId: string): Promise<void> {
+    await this.plugin.jumpToMediaId?.({ mediaId });
+  }
+
+  async getQueueIds(): Promise<NativeQueueIdsResult | null> {
+    if (!this.plugin.getQueueIds) return null;
+    return this.plugin.getQueueIds();
+  }
+
+  async getQueueState(): Promise<NativeQueueStateResult | null> {
+    if (!this.plugin.getQueueState) return null;
+    return this.plugin.getQueueState();
+  }
+
+  setAutoRadio(enabled: boolean): void {
+    void this.plugin.setAutoRadio?.({ enabled: Boolean(enabled) });
+  }
+
+  async stopExplicit(): Promise<void> {
+    if (this.plugin.stopExplicit) {
+      await this.plugin.stopExplicit();
+    } else {
+      await this.plugin.pause();
+    }
+  }
+
+  async pauseAndRelease(): Promise<void> {
+    await this.stopExplicit();
+  }
+
+  async saveAudioFile(
+    id: string,
+    blob: Blob,
+    subdir: 'offline' | 'studio',
+    ext: string
+  ): Promise<{ uri: string; sizeBytes: number } | null> {
+    if (!this.plugin.saveAudioFile) return null;
+    const base64 = await blobToBase64(blob);
+    return this.plugin.saveAudioFile({ id, base64, subdir, ext });
+  }
+
+  async getOfflineFileUri(
+    id: string,
+    ext = 'audio'
+  ): Promise<{ exists: boolean; uri: string | null; sizeBytes: number } | null> {
+    if (!this.plugin.getOfflineFileUri) return null;
+    return this.plugin.getOfflineFileUri({ id, ext });
+  }
+
+  async hasNotificationPermission(): Promise<boolean> {
+    if (!this.plugin.hasNotificationPermission) return true;
+    const res = await this.plugin.hasNotificationPermission();
+    return Boolean(res?.granted);
+  }
+
+  async requestNotificationPermission(): Promise<{
+    granted?: boolean;
+    permanentlyDenied?: boolean;
+    requested?: boolean;
+  }> {
+    if (!this.plugin.requestNotificationPermission) {
+      return { granted: true, permanentlyDenied: false };
+    }
+    return this.plugin.requestNotificationPermission();
+  }
+
+  async openAppSettings(): Promise<void> {
+    await this.plugin.openAppSettings?.();
+  }
+
+  async isIgnoringBatteryOptimizations(): Promise<boolean> {
+    if (!this.plugin.isIgnoringBatteryOptimizations) return true;
+    const res = await this.plugin.isIgnoringBatteryOptimizations();
+    return Boolean(res?.ignoring);
+  }
+
+  async requestBatteryOptimizationExemption(): Promise<void> {
+    await this.plugin.requestBatteryOptimizationExemption?.();
   }
 
   async play(): Promise<void> {
@@ -267,5 +513,10 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
     this.listeners.snapshot.clear();
     this.listeners.trackChanged.clear();
     this.listeners.error.clear();
+    this.listeners.itemFailed.clear();
+    this.listeners.queueExtended.clear();
+    this.listeners.stateGuard.clear();
+    this.listeners.resumed.clear();
+    this.listeners.permission.clear();
   }
 }

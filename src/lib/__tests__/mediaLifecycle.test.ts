@@ -1,10 +1,7 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   clampPlaybackPosition,
   getBestDuration,
-  registerAndroidMediaCommandBridge,
-  resetMissingSyncTimingWarningForTest,
-  syncAndroidNativeTiming,
 } from '../mediaLifecycle';
 
 describe('getBestDuration', () => {
@@ -61,64 +58,5 @@ describe('clampPlaybackPosition', () => {
     expect(clampPlaybackPosition(42, 0)).toBe(42);
     expect(clampPlaybackPosition(42, -1)).toBe(42);
     expect(clampPlaybackPosition(-5, -1)).toBe(0);
-  });
-});
-
-describe('Android native bridge timing & seek', () => {
-  const originalWindow = globalThis.window;
-
-  beforeEach(() => {
-    resetMissingSyncTimingWarningForTest();
-  });
-
-  afterEach(() => {
-    if (originalWindow === undefined) {
-      // @ts-expect-error test cleanup
-      delete globalThis.window;
-    } else {
-      globalThis.window = originalWindow;
-    }
-    vi.restoreAllMocks();
-  });
-
-  it('sends durationMs = -1 when duration is unknown and clamps position when valid', () => {
-    const syncTiming = vi.fn();
-    // @ts-expect-error minimal mock window
-    globalThis.window = { TaktAndroidMedia: { syncState: vi.fn(), syncTiming } };
-
-    syncAndroidNativeTiming(12.5, 0);
-    expect(syncTiming).toHaveBeenLastCalledWith(12500, -1);
-
-    syncAndroidNativeTiming(300, 240);
-    expect(syncTiming).toHaveBeenLastCalledWith(240000, 240000);
-  });
-
-  it('warns once when TaktAndroidMedia bridge lacks syncTiming', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // @ts-expect-error minimal mock window
-    globalThis.window = { TaktAndroidMedia: { syncState: vi.fn() } };
-
-    syncAndroidNativeTiming(10, 120);
-    syncAndroidNativeTiming(11, 120);
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('converts native seek:<posMs> commands into seconds', () => {
-    // @ts-expect-error minimal mock window
-    globalThis.window = {};
-    const onSeekTo = vi.fn();
-    const cleanup = registerAndroidMediaCommandBridge({
-      onPrev: vi.fn(),
-      onNext: vi.fn(),
-      onToggle: vi.fn(),
-      onPlay: vi.fn(),
-      onPause: vi.fn(),
-      onStop: vi.fn(),
-      onSeekTo,
-    });
-
-    globalThis.window.__taktNativeMediaCmd?.('seek:45500');
-    expect(onSeekTo).toHaveBeenCalledWith(45.5);
-    cleanup();
   });
 });

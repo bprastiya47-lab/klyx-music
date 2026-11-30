@@ -16,39 +16,18 @@ interface CapacitorWindowBridge {
   isNativePlatform?: () => boolean;
   Plugins?: {
     App?: CapacitorAppPlugin;
+    TaktPlayer?: {
+      openAppSettings?: () => Promise<void>;
+      isIgnoringBatteryOptimizations?: () => Promise<{ ignoring: boolean }>;
+      requestBatteryOptimizationExemption?: () => Promise<void>;
+    };
   };
-}
-
-interface TaktAndroidMediaBridge {
-  syncState?: (title: string, artist: string, coverUrl: string, playing: boolean) => void;
-  syncTiming?: (positionMs: number, durationMs: number) => void;
-  hasNotificationPermission?: () => boolean;
-  requestNotificationPermission?: () => void;
-  requestMicPermission?: () => void;
-  openAppSettings?: () => void;
-  isIgnoringBatteryOptimizations?: () => boolean;
-  requestBatteryOptimizationExemption?: () => void;
 }
 
 declare global {
   interface Window {
     Capacitor?: CapacitorWindowBridge;
-    TaktAndroidMedia?: TaktAndroidMediaBridge;
-    __taktNativeMediaCmd?: (cmd: string) => void;
-    __taktPermissionResult?: (kind: string, granted: boolean, permanentlyDenied?: boolean) => void;
   }
-}
-
-export interface AndroidMediaCommandCallbacks {
-  onPrev: () => void;
-  onNext: () => void;
-  onToggle: () => void;
-  onPlay: () => void;
-  onPause: () => void;
-  onStop: () => void;
-  onSeekTo?: (seconds: number) => void;
-  onDuck?: () => void;
-  onUnduck?: () => void;
 }
 
 export interface MediaSessionActionCallbacks {
@@ -100,34 +79,6 @@ function resolveCoverUrl(rawUrl: string): string {
   return toAbsoluteUrl(mediaProxyUrl(rawUrl));
 }
 
-function resolveAndroidCoverUrl(track: Track): string {
-  const raw = track.artworkHdUrl || track.artworkUrl || '';
-  if (!raw) return '';
-  if (/^(blob:|data:)/i.test(raw)) return '';
-  const resolved = raw.startsWith('/api/') ? apiUrl(raw) : mediaProxyUrl(raw);
-  const abs = toAbsoluteUrl(resolved);
-  return /^https?:\/\//i.test(abs) ? abs : '';
-}
-
-/**
- * Pushes current track metadata & playback state to Android's native TaktAudioService
- * via the WebView JavascriptInterface (`window.TaktAndroidMedia.syncState`).
- */
-export function syncAndroidNativeMedia(track: Track | null, isPlaying: boolean): void {
-  if (typeof window === 'undefined') return;
-  const bridge = window.TaktAndroidMedia;
-  if (!bridge || typeof bridge.syncState !== 'function') return;
-
-  try {
-    const title = track?.title || 'TAKT Music';
-    const artist = track?.artist || 'Unknown Artist';
-    const coverUrl = track ? resolveAndroidCoverUrl(track) : '';
-    bridge.syncState(title, artist, coverUrl, Boolean(isPlaying));
-  } catch {
-    // Ignore native WebView bridge errors
-  }
-}
-
 export interface LiveDurationCandidates {
   audioDuration?: number | null;
   youtubeDuration?: number | null;
@@ -168,214 +119,23 @@ export function clampPlaybackPosition(positionSeconds: number, durationSeconds: 
   return safePos;
 }
 
-let hasWarnedMissingSyncTiming = false;
-
-export function resetMissingSyncTimingWarningForTest(): void {
-  hasWarnedMissingSyncTiming = false;
-}
-
-export function syncAndroidNativeTiming(positionSeconds: number, durationSeconds: number): void {
-  if (typeof window === 'undefined') return;
-  const bridge = window.TaktAndroidMedia;
-  if (!bridge) return;
-  if (typeof bridge.syncTiming !== 'function') {
-    if (!hasWarnedMissingSyncTiming) {
-      hasWarnedMissingSyncTiming = true;
-      console.warn(
-        '[TAKT] window.TaktAndroidMedia terdeteksi tetapi method syncTiming(positionMs, durationMs) belum tersedia di APK native.'
-      );
-    }
-    return;
-  }
-
-  const hasValidDur = isValidDuration(durationSeconds);
-  const safePos = clampPlaybackPosition(positionSeconds, hasValidDur ? durationSeconds : 0);
-  const posMs = Math.round(safePos * 1000);
-  const durMs = hasValidDur ? Math.round(durationSeconds * 1000) : -1;
-
-  try {
-    bridge.syncTiming(posMs, durMs);
-  } catch {
-    // Ignore native WebView bridge errors
-  }
-}
-
-/**
- * Registers the global `window.__taktNativeMediaCmd` receiver invoked by Android's
- * `MainActivity.sendMediaCommand` when the user taps Previous, Play/Pause, Next, Seek, or Stop
- * in the native media notification or lock screen.
- * `seek:<posMs>` receives milliseconds from Android MediaSessionCompat.Callback.onSeekTo(long posMs).
- */
-export function registerAndroidMediaCommandBridge(
-  callbacks: AndroidMediaCommandCallbacks
-): () => void {
-  if (typeof window === 'undefined') return () => {};
-
-  const handler = (cmd: string) => {
-    if (cmd.startsWith('seek:')) {
-      const posMs = Number.parseFloat(cmd.slice(5));
-      if (Number.isFinite(posMs) && posMs >= 0) {
-        callbacks.onSeekTo?.(posMs / 1000);
-      }
-      return;
-    }
-
-    switch (cmd) {
-      case 'prev':
-        callbacks.onPrev();
-        break;
-      case 'next':
-        callbacks.onNext();
-        break;
-      case 'toggle':
-        callbacks.onToggle();
-        break;
-      case 'play':
-        callbacks.onPlay();
-        break;
-      case 'pause':
-        callbacks.onPause();
-        break;
-      case 'stop':
-        callbacks.onStop();
-        break;
-      case 'duck':
-        callbacks.onDuck?.();
-        break;
-      case 'unduck':
-        callbacks.onUnduck?.();
-        break;
-      default:
-        break;
-    }
-  };
-
-  window.__taktNativeMediaCmd = handler;
-
-  return () => {
-    if (window.__taktNativeMediaCmd === handler) {
-      delete window.__taktNativeMediaCmd;
-    }
-  };
-}
-
-// --- Android Runtime Permission Bridge (POST_NOTIFICATIONS, RECORD_AUDIO, Battery Exemption) ---
-
-type PermissionResultListener = (
-  kind: string,
-  granted: boolean,
-  permanentlyDenied: boolean
-) => void;
-
-const permissionListeners = new Set<PermissionResultListener>();
-
-function ensureGlobalPermissionReceiver(): void {
-  if (typeof window === 'undefined') return;
-  if (!window.__taktPermissionResult) {
-    window.__taktPermissionResult = (
-      kind: string,
-      granted: boolean,
-      permanentlyDenied = false
-    ) => {
-      for (const listener of Array.from(permissionListeners)) {
-        try {
-          listener(kind, Boolean(granted), Boolean(permanentlyDenied));
-        } catch {
-          // Ignore individual listener errors
-        }
-      }
-    };
-  }
-}
-
-export function isAndroidNativeBridgeAvailable(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.TaktAndroidMedia);
-}
-
-export function hasAndroidNotificationPermission(): boolean {
-  if (typeof window === 'undefined') return true;
-  const bridge = window.TaktAndroidMedia;
-  if (!bridge || typeof bridge.hasNotificationPermission !== 'function') return true;
-  try {
-    return Boolean(bridge.hasNotificationPermission());
-  } catch {
-    return true;
-  }
-}
-
-export function subscribeAndroidPermissionResult(
-  listener: PermissionResultListener
-): () => void {
-  ensureGlobalPermissionReceiver();
-  permissionListeners.add(listener);
-  return () => {
-    permissionListeners.delete(listener);
-  };
-}
-
-export function requestAndroidPermission(
-  kind: 'mic' | 'notifications',
-  timeoutMs = 20_000
-): Promise<{ granted: boolean; permanentlyDenied: boolean }> {
-  if (typeof window === 'undefined') {
-    return Promise.resolve({ granted: true, permanentlyDenied: false });
-  }
-  const bridge = window.TaktAndroidMedia;
-  const fn =
-    kind === 'mic'
-      ? bridge?.requestMicPermission
-      : bridge?.requestNotificationPermission;
-
-  if (!bridge || typeof fn !== 'function') {
-    return Promise.resolve({ granted: true, permanentlyDenied: false });
-  }
-
-  ensureGlobalPermissionReceiver();
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (granted: boolean, permanentlyDenied: boolean) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      permissionListeners.delete(onResult);
-      resolve({ granted, permanentlyDenied });
-    };
-
-    const onResult: PermissionResultListener = (resKind, granted, permanentlyDenied) => {
-      if (resKind === kind) {
-        finish(granted, permanentlyDenied);
-      }
-    };
-
-    permissionListeners.add(onResult);
-    const timer = window.setTimeout(() => {
-      finish(false, false);
-    }, timeoutMs);
-
-    try {
-      fn.call(bridge);
-    } catch {
-      finish(false, false);
-    }
-  });
-}
-
 export function openAndroidAppSettings(): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.TaktAndroidMedia?.openAppSettings?.();
-  } catch {
-    // Ignore
+  const plugin = window.Capacitor?.Plugins?.TaktPlayer;
+  if (plugin?.openAppSettings) {
+    void plugin.openAppSettings().catch((err) => {
+      console.warn('[TAKT] openAppSettings failed:', err);
+    });
   }
 }
 
-export function isIgnoringAndroidBatteryOptimizations(): boolean {
+export async function isIgnoringAndroidBatteryOptimizations(): Promise<boolean> {
   if (typeof window === 'undefined') return true;
-  const bridge = window.TaktAndroidMedia;
-  if (!bridge || typeof bridge.isIgnoringBatteryOptimizations !== 'function') return true;
+  const plugin = window.Capacitor?.Plugins?.TaktPlayer;
+  if (!plugin?.isIgnoringBatteryOptimizations) return true;
   try {
-    return Boolean(bridge.isIgnoringBatteryOptimizations());
+    const res = await plugin.isIgnoringBatteryOptimizations();
+    return Boolean(res?.ignoring);
   } catch {
     return true;
   }
@@ -383,10 +143,11 @@ export function isIgnoringAndroidBatteryOptimizations(): boolean {
 
 export function requestAndroidBatteryOptimizationExemption(): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.TaktAndroidMedia?.requestBatteryOptimizationExemption?.();
-  } catch {
-    // Ignore
+  const plugin = window.Capacitor?.Plugins?.TaktPlayer;
+  if (plugin?.requestBatteryOptimizationExemption) {
+    void plugin.requestBatteryOptimizationExemption().catch((err) => {
+      console.warn('[TAKT] requestBatteryOptimizationExemption failed:', err);
+    });
   }
 }
 
@@ -423,7 +184,6 @@ export function buildMediaSessionArtwork(
     pushUnique(localArtworkSrc, '512x512', 'image/jpeg');
   }
 
-  // Fallback to TAKT app icons only when track has no cover thumbnail (e.g. built-in studio tracks)
   if (artwork.length === 0) {
     pushUnique(toAbsoluteUrl('./pwa-512x512.png'), '512x512', 'image/png');
     pushUnique(toAbsoluteUrl('./pwa-192x192.png'), '192x192', 'image/png');
@@ -472,9 +232,6 @@ export function updateMediaSessionPositionState(
   const hasValidDur = isValidDuration(durationSeconds);
   const safePosition = clampPlaybackPosition(positionSeconds, hasValidDur ? durationSeconds : 0);
   const safeRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
-
-  // Always push timing to Android native TaktAudioService (sends durationMs = -1 when unknown)
-  syncAndroidNativeTiming(safePosition, hasValidDur ? durationSeconds : -1);
 
   if (!hasValidDur) return;
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -558,13 +315,7 @@ export function clearMediaSession(): void {
 }
 
 /**
- * Coordinates OS/App lifecycle events across Android/iOS WebView, PWA, Web, and Electron:
- * - Background (`visibilitychange`, `pagehide`, `blur`, Capacitor `appStateChange` with `isActive: false`):
- *   NEVER pauses or destroys audio — keeps playback alive in the background controlled via OS notification.
- * - Foreground (`visibilitychange` visible, `focus`, Capacitor `appStateChange` with `isActive: true`):
- *   Reconciles UI state with any lock-screen or notification bar controls.
- * - Destruction (`beforeunload` ONLY):
- *   Cleanly stops and releases all audio channels and clears the OS MediaSession.
+ * Coordinates OS/App lifecycle events across Android/iOS WebView, PWA, Web, and Electron.
  */
 export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -588,18 +339,14 @@ export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () 
   };
 
   const handleVisibilityChange = () => {
-    // Never pause/destroy audio on visibilitychange — only notify background/foreground sync
     emitActiveState(document.visibilityState === 'visible');
   };
 
   const handlePageHide = () => {
-    // On Android/iOS WebView, pressing Home or switching apps fires `pagehide`.
-    // Never pause or kill audio here — keep background playback running smoothly.
     emitActiveState(false);
   };
 
   const handleBlur = () => {
-    // Never pause or kill audio on window blur — only sync MediaSession state cleanly.
     if (document.visibilityState === 'hidden') {
       emitActiveState(false);
     }
@@ -616,7 +363,6 @@ export function subscribeAudioLifecycle(callbacks: AudioLifecycleCallbacks): () 
   window.addEventListener('blur', handleBlur);
   window.addEventListener('beforeunload', handleBeforeUnload);
 
-  // Optional Capacitor global App plugin listener (`appStateChange`) — zero npm package dependency
   const capApp = window.Capacitor?.Plugins?.App;
   if (capApp && typeof capApp.addListener === 'function') {
     try {
