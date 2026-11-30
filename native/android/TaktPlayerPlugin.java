@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,7 +31,11 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.common.util.concurrent.ListenableFuture;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,14 +45,37 @@ import org.json.JSONObject;
 public class TaktPlayerPlugin extends Plugin {
     private static final String TAG = "TAKT";
     private static final long SNAPSHOT_INTERVAL_MS = 250L; // max 4/sec foreground only
+    private static final int EVENT_RING_BUFFER_MAX = 100;
+
+    private static volatile TaktPlayerPlugin activeInstance;
+
+    private static final class BufferedEvent {
+        final String name;
+        final JSObject payload;
+
+        BufferedEvent(String name, JSObject payload) {
+            this.name = name;
+            this.payload = payload;
+        }
+    }
+
+    private static final class ParseResult {
+        final List<MediaItem> items;
+        final JSArray rejected;
+
+        ParseResult(List<MediaItem> items, JSArray rejected) {
+            this.items = items;
+            this.rejected = rejected;
+        }
+    }
 
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService resolveExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final List<Runnable> pendingActions = new ArrayList<>();
+    private final Deque<BufferedEvent> backgroundEventBuffer = new ArrayDeque<>();
     private volatile boolean foregroundActive = true;
-    private boolean askedNotifPermission = false;
 
     private final Runnable snapshotTicker = new Runnable() {
         @Override
@@ -61,9 +89,100 @@ public class TaktPlayerPlugin extends Plugin {
         }
     };
 
+    public static void dispatchNotificationPermissionResult(boolean granted, boolean permanentlyDenied) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("kind", "notifications");
+        payload.put("granted", granted);
+        payload.put("permanentlyDenied", permanentlyDenied);
+        plugin.emitOrBufferEvent("permission", payload);
+    }
+
     @Override
     public void load() {
+        activeInstance = this;
+        TaktPlaybackService.setServiceEventListener(new TaktPlaybackService.ServiceEventListener() {
+            @Override
+            public void onItemFailed(String mediaId, ErrorKind kind, String message) {
+                JSObject payload = new JSObject();
+                payload.put("mediaId", mediaId);
+                payload.put("kind", kind != null ? kind.name() : ErrorKind.UNKNOWN.name());
+                payload.put("code", kind != null ? kind.toJsErrorCode() : "UNKNOWN");
+                payload.put("message", message != null ? message : "Gagal memutar lagu.");
+                emitOrBufferEvent("itemFailed", payload);
+            }
+
+            @Override
+            public void onQueueExtended(List<MediaItem> addedItems) {
+                JSObject payload = new JSObject();
+                JSArray ids = new JSArray();
+                JSArray itemsArr = new JSArray();
+                for (MediaItem item : addedItems) {
+                    ids.put(item.mediaId);
+                    itemsArr.put(mediaItemToJson(item));
+                }
+                payload.put("addedMediaIds", ids);
+                payload.put("addedItems", itemsArr);
+                emitOrBufferEvent("queueExtended", payload);
+            }
+
+            @Override
+            public void onStateGuard(String fromState, String toState, String reason) {
+                JSObject payload = new JSObject();
+                payload.put("from", fromState);
+                payload.put("to", toState);
+                payload.put("reason", reason);
+                emitOrBufferEvent("stateGuard", payload);
+            }
+
+            @Override
+            public void onResumedFromStore() {
+                emitOrBufferEvent("resumed", new JSObject());
+            }
+        });
         connectController();
+    }
+
+    private void emitOrBufferEvent(String eventName, JSObject payload) {
+        mainHandler.post(() -> {
+            if (foregroundActive) {
+                notifyListeners(eventName, payload);
+            } else {
+                synchronized (backgroundEventBuffer) {
+                    while (backgroundEventBuffer.size() >= EVENT_RING_BUFFER_MAX) {
+                        backgroundEventBuffer.pollFirst();
+                    }
+                    backgroundEventBuffer.addLast(new BufferedEvent(eventName, payload));
+                }
+            }
+        });
+    }
+
+    private void flushBackgroundEventBuffer() {
+        List<BufferedEvent> toFlush;
+        synchronized (backgroundEventBuffer) {
+            if (backgroundEventBuffer.isEmpty()) return;
+            toFlush = new ArrayList<>(backgroundEventBuffer);
+            backgroundEventBuffer.clear();
+        }
+        for (BufferedEvent ev : toFlush) {
+            notifyListeners(ev.name, ev.payload);
+        }
+    }
+
+    private String transitionReasonToString(int reason) {
+        switch (reason) {
+            case Player.MEDIA_ITEM_TRANSITION_REASON_AUTO:
+                return "AUTO";
+            case Player.MEDIA_ITEM_TRANSITION_REASON_SEEK:
+                return "SEEK";
+            case Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT:
+                return "REPEAT";
+            case Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED:
+            default:
+                return "PLAYLIST_CHANGED";
+        }
     }
 
     private void connectController() {
@@ -95,17 +214,21 @@ public class TaktPlayerPlugin extends Plugin {
                     public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
                         JSObject data = new JSObject();
                         data.put("index", controller.getCurrentMediaItemIndex());
-                        notifyListeners("trackChanged", data);
+                        data.put("mediaId", mediaItem != null ? mediaItem.mediaId : JSONObject.NULL);
+                        data.put("reason", transitionReasonToString(reason));
+                        emitOrBufferEvent("trackChanged", data);
                         emitSnapshot();
                     }
 
                     @Override
                     public void onPlayerError(@NonNull PlaybackException error) {
+                        ErrorKind kind = PlaybackErrorPolicy.classifyExoError(error.errorCode, error.getCause(), -1);
                         JSObject err = new JSObject();
-                        err.put("code", mapErrorCode(error));
+                        err.put("code", kind.toJsErrorCode());
+                        err.put("kind", kind.name());
                         err.put("message", error.getMessage() != null ? error.getMessage() : "Gagal memutar lagu.");
                         err.put("recoverable", true);
-                        notifyListeners("error", err);
+                        emitOrBufferEvent("error", err);
                         emitSnapshot();
                     }
                 });
@@ -121,31 +244,25 @@ public class TaktPlayerPlugin extends Plugin {
         }, ContextCompat.getMainExecutor(ctx));
     }
 
-    private void runWithController(Runnable action) {
+    private void runWithController(PluginCall call, Runnable action) {
         mainHandler.post(() -> {
+            Runnable safeAction = () -> {
+                try {
+                    action.run();
+                } catch (Throwable t) {
+                    Log.e(TAG, "Plugin controller action failed", t);
+                    if (call != null) {
+                        call.reject("NATIVE_ERROR", t.getMessage() != null ? t.getMessage() : "Native error");
+                    }
+                }
+            };
             if (controller != null) {
-                action.run();
+                safeAction.run();
             } else {
-                pendingActions.add(action);
+                pendingActions.add(safeAction);
                 connectController();
             }
         });
-    }
-
-    private void maybeRequestNotificationPermissionOnce() {
-        if (askedNotifPermission || Build.VERSION.SDK_INT < 33) return;
-        askedNotifPermission = true;
-        if (getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED && getActivity() != null) {
-            try {
-                getActivity().requestPermissions(
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    101
-                );
-            } catch (Throwable t) {
-                Log.w(TAG, "Contextual POST_NOTIFICATIONS request skipped", t);
-            }
-        }
     }
 
     private void scheduleSnapshotTick() {
@@ -155,26 +272,12 @@ public class TaktPlayerPlugin extends Plugin {
         }
     }
 
-    private String mapErrorCode(PlaybackException error) {
-        int c = error.errorCode;
-        if (c == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-            || c == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
-            return "NETWORK";
-        }
-        if (c == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-            return "PROXY_403";
-        }
-        if (c == PlaybackException.ERROR_CODE_TIMEOUT) {
-            return "TIMEOUT";
-        }
-        return "UNKNOWN";
-    }
-
     private JSObject buildSnapshotJson() {
         JSObject obj = new JSObject();
         if (controller == null) {
             obj.put("status", "idle");
             obj.put("index", -1);
+            obj.put("mediaId", JSONObject.NULL);
             obj.put("positionMs", 0);
             obj.put("durationMs", JSONObject.NULL);
             obj.put("bufferedMs", 0);
@@ -198,9 +301,11 @@ public class TaktPlayerPlugin extends Plugin {
             status = "paused";
         }
 
+        MediaItem cur = controller.getCurrentMediaItem();
         long dur = controller.getDuration();
         obj.put("status", status);
         obj.put("index", controller.getCurrentMediaItemIndex());
+        obj.put("mediaId", cur != null ? cur.mediaId : JSONObject.NULL);
         obj.put("positionMs", Math.max(0L, controller.getCurrentPosition()));
         if (dur != C.TIME_UNSET && dur > 0L) {
             obj.put("durationMs", dur);
@@ -217,287 +322,781 @@ public class TaktPlayerPlugin extends Plugin {
         notifyListeners("snapshot", buildSnapshotJson());
     }
 
-    private List<MediaItem> parseQueueItems(JSArray queueArr) throws Exception {
+    private JSObject mediaItemToJson(MediaItem item) {
+        JSObject obj = new JSObject();
+        obj.put("id", item.mediaId);
+        MediaMetadata meta = item.mediaMetadata;
+        obj.put("title", meta.title != null ? meta.title.toString() : "TAKT Music");
+        obj.put("artist", meta.artist != null ? meta.artist.toString() : "");
+        obj.put("artworkUrl", meta.artworkUri != null ? meta.artworkUri.toString() : "");
+        if (item.localConfiguration != null) {
+            Uri uri = item.localConfiguration.uri;
+            if ("takt".equals(uri.getScheme())) {
+                obj.put("videoId", uri.getQueryParameter("v"));
+            } else if ("file".equals(uri.getScheme())) {
+                obj.put("localFileUri", uri.toString());
+            } else {
+                obj.put("streamUrl", uri.toString());
+            }
+        }
+        return obj;
+    }
+
+    private ParseResult parseQueueItems(JSArray queueArr) throws Exception {
         List<MediaItem> items = new ArrayList<>();
+        JSArray rejected = new JSArray();
         for (int i = 0; i < queueArr.length(); i++) {
             JSONObject item = queueArr.getJSONObject(i);
-            String id = item.optString("id", "track-" + i);
-            String title = item.optString("title", "TAKT Music");
-            String artist = item.optString("artist", "");
-            String artwork = item.optString("artworkUrl", "");
-            String localFileUri = item.optString("localFileUri", "");
-            String streamUrl = item.optString("streamUrl", "");
-            String videoId = item.optString("videoId", "");
-            String quality = item.optString("quality", "normal");
-
-            Uri mediaUri;
-            if (!localFileUri.isEmpty()) {
-                mediaUri = Uri.parse(localFileUri);
-            } else if (!streamUrl.isEmpty()) {
-                mediaUri = Uri.parse(streamUrl);
-            } else if (!videoId.isEmpty()) {
-                mediaUri = Uri.parse("takt://track/" + Uri.encode(id)
-                    + "?v=" + Uri.encode(videoId)
-                    + "&q=" + Uri.encode(quality));
-            } else {
-                continue;
+            MediaItem built = buildSingleMediaItem(item, i, rejected);
+            if (built != null) {
+                items.add(built);
             }
-
-            MediaMetadata.Builder meta = new MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist);
-            if (!artwork.isEmpty()) {
-                meta.setArtworkUri(Uri.parse(artwork));
-            }
-
-            items.add(
-                new MediaItem.Builder()
-                    .setMediaId(id)
-                    .setUri(mediaUri)
-                    .setMediaMetadata(meta.build())
-                    .build()
-            );
         }
-        return items;
+        return new ParseResult(items, rejected);
+    }
+
+    @Nullable
+    private MediaItem buildSingleMediaItem(JSONObject item, int fallbackIdx, JSArray rejectedOut) {
+        String id = item.optString("id", "track-" + fallbackIdx);
+        String title = item.optString("title", "TAKT Music");
+        String artist = item.optString("artist", "");
+        String artwork = item.optString("artworkUrl", "");
+        String localFileUri = item.optString("localFileUri", "");
+        String streamUrl = item.optString("streamUrl", "");
+        String videoId = item.optString("videoId", "");
+        String quality = item.optString("quality", "normal");
+
+        Uri mediaUri;
+        if (!localFileUri.isEmpty()) {
+            mediaUri = Uri.parse(localFileUri);
+        } else if (!streamUrl.isEmpty()) {
+            mediaUri = Uri.parse(streamUrl);
+        } else if (!videoId.isEmpty()) {
+            mediaUri = Uri.parse("takt://track/" + Uri.encode(id)
+                + "?v=" + Uri.encode(videoId)
+                + "&q=" + Uri.encode(quality));
+        } else {
+            if (rejectedOut != null) {
+                JSObject rej = new JSObject();
+                rej.put("mediaId", id);
+                rej.put("reason", "NO_PLAYABLE_SOURCE");
+                rejectedOut.put(rej);
+            }
+            return null;
+        }
+
+        if (TaktPlaybackService.instance != null) {
+            TaktPlaybackService.instance.registerItemUri(id, mediaUri);
+        }
+
+        MediaMetadata.Builder meta = new MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist);
+        if (!artwork.isEmpty()) {
+            meta.setArtworkUri(Uri.parse(artwork));
+        }
+
+        return new MediaItem.Builder()
+            .setMediaId(id)
+            .setUri(mediaUri)
+            .setRequestMetadata(new MediaItem.RequestMetadata.Builder().setMediaUri(mediaUri).build())
+            .setMediaMetadata(meta.build())
+            .build();
+    }
+
+    private int findIndexByMediaId(String mediaId) {
+        if (controller == null || mediaId == null || mediaId.isEmpty()) return -1;
+        int count = controller.getMediaItemCount();
+        for (int i = 0; i < count; i++) {
+            if (mediaId.equals(controller.getMediaItemAt(i).mediaId)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @PluginMethod
     public void load(PluginCall call) {
-        JSArray queueArr = call.getArray("queue");
-        int startIndex = call.getInt("startIndex", 0);
-        long startPosMs = call.getLong("startPositionMs", 0L);
-
-        if (queueArr == null || queueArr.length() == 0) {
-            call.reject("Queue is empty");
-            return;
-        }
-
-        List<MediaItem> items;
         try {
-            items = parseQueueItems(queueArr);
+            JSArray queueArr = call.getArray("queue");
+            String startMediaId = call.getString("startMediaId", null);
+            int startIndex = call.getInt("startIndex", 0);
+            long startPosMs = call.getLong("startPositionMs", 0L);
+
+            if (queueArr == null || queueArr.length() == 0) {
+                call.reject("EMPTY_QUEUE", "Queue is empty");
+                return;
+            }
+
+            ParseResult parsed = parseQueueItems(queueArr);
+            if (parsed.items.isEmpty()) {
+                call.reject("NO_PLAYABLE_ITEMS", "No playable items in queue");
+                return;
+            }
+
+            runWithController(call, () -> {
+                if (TaktPlaybackService.instance != null) {
+                    TaktPlaybackService.instance.markExplicitStop(false);
+                }
+                int resolvedIndex = Math.max(0, Math.min(startIndex, parsed.items.size() - 1));
+                if (startMediaId != null && !startMediaId.isEmpty()) {
+                    for (int i = 0; i < parsed.items.size(); i++) {
+                        if (startMediaId.equals(parsed.items.get(i).mediaId)) {
+                            resolvedIndex = i;
+                            break;
+                        }
+                    }
+                }
+                controller.setMediaItems(parsed.items, resolvedIndex, Math.max(0L, startPosMs));
+                controller.prepare();
+                JSObject res = new JSObject();
+                res.put("acceptedCount", parsed.items.size());
+                res.put("startIndex", resolvedIndex);
+                res.put("rejected", parsed.rejected);
+                call.resolve(res);
+            });
         } catch (Throwable t) {
-            call.reject("Invalid queue payload: " + t.getMessage());
-            return;
+            Log.e(TAG, "load failed", t);
+            call.reject("LOAD_FAILED", t.getMessage() != null ? t.getMessage() : "Load failed");
         }
-
-        if (items.isEmpty()) {
-            call.reject("No playable items in queue");
-            return;
-        }
-
-        runWithController(() -> {
-            int safeIndex = Math.max(0, Math.min(startIndex, items.size() - 1));
-            controller.setMediaItems(items, safeIndex, Math.max(0L, startPosMs));
-            controller.prepare();
-            call.resolve();
-        });
     }
 
     @PluginMethod
     public void appendQueue(PluginCall call) {
-        JSArray queueArr = call.getArray("items");
-        if (queueArr == null || queueArr.length() == 0) {
-            call.resolve();
-            return;
-        }
-        List<MediaItem> items;
+        addToEnd(call);
+    }
+
+    @PluginMethod
+    public void addToEnd(PluginCall call) {
         try {
-            items = parseQueueItems(queueArr);
+            JSArray queueArr = call.getArray("items");
+            if (queueArr == null || queueArr.length() == 0) {
+                JSObject res = new JSObject();
+                res.put("acceptedCount", 0);
+                res.put("rejected", new JSArray());
+                call.resolve(res);
+                return;
+            }
+            ParseResult parsed = parseQueueItems(queueArr);
+            runWithController(call, () -> {
+                if (!parsed.items.isEmpty()) {
+                    controller.addMediaItems(parsed.items);
+                }
+                JSObject res = new JSObject();
+                res.put("acceptedCount", parsed.items.size());
+                res.put("rejected", parsed.rejected);
+                call.resolve(res);
+            });
         } catch (Throwable t) {
-            call.reject("Invalid appendQueue payload: " + t.getMessage());
-            return;
+            Log.e(TAG, "addToEnd failed", t);
+            call.reject("ADD_TO_END_FAILED", t.getMessage() != null ? t.getMessage() : "addToEnd failed");
         }
-        if (items.isEmpty()) {
-            call.resolve();
-            return;
+    }
+
+    @PluginMethod
+    public void insertAfterCurrent(PluginCall call) {
+        try {
+            JSObject itemObj = call.getObject("item");
+            if (itemObj == null) {
+                call.reject("INVALID_ITEM", "Missing item");
+                return;
+            }
+            JSArray rejected = new JSArray();
+            MediaItem built = buildSingleMediaItem(itemObj, 0, rejected);
+            if (built == null) {
+                call.reject("NO_PLAYABLE_SOURCE", "Item has no playable source");
+                return;
+            }
+            runWithController(call, () -> {
+                int existingIdx = findIndexByMediaId(built.mediaId);
+                if (existingIdx >= 0 && existingIdx != controller.getCurrentMediaItemIndex()) {
+                    controller.removeMediaItem(existingIdx);
+                }
+                int count = controller.getMediaItemCount();
+                int insertAt = count == 0 ? 0 : Math.min(count, controller.getCurrentMediaItemIndex() + 1);
+                controller.addMediaItem(insertAt, built);
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "insertAfterCurrent failed", t);
+            call.reject("INSERT_FAILED", t.getMessage() != null ? t.getMessage() : "insertAfterCurrent failed");
         }
-        runWithController(() -> {
-            controller.addMediaItems(items);
-            call.resolve();
-        });
+    }
+
+    @PluginMethod
+    public void removeByMediaId(PluginCall call) {
+        try {
+            String mediaId = call.getString("mediaId", "");
+            if (mediaId == null || mediaId.isEmpty()) {
+                call.reject("INVALID_MEDIA_ID", "Missing mediaId");
+                return;
+            }
+            runWithController(call, () -> {
+                int idx = findIndexByMediaId(mediaId);
+                if (idx >= 0) {
+                    controller.removeMediaItem(idx);
+                }
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "removeByMediaId failed", t);
+            call.reject("REMOVE_FAILED", t.getMessage() != null ? t.getMessage() : "removeByMediaId failed");
+        }
+    }
+
+    @PluginMethod
+    public void moveByMediaId(PluginCall call) {
+        try {
+            String mediaId = call.getString("mediaId", "");
+            int toIndex = call.getInt("toIndex", -1);
+            if (mediaId == null || mediaId.isEmpty() || toIndex < 0) {
+                call.reject("INVALID_ARGS", "Missing mediaId or toIndex");
+                return;
+            }
+            runWithController(call, () -> {
+                int fromIdx = findIndexByMediaId(mediaId);
+                int count = controller.getMediaItemCount();
+                if (fromIdx >= 0 && count > 0) {
+                    int clampedTo = Math.max(0, Math.min(toIndex, count - 1));
+                    if (fromIdx != clampedTo) {
+                        controller.moveMediaItem(fromIdx, clampedTo);
+                    }
+                }
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "moveByMediaId failed", t);
+            call.reject("MOVE_FAILED", t.getMessage() != null ? t.getMessage() : "moveByMediaId failed");
+        }
+    }
+
+    @PluginMethod
+    public void clearKeepCurrent(PluginCall call) {
+        try {
+            runWithController(call, () -> {
+                int count = controller.getMediaItemCount();
+                int cur = controller.getCurrentMediaItemIndex();
+                if (count > 1 && cur >= 0 && cur < count) {
+                    if (cur + 1 < count) {
+                        controller.removeMediaItems(cur + 1, count);
+                    }
+                    if (cur > 0) {
+                        controller.removeMediaItems(0, cur);
+                    }
+                }
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "clearKeepCurrent failed", t);
+            call.reject("CLEAR_FAILED", t.getMessage() != null ? t.getMessage() : "clearKeepCurrent failed");
+        }
+    }
+
+    @PluginMethod
+    public void jumpToMediaId(PluginCall call) {
+        try {
+            String mediaId = call.getString("mediaId", "");
+            if (mediaId == null || mediaId.isEmpty()) {
+                call.reject("INVALID_MEDIA_ID", "Missing mediaId");
+                return;
+            }
+            runWithController(call, () -> {
+                int idx = findIndexByMediaId(mediaId);
+                if (idx < 0) {
+                    call.reject("NOT_FOUND", "mediaId not in native queue: " + mediaId);
+                    return;
+                }
+                if (TaktPlaybackService.instance != null) {
+                    TaktPlaybackService.instance.markExplicitStop(false);
+                }
+                controller.seekToDefaultPosition(idx);
+                controller.prepare();
+                controller.play();
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "jumpToMediaId failed", t);
+            call.reject("JUMP_FAILED", t.getMessage() != null ? t.getMessage() : "jumpToMediaId failed");
+        }
+    }
+
+    @PluginMethod
+    public void getQueueIds(PluginCall call) {
+        try {
+            runWithController(call, () -> {
+                JSObject out = new JSObject();
+                JSArray ids = new JSArray();
+                int count = controller.getMediaItemCount();
+                for (int i = 0; i < count; i++) {
+                    ids.put(controller.getMediaItemAt(i).mediaId);
+                }
+                MediaItem cur = controller.getCurrentMediaItem();
+                out.put("ids", ids);
+                out.put("currentMediaId", cur != null ? cur.mediaId : JSONObject.NULL);
+                out.put("index", controller.getCurrentMediaItemIndex());
+                call.resolve(out);
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "getQueueIds failed", t);
+            call.reject("GET_QUEUE_IDS_FAILED", t.getMessage() != null ? t.getMessage() : "getQueueIds failed");
+        }
+    }
+
+    @PluginMethod
+    public void getQueueState(PluginCall call) {
+        try {
+            runWithController(call, () -> {
+                JSObject out = new JSObject();
+                JSArray ids = new JSArray();
+                JSArray items = new JSArray();
+                int count = controller.getMediaItemCount();
+                for (int i = 0; i < count; i++) {
+                    MediaItem mi = controller.getMediaItemAt(i);
+                    ids.put(mi.mediaId);
+                    items.put(mediaItemToJson(mi));
+                }
+                MediaItem cur = controller.getCurrentMediaItem();
+                out.put("ids", ids);
+                out.put("items", items);
+                out.put("currentMediaId", cur != null ? cur.mediaId : JSONObject.NULL);
+                out.put("index", controller.getCurrentMediaItemIndex());
+                out.put("snapshot", buildSnapshotJson());
+                out.put("consecutiveFailures",
+                    TaktPlaybackService.instance != null ? TaktPlaybackService.instance.getConsecutiveFailures() : 0);
+                call.resolve(out);
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "getQueueState failed", t);
+            call.reject("GET_QUEUE_STATE_FAILED", t.getMessage() != null ? t.getMessage() : "getQueueState failed");
+        }
     }
 
     @PluginMethod
     public void play(PluginCall call) {
-        runWithController(() -> {
-            maybeRequestNotificationPermissionOnce();
-            controller.play();
-            scheduleSnapshotTick();
-            call.resolve();
-        });
+        try {
+            runWithController(call, () -> {
+                if (TaktPlaybackService.instance != null) {
+                    TaktPlaybackService.instance.markExplicitStop(false);
+                }
+                if (controller.getPlaybackState() == Player.STATE_IDLE && controller.getMediaItemCount() > 0) {
+                    controller.prepare();
+                }
+                controller.play();
+                scheduleSnapshotTick();
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "play failed", t);
+            call.reject("PLAY_FAILED", t.getMessage() != null ? t.getMessage() : "play failed");
+        }
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        runWithController(() -> {
-            controller.pause();
-            call.resolve();
-        });
+        try {
+            runWithController(call, () -> {
+                controller.pause();
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "pause failed", t);
+            call.reject("PAUSE_FAILED", t.getMessage() != null ? t.getMessage() : "pause failed");
+        }
+    }
+
+    @PluginMethod
+    public void stopExplicit(PluginCall call) {
+        try {
+            runWithController(call, () -> {
+                if (TaktPlaybackService.instance != null) {
+                    TaktPlaybackService.instance.markExplicitStop(true);
+                }
+                controller.pause();
+                controller.seekTo(0);
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "stopExplicit failed", t);
+            call.reject("STOP_FAILED", t.getMessage() != null ? t.getMessage() : "stopExplicit failed");
+        }
     }
 
     @PluginMethod
     public void seekTo(PluginCall call) {
-        long posMs = call.getLong("positionMs", 0L);
-        runWithController(() -> {
-            controller.seekTo(Math.max(0L, posMs));
-            call.resolve();
-        });
+        try {
+            long posMs = call.getLong("positionMs", 0L);
+            runWithController(call, () -> {
+                controller.seekTo(Math.max(0L, posMs));
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "seekTo failed", t);
+            call.reject("SEEK_FAILED", t.getMessage() != null ? t.getMessage() : "seekTo failed");
+        }
     }
 
     @PluginMethod
     public void next(PluginCall call) {
-        runWithController(() -> {
-            if (controller.hasNextMediaItem()) {
-                controller.seekToNextMediaItem();
-            }
-            call.resolve();
-        });
+        try {
+            runWithController(call, () -> {
+                if (controller.hasNextMediaItem()) {
+                    controller.seekToNextMediaItem();
+                    if (controller.getPlaybackState() == Player.STATE_IDLE) {
+                        controller.prepare();
+                    }
+                    controller.play();
+                } else if (controller.getRepeatMode() == Player.REPEAT_MODE_ALL && controller.getMediaItemCount() > 0) {
+                    controller.seekToDefaultPosition(0);
+                    controller.prepare();
+                    controller.play();
+                }
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "next failed", t);
+            call.reject("NEXT_FAILED", t.getMessage() != null ? t.getMessage() : "next failed");
+        }
     }
 
     @PluginMethod
     public void previous(PluginCall call) {
-        runWithController(() -> {
-            if (controller.hasPreviousMediaItem()) {
-                controller.seekToPreviousMediaItem();
-            }
-            call.resolve();
-        });
+        try {
+            runWithController(call, () -> {
+                if (controller.getCurrentPosition() > 3000L) {
+                    controller.seekTo(0);
+                } else if (controller.hasPreviousMediaItem()) {
+                    controller.seekToPreviousMediaItem();
+                    if (controller.getPlaybackState() == Player.STATE_IDLE) {
+                        controller.prepare();
+                    }
+                    controller.play();
+                } else {
+                    controller.seekTo(0);
+                }
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "previous failed", t);
+            call.reject("PREVIOUS_FAILED", t.getMessage() != null ? t.getMessage() : "previous failed");
+        }
     }
 
     @PluginMethod
     public void setRepeat(PluginCall call) {
-        String mode = call.getString("mode", "off");
-        int repeatMode = Player.REPEAT_MODE_OFF;
-        if ("one".equals(mode)) repeatMode = Player.REPEAT_MODE_ONE;
-        else if ("all".equals(mode)) repeatMode = Player.REPEAT_MODE_ALL;
-        final int finalMode = repeatMode;
-        mainHandler.post(() -> {
-            if (controller != null) controller.setRepeatMode(finalMode);
-            call.resolve();
-        });
+        try {
+            String mode = call.getString("mode", "off");
+            int repeatMode = Player.REPEAT_MODE_OFF;
+            if ("one".equals(mode)) repeatMode = Player.REPEAT_MODE_ONE;
+            else if ("all".equals(mode)) repeatMode = Player.REPEAT_MODE_ALL;
+            final int finalMode = repeatMode;
+            runWithController(call, () -> {
+                controller.setRepeatMode(finalMode);
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "setRepeat failed", t);
+            call.reject("SET_REPEAT_FAILED", t.getMessage() != null ? t.getMessage() : "setRepeat failed");
+        }
     }
 
     @PluginMethod
     public void setShuffle(PluginCall call) {
-        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
-        mainHandler.post(() -> {
-            if (controller != null) controller.setShuffleModeEnabled(enabled);
+        try {
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            runWithController(call, () -> {
+                controller.setShuffleModeEnabled(enabled);
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "setShuffle failed", t);
+            call.reject("SET_SHUFFLE_FAILED", t.getMessage() != null ? t.getMessage() : "setShuffle failed");
+        }
+    }
+
+    @PluginMethod
+    public void setAutoRadio(PluginCall call) {
+        try {
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+            if (TaktPlaybackService.instance != null) {
+                TaktPlaybackService.instance.setAutoRadioEnabled(enabled);
+            }
             call.resolve();
-        });
+        } catch (Throwable t) {
+            Log.e(TAG, "setAutoRadio failed", t);
+            call.reject("SET_AUTO_RADIO_FAILED", t.getMessage() != null ? t.getMessage() : "setAutoRadio failed");
+        }
     }
 
     @PluginMethod
     public void setRate(PluginCall call) {
-        float rate = call.getFloat("rate", 1.0f);
-        float safeRate = Math.max(0.5f, Math.min(2.0f, rate));
-        mainHandler.post(() -> {
-            if (controller != null) controller.setPlaybackParameters(new PlaybackParameters(safeRate));
-            call.resolve();
-        });
+        try {
+            float rate = call.getFloat("rate", 1.0f);
+            float safeRate = Math.max(0.5f, Math.min(2.0f, rate));
+            runWithController(call, () -> {
+                controller.setPlaybackParameters(new PlaybackParameters(safeRate));
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "setRate failed", t);
+            call.reject("SET_RATE_FAILED", t.getMessage() != null ? t.getMessage() : "setRate failed");
+        }
     }
 
     @PluginMethod
     public void setVolume(PluginCall call) {
-        float vol = call.getFloat("volume", 1.0f);
-        float safeVol = Math.max(0f, Math.min(1f, vol));
-        mainHandler.post(() -> {
-            if (controller != null) controller.setVolume(safeVol);
-            call.resolve();
-        });
+        try {
+            float vol = call.getFloat("volume", 1.0f);
+            float safeVol = Math.max(0f, Math.min(1f, vol));
+            runWithController(call, () -> {
+                controller.setVolume(safeVol);
+                call.resolve();
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "setVolume failed", t);
+            call.reject("SET_VOLUME_FAILED", t.getMessage() != null ? t.getMessage() : "setVolume failed");
+        }
     }
 
     @PluginMethod
     public void setEq(PluginCall call) {
-        JSArray bandsArr = call.getArray("bands");
-        if (bandsArr != null && TaktPlaybackService.instance != null) {
-            float[] bands = new float[5];
-            for (int i = 0; i < 5; i++) {
-                bands[i] = (float) bandsArr.optDouble(i, 0.0);
+        try {
+            JSArray bandsArr = call.getArray("bands");
+            if (bandsArr != null && TaktPlaybackService.instance != null) {
+                float[] bands = new float[5];
+                for (int i = 0; i < 5; i++) {
+                    bands[i] = (float) bandsArr.optDouble(i, 0.0);
+                }
+                TaktPlaybackService.instance.applyEqBands(bands);
             }
-            TaktPlaybackService.instance.applyEqBands(bands);
+            call.resolve();
+        } catch (Throwable t) {
+            Log.e(TAG, "setEq failed", t);
+            call.reject("SET_EQ_FAILED", t.getMessage() != null ? t.getMessage() : "setEq failed");
         }
-        call.resolve();
     }
 
     @PluginMethod
     public void setForegroundActive(PluginCall call) {
-        foregroundActive = Boolean.TRUE.equals(call.getBoolean("active", true));
-        if (foregroundActive) {
-            emitSnapshot();
-            scheduleSnapshotTick();
-        } else {
-            mainHandler.removeCallbacks(snapshotTicker);
+        try {
+            foregroundActive = Boolean.TRUE.equals(call.getBoolean("active", true));
+            if (foregroundActive) {
+                mainHandler.post(() -> {
+                    flushBackgroundEventBuffer();
+                    emitSnapshot();
+                    scheduleSnapshotTick();
+                });
+            } else {
+                mainHandler.removeCallbacks(snapshotTicker);
+            }
+            call.resolve();
+        } catch (Throwable t) {
+            Log.e(TAG, "setForegroundActive failed", t);
+            call.reject("SET_FG_FAILED", t.getMessage() != null ? t.getMessage() : "setForegroundActive failed");
         }
-        call.resolve();
     }
 
     @PluginMethod
     public void getSnapshot(PluginCall call) {
-        mainHandler.post(() -> call.resolve(buildSnapshotJson()));
+        try {
+            mainHandler.post(() -> call.resolve(buildSnapshotJson()));
+        } catch (Throwable t) {
+            Log.e(TAG, "getSnapshot failed", t);
+            call.reject("SNAPSHOT_FAILED", t.getMessage() != null ? t.getMessage() : "getSnapshot failed");
+        }
+    }
+
+    @PluginMethod
+    public void saveAudioFile(PluginCall call) {
+        try {
+            String id = call.getString("id", "");
+            String base64 = call.getString("base64", "");
+            String subdir = call.getString("subdir", "offline");
+            String ext = call.getString("ext", "audio");
+            if (id == null || id.trim().isEmpty() || base64 == null || base64.isEmpty()) {
+                call.reject("INVALID_FILE_ARGS", "Missing id or base64 data");
+                return;
+            }
+            final String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
+            final boolean isStudio = "studio".equalsIgnoreCase(subdir);
+            ioExecutor.execute(() -> {
+                try {
+                    File base = isStudio ? getContext().getCacheDir() : getContext().getFilesDir();
+                    File dir = new File(base, isStudio ? "studio" : "offline");
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        call.reject("IO_ERROR", "Failed to create audio directory");
+                        return;
+                    }
+                    byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                    File target = new File(dir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(target)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                    JSObject out = new JSObject();
+                    out.put("uri", Uri.fromFile(target).toString());
+                    out.put("sizeBytes", target.length());
+                    call.resolve(out);
+                } catch (Throwable t) {
+                    Log.e(TAG, "saveAudioFile failed", t);
+                    call.reject("SAVE_FILE_FAILED", t.getMessage() != null ? t.getMessage() : "saveAudioFile failed");
+                }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "saveAudioFile outer failed", t);
+            call.reject("SAVE_FILE_FAILED", t.getMessage() != null ? t.getMessage() : "saveAudioFile failed");
+        }
+    }
+
+    @PluginMethod
+    public void getOfflineFileUri(PluginCall call) {
+        try {
+            String id = call.getString("id", "");
+            String ext = call.getString("ext", "audio");
+            if (id == null || id.trim().isEmpty()) {
+                call.reject("INVALID_ID", "Missing id");
+                return;
+            }
+            String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
+            File target = new File(new File(getContext().getFilesDir(), "offline"), safeName);
+            JSObject out = new JSObject();
+            out.put("exists", target.exists() && target.length() > 0);
+            out.put("uri", target.exists() ? Uri.fromFile(target).toString() : JSONObject.NULL);
+            out.put("sizeBytes", target.exists() ? target.length() : 0);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "getOfflineFileUri failed", t);
+            call.reject("GET_OFFLINE_FAILED", t.getMessage() != null ? t.getMessage() : "getOfflineFileUri failed");
+        }
     }
 
     @PluginMethod
     public void resolveOnly(PluginCall call) {
-        String videoId = call.getString("videoId", "");
-        String quality = call.getString("quality", "normal");
-        if (videoId == null || videoId.isEmpty()) {
-            call.reject("Missing videoId");
-            return;
-        }
-        resolveExecutor.execute(() -> {
-            try {
-                TaktStreamResolver.ResolvedStream res = TaktStreamResolver.resolve(videoId, quality, false);
-                JSObject out = new JSObject();
-                out.put("url", res.url);
-                out.put("durationMs", res.durationMs);
-                call.resolve(out);
-            } catch (Throwable t) {
-                call.reject(t.getMessage() != null ? t.getMessage() : "Resolve failed");
+        try {
+            String videoId = call.getString("videoId", "");
+            String quality = call.getString("quality", "normal");
+            if (videoId == null || videoId.isEmpty()) {
+                call.reject("MISSING_VIDEO_ID", "Missing videoId");
+                return;
             }
-        });
+            ioExecutor.execute(() -> {
+                try {
+                    TaktStreamResolver.ResolvedStream res = TaktStreamResolver.resolve(videoId, quality, false);
+                    JSObject out = new JSObject();
+                    out.put("url", res.url);
+                    out.put("durationMs", res.durationMs);
+                    out.put("source", res.source);
+                    call.resolve(out);
+                } catch (ResolveException re) {
+                    call.reject(re.getKind().name(), re.getMessage() != null ? re.getMessage() : "Resolve failed");
+                } catch (Throwable t) {
+                    call.reject("RESOLVE_FAILED", t.getMessage() != null ? t.getMessage() : "Resolve failed");
+                }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "resolveOnly failed", t);
+            call.reject("RESOLVE_FAILED", t.getMessage() != null ? t.getMessage() : "resolveOnly failed");
+        }
     }
 
     @PluginMethod
     public void hasNotificationPermission(PluginCall call) {
-        boolean granted = Build.VERSION.SDK_INT < 33
-            || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED;
-        JSObject out = new JSObject();
-        out.put("granted", granted);
-        call.resolve(out);
+        try {
+            boolean granted = Build.VERSION.SDK_INT < 33
+                || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+            JSObject out = new JSObject();
+            out.put("granted", granted);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "hasNotificationPermission failed", t);
+            call.reject("PERM_CHECK_FAILED", t.getMessage() != null ? t.getMessage() : "Permission check failed");
+        }
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT < 33
+                || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) {
+                JSObject out = new JSObject();
+                out.put("granted", true);
+                out.put("permanentlyDenied", false);
+                call.resolve(out);
+                return;
+            }
+            if (getActivity() == null) {
+                call.reject("NO_ACTIVITY", "Activity unavailable");
+                return;
+            }
+            getActivity().requestPermissions(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                MainActivity.REQ_POST_NOTIFICATIONS
+            );
+            JSObject out = new JSObject();
+            out.put("requested", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "requestNotificationPermission failed", t);
+            call.reject("PERM_REQ_FAILED", t.getMessage() != null ? t.getMessage() : "Permission request failed");
+        }
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Throwable t) {
+            Log.e(TAG, "openAppSettings failed", t);
+            call.reject("OPEN_SETTINGS_FAILED", t.getMessage() != null ? t.getMessage() : "openAppSettings failed");
+        }
     }
 
     @PluginMethod
     public void isIgnoringBatteryOptimizations(PluginCall call) {
-        boolean ignoring = true;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-            ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        try {
+            boolean ignoring = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+            }
+            JSObject out = new JSObject();
+            out.put("ignoring", ignoring);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "isIgnoringBatteryOptimizations failed", t);
+            call.reject("BATTERY_CHECK_FAILED", t.getMessage() != null ? t.getMessage() : "Battery check failed");
         }
-        JSObject out = new JSObject();
-        out.put("ignoring", ignoring);
-        call.resolve(out);
     }
 
     @PluginMethod
     public void requestBatteryOptimizationExemption(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
                 intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 getContext().startActivity(intent);
-            } catch (Throwable t) {
-                Log.w(TAG, "requestBatteryOptimizationExemption failed", t);
             }
+            call.resolve();
+        } catch (Throwable t) {
+            Log.e(TAG, "requestBatteryOptimizationExemption failed", t);
+            call.reject("BATTERY_REQ_FAILED", t.getMessage() != null ? t.getMessage() : "Battery exemption failed");
         }
-        call.resolve();
     }
 
     @Override
     protected void handleOnDestroy() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        TaktPlaybackService.setServiceEventListener(null);
         mainHandler.removeCallbacks(snapshotTicker);
-        resolveExecutor.shutdownNow();
+        ioExecutor.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
             controllerFuture = null;

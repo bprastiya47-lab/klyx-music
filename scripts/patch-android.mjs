@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Idempotent Android project patcher for TAKT (Media3 + NewPipeExtractor).
- * Copies native Java sources & ProGuard rules from native/android/ into the
- * generated Capacitor android/ project and patches root build.gradle, app/build.gradle,
- * and AndroidManifest.xml.
+ * Copies native Java sources, unit tests, notification icon, strings, & ProGuard rules
+ * from native/android/ into the generated Capacitor android/ project and patches
+ * root build.gradle, app/build.gradle, and AndroidManifest.xml.
  *
  * Exits with code 1 if any required anchor is missing (never silently skips).
  */
@@ -19,9 +19,20 @@ const ANDROID_DIR = path.join(ROOT, 'android');
 
 const JAVA_SOURCES = [
   'MainActivity.java',
+  'ErrorKind.java',
+  'ResolveException.java',
+  'PlaybackErrorPolicy.java',
+  'AudioStreamSelector.java',
+  'RadioFilter.java',
+  'RadioExtender.java',
+  'TaktPlaybackStore.java',
   'TaktPlaybackService.java',
   'TaktPlayerPlugin.java',
   'TaktStreamResolver.java',
+];
+
+const JAVA_UNIT_TESTS = [
+  'TaktNativeLogicTest.java',
 ];
 
 const REQUIRED_PERMISSIONS = [
@@ -40,11 +51,12 @@ const NEWPIPE_VERSION = 'v0.27.1';
 const OKHTTP_VERSION = '4.12.0';
 const DESUGAR_NIO_VERSION = '2.1.4';
 
-const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V3';
+const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V4';
 const TAKT_DESUGAR_MARKER = '// TAKT_DESUGAR_V3';
 const TAKT_SIGNING_MARKER = '// TAKT_SIGNING_CONFIG_V1';
 const TAKT_JITPACK_MARKER = 'https://jitpack.io';
 const TAKT_SERVICE_MARKER = 'android:name=".TaktPlaybackService"';
+const TAKT_CHANNEL_STRING_MARKER = 'name="takt_channel_name"';
 
 function fail(message) {
   console.error(`[patch-android] ERROR: ${message}`);
@@ -107,6 +119,7 @@ export function patchBuildGradleContent(content) {
     implementation "androidx.media3:media3-exoplayer:${MEDIA3_VERSION}"
     implementation "androidx.media3:media3-session:${MEDIA3_VERSION}"
     implementation "androidx.media3:media3-datasource:${MEDIA3_VERSION}"
+    implementation "androidx.media3:media3-database:${MEDIA3_VERSION}"
     implementation "com.squareup.okhttp3:okhttp:${OKHTTP_VERSION}"
     implementation "com.github.TeamNewPipe:NewPipeExtractor:${NEWPIPE_VERSION}"`
     );
@@ -206,12 +219,34 @@ export function patchManifestContent(content) {
   return next;
 }
 
+export function patchStringsXmlContent(content) {
+  if (content.includes(TAKT_CHANNEL_STRING_MARKER)) return content;
+  const closeAnchor = '</resources>';
+  if (!content.includes(closeAnchor)) {
+    throw new Error(`Anchor "${closeAnchor}" not found in strings.xml`);
+  }
+  return content.replace(
+    closeAnchor,
+    `    <string name="takt_channel_name">Pemutar Musik TAKT</string>\n${closeAnchor}`
+  );
+}
+
 function runCheck() {
   for (const f of [...JAVA_SOURCES, 'proguard-takt.pro']) {
     const p = path.join(NATIVE_DIR, f);
     if (!fs.existsSync(p)) {
       fail(`Missing native source file: ${p}`);
     }
+  }
+  for (const tf of JAVA_UNIT_TESTS) {
+    const p = path.join(NATIVE_DIR, 'test', tf);
+    if (!fs.existsSync(p)) {
+      fail(`Missing native unit test file: ${p}`);
+    }
+  }
+  const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml');
+  if (!fs.existsSync(iconPath)) {
+    fail(`Missing notification small icon: ${iconPath}`);
   }
 
   const sampleRootGradle = `allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n`;
@@ -234,10 +269,17 @@ function runCheck() {
     fail('patchManifestContent is not idempotent');
   }
 
+  const sampleStrings = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">TAKT</string>\n</resources>\n`;
+  const onceStrings = patchStringsXmlContent(sampleStrings);
+  if (onceStrings !== patchStringsXmlContent(onceStrings)) {
+    fail('patchStringsXmlContent is not idempotent');
+  }
+
   for (const [name, fn, badInput] of [
     ['patchRootBuildGradleContent', patchRootBuildGradleContent, 'allprojects {}'],
     ['patchBuildGradleContent', patchBuildGradleContent, 'android {}'],
     ['patchManifestContent', patchManifestContent, '<manifest></manifest>'],
+    ['patchStringsXmlContent', patchStringsXmlContent, '<xml></xml>'],
   ]) {
     let threw = false;
     try {
@@ -250,7 +292,7 @@ function runCheck() {
     }
   }
 
-  console.log('[patch-android] --check passed: Media3 + NewPipeExtractor sources present, patchers idempotent & fail-fast.');
+  console.log('[patch-android] --check passed: Media3 v4 + NewPipeExtractor sources, icon, strings & tests present, patchers idempotent & fail-fast.');
 }
 
 function runPatch() {
@@ -261,7 +303,8 @@ function runPatch() {
   const rootGradlePath = path.join(ANDROID_DIR, 'build.gradle');
   const appGradlePath = path.join(ANDROID_DIR, 'app', 'build.gradle');
   const manifestPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'AndroidManifest.xml');
-  for (const p of [rootGradlePath, appGradlePath, manifestPath]) {
+  const stringsPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
+  for (const p of [rootGradlePath, appGradlePath, manifestPath, stringsPath]) {
     if (!fs.existsSync(p)) fail(`Missing ${p}`);
   }
 
@@ -279,6 +322,22 @@ function runPatch() {
     const template = fs.readFileSync(path.join(NATIVE_DIR, javaFile), 'utf8');
     fs.writeFileSync(path.join(pkgDir, javaFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
+
+  // Copy unit tests to android/app/src/test/java/<pkg>/
+  const testPkgDir = path.join(ANDROID_DIR, 'app', 'src', 'test', 'java', ...pkgName.split('.'));
+  fs.mkdirSync(testPkgDir, { recursive: true });
+  for (const testFile of JAVA_UNIT_TESTS) {
+    const template = fs.readFileSync(path.join(NATIVE_DIR, 'test', testFile), 'utf8');
+    fs.writeFileSync(path.join(testPkgDir, testFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
+  }
+
+  // Copy monochrome notification icon
+  const drawableDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
+  fs.mkdirSync(drawableDstDir, { recursive: true });
+  fs.copyFileSync(
+    path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml'),
+    path.join(drawableDstDir, 'ic_stat_takt.xml')
+  );
 
   fs.copyFileSync(
     path.join(NATIVE_DIR, 'proguard-takt.pro'),
@@ -301,11 +360,16 @@ function runPatch() {
       patchManifestContent(fs.readFileSync(manifestPath, 'utf8')),
       'utf8'
     );
+    fs.writeFileSync(
+      stringsPath,
+      patchStringsXmlContent(fs.readFileSync(stringsPath, 'utf8')),
+      'utf8'
+    );
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
 
-  console.log(`[patch-android] Successfully patched Media3 + NewPipeExtractor Android project (package=${pkgName}).`);
+  console.log(`[patch-android] Successfully patched Media3 v4 + NewPipeExtractor Android project (package=${pkgName}).`);
 }
 
 const isDirectRun =

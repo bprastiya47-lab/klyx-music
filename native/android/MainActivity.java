@@ -18,6 +18,7 @@ import com.getcapacitor.BridgeWebChromeClient;
  */
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "TAKT";
+    public static final int REQ_POST_NOTIFICATIONS = 101;
     private static final int REQ_RECORD_AUDIO = 102;
     private PermissionRequest pendingWebPermissionRequest = null;
 
@@ -93,6 +94,17 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            boolean granted = grantResults != null
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            boolean permanentlyDenied = !granted
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS);
+            TaktPlayerPlugin.dispatchNotificationPermissionResult(granted, permanentlyDenied);
+            return;
+        }
+
         if (requestCode == REQ_RECORD_AUDIO && pendingWebPermissionRequest != null) {
             boolean granted = grantResults != null
                 && grantResults.length > 0

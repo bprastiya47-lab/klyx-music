@@ -1,10 +1,13 @@
 # TAKT Android ProGuard / R8 Rules
--keep class id.my.ohternyatapedia.takt.MainActivity$TaktMediaBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keep class id.my.ohternyatapedia.takt.TaktAudioService { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlaybackService { *; }
+-keep class id.my.ohternyatapedia.takt.TaktPlaybackService$* { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlayerPlugin { *; }
+-keep class id.my.ohternyatapedia.takt.TaktStreamResolver { *; }
+-keep class id.my.ohternyatapedia.takt.TaktPlaybackStore { *; }
+-keep class id.my.ohternyatapedia.takt.RadioExtender { *; }
+-keep class id.my.ohternyatapedia.takt.PlaybackErrorPolicy { *; }
+-keep class id.my.ohternyatapedia.takt.ResolveException { *; }
+-keep class id.my.ohternyatapedia.takt.ErrorKind { *; }
 
 # Keep Capacitor plugin annotations and bridge methods
 -keepattributes *Annotation*
@@ -12,7 +15,12 @@
     @com.getcapacitor.PluginMethod <methods>;
 }
 
-# Rhino / NewPipeExtractor rules (used when NewPipeExtractor is enabled)
+# Media3 / ExoPlayer rules
+-dontwarn androidx.media3.**
+-keep class androidx.media3.session.** { *; }
+-keep class androidx.media3.exoplayer.** { *; }
+
+# Rhino / NewPipeExtractor rules
 -dontwarn org.mozilla.javascript.**
 -keep class org.mozilla.javascript.** { *; }
 -dontwarn org.schabi.newpipe.extractor.**
