@@ -45,7 +45,9 @@ public class TaktPlayerPlugin extends Plugin {
     private MediaController controller;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService resolveExecutor = Executors.newSingleThreadExecutor();
+    private final List<Runnable> pendingActions = new ArrayList<>();
     private volatile boolean foregroundActive = true;
+    private boolean askedNotifPermission = false;
 
     private final Runnable snapshotTicker = new Runnable() {
         @Override
@@ -107,11 +109,43 @@ public class TaktPlayerPlugin extends Plugin {
                         emitSnapshot();
                     }
                 });
+                List<Runnable> queued = new ArrayList<>(pendingActions);
+                pendingActions.clear();
+                for (Runnable action : queued) {
+                    action.run();
+                }
                 emitSnapshot();
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to connect MediaController", t);
             }
         }, ContextCompat.getMainExecutor(ctx));
+    }
+
+    private void runWithController(Runnable action) {
+        mainHandler.post(() -> {
+            if (controller != null) {
+                action.run();
+            } else {
+                pendingActions.add(action);
+                connectController();
+            }
+        });
+    }
+
+    private void maybeRequestNotificationPermissionOnce() {
+        if (askedNotifPermission || Build.VERSION.SDK_INT < 33) return;
+        askedNotifPermission = true;
+        if (getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED && getActivity() != null) {
+            try {
+                getActivity().requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    101
+                );
+            } catch (Throwable t) {
+                Log.w(TAG, "Contextual POST_NOTIFICATIONS request skipped", t);
+            }
+        }
     }
 
     private void scheduleSnapshotTick() {
@@ -245,12 +279,7 @@ public class TaktPlayerPlugin extends Plugin {
             return;
         }
 
-        mainHandler.post(() -> {
-            if (controller == null) {
-                connectController();
-                call.reject("MediaController is connecting, retry shortly");
-                return;
-            }
+        runWithController(() -> {
             int safeIndex = Math.max(0, Math.min(startIndex, items.size() - 1));
             controller.setMediaItems(items, safeIndex, Math.max(0L, startPosMs));
             controller.prepare();
@@ -260,21 +289,18 @@ public class TaktPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
-        mainHandler.post(() -> {
-            if (controller != null) {
-                controller.play();
-                scheduleSnapshotTick();
-            }
+        runWithController(() -> {
+            maybeRequestNotificationPermissionOnce();
+            controller.play();
+            scheduleSnapshotTick();
             call.resolve();
         });
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        mainHandler.post(() -> {
-            if (controller != null) {
-                controller.pause();
-            }
+        runWithController(() -> {
+            controller.pause();
             call.resolve();
         });
     }
@@ -282,18 +308,16 @@ public class TaktPlayerPlugin extends Plugin {
     @PluginMethod
     public void seekTo(PluginCall call) {
         long posMs = call.getLong("positionMs", 0L);
-        mainHandler.post(() -> {
-            if (controller != null) {
-                controller.seekTo(Math.max(0L, posMs));
-            }
+        runWithController(() -> {
+            controller.seekTo(Math.max(0L, posMs));
             call.resolve();
         });
     }
 
     @PluginMethod
     public void next(PluginCall call) {
-        mainHandler.post(() -> {
-            if (controller != null && controller.hasNextMediaItem()) {
+        runWithController(() -> {
+            if (controller.hasNextMediaItem()) {
                 controller.seekToNextMediaItem();
             }
             call.resolve();
@@ -302,8 +326,8 @@ public class TaktPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void previous(PluginCall call) {
-        mainHandler.post(() -> {
-            if (controller != null && controller.hasPreviousMediaItem()) {
+        runWithController(() -> {
+            if (controller.hasPreviousMediaItem()) {
                 controller.seekToPreviousMediaItem();
             }
             call.resolve();

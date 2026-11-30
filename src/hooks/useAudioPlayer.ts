@@ -14,6 +14,12 @@ import {
   updateMediaSessionPositionState,
 } from '../lib/mediaLifecycle';
 import {
+  isNativeAndroidPlayerAvailable,
+  NativeAndroidPlayerEngine,
+} from '../player/engine/nativeAndroid';
+import type { QueueItem } from '../player/engine/types';
+import { diagLog } from '../lib/diag';
+import {
   fetchTrackLyrics,
   findAlternateVersions,
   prefetchResolve,
@@ -304,7 +310,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
   const ytAutoplayTimerRef = useRef<number | null>(null);
-  const activeChannelRef = useRef<'dsp' | 'direct' | 'youtube'>('dsp');
+  const activeChannelRef = useRef<'dsp' | 'direct' | 'youtube' | 'native'>('dsp');
+  const nativeEngineRef = useRef<NativeAndroidPlayerEngine | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -1124,6 +1131,88 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           if (ok) return;
         }
 
+        // 2b. Android Native Media3 Engine (ExoPlayer + MediaSessionService + NewPipeExtractor)
+        if (
+          isNativeAndroidPlayerAvailable() &&
+          (Boolean(track.videoId) || (Boolean(track.streamUrl) && /^https?:\/\//i.test(track.streamUrl || '')))
+        ) {
+          try {
+            if (!nativeEngineRef.current) {
+              const engine = new NativeAndroidPlayerEngine();
+              engine.on('snapshot', (snap) => {
+                if (activeChannelRef.current !== 'native') return;
+                setIsPlaying(snap.status === 'playing');
+                setIsLoading(snap.status === 'loading' || snap.status === 'buffering');
+                setCurrentTime(Math.max(0, snap.positionMs / 1000));
+                if (snap.durationMs && snap.durationMs > 0) {
+                  setDuration(snap.durationMs / 1000);
+                }
+              });
+              engine.on('trackChanged', (idx) => {
+                if (activeChannelRef.current !== 'native') return;
+                const list = queueRef.current;
+                if (idx >= 0 && idx < list.length) {
+                  setQueueIndex(idx);
+                  setCurrentTrack(list[idx]);
+                  activeTrackRef.current = list[idx];
+                }
+              });
+              engine.on('error', (err) => {
+                if (activeChannelRef.current !== 'native') return;
+                diagLog('native-android', 'error', err.code, err.message);
+                setIsLoading(false);
+                setIsPlaying(false);
+                setError(err.message || 'Gagal memutar lagu di pemutar native.');
+              });
+              nativeEngineRef.current = engine;
+            }
+
+            const qList = queueRef.current.length > 0 ? queueRef.current : [track];
+            const startIdx = Math.max(0, qList.findIndex((t) => t.id === track.id));
+            const nativeQuality =
+              audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
+                ? audioQualityRef.current
+                : 'normal';
+
+            const queueItems: QueueItem[] = qList.map((t) => ({
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              artworkUrl: t.artworkHdUrl || t.artworkUrl || null,
+              videoId: t.videoId || null,
+              streamUrl: t.streamUrl && /^https?:\/\//i.test(t.streamUrl) ? t.streamUrl : null,
+              durationSec: t.duration || null,
+              quality: nativeQuality,
+            }));
+
+            activeChannelRef.current = 'native';
+            setPlaybackOrigin('stream');
+            activeOriginRef.current = 'stream';
+            setProviderLabel('TAKT Native Media3');
+            setPlaybackStatusText('Memutar di pemutar native...');
+
+            await nativeEngineRef.current.load(queueItems, startIdx, 0);
+            if (reqId !== playRequestIdRef.current) return;
+            await nativeEngineRef.current.play();
+            nativeEngineRef.current.setVolume(volumeRef.current);
+            nativeEngineRef.current.setRate(playbackRateRef.current);
+            clearWatchdog();
+            setLoadingTimedOut(false);
+            setPlaybackStatusText('');
+            setIsPlaying(true);
+            setIsLoading(false);
+            return;
+          } catch (nativeErr) {
+            diagLog(
+              'native-android',
+              'warn',
+              'NATIVE_FALLBACK',
+              nativeErr instanceof Error ? nativeErr.message : String(nativeErr)
+            );
+            activeChannelRef.current = 'dsp';
+          }
+        }
+
         // 3. Online Full-Length Resolution (Promise.any race: Cache -> Browser Piped/Invidious -> Server -> Audius -> YouTube Mode Video)
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           clearWatchdog();
@@ -1481,6 +1570,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       return;
     }
 
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      nativeEngineRef.current.pause();
+      setIsPlaying(false);
+      return;
+    }
+
     const audio = getActiveHtmlAudio();
     if (!audio) return;
 
@@ -1515,6 +1610,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     userPausedRef.current = false;
     clearAutoResumeTimer();
+
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      await nativeEngineRef.current.play();
+      setIsPlaying(true);
+      setIsLoading(false);
+      return;
+    }
 
     if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
@@ -1572,7 +1674,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     clearPausePurgeTimer();
     clearAutoResumeTimer();
 
-    if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+      nativeEngineRef.current.pause();
+      nativeEngineRef.current.seekTo(0);
+    } else if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
       try {
         ytPlayerRef.current.pauseVideo();
         ytPlayerRef.current.seekTo(0, true);
@@ -1624,6 +1729,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       const clamped = Math.max(0, Math.min(seconds, totalDur));
       setCurrentTime(clamped);
 
+      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+        nativeEngineRef.current.seekTo(clamped * 1000);
+        return;
+      }
+
       if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         ytPlayerRef.current.seekTo(clamped, true);
         syncMediaSessionPosition(clamped, totalDur);
@@ -1654,6 +1764,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     setVolumeState(clamped);
+    if (nativeEngineRef.current) nativeEngineRef.current.setVolume(clamped);
     if (dspAudioRef.current) dspAudioRef.current.volume = clamped;
     if (directAudioRef.current) directAudioRef.current.volume = clamped;
     if (ytPlayerRef.current && ytReadyRef.current) {
@@ -1669,6 +1780,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     const clamped = Math.max(0.75, Math.min(1.5, Number(rate) || 1));
     setPlaybackRateState(clamped);
     playbackRateRef.current = clamped;
+    if (nativeEngineRef.current) nativeEngineRef.current.setRate(clamped);
     if (dspAudioRef.current) {
       dspAudioRef.current.playbackRate = clamped;
       try {
