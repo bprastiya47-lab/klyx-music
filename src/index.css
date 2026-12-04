@@ -17,28 +17,94 @@
 }
 
 :root {
-  --takt-bg: #0B0F0C;
-  --takt-bg-grad: #101812;
-  --takt-surface: #141B16;
-  --takt-surface-elevated: #1B241E;
+  /* TAKT v4 "Ruang Gelap Hangat + Spektrum Hidup" calibrated tokens */
+  --ink: #0C100D;
+  --panel: #141A15;
+  --panel-elevated: #1B231C;
+  --bone: #EDEBE3;
+  --lime: #B8E04A;
+  --amber: #E8B86D;
+  --danger: #E56B6F;
+  --ok: #6BCB77;
+  --line: rgba(237, 235, 227, 0.08);
+
+  --takt-bg: var(--ink);
+  --takt-bg-grad: #121913;
+  --takt-surface: var(--panel);
+  --takt-surface-elevated: var(--panel-elevated);
   --takt-well: #080C09;
-  --takt-border: rgba(255, 255, 255, 0.06);
-  --takt-accent: #C6F432;
-  --takt-accent-hover: #D4FA55;
-  --takt-accent-fg: #0B0F0C;
-  --takt-accent-glow: 0 0 32px rgba(198, 244, 50, 0.35);
-  --takt-accent-rgb: 198, 244, 50;
+  --takt-border: var(--line);
+  --takt-accent: var(--lime);
+  --takt-accent-hover: #C8EB63;
+  --takt-accent-fg: #0C100D;
+  --takt-accent-glow: 0 0 24px rgba(184, 224, 74, 0.22);
+  --takt-accent-rgb: 184, 224, 74;
+  --takt-text: var(--bone);
+  --takt-text-muted: rgba(237, 235, 227, 0.64);
+  --takt-text-dim: rgba(237, 235, 227, 0.44);
+}
+
+:root[data-theme="amoled"] {
+  --ink: #000000;
+  --panel: #0A0D0A;
+  --panel-elevated: #121713;
+  --takt-bg: #000000;
+  --takt-bg-grad: #000000;
+  --takt-well: #000000;
+}
+
+:root[data-theme="high-contrast"] {
+  --ink: #000000;
+  --panel: #0D110E;
+  --bone: #FFFFFF;
+  --lime: #D2FF52;
+  --line: rgba(255, 255, 255, 0.28);
   --takt-text: #FFFFFF;
-  --takt-text-muted: rgba(255, 255, 255, 0.6);
-  --takt-text-dim: rgba(255, 255, 255, 0.42);
+  --takt-text-muted: rgba(255, 255, 255, 0.86);
+  --takt-border: rgba(255, 255, 255, 0.28);
+}
+
+:root[data-theme="light"] {
+  --ink: #F5F3EC;
+  --panel: #ECE9DF;
+  --panel-elevated: #E3DFD3;
+  --bone: #161B17;
+  --lime: #4D6B12;
+  --line: rgba(22, 27, 23, 0.14);
+  --takt-bg: #F5F3EC;
+  --takt-bg-grad: #EDE9DE;
+  --takt-surface: #ECE9DF;
+  --takt-surface-elevated: #E3DFD3;
+  --takt-well: #DFDBD0;
+  --takt-accent: #4D6B12;
+  --takt-accent-hover: #3E570E;
+  --takt-accent-fg: #F5F3EC;
+  --takt-accent-glow: none;
+  --takt-text: #161B17;
+  --takt-text-muted: rgba(22, 27, 23, 0.72);
+  --takt-text-dim: rgba(22, 27, 23, 0.54);
+}
+
+:root[data-reduce-glare="true"] {
+  --takt-accent-glow: none;
+  filter: contrast(0.96) brightness(0.95);
 }
 
 :root[data-accent="white"] {
-  --takt-accent: #FFFFFF;
-  --takt-accent-hover: #E8ECE9;
-  --takt-accent-fg: #0B0F0C;
-  --takt-accent-glow: 0 0 28px rgba(255, 255, 255, 0.25);
-  --takt-accent-rgb: 255, 255, 255;
+  --takt-accent: #EDEBE3;
+  --takt-accent-hover: #FFFFFF;
+  --takt-accent-fg: #0C100D;
+  --takt-accent-glow: 0 0 20px rgba(237, 235, 227, 0.18);
+  --takt-accent-rgb: 237, 235, 227;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer base {

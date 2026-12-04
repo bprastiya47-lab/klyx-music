@@ -1,9 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#0A0C10" />
-  <!-- TAKT Beat Mark: 3 precision capsule bars (center tilted 12deg) -->
-  <g transform="translate(86, 96) scale(10)">
-    <rect x="3.5" y="16" width="4.4" height="12" rx="2.2" fill="#F4F4F5" />
-    <rect x="14.6" y="4" width="4.4" height="24" rx="2.2" fill="#E5B980" transform="rotate(12 16.8 16)" />
-    <rect x="25" y="10" width="4.4" height="18" rx="2.2" fill="#F4F4F5" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0C100D"/>
+  <!-- Letter T formed by precision spectrum & beat bars -->
+  <!-- Top crossbar segments (3 balanced beat pulses) -->
+  <rect x="96" y="108" width="92" height="54" rx="18" fill="#B8E04A"/>
+  <rect x="210" y="96" width="92" height="66" rx="18" fill="#B8E04A"/>
+  <rect x="324" y="108" width="92" height="54" rx="18" fill="#B8E04A"/>
+  <!-- Center stem spectrum column -->
+  <rect x="220" y="186" width="72" height="226" rx="22" fill="#B8E04A"/>
+  <!-- Subtle side harmonic beat bars flanking stem (legible down to 16px) -->
+  <rect x="132" y="218" width="54" height="118" rx="18" fill="#EDEBE3" fill-opacity="0.28"/>
+  <rect x="326" y="250" width="54" height="86" rx="18" fill="#EDEBE3" fill-opacity="0.28"/>
 </svg>
