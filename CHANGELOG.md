@@ -1,5 +1,28 @@
 # Changelog
 
+## [4.0.0] — TAKT v4.0 "OMEGA" Big Update
+
+### Milestone 1 — Fix Kritis TAKT Listen, Jingle Prosedural & TAKT Hub
+- Perbaikan total bug mikrofon `TAKT Listen` (`src/services/micCapture.ts`, `TaktListenModal.tsx`): tracker `peakDb` & durasi bebas stale-closure, fallback `getUserMedia` ke `{ audio: true }`, pemilih perangkat input mikrofon, cegah rebutan mic di Android WebView, izin `MODIFY_AUDIO_SETTINGS`, serta **Riwayat TAKT Listen** lokal (`listenHistory.ts`).
+- **Signature Audio Jingle TAKT** prosedural via Web Audio API (`src/audio/taktChime.ts`) terintegrasi di `SplashIntro.tsx`.
+- **TAKT Hub & Command Palette (`Ctrl+K`)** (`CommandPalette.tsx`), **Mode Berkendara** (`DrivingModeModal.tsx`), dan Electron Always-on-Top Mini Player IPC (`takt:set-always-on-top`).
+
+### Milestone 2 — Multi-Source, Metadata Enricher, DSP Pro & Anti-Malware S16
+- **S16 Anti-Malware Guard** (`src/services/security/mediaFileGuard.ts`): validasi magic bytes audio ketat (tolak EXE/ELF/Mach-O/HTML/SVG/JS polyglot), sanitasi metadata ID3/M3U/CSV.
+- **Radio & Podcast Global/ID** (`radioAndPodcast.ts`), **Metadata Enricher & Smart Playlists** (`metadataEnricher.ts`), serta **DSP Pro** (`src/player/dspPro.ts`: 10-Band EQ + AutoEQ Headphone Database, Slowed+Reverb, Nightcore, 8D Spatial, Karaoke Vocal Ducking, Ambience Mixer, A-B Loop, ReplayGain).
+
+### Milestone 3 — Next-Gen Lyrics, Chords & TAKT Studio (S19)
+- Parser LRC karaoke per-kata + interpolasi halus, transpose chord (± semitone, slash chord, Capo helper, diagram jari gitar), dan **Timed Moments** (`lyricsAndChords.ts`).
+- **TAKT Studio** (`TaktStudioModal.tsx`, `studioRenderer.ts`): desain poster 9:16 & 1:1 100% di perangkat (S19).
+
+### Milestone 4 — Hybrid Auth, OAuth Token Vault (S15) & Cloud Sync
+- **S15 OAuth Token Vault** (`tokenVault.ts` + Electron `safeStorage` DPAPI IPC): nol token mentah di `localStorage`.
+- **OAuth 2.0 PKCE** (`oauthManager.ts`) untuk Google Drive (`appDataFolder` + `TAKT_Locker`), Spotify, YouTube Music, serta **Cloud Sync Union Merge & Deduplicator** (`cloudSync.ts`).
+
+### Milestone 5 — Ekosistem Sosial (S17 & S18)
+- Skema **Supabase Free Tier + Strict RLS (S18)** (`supabase/migrations/001_takt_social.sql`) + panduan setup (`docs/SOCIAL_SETUP.md`).
+- **TAKT DM Zero-Trust (S17)** anti-XSS/anti-phishing + E2EE AES-GCM opsional, **Music Notes 24 Jam**, **Streak Api (🔥/🔵/🟣/👑) + Weekly Freeze**, **TAKT Quiz**, **Music Calendar**, dan `SocialHubView.tsx`.
+
 ## [3.0.0] — TAKT v4 ("Aman, Menawan, Semua Lagu, Berdua & Keluarga")
 
 ### Keamanan (S1–S14)
