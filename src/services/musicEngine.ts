@@ -17,7 +17,17 @@ import {
   type AudioQuality,
   type RegionCode,
 } from '../utils/appPreferences';
-import { getTrackFallbackColor, parseLrc } from '../utils/colorAndLyrics';
+import {
+  fetchLyricsCascade,
+  getTrackFallbackColor,
+  parseLrc,
+} from '../utils/colorAndLyrics';
+import {
+  analyzeTrackPsychology,
+  canonicalTitleKey,
+  normalizeTrackMetadata,
+  type TrackLanguageProfile,
+} from '../utils/musicPsychology';
 import {
   dataTracker,
   getCachedApiResponse,
@@ -639,74 +649,272 @@ export async function resolveFullPlayback(
   return resolveBestStream(track, effQuality, signal, timeoutBudget);
 }
 
+const COMPILATION_SPAM_REGEX =
+  /(full\s*album|nonstop|non[\s-]*stop|1\s*jam|2\s*jam|3\s*jam|1\s*hour|2\s*hours|no\s*iklan|tanpa\s*iklan|\bplaylist\b|compilation|kompilasi|megamix|kumpulan\s*lagu|best\s*of\s*20\d\d|lagu\s*terbaru\s*20\d\d\s*full)/i;
+
+const UNOFFICIAL_VERSION_REGEX =
+  /\b(cover|remix|sped\s*up|slowed|reverb|nightcore|karaoke|8d\s*audio|lirik\s*video|lyrics?\s*video)\b/i;
+
 /**
- * Finds related songs for Auto-Radio when queue reaches end, avoiding recently played tracks.
+ * Strict anti-spam filter: rejects compilation/long videos (>10 min) and preview-only items.
+ */
+export function isCompilationOrSpamTrack(track: Track): boolean {
+  if (track.isPreviewOnly) return true;
+  if (typeof track.duration === 'number' && track.duration > 600) return true;
+  const hay = `${track.title} ${track.album || ''}`;
+  if (COMPILATION_SPAM_REGEX.test(hay)) return true;
+  return false;
+}
+
+/**
+ * Strict anti-duplicate check: rejects covers, remixes, sped up, slowed, live, or lyrics
+ * versions of the exact same song title.
+ */
+export function isSameSongDuplicate(seedTitle: string, candidateTitle: string): boolean {
+  const a = normalizeTrackMetadata(seedTitle, '').canonicalKey || canonicalTitleKey(seedTitle);
+  const b =
+    normalizeTrackMetadata(candidateTitle, '').canonicalKey || canonicalTitleKey(candidateTitle);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Scores a candidate track against the seed track by Language/Region DNA, BPM closeness (<=22),
+ * Circumplex Mood alignment, and genre harmony.
+ */
+export function scoreSmartQueueCandidate(seed: Track, candidate: Track): number {
+  const seedPsych = analyzeTrackPsychology(seed);
+  const candPsych = analyzeTrackPsychology(candidate);
+
+  let score = 0;
+
+  // 1. Language / cultural style match (highest weight)
+  if (seedPsych.languageProfile === candPsych.languageProfile) {
+    score += 48;
+  } else if (
+    (seedPsych.languageProfile === 'id' && candPsych.languageProfile === 'dangdut') ||
+    (seedPsych.languageProfile === 'dangdut' && candPsych.languageProfile === 'id')
+  ) {
+    score -= 10;
+  } else if (seedPsych.languageProfile !== 'global' && candPsych.languageProfile !== 'global') {
+    score -= 34;
+  }
+
+  // 2. BPM closeness (target diff <= 22 BPM)
+  const bpmDiff = Math.abs(seedPsych.estimatedBpm - candPsych.estimatedBpm);
+  if (bpmDiff <= 22) {
+    score += 32 - bpmDiff * 0.8;
+  } else if (bpmDiff <= 34) {
+    score += 6;
+  } else {
+    score -= 16;
+  }
+
+  // 3. Mood / Circumplex alignment (Valence x Arousal)
+  const moodDist = Math.hypot(
+    seedPsych.valence - candPsych.valence,
+    seedPsych.arousal - candPsych.arousal
+  );
+  score += Math.max(-18, 28 - moodDist * 18);
+
+  // 4. Genre token overlap
+  const seedGenre = (seed.genre || '').toLowerCase();
+  const candGenre = (candidate.genre || '').toLowerCase();
+  if (seedGenre && candGenre && (seedGenre === candGenre || seedGenre.includes(candGenre) || candGenre.includes(seedGenre))) {
+    score += 10;
+  }
+
+  // 5. Penalize unofficial cover/remix/sped-up versions unless the seed itself is one
+  const seedIsUnofficial = UNOFFICIAL_VERSION_REGEX.test(seed.title);
+  const candIsUnofficial = UNOFFICIAL_VERSION_REGEX.test(candidate.title);
+  if (!seedIsUnofficial && candIsUnofficial) {
+    score -= 22;
+  }
+
+  return Math.round(score * 10) / 10;
+}
+
+/**
+ * Filters, scores, deduplicates, and diversifies (max 2 tracks per artist) candidate tracks
+ * into a cohesive Spotify-Radio-grade Smart Queue.
+ */
+export function rankSmartQueueCandidates(
+  seedTrack: Track,
+  candidates: Track[],
+  excludeTrackIds: string[] = [],
+  excludeTitles: string[] = [],
+  maxResults = 10
+): Track[] {
+  const excludedIds = new Set(excludeTrackIds);
+  excludedIds.add(seedTrack.id);
+
+  const seedNorm = normalizeTrackMetadata(seedTrack.title, seedTrack.artist);
+  const blockedTitleKeys = new Set<string>();
+  if (seedNorm.canonicalKey) blockedTitleKeys.add(seedNorm.canonicalKey);
+  for (const t of excludeTitles) {
+    const k = normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t);
+    if (k.length >= 4) blockedTitleKeys.add(k);
+  }
+
+  const scored: Array<{ track: Track; score: number; artistKey: string; titleKey: string }> = [];
+  const seenIds = new Set<string>(excludedIds);
+
+  for (const cand of candidates) {
+    if (!cand || seenIds.has(cand.id)) continue;
+    if (isCompilationOrSpamTrack(cand)) continue;
+    if (isSameSongDuplicate(seedTrack.title, cand.title)) continue;
+
+    const candNorm = normalizeTrackMetadata(cand.title, cand.artist);
+    const titleKey = candNorm.canonicalKey || canonicalTitleKey(cand.title);
+    if (titleKey.length >= 4 && blockedTitleKeys.has(titleKey)) continue;
+
+    seenIds.add(cand.id);
+    scored.push({
+      track: cand,
+      score: scoreSmartQueueCandidate(seedTrack, cand),
+      artistKey: (candNorm.cleanArtist || cand.artist || 'unknown').toLowerCase().trim(),
+      titleKey,
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const result: Track[] = [];
+  const artistCounts = new Map<string, number>();
+  const acceptedTitleKeys = new Set<string>(blockedTitleKeys);
+
+  for (const entry of scored) {
+    if (result.length >= maxResults) break;
+
+    // Prevent same-title duplicates within the generated queue itself
+    if (entry.titleKey.length >= 4) {
+      let dupInQueue = false;
+      for (const existing of acceptedTitleKeys) {
+        if (
+          existing === entry.titleKey ||
+          (existing.length >= 4 &&
+            (existing.includes(entry.titleKey) || entry.titleKey.includes(existing)))
+        ) {
+          dupInQueue = true;
+          break;
+        }
+      }
+      if (dupInQueue) continue;
+    }
+
+    // Max 2 tracks from the same artist for variety
+    const currentArtistCount = artistCounts.get(entry.artistKey) || 0;
+    if (currentArtistCount >= 2) continue;
+
+    artistCounts.set(entry.artistKey, currentArtistCount + 1);
+    if (entry.titleKey.length >= 4) acceptedTitleKeys.add(entry.titleKey);
+    result.push(entry.track);
+  }
+
+  return result;
+}
+
+function buildSmartRadioQueries(
+  cleanArtist: string,
+  lang: TrackLanguageProfile,
+  quadrantLabel: string,
+  bpm: number
+): [string, string] {
+  const isMelancholic = quadrantLabel.includes('Reflektif') || bpm < 92;
+  const isEnergetic = quadrantLabel.includes('Energik') || bpm >= 116;
+
+  switch (lang) {
+    case 'id':
+      return [
+        cleanArtist
+          ? `${cleanArtist} pop indonesia hits`
+          : 'pop indonesia hits populer',
+        isMelancholic
+          ? 'lagu pop indonesia galau ballad populer mahalini tiara andini tulus'
+          : 'pop indonesia populer terbaru hindia juicy luicy bernadya',
+      ];
+    case 'dangdut':
+      return [
+        cleanArtist ? `${cleanArtist} koplo hits` : 'dangdut koplo populer',
+        'lagu jawa koplo populer denny caknan happy asmara',
+      ];
+    case 'kpop':
+      return [
+        cleanArtist ? `${cleanArtist} kpop hits` : 'kpop top hits',
+        isMelancholic ? 'korean ballad ost hits' : 'kpop popular songs mix',
+      ];
+    case 'jpop':
+      return [
+        cleanArtist ? `${cleanArtist} jpop songs` : 'jpop top hits',
+        isMelancholic ? 'jpop emotional ballad anime ost' : 'jpop city pop hits',
+      ];
+    case 'phonk':
+      return [
+        cleanArtist ? `${cleanArtist} phonk` : 'drift phonk hits',
+        'phonk brazilian funk energetic bass',
+      ];
+    case 'lofi':
+      return [
+        cleanArtist ? `${cleanArtist} lofi` : 'lofi chill beats',
+        'chillhop ambient study focus instrumental',
+      ];
+    default:
+      return [
+        cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
+          ? `${cleanArtist} similar songs`
+          : 'global pop hits official audio',
+        isMelancholic
+          ? 'emotional indie pop ballad hits'
+          : isEnergetic
+            ? 'upbeat pop electronic dance hits'
+            : 'indie pop chill hits',
+      ];
+  }
+}
+
+/**
+ * Smart Seed-Matched Auto-Radio / Queue Engine (v5.4):
+ * Extracts clean DNA from the seed track, queries genre/language/mood-aligned candidates,
+ * scores by language + BPM (<=22) + mood, enforces max 2 per artist, and rejects duplicates/compilations.
  */
 export async function fetchAutoRadioTracks(
   seedTrack: Track,
   excludeTrackIds: string[],
-  regionCode: RegionCode = 'ID'
+  regionCode: RegionCode = 'ID',
+  excludeTitles: string[] = []
 ): Promise<Track[]> {
-  const excluded = new Set(excludeTrackIds);
-  excluded.add(seedTrack.id);
+  const psych = analyzeTrackPsychology(seedTrack);
+  const [queryA, queryB] = buildSmartRadioQueries(
+    psych.cleanArtist,
+    psych.languageProfile,
+    psych.quadrantLabel,
+    psych.estimatedBpm
+  );
 
-  const cleanArtist = seedTrack.artist
-    .replace(/\s*(official|music|channel|vevo|topic)$/i, '')
-    .trim();
-
-  // Diverse randomized radio discovery queries so queue never repeats search results
-  const discoverySeeds =
-    regionCode === 'ID'
-      ? [
-          'lagu indonesia hits populer',
-          'indie pop indonesia santai',
-          'top charts music mix',
-          'chill acoustic hits',
-          'pop hits viral terbaru',
-        ]
-      : [
-          'top pop hits mix',
-          'indie chill vibes playlist',
-          'global viral hits music',
-          'acoustic pop favorites',
-          'feel good music mix',
-        ];
-
-  const primaryQuery =
-    cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
-      ? `${cleanArtist} radio mix`
-      : `${seedTrack.genre || 'pop'} hits mix`;
-  const randomSeed = discoverySeeds[Math.floor(Math.random() * discoverySeeds.length)];
-
-  const [resPrimary, resVariety] = await Promise.all([
-    searchAllSources(primaryQuery, {
-      limit: 10,
+  const [resA, resB] = await Promise.all([
+    searchAllSources(queryA, {
+      limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
       expandUnofficial: false,
     }).catch(() => ({ tracks: [] as Track[] })),
-    searchAllSources(randomSeed, {
-      limit: 10,
+    searchAllSources(queryB, {
+      limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
       expandUnofficial: false,
     }).catch(() => ({ tracks: [] as Track[] })),
   ]);
 
-  const seenIds = new Set<string>(excluded);
-  const pool: Track[] = [];
-  for (const t of [...resPrimary.tracks, ...resVariety.tracks]) {
-    if (!seenIds.has(t.id) && !t.isPreviewOnly) {
-      seenIds.add(t.id);
-      pool.push(t);
-    }
-  }
-
-  // Fisher-Yates shuffle for genuinely random queue order
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-
-  return pool.slice(0, 10);
+  return rankSmartQueueCandidates(
+    seedTrack,
+    [...resA.tracks, ...resB.tracks],
+    excludeTrackIds,
+    excludeTitles,
+    10
+  );
 }
 
 /**
@@ -745,7 +953,8 @@ export async function importPublicPlaylist(url: string): Promise<{
 }
 
 /**
- * Fetches synchronized lyrics from IndexedDB (offline-first!), 30-min cache, or LRCLIB API.
+ * Fetches synchronized lyrics from IndexedDB (offline-first!), 30-min cache,
+ * or 3-Layer Smart LRCLIB Cascade (exact -> title+artist search -> title-only channel rescue).
  */
 export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
   const offlineMeta = await getOfflineMeta(track.id);
@@ -762,19 +971,10 @@ export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
     return { synced: [], plain: null, instrumental: true };
   }
 
-  const cacheKey = `lyrics_v3:${track.id}`;
-  const cached = getCachedApiResponse<{
-    syncedLyrics?: string | null;
-    plainLyrics?: string | null;
-    instrumental?: boolean;
-  }>(cacheKey);
-  if (cached) {
-    return {
-      synced: parseLrc(cached.data.syncedLyrics),
-      plain: cached.data.plainLyrics || null,
-      syncedRaw: cached.data.syncedLyrics || null,
-      instrumental: cached.data.instrumental,
-    };
+  const cacheKey = `lyrics_v4:${track.id}`;
+  const cached = getCachedApiResponse<LyricsData>(cacheKey);
+  if (cached && (cached.data.synced.length > 0 || cached.data.plain || cached.data.instrumental)) {
+    return cached.data;
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -782,27 +982,11 @@ export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
   }
 
   try {
-    const params = new URLSearchParams({
-      title: track.title,
-      artist: track.artist,
-      duration: String(Math.round(track.duration || 0)),
-    });
-    const res = await fetch(apiUrl(`/api/lyrics?${params.toString()}`));
-    if (!res.ok) return { synced: [], plain: null };
-    const text = await res.text();
-    dataTracker.addApiBytes(new Blob([text]).size);
-    const data = JSON.parse(text) as {
-      syncedLyrics?: string | null;
-      plainLyrics?: string | null;
-      instrumental?: boolean;
-    };
-    setCachedApiResponse(cacheKey, data);
-    return {
-      synced: parseLrc(data.syncedLyrics),
-      plain: data.plainLyrics || null,
-      syncedRaw: data.syncedLyrics || null,
-      instrumental: data.instrumental,
-    };
+    const result = await fetchLyricsCascade(track);
+    if (result.synced.length > 0 || result.plain || result.instrumental) {
+      setCachedApiResponse(cacheKey, result);
+    }
+    return result;
   } catch {
     return { synced: [], plain: null };
   }

@@ -322,7 +322,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </span>
                           )}
                           {userProfile.providers.spotify && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10.5px] font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.12] text-[#FFFFFF] text-[10.5px] font-semibold">
                               <Check className="w-3 h-3" /> Spotify
                             </span>
                           )}

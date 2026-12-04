@@ -28,9 +28,11 @@ import {
   addTrackToEnd,
   checkQueueParity,
   clearQueueKeepCurrent,
+  deduplicateQueue as deduplicateQueueState,
   insertTrackAfterCurrent,
   moveTrack,
   removeTrackByIndex,
+  replaceUpcomingQueue as replaceUpcomingQueueState,
   resolveTrackByMediaId,
 } from '../player/queueController';
 import { diagLog } from '../lib/diag';
@@ -72,7 +74,7 @@ import {
   type Track,
 } from '../types/music';
 import { resolveEffectiveQuality, type AudioQuality } from '../utils/appPreferences';
-import { extractDominantColor, getTrackFallbackColor } from '../utils/colorAndLyrics';
+import { extractDominantColor, getTrackFallbackColor, parseLrc } from '../utils/colorAndLyrics';
 import { dataTracker } from '../utils/dataTracker';
 
 const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
@@ -256,6 +258,9 @@ export interface AudioPlayerController {
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
+  replaceUpcomingQueue: (tracks: Track[]) => void;
+  deduplicateQueue: () => number;
+  selectLyricsCandidate: (index: number) => void;
   jumpToQueueIndex: (index: number) => Promise<void>;
   // EQ & DSP Pro
   setEqEnabled: (enabled: boolean) => void;
@@ -2565,6 +2570,44 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
   }, []);
 
+  const replaceUpcomingQueue = useCallback((tracks: Track[]) => {
+    const next = replaceUpcomingQueueState(
+      { items: queueRef.current, currentIndex: queueIndexRef.current },
+      tracks
+    );
+    setQueue(next.items);
+    queueRef.current = next.items;
+    setQueueIndex(next.currentIndex);
+  }, []);
+
+  const deduplicateQueue = useCallback((): number => {
+    const { next, removedCount } = deduplicateQueueState({
+      items: queueRef.current,
+      currentIndex: queueIndexRef.current,
+    });
+    if (removedCount > 0) {
+      setQueue(next.items);
+      queueRef.current = next.items;
+      setQueueIndex(next.currentIndex);
+    }
+    return removedCount;
+  }, []);
+
+  const selectLyricsCandidate = useCallback((index: number) => {
+    setLyrics((prev) => {
+      if (!prev?.candidates || index < 0 || index >= prev.candidates.length) return prev;
+      const chosen = prev.candidates[index];
+      return {
+        ...prev,
+        synced: parseLrc(chosen.syncedLyrics),
+        plain: chosen.plainLyrics || null,
+        syncedRaw: chosen.syncedLyrics || null,
+        instrumental: chosen.instrumental,
+        activeCandidateIndex: index,
+      };
+    });
+  }, []);
+
   const jumpToQueueIndex = useCallback(
     async (index: number) => {
       const list = queueRef.current;
@@ -3361,6 +3404,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     removeFromQueue,
     moveQueueItem,
     clearQueue,
+    replaceUpcomingQueue,
+    deduplicateQueue,
+    selectLyricsCandidate,
     jumpToQueueIndex,
     setEqEnabled,
     setEqBandGain,

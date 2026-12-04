@@ -130,12 +130,26 @@ export interface SyncedLyricLine {
   text: string;
 }
 
+export interface LyricsCandidate {
+  id: number;
+  trackName: string;
+  artistName: string;
+  albumName?: string;
+  duration?: number;
+  syncedLyrics: string | null;
+  plainLyrics: string | null;
+  instrumental?: boolean;
+  sourceLayer: 1 | 2 | 3;
+}
+
 export interface LyricsData {
   synced: SyncedLyricLine[];
   plain: string | null;
   syncedRaw?: string | null;
   instrumental?: boolean;
   fromOffline?: boolean;
+  candidates?: LyricsCandidate[];
+  activeCandidateIndex?: number;
 }
 
 export interface CustomPlaylist {

@@ -353,15 +353,25 @@ export default function App() {
   recentlyPlayedRef.current = recentlyPlayed;
   const preferencesRef = useRef<AppPreferences>(preferences);
   preferencesRef.current = preferences;
+  const [smartQueueSeedTitle, setSmartQueueSeedTitle] = useState<string | null>(null);
+  const [refreshingSmartQueue, setRefreshingSmartQueue] = useState(false);
+  const smartQueueAutoSeededIdRef = useRef<string | null>(null);
 
   const handleQueueEnded = useCallback(
     async (lastTrack: Track): Promise<Track[]> => {
       const prefs = preferencesRef.current;
       const excludeIds = Array.from(new Set([lastTrack.id, ...playedHistoryIdsRef.current]));
+      const excludeTitles = recentlyPlayedRef.current.slice(0, 12).map((t) => t.title);
       if (prefs.autoRadioEnabled && (typeof navigator === 'undefined' || navigator.onLine)) {
-        const radioTracks = await fetchAutoRadioTracks(lastTrack, excludeIds, prefs.regionCode);
+        const radioTracks = await fetchAutoRadioTracks(
+          lastTrack,
+          excludeIds,
+          prefs.regionCode,
+          excludeTitles
+        );
         if (radioTracks.length > 0) {
-          showToast(`Auto-Radio menambahkan ${radioTracks.length} lagu serupa.`);
+          setSmartQueueSeedTitle(lastTrack.title);
+          showToast(`Antrean Pintar menambahkan ${radioTracks.length} lagu selaras.`);
           return radioTracks;
         }
       }
@@ -388,6 +398,69 @@ export default function App() {
     onTrackStarted: handleTrackStarted,
     onQueueEnded: handleQueueEnded,
   });
+
+  // Smart Queue Auto-Populate: when user plays 1 track from Home/Search, fill matching upcoming queue in background
+  useEffect(() => {
+    const active = player.currentTrack;
+    if (
+      !active ||
+      active.source === 'studio' ||
+      !preferences.autoRadioEnabled ||
+      player.queue.length > 1 ||
+      smartQueueAutoSeededIdRef.current === active.id ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+    ) {
+      return;
+    }
+
+    smartQueueAutoSeededIdRef.current = active.id;
+    let cancelled = false;
+    const excludeIds = Array.from(new Set([active.id, ...playedHistoryIdsRef.current]));
+    const excludeTitles = recentlyPlayedRef.current.slice(0, 12).map((t) => t.title);
+
+    void fetchAutoRadioTracks(active, excludeIds, preferences.regionCode, excludeTitles).then(
+      (smartTracks) => {
+        if (cancelled || smartTracks.length === 0) return;
+        setSmartQueueSeedTitle(active.title);
+        player.replaceUpcomingQueue(smartTracks);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [player.currentTrack, player.queue.length, player.replaceUpcomingQueue, preferences.autoRadioEnabled, preferences.regionCode]);
+
+  const handleRefreshSmartQueue = useCallback(async () => {
+    const active = player.currentTrack;
+    if (!active || refreshingSmartQueue) return;
+    setRefreshingSmartQueue(true);
+    try {
+      const excludeIds = Array.from(new Set([active.id, ...playedHistoryIdsRef.current]));
+      const excludeTitles = recentlyPlayedRef.current.slice(0, 10).map((t) => t.title);
+      const fresh = await fetchAutoRadioTracks(
+        active,
+        excludeIds,
+        preferencesRef.current.regionCode,
+        excludeTitles
+      );
+      if (fresh.length > 0) {
+        // Light Fisher-Yates shuffle on top-ranked matches for fresh variety
+        const shuffled = [...fresh];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        player.replaceUpcomingQueue(shuffled);
+        setSmartQueueSeedTitle(active.title);
+        showToast(`Antrean Pintar diperbarui (${shuffled.length} lagu selaras).`);
+      } else {
+        showToast('Belum ada rekomendasi baru untuk lagu ini.');
+      }
+    } finally {
+      setRefreshingSmartQueue(false);
+    }
+  }, [player, refreshingSmartQueue, showToast]);
 
   const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
   const likedIds = useMemo(() => getLikedTrackIds(playlists), [playlists]);
@@ -1848,6 +1921,10 @@ export default function App() {
         open={queueOpen}
         player={player}
         offlineIds={offlineIds}
+        seedTrackTitle={smartQueueSeedTitle}
+        refreshingSmartQueue={refreshingSmartQueue}
+        onRefreshSmartQueue={() => void handleRefreshSmartQueue()}
+        onToast={showToast}
         onClose={() => setQueueOpen(false)}
       />
 

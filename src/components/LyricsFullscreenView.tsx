@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDown,
   Bookmark,
   Check,
   Guitar,
   Languages,
+  ListFilter,
   MessageCircle,
   Pause,
   Play,
@@ -231,6 +233,11 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   const [momentNote, setMomentNote] = useState('');
   const [momentFeedback, setMomentFeedback] = useState<string | null>(null);
 
+  // Manual scroll pause + "Kembali ke Baris Aktif" + LRCLIB version switcher
+  const [userScrolling, setUserScrolling] = useState(false);
+  const [versionPickerOpen, setVersionPickerOpen] = useState(false);
+  const manualScrollTimerRef = useRef<number | null>(null);
+
   const activeLineRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -243,7 +250,15 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     setSelectedIndices([]);
     setSelectMode(false);
     setSelectedChord(null);
+    setUserScrolling(false);
+    setVersionPickerOpen(false);
   }, [open, track]);
+
+  useEffect(() => {
+    return () => {
+      if (manualScrollTimerRef.current) window.clearTimeout(manualScrollTimerRef.current);
+    };
+  }, []);
 
   const karaokeLines = useMemo(() => {
     if (!track) return [];
@@ -264,12 +279,26 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   }, [karaokeLines, player.currentTime]);
 
   useEffect(() => {
-    if (!open || activeLineIndex < 0 || selectMode) return;
+    if (!open || activeLineIndex < 0 || selectMode || userScrolling) return;
     activeLineRef.current?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [activeLineIndex, open, selectMode]);
+  }, [activeLineIndex, open, selectMode, userScrolling]);
+
+  const handleManualScrollIntent = () => {
+    setUserScrolling(true);
+    if (manualScrollTimerRef.current) window.clearTimeout(manualScrollTimerRef.current);
+    manualScrollTimerRef.current = window.setTimeout(() => {
+      setUserScrolling(false);
+    }, 9000);
+  };
+
+  const handleResumeAutoScroll = () => {
+    if (manualScrollTimerRef.current) window.clearTimeout(manualScrollTimerRef.current);
+    setUserScrolling(false);
+    activeLineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   if (!open || !track) return null;
 
@@ -450,6 +479,24 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             <span>{selectMode ? `Pilih (${selectedIndices.length}/5)` : 'Pilih Lirik'}</span>
           </button>
 
+          {player.lyrics?.candidates && player.lyrics.candidates.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                setVersionPickerOpen((v) => !v);
+              }}
+              className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                versionPickerOpen
+                  ? 'bg-[#FFFFFF] text-[#090909]'
+                  : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+              }`}
+            >
+              <ListFilter className="w-3.5 h-3.5" />
+              <span>Pilih Versi Lirik Lain ({player.lyrics.candidates.length})</span>
+            </button>
+          )}
+
           {chordMode && (
             <div className="ml-auto inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-black/40 border border-white/10 text-xs font-mono">
               <span className="text-white/60">Nada</span>
@@ -476,10 +523,66 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             </div>
           )}
         </div>
+        {/* LRCLIB Alternate Lyrics Version Switcher */}
+        {versionPickerOpen && player.lyrics?.candidates && player.lyrics.candidates.length > 1 && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#141414] border border-white/[0.12] p-2.5 space-y-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-white/55 px-1.5">
+              Pilih Versi Lirik (LRCLIB)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto no-scrollbar">
+              {player.lyrics.candidates.map((cand, ci) => {
+                const isCurrentVer = (player.lyrics?.activeCandidateIndex ?? 0) === ci;
+                return (
+                  <button
+                    key={`${cand.id}-${ci}`}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.selectLyricsCandidate(ci);
+                      setVersionPickerOpen(false);
+                    }}
+                    className={`rounded-xl px-3 py-2 text-left border transition-colors cursor-pointer ${
+                      isCurrentVer
+                        ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                        : 'bg-[#090909] text-white/85 border-white/[0.10] hover:border-white/30'
+                    }`}
+                  >
+                    <p className="text-xs font-bold truncate">{cand.trackName}</p>
+                    <p
+                      className={`text-[10.5px] truncate ${
+                        isCurrentVer ? 'text-[#090909]/70' : 'text-white/55'
+                      }`}
+                    >
+                      {cand.artistName}
+                      {cand.syncedLyrics ? ' · Sync' : ' · Teks'}
+                      {cand.duration ? ` · ${formatDuration(cand.duration)}` : ''}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Synced Word-by-Word Karaoke Lyrics Stream */}
-      <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-8 no-scrollbar">
+      <div
+        onWheel={handleManualScrollIntent}
+        onTouchMove={handleManualScrollIntent}
+        className="relative flex-1 overflow-y-auto px-5 sm:px-8 py-8 no-scrollbar"
+      >
+        {userScrolling && activeLineIndex >= 0 && (
+          <div className="sticky top-2 z-20 flex justify-center pointer-events-none">
+            <button
+              type="button"
+              onClick={handleResumeAutoScroll}
+              className="pointer-events-auto h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold shadow-xl inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+              <span>Kembali ke Baris Aktif</span>
+            </button>
+          </div>
+        )}
         <div className="max-w-2xl mx-auto space-y-6 pb-20">
           {karaokeLines.length === 0 ? (
             <div className="py-20 text-center space-y-2">
@@ -566,12 +669,12 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     )}
 
                     <p
-                      className={`font-display leading-snug transition-all duration-300 ${
+                      className={`font-display leading-snug transition-all duration-300 origin-left ${
                         isActive
-                          ? 'text-2xl sm:text-4xl font-bold tracking-tight'
+                          ? 'text-2xl sm:text-4xl font-extrabold tracking-tight text-[#FFFFFF] scale-[1.02]'
                           : isPast
-                            ? 'text-lg sm:text-2xl font-semibold text-white/32'
-                            : 'text-lg sm:text-2xl font-semibold text-white/55'
+                            ? 'text-lg sm:text-2xl font-semibold text-white/35'
+                            : 'text-lg sm:text-2xl font-semibold text-white/35'
                       }`}
                     >
                       {isActive && line.words.length > 0

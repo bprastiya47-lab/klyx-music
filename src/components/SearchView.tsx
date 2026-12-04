@@ -181,7 +181,7 @@ function getBadgeStyle(badge?: TrackBadge): { label: string; className: string }
     case 'lirik':
       return {
         label: 'Lirik',
-        className: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
+        className: 'bg-white/[0.12] text-[#FFFFFF] border-white/25',
       };
     case 'fans':
       return {

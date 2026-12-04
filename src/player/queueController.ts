@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import { canonicalTitleKey, normalizeTrackMetadata } from '../utils/musicPsychology';
 
 export interface QueueState {
   items: Track[];
@@ -108,6 +109,76 @@ export function clearQueueKeepCurrent(state: QueueState): QueueState {
     };
   }
   return { items: [], currentIndex: -1 };
+}
+
+/**
+ * Replaces all upcoming tracks (after currentIndex) with a fresh Smart Queue list,
+ * preserving the currently playing track and any already-played history before it.
+ */
+export function replaceUpcomingQueue(state: QueueState, upcoming: Track[]): QueueState {
+  if (state.currentIndex < 0 || state.currentIndex >= state.items.length) {
+    return { items: upcoming, currentIndex: upcoming.length > 0 ? 0 : -1 };
+  }
+  const kept = state.items.slice(0, state.currentIndex + 1);
+  const keptIds = new Set(kept.map((t) => t.id));
+  const keptTitles = new Set(
+    kept.map((t) => normalizeTrackMetadata(t.title, t.artist).canonicalKey).filter(Boolean)
+  );
+  const filteredUpcoming: Track[] = [];
+  for (const tr of upcoming) {
+    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    if (keptIds.has(tr.id)) continue;
+    if (key.length >= 4 && keptTitles.has(key)) continue;
+    keptIds.add(tr.id);
+    if (key.length >= 4) keptTitles.add(key);
+    filteredUpcoming.push(tr);
+  }
+  return {
+    items: [...kept, ...filteredUpcoming],
+    currentIndex: state.currentIndex,
+  };
+}
+
+/**
+ * Removes duplicate track IDs and duplicate canonical song titles (covers/remixes of the same title)
+ * while always preserving the currently playing track.
+ */
+export function deduplicateQueue(state: QueueState): { next: QueueState; removedCount: number } {
+  const currentTrack =
+    state.currentIndex >= 0 && state.currentIndex < state.items.length
+      ? state.items[state.currentIndex]
+      : null;
+
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  if (currentTrack) {
+    seenIds.add(currentTrack.id);
+    const ck = normalizeTrackMetadata(currentTrack.title, currentTrack.artist).canonicalKey;
+    if (ck.length >= 4) seenKeys.add(ck);
+  }
+
+  const nextItems: Track[] = [];
+  let nextCurrentIndex = -1;
+
+  state.items.forEach((tr, idx) => {
+    if (idx === state.currentIndex) {
+      nextCurrentIndex = nextItems.length;
+      nextItems.push(tr);
+      return;
+    }
+    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    if (seenIds.has(tr.id) || (key.length >= 4 && seenKeys.has(key))) {
+      return;
+    }
+    seenIds.add(tr.id);
+    if (key.length >= 4) seenKeys.add(key);
+    nextItems.push(tr);
+  });
+
+  return {
+    next: { items: nextItems, currentIndex: nextCurrentIndex },
+    removedCount: state.items.length - nextItems.length,
+  };
 }
 
 export function resolveTrackByMediaId(
