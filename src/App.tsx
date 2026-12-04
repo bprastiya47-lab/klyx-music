@@ -72,8 +72,13 @@ import { recordWrappedEvent } from './services/wrappedStore';
 import {
   handleOAuthCallback,
   loadUserAuthProfile,
+  saveUserAuthProfile,
   type UserAuthProfile,
 } from './services/auth/oauthManager';
+import {
+  extractProfileMetaFromSession,
+  supabase,
+} from './services/social/supabaseClient';
 import { TAKT_HUB_ICONS, type CommandAction } from './components/CommandPalette';
 
 // Perceptual performance: code-split secondary views & heavy modals
@@ -326,6 +331,52 @@ export default function App() {
       void listenerHandle?.remove();
     };
   }, [handleUpdatePreferences, showToast]);
+
+  // Keep Header, Settings, and TAKT Sosial reactively synced with Supabase Auth state
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') && session) {
+        const meta = extractProfileMetaFromSession(session);
+        const existing = loadUserAuthProfile();
+        const nextProfile: UserAuthProfile = {
+          name: meta.name,
+          email: meta.email,
+          avatarUrl: meta.avatarUrl,
+          providers: { ...(existing?.providers || {}), google: true },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        setUserProfile(nextProfile);
+        if (meta.name) {
+          handleUpdatePreferences({ listenerName: meta.name });
+        }
+      } else if (event === 'SIGNED_OUT') {
+        saveUserAuthProfile(null);
+        setUserProfile(null);
+      }
+    });
+
+    // Hydrate existing active session on mount if tokens exist in vault
+    void supabase.auth.getSession().then(({ data: sessionData }) => {
+      if (sessionData.session) {
+        const meta = extractProfileMetaFromSession(sessionData.session);
+        const existing = loadUserAuthProfile();
+        const nextProfile: UserAuthProfile = {
+          name: meta.name,
+          email: meta.email,
+          avatarUrl: meta.avatarUrl,
+          providers: { ...(existing?.providers || {}), google: true },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        setUserProfile(nextProfile);
+      }
+    });
+
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, [handleUpdatePreferences]);
 
   const handleTrackStarted = useCallback((track: Track) => {
     setRecentlyPlayed(pushRecentlyPlayed(track));

@@ -1,5 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
+import {
+  extractProfileMetaFromSession,
+  hasPendingSupabasePkce,
+  isSupabaseConfigured,
+  supabase,
+} from '../social/supabaseClient';
 import { deleteOAuthToken, saveOAuthToken } from './tokenVault';
 
 /**
@@ -160,7 +166,12 @@ export function saveUserAuthProfile(profile: UserAuthProfile | null): void {
 }
 
 export async function signOutUser(): Promise<void> {
-  await Promise.allSettled([deleteOAuthToken('google'), deleteOAuthToken('spotify')]);
+  await Promise.allSettled([
+    supabase.auth.signOut(),
+    deleteOAuthToken('supabase'),
+    deleteOAuthToken('google'),
+    deleteOAuthToken('spotify'),
+  ]);
   saveUserAuthProfile(null);
 }
 
@@ -189,7 +200,7 @@ export async function startOAuthLogin(
 
   if (provider === 'google') {
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
-    const supabaseUrl = env.VITE_SUPABASE_URL?.trim();
+    const supabaseReady = isSupabaseConfigured(env);
 
     // On native Android, offer the native Google Account Picker first to pre-fill login_hint
     let loginHint: string | undefined;
@@ -200,11 +211,32 @@ export async function startOAuthLogin(
       }
     }
 
-    if (supabaseUrl && !googleClientId) {
-      const hintQuery = loginHint ? `&query_params=${encodeURIComponent(`login_hint=${loginHint}`)}` : '';
-      const authUrl = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}${hintQuery}`;
-      if (isNative) window.open(authUrl, '_blank', 'noopener,noreferrer');
-      else window.location.assign(authUrl);
+    // PRIMARY PATH: Unify Google Login through Supabase Auth whenever Supabase is configured
+    // so TAKT Sosial, DM, Lingkar, Profiles & Google Drive Sync activate immediately!
+    if (supabaseReady) {
+      const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
+      if (options?.googleExtraScope === 'locker') {
+        scopes.push('https://www.googleapis.com/auth/drive.file');
+      } else if (options?.googleExtraScope === 'youtube') {
+        scopes.push('https://www.googleapis.com/auth/youtube.readonly');
+      }
+      const queryParams: Record<string, string> = {
+        access_type: 'offline',
+        prompt: 'consent',
+      };
+      if (loginHint) queryParams.login_hint = loginHint;
+
+      const res = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: redirectUri,
+          scopes: scopes.join(' '),
+          queryParams,
+        },
+      });
+      if (res.error) {
+        return { started: false, message: res.error };
+      }
       return { started: true };
     }
 
@@ -316,63 +348,77 @@ export async function handleOAuthCallback(
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
   const existingProfile = loadUserAuthProfile();
 
-  // Case 1: Supabase / Implicit hash access_token
+  // Case 1: Supabase / Implicit hash access_token (#access_token=...)
   if (accessTokenFromHash) {
+    if (isSupabaseConfigured(env)) {
+      const { data, error } = await supabase.auth.setSessionFromHash(hashParams);
+      if (data.session) {
+        const meta = extractProfileMetaFromSession(data.session);
+        const nextProfile: UserAuthProfile = {
+          name: meta.name,
+          email: meta.email,
+          avatarUrl: meta.avatarUrl,
+          providers: { ...(existingProfile?.providers || {}), google: true },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${meta.name}.` };
+      }
+      if (error) {
+        return { handled: true, message: `Gagal memverifikasi sesi login (${error}).` };
+      }
+    }
+
     const expiresIn = Number(hashParams.get('expires_in') || 3600);
     await saveOAuthToken('google', {
       accessToken: accessTokenFromHash,
       expiresAtMs: Date.now() + expiresIn * 1000,
     });
-
-    let name = existingProfile?.name || 'Pendengar TAKT';
-    let email = existingProfile?.email || '';
-    let avatarUrl = existingProfile?.avatarUrl || null;
-
-    const supabaseUrl = env.VITE_SUPABASE_URL?.trim();
-    const supabaseAnon = env.VITE_SUPABASE_ANON_KEY?.trim();
-    if (supabaseUrl && supabaseAnon) {
-      try {
-        const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
-          headers: {
-            Authorization: `Bearer ${accessTokenFromHash}`,
-            apikey: supabaseAnon,
-          },
-        });
-        if (res.ok) {
-          const user = (await res.json()) as {
-            email?: string;
-            user_metadata?: { full_name?: string; name?: string; avatar_url?: string; picture?: string };
-          };
-          name = user.user_metadata?.full_name || user.user_metadata?.name || name;
-          email = user.email || email;
-          const pic = user.user_metadata?.avatar_url || user.user_metadata?.picture;
-          if (pic?.startsWith('https://')) avatarUrl = pic;
-        }
-      } catch {
-        // Use fallback profile
-      }
-    }
-
     const nextProfile: UserAuthProfile = {
-      name,
-      email,
-      avatarUrl,
+      name: existingProfile?.name || 'Pendengar TAKT',
+      email: existingProfile?.email || '',
+      avatarUrl: existingProfile?.avatarUrl || null,
       providers: { ...(existingProfile?.providers || {}), google: true },
       syncedAt: Date.now(),
     };
     saveUserAuthProfile(nextProfile);
-    return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${name}.` };
+    return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${nextProfile.name}.` };
   }
 
-  // Case 2: PKCE Authorization Code (?code=...&state=...)
+  // Case 2: PKCE Authorization Code (?code=...) — Supabase PKCE first, then Spotify / standalone Google
   if (code) {
     let pending: PendingOAuthSession | null = null;
     try {
       const raw = sessionStorage.getItem(PENDING_PKCE_KEY);
       if (raw) pending = JSON.parse(raw) as PendingOAuthSession;
-      sessionStorage.removeItem(PENDING_PKCE_KEY);
     } catch {
       pending = null;
+    }
+
+    const isSpotifyCallback = pending?.provider === 'spotify';
+    if (!isSpotifyCallback && isSupabaseConfigured(env) && (hasPendingSupabasePkce() || !pending)) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (data.session) {
+        const meta = extractProfileMetaFromSession(data.session);
+        const nextProfile: UserAuthProfile = {
+          name: meta.name,
+          email: meta.email,
+          avatarUrl: meta.avatarUrl,
+          providers: { ...(existingProfile?.providers || {}), google: true },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${meta.name}.` };
+      }
+      if (error) {
+        return { handled: true, message: `Gagal menukar kode login (${error}).` };
+      }
+    }
+
+    try {
+      sessionStorage.removeItem(PENDING_PKCE_KEY);
+    } catch {
+      // Ignore
     }
 
     if (!pending || (state && pending.state !== state)) {

@@ -53,6 +53,7 @@ import {
   publishMusicNote,
   searchProfiles,
   sendDirectMessage,
+  supabase,
   touchMutualStreak,
   unfollowUser,
   updateListeningPresence,
@@ -223,6 +224,26 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }
   }, [initialMomentText, onClearInitialMoment]);
 
+  // Reactively listen to Supabase auth state changes (real-time login/logout sync)
+  useEffect(() => {
+    if (!supabaseReady) return;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user?.id) {
+        setSessionUserId(null);
+        setProfiles([]);
+        setFollowingIds([]);
+        setMutualIds([]);
+        setNotes([]);
+        setStreaks([]);
+      } else {
+        setSessionUserId(session.user.id);
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, [supabaseReady]);
+
   // Bootstrap real Supabase session & data when logged in
   useEffect(() => {
     if (!userProfile || !supabaseReady) {
@@ -266,7 +287,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selfUsername, supabaseReady, userProfile]);
+  }, [selfUsername, sessionUserId, supabaseReady, userProfile]);
 
   // Keep live listening presence updated in Supabase
   useEffect(() => {

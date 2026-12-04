@@ -1,4 +1,5 @@
-import { getOAuthToken } from '../auth/tokenVault';
+import { Capacitor } from '@capacitor/core';
+import { deleteOAuthToken, getOAuthToken, saveOAuthToken } from '../auth/tokenVault';
 import type { Track } from '../../types/music';
 import { computeStreakTier, sanitizeDmText, type StreakTier } from './dmAndStreak';
 
@@ -103,6 +104,73 @@ export interface SupabaseSessionUser {
   id: string;
   email: string;
   accessToken: string;
+  userMetadata?: {
+    full_name?: string;
+    name?: string;
+    avatar_url?: string;
+    picture?: string;
+    preferred_username?: string;
+  };
+}
+
+export type SupabaseAuthEvent =
+  | 'INITIAL_SESSION'
+  | 'SIGNED_IN'
+  | 'SIGNED_OUT'
+  | 'TOKEN_REFRESHED';
+
+export interface SupabaseAuthSession {
+  access_token: string;
+  refresh_token?: string;
+  expires_in?: number;
+  expires_at?: number;
+  provider_token?: string | null;
+  provider_refresh_token?: string | null;
+  user: {
+    id: string;
+    email?: string;
+    user_metadata?: {
+      full_name?: string;
+      name?: string;
+      avatar_url?: string;
+      picture?: string;
+      preferred_username?: string;
+    };
+  };
+}
+
+type AuthStateListener = (
+  event: SupabaseAuthEvent,
+  session: SupabaseAuthSession | null
+) => void;
+
+const SB_PKCE_VERIFIER_KEY = 'takt_sb_pkce_verifier_v1';
+const authListeners = new Set<AuthStateListener>();
+let activeAuthSession: SupabaseAuthSession | null = null;
+
+function notifyAuthState(event: SupabaseAuthEvent, session: SupabaseAuthSession | null): void {
+  activeAuthSession = session;
+  for (const listener of authListeners) {
+    try {
+      listener(event, session);
+    } catch {
+      // Ignore individual listener errors
+    }
+  }
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function createSupabasePkce(): Promise<{ verifier: string; challenge: string }> {
+  const bytes = crypto.getRandomValues(new Uint8Array(48));
+  const verifier = toBase64Url(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = toBase64Url(new Uint8Array(digest));
+  return { verifier, challenge };
 }
 
 export function getSupabaseConfig(
@@ -125,13 +193,344 @@ export function isSupabaseConfigured(env?: Record<string, string | undefined>): 
 }
 
 async function getAccessToken(): Promise<string | null> {
+  if (activeAuthSession?.access_token) {
+    if (!activeAuthSession.expires_at || activeAuthSession.expires_at * 1000 > Date.now() + 10_000) {
+      return activeAuthSession.access_token;
+    }
+  }
   try {
-    const tok = await getOAuthToken('google');
-    if (!tok || !tok.accessToken) return null;
-    if (tok.expiresAtMs && tok.expiresAtMs < Date.now() - 10_000) return null;
-    return tok.accessToken;
+    const sbTok = await getOAuthToken('supabase');
+    if (sbTok?.accessToken) {
+      if (!sbTok.expiresAtMs || sbTok.expiresAtMs > Date.now() + 10_000) {
+        return sbTok.accessToken;
+      }
+    }
+    const googleTok = await getOAuthToken('google');
+    if (googleTok?.accessToken) {
+      if (!googleTok.expiresAtMs || googleTok.expiresAtMs > Date.now() + 10_000) {
+        return googleTok.accessToken;
+      }
+    }
+    return null;
   } catch {
     return null;
+  }
+}
+
+async function persistSessionTokens(session: SupabaseAuthSession): Promise<void> {
+  const expiresAtMs = session.expires_at
+    ? session.expires_at * 1000
+    : Date.now() + (session.expires_in || 3600) * 1000;
+
+  await saveOAuthToken('supabase', {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+    expiresAtMs,
+  });
+
+  if (session.provider_token) {
+    await saveOAuthToken('google', {
+      accessToken: session.provider_token,
+      refreshToken: session.provider_refresh_token || undefined,
+      expiresAtMs,
+      scope: 'https://www.googleapis.com/auth/drive.appdata',
+    });
+  }
+}
+
+export function extractProfileMetaFromSession(session: SupabaseAuthSession): {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  username: string;
+} {
+  const meta = session.user.user_metadata || {};
+  const email = session.user.email || '';
+  const name = (meta.full_name || meta.name || email.split('@')[0] || 'Pendengar TAKT').slice(0, 80);
+  const rawAvatar = meta.avatar_url || meta.picture || null;
+  const avatarUrl =
+    typeof rawAvatar === 'string' && rawAvatar.startsWith('https://') ? rawAvatar : null;
+  const rawUser = (meta.preferred_username || email.split('@')[0] || name)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .slice(0, 20);
+  const username = rawUser.length >= 3 ? rawUser : `takt_${session.user.id.slice(0, 6)}`;
+  return { id: session.user.id, name, email, avatarUrl, username };
+}
+
+export const supabase = {
+  auth: {
+    async signInWithOAuth(params: {
+      provider: 'google';
+      options?: {
+        redirectTo?: string;
+        scopes?: string;
+        queryParams?: Record<string, string>;
+      };
+    }): Promise<{ data: { url: string } | null; error: string | null }> {
+      const cfg = getSupabaseConfig();
+      if (!cfg) {
+        return { data: null, error: 'Supabase belum dikonfigurasi pada build ini.' };
+      }
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo =
+        params.options?.redirectTo ||
+        (isNative
+          ? 'takt://auth'
+          : typeof window !== 'undefined' && window.location?.origin
+            ? `${window.location.origin}/`
+            : 'https://takt-music.vercel.app/');
+
+      const pkce = await createSupabasePkce();
+      try {
+        sessionStorage.setItem(SB_PKCE_VERIFIER_KEY, pkce.verifier);
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+
+      const qp = new URLSearchParams({
+        provider: params.provider,
+        redirect_to: redirectTo,
+        code_challenge: pkce.challenge,
+        code_challenge_method: 's256',
+      });
+      if (params.options?.scopes) {
+        qp.set('scopes', params.options.scopes);
+      }
+      if (params.options?.queryParams) {
+        for (const [k, v] of Object.entries(params.options.queryParams)) {
+          if (v) qp.set(k, v);
+        }
+      }
+
+      const url = `${cfg.url}/auth/v1/authorize?${qp.toString()}`;
+      if (typeof window !== 'undefined') {
+        if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
+        else window.location.assign(url);
+      }
+      return { data: { url }, error: null };
+    },
+
+    async exchangeCodeForSession(
+      authCode: string
+    ): Promise<{ data: { session: SupabaseAuthSession | null }; error: string | null }> {
+      const cfg = getSupabaseConfig();
+      if (!cfg) return { data: { session: null }, error: 'Supabase belum dikonfigurasi.' };
+
+      let verifier = '';
+      try {
+        verifier = sessionStorage.getItem(SB_PKCE_VERIFIER_KEY) || '';
+        sessionStorage.removeItem(SB_PKCE_VERIFIER_KEY);
+      } catch {
+        verifier = '';
+      }
+
+      if (!verifier) {
+        return { data: { session: null }, error: 'Kode verifikasi PKCE tidak ditemukan.' };
+      }
+
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=pkce`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            auth_code: authCode,
+            code_verifier: verifier,
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          return { data: { session: null }, error: errText.slice(0, 160) || `HTTP ${res.status}` };
+        }
+        const session = (await res.json()) as SupabaseAuthSession;
+        if (!session?.access_token || !session?.user?.id) {
+          return { data: { session: null }, error: 'Respons sesi Supabase tidak lengkap.' };
+        }
+        await persistSessionTokens(session);
+        notifyAuthState('SIGNED_IN', session);
+        const meta = extractProfileMetaFromSession(session);
+        void upsertOwnProfile(meta.id, {
+          username: meta.username,
+          display_name: meta.name,
+          avatar_url: meta.avatarUrl,
+        });
+        return { data: { session }, error: null };
+      } catch {
+        return { data: { session: null }, error: 'Gagal menukar kode autentikasi Supabase.' };
+      }
+    },
+
+    async setSessionFromHash(
+      hashParams: URLSearchParams
+    ): Promise<{ data: { session: SupabaseAuthSession | null }; error: string | null }> {
+      const cfg = getSupabaseConfig();
+      const accessToken = hashParams.get('access_token');
+      if (!cfg || !accessToken) {
+        return { data: { session: null }, error: 'Token sesi tidak tersedia.' };
+      }
+      const refreshToken = hashParams.get('refresh_token') || undefined;
+      const providerToken = hashParams.get('provider_token') || null;
+      const providerRefreshToken = hashParams.get('provider_refresh_token') || null;
+      const expiresIn = Number(hashParams.get('expires_in') || 3600);
+
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/user`, {
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${accessToken}`,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok) {
+          return { data: { session: null }, error: `HTTP ${res.status}` };
+        }
+        const user = (await res.json()) as SupabaseAuthSession['user'];
+        if (!user?.id) {
+          return { data: { session: null }, error: 'Profil pengguna tidak ditemukan.' };
+        }
+        const session: SupabaseAuthSession = {
+          access_token: accessToken,
+          refresh_token: refreshToken,
+          expires_in: expiresIn,
+          expires_at: Math.floor(Date.now() / 1000) + expiresIn,
+          provider_token: providerToken,
+          provider_refresh_token: providerRefreshToken,
+          user,
+        };
+        await persistSessionTokens(session);
+        notifyAuthState('SIGNED_IN', session);
+        const meta = extractProfileMetaFromSession(session);
+        void upsertOwnProfile(meta.id, {
+          username: meta.username,
+          display_name: meta.name,
+          avatar_url: meta.avatarUrl,
+        });
+        return { data: { session }, error: null };
+      } catch {
+        return { data: { session: null }, error: 'Gagal memverifikasi sesi Supabase.' };
+      }
+    },
+
+    async getSession(): Promise<{ data: { session: SupabaseAuthSession | null } }> {
+      if (activeAuthSession?.access_token && activeAuthSession.user?.id) {
+        return { data: { session: activeAuthSession } };
+      }
+      const cfg = getSupabaseConfig();
+      if (!cfg) return { data: { session: null } };
+
+      const stored = await getOAuthToken('supabase');
+      let token = stored?.accessToken || null;
+      let refreshToken = stored?.refreshToken;
+
+      // Refresh automatically if expired and refresh_token is present
+      if (stored && stored.expiresAtMs <= Date.now() + 10_000 && refreshToken) {
+        try {
+          const refRes = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+            method: 'POST',
+            headers: {
+              apikey: cfg.anonKey,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ refresh_token: refreshToken }),
+          });
+          if (refRes.ok) {
+            const refreshed = (await refRes.json()) as SupabaseAuthSession;
+            if (refreshed?.access_token && refreshed?.user?.id) {
+              await persistSessionTokens(refreshed);
+              notifyAuthState('TOKEN_REFRESHED', refreshed);
+              return { data: { session: refreshed } };
+            }
+          }
+        } catch {
+          // Fall through
+        }
+      }
+
+      if (!token) token = await getAccessToken();
+      if (!token) return { data: { session: null } };
+
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/user`, {
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok) return { data: { session: null } };
+        const user = (await res.json()) as SupabaseAuthSession['user'];
+        if (!user?.id) return { data: { session: null } };
+        const session: SupabaseAuthSession = {
+          access_token: token,
+          refresh_token: refreshToken,
+          user,
+        };
+        activeAuthSession = session;
+        return { data: { session } };
+      } catch {
+        return { data: { session: null } };
+      }
+    },
+
+    onAuthStateChange(callback: AuthStateListener): {
+      data: { subscription: { unsubscribe: () => void } };
+    } {
+      authListeners.add(callback);
+      if (activeAuthSession) {
+        try {
+          callback('INITIAL_SESSION', activeAuthSession);
+        } catch {
+          // Ignore
+        }
+      }
+      return {
+        data: {
+          subscription: {
+            unsubscribe: () => {
+              authListeners.delete(callback);
+            },
+          },
+        },
+      };
+    },
+
+    async signOut(): Promise<void> {
+      const cfg = getSupabaseConfig();
+      const token = await getAccessToken();
+      if (cfg && token) {
+        try {
+          await fetch(`${cfg.url}/auth/v1/logout`, {
+            method: 'POST',
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${token}`,
+            },
+          });
+        } catch {
+          // Best-effort server logout
+        }
+      }
+      await Promise.allSettled([deleteOAuthToken('supabase'), deleteOAuthToken('google')]);
+      try {
+        sessionStorage.removeItem(SB_PKCE_VERIFIER_KEY);
+      } catch {
+        // Ignore
+      }
+      notifyAuthState('SIGNED_OUT', null);
+    },
+  },
+};
+
+export function hasPendingSupabasePkce(): boolean {
+  try {
+    return typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem(SB_PKCE_VERIFIER_KEY));
+  } catch {
+    return false;
   }
 }
 
@@ -182,17 +581,14 @@ async function supabaseFetch<T>(
 }
 
 export async function getSupabaseSession(): Promise<SupabaseSessionUser | null> {
-  const cfg = getSupabaseConfig();
-  if (!cfg) return null;
-  const token = await getAccessToken();
-  if (!token) return null;
-
-  const { data } = await supabaseFetch<{ id?: string; email?: string }>('/auth/v1/user', { token });
-  if (!data?.id) return null;
+  const { data } = await supabase.auth.getSession();
+  const s = data.session;
+  if (!s?.user?.id || !s.access_token) return null;
   return {
-    id: data.id,
-    email: data.email || '',
-    accessToken: token,
+    id: s.user.id,
+    email: s.user.email || '',
+    accessToken: s.access_token,
+    userMetadata: s.user.user_metadata,
   };
 }
 
