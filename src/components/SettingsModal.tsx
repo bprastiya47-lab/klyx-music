@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -49,6 +50,7 @@ import {
   getAuthProviderStatus,
   signOutUser,
   startOAuthLogin,
+  updateUserAvatarFromGallery,
   type UserAuthProfile,
 } from '../services/auth/oauthManager';
 import { mergeCloudSnapshots } from '../services/cloudSync';
@@ -195,6 +197,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    triggerHaptic(6);
+    setAuthNotice('Memproses foto profil...');
+    const res = await updateUserAvatarFromGallery(file, userProfile, preferences.listenerName);
+    if (res.ok && res.profile) {
+      onUserProfileChange?.(res.profile);
+      setAuthNotice('Foto profil berhasil diperbarui.');
+    } else {
+      setAuthNotice(res.error || 'Gagal memperbarui foto profil.');
+    }
+  };
+
   const handleSignOut = async () => {
     triggerHaptic(8);
     await signOutUser();
@@ -296,7 +313,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {userProfile ? (
                   <>
                     <div className="flex items-center gap-3.5">
-                      <div className="w-14 h-14 rounded-full bg-[#1E2821] border border-[#FFFFFF]/40 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#FFFFFF]">
+                      <label
+                        title="Ubah foto profil dari galeri"
+                        className="relative w-14 h-14 rounded-full bg-[#1C1C1C] border border-white/30 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#FFFFFF] cursor-pointer group"
+                      >
                         {userProfile.avatarUrl ? (
                           <img
                             src={userProfile.avatarUrl}
@@ -307,7 +327,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         ) : (
                           userProfile.name.slice(0, 2).toUpperCase()
                         )}
-                      </div>
+                        <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <Camera className="w-4 h-4 text-[#FFFFFF]" />
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(e) => void handleAvatarUpload(e)}
+                          className="hidden"
+                        />
+                      </label>
                       <div className="min-w-0 flex-1">
                         <p className="font-display text-base font-bold text-[#FFFFFF] truncate">
                           {userProfile.name}
@@ -316,6 +345,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <p className="text-xs text-white/55 truncate">{userProfile.email}</p>
                         )}
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[10.5px] font-semibold cursor-pointer">
+                            <Camera className="w-3 h-3" />
+                            <span>Ubah Foto</span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={(e) => void handleAvatarUpload(e)}
+                              className="hidden"
+                            />
+                          </label>
                           {userProfile.providers.google && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[10.5px] font-semibold">
                               <Check className="w-3 h-3" /> Google
@@ -335,7 +374,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={handleSyncNow}
                         disabled={syncing}
-                        className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#C9EE63] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                         <span>{syncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
@@ -353,9 +392,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <>
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-[#1C261F] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                      <label
+                        title="Pilih foto profil dari galeri"
+                        className="relative w-12 h-12 rounded-full bg-[#1C1C1C] border border-white/15 flex items-center justify-center text-[#FFFFFF] shrink-0 cursor-pointer group"
+                      >
                         <User className="w-5 h-5" />
-                      </div>
+                        <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <Camera className="w-4 h-4 text-[#FFFFFF]" />
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(e) => void handleAvatarUpload(e)}
+                          className="hidden"
+                        />
+                      </label>
                       <div className="min-w-0 flex-1">
                         <h3 className="font-display text-base font-bold text-[#FFFFFF]">
                           Masuk ke TAKT

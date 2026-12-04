@@ -1805,6 +1805,7 @@ export default function App() {
                   <SocialHubView
                     player={player}
                     userProfile={userProfile}
+                    onUserProfileChange={setUserProfile}
                     recentTracks={recentlyPlayed}
                     initialMomentText={pendingDmMomentText}
                     onClearInitialMoment={() => setPendingDmMomentText(null)}

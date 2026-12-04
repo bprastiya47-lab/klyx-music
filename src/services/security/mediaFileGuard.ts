@@ -81,6 +81,68 @@ export function scanAudioFileMagicBytes(bytes: Uint8Array): MagicByteScanResult 
   return { safe: false, reason: 'Ditolak (S16): Header berkas tidak cocok dengan format audio yang didukung.' };
 }
 
+export type VerifiedImageFormat = 'jpeg' | 'png' | 'webp';
+
+export interface ImageMagicScanResult {
+  safe: boolean;
+  format?: VerifiedImageFormat;
+  reason?: string;
+}
+
+/**
+ * S16: Validates uploaded avatar/media image magic bytes (JPG/PNG/WebP only).
+ * Blocks executables (PE/ELF/Mach-O) and HTML/SVG/Script polyglots.
+ */
+export function scanImageFileMagicBytes(bytes: Uint8Array): ImageMagicScanResult {
+  if (!bytes || bytes.length < 12) {
+    return { safe: false, reason: 'Berkas gambar terlalu kecil atau rusak.' };
+  }
+
+  if (bytes[0] === 0x4d && bytes[1] === 0x5a) {
+    return { safe: false, reason: 'Berkas executable tidak diizinkan.' };
+  }
+  if (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) {
+    return { safe: false, reason: 'Berkas executable tidak diizinkan.' };
+  }
+  if (
+    (bytes[0] === 0xcf && bytes[1] === 0xfa && bytes[2] === 0xed && bytes[3] === 0xfe) ||
+    (bytes[0] === 0xfe && bytes[1] === 0xed && bytes[2] === 0xfa && bytes[3] === 0xcf)
+  ) {
+    return { safe: false, reason: 'Berkas executable tidak diizinkan.' };
+  }
+
+  const headText = asciiSlice(bytes, 0, 512).toLowerCase();
+  for (const sig of DANGEROUS_TEXT_SIGNATURES) {
+    if (headText.includes(sig)) {
+      return { safe: false, reason: 'Format gambar tidak aman atau mengandung skrip aktif.' };
+    }
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { safe: true, format: 'jpeg' };
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { safe: true, format: 'png' };
+  }
+  // WebP: RIFF....WEBP
+  if (asciiSlice(bytes, 0, 4) === 'RIFF' && asciiSlice(bytes, 8, 12) === 'WEBP') {
+    return { safe: true, format: 'webp' };
+  }
+
+  return { safe: false, reason: 'Hanya gambar JPG, PNG, atau WebP yang didukung.' };
+}
+
 /**
  * Sanitizes untrusted ID3/Vorbis/LRC/M3U metadata strings against XSS, control chars, and traversal.
  */

@@ -2,10 +2,13 @@ import { Capacitor } from '@capacitor/core';
 import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
 import {
   extractProfileMetaFromSession,
+  getSupabaseSession,
   hasPendingSupabasePkce,
   isSupabaseConfigured,
   supabase,
+  upsertOwnProfile,
 } from '../social/supabaseClient';
+import { scanImageFileMagicBytes } from '../security/mediaFileGuard';
 import { deleteOAuthToken, saveOAuthToken } from './tokenVault';
 
 /**
@@ -131,6 +134,20 @@ export function buildSpotifyOAuthUrl(options: {
   return `https://accounts.spotify.com/authorize?${params.toString()}`;
 }
 
+export function isSafeAvatarUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url) return false;
+  if (url.startsWith('https://')) return url.length <= 2048;
+  if (
+    (url.startsWith('data:image/webp;base64,') ||
+      url.startsWith('data:image/jpeg;base64,') ||
+      url.startsWith('data:image/png;base64,')) &&
+    url.length <= 120_000
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function loadUserAuthProfile(): UserAuthProfile | null {
   try {
     if (typeof localStorage === 'undefined') return null;
@@ -141,15 +158,114 @@ export function loadUserAuthProfile(): UserAuthProfile | null {
     return {
       name: String(parsed.name).slice(0, 80),
       email: String(parsed.email || '').slice(0, 120),
-      avatarUrl: typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.startsWith('https://')
-        ? parsed.avatarUrl
-        : null,
+      avatarUrl: isSafeAvatarUrl(parsed.avatarUrl) ? parsed.avatarUrl : null,
       providers: parsed.providers || {},
       syncedAt: typeof parsed.syncedAt === 'number' ? parsed.syncedAt : undefined,
     };
   } catch {
     return null;
   }
+}
+
+/**
+ * Validates (S16 magic bytes), center-crops to 256x256 square, and compresses
+ * a user-selected gallery image to a lightweight <80KB WebP/JPEG data URL.
+ */
+export async function processGalleryAvatarFile(
+  file: File
+): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
+  if (!file || file.size === 0) {
+    return { ok: false, error: 'Berkas foto tidak valid.' };
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    return { ok: false, error: 'Ukuran foto maksimal 15 MB.' };
+  }
+
+  const headBuf = await file.slice(0, 1024).arrayBuffer();
+  const scan = scanImageFileMagicBytes(new Uint8Array(headBuf));
+  if (!scan.safe) {
+    return { ok: false, error: scan.reason || 'Format foto tidak didukung.' };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Gagal memuat gambar.'));
+      el.src = objectUrl;
+    });
+
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { ok: false, error: 'Canvas tidak tersedia di perangkat ini.' };
+
+    const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = Math.round(((img.naturalWidth || img.width) - minSide) / 2);
+    const sy = Math.round(((img.naturalHeight || img.height) - minSide) / 2);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+    // Try WebP first, fall back to JPEG, ensuring < 80 KB payload
+    let dataUrl = canvas.toDataURL('image/webp', 0.82);
+    if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 105_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    }
+    if (dataUrl.length > 105_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.64);
+    }
+    return { ok: true, dataUrl };
+  } catch {
+    return { ok: false, error: 'Gagal memproses foto profil.' };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function updateUserAvatarFromGallery(
+  file: File,
+  existingProfile: UserAuthProfile | null,
+  fallbackName = 'Pendengar TAKT'
+): Promise<{ ok: boolean; profile?: UserAuthProfile; error?: string }> {
+  const processed = await processGalleryAvatarFile(file);
+  if (!processed.ok || !processed.dataUrl) {
+    return { ok: false, error: processed.error || 'Gagal memperbarui foto profil.' };
+  }
+
+  const nextProfile: UserAuthProfile = {
+    name: existingProfile?.name || fallbackName,
+    email: existingProfile?.email || '',
+    avatarUrl: processed.dataUrl,
+    providers: existingProfile?.providers || {},
+    syncedAt: Date.now(),
+  };
+  saveUserAuthProfile(nextProfile);
+
+  // Sync to Supabase profiles.avatar_url when logged in
+  if (isSupabaseConfigured()) {
+    try {
+      const session = await getSupabaseSession();
+      if (session?.id) {
+        const rawUser = (nextProfile.email.split('@')[0] || nextProfile.name)
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, '_')
+          .slice(0, 20);
+        await upsertOwnProfile(session.id, {
+          username: rawUser.length >= 3 ? rawUser : `takt_${session.id.slice(0, 6)}`,
+          display_name: nextProfile.name,
+          avatar_url: processed.dataUrl,
+        });
+      }
+    } catch {
+      // Local avatar is still saved cleanly
+    }
+  }
+
+  return { ok: true, profile: nextProfile };
 }
 
 export function saveUserAuthProfile(profile: UserAuthProfile | null): void {

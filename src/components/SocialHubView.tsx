@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  Camera,
   Check,
   CheckCheck,
   Flame,
@@ -30,7 +31,11 @@ import {
 } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
-import { startOAuthLogin, type UserAuthProfile } from '../services/auth/oauthManager';
+import {
+  startOAuthLogin,
+  updateUserAvatarFromGallery,
+  type UserAuthProfile,
+} from '../services/auth/oauthManager';
 import { scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import {
   buildMusicCalendar,
@@ -80,6 +85,7 @@ interface SocialHubViewProps {
   initialMomentText?: string | null;
   onClearInitialMoment?: () => void;
   onPlayTrack: (track: Track) => void;
+  onUserProfileChange?: (profile: UserAuthProfile) => void;
   onOpenAuthSettings?: () => void;
   onOpenWrappedStory?: () => void;
 }
@@ -137,6 +143,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   initialMomentText = null,
   onClearInitialMoment,
   onPlayTrack,
+  onUserProfileChange,
   onOpenWrappedStory,
 }) => {
   const [subTab, setSubTab] = useState<'dm' | 'lingkar' | 'mutual' | 'quiz' | 'calendar'>('dm');
@@ -542,6 +549,20 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     setQuizRound(generateQuizRound(quizPool));
   };
 
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    triggerHaptic(6);
+    const res = await updateUserAvatarFromGallery(file, userProfile, userProfile?.name || 'Pendengar TAKT');
+    if (res.ok && res.profile) {
+      onUserProfileChange?.(res.profile);
+      setAuthNotice('Foto profil diperbarui.');
+    } else if (res.error) {
+      setAuthNotice(res.error);
+    }
+  };
+
   const isLoggedInSocial = Boolean(userProfile && sessionUserId);
   const highestStreak = streaks.reduce((max, s) => Math.max(max, s.current_count), 0);
 
@@ -550,11 +571,36 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       {/* Top Full-Screen Social Header with TAKT Sonic Aura */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
-          <SonicAuraAvatar
-            aura={mySonicAura}
-            initials={userProfile?.name || 'TK'}
-            size={60}
-          />
+          <label
+            title="Ubah foto profil dari galeri"
+            className="relative cursor-pointer group shrink-0"
+          >
+            {userProfile?.avatarUrl ? (
+              <div className="w-[60px] h-[60px] rounded-full overflow-hidden border-2 border-white/40 bg-[#141414]">
+                <img
+                  src={userProfile.avatarUrl}
+                  alt={userProfile.name}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            ) : (
+              <SonicAuraAvatar
+                aura={mySonicAura}
+                initials={userProfile?.name || 'TK'}
+                size={60}
+              />
+            )}
+            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center shadow-md">
+              <Camera className="w-3.5 h-3.5" />
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handleAvatarChange(e)}
+              className="hidden"
+            />
+          </label>
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FFFFFF]">

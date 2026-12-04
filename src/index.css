@@ -388,3 +388,17 @@ input[type="range"].takt-range::-moz-range-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* TAKT v6.0 Flagship Micro-Physics & Smooth Spring Easing */
+:root {
+  --takt-ease-flagship: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button,
+[role="button"] {
+  transition-timing-function: var(--takt-ease-flagship);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.975);
+}

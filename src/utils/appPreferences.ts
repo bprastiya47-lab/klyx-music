@@ -316,9 +316,20 @@ export interface TranslationStrings {
   navSearch: string;
   navPlaylists: string;
   navOffline: string;
+  navSocial: string;
+  lyricsTitle: string;
+  queueTitle: string;
+  studioTitle: string;
+  socialTitle: string;
+  equalizerTitle: string;
+  signInGoogle: string;
+  signOut: string;
+  changePhoto: string;
+  exportShare: string;
+  smartQueueLabel: string;
 }
 
-const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
+export const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
   id: {
     greetingPrefix: 'Halo',
     featuredTitle: 'Pilihan Untukmu',
@@ -335,6 +346,17 @@ const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     navSearch: 'Cari',
     navPlaylists: 'Playlist',
     navOffline: 'Offline',
+    navSocial: 'Sosial',
+    lyricsTitle: 'Lirik & Chord',
+    queueTitle: 'Antrean Putar',
+    studioTitle: 'TAKT Studio',
+    socialTitle: 'TAKT Sosial',
+    equalizerTitle: 'Equalizer Pro',
+    signInGoogle: 'Masuk dengan Google',
+    signOut: 'Keluar',
+    changePhoto: 'Ubah Foto',
+    exportShare: 'Ekspor & Bagikan',
+    smartQueueLabel: 'Diputar Berikutnya',
   },
   en: {
     greetingPrefix: 'Hello',
@@ -352,6 +374,17 @@ const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     navSearch: 'Search',
     navPlaylists: 'Playlists',
     navOffline: 'Offline',
+    navSocial: 'Social',
+    lyricsTitle: 'Lyrics & Chords',
+    queueTitle: 'Play Queue',
+    studioTitle: 'TAKT Studio',
+    socialTitle: 'TAKT Social',
+    equalizerTitle: 'Equalizer Pro',
+    signInGoogle: 'Sign in with Google',
+    signOut: 'Sign Out',
+    changePhoto: 'Change Photo',
+    exportShare: 'Export & Share',
+    smartQueueLabel: 'Up Next',
   },
 };
 

@@ -42,8 +42,26 @@ import {
   type StudioStampsConfig,
   type StudioTrackItem,
 } from '../services/studioRenderer';
+import {
+  BEAT_SYNC_EFFECTS,
+  BODY_MOTION_FILTERS,
+  CODING_PARTICLE_STYLES,
+  DEFAULT_LOCKSCREEN_NOTIFICATIONS,
+  REELS_TEMPLATES,
+  renderReelsVideoFrame,
+  SCENE_TRANSITIONS,
+  type BeatSyncEffectId,
+  type BodyMotionFilterId,
+  type CodingParticleStyle,
+  type CustomNotificationItem,
+  type ReelsSceneItem,
+  type ReelsTemplateId,
+  type SceneTransitionId,
+  type StudioVideoAspect,
+} from '../services/studioVideoEngine';
 import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
+import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -103,6 +121,19 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 }) => {
   const [dockTab, setDockTab] = useState<StudioDockTab>('media');
   const [aspect, setAspect] = useState<StudioAspectRatio>('9:16');
+  const [videoAspect, setVideoAspect] = useState<StudioVideoAspect>('9:16');
+
+  // v6.0 Viral Reels Studio State
+  const [reelsTemplate, setReelsTemplate] = useState<ReelsTemplateId>('poster-3d');
+  const [beatEffect, setBeatEffect] = useState<BeatSyncEffectId>('zoom-punch');
+  const [beatIntensity, setBeatIntensity] = useState(65);
+  const [sceneTransition, setSceneTransition] = useState<SceneTransitionId>('zoom-whip');
+  const [bodyMotionFilter, setBodyMotionFilter] = useState<BodyMotionFilterId>('none');
+  const [particleStyle, setParticleStyle] = useState<CodingParticleStyle>('hearts');
+  const [customNotifs, setCustomNotifs] = useState<CustomNotificationItem[]>(
+    DEFAULT_LOCKSCREEN_NOTIFICATIONS
+  );
+  const [extraScenes, setExtraScenes] = useState<ReelsSceneItem[]>([]);
 
   // Layer 1: Photo / Video + 6 Analog Film LUTs + Blur/Vignette/Grain
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
@@ -249,6 +280,49 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   }, [lyricsText]);
 
   const activeCoverImg = currentTrack ? loadedCovers[currentTrack.id] || null : null;
+  const trackBpm = useMemo(
+    () => (currentTrack ? analyzeTrackPsychology(currentTrack).estimatedBpm : 116),
+    [currentTrack]
+  );
+
+  // Build Viral Reels config helper
+  const buildReelsConfig = useCallback(
+    () => ({
+      template: reelsTemplate,
+      aspect: videoAspect,
+      trackTitle: trackTitle || 'TAKT Audio',
+      artist: artist || 'Pendengar TAKT',
+      bpm: trackBpm,
+      lyricLines: parsedLines,
+      coverImage: activeCoverImg,
+      backgroundMedia: videoReady && videoElRef.current ? videoElRef.current : photoImg,
+      scenes: extraScenes,
+      notifications: customNotifs,
+      particleStyle,
+      beatEffect,
+      beatIntensity,
+      transition: sceneTransition,
+      bodyMotionFilter,
+    }),
+    [
+      activeCoverImg,
+      artist,
+      beatEffect,
+      beatIntensity,
+      bodyMotionFilter,
+      customNotifs,
+      extraScenes,
+      parsedLines,
+      particleStyle,
+      photoImg,
+      reelsTemplate,
+      sceneTransition,
+      trackBpm,
+      trackTitle,
+      videoAspect,
+      videoReady,
+    ]
+  );
 
   // Apply preset helper
   const applyLayoutPreset = useCallback(
@@ -330,15 +404,20 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     ]
   );
 
-  // Render static frame (or RAF loop when video background is playing)
+  // Render static frame (or RAF loop when Viral Reels template or video background is playing)
   useEffect(() => {
     if (!open || !canvasRef.current || recordingVideo) return;
-    if (videoReady && videoElRef.current) {
+    if (reelsTemplate !== 'poster-3d' || (videoReady && videoElRef.current)) {
       let rafId = 0;
       const start = performance.now();
       const loop = () => {
         if (canvasRef.current) {
-          renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), performance.now() - start);
+          const elapsed = (performance.now() - start) % 15_000;
+          if (reelsTemplate !== 'poster-3d') {
+            renderReelsVideoFrame(canvasRef.current, buildReelsConfig(), elapsed);
+          } else {
+            renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), elapsed);
+          }
         }
         rafId = window.requestAnimationFrame(loop);
       };
@@ -346,7 +425,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       return () => window.cancelAnimationFrame(rafId);
     }
     renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), 0);
-  }, [buildRenderConfig, open, recordingVideo, videoReady]);
+  }, [buildReelsConfig, buildRenderConfig, open, recordingVideo, reelsTemplate, videoReady]);
 
   if (!open) return null;
 
@@ -538,18 +617,42 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     });
   };
 
+  const handleAddExtraScenes = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 5);
+    e.target.value = '';
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          setExtraScenes((prev) =>
+            [...prev, { id: `sc-${Date.now()}-${Math.random()}`, media: img, label: file.name }].slice(0, 5)
+          );
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleExportPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
-    // Re-render clean without selection outline before exporting
-    renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
+    if (reelsTemplate !== 'poster-3d') {
+      renderReelsVideoFrame(canvas, buildReelsConfig(), 4200);
+    } else {
+      renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
+    }
     const link = document.createElement('a');
-    link.download = `takt-studio-${aspect.replace(':', 'x')}-${Date.now()}.png`;
+    link.download = `takt-studio-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
-    setStatusMessage(`Poster PNG HD (${aspect === '9:16' ? '1080×1920' : '1080×1080'}) disimpan!`);
+    if (reelsTemplate === 'poster-3d') {
+      renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
+    }
+    setStatusMessage('Poster PNG HD berhasil disimpan.');
   };
 
   const handleSharePoster = async () => {
@@ -623,6 +726,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       recorder.start();
       const startMs = performance.now();
       const exportConfig = buildRenderConfig(true);
+      const reelsExportConfig = buildReelsConfig();
 
       const animateFrame = () => {
         const elapsed = performance.now() - startMs;
@@ -631,7 +735,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           recorder.stop();
           return;
         }
-        renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
+        if (reelsTemplate !== 'poster-3d') {
+          renderReelsVideoFrame(canvas, reelsExportConfig, elapsed);
+        } else {
+          renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
+        }
         window.requestAnimationFrame(animateFrame);
       };
       window.requestAnimationFrame(animateFrame);
@@ -685,19 +793,24 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           </span>
         </div>
 
-        {/* Aspect Ratio Toggle */}
+        {/* Aspect Ratio Toggle (9:16 · 1:1 · 16:9) */}
         <div className="flex items-center rounded-full bg-white/[0.07] p-0.5 border border-white/[0.08]">
-          {(['9:16', '1:1'] as StudioAspectRatio[]).map((r) => (
+          {(['9:16', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
             <button
               key={r}
               type="button"
               onClick={() => {
                 triggerHaptic(4);
-                setAspect(r);
-                applyLayoutPreset(layoutPreset, r);
+                setVideoAspect(r);
+                if (r === '9:16' || r === '1:1') {
+                  setAspect(r);
+                  applyLayoutPreset(layoutPreset, r);
+                } else if (reelsTemplate === 'poster-3d') {
+                  setReelsTemplate('lockscreen-lyrics');
+                }
               }}
-              className={`h-7 px-3 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                aspect === r ? 'bg-[#FFFFFF] text-[#090909]' : 'text-white/65 hover:text-[#FFFFFF]'
+              className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                videoAspect === r ? 'bg-[#FFFFFF] text-[#090909]' : 'text-white/65 hover:text-[#FFFFFF]'
               }`}
             >
               {r}
@@ -784,9 +897,176 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
         {/* Dock Body */}
         <div className="overflow-y-auto px-4 py-3 space-y-3">
-          {/* TAB 1: MEDIA & 6 ANALOG FILM LUTS */}
+          {/* TAB 1: REELS STUDIO TEMPLATES + MEDIA & 6 ANALOG FILM LUTS */}
           {dockTab === 'media' && (
             <div className="max-w-2xl mx-auto space-y-3">
+              {/* 4 Viral Reels / Poster Templates */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {REELS_TEMPLATES.map((tpl) => {
+                  const active = reelsTemplate === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        setReelsTemplate(tpl.id);
+                      }}
+                      className={`rounded-xl px-2 py-1.5 border text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          : 'bg-[#090909] text-white/80 border-white/[0.10] hover:border-white/30'
+                      }`}
+                    >
+                      <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
+                      <p
+                        className={`text-[9.5px] truncate ${
+                          active ? 'text-[#090909]/70' : 'text-white/45'
+                        }`}
+                      >
+                        {tpl.subtitle}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Viral Reels Template-Specific Controls */}
+              {reelsTemplate === 'lockscreen-lyrics' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
+                  <input
+                    type="text"
+                    value={customNotifs[0]?.sender || ''}
+                    onChange={(e) =>
+                      setCustomNotifs((prev) =>
+                        prev.map((n, i) => (i === 0 ? { ...n, sender: e.target.value } : n))
+                      )
+                    }
+                    placeholder="Pengirim notifikasi..."
+                    className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                  />
+                  <input
+                    type="text"
+                    value={customNotifs[0]?.message || ''}
+                    onChange={(e) =>
+                      setCustomNotifs((prev) =>
+                        prev.map((n, i) => (i === 0 ? { ...n, message: e.target.value } : n))
+                      )
+                    }
+                    placeholder="Isi notifikasi custom..."
+                    className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                  />
+                </div>
+              )}
+
+              {reelsTemplate === 'coding-lyrics-3d' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10.5px] text-white/55 mr-1">Partikel:</span>
+                  {CODING_PARTICLE_STYLES.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setParticleStyle(p.id)}
+                      className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        particleStyle === p.id
+                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          : 'bg-[#090909] text-white/70 border-white/[0.12]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {reelsTemplate === 'multi-scene-reels' && (
+                <div className="space-y-2 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="h-7 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <span>+ Tambah Foto Klip ({extraScenes.length}/5)</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleAddExtraScenes}
+                        className="hidden"
+                      />
+                    </label>
+                    <div className="flex gap-1 overflow-x-auto no-scrollbar">
+                      {BODY_MOTION_FILTERS.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setBodyMotionFilter(f.id)}
+                          className={`h-7 px-2.5 rounded-full text-[10px] font-bold border cursor-pointer ${
+                            bodyMotionFilter === f.id
+                              ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                              : 'bg-[#141414] text-white/70 border-white/[0.10]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-1 overflow-x-auto no-scrollbar">
+                    {SCENE_TRANSITIONS.map((tr) => (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => setSceneTransition(tr.id)}
+                        className={`shrink-0 h-7 px-2.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
+                          sceneTransition === tr.id
+                            ? 'bg-white/20 text-[#FFFFFF] border-[#FFFFFF]'
+                            : 'bg-[#141414] text-white/60 border-white/[0.10]'
+                        }`}
+                      >
+                        {tr.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Beat-Sync Jedag-Jedug Bar (active on Viral Reels templates) */}
+              {reelsTemplate !== 'poster-3d' && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-semibold text-white/65">
+                      Beat-Sync Jedag-Jedug ({trackBpm} BPM)
+                    </span>
+                    <span className="font-mono text-[10.5px] text-[#FFFFFF]">{beatIntensity}%</span>
+                  </div>
+                  <div className="flex gap-1 overflow-x-auto no-scrollbar">
+                    {BEAT_SYNC_EFFECTS.map((fx) => (
+                      <button
+                        key={fx.id}
+                        type="button"
+                        onClick={() => setBeatEffect(fx.id)}
+                        className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                          beatEffect === fx.id
+                            ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                            : 'bg-[#090909] text-white/70 border-white/[0.12]'
+                        }`}
+                      >
+                        {fx.label}
+                      </button>
+                    ))}
+                  </div>
+                  {beatEffect !== 'none' && (
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={beatIntensity}
+                      onChange={(e) => setBeatIntensity(Number(e.target.value))}
+                      aria-label="Intensitas Beat-Sync"
+                      className="w-full takt-range"
+                    />
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <label className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer">

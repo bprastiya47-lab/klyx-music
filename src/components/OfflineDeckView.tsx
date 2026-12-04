@@ -189,7 +189,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
       const scan = scanAudioFileMagicBytes(head);
       if (!scan.safe) {
-        setImportFeedback(scan.reason || 'Berkas ditolak oleh penjaga anti-malware S16.');
+        setImportFeedback(scan.reason || 'Format berkas audio tidak didukung atau rusak.');
         return;
       }
       const rawName = sanitizeMetadataText(file.name.replace(/\.[^.]+$/, ''), 120);
@@ -204,7 +204,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
         streamUrl: URL.createObjectURL(file),
         source: 'local',
       };
-      setImportFeedback(`Lolos verifikasi S16 (${scan.format?.toUpperCase()}) · Memutar "${cleanTitle}"`);
+      setImportFeedback(`Audio terverifikasi (${scan.format?.toUpperCase()}) · Memutar "${cleanTitle}"`);
       onPlayTrack(localTrack, [localTrack]);
     } catch {
       setImportFeedback('Gagal membaca berkas audio lokal.');
