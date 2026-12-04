@@ -127,6 +127,8 @@ export interface AppPreferences {
   videoMode: VideoModePreference; // 'auto' | 'now-playing' | 'hidden'
   enableOnDeviceExtractor: boolean;
   enableYtdlp: boolean;
+  discordRpcEnabled?: boolean;
+  safeListeningEnabled?: boolean;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -150,6 +152,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   videoMode: 'auto',
   enableOnDeviceExtractor: true,
   enableYtdlp: true,
+  discordRpcEnabled: true,
+  safeListeningEnabled: true,
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {

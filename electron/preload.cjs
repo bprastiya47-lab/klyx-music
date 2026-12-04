@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('taktDesktop', {
   vaultSet: (provider, jsonValue) => ipcRenderer.invoke('takt:vault-set', String(provider), String(jsonValue)),
   vaultGet: (provider) => ipcRenderer.invoke('takt:vault-get', String(provider)),
   vaultDelete: (provider) => ipcRenderer.invoke('takt:vault-delete', String(provider)),
+  setDiscordPresence: (payload) => ipcRenderer.invoke('takt:discord-rpc-set', payload),
+  clearDiscordPresence: () => ipcRenderer.invoke('takt:discord-rpc-clear'),
   onMediaCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, cmd) => {

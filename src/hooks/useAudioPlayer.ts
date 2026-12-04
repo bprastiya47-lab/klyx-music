@@ -51,7 +51,19 @@ import {
   withTimeout,
 } from '../services/sources/timeout';
 import {
-  EQ_BANDS,
+  applyFxPreset,
+  DEFAULT_DSP_PRO_STATE,
+  EQ_10_BAND_FREQUENCIES,
+  generateImpulseResponseSamples,
+  mapTenBandToFiveBandEq,
+  normalizeABLoop,
+  shouldTriggerABLoop,
+  type ABLoopState,
+  type DspProState,
+  type FxPresetId,
+  type ReverbRoomType,
+} from '../player/dspPro';
+import {
   EQ_PRESETS,
   type EqPresetId,
   type LyricsData,
@@ -71,6 +83,11 @@ interface StoredEq {
   enabled: boolean;
   preset: EqPresetId;
   gains: [number, number, number, number, number];
+  gains10?: number[];
+}
+
+function expandFiveToTenBand(g5: [number, number, number, number, number]): number[] {
+  return [g5[0], g5[0], g5[1], g5[1], g5[2], g5[2], g5[3], g5[3], g5[4], g5[4]];
 }
 
 function loadStoredEq(): StoredEq {
@@ -78,8 +95,18 @@ function loadStoredEq(): StoredEq {
     const raw = localStorage.getItem(EQ_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoredEq;
+      if (Array.isArray(parsed.gains10) && parsed.gains10.length === 10) {
+        return {
+          ...parsed,
+          gains: mapTenBandToFiveBandEq(parsed.gains10),
+          gains10: parsed.gains10,
+        };
+      }
       if (Array.isArray(parsed.gains) && parsed.gains.length === 5) {
-        return parsed;
+        return {
+          ...parsed,
+          gains10: expandFiveToTenBand(parsed.gains),
+        };
       }
     }
   } catch {
@@ -89,6 +116,7 @@ function loadStoredEq(): StoredEq {
     enabled: true,
     preset: 'flat',
     gains: [0, 0, 0, 0, 0],
+    gains10: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   };
 }
 
@@ -201,10 +229,13 @@ export interface AudioPlayerController {
   lyrics: LyricsData | null;
   lyricsLoading: boolean;
   error: string | null;
-  // EQ
+  // EQ & DSP Pro (10-Band + FX + Karaoke + A-B Loop)
   eqEnabled: boolean;
   eqPreset: EqPresetId;
   eqGains: [number, number, number, number, number];
+  eq10Gains: number[];
+  dspPro: DspProState;
+  abLoop: ABLoopState;
   // Sleep timer
   sleepTimerMinutes: SleepTimerMinutes;
   sleepRemainingSec: number | null;
@@ -226,10 +257,17 @@ export interface AudioPlayerController {
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   jumpToQueueIndex: (index: number) => Promise<void>;
-  // EQ
+  // EQ & DSP Pro
   setEqEnabled: (enabled: boolean) => void;
   setEqBandGain: (bandIndex: number, gainDb: number) => void;
+  setEq10BandGain: (bandIndex: number, gainDb: number) => void;
+  applyEq10Gains: (gains10: readonly number[], presetId?: EqPresetId) => void;
   applyEqPreset: (presetId: Exclude<EqPresetId, 'custom'>) => void;
+  updateDspPro: (patch: Partial<DspProState>) => void;
+  applyDspFxPreset: (preset: FxPresetId) => void;
+  setAbPointA: (sec: number | null) => void;
+  setAbPointB: (sec: number | null) => void;
+  clearAbLoop: () => void;
   // Sleep Timer
   setSleepTimer: (minutes: SleepTimerMinutes) => void;
   clearError: () => void;
@@ -310,6 +348,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [eqEnabled, setEqEnabledState] = useState<boolean>(initialEq.enabled);
   const [eqPreset, setEqPreset] = useState<EqPresetId>(initialEq.preset);
   const [eqGains, setEqGains] = useState<[number, number, number, number, number]>(initialEq.gains);
+  const [eq10Gains, setEq10Gains] = useState<number[]>(
+    initialEq.gains10 || expandFiveToTenBand(initialEq.gains)
+  );
+  const [dspPro, setDspPro] = useState<DspProState>(() => ({
+    ...DEFAULT_DSP_PRO_STATE,
+    gains10: initialEq.gains10 || expandFiveToTenBand(initialEq.gains),
+  }));
+  const [abPointA, setAbPointAState] = useState<number | null>(null);
+  const [abPointB, setAbPointBState] = useState<number | null>(null);
 
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<SleepTimerMinutes>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
@@ -363,6 +410,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const filterNodesRef = useRef<BiquadFilterNode[]>([]);
+  const bassBoostNodeRef = useRef<BiquadFilterNode | null>(null);
+  const lofiFilterNodeRef = useRef<BiquadFilterNode | null>(null);
+  const vocalNotchNodeRef = useRef<BiquadFilterNode | null>(null);
+  const karaokeCrossGainLRef = useRef<GainNode | null>(null);
+  const karaokeCrossGainRRef = useRef<GainNode | null>(null);
+  const convolverNodeRef = useRef<ConvolverNode | null>(null);
+  const convolverRoomRef = useRef<ReverbRoomType>('studio');
+  const reverbDryGainRef = useRef<GainNode | null>(null);
+  const reverbWetGainRef = useRef<GainNode | null>(null);
+  const eightDPannerRef = useRef<StereoPannerNode | null>(null);
+  const eightDLfoDepthRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
 
   const currentObjectUrlRef = useRef<string | null>(null);
@@ -395,6 +453,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const repeatRef = useRef<RepeatMode>(repeat);
   const eqEnabledRef = useRef<boolean>(eqEnabled);
   const eqGainsRef = useRef<[number, number, number, number, number]>(eqGains);
+  const eq10GainsRef = useRef<number[]>(eq10Gains);
+  const dspProRef = useRef<DspProState>(dspPro);
+  const abLoopRef = useRef<ABLoopState>({ enabled: false, pointASec: null, pointBSec: null });
+  const sleepTimerModeRef = useRef<SleepTimerMinutes>(sleepTimerMinutes);
   const volumeRef = useRef<number>(volume);
   const extraDataSaverRef = useRef<boolean>(extraDataSaver);
   const onTrackStartedRef = useRef(onTrackStarted);
@@ -415,6 +477,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   repeatRef.current = repeat;
   eqEnabledRef.current = eqEnabled;
   eqGainsRef.current = eqGains;
+  eq10GainsRef.current = eq10Gains;
+  dspProRef.current = dspPro;
+  sleepTimerModeRef.current = sleepTimerMinutes;
+  const abLoop = normalizeABLoop(abPointA, abPointB, duration);
+  abLoopRef.current = abLoop;
   volumeRef.current = volume;
   extraDataSaverRef.current = extraDataSaver;
   onTrackStartedRef.current = onTrackStarted;
@@ -425,17 +492,81 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return null;
   }, []);
 
+  const syncDspProNodes = useCallback((state: DspProState) => {
+    const ctx = audioCtxRef.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Bass Boost (lowshelf 80 Hz)
+    if (bassBoostNodeRef.current) {
+      bassBoostNodeRef.current.gain.setTargetAtTime(
+        Math.max(0, Math.min(12, state.bassBoostDb)),
+        now,
+        0.02
+      );
+    }
+
+    // 2. Lo-Fi Radio filter
+    if (lofiFilterNodeRef.current) {
+      if (state.lofiRadioEnabled) {
+        lofiFilterNodeRef.current.type = 'lowpass';
+        lofiFilterNodeRef.current.frequency.setTargetAtTime(2600, now, 0.03);
+        lofiFilterNodeRef.current.Q.setTargetAtTime(1.4, now, 0.03);
+      } else {
+        lofiFilterNodeRef.current.type = 'lowpass';
+        lofiFilterNodeRef.current.frequency.setTargetAtTime(20000, now, 0.03);
+        lofiFilterNodeRef.current.Q.setTargetAtTime(0.7, now, 0.03);
+      }
+    }
+
+    // 3. Karaoke Vocal Remover (stereo center-channel phase cancellation + mid vocal dip)
+    const duckNorm = Math.max(0, Math.min(1, state.vocalDucking / 100));
+    if (karaokeCrossGainLRef.current && karaokeCrossGainRRef.current) {
+      const cancelAmt = -duckNorm * 0.85;
+      karaokeCrossGainLRef.current.gain.setTargetAtTime(cancelAmt, now, 0.025);
+      karaokeCrossGainRRef.current.gain.setTargetAtTime(cancelAmt, now, 0.025);
+    }
+    if (vocalNotchNodeRef.current) {
+      vocalNotchNodeRef.current.gain.setTargetAtTime(-duckNorm * 7.5, now, 0.025);
+    }
+
+    // 4. Reverb (ConvolverNode with procedural IR + wet/dry mix)
+    if (convolverNodeRef.current && convolverRoomRef.current !== state.reverbRoom) {
+      convolverRoomRef.current = state.reverbRoom;
+      const ir = generateImpulseResponseSamples(ctx.sampleRate, state.reverbRoom);
+      const buf = ctx.createBuffer(2, ir.length, ctx.sampleRate);
+      buf.getChannelData(0).set(ir.left);
+      buf.getChannelData(1).set(ir.right);
+      convolverNodeRef.current.buffer = buf;
+    }
+    if (reverbDryGainRef.current && reverbWetGainRef.current) {
+      const wet = Math.max(0, Math.min(1, state.reverbMix / 100)) * 0.72;
+      reverbDryGainRef.current.gain.setTargetAtTime(1 - wet * 0.35, now, 0.03);
+      reverbWetGainRef.current.gain.setTargetAtTime(wet, now, 0.03);
+    }
+
+    // 5. 8D Audio Spatial Panning LFO
+    if (eightDLfoDepthRef.current) {
+      const depth = state.eightDEnabled ? Math.max(0.55, Math.min(0.92, (state.spatialWidth || 85) / 100)) : 0;
+      eightDLfoDepthRef.current.gain.setTargetAtTime(depth, now, 0.08);
+    }
+    if (!state.eightDEnabled && eightDPannerRef.current) {
+      eightDPannerRef.current.pan.setTargetAtTime(0, now, 0.08);
+    }
+  }, []);
+
   const syncEqFilters = useCallback(
-    (enabled: boolean, gains: [number, number, number, number, number]) => {
+    (enabled: boolean, gains10: readonly number[]) => {
+      const gains5 = mapTenBandToFiveBandEq(gains10);
       if (nativeEngineRef.current) {
-        nativeEngineRef.current.applyEq(enabled ? gains : [0, 0, 0, 0, 0]);
+        nativeEngineRef.current.applyEq(enabled ? gains5 : [0, 0, 0, 0, 0]);
       }
       const ctx = audioCtxRef.current;
       const filters = filterNodesRef.current;
-      if (!ctx || filters.length !== 5) return;
+      if (!ctx || filters.length !== 10) return;
       const now = ctx.currentTime;
       filters.forEach((filter, idx) => {
-        filter.gain.setTargetAtTime(enabled ? gains[idx] : 0, now, 0.015);
+        filter.gain.setTargetAtTime(enabled ? (gains10[idx] ?? 0) : 0, now, 0.015);
       });
     },
     []
@@ -453,37 +584,132 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
       const ctx = new AudioCtx();
       const source = ctx.createMediaElementSource(audio);
-      const filters = EQ_BANDS.map((band, idx) => {
+
+      // Real 10-Band Equalizer (32, 64, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz)
+      const filters = EQ_10_BAND_FREQUENCIES.map((freq, idx) => {
         const node = ctx.createBiquadFilter();
-        node.type = band.type;
-        node.frequency.value = band.frequency;
-        node.Q.value = band.q;
-        node.gain.value = eqEnabledRef.current ? eqGainsRef.current[idx] : 0;
+        node.type = idx === 0 ? 'lowshelf' : idx === 9 ? 'highshelf' : 'peaking';
+        node.frequency.value = freq;
+        node.Q.value = idx === 0 || idx === 9 ? 0.7 : 1.4;
+        node.gain.value = eqEnabledRef.current ? (eq10GainsRef.current[idx] ?? 0) : 0;
         return node;
       });
+
+      // Bass Boost (80Hz lowshelf)
+      const bassBoost = ctx.createBiquadFilter();
+      bassBoost.type = 'lowshelf';
+      bassBoost.frequency.value = 80;
+      bassBoost.gain.value = dspProRef.current.bassBoostDb;
+
+      // Lo-Fi Radio filter
+      const lofiFilter = ctx.createBiquadFilter();
+      lofiFilter.type = 'lowpass';
+      lofiFilter.frequency.value = dspProRef.current.lofiRadioEnabled ? 2600 : 20000;
+
+      // Karaoke Vocal Remover: center-channel phase cancellation + 1.2kHz vocal dip
+      const vocalNotch = ctx.createBiquadFilter();
+      vocalNotch.type = 'peaking';
+      vocalNotch.frequency.value = 1200;
+      vocalNotch.Q.value = 1.1;
+      vocalNotch.gain.value = 0;
+
+      const splitter = ctx.createChannelSplitter(2);
+      const merger = ctx.createChannelMerger(2);
+      const crossL = ctx.createGain();
+      const crossR = ctx.createGain();
+      crossL.gain.value = 0;
+      crossR.gain.value = 0;
+
+      // Parallel Reverb Convolver (Room / Hall / Studio)
+      const convolver = ctx.createConvolver();
+      const ir = generateImpulseResponseSamples(ctx.sampleRate, dspProRef.current.reverbRoom);
+      const irBuf = ctx.createBuffer(2, ir.length, ctx.sampleRate);
+      irBuf.getChannelData(0).set(ir.left);
+      irBuf.getChannelData(1).set(ir.right);
+      convolver.buffer = irBuf;
+      convolverRoomRef.current = dspProRef.current.reverbRoom;
+
+      const dryGain = ctx.createGain();
+      const wetGain = ctx.createGain();
+      dryGain.gain.value = 1;
+      wetGain.gain.value = 0;
+
+      const reverbSum = ctx.createGain();
+
+      // 8D Audio Spatial Panner + Smooth Sine LFO
+      const panner =
+        typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.18;
+      const lfoDepth = ctx.createGain();
+      lfoDepth.gain.value = 0;
+      if (panner) {
+        lfo.connect(lfoDepth);
+        lfoDepth.connect(panner.pan);
+        lfo.start();
+      }
 
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.82;
 
+      // Wire chain: source -> 10-band EQ -> bassBoost -> lofiFilter -> vocalNotch -> karaoke matrix -> dry/wet reverb -> 8D panner -> analyser -> destination
       let prevNode: AudioNode = source;
       for (const f of filters) {
         prevNode.connect(f);
         prevNode = f;
       }
-      prevNode.connect(analyser);
+      prevNode.connect(bassBoost);
+      bassBoost.connect(lofiFilter);
+      lofiFilter.connect(vocalNotch);
+
+      vocalNotch.connect(splitter);
+      // Direct stereo pass
+      splitter.connect(merger, 0, 0);
+      splitter.connect(merger, 1, 1);
+      // Phase-inverted cross-feed (cancels center-panned vocals when cross gain < 0)
+      splitter.connect(crossL, 1);
+      crossL.connect(merger, 0, 0);
+      splitter.connect(crossR, 0);
+      crossR.connect(merger, 0, 1);
+
+      merger.connect(dryGain);
+      dryGain.connect(reverbSum);
+      merger.connect(convolver);
+      convolver.connect(wetGain);
+      wetGain.connect(reverbSum);
+
+      if (panner) {
+        reverbSum.connect(panner);
+        panner.connect(analyser);
+      } else {
+        reverbSum.connect(analyser);
+      }
       analyser.connect(ctx.destination);
 
       audioCtxRef.current = ctx;
       sourceNodeRef.current = source;
       filterNodesRef.current = filters;
+      bassBoostNodeRef.current = bassBoost;
+      lofiFilterNodeRef.current = lofiFilter;
+      vocalNotchNodeRef.current = vocalNotch;
+      karaokeCrossGainLRef.current = crossL;
+      karaokeCrossGainRRef.current = crossR;
+      convolverNodeRef.current = convolver;
+      reverbDryGainRef.current = dryGain;
+      reverbWetGainRef.current = wetGain;
+      eightDPannerRef.current = panner;
+      eightDLfoDepthRef.current = lfoDepth;
       analyserRef.current = analyser;
+
+      syncDspProNodes(dspProRef.current);
     }
 
     if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
       audioCtxRef.current.resume().catch(() => {});
     }
-  }, []);
+  }, [syncDspProNodes]);
 
   const stopAndPurgeAudioElement = useCallback((el: HTMLAudioElement | null) => {
     if (!el) return;
@@ -2205,7 +2431,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   }, []);
 
   const setPlaybackRate = useCallback((rate: number) => {
-    const clamped = Math.max(0.75, Math.min(1.5, Number(rate) || 1));
+    const clamped = Math.max(0.75, Math.min(2.5, Number(rate) || 1));
     setPlaybackRateState(clamped);
     playbackRateRef.current = clamped;
     if (nativeEngineRef.current) nativeEngineRef.current.setRate(clamped);
@@ -2361,13 +2587,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   );
 
   const persistEq = useCallback(
-    (enabled: boolean, preset: EqPresetId, gains: [number, number, number, number, number]) => {
+    (enabled: boolean, preset: EqPresetId, gains10: number[]) => {
+      const gains5 = mapTenBandToFiveBandEq(gains10);
       try {
-        localStorage.setItem(EQ_STORAGE_KEY, JSON.stringify({ enabled, preset, gains }));
+        localStorage.setItem(
+          EQ_STORAGE_KEY,
+          JSON.stringify({ enabled, preset, gains: gains5, gains10 })
+        );
       } catch {
         // Ignore
       }
-      syncEqFilters(enabled, gains);
+      syncEqFilters(enabled, gains10);
     },
     [syncEqFilters]
   );
@@ -2375,21 +2605,62 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const setEqEnabled = useCallback(
     (enabled: boolean) => {
       setEqEnabledState(enabled);
-      persistEq(enabled, eqPreset, eqGains);
+      persistEq(enabled, eqPreset, eq10GainsRef.current);
     },
-    [eqGains, eqPreset, persistEq]
+    [eqPreset, persistEq]
   );
 
   const setEqBandGain = useCallback(
     (bandIndex: number, gainDb: number) => {
       const clamped = Math.max(-12, Math.min(12, Math.round(gainDb * 2) / 2));
-      setEqGains((prev) => {
-        const next = [...prev] as [number, number, number, number, number];
-        next[bandIndex] = clamped;
-        persistEq(eqEnabledRef.current, 'custom', next);
-        return next;
+      setEq10Gains((prev) => {
+        const next10 = [...prev];
+        if (bandIndex >= 0 && bandIndex < 5) {
+          next10[bandIndex * 2] = clamped;
+          next10[bandIndex * 2 + 1] = clamped;
+        }
+        const next5 = mapTenBandToFiveBandEq(next10);
+        setEqGains(next5);
+        setDspPro((d) => ({ ...d, gains10: next10 }));
+        persistEq(eqEnabledRef.current, 'custom', next10);
+        return next10;
       });
       setEqPreset('custom');
+    },
+    [persistEq]
+  );
+
+  const setEq10BandGain = useCallback(
+    (bandIndex: number, gainDb: number) => {
+      if (bandIndex < 0 || bandIndex >= 10) return;
+      const clamped = Math.max(-12, Math.min(12, Math.round(gainDb * 2) / 2));
+      setEq10Gains((prev) => {
+        const next10 = [...prev];
+        next10[bandIndex] = clamped;
+        const next5 = mapTenBandToFiveBandEq(next10);
+        setEqGains(next5);
+        setDspPro((d) => ({ ...d, gains10: next10 }));
+        persistEq(eqEnabledRef.current, 'custom', next10);
+        return next10;
+      });
+      setEqPreset('custom');
+    },
+    [persistEq]
+  );
+
+  const applyEq10Gains = useCallback(
+    (gains10: readonly number[], presetId: EqPresetId = 'custom') => {
+      const next10 = EQ_10_BAND_FREQUENCIES.map((_, i) => {
+        const v = gains10[i] ?? 0;
+        return Math.max(-12, Math.min(12, Math.round(v * 2) / 2));
+      });
+      const next5 = mapTenBandToFiveBandEq(next10);
+      setEq10Gains(next10);
+      setEqGains(next5);
+      setEqPreset(presetId);
+      setEqEnabledState(true);
+      setDspPro((d) => ({ ...d, gains10: next10 }));
+      persistEq(true, presetId, next10);
     },
     [persistEq]
   );
@@ -2398,18 +2669,84 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     (presetId: Exclude<EqPresetId, 'custom'>) => {
       const found = EQ_PRESETS.find((p) => p.id === presetId);
       if (!found) return;
-      const nextGains = [...found.gains] as [number, number, number, number, number];
-      setEqPreset(presetId);
-      setEqGains(nextGains);
-      setEqEnabledState(true);
-      persistEq(true, presetId, nextGains);
+      const next10 = expandFiveToTenBand(found.gains);
+      applyEq10Gains(next10, presetId);
     },
-    [persistEq]
+    [applyEq10Gains]
   );
+
+  const updateDspPro = useCallback(
+    (patch: Partial<DspProState>) => {
+      setDspPro((prev) => {
+        const next: DspProState = { ...prev, ...patch };
+        dspProRef.current = next;
+        syncDspProNodes(next);
+        if (typeof patch.playbackRate === 'number') {
+          setPlaybackRate(patch.playbackRate);
+        }
+        if (typeof patch.preservePitch === 'boolean') {
+          for (const el of [dspAudioRef.current, directAudioRef.current]) {
+            if (!el) continue;
+            try {
+              (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
+                patch.preservePitch;
+            } catch {
+              // Ignore
+            }
+          }
+        }
+        if (patch.gains10 && patch.gains10.length === 10) {
+          applyEq10Gains(patch.gains10, 'custom');
+        }
+        return next;
+      });
+    },
+    [applyEq10Gains, setPlaybackRate, syncDspProNodes]
+  );
+
+  const applyDspFxPreset = useCallback(
+    (preset: FxPresetId) => {
+      const next = applyFxPreset(dspProRef.current, preset);
+      dspProRef.current = next;
+      setDspPro(next);
+      syncDspProNodes(next);
+      setPlaybackRate(next.playbackRate);
+      for (const el of [dspAudioRef.current, directAudioRef.current]) {
+        if (!el) continue;
+        try {
+          (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
+            next.preservePitch;
+        } catch {
+          // Ignore
+        }
+      }
+      if (next.gains10.length === 10) {
+        applyEq10Gains(next.gains10, 'custom');
+      }
+    },
+    [applyEq10Gains, setPlaybackRate, syncDspProNodes]
+  );
+
+  const setAbPointA = useCallback((sec: number | null) => {
+    setAbPointAState(sec !== null ? Math.max(0, sec) : null);
+  }, []);
+
+  const setAbPointB = useCallback((sec: number | null) => {
+    setAbPointBState(sec !== null ? Math.max(0, sec) : null);
+  }, []);
+
+  const clearAbLoop = useCallback(() => {
+    setAbPointAState(null);
+    setAbPointBState(null);
+  }, []);
 
   const setSleepTimer = useCallback((minutes: SleepTimerMinutes) => {
     setSleepTimerMinutes(minutes);
-    setSleepRemainingSec(minutes ? minutes * 60 : null);
+    if (typeof minutes === 'number') {
+      setSleepRemainingSec(minutes * 60);
+    } else {
+      setSleepRemainingSec(null);
+    }
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
@@ -2428,7 +2765,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
             youtubeDuration: d,
             resolvedDuration: resolvedDurationRef.current,
           });
-          if (Number.isFinite(t) && t >= 0) setCurrentTime(t);
+          if (Number.isFinite(t) && t >= 0) {
+            if (shouldTriggerABLoop(t, abLoopRef.current) && abLoopRef.current.pointASec !== null) {
+              ytPlayerRef.current.seekTo(abLoopRef.current.pointASec, true);
+              setCurrentTime(abLoopRef.current.pointASec);
+            } else {
+              setCurrentTime(t);
+            }
+          }
           if (bestDur > 0 && bestDur !== lastYtDuration) {
             lastYtDuration = bestDur;
             setDuration(bestDur);
@@ -2469,6 +2813,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     const attach = (el: HTMLAudioElement, channel: 'dsp' | 'direct') => {
       const onTimeUpdate = () => {
         if (activeChannelRef.current !== channel) return;
+        // Real A-B Loop enforcement
+        if (
+          shouldTriggerABLoop(el.currentTime, abLoopRef.current) &&
+          abLoopRef.current.pointASec !== null
+        ) {
+          el.currentTime = abLoopRef.current.pointASec;
+          setCurrentTime(abLoopRef.current.pointASec);
+          return;
+        }
         setCurrentTime(el.currentTime);
         const bestDur = getBestDuration(activeTrackRef.current, {
           audioDuration: el.duration,
@@ -2525,6 +2878,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       };
       const onEnded = () => {
         if (activeChannelRef.current !== channel) return;
+        if (sleepTimerModeRef.current === 'end-of-track') {
+          pausePlaybackFnRef.current();
+          setSleepTimerMinutes(null);
+          setSleepRemainingSec(null);
+          return;
+        }
         nextTrackFnRef.current();
       };
       const onWaiting = () => {
@@ -2700,14 +3059,40 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     if (next2) prefetchResolve(next2, effQuality, extraDataSaverRef.current);
   }, [isPlaying, queue, queueIndex]);
 
-  // Sleep Timer countdown
+  // Sleep Timer countdown with smooth 5-second volume fade-out before pausing
   useEffect(() => {
     if (sleepRemainingSec === null) return;
+    const baseVol = volumeRef.current;
+
     if (sleepRemainingSec <= 0) {
       pausePlayback();
+      // Restore base volume on underlying elements so next play is at normal volume
+      if (dspAudioRef.current) dspAudioRef.current.volume = baseVol;
+      if (directAudioRef.current) directAudioRef.current.volume = baseVol;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(baseVol * 100));
+        } catch {
+          // Ignore
+        }
+      }
       setSleepTimerMinutes(null);
       setSleepRemainingSec(null);
       return;
+    }
+
+    // Smooth 5-second volume fade-out
+    if (sleepRemainingSec <= 5) {
+      const fadedVol = Math.max(0.02, baseVol * (sleepRemainingSec / 5));
+      if (dspAudioRef.current) dspAudioRef.current.volume = fadedVol;
+      if (directAudioRef.current) directAudioRef.current.volume = fadedVol;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(fadedVol * 100));
+        } catch {
+          // Ignore
+        }
+      }
     }
 
     const timer = window.setTimeout(() => {
@@ -2956,6 +3341,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     eqEnabled,
     eqPreset,
     eqGains,
+    eq10Gains,
+    dspPro,
+    abLoop,
     sleepTimerMinutes,
     sleepRemainingSec,
     getAnalyserNode,
@@ -2976,7 +3364,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     jumpToQueueIndex,
     setEqEnabled,
     setEqBandGain,
+    setEq10BandGain,
+    applyEq10Gains,
     applyEqPreset,
+    updateDspPro,
+    applyDspFxPreset,
+    setAbPointA,
+    setAbPointB,
+    clearAbLoop,
     setSleepTimer,
     clearError,
     playbackStatusText,

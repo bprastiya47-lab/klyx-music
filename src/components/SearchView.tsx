@@ -38,6 +38,19 @@ import {
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { fetchSearchSuggestions } from '../services/sources/registry';
+import {
+  CURATED_RADIO_STATIONS,
+  fetchPodcastEpisodes,
+  getPodcastResumePosition,
+  loadFavoriteRadioIds,
+  searchPodcasts,
+  searchRadioStations,
+  searchSoundCloudAndBandcamp,
+  toggleFavoriteRadioId,
+  type PodcastEpisode,
+  type PodcastShow,
+  type RadioStation,
+} from '../services/sources/providers/radioAndPodcast';
 import { prefetchResolve, recognizeByLyrics } from '../services/musicEngine';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -78,6 +91,7 @@ interface SearchViewProps {
   onDownloadTrack: (track: Track) => void;
   onOpenContextMenu: (track: Track) => void;
   onQuickExploreMood: (query: string, mode: SearchFilterMode) => void;
+  onOpenArtist?: (artistName: string) => void;
 }
 
 const TRENDING_SEARCH_CHIPS = [
@@ -216,7 +230,76 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onDownloadTrack,
   onOpenContextMenu,
   onQuickExploreMood,
+  onOpenArtist,
 }) => {
+  const [sourceTab, setSourceTab] = useState<'all' | 'music' | 'indie' | 'podcast' | 'radio'>('all');
+  const [radioCountry, setRadioCountry] = useState<string>('ID');
+  const [radioStations, setRadioStations] = useState<RadioStation[]>([...CURATED_RADIO_STATIONS]);
+  const [radioLoading, setRadioLoading] = useState(false);
+  const [favRadioIds, setFavRadioIds] = useState<string[]>(() => loadFavoriteRadioIds());
+
+  const [podcastShows, setPodcastShows] = useState<PodcastShow[]>([]);
+  const [selectedShow, setSelectedShow] = useState<PodcastShow | null>(null);
+  const [podcastEpisodes, setPodcastEpisodes] = useState<PodcastEpisode[]>([]);
+  const [podcastLoading, setPodcastLoading] = useState(false);
+
+  const [indieTracks, setIndieTracks] = useState<Track[]>([]);
+  const [indieLoading, setIndieLoading] = useState(false);
+
+  useEffect(() => {
+    if (sourceTab !== 'radio') return;
+    let cancelled = false;
+    setRadioLoading(true);
+    void searchRadioStations(query, radioCountry === 'ALL' ? undefined : radioCountry).then((list) => {
+      if (!cancelled) {
+        setRadioStations(list);
+        setRadioLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, radioCountry, sourceTab]);
+
+  useEffect(() => {
+    if (sourceTab !== 'podcast') return;
+    let cancelled = false;
+    setPodcastLoading(true);
+    const term = query.trim() || 'indonesia teknologi musik';
+    void searchPodcasts(term, 'ID').then((list) => {
+      if (!cancelled) {
+        setPodcastShows(list);
+        setPodcastLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, sourceTab]);
+
+  useEffect(() => {
+    if (sourceTab !== 'indie') return;
+    let cancelled = false;
+    setIndieLoading(true);
+    const term = query.trim() || 'chill electronic indie';
+    void searchSoundCloudAndBandcamp(term).then((list) => {
+      if (!cancelled) {
+        setIndieTracks(list);
+        setIndieLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, sourceTab]);
+
+  const handleOpenPodcastShow = async (show: PodcastShow) => {
+    setSelectedShow(show);
+    setPodcastLoading(true);
+    const eps = await fetchPodcastEpisodes(show);
+    setPodcastEpisodes(eps);
+    setPodcastLoading(false);
+  };
   const t = getTranslations(language);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -345,6 +428,270 @@ export const SearchView: React.FC<SearchViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Multi-Source Universal Tabs */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {(
+            [
+              ['all', 'Semua'],
+              ['music', 'Musik'],
+              ['indie', 'SoundCloud / Bandcamp'],
+              ['podcast', 'Podcast'],
+              ['radio', 'Radio Live'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                setSourceTab(id);
+              }}
+              className={`h-9 px-4 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                sourceTab === id
+                  ? 'bg-[#B8E04A] text-[#0C100D]'
+                  : 'bg-[#141B16] border border-white/[0.08] text-white/75 hover:text-[#EDEBE3]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Dedicated SoundCloud / Bandcamp Panel */}
+        {sourceTab === 'indie' && (
+          <div className="space-y-3 pt-1">
+            {indieLoading ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
+                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <span>Mencari trek SoundCloud &amp; Bandcamp...</span>
+              </div>
+            ) : indieTracks.length === 0 ? (
+              <p className="text-xs text-white/55 py-6 text-center">
+                Ketik kata kunci untuk menemukan lagu independen &amp; remix.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {indieTracks.map((tr) => (
+                  <div
+                    key={tr.id}
+                    className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#EDEBE3] truncate">{tr.title}</p>
+                      <button
+                        type="button"
+                        onClick={() => onOpenArtist?.(tr.artist)}
+                        className="text-[11px] text-white/55 hover:text-[#B8E04A] truncate block cursor-pointer"
+                      >
+                        {tr.artist} · {formatDuration(tr.duration)}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrack(tr, indieTracks)}
+                      className="h-9 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Putar</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dedicated Podcast Panel (Shows + Full Episodes + Resume Timestamp) */}
+        {sourceTab === 'podcast' && (
+          <div className="space-y-4 pt-1">
+            {selectedShow ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+                      {selectedShow.title}
+                    </h3>
+                    <p className="text-xs text-white/55">{selectedShow.author}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedShow(null);
+                      setPodcastEpisodes([]);
+                    }}
+                    className="h-8 px-3 rounded-full bg-white/[0.08] text-xs text-white/80 cursor-pointer"
+                  >
+                    Kembali
+                  </button>
+                </div>
+                {podcastLoading ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-white/60">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                    <span>Memuat episode podcast...</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {podcastEpisodes.map((ep) => {
+                      const resumeSec = getPodcastResumePosition(ep.id);
+                      return (
+                        <div
+                          key={ep.id}
+                          className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#EDEBE3] line-clamp-1">{ep.title}</p>
+                            <p className="text-[11px] text-white/55 mt-0.5">
+                              {formatDuration(ep.durationSec)}
+                              {resumeSec > 10 ? ` · Lanjut dari ${formatDuration(resumeSec)}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlayTrack({
+                                id: ep.id,
+                                title: ep.title,
+                                artist: ep.author,
+                                genre: 'Podcast',
+                                duration: ep.durationSec,
+                                artworkUrl: ep.artworkUrl,
+                                streamUrl: ep.audioUrl,
+                                source: 'radio',
+                              })
+                            }
+                            className="h-9 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Putar</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : podcastLoading ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
+                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <span>Mencari acara podcast...</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {podcastShows.map((show) => (
+                  <button
+                    key={show.id}
+                    type="button"
+                    onClick={() => void handleOpenPodcastShow(show)}
+                    className="rounded-2xl bg-[#141B16] hover:bg-[#1A241D] border border-white/[0.08] p-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors"
+                  >
+                    {show.artworkUrl ? (
+                      <img
+                        src={show.artworkUrl}
+                        alt={show.title}
+                        className="w-14 h-14 rounded-xl object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl bg-white/[0.06] shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#EDEBE3] line-clamp-2">{show.title}</p>
+                      <p className="text-[11px] text-white/55 truncate mt-0.5">{show.author}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dedicated Radio Live Panel (Indonesia & Global + Favorites) */}
+        {sourceTab === 'radio' && (
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['ID', 'Indonesia'],
+                  ['ALL', 'Global'],
+                  ['US', 'Amerika'],
+                  ['JP', 'Jepang'],
+                  ['KR', 'Korea'],
+                  ['GB', 'Inggris'],
+                ] as const
+              ).map(([code, lbl]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setRadioCountry(code)}
+                  className={`h-8 px-3 rounded-full text-xs font-semibold cursor-pointer ${
+                    radioCountry === code
+                      ? 'bg-[#B8E04A] text-[#0C100D]'
+                      : 'bg-white/[0.06] text-white/75 hover:text-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {radioLoading ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
+                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <span>Memuat stasiun radio langsung...</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {radioStations.map((st) => {
+                  const isFav = favRadioIds.includes(st.id);
+                  return (
+                    <div
+                      key={st.id}
+                      className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#EDEBE3] truncate">{st.name}</p>
+                        <p className="text-[11px] text-white/55 truncate">
+                          {st.country} · {st.bitrateKbps} kbps · {st.tags.slice(0, 2).join(', ') || 'Live'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setFavRadioIds(toggleFavoriteRadioId(st.id))}
+                          aria-label="Favoritkan stasiun radio"
+                          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
+                            isFav ? 'text-[#B8E04A]' : 'text-white/45 hover:text-white'
+                          }`}
+                        >
+                          <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayTrack({
+                              id: st.id,
+                              title: st.name,
+                              artist: `Radio ${st.country}`,
+                              genre: st.tags[0] || 'Radio Live',
+                              duration: 3600,
+                              artworkUrl: st.favicon || null,
+                              streamUrl: st.streamUrl,
+                              source: 'radio',
+                            })
+                          }
+                          className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Dengar</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Glass Pill Search Bar + Autocomplete Dropdown + Lyric Mode Toggle (K5) */}
         <form onSubmit={handleLyricSearchSubmit} className="space-y-2.5">

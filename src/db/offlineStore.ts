@@ -183,3 +183,43 @@ export function offlineMetaToTrack(meta: OfflineTrackMeta): Track {
     savedAt: meta.savedAt,
   };
 }
+
+export async function updateOfflineTrackMetadata(
+  id: string,
+  patch: {
+    title?: string;
+    artist?: string;
+    album?: string;
+    plainLyrics?: string;
+    artworkUrl?: string | null;
+  }
+): Promise<boolean> {
+  try {
+    const db = await openOfflineDB();
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction([STORE_META], 'readwrite');
+      const store = tx.objectStore(STORE_META);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as OfflineTrackMeta | undefined;
+        if (!existing) {
+          resolve(false);
+          return;
+        }
+        const updated: OfflineTrackMeta = {
+          ...existing,
+          title: patch.title !== undefined ? patch.title : existing.title,
+          artist: patch.artist !== undefined ? patch.artist : existing.artist,
+          album: patch.album !== undefined ? patch.album : existing.album,
+          plainLyrics: patch.plainLyrics !== undefined ? patch.plainLyrics : existing.plainLyrics,
+          artworkUrl: patch.artworkUrl !== undefined ? patch.artworkUrl : existing.artworkUrl,
+        };
+        store.put(updated);
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}

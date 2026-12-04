@@ -1,20 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Cloud,
+  CloudUpload,
   Database,
   Download,
   HardDrive,
+  Image as ImageIcon,
   Loader2,
   MoreHorizontal,
   Pause,
+  Pencil,
   Play,
+  RefreshCw,
   Sparkles,
   Trash2,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
-import { offlineMetaToTrack } from '../db/offlineStore';
+import { offlineMetaToTrack, updateOfflineTrackMetadata } from '../db/offlineStore';
+import {
+  fetchDriveLockerStreamUrl,
+  listDriveLockerFiles,
+  uploadAudioToDriveLocker,
+  type CloudLockerFile,
+} from '../services/cloudSync';
 import { cleanTrackTitleAndArtist } from '../services/metadataEnricher';
 import { sanitizeMetadataText, scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import type { DataUsageStats, DownloadState, OfflineTrackMeta, Track } from '../types/music';
@@ -41,6 +52,7 @@ interface OfflineDeckViewProps {
   onSaveStarterPack: () => void;
   onClearApiCache: () => void;
   onOpenContextMenu: (track: Track) => void;
+  onRefreshOffline?: () => void;
   cacheClearedMsg: string | null;
 }
 
@@ -63,6 +75,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   onSaveStarterPack,
   onClearApiCache,
   onOpenContextMenu,
+  onRefreshOffline,
   cacheClearedMsg,
 }) => {
   const [deviceEstimate, setDeviceEstimate] = useState<{ usage: number; quota: number } | null>(
@@ -70,6 +83,103 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   );
   const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+
+  // Tag Editor & Cover Art Replacer state
+  const [editingMeta, setEditingMeta] = useState<OfflineTrackMeta | null>(null);
+  const [tagTitle, setTagTitle] = useState('');
+  const [tagArtist, setTagArtist] = useState('');
+  const [tagAlbum, setTagAlbum] = useState('');
+  const [tagLyrics, setTagLyrics] = useState('');
+  const [tagCoverUrl, setTagCoverUrl] = useState<string | null>(null);
+
+  // TAKT Cloud Locker (5TB Google Drive) state
+  const [lockerFiles, setLockerFiles] = useState<CloudLockerFile[]>([]);
+  const [lockerLoading, setLockerLoading] = useState(false);
+  const [lockerMsg, setLockerMsg] = useState<string | null>(null);
+
+  const openTagEditor = (meta: OfflineTrackMeta) => {
+    setEditingMeta(meta);
+    setTagTitle(meta.title);
+    setTagArtist(meta.artist);
+    setTagAlbum(meta.album || '');
+    setTagLyrics(meta.plainLyrics || '');
+    setTagCoverUrl(meta.artworkUrl);
+  };
+
+  const handleSaveTagEditor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMeta) return;
+    await updateOfflineTrackMetadata(editingMeta.id, {
+      title: sanitizeMetadataText(tagTitle, 120) || editingMeta.title,
+      artist: sanitizeMetadataText(tagArtist, 100) || editingMeta.artist,
+      album: sanitizeMetadataText(tagAlbum, 100),
+      plainLyrics: sanitizeMetadataText(tagLyrics, 4000),
+      artworkUrl: tagCoverUrl,
+    });
+    setEditingMeta(null);
+    setImportFeedback('Tag metadata & sampul berhasil diperbarui.');
+    onRefreshOffline?.();
+  };
+
+  const handleCoverReplaceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      if (res.startsWith('data:image/')) setTagCoverUrl(res);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleLoadCloudLocker = async () => {
+    setLockerLoading(true);
+    setLockerMsg(null);
+    const res = await listDriveLockerFiles();
+    setLockerLoading(false);
+    if (!res.ok) {
+      setLockerMsg(res.message || 'Belum terhubung ke Google Drive.');
+      return;
+    }
+    setLockerFiles(res.files);
+    if (res.files.length === 0) {
+      setLockerMsg('Folder TAKT_Locker di Google Drive masih kosong. Unggah lagu pribadimu!');
+    }
+  };
+
+  const handleUploadToLocker = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLockerLoading(true);
+    setLockerMsg('Memeriksa keamanan file & mengunggah ke Google Drive...');
+    const res = await uploadAudioToDriveLocker(file);
+    setLockerLoading(false);
+    setLockerMsg(res.message);
+    if (res.ok && res.uploaded) {
+      setLockerFiles((prev) => [res.uploaded!, ...prev]);
+    }
+  };
+
+  const handlePlayLockerFile = async (f: CloudLockerFile) => {
+    setLockerMsg(`Menyiapkan stream "${f.title}" dari Google Drive...`);
+    const url = await fetchDriveLockerStreamUrl(f.id);
+    if (!url) {
+      setLockerMsg('Gagal memutar lagu dari Google Drive. Pastikan masih masuk Google.');
+      return;
+    }
+    setLockerMsg(null);
+    onPlayTrack({
+      id: `locker-${f.id}`,
+      title: f.title,
+      artist: f.artist,
+      genre: 'Cloud Locker',
+      duration: 210,
+      artworkUrl: null,
+      streamUrl: url,
+      source: 'local',
+    });
+  };
 
   const handleImportLocalAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -214,7 +324,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             </button>
             <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#B8E04A]/30 text-[12.5px] font-medium text-[#B8E04A] inline-flex items-center gap-1.5 cursor-pointer">
               <HardDrive className="w-3.5 h-3.5" />
-              <span>Impor Audio Lokal (S16)</span>
+              <span>Impor Audio Lokal</span>
               <input
                 type="file"
                 accept="audio/*,.flac,.mp3,.wav,.ogg,.m4a,.opus"
@@ -433,6 +543,15 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
+                    onClick={() => openTagEditor(meta)}
+                    aria-label="Edit tag dan sampul"
+                    title="Edit Tag & Sampul"
+                    className="w-10 h-10 rounded-full text-white/50 hover:text-[#B8E04A] hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onDeleteOfflineTrack(meta.id)}
                     aria-label="Hapus dari offline"
                     className="w-10 h-10 rounded-full text-white/45 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center cursor-pointer"
@@ -451,6 +570,158 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* TAKT Cloud Locker (5TB Personal Google Drive Audio Storage) */}
+      <section className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Cloud className="w-5 h-5 text-[#B8E04A]" />
+            <div>
+              <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+                TAKT Cloud Locker (Google Drive Pribadi)
+              </h3>
+              <p className="text-xs text-white/55">
+                Simpan MP3, FLAC, WAV, atau M4A di folder TAKT_Locker milikmu &amp; putar di perangkat mana pun
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleLoadCloudLocker()}
+              disabled={lockerLoading}
+              className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#B8E04A] ${lockerLoading ? 'animate-spin' : ''}`} />
+              <span>Muat Locker</span>
+            </button>
+            <label className="h-9 px-3.5 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              <CloudUpload className="w-3.5 h-3.5" />
+              <span>Unggah Audio</span>
+              <input
+                type="file"
+                accept=".mp3,.flac,.wav,.m4a,.ogg,.opus,audio/*"
+                onChange={(e) => void handleUploadToLocker(e)}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+
+        {lockerMsg && <p className="text-xs text-[#B8E04A]">{lockerMsg}</p>}
+
+        {lockerFiles.length > 0 && (
+          <div className="space-y-2">
+            {lockerFiles.map((f) => (
+              <div
+                key={f.id}
+                className="rounded-2xl bg-[#0C100D] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#EDEBE3] truncate">{f.title}</p>
+                  <p className="text-[11px] text-white/50 truncate">
+                    {f.artist} · {formatBytes(f.sizeBytes)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handlePlayLockerFile(f)}
+                  className="h-8 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Putar</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Tag Editor & Cover Art Replacer Modal */}
+      {editingMeta && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Tag dan Sampul Lagu"
+          onClick={() => setEditingMeta(null)}
+          className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={(e) => void handleSaveTagEditor(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#111713] border border-white/10 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-[#EDEBE3]">
+                Edit Tag &amp; Sampul Lagu
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingMeta(null)}
+                className="w-8 h-8 rounded-full bg-white/[0.08] text-white/75 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden bg-black/40 border border-white/10 shrink-0">
+                {tagCoverUrl ? (
+                  <img src={tagCoverUrl} alt="Sampul" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-white/30">
+                    <ImageIcon className="w-6 h-6" />
+                  </div>
+                )}
+              </div>
+              <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer">
+                <ImageIcon className="w-3.5 h-3.5 text-[#B8E04A]" />
+                <span>Ganti Sampul</span>
+                <input type="file" accept="image/*" onChange={handleCoverReplaceUpload} className="hidden" />
+              </label>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                type="text"
+                value={tagTitle}
+                onChange={(e) => setTagTitle(e.target.value)}
+                placeholder="Judul Lagu"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              />
+              <input
+                type="text"
+                value={tagArtist}
+                onChange={(e) => setTagArtist(e.target.value)}
+                placeholder="Nama Artis"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              />
+              <input
+                type="text"
+                value={tagAlbum}
+                onChange={(e) => setTagAlbum(e.target.value)}
+                placeholder="Nama Album"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              />
+              <textarea
+                rows={3}
+                value={tagLyrics}
+                onChange={(e) => setTagLyrics(e.target.value)}
+                placeholder="Lirik lagu (opsional)..."
+                className="w-full rounded-xl bg-[#0C100D] border border-white/10 p-3 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full h-10 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+            >
+              Simpan Perubahan
+            </button>
+          </form>
         </div>
       )}
     </div>

@@ -1,0 +1,874 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Bookmark,
+  Check,
+  Guitar,
+  Languages,
+  MessageCircle,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react';
+import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import {
+  buildKaraokeLinesFromLyrics,
+  computeCapoFret,
+  deleteTimedMoment,
+  getGuitarChordDiagram,
+  getTrackTimedMoments,
+  saveTimedMoment,
+  translateLyricLine,
+  transposeChord,
+  type GuitarChordDiagram,
+  type TimedMoment,
+} from '../services/lyricsAndChords';
+import { triggerHaptic } from '../utils/appPreferences';
+import { formatDuration } from '../utils/dataTracker';
+
+interface LyricsFullscreenViewProps {
+  open: boolean;
+  player: AudioPlayerController;
+  initialTranspose?: number;
+  onClose: () => void;
+  onCreateLyricCard?: (lines: string[]) => void;
+  onShareMomentToDm?: (moment: TimedMoment) => void;
+  onMomentsChanged?: () => void;
+}
+
+const STRING_LABELS = ['E', 'A', 'D', 'G', 'B', 'e'] as const;
+
+const ChordDiagramSvg: React.FC<{ diagram: GuitarChordDiagram }> = ({ diagram }) => {
+  const numFrets = 5;
+  const startX = 28;
+  const startY = 34;
+  const stringGap = 24;
+  const fretGap = 24;
+  const width = startX * 2 + stringGap * 5;
+  const height = startY + fretGap * numFrets + 28;
+
+  const minFret = diagram.baseFret;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-44 h-48 mx-auto select-none"
+      role="img"
+      aria-label={`Diagram jari gitar chord ${diagram.name}`}
+    >
+      {/* Nut or base fret indicator */}
+      {minFret === 1 ? (
+        <rect
+          x={startX - 1}
+          y={startY - 4}
+          width={stringGap * 5 + 2}
+          height={5}
+          rx={2}
+          fill="#EDEBE3"
+        />
+      ) : (
+        <text
+          x={10}
+          y={startY + fretGap * 0.65}
+          fill="#B8E04A"
+          fontSize="11"
+          fontFamily="monospace"
+          fontWeight="700"
+        >
+          {minFret}fr
+        </text>
+      )}
+
+      {/* Horizontal fret wires */}
+      {Array.from({ length: numFrets + 1 }).map((_, f) => (
+        <line
+          key={`fret-${f}`}
+          x1={startX}
+          y1={startY + f * fretGap}
+          x2={startX + stringGap * 5}
+          y2={startY + f * fretGap}
+          stroke="rgba(237,235,227,0.22)"
+          strokeWidth={f === 0 ? 1.8 : 1.1}
+        />
+      ))}
+
+      {/* Vertical strings */}
+      {Array.from({ length: 6 }).map((_, s) => (
+        <line
+          key={`str-${s}`}
+          x1={startX + s * stringGap}
+          y1={startY}
+          x2={startX + s * stringGap}
+          y2={startY + fretGap * numFrets}
+          stroke="rgba(237,235,227,0.32)"
+          strokeWidth={1.6 - s * 0.14}
+        />
+      ))}
+
+      {/* Optional Barre Bar */}
+      {diagram.barre && (() => {
+        const relFret = diagram.barre.fret - minFret + 1;
+        if (relFret < 1 || relFret > numFrets) return null;
+        const x1 = startX + diagram.barre.fromString * stringGap;
+        const x2 = startX + diagram.barre.toString * stringGap;
+        const y = startY + (relFret - 0.5) * fretGap;
+        return (
+          <rect
+            x={x1 - 8}
+            y={y - 8}
+            width={x2 - x1 + 16}
+            height={16}
+            rx={8}
+            fill="#B8E04A"
+            fillOpacity={0.92}
+          />
+        );
+      })()}
+
+      {/* Open/Muted markers & Finger Dots */}
+      {diagram.frets.map((fret, sIdx) => {
+        const cx = startX + sIdx * stringGap;
+        if (fret < 0) {
+          return (
+            <text
+              key={`top-${sIdx}`}
+              x={cx}
+              y={startY - 12}
+              textAnchor="middle"
+              fill="rgba(237,235,227,0.5)"
+              fontSize="12"
+              fontWeight="700"
+            >
+              ×
+            </text>
+          );
+        }
+        if (fret === 0) {
+          return (
+            <circle
+              key={`top-${sIdx}`}
+              cx={cx}
+              cy={startY - 15}
+              r={4.5}
+              fill="none"
+              stroke="#B8E04A"
+              strokeWidth="1.6"
+            />
+          );
+        }
+        const relFret = fret - minFret + 1;
+        if (relFret < 1 || relFret > numFrets) return null;
+        const cy = startY + (relFret - 0.5) * fretGap;
+        const finger = diagram.fingers[sIdx];
+        return (
+          <g key={`dot-${sIdx}`}>
+            <circle cx={cx} cy={cy} r={8.5} fill="#B8E04A" />
+            {finger > 0 && (
+              <text
+                x={cx}
+                y={cy + 3.5}
+                textAnchor="middle"
+                fill="#0C100D"
+                fontSize="10"
+                fontWeight="800"
+              >
+                {finger}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* String tuning labels */}
+      {STRING_LABELS.map((lbl, idx) => (
+        <text
+          key={`lbl-${idx}`}
+          x={startX + idx * stringGap}
+          y={startY + fretGap * numFrets + 18}
+          textAnchor="middle"
+          fill="rgba(237,235,227,0.45)"
+          fontSize="10"
+          fontFamily="monospace"
+        >
+          {lbl}
+        </text>
+      ))}
+    </svg>
+  );
+};
+
+export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
+  open,
+  player,
+  initialTranspose = 0,
+  onClose,
+  onCreateLyricCard,
+  onShareMomentToDm,
+  onMomentsChanged,
+}) => {
+  const track = player.currentTrack;
+
+  const [chordMode, setChordMode] = useState(false);
+  const [transpose, setTranspose] = useState(initialTranspose);
+  const [selectedChord, setSelectedChord] = useState<string | null>(null);
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [translationLang, setTranslationLang] = useState<'id' | 'en'>('id');
+  const [showRomanization, setShowRomanization] = useState(false);
+
+  // Line selection (1..5 lines) for TAKT Studio
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const longPressTimerRef = useRef<number | null>(null);
+
+  // Timed Moments
+  const [moments, setMoments] = useState<TimedMoment[]>([]);
+  const [momentComposerOpen, setMomentComposerOpen] = useState(false);
+  const [momentNote, setMomentNote] = useState('');
+  const [momentFeedback, setMomentFeedback] = useState<string | null>(null);
+
+  const activeLineRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setTranspose(initialTranspose);
+  }, [initialTranspose]);
+
+  useEffect(() => {
+    if (!open || !track) return;
+    setMoments(getTrackTimedMoments(track.id));
+    setSelectedIndices([]);
+    setSelectMode(false);
+    setSelectedChord(null);
+  }, [open, track]);
+
+  const karaokeLines = useMemo(() => {
+    if (!track) return [];
+    return buildKaraokeLinesFromLyrics(player.lyrics, player.duration, `${track.id}-${track.title}`);
+  }, [player.duration, player.lyrics, track]);
+
+  const activeLineIndex = useMemo(() => {
+    if (karaokeLines.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < karaokeLines.length; i++) {
+      if (player.currentTime + 0.2 >= karaokeLines[i].startSec) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx;
+  }, [karaokeLines, player.currentTime]);
+
+  useEffect(() => {
+    if (!open || activeLineIndex < 0 || selectMode) return;
+    activeLineRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    });
+  }, [activeLineIndex, open, selectMode]);
+
+  if (!open || !track) return null;
+
+  const toggleSelectLine = (idx: number) => {
+    setSelectedIndices((prev) => {
+      if (prev.includes(idx)) {
+        const next = prev.filter((i) => i !== idx);
+        if (next.length === 0) setSelectMode(false);
+        return next;
+      }
+      if (prev.length >= 5) return prev;
+      return [...prev, idx].sort((a, b) => a - b);
+    });
+  };
+
+  const handleLinePointerDown = (idx: number) => {
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      triggerHaptic(12);
+      setSelectMode(true);
+      setSelectedIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx].slice(0, 5).sort((a, b) => a - b)));
+    }, 450);
+  };
+
+  const handleLinePointerUp = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleSaveMoment = () => {
+    const pos = Math.floor(player.currentTime);
+    const saved = saveTimedMoment({
+      trackId: track.id,
+      title: track.title,
+      artist: track.artist,
+      positionSec: pos,
+      note: momentNote.trim() || `Momen favorit di ${formatDuration(pos)}`,
+    });
+    setMoments(getTrackTimedMoments(track.id));
+    setMomentNote('');
+    setMomentComposerOpen(false);
+    setMomentFeedback(`Momen disimpan (${formatDuration(saved.positionSec)})`);
+    onMomentsChanged?.();
+    window.setTimeout(() => setMomentFeedback(null), 2600);
+  };
+
+  const handleDeleteMoment = (id: string) => {
+    deleteTimedMoment(id);
+    setMoments(getTrackTimedMoments(track.id));
+    onMomentsChanged?.();
+  };
+
+  const handleCreateStudioCard = () => {
+    const picked = selectedIndices
+      .map((i) => karaokeLines[i]?.text)
+      .filter((txt): txt is string => Boolean(txt));
+    if (picked.length === 0) return;
+    triggerHaptic(8);
+    onCreateLyricCard?.(picked);
+  };
+
+  const progressPct =
+    player.duration > 0 ? Math.min(100, (player.currentTime / player.duration) * 100) : 0;
+
+  const activeChordDiagram = selectedChord ? getGuitarChordDiagram(selectedChord) : null;
+
+  return (
+    <motion.div
+      key="takt-lyrics-fullscreen-v43"
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 24 }}
+      transition={{ duration: 0.22 }}
+      style={{
+        background: `radial-gradient(ellipse 85% 45% at 50% 0%, rgba(${player.ambientColor}, 0.24) 0%, #0C100D 64%)`,
+      }}
+      className="fixed inset-0 z-[65] flex flex-col text-[#EDEBE3] pt-safe pb-safe"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Lirik Karaoke dan Chord"
+    >
+      {/* Top Header */}
+      <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-white/[0.07] shrink-0 space-y-3">
+        <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#EDEBE3] truncate">
+              {track.title}
+            </h2>
+            <p className="text-xs text-white/60 truncate">{track.artist}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup layar lirik"
+            className="w-10 h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-[#EDEBE3] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Clean Feature Toggles */}
+        <div className="flex flex-wrap items-center gap-2 max-w-3xl mx-auto w-full">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setChordMode((v) => !v);
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              chordMode
+                ? 'bg-[#B8E04A] text-[#0C100D]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Guitar className="w-3.5 h-3.5" />
+            <span>Mode Chord</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              if (!showTranslation) {
+                setShowTranslation(true);
+              } else if (translationLang === 'id') {
+                setTranslationLang('en');
+              } else {
+                setShowTranslation(false);
+                setTranslationLang('id');
+              }
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              showTranslation
+                ? 'bg-[#B8E04A] text-[#0C100D]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Languages className="w-3.5 h-3.5" />
+            <span>
+              Terjemahan {showTranslation ? `(${translationLang.toUpperCase()})` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setShowRomanization((v) => !v);
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              showRomanization
+                ? 'bg-[#B8E04A] text-[#0C100D]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Type className="w-3.5 h-3.5" />
+            <span>Romanisasi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setSelectMode((v) => {
+                if (v) setSelectedIndices([]);
+                return !v;
+              });
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              selectMode
+                ? 'bg-white/20 border border-[#B8E04A] text-[#EDEBE3]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#B8E04A]" />
+            <span>{selectMode ? `Pilih (${selectedIndices.length}/5)` : 'Pilih Lirik'}</span>
+          </button>
+
+          {chordMode && (
+            <div className="ml-auto inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-black/40 border border-white/10 text-xs font-mono">
+              <span className="text-white/60">Nada</span>
+              <button
+                type="button"
+                onClick={() => setTranspose((v) => v - 1)}
+                aria-label="Turunkan setengah nada"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#B8E04A] hover:text-[#0C100D] flex items-center justify-center font-bold cursor-pointer"
+              >
+                −
+              </button>
+              <span className="min-w-[26px] text-center text-[#B8E04A] font-bold">
+                {transpose > 0 ? `+${transpose}` : transpose}
+              </span>
+              <button
+                type="button"
+                onClick={() => setTranspose((v) => v + 1)}
+                aria-label="Naikkan setengah nada"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#B8E04A] hover:text-[#0C100D] flex items-center justify-center font-bold cursor-pointer"
+              >
+                +
+              </button>
+              <span className="pl-1 text-white/60">Capo {computeCapoFret(transpose)}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Synced Word-by-Word Karaoke Lyrics Stream */}
+      <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-8 no-scrollbar">
+        <div className="max-w-2xl mx-auto space-y-6 pb-20">
+          {karaokeLines.length === 0 ? (
+            <div className="py-20 text-center space-y-2">
+              <p className="text-base font-semibold text-white/75">
+                {player.lyrics?.instrumental
+                  ? 'Lagu instrumental — nikmati alunan musiknya.'
+                  : 'Lirik belum tersedia untuk lagu ini.'}
+              </p>
+              <p className="text-xs text-white/45">
+                Kamu tetap bisa menandai momen favorit di bawah.
+              </p>
+            </div>
+          ) : (
+            karaokeLines.map((line, idx) => {
+              const isActive = idx === activeLineIndex;
+              const isPast = idx < activeLineIndex;
+              const isSelected = selectedIndices.includes(idx);
+              const displayChords = (line.chords || []).map((c) => transposeChord(c, transpose));
+
+              return (
+                <div
+                  key={`kl-${line.startSec}-${idx}`}
+                  ref={isActive ? activeLineRef : null}
+                  onPointerDown={() => handleLinePointerDown(idx)}
+                  onPointerUp={handleLinePointerUp}
+                  onPointerLeave={handleLinePointerUp}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    if (selectMode) {
+                      toggleSelectLine(idx);
+                    } else {
+                      player.seekTo(line.startSec);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (selectMode) toggleSelectLine(idx);
+                      else player.seekTo(line.startSec);
+                    }
+                  }}
+                  className={`group rounded-2xl px-4 py-3 transition-all duration-300 cursor-pointer select-none ${
+                    isSelected
+                      ? 'bg-[#B8E04A]/18 border border-[#B8E04A]/60'
+                      : isActive
+                        ? 'bg-white/[0.04]'
+                        : 'hover:bg-white/[0.03]'
+                  }`}
+                >
+                  {/* Synchronized Guitar Chords above lyric line */}
+                  {chordMode && displayChords.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      {displayChords.map((ch, ci) => (
+                        <button
+                          key={`${ch}-${ci}`}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic(8);
+                            setSelectedChord(ch);
+                          }}
+                          className="px-2.5 py-0.5 rounded-lg bg-[#B8E04A]/15 hover:bg-[#B8E04A] border border-[#B8E04A]/45 text-[#B8E04A] hover:text-[#0C100D] font-mono text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          {ch}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Word-by-Word Karaoke Line */}
+                  <div className="flex items-start gap-3">
+                    {selectMode && (
+                      <span
+                        className={`mt-1.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-[#B8E04A] border-[#B8E04A] text-[#0C100D]'
+                            : 'border-white/30'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3" />}
+                      </span>
+                    )}
+
+                    <p
+                      className={`font-display leading-snug transition-all duration-300 ${
+                        isActive
+                          ? 'text-2xl sm:text-4xl font-bold tracking-tight'
+                          : isPast
+                            ? 'text-lg sm:text-2xl font-semibold text-white/32'
+                            : 'text-lg sm:text-2xl font-semibold text-white/55'
+                      }`}
+                    >
+                      {isActive && line.words.length > 0
+                        ? line.words.map((w, wi) => {
+                            const lit = player.currentTime >= w.startSec;
+                            const activeWord =
+                              player.currentTime >= w.startSec && player.currentTime <= w.endSec + 0.15;
+                            return (
+                              <span
+                                key={`w-${wi}`}
+                                className={`inline-block mr-[0.28em] transition-all duration-150 ${
+                                  activeWord
+                                    ? 'text-[#B8E04A] scale-[1.03] drop-shadow-[0_0_14px_rgba(184,224,74,0.45)]'
+                                    : lit
+                                      ? 'text-[#EDEBE3]'
+                                      : 'text-white/45'
+                                }`}
+                              >
+                                {w.word}
+                              </span>
+                            );
+                          })
+                        : line.text}
+                    </p>
+                  </div>
+
+                  {/* Romanization */}
+                  {showRomanization && line.romanization && (
+                    <p className="mt-1 text-xs sm:text-sm italic text-[#B8E04A]/80">
+                      {line.romanization}
+                    </p>
+                  )}
+
+                  {/* Translation (ID / EN) */}
+                  {showTranslation && (
+                    <p className="mt-1 text-xs sm:text-sm text-white/60 leading-relaxed">
+                      {translateLyricLine(line.text, translationLang)}
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Floating CTA when 1-5 lyric lines are selected */}
+      <AnimatePresence>
+        {selectedIndices.length > 0 && (
+          <motion.div
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            className="px-5 pb-3 max-w-2xl mx-auto w-full shrink-0"
+          >
+            <div className="rounded-2xl bg-[#151D17] border border-[#B8E04A]/45 p-3 flex items-center justify-between gap-3 shadow-2xl">
+              <span className="text-xs text-[#EDEBE3] font-medium">
+                {selectedIndices.length} baris dipilih
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIndices([]);
+                    setSelectMode(false);
+                  }}
+                  className="h-9 px-3 rounded-full bg-white/10 text-xs text-white/75 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateStudioCard}
+                  className="h-9 px-4 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Buat Kartu Lirik di TAKT Studio</span>
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Saved Timed Moments Strip + Composer */}
+      {(moments.length > 0 || momentComposerOpen || momentFeedback) && (
+        <div className="px-5 pb-2 max-w-2xl mx-auto w-full shrink-0 space-y-2">
+          {momentComposerOpen && (
+            <div className="rounded-2xl bg-[#141B16] border border-[#B8E04A]/35 p-3 flex items-center gap-2">
+              <span className="font-mono text-xs text-[#B8E04A] shrink-0">
+                {formatDuration(player.currentTime)}
+              </span>
+              <input
+                type="text"
+                value={momentNote}
+                onChange={(e) => setMomentNote(e.target.value)}
+                placeholder="Catatan singkat momen ini..."
+                maxLength={120}
+                className="flex-1 bg-transparent text-xs text-[#EDEBE3] placeholder:text-white/40 focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveMoment();
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleSaveMoment}
+                className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+              >
+                Simpan
+              </button>
+            </div>
+          )}
+
+          {momentFeedback && (
+            <p className="text-xs text-[#B8E04A] font-medium text-center">{momentFeedback}</p>
+          )}
+
+          {moments.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {moments.map((m) => (
+                <div
+                  key={m.id}
+                  className="shrink-0 rounded-full bg-[#151D17] border border-white/10 pl-3 pr-2 py-1 flex items-center gap-2 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => player.seekTo(m.positionSec)}
+                    className="inline-flex items-center gap-1.5 text-[#EDEBE3] hover:text-[#B8E04A] cursor-pointer"
+                  >
+                    <span className="font-mono text-[#B8E04A]">{formatDuration(m.positionSec)}</span>
+                    <span className="max-w-[140px] truncate">{m.note}</span>
+                  </button>
+                  {onShareMomentToDm && (
+                    <button
+                      type="button"
+                      onClick={() => onShareMomentToDm(m)}
+                      aria-label="Bagikan momen ke TAKT DM"
+                      title="Bagikan ke TAKT DM"
+                      className="text-white/60 hover:text-[#B8E04A] cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMoment(m.id)}
+                    aria-label="Hapus momen"
+                    className="text-white/40 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Transport & Seekbar with Timed Moment Markers */}
+      <div className="px-5 py-4 border-t border-white/[0.07] bg-[#0C100D]/90 backdrop-blur-xl shrink-0">
+        <div className="max-w-2xl mx-auto space-y-3">
+          {/* Seekbar with moment diamonds */}
+          <div className="space-y-1">
+            <div className="relative h-5 flex items-center">
+              <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#B8E04A] transition-[width] duration-100 ease-linear"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              {player.duration > 0 &&
+                moments.map((m) => {
+                  const pct = Math.max(0, Math.min(100, (m.positionSec / player.duration) * 100));
+                  return (
+                    <button
+                      key={`mk-${m.id}`}
+                      type="button"
+                      onClick={() => player.seekTo(m.positionSec)}
+                      title={`${formatDuration(m.positionSec)} — ${m.note}`}
+                      style={{ left: `${pct}%` }}
+                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E04A] border border-[#0C100D] z-10 cursor-pointer"
+                    />
+                  );
+                })}
+              <input
+                type="range"
+                min={0}
+                max={player.duration || 100}
+                step={0.5}
+                value={Math.min(player.currentTime, player.duration || 100)}
+                onChange={(e) => player.seekTo(parseFloat(e.target.value))}
+                aria-label="Geser posisi waktu lagu"
+                className="takt-range absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              />
+            </div>
+            <div className="flex items-center justify-between font-mono text-[11px] text-white/55">
+              <span>{formatDuration(player.currentTime)}</span>
+              <span>{formatDuration(player.duration)}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                setMomentComposerOpen((v) => !v);
+              }}
+              className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Bookmark className="w-3.5 h-3.5 text-[#B8E04A]" />
+              <span>Tandai Momen</span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={player.prevTrack}
+                aria-label="Lagu sebelumnya"
+                className="w-10 h-10 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <SkipBack className="w-5 h-5 fill-current" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  player.togglePlayPause();
+                }}
+                aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                className="w-12 h-12 rounded-full bg-[#B8E04A] text-[#0C100D] flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                {player.isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={player.nextTrack}
+                aria-label="Lagu berikutnya"
+                className="w-10 h-10 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <SkipForward className="w-5 h-5 fill-current" />
+              </button>
+            </div>
+
+            <div className="w-[110px] hidden sm:block" />
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive Guitar Chord Fingering SVG Pop-up */}
+      <AnimatePresence>
+        {activeChordDiagram && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelectedChord(null)}
+            className="fixed inset-0 z-[75] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-3xl bg-[#141B16] border border-[#B8E04A]/35 p-5 shadow-2xl space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-white/55">Diagram Jari Gitar</p>
+                  <h3 className="font-display text-2xl font-bold text-[#B8E04A]">
+                    {activeChordDiagram.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedChord(null)}
+                  aria-label="Tutup diagram chord"
+                  className="w-8 h-8 rounded-full bg-white/10 text-white/80 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <ChordDiagramSvg diagram={activeChordDiagram} />
+
+              <div className="flex items-center justify-between text-[11px] text-white/55 pt-1 border-t border-white/[0.08]">
+                <span>× Senar mati · ○ Lepas</span>
+                <span>Angka = Jari (1–4)</span>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+};

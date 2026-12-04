@@ -58,7 +58,22 @@ import {
   type LazyShelfSpec,
 } from '../services/musicEngine';
 import { cancelPrefetch } from '../services/sources/registry';
+import { CURATED_RADIO_STATIONS } from '../services/sources/providers/radioAndPodcast';
 import { TrackArtwork } from './TrackArtwork';
+
+const COMPILATION_TITLE_RE =
+  /full\s*album|no\s*iklan|tanpa\s*iklan|\b\d+\s*jam\b|non\s*stop|nonstop|kompilasi|megamix/i;
+
+/**
+ * Filter Anti-Kompilasi YouTube untuk Beranda TAKT:
+ * Menyingkirkan video kompilasi > 15 menit (900 detik) atau berjudul "full album / no iklan / 1 jam / nonstop".
+ */
+export function isCleanHomeTrack(track: Track): boolean {
+  if (track.source === 'radio' || track.source === 'studio') return true;
+  if (typeof track.duration === 'number' && track.duration > 900) return false;
+  if (COMPILATION_TITLE_RE.test(track.title || '')) return false;
+  return true;
+}
 
 export interface SavedSessionResume {
   track: Track;
@@ -83,6 +98,8 @@ interface HomeViewProps {
   likedIds?: Set<string>;
   downloads: Record<string, DownloadState>;
   listenerName?: string;
+  userAvatarUrl?: string | null;
+  isLoggedIn?: boolean;
   language?: AppLanguage;
   regionCode?: RegionCode;
   activeCategoryMode?: SearchFilterMode;
@@ -286,7 +303,7 @@ const ShelfTrackCard: React.FC<{
       onTouchEnd={longPress.onTouchEnd}
       onTouchMove={longPress.onTouchMove}
       onContextMenu={longPress.onContextMenu}
-      className="group snap-start shrink-0 w-[166px] sm:w-[196px] rounded-[24px] bg-[#141B16] border border-white/[0.06] p-2.5 flex flex-col transition-all duration-200 hover:border-white/[0.14] active:scale-[0.98]"
+      className="group snap-start shrink-0 w-[152px] sm:w-[174px] flex flex-col transition-transform duration-150 active:scale-[0.98]"
     >
       <div
         onClick={() => {
@@ -304,7 +321,7 @@ const ShelfTrackCard: React.FC<{
             else onPlayTrack(track, contextList);
           }
         }}
-        className={`relative aspect-square w-full rounded-[18px] overflow-hidden cursor-pointer bg-[#0B0F0C] ${
+        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#141B16] shadow-md ${
           isCurrent ? 'ring-2 ring-[var(--takt-accent)]' : ''
         }`}
       >
@@ -318,46 +335,10 @@ const ShelfTrackCard: React.FC<{
         />
 
         <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0B0F0C]/90 via-[#0B0F0C]/35 to-transparent pointer-events-none"
-        />
-
-        <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1">
-          <span className="px-2 py-0.5 rounded-full bg-[#0B0F0C]/75 backdrop-blur-md border border-white/10 text-[10px] font-medium text-white/90 truncate">
-            {track.source === 'studio'
-              ? 'Studio'
-              : track.isPreviewOnly
-                ? '30 dtk'
-                : badgeText || `${prof.estimatedBpm} BPM`}
-          </span>
-
-          {onToggleLike && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                triggerHaptic(6);
-                onToggleLike(track);
-              }}
-              aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
-              className={`w-7 h-7 rounded-full bg-[#0B0F0C]/65 backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer ${
-                isLiked ? 'text-[var(--takt-accent)]' : 'text-white/70 hover:text-white'
-              }`}
-            >
-              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-            </button>
-          )}
-        </div>
-
-        <span className="absolute bottom-2 left-2.5 font-mono text-[11px] font-semibold takt-tabular text-[var(--takt-accent)]">
-          {formatDuration(track.duration)}
-        </span>
-
-        <div
-          className={`absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] flex items-center justify-center transition-all duration-150 shadow-lg ${
+          className={`absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[var(--takt-accent)] text-[#0C100D] flex items-center justify-center transition-all duration-150 shadow-xl ${
             isCurrent
               ? 'opacity-100 scale-100'
-              : 'opacity-90 sm:opacity-0 sm:translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
+              : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
           }`}
         >
           {isCurrent && isPlaying ? (
@@ -368,7 +349,7 @@ const ShelfTrackCard: React.FC<{
         </div>
       </div>
 
-      <div className="mt-2.5 px-1 flex items-start justify-between gap-1.5">
+      <div className="mt-2 flex items-start justify-between gap-1">
         <div
           onClick={() => {
             if (isCurrent) onTogglePlayPause();
@@ -377,13 +358,13 @@ const ShelfTrackCard: React.FC<{
           className="min-w-0 flex-1 cursor-pointer"
         >
           <h3
-            className={`text-[13px] font-semibold tracking-tight line-clamp-1 transition-colors ${
-              isCurrent ? 'text-[var(--takt-accent)]' : 'text-white'
+            className={`text-[13px] font-semibold tracking-tight line-clamp-2 leading-snug transition-colors ${
+              isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#EDEBE3]'
             }`}
           >
             {track.title}
           </h3>
-          <p className="text-[11px] text-white/60 truncate mt-0.5">
+          <p className="text-[11.5px] text-white/55 truncate mt-0.5">
             {track.artist}
             {isSaved ? ' · Offline' : ''}
           </p>
@@ -393,7 +374,7 @@ const ShelfTrackCard: React.FC<{
           type="button"
           onClick={() => onOpenContextMenu(track)}
           aria-label={`Opsi untuk ${track.title}`}
-          className="w-8 h-8 -mr-1 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          className="w-7 h-7 -mr-1 rounded-full hover:bg-white/[0.06] text-white/45 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
         >
           <MoreHorizontal className="w-4 h-4" />
         </button>
@@ -592,37 +573,20 @@ const LazyGlobalShelfRow: React.FC<{
   if (!isOnline || status === 'empty') return null;
 
   if (status === 'idle' || status === 'loading') {
-    return (
-      <div ref={sentinelRef} className="space-y-3 py-1">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-white/75">{spec.title}</h2>
-            <p className="text-xs text-white/40">{spec.subtitle}</p>
-          </div>
-          {status === 'loading' && <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />}
-        </div>
-        {status === 'loading' && (
-          <div className="flex gap-3.5 overflow-hidden">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="w-[166px] h-[212px] shrink-0 rounded-[24px] bg-[#141B16] border border-white/[0.05] animate-pulse"
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
+    return <div ref={sentinelRef} className="h-1 w-full" aria-hidden="true" />;
   }
 
   if (!shelf) return null;
+
+  const cleanTracks = shelf.tracks.filter(isCleanHomeTrack);
+  if (cleanTracks.length === 0) return null;
 
   return (
     <ShelfRow
       id={shelf.id}
       title={shelf.title}
       subtitle={shelf.subtitle}
-      tracks={shelf.tracks}
+      tracks={cleanTracks}
       extraDataSaver={extraDataSaver}
       audioQuality={audioQuality}
       currentTrack={currentTrack}
@@ -655,6 +619,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   likedIds = new Set<string>(),
   downloads,
   listenerName = 'Pendengar',
+  userAvatarUrl = null,
+  isLoggedIn = false,
   language = 'id',
   regionCode = 'ID',
   activeCategoryMode = 'all',
@@ -666,17 +632,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onPlayTrack,
   onTogglePlayPause,
   onToggleLike,
-  onDownloadTrack,
+  onDownloadTrack: _onDownloadTrack,
   onOpenContextMenu,
   onGoExplore,
-  onSelectCategory,
+  onSelectCategory: _onSelectCategory,
   onSelectMoodActivity,
-  onOpenQueue,
-  onOpenEq,
+  onOpenQueue: _onOpenQueue,
+  onOpenEq: _onOpenEq,
   onOpenSettings,
 }) => {
   const t = getTranslations(language);
-  const [selectedChip, setSelectedChip] = useState<SearchFilterMode>(activeCategoryMode);
+  const [homeFilter, setHomeFilter] = useState<'all' | 'music' | 'podcast' | 'radio'>('all');
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
 
   const psychState = useMemo(
@@ -684,46 +650,59 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [recentlyPlayed]
   );
 
-  // Separate real online shelves from explicit TAKT Studio shelf
+  // Separate real online shelves (anti-compilation filtered!) from explicit TAKT Studio shelf
   const { onlineShelves, studioShelves } = useMemo(() => {
     const online: HomeShelf[] = [];
     const studio: HomeShelf[] = [];
     for (const sh of shelves) {
-      if (sh.isStudioShelf || sh.id === 'studio-builtin') studio.push(sh);
-      else online.push(sh);
+      if (sh.isStudioShelf || sh.id === 'studio-builtin') {
+        studio.push(sh);
+      } else {
+        const cleanTracks = sh.tracks.filter(isCleanHomeTrack);
+        if (cleanTracks.length > 0) {
+          online.push({ ...sh, tracks: cleanTracks });
+        }
+      }
     }
     return { onlineShelves: online, studioShelves: studio };
   }, [shelves]);
 
-  // Hero & Recommendations ONLY pick from real online shelves when available!
-  const { heroTrack, heroProfile, heroContext, recommendedTracks } = useMemo(() => {
+  // Spotify-style 2-column Quick Picks (6 compact horizontal cards) + Recommendations
+  const { quickPicks, recommendedTracks } = useMemo(() => {
     const sourceShelves = onlineShelves.length > 0 ? onlineShelves : studioShelves;
     const pool: Track[] = [];
     const seen = new Set<string>();
-    for (const shelf of sourceShelves) {
-      for (const tr of shelf.tracks) {
-        if (!seen.has(tr.id)) {
-          seen.add(tr.id);
-          pool.push(tr);
-        }
+    const pushUnique = (tr: Track) => {
+      if (!seen.has(tr.id) && isCleanHomeTrack(tr)) {
+        seen.add(tr.id);
+        pool.push(tr);
       }
+    };
+    for (const tr of recentlyPlayed) pushUnique(tr);
+    for (const shelf of sourceShelves) {
+      for (const tr of shelf.tracks) pushUnique(tr);
     }
     const ranked = rankTracksByPsychology(pool, recentlyPlayed);
-    const featured = ranked[0] || null;
     return {
-      heroTrack: featured,
-      heroProfile: featured ? analyzeTrackPsychology(featured) : null,
-      heroContext: ranked.slice(0, 14),
-      recommendedTracks: ranked.slice(1, 9),
+      quickPicks: pool.slice(0, 6),
+      recommendedTracks: ranked.slice(0, 10),
     };
   }, [onlineShelves, studioShelves, recentlyPlayed]);
 
-  const heroIsCurrent = Boolean(heroTrack && currentTrack?.id === heroTrack.id);
-  const heroIsSaved = Boolean(heroTrack && offlineIds.has(heroTrack.id));
-  const heroDownload = heroTrack ? downloads[heroTrack.id] : undefined;
-  const heroLongPress = useLongPressHandlers(() => {
-    if (heroTrack) onOpenContextMenu(heroTrack);
-  });
+  const radioTracks = useMemo<Track[]>(
+    () =>
+      CURATED_RADIO_STATIONS.map((st) => ({
+        id: st.id,
+        title: st.name,
+        artist: `Radio ${st.country} · ${st.bitrateKbps} kbps`,
+        genre: st.tags[0] || 'Radio',
+        duration: 3600,
+        artworkUrl: null,
+        streamUrl: st.streamUrl,
+        source: 'radio' as const,
+      })),
+    []
+  );
 
   const initials =
     listenerName
@@ -733,90 +712,92 @@ export const HomeView: React.FC<HomeViewProps> = ({
       .map((w) => w[0]?.toUpperCase())
       .join('') || 'TK';
 
-  const phaseShort = getTimePhaseShort();
   const activeRegion = REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
-  const updatedAgoLabel = formatUpdatedAgo(updatedAt);
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-4 sm:pt-8 pb-8 space-y-6 sm:space-y-8">
-      {/* HEADER: Avatar + Greeting + Circadian Mood Subtext + Region + Bell & EQ */}
-      <header className="flex items-center justify-between gap-3 pt-safe">
+    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-3 sm:pt-7 pb-8 space-y-6">
+      {/* SPOTIFY-GRADE CLEAN HEADER: Circular Profile Avatar + Filter Pills (Semua · Musik · Podcast · Radio) */}
+      <header className="flex items-center gap-2.5 pt-safe">
         <button
           type="button"
           onClick={() => {
             triggerHaptic(6);
             onOpenSettings?.(null);
           }}
-          aria-label="Buka Pengaturan Profil"
-          className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+          aria-label="Buka Pengaturan & Akun"
+          className="relative w-10 h-10 rounded-full bg-[#161E19] border border-white/15 flex items-center justify-center shrink-0 overflow-hidden text-xs font-display font-bold text-[#B8E04A] hover:border-[#B8E04A] transition-colors cursor-pointer"
         >
-          <div className="w-11 h-11 rounded-full bg-[#141B16] border border-[var(--takt-accent)]/40 flex items-center justify-center shrink-0 text-sm font-display font-bold text-[var(--takt-accent)] group-hover:border-[var(--takt-accent)] transition-colors">
-            {initials}
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-2xl font-semibold tracking-tight text-white truncate leading-tight">
-              {t.greetingPrefix}, {listenerName}
-            </h1>
-            <p className="text-xs text-white/60 truncate mt-0.5">
-              {phaseShort} • {psychState.phase.label}
-              {updatedAgoLabel ? ` · ${updatedAgoLabel}` : ''}
-            </p>
-          </div>
+          {userAvatarUrl ? (
+            <img
+              src={userAvatarUrl}
+              alt={listenerName}
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span>{initials}</span>
+          )}
+          {!isLoggedIn && (
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#B8E04A] ring-2 ring-[#0C100D]"
+            />
+          )}
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {onRegionChange && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                setRegionPickerOpen((v) => !v);
-              }}
-              aria-label="Pilih negara katalog"
-              className="h-11 px-3 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-[var(--takt-accent)]/50 text-xs font-semibold text-white/85 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Globe2 className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-              <span>{activeRegion.code}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(6);
-              onOpenQueue?.();
-            }}
-            aria-label="Buka antrean dan aktivitas"
-            className="w-11 h-11 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-white/20 text-white/80 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-          >
-            <Bell className="w-[18px] h-[18px]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(6);
-              onOpenEq?.();
-            }}
-            aria-label="Buka Equalizer dan Filter Audio"
-            className="w-11 h-11 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-[var(--takt-accent)]/50 text-white/80 hover:text-[var(--takt-accent)] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-          >
-            <SlidersHorizontal className="w-[18px] h-[18px]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isLoading || !isOnline}
-            aria-label="Segarkan katalog"
-            className="hidden sm:inline-flex h-11 px-4 rounded-full bg-[#141B16] hover:bg-[#1B241E] border border-white/[0.06] text-xs font-medium text-white items-center gap-2 transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 text-[var(--takt-accent)] ${isLoading ? 'animate-spin' : ''}`}
-            />
-            <span>{fromCache ? 'Segarkan' : 'Segar'}</span>
-          </button>
+        <div
+          role="tablist"
+          aria-label="Filter Beranda"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5"
+        >
+          {(
+            [
+              ['all', 'Semua'],
+              ['music', 'Musik'],
+              ['podcast', 'Podcast'],
+              ['radio', 'Radio'],
+            ] as const
+          ).map(([id, label]) => {
+            const active = homeFilter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setHomeFilter(id);
+                  if (id === 'podcast') {
+                    onSelectMoodActivity?.('podcast indonesia obrolan santai', 'all');
+                  }
+                }}
+                className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#B8E04A] text-[#0C100D]'
+                    : 'bg-[#171E1A] text-[#EDEBE3]/80 hover:bg-[#1F2923] hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
+
+        {onRegionChange && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setRegionPickerOpen((v) => !v);
+            }}
+            aria-label="Pilih wilayah"
+            className="hidden sm:inline-flex h-9 px-3 rounded-full bg-[#171E1A] hover:bg-[#1F2923] text-xs font-medium text-white/80 items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Globe2 className="w-3.5 h-3.5 text-[#B8E04A]" />
+            <span>{activeRegion.code}</span>
+          </button>
+        )}
       </header>
 
       {/* Quick Country/Region Selector Popover (K3) */}
@@ -945,320 +926,80 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* FULL-WIDTH PILL SEARCH BAR */}
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(6);
-            onGoExplore();
-          }}
-          aria-label="Buka pencarian katalog musik"
-          className="flex-1 h-12 px-4 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-white/15 flex items-center gap-3 text-left transition-colors active:scale-[0.99] cursor-pointer"
-        >
-          <Search className="w-4 h-4 text-white/50 shrink-0" />
-          <span className="text-sm text-white/50 truncate flex-1">{t.searchPlaceholder}</span>
-          <span className="w-8 h-8 rounded-full bg-white/[0.05] flex items-center justify-center text-white/70 shrink-0">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </span>
-        </button>
-      </div>
+      {/* SPOTIFY-STYLE 2-COLUMN QUICK PICKS GRID ("Putar Cepat") */}
+      {quickPicks.length > 0 && homeFilter !== 'radio' && (
+        <section aria-label="Putar Cepat" className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {quickPicks.map((track) => {
+            const active = currentTrack?.id === track.id;
+            const saved = offlineIds.has(track.id);
+            return (
+              <button
+                key={`qp-${track.id}`}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  if (active) onTogglePlayPause();
+                  else onPlayTrack(track, quickPicks);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  onOpenContextMenu(track);
+                }}
+                className={`group flex items-center gap-2.5 pr-2.5 rounded-lg overflow-hidden bg-[#171E1A] hover:bg-[#212B25] transition-colors text-left cursor-pointer ${
+                  active ? 'ring-1 ring-[#B8E04A]/60' : ''
+                }`}
+              >
+                <div className="w-12 h-12 shrink-0 bg-[#0C100D] overflow-hidden">
+                  <TrackArtwork
+                    track={track}
+                    extraDataSaver={extraDataSaver}
+                    isOfflineSaved={saved}
+                    isActive={active}
+                    size="sm"
+                    className="w-full h-full rounded-none"
+                  />
+                </div>
+                <span
+                  className={`text-xs font-semibold line-clamp-2 leading-tight flex-1 ${
+                    active ? 'text-[#B8E04A]' : 'text-[#EDEBE3]'
+                  }`}
+                >
+                  {track.title}
+                </span>
+              </button>
+            );
+          })}
+        </section>
+      )}
 
-      {/* HORIZONTAL CATEGORY CHIPS (Semua · Resmi · Cover · Remix · Live · Akustik · Lirik · Instrumental) */}
-      <div
-        role="group"
-        aria-label="Kategori musik"
-        className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0"
-      >
-        {SEARCH_FILTER_OPTIONS.map((opt) => {
-          const active = selectedChip === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                setSelectedChip(opt.id);
-                if (opt.id !== 'all') {
-                  onSelectCategory?.(opt.id);
-                }
-              }}
-              className={`snap-start min-h-[40px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition-all duration-200 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
-                active
-                  ? 'bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow'
-                  : 'bg-[#141B16] border border-white/[0.06] text-white/70 hover:text-white hover:border-white/15'
-              }`}
-            >
-              {getCategoryIcon(opt.id)}
-              <span>{opt.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* RADIO LIVE SHELF WHEN RADIO CHIP IS SELECTED */}
+      {homeFilter === 'radio' && (
+        <ShelfRow
+          id="curated-radio"
+          title="Radio Langsung 24/7"
+          subtitle="Stasiun radio bebas iklan siap putar"
+          tracks={radioTracks}
+          extraDataSaver={extraDataSaver}
+          audioQuality={audioQuality}
+          currentTrack={currentTrack}
+          isPlaying={isPlaying}
+          offlineIds={offlineIds}
+          likedIds={likedIds}
+          onPlayTrack={onPlayTrack}
+          onTogglePlayPause={onTogglePlayPause}
+          onToggleLike={onToggleLike}
+          onOpenContextMenu={onOpenContextMenu}
+        />
+      )}
 
-      {/* MOOD & AKTIVITAS QUICK ROW (K2) */}
-      {onSelectMoodActivity && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
-          <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#9EA89F] shrink-0 pr-1">
-            Mood:
-          </span>
-          {MOOD_ACTIVITIES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                onSelectMoodActivity(m.query, m.mode);
-              }}
-              className="h-8 px-3.5 rounded-full bg-white/[0.04] hover:bg-[var(--takt-accent-soft)] border border-white/[0.06] hover:border-[var(--takt-accent)]/40 text-xs font-medium text-white/80 hover:text-[var(--takt-accent)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-            >
-              {m.label}
-            </button>
+      {/* COMPACT LOADING SHIMMER (Only when truly loading first time) */}
+      {isLoading && shelves.length === 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-12 rounded-lg bg-[#171E1A] animate-pulse" />
           ))}
         </div>
       )}
-
-      {/* FEATURED ("Pilihan Untukmu") */}
-      <section aria-label={t.featuredTitle} className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
-            {t.featuredTitle}
-          </h2>
-          <button
-            type="button"
-            onClick={onGoExplore}
-            className="text-xs font-medium text-[var(--takt-accent)] hover:underline cursor-pointer px-1 py-1"
-          >
-            {t.seeAll}
-          </button>
-        </div>
-
-        {isLoading && shelves.length === 0 ? (
-          <div className="h-[340px] rounded-[26px] bg-[#141B16] border border-white/[0.06] animate-pulse" />
-        ) : heroTrack ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Main Listing-Style Featured Card */}
-            <article
-              onMouseEnter={() =>
-                prefetchResolve(heroTrack, resolveEffectiveQuality(audioQuality), extraDataSaver)
-              }
-              onTouchStart={heroLongPress.onTouchStart}
-              onTouchEnd={heroLongPress.onTouchEnd}
-              onTouchMove={heroLongPress.onTouchMove}
-              onContextMenu={heroLongPress.onContextMenu}
-              className="lg:col-span-7 rounded-[26px] bg-[#141B16] border border-white/[0.06] overflow-hidden shadow-[0_18px_40px_rgba(0,0,0,0.45)] flex flex-col"
-            >
-              <div
-                onClick={() => {
-                  if (heroLongPress.wasLongPress()) return;
-                  triggerHaptic(10);
-                  if (heroIsCurrent) onTogglePlayPause();
-                  else onPlayTrack(heroTrack, heroContext);
-                }}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    if (heroIsCurrent) onTogglePlayPause();
-                    else onPlayTrack(heroTrack, heroContext);
-                  }
-                }}
-                className="relative w-full aspect-[16/10] sm:aspect-[16/9] bg-[#0B0F0C] overflow-hidden cursor-pointer group"
-              >
-                <TrackArtwork
-                  track={heroTrack}
-                  extraDataSaver={extraDataSaver}
-                  isOfflineSaved={heroIsSaved}
-                  isActive={heroIsCurrent}
-                  preferHd
-                  size="lg"
-                  className="w-full h-full rounded-none"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#141B16] via-[#0B0F0C]/25 to-[#0B0F0C]/30 pointer-events-none"
-                />
-
-                <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
-                  <span className="px-3 py-1.5 rounded-full takt-glass text-[11px] font-medium text-white truncate max-w-[65%]">
-                    {heroTrack.source === 'studio'
-                      ? 'TAKT Studio (Bawaan)'
-                      : `Mood: ${heroProfile ? heroProfile.quadrantLabel : 'Pilihan Global'}`}
-                  </span>
-                  <span className="px-3 py-1.5 rounded-full takt-glass font-mono text-[11px] font-semibold takt-tabular text-[var(--takt-accent)] inline-flex items-center gap-1 shrink-0">
-                    <Activity className="w-3 h-3" />
-                    {heroProfile ? `${heroProfile.estimatedBpm} BPM` : 'Hi-Fi'}
-                  </span>
-                </div>
-
-                <div className="absolute bottom-3.5 right-3.5 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenContextMenu(heroTrack);
-                    }}
-                    aria-label="Opsi lagu pilihan"
-                    className="w-11 h-11 rounded-full takt-glass text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-                  <span className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center group-hover:scale-105 active:scale-95 transition-transform">
-                    {heroIsCurrent && isPlaying ? (
-                      <Pause className="w-5 h-5 fill-current" />
-                    ) : (
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 sm:p-5 space-y-3.5 flex-1 flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white line-clamp-1">
-                      {heroTrack.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-white/60 truncate mt-0.5">
-                      {heroTrack.artist}
-                    </p>
-                  </div>
-                  <span className="font-display text-lg sm:text-xl font-bold takt-tabular text-[var(--takt-accent)] shrink-0">
-                    {formatDuration(heroTrack.duration)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-3 py-1 rounded-full bg-white/[0.05] text-[11px] font-medium text-white/80 takt-tabular">
-                      {heroProfile ? `${heroProfile.estimatedBpm} BPM` : 'Full'}
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-white/[0.05] text-[11px] font-medium text-white/80 truncate max-w-[130px]">
-                      {getBadgeLabel(heroTrack.badge) || heroTrack.genre || 'Global'}
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-white/[0.05] text-[11px] font-medium text-white/80 takt-tabular">
-                      {formatDuration(heroTrack.duration)}
-                    </span>
-                  </div>
-
-                  {heroIsSaved ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--takt-accent)]">
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Offline</span>
-                    </span>
-                  ) : heroDownload?.status === 'downloading' ? (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] takt-tabular text-[var(--takt-accent)]">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>{heroDownload.progress}%</span>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(8);
-                        onDownloadTrack(heroTrack);
-                      }}
-                      className="min-h-[36px] px-3.5 rounded-full bg-white/[0.06] hover:bg-[var(--takt-accent)] hover:text-[#0B0F0C] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Simpan</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </article>
-
-            {/* Desktop Side Index */}
-            <div className="hidden lg:flex lg:col-span-5 rounded-[26px] bg-[#141B16] border border-white/[0.06] p-5 flex-col justify-between">
-              <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-white/[0.06]">
-                <div className="min-w-0">
-                  <h3 className="font-display text-xl font-semibold text-white truncate">
-                    Selaras Ritme Anda
-                  </h3>
-                  <p className="font-mono text-[11px] takt-tabular text-white/55 truncate mt-0.5">
-                    {psychState.adaptationLabel} · {psychState.preferredBpm} BPM
-                  </p>
-                </div>
-              </div>
-
-              <div className="divide-y divide-white/[0.06] flex-1 flex flex-col justify-center">
-                {recommendedTracks.slice(0, 4).map((track, idx) => {
-                  const active = currentTrack?.id === track.id;
-                  const saved = offlineIds.has(track.id);
-                  const prof = analyzeTrackPsychology(track);
-                  return (
-                    <div
-                      key={`desk-idx-${track.id}`}
-                      onMouseEnter={() =>
-                        prefetchResolve(track, resolveEffectiveQuality(audioQuality), extraDataSaver)
-                      }
-                      className="group flex items-center gap-3 py-3"
-                    >
-                      <span
-                        className={`font-mono text-[11px] takt-tabular w-5 shrink-0 ${
-                          active ? 'text-[var(--takt-accent)]' : 'text-white/40'
-                        }`}
-                      >
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          active ? onTogglePlayPause() : onPlayTrack(track, heroContext)
-                        }
-                        className="relative w-11 h-11 rounded-2xl overflow-hidden shrink-0 cursor-pointer"
-                      >
-                        <TrackArtwork
-                          track={track}
-                          extraDataSaver={extraDataSaver}
-                          isOfflineSaved={saved}
-                          isActive={active}
-                          className="w-full h-full rounded-none"
-                        />
-                        <div
-                          className={`absolute inset-0 bg-black/50 flex items-center justify-center transition-opacity ${
-                            active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                        >
-                          {active && isPlaying ? (
-                            <Pause className="w-3.5 h-3.5 text-[var(--takt-accent)] fill-current" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5 text-white fill-current ml-0.5" />
-                          )}
-                        </div>
-                      </button>
-
-                      <div
-                        onClick={() =>
-                          active ? onTogglePlayPause() : onPlayTrack(track, heroContext)
-                        }
-                        className="min-w-0 flex-1 cursor-pointer"
-                      >
-                        <p
-                          className={`text-sm font-medium truncate ${
-                            active ? 'text-[var(--takt-accent)]' : 'text-white'
-                          }`}
-                        >
-                          {track.title}
-                        </p>
-                        <p className="text-[11px] text-white/55 truncate">
-                          {track.artist} · {prof.quadrantLabel}
-                        </p>
-                      </div>
-
-                      <span className="font-mono text-[11px] takt-tabular text-white/60 shrink-0">
-                        {formatDuration(track.duration)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </section>
 
       {/* DIREKOMENDASIKAN */}
       {recommendedTracks.length > 0 && (

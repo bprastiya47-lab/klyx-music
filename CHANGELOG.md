@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.0.0] — TAKT v5.0 "SIGNATURE" Flagship Release
+
+### Sprint 5 — Signature Original TAKT Features
+- **TAKT Sonic Aura** (`src/services/sonicAura.ts`, `src/components/SonicAuraAvatar.tsx`): Identitas visual musik hidup (cincin spektrum organik SVG) dari data nyata Wrapped & Psikologi Musik, tampil di Profil Sosial & QR Add Friend, serta `blendSonicAuras` untuk Blend Playlist mutual.
+- **TAKT Mood Compass** (`src/components/MoodCompassModal.tsx`): Navigasi perasaan 2D interaktif (*Tenang ↔ Energik* × *Melankolis ↔ Bahagia*) + **Flow Sessions** (*25 mnt Fokus*, *45 mnt Olahraga*, *30 mnt Tidur*) dengan kurva energi otomatis.
+- **TAKT Time Capsule** (`src/services/timeCapsule.ts`, `src/components/TimeCapsuleModal.tsx`): Kunci lagu kenangan + pesan pribadi hingga tanggal buka di masa depan lengkap dengan hitung mundur & selebrasi pembukaan.
+- **TAKT Soundcheck & Ear-Safety Lab** (`src/components/SoundcheckModal.tsx`): Uji headphone/TWS bawaan via Web Audio API (Stereo L/C/R, Sub-Bass 30–120Hz, Frequency Sweep 20Hz–20kHz) + **Safe Listening Guard**.
+
+### Sprint 4 — Multi-Source Universal, Artist Universe, Cloud Locker & Offline Pro
+- **Multi-Source Universal**: Tab pencarian **Semua · Musik · SoundCloud/Bandcamp · Podcast · Radio Live** (`radioAndPodcast.ts`, `SearchView.tsx`), parser RSS podcast + resume timestamp + kecepatan 2.5×, tombol 1-klik **Mode Audio ↔ Video** & **Ganti Sumber**.
+- **Artist & Album Universe** (`ArtistProfileView.tsx`, `metadataEnricher.ts`): Halaman profil artis layar penuh ala Spotify (banner HD, Putar Acak, Lagu Populer, Album & Single, Artis Serupa).
+- **Google Drive Auto-Sync & 5TB Cloud Locker** (`cloudSync.ts`, `OfflineDeckView.tsx`): Sinkronisasi lintas perangkat `appDataFolder`, unggah/stream audio pribadi `TAKT_Locker` (tervalidasi S16), serta tarik playlist YouTube Music & Spotify.
+- **Offline Pro & Playlist Vault**: Tag Editor & Cover Art Replacer (`offlineStore.ts`), Smart Playlists otomatis, ekspor M3U8/CSV/JSON, dan **Playlist Vault PIN PBKDF2** (`playlistVault.ts`).
+
+### Sprint 3 — TAKT DM Full-Screen, Mutualan, Streak Api & Lingkar 2.0 Discord Room
+- **Koneksi Supabase Nyata** (`supabaseClient.ts`, `supabase/migrations/001_takt_social.sql`): Hapus seluruh data palsu, sambungkan REST + Realtime Broadcast/Presence + Strict RLS (S18).
+- **TAKT Sosial & DM Full-Screen** (`SocialHubView.tsx`): Music Notes 24 jam, DM dengan Reply/Quote, Double-Tap ❤️, Emoji Reactions, Typing Indicator, Read Receipts, Kartu Lagu Play Inline, Voice Note S16, Mutualan QR, TAKT Quiz 5 detik, & Kalender Musik nyata.
+- **Lingkar 2.0 Discord Stage Room** (`LingkarRoomView.tsx`, `lingkarRealtime.ts`): Sinkronisasi real-time NTP-like, grid avatar neon lime, Shared Queue + Upvote Voting, Floating Reactions, Voice Mic / Push-to-Talk dengan **auto-ducking -35%**, serta **Discord Rich Presence** lokal Windows (`electron/main.cjs`).
+
+### Sprint 2 — Fitur Auvalys 100% Nyata
+- **Lirik Karaoke & Chord Interaktif** (`LyricsFullscreenView.tsx`, `lyricsAndChords.ts`): Word-by-word glow, seek ketuk baris, pilih 1–5 baris ke Studio, terjemahan ID/EN, romanisasi, transpose + Capo, diagram jari gitar SVG interaktif, & Timed Moments.
+- **TAKT Studio Nyata** (`TaktStudioModal.tsx`, `studioRenderer.ts`): 3 mode (Kartu Lirik, Poster 1–5 Lagu, Foto Depth Cutout 3-lapis nyata), 5 template premium, ekspor PNG HD, Video Story 15 detik WebM, & Web Share API.
+- **DSP Pro 10-Band & Ambience Mixer Asli** (`EqualizerModal.tsx`, `useAudioPlayer.ts`, `ambienceSynth.ts`): 10 `BiquadFilterNode` nyata (`32Hz–16kHz`) + 8 AutoEQ headphone, Bass Boost, Reverb ConvolverNode, 8D LFO, Karaoke Vocal Remover, synthesizer suara latar prosedural nyata, A-B Loop aktif, & Sleep Timer fade-out 5 detik.
+
 ## [4.0.0] — TAKT v4.0 "OMEGA" Big Update
 
 ### Milestone 1 — Fix Kritis TAKT Listen, Jingle Prosedural & TAKT Hub

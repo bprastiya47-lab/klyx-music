@@ -38,6 +38,12 @@ jobs:
           npm run security:smoke
 
       - name: Generate icon & build web + in-process server
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          TAKT_API_BASE: https://takt-music.vercel.app
         run: |
           npm run build:ico
           npm run build
@@ -126,6 +132,12 @@ jobs:
           fi
 
       - name: Install dependencies, audit, lint, test & build Web
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          TAKT_API_BASE: https://takt-music.vercel.app
         run: |
           npm ci --legacy-peer-deps
           npm audit --omit=dev --audit-level=high

@@ -1,4 +1,4 @@
-export type NavTab = 'home' | 'search' | 'playlists' | 'offline';
+export type NavTab = 'home' | 'search' | 'playlists' | 'offline' | 'social';
 
 export type SearchFilterMode =
   | 'all'
@@ -321,7 +321,7 @@ export interface DownloadState {
   errorMessage?: string;
 }
 
-export type SleepTimerMinutes = null | 15 | 30 | 60;
+export type SleepTimerMinutes = null | 15 | 30 | 45 | 60 | 'end-of-track';
 
 export interface RecognitionMatch {
   title: string;

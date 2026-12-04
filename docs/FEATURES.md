@@ -1,6 +1,14 @@
-# Fitur Unggulan TAKT v4 (3.0.0) — Lokal-Pertama
+# Fitur Unggulan TAKT v5.0 "SIGNATURE"
 
-Seluruh fitur unggulan TAKT v4 dirancang **lokal-pertama** (*local-first*): tanpa akun, tanpa server pusat, dan seluruh skema data berversi untuk migrasi aman.
+TAKT v5.0 menggabungkan kekuatan **lokal-pertama** (*local-first*) dengan fitur flagship eksklusif, studio kreatif on-device, DSP 10-band profesional, ekosistem sosial real-time Supabase, dan keamanan S1–S20.
+
+## Fitur Eksklusif TAKT v5.0 "SIGNATURE"
+- **TAKT Sonic Aura** (`src/services/sonicAura.ts`, `src/components/SonicAuraAvatar.tsx`): Cincin spektrum organik generatif berbasis data Wrapped & Psikologi Musik, termasuk *Blend Aura* untuk playlist mutual.
+- **TAKT Mood Compass** (`src/components/MoodCompassModal.tsx`): Navigasi kompas 2D (*Tenang ↔ Energik* × *Melankolis ↔ Bahagia*) dan **Flow Sessions** (*Fokus 25m*, *Olahraga 45m*, *Tidur 30m*).
+- **TAKT Time Capsule** (`src/services/timeCapsule.ts`, `src/components/TimeCapsuleModal.tsx`): Kunci lagu + pesan hingga tanggal buka di masa depan dengan hitung mundur & selebrasi.
+- **TAKT Soundcheck & Ear-Safety Lab** (`src/components/SoundcheckModal.tsx`): Pengujian headphone/TWS bawaan (L/C/R, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz) + *Safe Listening Guard*.
+
+## Fondasi Lokal-Pertama (v3–v4)
 
 ## 1. [P0] Editor Antrean (`src/player/queueEditor.ts`)
 - Seret-untuk-urut + tombol naik/turun untuk keyboard & aksesibilitas.

@@ -11,6 +11,7 @@ const {
   shell,
 } = require('electron');
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const {
   isSameOrigin,
@@ -461,6 +462,105 @@ if (!gotLock) {
     delete map[provider];
     fs.writeFileSync(getVaultFile(), JSON.stringify(map), 'utf8');
     return true;
+  });
+
+  // Sprint 3: Optional Local Discord Rich Presence via Windows Named Pipe (\\.\pipe\discord-ipc-0)
+  let discordSocket = null;
+  let discordReady = false;
+  const DISCORD_CLIENT_ID = process.env.TAKT_DISCORD_CLIENT_ID || '1345678901234567890';
+
+  const encodeDiscordFrame = (op, payloadObj) => {
+    const body = Buffer.from(JSON.stringify(payloadObj), 'utf8');
+    const header = Buffer.alloc(8);
+    header.writeInt32LE(op, 0);
+    header.writeInt32LE(body.length, 4);
+    return Buffer.concat([header, body]);
+  };
+
+  const ensureDiscordPipe = () => {
+    if (process.platform !== 'win32') return null;
+    if (discordSocket && !discordSocket.destroyed) return discordSocket;
+    try {
+      const sock = net.createConnection('\\\\.\\pipe\\discord-ipc-0');
+      discordSocket = sock;
+      discordReady = false;
+      sock.on('connect', () => {
+        discordReady = true;
+        try {
+          sock.write(encodeDiscordFrame(0, { v: 1, client_id: DISCORD_CLIENT_ID }));
+        } catch {
+          // Ignore write errors
+        }
+      });
+      sock.on('error', () => {
+        discordReady = false;
+        try {
+          sock.destroy();
+        } catch {
+          // Ignore
+        }
+        discordSocket = null;
+      });
+      sock.on('close', () => {
+        discordReady = false;
+        discordSocket = null;
+      });
+      return sock;
+    } catch {
+      return null;
+    }
+  };
+
+  ipcMain.handle('takt:discord-rpc-set', (event, payload) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!payload || typeof payload !== 'object') return false;
+    const sock = ensureDiscordPipe();
+    if (!sock || !discordReady) return false;
+    const title = String(payload.title || '').slice(0, 120);
+    const artist = String(payload.artist || '').slice(0, 120);
+    const remainingSec = Math.max(0, Math.min(7200, Number(payload.remainingSec) || 0));
+    const nowSec = Math.floor(Date.now() / 1000);
+    try {
+      sock.write(
+        encodeDiscordFrame(1, {
+          cmd: 'SET_ACTIVITY',
+          args: {
+            pid: process.pid,
+            activity: {
+              details: title || 'Mendengarkan TAKT',
+              state: artist ? `oleh ${artist}` : 'TAKT Music',
+              timestamps: remainingSec > 0 ? { start: nowSec, end: nowSec + Math.round(remainingSec) } : { start: nowSec },
+              assets: { large_text: 'TAKT Music' },
+            },
+          },
+          nonce: `takt-${Date.now()}`,
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('takt:discord-rpc-clear', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!discordSocket || !discordReady) return false;
+    try {
+      discordSocket.write(
+        encodeDiscordFrame(1, {
+          cmd: 'SET_ACTIVITY',
+          args: { pid: process.pid, activity: null },
+          nonce: `takt-clear-${Date.now()}`,
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
   });
 
   app.whenReady().then(async () => {
