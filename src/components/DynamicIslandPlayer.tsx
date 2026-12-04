@@ -3,17 +3,21 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AudioLines,
+  Car,
   Check,
   ChevronDown,
   ChevronUp,
   Clock,
+  Disc3,
   Download,
   FastForward,
+  FileText,
   Gauge,
   Heart,
   ListMusic,
   Loader2,
   Maximize2,
+  MessageCircle,
   Moon,
   MoreHorizontal,
   Pause,
@@ -167,6 +171,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const t = getTranslations(language);
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
   const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'vinyl' | 'cinema'>('modern');
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [chordTranspose, setChordTranspose] = useState(0);
   const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
@@ -939,7 +944,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         )}
       </AnimatePresence>
 
-      {/* 2. B4 EXPANDED FULL-SCREEN NOW PLAYING ("Sedang Diputar") */}
+      {/* 2. SPOTIFY-GRADE EXPANDED FULL-SCREEN NOW PLAYING ("Sedang Diputar") */}
       <AnimatePresence>
         {expanded && (
           <motion.div
@@ -947,24 +952,86 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 bg-[#0B0F0C] flex flex-col overflow-hidden"
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            style={{
+              background: `linear-gradient(180deg, rgba(${player.ambientColor}, 0.42) 0%, #0C100D 54%, #0C100D 100%)`,
+            }}
+            className="fixed inset-0 z-50 bg-[#0C100D] flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-label={t.nowPlayingTitle}
           >
-            <div className="flex-1 overflow-y-auto no-scrollbar pb-28">
-              <div className="max-w-[1100px] mx-auto lg:grid lg:grid-cols-12 lg:gap-10 lg:px-10 lg:py-8">
-                {/* HERO FULL-BLEED COVER COLUMN */}
-                <div className="lg:col-span-5 space-y-5">
+            {/* 1. Slim Spotify Top Bar: Minimize · "Sedang Diputar" · Menu (•••) */}
+            <header
+              onTouchStart={onExpandedHeaderTouchStart}
+              onTouchEnd={onExpandedHeaderTouchEnd}
+              className="shrink-0 px-5 pb-2 flex items-center justify-between gap-2"
+              style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  onSetExpanded(false);
+                }}
+                aria-label="Perkecil pemutar"
+                className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+              >
+                <ChevronDown className="w-6 h-6" />
+              </button>
+
+              <div className="text-center min-w-0">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/65">
+                  {t.nowPlayingTitle}
+                </p>
+                <div className="inline-flex items-center gap-1 mt-0.5">
+                  {(
+                    [
+                      ['modern', 'Modern'],
+                      ['vinyl', 'Vinyl'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setPlayerVisualMode(mode);
+                      }}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                        playerVisualMode === mode
+                          ? 'bg-white/15 text-[#EDEBE3]'
+                          : 'text-white/45 hover:text-white/80'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  setMoreSheetOpen(true);
+                }}
+                aria-label="Menu lainnya"
+                className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+              >
+                <MoreHorizontal className="w-6 h-6" />
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto no-scrollbar px-6 pb-10">
+              <div className="max-w-[440px] lg:max-w-[980px] mx-auto lg:grid lg:grid-cols-12 lg:gap-12 lg:items-start lg:pt-6 space-y-6 lg:space-y-0">
+                {/* LEFT COLUMN: Artwork + Title/Like + Seekbar + Transport + 4-Icon Bar */}
+                <div className="lg:col-span-6 space-y-6">
+                  {/* 2. Large Square Artwork (ALWAYS visible — automatic GeometricCover fallback, never blank!) */}
                   <div
-                    className={`relative w-full ${
-                      playerVisualMode === 'cinema'
-                        ? 'aspect-[4/4.6] sm:aspect-[16/10]'
-                        : 'aspect-[4/4.2] sm:aspect-square'
-                    } lg:rounded-[28px] overflow-hidden bg-[#141B16] transition-all duration-300`}
+                    className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-[#141B16] shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
                     style={{
-                      boxShadow: `0 20px 60px -24px ${safeAccentColor}40`,
+                      boxShadow: `0 24px 64px -18px ${safeAccentColor}35, 0 20px 50px rgba(0,0,0,0.7)`,
                     }}
                     onDoubleClick={() => {
                       if (onToggleLike) {
@@ -973,19 +1040,17 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       }
                     }}
                     onTouchStart={(e) => {
-                      onExpandedHeaderTouchStart(e);
                       const touch = e.touches[0];
                       if (touch) artworkSwipeRef.current = { x: touch.clientX, y: touch.clientY };
                     }}
                     onTouchEnd={(e) => {
-                      onExpandedHeaderTouchEnd(e);
                       const start = artworkSwipeRef.current;
                       artworkSwipeRef.current = null;
                       const touch = e.changedTouches[0];
                       if (!start || !touch) return;
                       const dx = touch.clientX - start.x;
                       const dy = touch.clientY - start.y;
-                      if (Math.abs(dx) > 62 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
                         triggerHaptic(8);
                         if (dx < 0) player.nextTrack();
                         else player.prevTrack();
@@ -999,18 +1064,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       lastArtworkTapRef.current = now;
                     }}
                   >
-                    {(!player.youtubeVideoActive || videoMode === 'hidden') && (
-                      playerVisualMode === 'vinyl' ? (
-                        <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(184,224,74,0.16),#0C100D_72%)] p-8">
+                    {(!player.youtubeVideoActive || videoMode === 'hidden') &&
+                      (playerVisualMode === 'vinyl' ? (
+                        <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(184,224,74,0.14),#0C100D_74%)] p-6">
                           <div
-                            className={`relative w-full max-w-[260px] aspect-square rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#141B16_0px,#141B16_3px,#0B0F0C_4px,#0B0F0C_7px)] border border-white/15 shadow-[0_18px_50px_rgba(0,0,0,0.85)] ${
+                            className={`relative w-full h-full rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#181F1A_0px,#181F1A_3px,#0B0F0C_4px,#0B0F0C_7px)] border border-white/15 shadow-2xl ${
                               player.isPlaying ? 'animate-[spin_14s_linear_infinite]' : ''
                             }`}
                           >
-                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[var(--takt-accent)]/40">
+                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#B8E04A]/40">
                               <TrackArtwork
                                 track={track}
-                                extraDataSaver={extraDataSaver}
+                                extraDataSaver={false}
                                 isOfflineSaved={isOfflineSaved}
                                 isActive
                                 preferHd
@@ -1027,62 +1092,42 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       ) : (
                         <TrackArtwork
                           track={track}
-                          extraDataSaver={extraDataSaver}
+                          extraDataSaver={false}
                           isOfflineSaved={isOfflineSaved}
                           isActive
                           preferHd
                           size="lg"
                           className="w-full h-full rounded-none"
                         />
-                      )
-                    )}
+                      ))}
 
-                    {/* Visible >=200x200px YouTube Mode Video embedded cleanly in Now Playing cover area */}
+                    {/* YouTube Mode Video embedded cleanly if active */}
                     {player.youtubeVideoActive && videoMode !== 'hidden' && (
-                      <div className="w-full h-full min-h-[240px] bg-black relative">
+                      <div className="w-full h-full bg-black relative">
                         <div ref={ytExpandedHostRef} className="w-full h-full" />
-                        <div className="absolute left-4 right-4 bottom-4 flex items-center justify-between gap-2 pointer-events-none">
-                          <span className="px-2.5 py-1 rounded-full bg-black/75 border border-[var(--takt-accent)]/40 text-[10.5px] font-mono text-[var(--takt-accent)] inline-flex items-center gap-1.5">
-                            <Tv className="w-3 h-3" />
-                            <span>Mode Video</span>
-                          </span>
-                          <div className="flex items-center gap-1.5 pointer-events-auto">
-                            {supportsDocumentPip && (
-                              <button
-                                type="button"
-                                onClick={() => void handleRequestDesktopPip()}
-                                className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white hover:border-[var(--takt-accent)]/50 cursor-pointer"
-                              >
-                                PiP
-                              </button>
-                            )}
-                            {onUpdateVideoMode && (
-                              <button
-                                type="button"
-                                onClick={() => onUpdateVideoMode('hidden')}
-                                className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white/80 hover:text-white cursor-pointer"
-                              >
-                                Sembunyikan
-                              </button>
-                            )}
-                          </div>
+                        <div className="absolute right-3 bottom-3 flex items-center gap-1.5">
+                          {supportsDocumentPip && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRequestDesktopPip()}
+                              className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white cursor-pointer"
+                            >
+                              PiP
+                            </button>
+                          )}
+                          {onUpdateVideoMode && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateVideoMode('hidden')}
+                              className="px-2.5 py-1 rounded-full bg-black/75 border border-white/15 text-[10.5px] text-white/80 cursor-pointer"
+                            >
+                              Sampul
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
 
-                    {/* Show "Tampilkan Video" pill when videoMode is hidden while YouTube engine is active */}
-                    {player.youtubeVideoActive && videoMode === 'hidden' && onUpdateVideoMode && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateVideoMode('auto')}
-                        className="absolute left-4 bottom-4 z-10 px-3.5 py-1.5 rounded-full bg-black/75 border border-[var(--takt-accent)]/45 text-xs font-semibold text-[var(--takt-accent)] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Tv className="w-3.5 h-3.5" />
-                        <span>Tampilkan Video</span>
-                      </button>
-                    )}
-
-                    {/* Universal autoplay-blocked transparent overlay directly over YouTube iframe */}
                     {player.youtubeAutoplayBlocked && (
                       <button
                         type="button"
@@ -1090,902 +1135,490 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           triggerHaptic(10);
                           player.triggerManualYouTubePlay();
                         }}
-                        className="absolute inset-0 z-20 bg-black/55 hover:bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
+                        className="absolute inset-0 z-20 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
                       >
-                        <span className="px-5 py-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-bold text-sm inline-flex items-center gap-2 takt-lime-glow active:scale-95 transition-transform">
+                        <span className="px-5 py-3 rounded-full bg-[#B8E04A] text-[#0C100D] font-bold text-sm inline-flex items-center gap-2">
                           <Play className="w-4 h-4 fill-current" />
                           <span>{playActionVerb} untuk memutar</span>
                         </span>
                       </button>
                     )}
+                  </div>
 
-                    {/* Measured Gradient Scrim Top & Bottom */}
-                    {!player.youtubeVideoActive && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-b from-[#0B0F0C]/65 via-transparent to-[#0B0F0C] pointer-events-none"
-                      />
-                    )}
-
-                    {/* Top Floating Overlay Bar (Back · "Sedang Diputar" · Share & More) */}
-                    <div
-                      className="absolute top-0 inset-x-0 z-10 px-4 flex items-center justify-between gap-2"
-                      style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
-                    >
+                  {/* 3. Title + Artist left, Heart (Like) right */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-display text-2xl font-bold tracking-tight text-[#EDEBE3] truncate">
+                        {track.title}
+                      </h2>
+                      <p className="text-sm text-white/65 truncate mt-0.5">{track.artist}</p>
+                      {player.isLoading && (
+                        <p className="text-[11px] text-[#B8E04A] mt-1 inline-flex items-center gap-1.5">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>Menyiapkan audio...</span>
+                        </p>
+                      )}
+                    </div>
+                    {onToggleLike && (
                       <button
                         type="button"
                         onClick={() => {
-                          triggerHaptic(6);
-                          onSetExpanded(false);
+                          triggerHaptic(8);
+                          onToggleLike(track);
                         }}
-                        aria-label="Kembali"
-                        className="w-11 h-11 rounded-full takt-glass-light text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                        aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
+                        className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 cursor-pointer ${
+                          isLiked ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                        }`}
                       >
-                        <ChevronDown className="w-5 h-5" />
+                        <Heart className={`w-6 h-6 ${isLiked ? 'fill-current' : ''}`} />
                       </button>
-
-                      <span className="px-3.5 py-1.5 rounded-full takt-glass-light text-xs font-semibold text-white tracking-tight">
-                        {t.nowPlayingTitle}
-                      </span>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleShare}
-                          aria-label="Bagikan lagu"
-                          className="w-11 h-11 rounded-full takt-glass-light text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                        >
-                          <Share2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenContextMenu(track)}
-                          aria-label="Opsi lainnya"
-                          className="w-11 h-11 rounded-full takt-glass-light text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Centered Glass Pill Badge over Cover: Mode Switcher + "Visualizer" */}
-                    {!player.youtubeVideoActive && (
-                      <div className="absolute left-1/2 bottom-8 -translate-x-1/2 flex items-center gap-1.5 z-10">
-                        <div className="inline-flex items-center p-0.5 rounded-full takt-glass border border-white/10">
-                          {(
-                            [
-                              ['modern', 'Modern'],
-                              ['vinyl', 'Vinyl'],
-                              ['cinema', 'Cinema'],
-                            ] as const
-                          ).map(([mode, label]) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(6);
-                                setPlayerVisualMode(mode);
-                              }}
-                              className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                playerVisualMode === mode
-                                  ? 'bg-[var(--takt-accent)] text-[#0B0F0C]'
-                                  : 'text-white/75 hover:text-white'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(8);
-                            setVisualizerFullscreen(true);
-                          }}
-                          aria-label="Buka Spectrum Visualizer layar penuh"
-                          className="px-3.5 py-1.5 rounded-full takt-glass text-[11px] font-semibold text-white inline-flex items-center gap-1.5 hover:border-[var(--takt-accent)]/60 active:scale-95 transition-all cursor-pointer shadow-xl"
-                        >
-                          <AudioLines className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                          <span>Visualizer</span>
-                        </button>
-                      </div>
                     )}
                   </div>
 
-                  {/* Track Title, Artist, Heart & Live Status */}
-                  <div className="px-5 lg:px-1 -mt-3 relative z-10 space-y-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight line-clamp-2">
-                          {track.title}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <p className="text-sm text-white/60 truncate">{track.artist}</p>
-                          {connectionBadge && (
-                            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] font-mono text-[10px] text-white/70 inline-flex items-center gap-1">
-                              <Wifi className="w-2.5 h-2.5 text-[var(--takt-accent)]" />
-                              {connectionBadge}
-                            </span>
-                          )}
-                        </div>
-                        {(player.playbackStatusText || player.isLoading) && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                            <p className="text-[11.5px] text-[var(--takt-accent)] flex items-center gap-1.5">
-                              {player.isLoading && <Loader2 className="w-3 h-3 animate-spin" />}
-                              <span>
-                                {player.playbackStatusText || 'Menyiapkan audio...'}
-                                {player.isLoading && player.loadingRemainingSec !== null
-                                  ? ` · ${player.loadingRemainingSec} dtk`
-                                  : ''}
-                              </span>
-                            </p>
-                            {player.isLoading && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(6);
-                                  player.cancelPlaybackLoading();
-                                }}
-                                className="px-2.5 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10.5px] font-medium text-white/85 cursor-pointer"
-                              >
-                                Batal
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {onToggleLike && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              onToggleLike(track);
-                            }}
-                            aria-label={isLiked ? 'Hapus dari Disukai' : 'Tambahkan ke Disukai'}
-                            className={`w-11 h-11 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
-                              isLiked
-                                ? 'bg-[var(--takt-accent)]/15 border-[var(--takt-accent)]/50 text-[var(--takt-accent)]'
-                                : 'bg-[#141B16] border-white/[0.08] text-white/70 hover:text-white'
-                            }`}
-                          >
-                            <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
-                          </button>
-                        )}
-                        <div className="text-right">
-                          <span className="font-display text-lg font-bold takt-tabular text-[var(--takt-accent)] block">
-                            {formatDuration(player.duration)}
-                          </span>
-                          <span className="font-mono text-[10px] takt-tabular text-white/50">
-                            {formatDuration(player.currentTime)}
-                          </span>
-                        </div>
-                      </div>
+                  {showIosScreenNote && player.youtubeVideoActive && (
+                    <div className="rounded-xl bg-white/[0.05] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] text-white/75">
+                      <span>Di iPhone, YouTube berputar saat layar menyala.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          dismissIosScreenNote();
+                          setShowIosScreenNote(false);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-white/10 text-white cursor-pointer"
+                      >
+                        Oke
+                      </button>
                     </div>
+                  )}
 
-                    {/* One-time honest iPhone YouTube screen-on note (F1) */}
-                    {showIosScreenNote && player.youtubeVideoActive && (
-                      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.10] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-                        <p className="text-[11.5px] text-white/80 leading-snug">
-                          Di iPhone, YouTube hanya berputar saat layar menyala. Sumber langsung (Audius, Jamendo, Radio) tetap berjalan saat layar mati.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            dismissIosScreenNote();
-                            setShowIosScreenNote(false);
-                          }}
-                          className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.08] text-[11px] font-medium text-white/80 hover:text-white cursor-pointer"
-                        >
-                          Mengerti
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Inline Actionable Playback Error Card */}
-                    {player.error && (
-                      <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3.5 space-y-2.5">
-                        <p className="text-xs text-amber-100 leading-relaxed">{player.error}</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              player.retryCurrentTrack();
-                            }}
-                            className="h-8 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Coba lagi</span>
-                          </button>
-                          {player.loadingTimedOut && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(8);
-                                void player.extendLoadingTimeout(30);
-                              }}
-                              className="h-8 px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] border border-[var(--takt-accent)]/35 text-[var(--takt-accent)] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Clock className="w-3 h-3" />
-                              <span>Tambah waktu +30 dtk</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              player.playAlternateVersion();
-                            }}
-                            className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Radio className="w-3 h-3 text-[var(--takt-accent)]" />
-                            <span>Putar versi lain</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* B4. ROW OF 4 INFO CARDS (BPM, Mood, Kualitas, Durasi) */}
-                    <div className="grid grid-cols-4 gap-2">
-                      <div className="rounded-[20px] bg-[#141B16] border border-white/[0.06] p-2.5 text-center space-y-1">
-                        <Activity className="w-4 h-4 text-[var(--takt-accent)] mx-auto" />
-                        <p className="font-mono text-xs font-semibold takt-tabular text-white truncate">
-                          {psychProfile ? psychProfile.estimatedBpm : '—'}
-                        </p>
-                        <p className="text-[10px] text-white/55">BPM</p>
-                      </div>
-
-                      <div className="rounded-[20px] bg-[#141B16] border border-white/[0.06] p-2.5 text-center space-y-1">
-                        <Heart className="w-4 h-4 text-[var(--takt-accent)] mx-auto" />
-                        <p className="text-xs font-semibold text-white truncate">{shortMood}</p>
-                        <p className="text-[10px] text-white/55">Mood</p>
-                      </div>
-
-                      <div className="rounded-[20px] bg-[#141B16] border border-white/[0.06] p-2.5 text-center space-y-1">
-                        <Sparkles className="w-4 h-4 text-[var(--takt-accent)] mx-auto" />
-                        <p className="text-[11px] font-semibold text-white truncate">
-                          {qualityLabel}
-                        </p>
-                        <p className="text-[10px] text-white/55">Kualitas</p>
-                      </div>
-
-                      <div className="rounded-[20px] bg-[#141B16] border border-white/[0.06] p-2.5 text-center space-y-1">
-                        <Clock className="w-4 h-4 text-[var(--takt-accent)] mx-auto" />
-                        <p className="font-mono text-xs font-semibold takt-tabular text-white truncate">
-                          {formatDuration(player.duration)}
-                        </p>
-                        <p className="text-[10px] text-white/55">Durasi</p>
-                      </div>
+                  {player.error && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 flex items-center justify-between gap-2">
+                      <p className="text-xs text-amber-100 line-clamp-2">{player.error}</p>
+                      <button
+                        type="button"
+                        onClick={() => player.retryCurrentTrack()}
+                        className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        Coba lagi
+                      </button>
                     </div>
+                  )}
 
-                    {/* B4. SEEKBAR (Synced with Part A timing) */}
-                    <div className="space-y-2 pt-1">
-                      <div className="relative h-6 flex items-center">
-                        <div className="w-full h-1.5 rounded-full bg-white/[0.12] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--takt-accent)] transition-[width] duration-100 ease-linear"
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={player.duration || 100}
-                          step={0.5}
-                          value={Math.min(player.currentTime, player.duration || 100)}
-                          onChange={(e) => player.seekTo(parseFloat(e.target.value))}
-                          aria-label="Geser posisi waktu lagu"
-                          className="takt-range absolute inset-0 w-full h-full opacity-90"
+                  {/* 4. Sleek Seekbar */}
+                  <div className="space-y-1.5">
+                    <div className="relative h-5 flex items-center">
+                      <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#EDEBE3] transition-[width] duration-100 ease-linear"
+                          style={{ width: `${progressPct}%` }}
                         />
                       </div>
-
-                      <div className="flex items-center justify-between font-mono text-[11px] takt-tabular text-white/60">
-                        <span className="text-white">{formatDuration(player.currentTime)}</span>
-                        <span>{formatDuration(player.duration)}</span>
-                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={player.duration || 100}
+                        step={0.5}
+                        value={Math.min(player.currentTime, player.duration || 100)}
+                        onChange={(e) => player.seekTo(parseFloat(e.target.value))}
+                        aria-label="Geser posisi waktu lagu"
+                        className="takt-range absolute inset-0 w-full h-full opacity-95"
+                      />
                     </div>
-
-                    {/* B4. TRANSPORT CONTROLS (Shuffle · Prev · Large Lime Play/Pause · Next · Repeat) */}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          player.toggleShuffle();
-                        }}
-                        aria-label="Mode acak"
-                        aria-pressed={player.shuffle}
-                        className={`min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                          player.shuffle
-                            ? 'text-[var(--takt-accent)] bg-[var(--takt-accent)]/12'
-                            : 'text-white/60 hover:text-white'
-                        }`}
-                      >
-                        <Shuffle className="w-5 h-5" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          player.prevTrack();
-                        }}
-                        aria-label="Trek sebelumnya"
-                        className="w-12 h-12 rounded-full bg-[#141B16] border border-white/[0.08] text-white active:scale-95 flex items-center justify-center transition-transform cursor-pointer"
-                      >
-                        <SkipBack className="w-5 h-5 fill-current" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(10);
-                          player.togglePlayPause();
-                        }}
-                        aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                        className="w-16 h-16 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow active:scale-95 transition-transform flex items-center justify-center cursor-pointer"
-                      >
-                        {player.isLoading ? (
-                          <Loader2 className="w-7 h-7 animate-spin" />
-                        ) : player.isPlaying ? (
-                          <Pause className="w-7 h-7 fill-current" />
-                        ) : (
-                          <Play className="w-7 h-7 fill-current ml-1" />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          player.nextTrack();
-                        }}
-                        aria-label="Trek berikutnya"
-                        className="w-12 h-12 rounded-full bg-[#141B16] border border-white/[0.08] text-white active:scale-95 flex items-center justify-center transition-transform cursor-pointer"
-                      >
-                        <SkipForward className="w-5 h-5 fill-current" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          player.cycleRepeat();
-                        }}
-                        aria-label={`Ulang: ${player.repeat}`}
-                        className={`min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                          player.repeat !== 'off'
-                            ? 'text-[var(--takt-accent)] bg-[var(--takt-accent)]/12'
-                            : 'text-white/60 hover:text-white'
-                        }`}
-                      >
-                        {player.repeat === 'one' ? (
-                          <Repeat1 className="w-5 h-5" />
-                        ) : (
-                          <Repeat className="w-5 h-5" />
-                        )}
-                      </button>
+                    <div className="flex items-center justify-between font-mono text-[11px] takt-tabular text-white/60">
+                      <span>{formatDuration(player.currentTime)}</span>
+                      <span>{formatDuration(player.duration)}</span>
                     </div>
+                  </div>
 
-                    {/* Compact Utility Icons Row (EQ · Speed · +15s Intro · Sleep · Serupa) */}
-                    <div className="grid grid-cols-5 gap-1.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          onOpenEq();
-                        }}
-                        aria-label="Equalizer 5-Band"
-                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                          player.eqEnabled
-                            ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
-                            : 'border-white/[0.06] bg-[#141B16] text-white/70'
-                        }`}
-                      >
-                        <Sliders className="w-3.5 h-3.5 shrink-0" />
-                        <span>EQ</span>
-                      </button>
+                  {/* 5. Spacious Spotify Transport Controls */}
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        player.toggleShuffle();
+                      }}
+                      aria-label="Mode acak"
+                      aria-pressed={player.shuffle}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        player.shuffle ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                      }`}
+                    >
+                      <Shuffle className="w-5 h-5" />
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={cyclePlaybackSpeed}
-                        aria-label="Kecepatan putar"
-                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-mono takt-tabular font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                          (player.playbackRate ?? 1) !== 1
-                            ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
-                            : 'border-white/[0.06] bg-[#141B16] text-white/70'
-                        }`}
-                      >
-                        <Gauge className="w-3.5 h-3.5 shrink-0" />
-                        <span>{player.playbackRate ?? 1}×</span>
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        player.prevTrack();
+                      }}
+                      aria-label="Lagu sebelumnya"
+                      className="w-12 h-12 rounded-full text-white active:scale-90 flex items-center justify-center transition-transform cursor-pointer"
+                    >
+                      <SkipBack className="w-7 h-7 fill-current" />
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          player.skipIntro(15);
-                        }}
-                        aria-label="Lewati intro 15 detik"
-                        title="Lewati intro (+15 detik)"
-                        className="min-h-[40px] px-2 rounded-full border border-white/[0.06] bg-[#141B16] hover:border-[var(--takt-accent)]/50 text-[11px] font-mono text-white/75 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <FastForward className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
-                        <span>+15s</span>
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        player.togglePlayPause();
+                      }}
+                      aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                      className="w-16 h-16 rounded-full bg-[#EDEBE3] hover:bg-[#B8E04A] text-[#0C100D] shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                    >
+                      {player.isLoading ? (
+                        <Loader2 className="w-7 h-7 animate-spin" />
+                      ) : player.isPlaying ? (
+                        <Pause className="w-7 h-7 fill-current" />
+                      ) : (
+                        <Play className="w-7 h-7 fill-current ml-1" />
+                      )}
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={cycleSleepTimer}
-                        aria-label="Timer tidur"
-                        className={`min-h-[40px] px-2 rounded-full border text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                          player.sleepTimerMinutes !== null
-                            ? 'border-[var(--takt-accent)]/40 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
-                            : 'border-white/[0.06] bg-[#141B16] text-white/70'
-                        }`}
-                      >
-                        <Moon className="w-3.5 h-3.5 shrink-0" />
-                        <span className="takt-tabular truncate">{sleepBadgeText}</span>
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        player.nextTrack();
+                      }}
+                      aria-label="Lagu berikutnya"
+                      className="w-12 h-12 rounded-full text-white active:scale-90 flex items-center justify-center transition-transform cursor-pointer"
+                    >
+                      <SkipForward className="w-7 h-7 fill-current" />
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          onSetExpanded(false);
-                          onFindSimilarByPsychology(track);
-                        }}
-                        aria-label="Cari lagu serupa"
-                        className="min-h-[40px] px-2 rounded-full border border-white/[0.06] bg-[#141B16] hover:border-[var(--takt-accent)]/50 text-[11px] font-medium text-white/80 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <Radio className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
-                        <span className="truncate">Serupa</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        player.cycleRepeat();
+                      }}
+                      aria-label={`Ulang: ${player.repeat}`}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        player.repeat !== 'off' ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                      }`}
+                    >
+                      {player.repeat === 'one' ? (
+                        <Repeat1 className="w-5 h-5" />
+                      ) : (
+                        <Repeat className="w-5 h-5" />
+                      )}
+                    </button>
+                  </div>
 
-                    {/* OMEGA Live Quick Actions (TAKT Studio · Kirim DM · Mode Berkendara) */}
-                    {(onOpenStudio || onOpenSocial || onOpenDriving) && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {onOpenStudio && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              onOpenStudio();
-                            }}
-                            className="flex-1 min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-[var(--takt-accent)] cursor-pointer"
-                          >
-                            Buat Poster / Story
-                          </button>
-                        )}
-                        {onOpenSocial && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              onOpenSocial();
-                            }}
-                            className="flex-1 min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-white/85 cursor-pointer"
-                          >
-                            Kirim ke TAKT DM
-                          </button>
-                        )}
-                        {onOpenDriving && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              onOpenDriving();
-                            }}
-                            className="min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-white/75 cursor-pointer"
-                          >
-                            Berkendara
-                          </button>
-                        )}
-                      </div>
-                    )}
+                  {/* 6. Minimalist 4-Icon Bottom Bar: Lirik & Chord · Antrean · TAKT Studio/Share · TAKT DM */}
+                  <div className="flex items-center justify-around pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setLyricsFullscreen(true);
+                      }}
+                      aria-label="Buka Lirik dan Chord"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-5 h-5" />
+                      <span className="text-[10px] font-medium">Lirik</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onOpenQueue();
+                      }}
+                      aria-label="Buka Antrean"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                    >
+                      <ListMusic className="w-5 h-5" />
+                      <span className="text-[10px] font-medium">Antrean</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        if (onOpenStudio) onOpenStudio();
+                        else handleShare();
+                      }}
+                      aria-label="TAKT Studio dan Bagikan"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-5 h-5" />
+                      <span className="text-[10px] font-medium">Studio</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        if (onOpenSocial) onOpenSocial();
+                        else handleShare();
+                      }}
+                      aria-label="Kirim ke TAKT DM"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-5 h-5" />
+                      <span className="text-[10px] font-medium">TAKT DM</span>
+                    </button>
                   </div>
                 </div>
 
-                {/* RIGHT / LOWER COLUMN: SEGMENTED TABS (Lirik | Antrean | Mood) */}
-                <div className="lg:col-span-7 px-5 lg:px-0 mt-6 lg:mt-0 flex flex-col space-y-4">
-                  {/* B4. Segmented Pill Tabs */}
+                {/* 7. SPOTIFY-STYLE LYRICS & CHORD PREVIEW CARD */}
+                <div className="lg:col-span-6">
                   <div
-                    role="tablist"
-                    aria-label="Detail lagu"
-                    className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#141B16] border border-white/[0.06]"
+                    style={{
+                      background: `linear-gradient(155deg, rgba(${player.ambientColor}, 0.28) 0%, #141B16 100%)`,
+                    }}
+                    className="rounded-2xl border border-white/[0.08] p-5 space-y-4"
                   >
-                    {(
-                      [
-                        { id: 'lyrics', label: 'Lirik' },
-                        { id: 'queue', label: `Antrean (${player.queue.length})` },
-                        { id: 'mood', label: 'Mood' },
-                      ] as const
-                    ).map((tab) => {
-                      const active = activeSubTab === tab.id;
-                      return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-white/85">
+                        Lirik &amp; Chord
+                        {enhancedSampleLineCount > 0 ? ' · Karaoke' : ''}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/30 text-[10.5px] font-mono text-white/80">
+                          <span>{transposeChord('C', chordTranspose)}</span>
+                          <button
+                            type="button"
+                            onClick={() => setChordTranspose((v) => v - 1)}
+                            className="px-1 hover:text-[#B8E04A] cursor-pointer"
+                            aria-label="Turunkan chord"
+                          >
+                            −
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChordTranspose((v) => v + 1)}
+                            className="px-1 hover:text-[#B8E04A] cursor-pointer"
+                            aria-label="Naikkan chord"
+                          >
+                            +
+                          </button>
+                          <span className="text-white/50">Capo {computeCapoFret(chordTranspose)}</span>
+                        </div>
                         <button
-                          key={tab.id}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
                           onClick={() => {
                             triggerHaptic(6);
-                            setActiveSubTab(tab.id);
+                            setLyricsFullscreen(true);
                           }}
-                          className={`min-h-[40px] rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                            active
-                              ? 'bg-[var(--takt-accent)] text-[#0B0F0C]'
-                              : 'text-white/60 hover:text-white'
-                          }`}
+                          aria-label="Perluas lirik layar penuh"
+                          className="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center cursor-pointer"
                         >
-                          {tab.label}
+                          <Maximize2 className="w-3.5 h-3.5" />
                         </button>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    </div>
 
-                  {/* TAB CONTENT CARD */}
-                  <div className="rounded-[26px] bg-[#141B16] border border-white/[0.06] p-5 min-h-[280px] lg:min-h-[460px] flex flex-col">
-                    {activeSubTab === 'lyrics' && (
-                      <div className="flex-1 flex flex-col">
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
-                          <span className="text-xs font-medium text-white/70">
-                            {player.lyrics?.fromOffline
-                              ? 'Lirik Offline Tersimpan'
-                              : player.lyrics?.synced?.length
-                                ? `${player.lyrics.synced.length} baris tersinkron${enhancedSampleLineCount > 0 ? ' · Karaoke' : ''}`
-                                : 'LRCLIB'}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[10.5px] font-mono text-white/75">
-                              <span>Kunci {transposeChord('C', chordTranspose)}</span>
-                              <button
-                                type="button"
-                                onClick={() => setChordTranspose((v) => v - 1)}
-                                className="px-1 hover:text-[var(--takt-accent)] cursor-pointer"
-                                aria-label="Turunkan nada chord"
-                              >
-                                −
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setChordTranspose((v) => v + 1)}
-                                className="px-1 hover:text-[var(--takt-accent)] cursor-pointer"
-                                aria-label="Naikkan nada chord"
-                              >
-                                +
-                              </button>
-                              <span className="text-white/45">
-                                Capo {computeCapoFret(chordTranspose)}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(6);
-                                saveTimedMoment({
-                                  trackId: track.id,
-                                  title: track.title,
-                                  artist: track.artist,
-                                  positionSec: Math.floor(player.currentTime),
-                                  note: `Momen favorit di ${formatDuration(player.currentTime)}`,
-                                });
-                                setMomentSavedNote(`Tersimpan di ${formatDuration(player.currentTime)}`);
-                                window.setTimeout(() => setMomentSavedNote(null), 2400);
-                              }}
-                              className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[10.5px] font-medium text-white/80 cursor-pointer"
+                    <div
+                      onClick={() => setLyricsFullscreen(true)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') setLyricsFullscreen(true);
+                      }}
+                      className="max-h-[260px] lg:max-h-[380px] overflow-y-auto space-y-3 no-scrollbar cursor-pointer"
+                    >
+                      {player.lyricsLoading ? (
+                        <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/65">
+                          <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                          <span>Memuat lirik...</span>
+                        </div>
+                      ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
+                        player.lyrics.synced.slice(Math.max(0, activeLyricIndex - 1), Math.max(6, activeLyricIndex + 6)).map((line, i) => {
+                          const realIdx = Math.max(0, activeLyricIndex - 1) + i;
+                          const isActive = realIdx === activeLyricIndex;
+                          return (
+                            <p
+                              key={`${line.time}-${realIdx}`}
+                              className={`leading-snug transition-colors ${
+                                isActive
+                                  ? 'font-display text-xl font-bold text-[#EDEBE3]'
+                                  : 'text-base font-semibold text-white/45'
+                              }`}
                             >
-                              {momentSavedNote || 'Tandai Momen'}
-                            </button>
-                            {(player.lyrics?.synced?.length || player.lyrics?.plain) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(6);
-                                  setLyricsFullscreen(true);
-                                }}
-                                aria-label="Buka lirik layar penuh"
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--takt-accent)] hover:underline cursor-pointer"
-                              >
-                                <Maximize2 className="w-3.5 h-3.5" />
-                                <span>Layar Penuh</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex-1 max-h-[340px] lg:max-h-[420px] overflow-y-auto py-4 space-y-4 no-scrollbar">
-                          {player.lyricsLoading ? (
-                            <div className="h-48 flex flex-col items-center justify-center gap-2 text-center">
-                              <Loader2 className="w-5 h-5 animate-spin text-[var(--takt-accent)]" />
-                              <p className="text-xs text-white/60">Memuat lirik tersinkron...</p>
-                            </div>
-                          ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
-                            player.lyrics.synced.map((line, idx) => {
-                              const isActive = idx === activeLyricIndex;
-                              const isPast = idx < activeLyricIndex;
-                              return (
-                                <button
-                                  key={`${line.time}-${idx}`}
-                                  ref={isActive ? activeLyricRef : null}
-                                  type="button"
-                                  onClick={() => {
-                                    triggerHaptic(6);
-                                    player.seekTo(line.time);
-                                  }}
-                                  className="w-full text-left flex items-baseline gap-3.5 transition-all duration-200 cursor-pointer group"
-                                >
-                                  <span
-                                    className={`font-mono text-[10px] takt-tabular shrink-0 w-9 ${
-                                      isActive ? 'text-[var(--takt-accent)] font-semibold' : 'text-white/35'
-                                    }`}
-                                  >
-                                    {formatDuration(line.time)}
-                                  </span>
-                                  <span
-                                    className={`block leading-snug transition-all duration-200 ${
-                                      isActive
-                                        ? 'font-display text-xl sm:text-2xl font-bold text-[var(--takt-accent)]'
-                                        : isPast
-                                          ? 'text-base text-white/35 group-hover:text-white/65'
-                                          : 'text-base text-white/65 group-hover:text-white'
-                                    }`}
-                                  >
-                                    {line.text}
-                                  </span>
-                                </button>
-                              );
-                            })
-                          ) : player.lyrics?.plain ? (
-                            <div className="whitespace-pre-line text-sm sm:text-base leading-relaxed text-white/80">
-                              {player.lyrics.plain}
-                            </div>
-                          ) : (
-                            <div className="h-48 flex flex-col items-center justify-center text-center px-4">
-                              <p className="font-display text-lg font-semibold text-white">
-                                {player.lyrics?.instrumental
-                                  ? 'Komposisi Instrumental'
-                                  : 'Lirik belum tersedia'}
-                              </p>
-                              <p className="mt-1.5 text-xs text-white/55 max-w-xs">
-                                Nikmati audio penuh melalui jalur 5-Band Equalizer &amp; Visualizer.
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {activeSubTab === 'queue' && (
-                      <div className="flex-1 flex flex-col space-y-3">
-                        <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
-                          <span className="text-xs font-medium text-white/70 takt-tabular">
-                            {player.queue.length} trek dalam antrean
-                          </span>
-                          {player.queue.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={player.clearQueue}
-                              className="text-xs font-medium text-white/60 hover:text-[var(--takt-accent)] cursor-pointer"
-                            >
-                              Bersihkan
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="max-h-[340px] lg:max-h-[420px] overflow-y-auto divide-y divide-white/[0.06] no-scrollbar">
-                          {player.queue.length === 0 ? (
-                            <p className="py-10 text-center text-xs text-white/55">
-                              Antrean kosong.
+                              {line.text}
                             </p>
-                          ) : (
-                            player.queue.map((qTrack, idx) => {
-                              const isCurrent = idx === player.queueIndex;
-                              const saved = offlineIds.has(qTrack.id);
-                              return (
-                                <div
-                                  key={`${qTrack.id}-${idx}`}
-                                  className="flex items-center gap-3 py-2.5"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      isCurrent
-                                        ? player.togglePlayPause()
-                                        : player.jumpToQueueIndex(idx)
-                                    }
-                                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                                  >
-                                    <span
-                                      className={`font-mono text-xs takt-tabular w-6 shrink-0 ${
-                                        isCurrent ? 'text-[var(--takt-accent)]' : 'text-white/40'
-                                      }`}
-                                    >
-                                      {isCurrent ? (
-                                        player.isPlaying ? (
-                                          <Pause className="w-3.5 h-3.5 fill-current" />
-                                        ) : (
-                                          <Play className="w-3.5 h-3.5 fill-current" />
-                                        )
-                                      ) : (
-                                        String(idx + 1).padStart(2, '0')
-                                      )}
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                      <p
-                                        className={`text-sm font-medium truncate ${
-                                          isCurrent ? 'text-[var(--takt-accent)]' : 'text-white'
-                                        }`}
-                                      >
-                                        {qTrack.title}
-                                      </p>
-                                      <p className="text-xs text-white/55 truncate">
-                                        {qTrack.artist}
-                                        {saved ? ' · Offline' : ''}
-                                      </p>
-                                    </div>
-                                  </button>
+                          );
+                        })
+                      ) : player.lyrics?.plain ? (
+                        <p className="whitespace-pre-line text-sm font-medium leading-relaxed text-white/80 line-clamp-6">
+                          {player.lyrics.plain}
+                        </p>
+                      ) : (
+                        <p className="py-8 text-center text-xs text-white/60">
+                          {player.lyrics?.instrumental
+                            ? 'Trek instrumental — nikmati spektrum audio penuh.'
+                            : 'Lirik belum tersedia untuk lagu ini.'}
+                        </p>
+                      )}
+                    </div>
 
-                                  <span className="font-mono text-[11px] takt-tabular text-white/55 shrink-0">
-                                    {formatDuration(qTrack.duration)}
-                                  </span>
-
-                                  {!isCurrent && (
-                                    <button
-                                      type="button"
-                                      onClick={() => player.removeFromQueue(idx)}
-                                      aria-label={`Hapus ${qTrack.title}`}
-                                      className="w-8 h-8 rounded-full hover:bg-red-500/10 text-white/45 hover:text-red-400 flex items-center justify-center cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {activeSubTab === 'mood' && psychProfile && (
-                      <div className="flex-1 flex flex-col justify-between space-y-5">
-                        <div className="space-y-4">
-                          <div>
-                            <p className="text-xs text-white/55">Analisis Psikologi Musik</p>
-                            <h3 className="font-display text-2xl font-bold text-white mt-0.5">
-                              {psychProfile.quadrantLabel}
-                            </h3>
-                            <p className="text-xs text-white/60 mt-1">
-                              Estimasi tempo {psychProfile.estimatedBpm} BPM · Genre {track.genre}
-                            </p>
-                          </div>
-
-                          <div className="space-y-3">
-                            <div className="space-y-1.5">
-                              <div className="flex justify-between text-xs">
-                                <span className="text-white/60">Valensi (Positivitas Mood)</span>
-                                <span className="font-mono takt-tabular text-[var(--takt-accent)] font-semibold">
-                                  {Math.round(psychProfile.valence * 100)}%
-                                </span>
-                              </div>
-                              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-[var(--takt-accent)]"
-                                  style={{ width: `${Math.round(psychProfile.valence * 100)}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <div className="flex justify-between text-xs">
-                                <span className="text-white/60">Arousal (Intensitas Energi)</span>
-                                <span className="font-mono takt-tabular text-white font-semibold">
-                                  {Math.round(psychProfile.arousal * 100)}%
-                                </span>
-                              </div>
-                              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-white/80"
-                                  style={{ width: `${Math.round(psychProfile.arousal * 100)}%` }}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-3">
-                          <Suspense
-                            fallback={
-                              <div className="h-[54px] w-full rounded-2xl bg-white/[0.04] animate-pulse" />
-                            }
-                          >
-                            <SpectrumVisualizer
-                              getAnalyserNode={player.getAnalyserNode}
-                              isPlaying={player.isPlaying}
-                              dspMode={player.dspMode}
-                              eqGains={player.eqGains}
-                              eqEnabled={player.eqEnabled}
-                              height={54}
-                              barCount={36}
-                            />
-                          </Suspense>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              onSetExpanded(false);
-                              onFindSimilarByPsychology(track);
-                            }}
-                            className="w-full min-h-[44px] rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                          >
-                            <Radio className="w-4 h-4 text-[var(--takt-accent)]" />
-                            <span>Mulai Radio Serupa ({psychProfile.quadrantLabel})</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          saveTimedMoment({
+                            trackId: track.id,
+                            title: track.title,
+                            artist: track.artist,
+                            positionSec: Math.floor(player.currentTime),
+                            note: `Momen di ${formatDuration(player.currentTime)}`,
+                          });
+                          setMomentSavedNote(`Tersimpan (${formatDuration(player.currentTime)})`);
+                          window.setTimeout(() => setMomentSavedNote(null), 2200);
+                        }}
+                        className="text-xs font-semibold text-[#B8E04A] hover:underline cursor-pointer"
+                      >
+                        {momentSavedNote || 'Tandai Momen Ini'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisualizerFullscreen(true)}
+                        className="text-xs font-medium text-white/70 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <AudioLines className="w-3.5 h-3.5 text-[#B8E04A]" />
+                        <span>Visualizer</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* B4. STICKY BOTTOM TWO WIDE ACTION BUTTONS ("Tambah ke Playlist" + "Simpan Offline") */}
-            <div
-              className="fixed bottom-0 inset-x-0 z-10 px-4 pt-3 bg-gradient-to-t from-[#0B0F0C] via-[#0B0F0C]/95 to-transparent"
-              style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom, 14px))' }}
-            >
-              <div className="max-w-[1100px] mx-auto grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    onOpenContextMenu(track);
-                  }}
-                  className="min-h-[50px] px-4 rounded-full bg-[#141B16] hover:bg-[#1B241E] border border-white/[0.1] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+            {/* CLEAN SPOTIFY-STYLE BOTTOM ACTION SHEET (from ••• button) */}
+            <AnimatePresence>
+              {moreSheetOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setMoreSheetOpen(false)}
+                  className="fixed inset-0 z-[55] bg-black/65 backdrop-blur-xs flex items-end justify-center"
                 >
-                  <Plus className="w-4 h-4 text-[var(--takt-accent)] shrink-0" />
-                  <span className="truncate">{t.addToPlaylist}</span>
-                </button>
+                  <motion.div
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-lg rounded-t-3xl bg-[#151C17] border-t border-white/10 p-5 pb-safe space-y-2"
+                  >
+                    <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3" />
+                    <div className="pb-2 border-b border-white/[0.07]">
+                      <p className="text-sm font-bold text-[#EDEBE3] truncate">{track.title}</p>
+                      <p className="text-xs text-white/55 truncate">{track.artist}</p>
+                    </div>
 
-                {isOfflineSaved ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="min-h-[50px] px-4 rounded-full bg-[var(--takt-accent)]/15 border border-[var(--takt-accent)]/40 text-[var(--takt-accent)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t.savedOffline}</span>
-                  </button>
-                ) : downloadState?.status === 'downloading' ? (
-                  <button
-                    type="button"
-                    onClick={() => onCancelDownload?.(track.id)}
-                    className="min-h-[50px] px-4 rounded-full bg-[#141B16] border border-[var(--takt-accent)]/50 text-[var(--takt-accent)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-                  >
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span className="font-mono takt-tabular">
-                      {downloadState.progress}% · Batal
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      onDownloadTrack(track);
-                    }}
-                    className="min-h-[50px] px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t.saveOffline}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+                    {[
+                      {
+                        label: 'Equalizer & DSP Pro',
+                        icon: <Sliders className="w-4 h-4 text-[#B8E04A]" />,
+                        onClick: () => {
+                          setMoreSheetOpen(false);
+                          onOpenEq();
+                        },
+                      },
+                      ...(onOpenStudio
+                        ? [
+                            {
+                              label: 'Buat Poster / Story (TAKT Studio)',
+                              icon: <Sparkles className="w-4 h-4 text-[#B8E04A]" />,
+                              onClick: () => {
+                                setMoreSheetOpen(false);
+                                onOpenStudio();
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(onOpenSocial
+                        ? [
+                            {
+                              label: 'Kirim ke TAKT DM',
+                              icon: <MessageCircle className="w-4 h-4 text-[#B8E04A]" />,
+                              onClick: () => {
+                                setMoreSheetOpen(false);
+                                onOpenSocial();
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(onOpenDriving
+                        ? [
+                            {
+                              label: 'Mode Berkendara',
+                              icon: <Car className="w-4 h-4 text-[#B8E04A]" />,
+                              onClick: () => {
+                                setMoreSheetOpen(false);
+                                onOpenDriving();
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        label: t.addToPlaylist,
+                        icon: <Plus className="w-4 h-4 text-white/80" />,
+                        onClick: () => {
+                          setMoreSheetOpen(false);
+                          onOpenContextMenu(track);
+                        },
+                      },
+                      {
+                        label: isOfflineSaved ? t.savedOffline : t.saveOffline,
+                        icon: isOfflineSaved ? (
+                          <Check className="w-4 h-4 text-[#B8E04A]" />
+                        ) : (
+                          <Download className="w-4 h-4 text-white/80" />
+                        ),
+                        onClick: () => {
+                          setMoreSheetOpen(false);
+                          if (!isOfflineSaved) onDownloadTrack(track);
+                        },
+                      },
+                      {
+                        label: `Timer Tidur (${sleepBadgeText})`,
+                        icon: <Moon className="w-4 h-4 text-white/80" />,
+                        onClick: () => {
+                          cycleSleepTimer();
+                        },
+                      },
+                      {
+                        label: `Kecepatan Putar (${player.playbackRate ?? 1}×)`,
+                        icon: <Gauge className="w-4 h-4 text-white/80" />,
+                        onClick: () => {
+                          cyclePlaybackSpeed();
+                        },
+                      },
+                      {
+                        label: 'Cari Lagu Serupa',
+                        icon: <Radio className="w-4 h-4 text-white/80" />,
+                        onClick: () => {
+                          setMoreSheetOpen(false);
+                          onSetExpanded(false);
+                          onFindSimilarByPsychology(track);
+                        },
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={item.onClick}
+                        className="w-full h-11 px-3 rounded-xl hover:bg-white/[0.06] flex items-center gap-3 text-left text-sm font-medium text-[#EDEBE3] cursor-pointer"
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>

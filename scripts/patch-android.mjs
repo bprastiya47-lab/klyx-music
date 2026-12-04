@@ -261,6 +261,26 @@ export function patchStringsXmlContent(content) {
   return next;
 }
 
+export function patchStylesXmlContent(content) {
+  let next = content;
+  const closeStyle = '</style>';
+  if (!next.includes(closeStyle)) {
+    throw new Error(`Anchor "${closeStyle}" not found in styles.xml`);
+  }
+  if (!next.includes('android:windowBackground')) {
+    next = next.replace(
+      closeStyle,
+      `        <item name="android:windowBackground">#0C100D</item>\n        <item name="android:statusBarColor">#0C100D</item>\n        <item name="android:navigationBarColor">#0C100D</item>\n    ${closeStyle}`
+    );
+  } else {
+    next = next.replace(
+      /<item name="android:windowBackground">[^<]*<\/item>/g,
+      '<item name="android:windowBackground">#0C100D</item>'
+    );
+  }
+  return next;
+}
+
 function runCheck() {
   for (const f of [...JAVA_SOURCES, 'proguard-takt.pro']) {
     const p = path.join(NATIVE_DIR, f);
@@ -311,11 +331,18 @@ function runCheck() {
     fail('patchStringsXmlContent is not idempotent');
   }
 
+  const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">\n    </style>\n</resources>\n`;
+  const onceStyles = patchStylesXmlContent(sampleStyles);
+  if (onceStyles !== patchStylesXmlContent(onceStyles)) {
+    fail('patchStylesXmlContent is not idempotent');
+  }
+
   for (const [name, fn, badInput] of [
     ['patchRootBuildGradleContent', patchRootBuildGradleContent, 'allprojects {}'],
     ['patchBuildGradleContent', patchBuildGradleContent, 'android {}'],
     ['patchManifestContent', patchManifestContent, '<manifest></manifest>'],
     ['patchStringsXmlContent', patchStringsXmlContent, '<xml></xml>'],
+    ['patchStylesXmlContent', patchStylesXmlContent, '<resources></resources>'],
   ]) {
     let threw = false;
     try {
@@ -410,6 +437,14 @@ function runPatch() {
       patchStringsXmlContent(fs.readFileSync(stringsPath, 'utf8')),
       'utf8'
     );
+    const stylesPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'values', 'styles.xml');
+    if (fs.existsSync(stylesPath)) {
+      fs.writeFileSync(
+        stylesPath,
+        patchStylesXmlContent(fs.readFileSync(stylesPath, 'utf8')),
+        'utf8'
+      );
+    }
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

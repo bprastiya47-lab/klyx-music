@@ -215,7 +215,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
               <h2 className="font-display text-lg font-bold text-[#EDEBE3]">TAKT Studio</h2>
               <p className="text-[11px] text-white/55 inline-flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#6BCB77]" />
-                Diproses 100% di perangkat (S19) — foto tidak pernah diunggah ke server
+                Diproses 100% di perangkat — foto tidak pernah diunggah ke server
               </p>
             </div>
           </div>

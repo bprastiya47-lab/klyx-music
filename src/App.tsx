@@ -67,6 +67,11 @@ import {
 import { QueueEditorController } from './player/queueEditor';
 import { CURATED_RADIO_STATIONS } from './services/sources/providers/radioAndPodcast';
 import { recordWrappedEvent } from './services/wrappedStore';
+import {
+  handleOAuthCallback,
+  loadUserAuthProfile,
+  type UserAuthProfile,
+} from './services/auth/oauthManager';
 import { TAKT_HUB_ICONS, type CommandAction } from './components/CommandPalette';
 
 // Perceptual performance: code-split secondary views & heavy modals
@@ -165,6 +170,7 @@ export default function App() {
   const [drivingOpen, setDrivingOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
 
   // Global Ctrl+K / Cmd+K shortcut for TAKT Hub Command Palette
@@ -253,6 +259,28 @@ export default function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  // Handle real OAuth /auth/callback redirects (Google / Supabase / Spotify PKCE)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    void handleOAuthCallback(window.location.href).then((res) => {
+      if (!res.handled) return;
+      if (res.profile) {
+        setUserProfile(res.profile);
+        if (res.profile.name) {
+          handleUpdatePreferences({ listenerName: res.profile.name });
+        }
+      }
+      if (res.message) {
+        showToast(res.message);
+      }
+      try {
+        window.history.replaceState({}, document.title, '/');
+      } catch {
+        // Ignore history restriction
+      }
+    });
+  }, [handleUpdatePreferences, showToast]);
 
   const handleTrackStarted = useCallback((track: Track) => {
     setRecentlyPlayed(pushRecentlyPlayed(track));
@@ -1195,7 +1223,7 @@ export default function App() {
       {
         id: 'hub-studio',
         label: 'TAKT Studio — Poster Lirik & Video Klip',
-        subtitle: 'Buat Story 9:16, 1:1 & Video WebM 100% di perangkat (S19)',
+        subtitle: 'Buat Story 9:16, 1:1 & Video WebM langsung di perangkat Anda',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
         onSelect: () => setStudioOpen(true),
@@ -1203,7 +1231,7 @@ export default function App() {
       {
         id: 'hub-social',
         label: 'TAKT Sosial, DM, Streak Api & Quiz',
-        subtitle: 'Music Notes 24 jam, Zero-Trust DM (S17), Lingkar 2.0 & Kalender Musik',
+        subtitle: 'Music Notes 24 jam, Pesan Aman, Lingkar 2.0 & Kalender Musik',
         category: 'Sosial & Lingkar',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
         onSelect: () => setSocialOpen(true),
@@ -1409,7 +1437,9 @@ export default function App() {
                   offlineIds={offlineIds}
                   likedIds={likedIds}
                   downloads={downloads}
-                  listenerName={preferences.listenerName}
+                  listenerName={userProfile?.name || preferences.listenerName}
+                  userAvatarUrl={userProfile?.avatarUrl}
+                  isLoggedIn={Boolean(userProfile)}
                   language={preferences.language}
                   regionCode={preferences.regionCode}
                   activeCategoryMode={searchFilterMode}
@@ -1762,6 +1792,9 @@ export default function App() {
             onClearApiCache={handleClearApiCache}
             onClearSearchHistory={handleClearSearchHistory}
             onReplayIntro={handleReplayIntro}
+            onOpenEq={() => setEqOpen(true)}
+            userProfile={userProfile}
+            onUserProfileChange={setUserProfile}
             initialFocusSection={settingsFocusSection}
             playbackDiagnostics={{
               activeEngineKind: player.activeEngineKind,

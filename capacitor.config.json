@@ -8,11 +8,11 @@
     "cleartext": false
   },
   "android": {
-    "backgroundColor": "#0D0D0F",
+    "backgroundColor": "#0C100D",
     "allowMixedContent": false
   },
   "ios": {
-    "backgroundColor": "#0D0D0F",
+    "backgroundColor": "#0C100D",
     "contentInset": "automatic",
     "allowsLinkPreview": false
   }

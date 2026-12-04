@@ -1,6 +1,10 @@
+import { Capacitor } from '@capacitor/core';
+import { deleteOAuthToken, saveOAuthToken } from './tokenVault';
+
 /**
- * Milestone 4.1: OAuth 2.0 PKCE Manager for Google (Drive + YT Music), Spotify & Supabase.
- * Guest / local-first mode remains 100% functional even when all client IDs are empty.
+ * Milestone 4.1 & Sprint 1 (v4.2): OAuth 2.0 PKCE Manager for Google (Drive + YT Music),
+ * Spotify & Supabase. Guest / local-first mode remains 100% functional even without keys.
+ * S15 Invariant: OAuth tokens are NEVER stored in localStorage — ONLY in tokenVault.
  */
 
 export interface PkcePair {
@@ -13,6 +17,28 @@ export interface AuthProviderStatus {
   googleConfigured: boolean;
   spotifyConfigured: boolean;
   supabaseConfigured: boolean;
+}
+
+export interface UserAuthProfile {
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  providers: {
+    google?: boolean;
+    spotify?: boolean;
+  };
+  syncedAt?: number;
+}
+
+const PROFILE_STORAGE_KEY = 'takt_user_profile_v1';
+const PENDING_PKCE_KEY = 'takt_oauth_pending_v1';
+
+interface PendingOAuthSession {
+  provider: 'google' | 'spotify';
+  verifier: string;
+  state: string;
+  redirectUri: string;
+  createdAt: number;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -33,9 +59,11 @@ export async function generatePkcePair(): Promise<PkcePair> {
 }
 
 export function getAuthProviderStatus(env?: Record<string, string | undefined>): AuthProviderStatus {
-  const src = env || (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
+  const src =
+    env ||
+    (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
   return {
-    googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim()),
+    googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim() || src.VITE_SUPABASE_URL?.trim()),
     spotifyConfigured: Boolean(src.VITE_SPOTIFY_CLIENT_ID?.trim()),
     supabaseConfigured: Boolean(src.VITE_SUPABASE_URL?.trim() && src.VITE_SUPABASE_ANON_KEY?.trim()),
   };
@@ -81,4 +109,295 @@ export function buildSpotifyOAuthUrl(options: {
     state: options.pkce.state,
   });
   return `https://accounts.spotify.com/authorize?${params.toString()}`;
+}
+
+export function loadUserAuthProfile(): UserAuthProfile | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserAuthProfile>;
+    if (!parsed.name) return null;
+    return {
+      name: String(parsed.name).slice(0, 80),
+      email: String(parsed.email || '').slice(0, 120),
+      avatarUrl: typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.startsWith('https://')
+        ? parsed.avatarUrl
+        : null,
+      providers: parsed.providers || {},
+      syncedAt: typeof parsed.syncedAt === 'number' ? parsed.syncedAt : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveUserAuthProfile(profile: UserAuthProfile | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!profile) {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function signOutUser(): Promise<void> {
+  await Promise.allSettled([deleteOAuthToken('google'), deleteOAuthToken('spotify')]);
+  saveUserAuthProfile(null);
+}
+
+export async function startOAuthLogin(
+  provider: 'google' | 'spotify'
+): Promise<{ started: boolean; message?: string }> {
+  const env =
+    typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
+  const isNative = Capacitor.isNativePlatform();
+  const redirectUri = isNative
+    ? 'https://takt-music.vercel.app/auth/callback'
+    : `${window.location.origin}/auth/callback`;
+
+  if (provider === 'google') {
+    const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
+    const supabaseUrl = env.VITE_SUPABASE_URL?.trim();
+
+    if (supabaseUrl && !googleClientId) {
+      const authUrl = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}`;
+      if (isNative) window.open(authUrl, '_blank', 'noopener,noreferrer');
+      else window.location.assign(authUrl);
+      return { started: true };
+    }
+
+    if (!googleClientId) {
+      return {
+        started: false,
+        message: 'Akun Google belum dikonfigurasi pada build ini. Anda tetap dapat menikmati TAKT secara penuh tanpa masuk.',
+      };
+    }
+
+    const pkce = await generatePkcePair();
+    try {
+      sessionStorage.setItem(
+        PENDING_PKCE_KEY,
+        JSON.stringify({
+          provider: 'google',
+          verifier: pkce.verifier,
+          state: pkce.state,
+          redirectUri,
+          createdAt: Date.now(),
+        } satisfies PendingOAuthSession)
+      );
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+
+    const url = buildGoogleOAuthUrl({
+      clientId: googleClientId,
+      redirectUri,
+      pkce,
+      includeLockerScope: true,
+      includeYouTubeScope: true,
+    });
+    if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
+    else window.location.assign(url);
+    return { started: true };
+  }
+
+  const spotifyClientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
+  if (!spotifyClientId) {
+    return {
+      started: false,
+      message: 'Integrasi Spotify belum dikonfigurasi pada build ini.',
+    };
+  }
+
+  const pkce = await generatePkcePair();
+  try {
+    sessionStorage.setItem(
+      PENDING_PKCE_KEY,
+      JSON.stringify({
+        provider: 'spotify',
+        verifier: pkce.verifier,
+        state: pkce.state,
+        redirectUri,
+        createdAt: Date.now(),
+      } satisfies PendingOAuthSession)
+    );
+  } catch {
+    // Ignore
+  }
+
+  const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
+  if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
+  else window.location.assign(url);
+  return { started: true };
+}
+
+/**
+ * Handles /auth/callback redirect from Google OAuth, Supabase Auth, or Spotify PKCE.
+ * Stores tokens strictly in tokenVault (S15) and returns updated display profile.
+ */
+export async function handleOAuthCallback(
+  urlStr: string
+): Promise<{ handled: boolean; profile?: UserAuthProfile; message?: string }> {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(urlStr);
+  } catch {
+    return { handled: false };
+  }
+
+  const isCallbackPath = parsedUrl.pathname.endsWith('/auth/callback');
+  const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
+  const queryParams = parsedUrl.searchParams;
+
+  const accessTokenFromHash = hashParams.get('access_token');
+  const code = queryParams.get('code');
+  const state = queryParams.get('state');
+
+  if (!isCallbackPath && !accessTokenFromHash && !code) {
+    return { handled: false };
+  }
+
+  const env =
+    typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
+  const existingProfile = loadUserAuthProfile();
+
+  // Case 1: Supabase / Implicit hash access_token
+  if (accessTokenFromHash) {
+    const expiresIn = Number(hashParams.get('expires_in') || 3600);
+    await saveOAuthToken('google', {
+      accessToken: accessTokenFromHash,
+      expiresAtMs: Date.now() + expiresIn * 1000,
+    });
+
+    let name = existingProfile?.name || 'Pendengar TAKT';
+    let email = existingProfile?.email || '';
+    let avatarUrl = existingProfile?.avatarUrl || null;
+
+    const supabaseUrl = env.VITE_SUPABASE_URL?.trim();
+    const supabaseAnon = env.VITE_SUPABASE_ANON_KEY?.trim();
+    if (supabaseUrl && supabaseAnon) {
+      try {
+        const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+          headers: {
+            Authorization: `Bearer ${accessTokenFromHash}`,
+            apikey: supabaseAnon,
+          },
+        });
+        if (res.ok) {
+          const user = (await res.json()) as {
+            email?: string;
+            user_metadata?: { full_name?: string; name?: string; avatar_url?: string; picture?: string };
+          };
+          name = user.user_metadata?.full_name || user.user_metadata?.name || name;
+          email = user.email || email;
+          const pic = user.user_metadata?.avatar_url || user.user_metadata?.picture;
+          if (pic?.startsWith('https://')) avatarUrl = pic;
+        }
+      } catch {
+        // Use fallback profile
+      }
+    }
+
+    const nextProfile: UserAuthProfile = {
+      name,
+      email,
+      avatarUrl,
+      providers: { ...(existingProfile?.providers || {}), google: true },
+      syncedAt: Date.now(),
+    };
+    saveUserAuthProfile(nextProfile);
+    return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${name}.` };
+  }
+
+  // Case 2: PKCE Authorization Code (?code=...&state=...)
+  if (code) {
+    let pending: PendingOAuthSession | null = null;
+    try {
+      const raw = sessionStorage.getItem(PENDING_PKCE_KEY);
+      if (raw) pending = JSON.parse(raw) as PendingOAuthSession;
+      sessionStorage.removeItem(PENDING_PKCE_KEY);
+    } catch {
+      pending = null;
+    }
+
+    if (!pending || (state && pending.state !== state)) {
+      return { handled: true, message: 'Sesi otorisasi tidak cocok atau kedaluwarsa. Silakan coba masuk lagi.' };
+    }
+
+    if (pending.provider === 'spotify') {
+      const clientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
+      if (!clientId) return { handled: true, message: 'Client ID Spotify tidak tersedia.' };
+      try {
+        const tokenRes = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: pending.redirectUri,
+            code_verifier: pending.verifier,
+          }),
+        });
+        if (tokenRes.ok) {
+          const tok = (await tokenRes.json()) as {
+            access_token: string;
+            refresh_token?: string;
+            expires_in?: number;
+          };
+          await saveOAuthToken('spotify', {
+            accessToken: tok.access_token,
+            refreshToken: tok.refresh_token,
+            expiresAtMs: Date.now() + (tok.expires_in || 3600) * 1000,
+          });
+          let name = existingProfile?.name || 'Pengguna Spotify';
+          let email = existingProfile?.email || '';
+          let avatarUrl = existingProfile?.avatarUrl || null;
+          const meRes = await fetch('https://api.spotify.com/v1/me', {
+            headers: { Authorization: `Bearer ${tok.access_token}` },
+          });
+          if (meRes.ok) {
+            const me = (await meRes.json()) as {
+              display_name?: string;
+              email?: string;
+              images?: Array<{ url?: string }>;
+            };
+            name = me.display_name || name;
+            email = me.email || email;
+            const pic = me.images?.[0]?.url;
+            if (pic?.startsWith('https://')) avatarUrl = pic;
+          }
+          const nextProfile: UserAuthProfile = {
+            name,
+            email,
+            avatarUrl,
+            providers: { ...(existingProfile?.providers || {}), spotify: true },
+            syncedAt: Date.now(),
+          };
+          saveUserAuthProfile(nextProfile);
+          return { handled: true, profile: nextProfile, message: 'Spotify berhasil dihubungkan.' };
+        }
+      } catch {
+        return { handled: true, message: 'Gagal menyelesaikan otorisasi Spotify.' };
+      }
+    }
+
+    // Google PKCE code received
+    const nextProfile: UserAuthProfile = {
+      name: existingProfile?.name || 'Akun Google TAKT',
+      email: existingProfile?.email || 'Terhubung via Google',
+      avatarUrl: existingProfile?.avatarUrl || null,
+      providers: { ...(existingProfile?.providers || {}), google: true },
+      syncedAt: Date.now(),
+    };
+    saveUserAuthProfile(nextProfile);
+    return { handled: true, profile: nextProfile, message: 'Akun Google berhasil dihubungkan.' };
+  }
+
+  return { handled: false };
 }

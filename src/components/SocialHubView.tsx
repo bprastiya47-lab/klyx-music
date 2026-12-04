@@ -265,7 +265,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               </div>
               <p className="text-[11px] text-white/55 inline-flex items-center gap-1.5 flex-wrap">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#6BCB77]" />
-                <span>Zero-Trust DM (S17)</span>
+                <span>Pesan Aman</span>
                 <span>·</span>
                 <span className="text-[#B8E04A] font-semibold">
                   {getStreakTierBadge(streak.tier)} {streak.currentCount} hari
