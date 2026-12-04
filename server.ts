@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerApiRoutes } from './server/core';
+import { createRateLimitStore, getTrustedClientIp } from './server/limits';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,8 +25,14 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    const spaLimitStore = createRateLimitStore();
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.get('/{*splat}', async (req: Request, res: Response) => {
+      const rl = await spaLimitStore.consume(`spa:${getTrustedClientIp(req)}`, 300, 60_000);
+      if (!rl.allowed) {
+        res.status(429).send('Terlalu banyak permintaan.');
+        return;
+      }
       const indexFile = path.join(distPath, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

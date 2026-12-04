@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { registerApiRoutes } from './core';
+import { createRateLimitStore, getTrustedClientIp } from './limits';
 import { resolveWithYtdlp } from './ytdlpResolver';
 
 export interface DesktopServerOptions {
@@ -125,8 +126,14 @@ export async function startDesktopServer(
 
   registerApiRoutes(app);
 
+  const spaLimitStore = createRateLimitStore();
   app.use(express.static(staticDir));
-  app.get('/{*splat}', (_req: Request, res: Response) => {
+  app.get('/{*splat}', async (req: Request, res: Response) => {
+    const rl = await spaLimitStore.consume(`spa:${getTrustedClientIp(req)}`, 300, 60_000);
+    if (!rl.allowed) {
+      res.status(429).send('Terlalu banyak permintaan.');
+      return;
+    }
     const indexFile = path.join(staticDir, 'index.html');
     if (fs.existsSync(indexFile)) {
       res.sendFile(indexFile);

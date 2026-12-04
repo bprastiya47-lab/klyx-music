@@ -130,6 +130,16 @@ function setCache(key: string, data: unknown, ttlMs = DEFAULT_CACHE_TTL_MS, stal
   });
 }
 
+function extractJsonBetweenMarkers(html: string, startMarker: string, endMarker: string): string | null {
+  const startIdx = html.indexOf(startMarker);
+  if (startIdx < 0) return null;
+  const jsonStart = html.indexOf('{', startIdx + startMarker.length);
+  if (jsonStart < 0) return null;
+  const endIdx = html.indexOf(endMarker, jsonStart);
+  if (endIdx < 0 || endIdx <= jsonStart) return null;
+  return html.slice(jsonStart, endIdx);
+}
+
 async function fetchHtmlWithSafeRedirects(
   initialUrl: string,
   allowedHostRegex: RegExp,
@@ -506,10 +516,10 @@ async function searchViaYouTubePage(
     );
     if (!res.ok) return [];
     const html = await res.text();
-    const match = html.match(/var ytInitialData\s*=\s*(\{.+?\});<\/script>/s);
-    if (!match) return [];
+    const rawJson = extractJsonBetweenMarkers(html, 'var ytInitialData', ';</script>');
+    if (!rawJson) return [];
 
-    const data = JSON.parse(match[1]) as {
+    const data = JSON.parse(rawJson) as {
       contents?: {
         twoColumnSearchResultsRenderer?: {
           primaryContents?: {
@@ -1687,8 +1697,15 @@ export function registerApiRoutes(app: Express): void {
 
   // 4. LRCLIB Synchronized Lyrics Endpoint
   app.get('/api/lyrics', async (req: Request, res: Response) => {
-    const title = String(req.query.title || '').trim();
-    const artist = String(req.query.artist || '').trim();
+    const rl = await checkGeneralLimit(getTrustedClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ syncedLyrics: null, plainLyrics: null, instrumental: false });
+      return;
+    }
+
+    const title = String(req.query.title || '').trim().slice(0, 140);
+    const artist = String(req.query.artist || '').trim().slice(0, 100);
     const duration = Number(req.query.duration) || 0;
 
     if (!title) {
@@ -1839,21 +1856,34 @@ export function registerApiRoutes(app: Express): void {
               5000,
               2 * 1024 * 1024
             );
-            const m = html.match(/var ytInitialData\s*=\s*(\{.+?\});<\/script>/s);
-            if (m) {
-              const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
-              const plName = (titleMatch?.[1] || 'Playlist YouTube').replace(/\s*-\s*YouTube$/i, '').trim();
-              const rawMatches = [...m[1].matchAll(/"playlistVideoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/g)];
+            const rawYtJson = extractJsonBetweenMarkers(html, 'var ytInitialData', ';</script>');
+            if (rawYtJson) {
+              const titleStart = html.indexOf('<title>');
+              const titleEnd = titleStart >= 0 ? html.indexOf('</title>', titleStart + 7) : -1;
+              const rawTitle = titleStart >= 0 && titleEnd > titleStart ? html.slice(titleStart + 7, titleEnd) : '';
+              const plName = (rawTitle || 'Playlist YouTube').replace(/\s*-\s*YouTube$/i, '').trim();
               const seen = new Set<string>();
               const tracks: NormalizedServerTrack[] = [];
-              for (const rm of rawMatches.slice(0, 40)) {
-                const vid = rm[1];
-                if (seen.has(vid)) continue;
+              let cursor = 0;
+              while (tracks.length < 40) {
+                const idx = rawYtJson.indexOf('"playlistVideoRenderer":{"videoId":"', cursor);
+                if (idx < 0) break;
+                const vidStart = idx + '"playlistVideoRenderer":{"videoId":"'.length;
+                const vid = rawYtJson.slice(vidStart, vidStart + 11);
+                cursor = vidStart + 11;
+                if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seen.has(vid)) continue;
+                const titleKey = '"title":{"runs":[{"text":"';
+                const tIdx = rawYtJson.indexOf(titleKey, cursor);
+                if (tIdx < 0 || tIdx - cursor > 1200) continue;
+                const tStart = tIdx + titleKey.length;
+                const tEnd = rawYtJson.indexOf('"', tStart);
+                if (tEnd <= tStart) continue;
+                const trackTitle = rawYtJson.slice(tStart, tEnd).replace(/\\u0026/g, '&').trim();
                 seen.add(vid);
                 tracks.push({
                   id: `yt-${vid}`,
                   videoId: vid,
-                  title: rm[2].replace(/\\u0026/g, '&').trim(),
+                  title: trackTitle || 'YouTube Audio',
                   artist: 'YouTube Audio',
                   genre: 'Impor YouTube',
                   duration: 210,
@@ -1915,9 +1945,9 @@ export function registerApiRoutes(app: Express): void {
               5000,
               2 * 1024 * 1024
             );
-            const nextData = html.match(/<script id="__NEXT_DATA__"[^>]*>(\{.+?\})<\/script>/s);
-            if (nextData) {
-              const json = JSON.parse(nextData[1]) as {
+            const nextDataJson = extractJsonBetweenMarkers(html, 'id="__NEXT_DATA__"', '</script>');
+            if (nextDataJson) {
+              const json = JSON.parse(nextDataJson) as {
                 props?: {
                   pageProps?: {
                     state?: {
@@ -2115,7 +2145,7 @@ export function registerApiRoutes(app: Express): void {
         return;
       }
 
-      res.status(upstream.status);
+      res.status(upstream.status === 206 ? 206 : 200);
       applyMediaProxySecurityHeaders(res, ctDecision.kind, ctDecision.effectiveContentType);
 
       const safeCopyHeaders = ['content-length', 'content-range', 'accept-ranges', 'cache-control'];
