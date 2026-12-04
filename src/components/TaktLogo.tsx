@@ -7,9 +7,8 @@ interface TaktBeatMarkProps {
 }
 
 /**
- * TAKT v4 Spectrum-T Mark:
- * Letter "T" constructed from precision spectrum & beat bars (takt = beat/measure).
- * Legible down to 16px and in pure monochrome.
+ * TAKT v4.1 Flagship Sonic Prism "T" Monogram:
+ * Symmetrical precision audio emblem — crisp at 16px, iconic at 512px.
  */
 export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({
   size = 26,
@@ -28,25 +27,43 @@ export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      <rect x="4" y="5" width="6.5" height="4" rx="1.5" style={{ fill: accentFill }} />
-      <rect x="12.75" y="4" width="6.5" height="5" rx="1.5" style={{ fill: accentFill }} />
-      <rect x="21.5" y="5" width="6.5" height="4" rx="1.5" style={{ fill: accentFill }} />
-      <rect x="13.25" y="11" width="5.5" height="17" rx="1.8" style={{ fill: accentFill }} />
+      {/* Top precision crossbar */}
+      <rect x="4" y="4.5" width="24" height="5.2" rx="2.4" style={{ fill: accentFill }} />
+      {/* Center acoustic stem */}
+      <rect x="13.2" y="11.5" width="5.6" height="16" rx="2.4" style={{ fill: accentFill }} />
+      {/* Symmetrical flanking sonic bars */}
       <rect
-        x="6.5"
+        x="6.4"
         y="13"
-        width="4"
-        height="9"
-        rx="1.4"
-        style={{ fill: subtleFill, opacity: monochrome ? 0.55 : 0.34 }}
+        width="3.8"
+        height="9.2"
+        rx="1.8"
+        style={{ fill: subtleFill, opacity: monochrome ? 0.6 : 0.36 }}
       />
       <rect
-        x="21.5"
-        y="15"
-        width="4"
-        height="7"
-        rx="1.4"
-        style={{ fill: subtleFill, opacity: monochrome ? 0.55 : 0.34 }}
+        x="21.8"
+        y="13"
+        width="3.8"
+        height="9.2"
+        rx="1.8"
+        style={{ fill: subtleFill, opacity: monochrome ? 0.6 : 0.36 }}
+      />
+      {/* Lower resonance dots */}
+      <rect
+        x="6.4"
+        y="24"
+        width="3.8"
+        height="3.2"
+        rx="1.6"
+        style={{ fill: accentFill, opacity: monochrome ? 0.75 : 0.62 }}
+      />
+      <rect
+        x="21.8"
+        y="24"
+        width="3.8"
+        height="3.2"
+        rx="1.6"
+        style={{ fill: accentFill, opacity: monochrome ? 0.75 : 0.62 }}
       />
     </svg>
   );
@@ -59,7 +76,7 @@ interface TaktLogoProps {
 
 export const TaktLogo: React.FC<TaktLogoProps> = ({ compact = false, size }) => {
   const resolvedSize = size ?? (compact ? 'sm' : 'md');
-  const markSize = resolvedSize === 'lg' ? 38 : resolvedSize === 'md' ? 26 : 22;
+  const markSize = resolvedSize === 'lg' ? 40 : resolvedSize === 'md' ? 28 : 22;
   const wordmarkClass =
     resolvedSize === 'lg'
       ? 'text-[40px] sm:text-[44px]'
@@ -71,7 +88,7 @@ export const TaktLogo: React.FC<TaktLogoProps> = ({ compact = false, size }) => 
     <div className="inline-flex items-center gap-2.5 shrink-0 select-none">
       <TaktBeatMark size={markSize} />
       <span
-        className={`font-display font-bold uppercase tracking-[0.06em] text-[var(--bone,#EDEBE3)] leading-none whitespace-nowrap ${wordmarkClass}`}
+        className={`font-display font-bold uppercase tracking-[0.08em] text-[var(--bone,#EDEBE3)] leading-none whitespace-nowrap ${wordmarkClass}`}
       >
         TAKT
       </span>

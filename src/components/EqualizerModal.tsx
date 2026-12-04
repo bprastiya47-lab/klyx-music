@@ -1,10 +1,20 @@
-import React from 'react';
-import { EyeOff, Power, RotateCcw, Trash2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { EyeOff, Headphones, Power, RotateCcw, Sparkles, Trash2, Waves, X } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import {
+  applyFxPreset,
+  AUTO_EQ_HEADPHONE_PRESETS,
+  DEFAULT_AMBIENCE_MIX,
+  DEFAULT_DSP_PRO_STATE,
+  normalizeABLoop,
+  type AmbienceId,
+  type FxPresetId,
+} from '../player/dspPro';
 import { EQ_BANDS, EQ_PRESETS, type DataUsageStats } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
 import { PWAInstallButton } from './PWAInstallButton';
+import { SpectrumBars } from './SpectrumBars';
 import { SpectrumVisualizer } from './SpectrumVisualizer';
 
 interface EqualizerModalProps {
@@ -51,7 +61,40 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
   onClearApiCache,
   onResetSessionData,
 }) => {
+  const [dspPro, setDspPro] = useState(DEFAULT_DSP_PRO_STATE);
+  const [activeFx, setActiveFx] = useState<FxPresetId>('normal');
+  const [activeHeadphone, setActiveHeadphone] = useState('flat');
+  const [ambience, setAmbience] = useState(DEFAULT_AMBIENCE_MIX.volumes);
+  const [abPointA, setAbPointA] = useState<number | null>(null);
+  const [abPointB, setAbPointB] = useState<number | null>(null);
+
   if (!open) return null;
+
+  const abLoop = normalizeABLoop(abPointA, abPointB, player.duration || 0);
+
+  const handleSelectHeadphone = (presetId: string) => {
+    const found = AUTO_EQ_HEADPHONE_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    setActiveHeadphone(presetId);
+    setDspPro((prev) => ({ ...prev, gains10: [...found.gains] }));
+    // Map 10-band AutoEQ curve onto active 5-band live Web Audio EQ nodes
+    player.setEqEnabled(true);
+    const mapped: [number, number, number, number, number] = [
+      Math.round((found.gains[0] + found.gains[1]) / 2),
+      Math.round((found.gains[2] + found.gains[3]) / 2),
+      Math.round((found.gains[4] + found.gains[5]) / 2),
+      Math.round((found.gains[6] + found.gains[7]) / 2),
+      Math.round((found.gains[8] + found.gains[9]) / 2),
+    ];
+    mapped.forEach((g, idx) => player.setEqBandGain(idx, g));
+  };
+
+  const handleSelectFx = (fx: FxPresetId) => {
+    setActiveFx(fx);
+    const next = applyFxPreset(dspPro, fx);
+    setDspPro(next);
+    player.setPlaybackRate(next.playbackRate);
+  };
 
   const totalSession =
     dataStats.apiBytes +
@@ -309,6 +352,131 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
             {cacheClearedMsg && (
               <p className="font-mono text-[11px] text-[var(--takt-accent)]">{cacheClearedMsg}</p>
             )}
+
+            {/* DSP Pro: AutoEQ Headphone Database, FX Studio, Karaoke & Ambience Mixer */}
+            <div className="rounded-2xl bg-[#141B16] border border-white/[0.08] p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
+                  <h3 className="text-sm font-bold text-[#EDEBE3]">DSP Pro · AutoEQ · FX Studio</h3>
+                </div>
+                <div className="w-24 h-5">
+                  <SpectrumBars isPlaying={player.isPlaying} variant="mini" />
+                </div>
+              </div>
+
+              {/* AutoEQ Headphone Selector */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-mono text-white/55 inline-flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                  <span>AutoEQ Headphone Preset (10-Band)</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {AUTO_EQ_HEADPHONE_PRESETS.map((hp) => (
+                    <button
+                      key={hp.id}
+                      type="button"
+                      onClick={() => handleSelectHeadphone(hp.id)}
+                      className={`h-8 px-3 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+                        activeHeadphone === hp.id
+                          ? 'bg-[var(--takt-accent)] text-[#0C100D] font-semibold'
+                          : 'bg-white/[0.06] text-white/75 hover:text-white'
+                      }`}
+                    >
+                      {hp.brand} {hp.model.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* FX Studio Presets */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-mono text-white/55">FX Studio 1-Klik &amp; Karaoke</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['normal', 'Normal'],
+                      ['slowed-reverb', 'Slowed + Reverb'],
+                      ['nightcore', 'Nightcore'],
+                      ['8d-spatial', '8D Spatial'],
+                      ['bass-head', 'Bass Boost'],
+                      ['karaoke', 'Karaoke Vocal Duck'],
+                    ] as Array<[FxPresetId, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleSelectFx(id)}
+                      className={`h-8 px-3 rounded-full text-[11px] font-medium cursor-pointer ${
+                        activeFx === id
+                          ? 'bg-white/20 border border-[var(--takt-accent)] text-white'
+                          : 'bg-white/[0.06] text-white/70 hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] font-mono text-white/45">
+                  Tempo: {dspPro.playbackRate.toFixed(2)}x · Reverb: {dspPro.reverbMix}% · Vokal Ducking: {dspPro.vocalDucking}%
+                </p>
+              </div>
+
+              {/* Focus & Ambience Mixer + A-B Loop */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {(
+                  [
+                    ['rain', 'Hujan'],
+                    ['cafe', 'Kafe'],
+                    ['fireplace', 'Api Unggun'],
+                    ['ocean', 'Ombak'],
+                  ] as Array<[AmbienceId, string]>
+                ).map(([id, label]) => (
+                  <div key={id} className="rounded-xl bg-black/25 border border-white/[0.06] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-white/75">
+                      <span className="inline-flex items-center gap-1">
+                        <Waves className="w-3 h-3 text-[var(--takt-accent)]" />
+                        {label}
+                      </span>
+                      <span className="font-mono text-[10px] text-white/45">{ambience[id]}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={ambience[id]}
+                      onChange={(e) =>
+                        setAmbience((prev) => ({ ...prev, [id]: Number(e.target.value) }))
+                      }
+                      aria-label={`Volume suasana ${label}`}
+                      className="w-full takt-range"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setAbPointA(Math.floor(player.currentTime))}
+                  className="h-8 px-3 rounded-full bg-white/[0.06] text-[11px] text-white/80 cursor-pointer"
+                >
+                  Set A {abPointA !== null ? `(${abPointA}d)` : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAbPointB(Math.floor(player.currentTime))}
+                  className="h-8 px-3 rounded-full bg-white/[0.06] text-[11px] text-white/80 cursor-pointer"
+                >
+                  Set B {abPointB !== null ? `(${abPointB}d)` : ''}
+                </button>
+                {abLoop.enabled && (
+                  <span className="text-[11px] font-mono text-[var(--takt-accent)]">
+                    A-B Loop Aktif ({abLoop.pointASec}s – {abLoop.pointBSec}s)
+                  </span>
+                )}
+              </div>
+            </div>
 
             <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
               <span className="text-xs text-[#9EA89F]">Install PWA ke HP / Desktop</span>
