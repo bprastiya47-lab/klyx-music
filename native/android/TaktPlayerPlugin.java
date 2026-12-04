@@ -1285,6 +1285,13 @@ public class TaktPlayerPlugin extends Plugin {
     @PluginMethod
     public void pickGoogleAccount(PluginCall call) {
         try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                JSObject res = new JSObject();
+                res.put("supported", false);
+                res.put("reason", "Requires Android 6.0+");
+                call.resolve(res);
+                return;
+            }
             if (getActivity() == null) {
                 call.reject("NO_ACTIVITY", "Activity unavailable");
                 return;

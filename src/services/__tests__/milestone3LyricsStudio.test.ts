@@ -11,6 +11,7 @@ import {
   applyCardTransformDelta,
   buildLutCanvasFilter,
   clampCardTransform,
+  computeSmartSnap,
   computeSubjectCutoutAlpha,
   formatCameraDate,
   getDefaultCardTransforms,
@@ -56,6 +57,7 @@ function createMockCanvasContext() {
     clip: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
+    strokeRect: vi.fn(),
     setLineDash: vi.fn(),
     fillRect: vi.fn(() => calls.push('fillRect')),
     fillText: vi.fn((txt: string) => calls.push(`text:${txt}`)),
@@ -104,9 +106,11 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
     expect(getStudioDimensions('1:1')).toEqual({ width: 1080, height: 1080 });
   });
 
-  it('exposes 4 original TAKT card formats, 5 layout presets, and 6 analog film LUTs', () => {
+  it('exposes 6 original TAKT card formats, 5 layout presets, 6 film LUTs, and smart snap guides', () => {
     expect(STUDIO_CARD_FORMATS.map((f) => f.id)).toEqual([
       'glass',
+      'cd',
+      'polaroid',
       'vinyl',
       'cassette',
       'ticket',
@@ -131,6 +135,12 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
     expect(buildLutCanvasFilter('noir-bw', 50)).toContain('grayscale(1)');
     expect(buildLutCanvasFilter('noir-bw', 50)).toContain('blur(16px)');
     expect(formatCameraDate(new Date(2026, 11, 4))).toBe('04 · 12 · 26');
+
+    const snapped = computeSmartSnap(0.51, 0.49);
+    expect(snapped.x).toBe(0.5);
+    expect(snapped.y).toBe(0.5);
+    expect(snapped.verticalLines).toEqual([0.5]);
+    expect(snapped.horizontalLines).toEqual([0.5]);
   });
 
   it('generates layout presets and enforces drag/tilt/scale bounds + card hit-testing', () => {
@@ -190,8 +200,8 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
     expect(refinedMask[0]).toBeGreaterThan(200);
     expect(refinedMask[22 * w + 20]).toBeLessThan(40);
 
-    // Render all 4 card formats + Layer 3 external cutout canvas on mock canvas
-    const formats: StudioCardFormat[] = ['glass', 'vinyl', 'cassette', 'ticket'];
+    // Render all 6 card formats + Magazine Masthead + Snap Guides + Layer 3 cutout on mock canvas
+    const formats: StudioCardFormat[] = ['glass', 'cd', 'polaroid', 'vinyl', 'cassette', 'ticket'];
     for (const fmt of formats) {
       const { ctx, calls } = createMockCanvasContext();
       const fakeCanvas = {
@@ -224,6 +234,7 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
           filmLut: 'noir-bw',
           cardFormat: fmt,
           layoutPreset: fmt === 'ticket' ? 'top5-stack' : 'twin-split',
+          activeSnapGuides: { verticalLines: [0.5], horizontalLines: [0.5] },
           stamps: {
             showDate: true,
             dateText: '04 · 12 · 26',
@@ -235,6 +246,7 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
             streakDays: 14,
             showListenTag: true,
             showEditorialLyric: true,
+            showMagazineMasthead: true,
           },
         },
         1200
@@ -244,6 +256,7 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
       expect(fakeCanvas.height).toBe(1920);
       // Layer 1 photo + Layer 3 cutout canvas both drawn
       expect(calls.filter((c) => c === 'drawImage').length).toBeGreaterThanOrEqual(2);
+      expect(calls.some((c) => c === 'text:EDITION · VOL. 05')).toBe(true);
       expect(calls.some((c) => c === 'text:LISTEN ON TAKT')).toBe(true);
     }
   });

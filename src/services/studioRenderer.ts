@@ -12,7 +12,7 @@
 
 export type StudioAspectRatio = '9:16' | '1:1';
 export type StudioCreationMode = 'lyric-card' | 'multi-track' | 'photo-depth';
-export type StudioCardFormat = 'glass' | 'vinyl' | 'cassette' | 'ticket';
+export type StudioCardFormat = 'glass' | 'vinyl' | 'cassette' | 'ticket' | 'cd' | 'polaroid';
 export type StudioLayoutPresetId =
   | 'four-corners-3d'
   | 'diagonal-cascade'
@@ -59,6 +59,13 @@ export interface StudioRefineStroke {
   radius: number; // normalized radius relative to width (e.g. 0.045)
 }
 
+export interface StudioSnapGuides {
+  x: number;
+  y: number;
+  verticalLines: number[]; // normalized 0..1 X positions
+  horizontalLines: number[]; // normalized 0..1 Y positions
+}
+
 export interface StudioStampsConfig {
   showDate: boolean;
   dateText?: string;
@@ -70,6 +77,7 @@ export interface StudioStampsConfig {
   streakDays?: number;
   showListenTag: boolean;
   showEditorialLyric: boolean;
+  showMagazineMasthead: boolean;
 }
 
 export interface StudioPosterConfig {
@@ -93,6 +101,7 @@ export interface StudioPosterConfig {
   layoutPreset?: StudioLayoutPresetId;
   cardTransforms?: StudioCardTransform[];
   selectedCardIndex?: number;
+  activeSnapGuides?: { verticalLines: number[]; horizontalLines: number[] } | null;
   isExporting?: boolean;
 
   // Layer 3 — Real Foreground Cutout & Refine Brush
@@ -126,6 +135,18 @@ export const STUDIO_CARD_FORMATS: readonly StudioCardFormatMeta[] = [
     name: 'Glass Card',
     shortLabel: 'Glass',
     description: 'Kartu pemutar kaca buram monokrom miring',
+  },
+  {
+    id: 'cd',
+    name: 'CD Jewel Case',
+    shortLabel: 'CD Case',
+    description: 'Kotak CD transparan + kepingan perak berkilau',
+  },
+  {
+    id: 'polaroid',
+    name: 'Polaroid Frame',
+    shortLabel: 'Polaroid',
+    description: 'Bingkai foto instan Polaroid putih-krem bersih',
   },
   {
     id: 'vinyl',
@@ -318,6 +339,7 @@ export const DEFAULT_STUDIO_STAMPS: StudioStampsConfig = {
   streakDays: 7,
   showListenTag: true,
   showEditorialLyric: false,
+  showMagazineMasthead: false,
 };
 
 export function getStudioTemplate(id?: StudioTemplateId): StudioTemplateMeta {
@@ -426,9 +448,49 @@ export function applyCardTransformDelta(
   );
 }
 
+const SNAP_X_TARGETS = [0.25, 0.5, 0.75] as const;
+const SNAP_Y_TARGETS = [0.24, 0.5, 0.76] as const;
+
+/**
+ * Figma / IG Story style Smart Alignment Snap Guides.
+ * Snaps card center (x, y) to vertical/horizontal centerlines & safe margins.
+ */
+export function computeSmartSnap(x: number, y: number, threshold = 0.022): StudioSnapGuides {
+  let snappedX = x;
+  let snappedY = y;
+  const verticalLines: number[] = [];
+  const horizontalLines: number[] = [];
+
+  for (const tx of SNAP_X_TARGETS) {
+    if (Math.abs(x - tx) <= threshold) {
+      snappedX = tx;
+      verticalLines.push(tx);
+      break;
+    }
+  }
+  for (const ty of SNAP_Y_TARGETS) {
+    if (Math.abs(y - ty) <= threshold) {
+      snappedY = ty;
+      horizontalLines.push(ty);
+      break;
+    }
+  }
+
+  return {
+    x: Math.max(0.06, Math.min(0.94, snappedX)),
+    y: Math.max(0.06, Math.min(0.94, snappedY)),
+    verticalLines,
+    horizontalLines,
+  };
+}
+
 function getCardBaseSize(format: StudioCardFormat, aspect: StudioAspectRatio): { w: number; h: number } {
   const isStory = aspect === '9:16';
   switch (format) {
+    case 'cd':
+      return isStory ? { w: 486, h: 368 } : { w: 432, h: 328 };
+    case 'polaroid':
+      return isStory ? { w: 420, h: 526 } : { w: 372, h: 466 };
     case 'vinyl':
       return isStory ? { w: 470, h: 360 } : { w: 420, h: 320 };
     case 'cassette':
@@ -974,6 +1036,89 @@ function drawEditorialLyricOverlay(
   ctx.restore();
 }
 
+const coverGlowCache = new WeakMap<HTMLImageElement, string>();
+
+function sampleSoftCoverGlowRgb(img: HTMLImageElement | null | undefined): string {
+  if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0 || typeof document === 'undefined') {
+    return '255, 255, 255';
+  }
+  const cached = coverGlowCache.get(img);
+  if (cached) return cached;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 8;
+    c.height = 8;
+    const octx = c.getContext('2d');
+    if (!octx) return '255, 255, 255';
+    octx.drawImage(img, 0, 0, 8, 8);
+    const { data } = octx.getImageData(0, 0, 8, 8);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+      n++;
+    }
+    if (n === 0) return '255, 255, 255';
+    // Blend 55% with pure white so optical bleed stays subtle & editorial
+    const rr = Math.round((r / n) * 0.45 + 255 * 0.55);
+    const gg = Math.round((g / n) * 0.45 + 255 * 0.55);
+    const bb = Math.round((b / n) * 0.45 + 255 * 0.55);
+    const rgb = `${rr}, ${gg}, ${bb}`;
+    coverGlowCache.set(img, rgb);
+    return rgb;
+  } catch {
+    return '255, 255, 255';
+  }
+}
+
+function drawMagazineMasthead(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  dateStr: string
+): void {
+  const isStory = height > width;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  // Subtle top editorial masthead shadow for contrast on bright photos
+  ctx.shadowColor = 'rgba(0,0,0,0.52)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 8;
+
+  // Monumental "TAKT" Magazine Masthead (positioned in Layer 2 so Layer 3 subject head overlaps it!)
+  const titleSize = isStory ? 286 : 210;
+  ctx.font = `900 ${titleSize}px "Plus Jakarta Sans", Georgia, serif`;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  const topY = isStory ? 68 : 34;
+  ctx.fillText('TAKT', width / 2, topY, width - 72);
+
+  // Thin editorial sub-header line + EDITION · VOL. 05
+  ctx.shadowBlur = 10;
+  const subY = topY + titleSize * 0.96;
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(68, subY);
+  ctx.lineTo(width - 68, subY);
+  ctx.stroke();
+
+  ctx.font = `700 ${isStory ? 22 : 18}px monospace`;
+  ctx.fillStyle = 'rgba(255,255,255,0.84)';
+  ctx.textAlign = 'left';
+  ctx.fillText('EDITION · VOL. 05', 68, subY + 12);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(`SOUND ISSUE  ·  ${dateStr}`, width - 68, subY + 12);
+  ctx.restore();
+}
+
 function drawGlassCard(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -985,25 +1130,66 @@ function drawGlassCard(
   const y = -h / 2;
   const r = 34;
 
-  // Deep card shadow + frosted monochrome glass fill
+  // 1. Subtle optical dominant-color light bleed behind the glass card
+  const bleedRgb = sampleSoftCoverGlowRgb(track.coverImage);
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.68)';
-  ctx.shadowBlur = 46;
-  ctx.shadowOffsetY = 20;
+  const glow = ctx.createRadialGradient(0, -h * 0.1, w * 0.12, 0, 0, Math.max(w, h) * 0.78);
+  glow.addColorStop(0, `rgba(${bleedRgb}, 0.22)`);
+  glow.addColorStop(0.55, `rgba(${bleedRgb}, 0.08)`);
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 90, y - 90, w + 180, h + 180);
+  ctx.restore();
+
+  // 2. Multi-layer soft drop shadow (wide ambient + tight contact shadow)
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.62)';
+  ctx.shadowBlur = 58;
+  ctx.shadowOffsetY = 26;
   drawRoundedRect(ctx, x, y, w, h, r);
-  const glassGrad = ctx.createLinearGradient(x, y, x, y + h);
-  glassGrad.addColorStop(0, 'rgba(28, 28, 30, 0.82)');
-  glassGrad.addColorStop(1, 'rgba(11, 11, 12, 0.88)');
+  ctx.fillStyle = 'rgba(12, 12, 14, 0.72)';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.42)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  drawRoundedRect(ctx, x, y, w, h, r);
+  const glassGrad = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
+  glassGrad.addColorStop(0, 'rgba(34, 34, 38, 0.84)');
+  glassGrad.addColorStop(0.5, 'rgba(18, 18, 20, 0.84)');
+  glassGrad.addColorStop(1, 'rgba(10, 10, 12, 0.90)');
   ctx.fillStyle = glassGrad;
   ctx.fill();
   ctx.restore();
 
-  // Crisp monochrome border
+  // 3. Crisp outer border + 1px Specular Rim Highlight along top-left edge
   ctx.save();
   drawRoundedRect(ctx, x, y, w, h, r);
-  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
+
+  drawRoundedRect(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, r - 0.8);
+  const rimGrad = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.55);
+  rimGrad.addColorStop(0, 'rgba(255,255,255,0.68)');
+  rimGrad.addColorStop(0.32, 'rgba(255,255,255,0.22)');
+  rimGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Subtle top-left glass reflection sheen inside card
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.clip();
+  const sheen = ctx.createLinearGradient(x, y, x + w * 0.5, y + h * 0.45);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.09)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(x, y, w, h * 0.5);
+  ctx.restore();
 
   // Header: TAKT •••
   const pad = 26;
@@ -1434,6 +1620,272 @@ function drawConcertTicketCard(
   ctx.restore();
 }
 
+function drawCdJewelCaseCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  track: StudioTrackItem,
+  animTimeMs: number
+): void {
+  const caseH = h;
+  const caseW = Math.round(w * 0.72);
+  const caseX = -w / 2;
+  const caseY = -caseH / 2;
+  const spineW = 34;
+
+  // 1. Gleaming silver CD disc peeking out on the right side
+  const discR = caseH * 0.455;
+  const discCx = caseX + caseW + discR * 0.34;
+  const discCy = 0;
+
+  ctx.save();
+  ctx.translate(discCx, discCy);
+  if (animTimeMs > 0) {
+    ctx.rotate((animTimeMs / 2800) * Math.PI * 2);
+  }
+  ctx.shadowColor = 'rgba(0,0,0,0.62)';
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 12;
+
+  // Metallic silver disc body
+  const cdGrad = ctx.createLinearGradient(-discR, -discR, discR, discR);
+  cdGrad.addColorStop(0, '#D4D4D8');
+  cdGrad.addColorStop(0.28, '#FFFFFF');
+  cdGrad.addColorStop(0.52, '#A1A1AA');
+  cdGrad.addColorStop(0.76, '#F4F4F5');
+  cdGrad.addColorStop(1, '#71717A');
+  ctx.beginPath();
+  ctx.arc(0, 0, discR, 0, Math.PI * 2);
+  ctx.fillStyle = cdGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Specular metallic sheen wedges & inner clear polycarbonate clamping ring
+  ctx.save();
+  ctx.translate(discCx, discCy);
+  ctx.beginPath();
+  ctx.arc(0, 0, discR, 0, Math.PI * 2);
+  ctx.clip();
+
+  for (const angle of [0.35, 3.5]) {
+    ctx.save();
+    ctx.rotate(angle + (animTimeMs > 0 ? animTimeMs / 3600 : 0));
+    const wedge = ctx.createLinearGradient(0, -discR, 0, discR);
+    wedge.addColorStop(0, 'rgba(255,255,255,0.52)');
+    wedge.addColorStop(0.5, 'rgba(255,255,255,0)');
+    wedge.addColorStop(1, 'rgba(255,255,255,0.38)');
+    ctx.fillStyle = wedge;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, discR, -0.32, 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Fine concentric data tracks
+  ctx.strokeStyle = 'rgba(9,9,9,0.10)';
+  ctx.lineWidth = 1;
+  for (let r = discR * 0.42; r <= discR * 0.94; r += 9) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Clear inner hub ring + center spindle hole
+  ctx.beginPath();
+  ctx.arc(0, 0, discR * 0.30, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(9,9,9,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, discR * 0.13, 0, Math.PI * 2);
+  ctx.fillStyle = '#090909';
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Translucent Jewel Case outer shell with multi-layer shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.68)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 18;
+  drawRoundedRect(ctx, caseX, caseY, caseW, caseH, 10);
+  ctx.fillStyle = 'rgba(24, 24, 27, 0.92)';
+  ctx.fill();
+  ctx.restore();
+
+  // 3. Left ribbed plastic hinge spine
+  ctx.save();
+  drawRoundedRect(ctx, caseX, caseY, spineW, caseH, 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.09)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+  ctx.lineWidth = 1.2;
+  for (let gy = caseY + 12; gy < caseY + caseH - 10; gy += 8) {
+    ctx.beginPath();
+    ctx.moveTo(caseX + 6, gy);
+    ctx.lineTo(caseX + spineW - 6, gy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. Square HD Album Booklet Cover inset
+  const artPad = 10;
+  const artX = caseX + spineW + 4;
+  const artY = caseY + artPad;
+  const artSize = Math.min(caseW - spineW - 14, caseH - artPad * 2);
+  drawArtworkOrFallback(
+    ctx,
+    track.coverImage,
+    artX,
+    artY,
+    artSize,
+    `${track.title}-${track.artist}`,
+    4
+  );
+
+  // Subtle bottom translucent title strip on jewel case booklet
+  ctx.save();
+  const stripH = 58;
+  const stripY = artY + artSize - stripH;
+  ctx.fillStyle = 'rgba(9,9,9,0.78)';
+  ctx.fillRect(artX, stripY, artSize, stripH);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 19px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(track.title.slice(0, 24), artX + 12, stripY + 24, artSize - 24);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = '500 15px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(track.artist.slice(0, 28), artX + 12, stripY + 46, artSize - 24);
+  ctx.restore();
+
+  // 5. Diagonal glass reflection sheen + crisp translucent plastic edge rim
+  ctx.save();
+  drawRoundedRect(ctx, caseX, caseY, caseW, caseH, 10);
+  ctx.clip();
+  const diag = ctx.createLinearGradient(caseX, caseY, caseX + caseW, caseY + caseH);
+  diag.addColorStop(0, 'rgba(255,255,255,0.22)');
+  diag.addColorStop(0.24, 'rgba(255,255,255,0.03)');
+  diag.addColorStop(0.45, 'rgba(255,255,255,0.14)');
+  diag.addColorStop(0.56, 'rgba(255,255,255,0)');
+  diag.addColorStop(1, 'rgba(255,255,255,0.08)');
+  ctx.fillStyle = diag;
+  ctx.fillRect(caseX, caseY, caseW, caseH);
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, caseX, caseY, caseW, caseH, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.36)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPolaroidFrameCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  track: StudioTrackItem
+): void {
+  const x = -w / 2;
+  const y = -h / 2;
+
+  // Multi-layer soft shadow behind crisp off-white Polaroid frame
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.64)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 22;
+  drawRoundedRect(ctx, x, y, w, h, 8);
+  ctx.fillStyle = '#F7F5EF';
+  ctx.fill();
+  ctx.restore();
+
+  // Subtle paper border
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 8);
+  ctx.strokeStyle = 'rgba(9,9,9,0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Square inset cover photo
+  const pad = 26;
+  const artSize = w - pad * 2;
+  drawArtworkOrFallback(
+    ctx,
+    track.coverImage,
+    x + pad,
+    y + pad,
+    artSize,
+    `${track.title}-${track.artist}`,
+    3
+  );
+
+  // Subtle recessed inner frame border
+  ctx.strokeStyle = 'rgba(9,9,9,0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + pad, y + pad, artSize, artSize);
+
+  // Minimal editorial track title + artist in bottom Polaroid margin
+  const textTop = y + pad + artSize + 36;
+  ctx.fillStyle = '#090909';
+  ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(track.title.slice(0, 26), x + pad, textTop, artSize - 10);
+
+  ctx.fillStyle = 'rgba(9,9,9,0.58)';
+  ctx.font = '600 17px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(track.artist.slice(0, 30), x + pad, textTop + 28, artSize - 10);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(9,9,9,0.34)';
+  ctx.font = '700 13px monospace';
+  ctx.fillText('TAKT · INSTANT', x + w - pad, y + h - 18);
+  ctx.restore();
+}
+
+function drawAlignmentSnapGuides(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  guides: { verticalLines: number[]; horizontalLines: number[] }
+): void {
+  if (guides.verticalLines.length === 0 && guides.horizontalLines.length === 0) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+
+  for (const vx of guides.verticalLines) {
+    const px = Math.round(vx * width);
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, height);
+    ctx.stroke();
+  }
+  for (const hy of guides.horizontalLines) {
+    const py = Math.round(hy * height);
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(width, py);
+    ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+  // Intersection accent dot
+  if (guides.verticalLines.length > 0 && guides.horizontalLines.length > 0) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(guides.verticalLines[0] * width, guides.horizontalLines[0] * height, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawSelectionOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.save();
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -1610,16 +2062,20 @@ export function renderStudioPosterToCanvas(
   drawLayer1Background(ctx, width, height, config, animTimeMs);
 
   // ---------------------------------------------------------------------------
-  // LAYER 2: Editorial Lyric Overlay + 4 Original TAKT Music Cards
+  // LAYER 2: Magazine Masthead + Editorial Lyric Overlay + 6 TAKT Music Cards
   // ---------------------------------------------------------------------------
-  if (stamps.showEditorialLyric || (layoutPreset === 'hero-center' && config.lyricLines.length > 0 && !media)) {
-    drawEditorialLyricOverlay(ctx, width, height, config.lyricLines, animTimeMs);
-  }
-
   const effectiveFormat: StudioCardFormat =
     layoutPreset === 'top5-stack' ? 'ticket' : cardFormat;
   const baseSize = getCardBaseSize(effectiveFormat, config.aspect);
   const dateStr = (stamps.dateText || '').trim() || formatCameraDate();
+
+  if (stamps.showMagazineMasthead) {
+    drawMagazineMasthead(ctx, width, height, dateStr);
+  }
+
+  if (stamps.showEditorialLyric || (layoutPreset === 'hero-center' && config.lyricLines.length > 0 && !media)) {
+    drawEditorialLyricOverlay(ctx, width, height, config.lyricLines, animTimeMs);
+  }
 
   transforms.forEach((rawT, idx) => {
     const t = clampCardTransform(rawT);
@@ -1634,7 +2090,11 @@ export function renderStudioPosterToCanvas(
     ctx.rotate(((t.tiltDeg + floatTilt) * Math.PI) / 180);
     ctx.scale(t.scale, t.scale);
 
-    if (effectiveFormat === 'vinyl') {
+    if (effectiveFormat === 'cd') {
+      drawCdJewelCaseCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
+    } else if (effectiveFormat === 'polaroid') {
+      drawPolaroidFrameCard(ctx, baseSize.w, baseSize.h, track);
+    } else if (effectiveFormat === 'vinyl') {
       drawVinylSleeveCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
     } else if (effectiveFormat === 'cassette') {
       drawAnalogCassetteCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
@@ -1649,6 +2109,11 @@ export function renderStudioPosterToCanvas(
     }
     ctx.restore();
   });
+
+  // Smart Alignment Snap Guides (visible only while dragging in editor)
+  if (!config.isExporting && config.activeSnapGuides) {
+    drawAlignmentSnapGuides(ctx, width, height, config.activeSnapGuides);
+  }
 
   // ---------------------------------------------------------------------------
   // LAYER 3: Real Foreground Subject Cutout (Subject IN FRONT of cards & text!)

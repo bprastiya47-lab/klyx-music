@@ -11,6 +11,7 @@ import {
   Paintbrush,
   RotateCcw,
   Share2,
+  Shuffle,
   SlidersHorizontal,
   Trash2,
   Wand2,
@@ -19,6 +20,7 @@ import {
 import { mediaProxyUrl } from '../lib/api';
 import {
   applyCardTransformDelta,
+  computeSmartSnap,
   createForegroundCutoutCanvas,
   DEFAULT_STUDIO_STAMPS,
   formatCameraDate,
@@ -132,6 +134,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     getDefaultCardTransforms('hero-center', '9:16', 1)
   );
   const [selectedCardIndex, setSelectedCardIndex] = useState(0);
+  const [activeSnapGuides, setActiveSnapGuides] = useState<{
+    verticalLines: number[];
+    horizontalLines: number[];
+  } | null>(null);
 
   // Layer 3: Real Depth 3D Cutout + Refine Mask Brush
   const [depthCutout, setDepthCutout] = useState(true);
@@ -288,6 +294,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       layoutPreset,
       cardTransforms,
       selectedCardIndex: forExport || brushMode !== 'off' ? -1 : selectedCardIndex,
+      activeSnapGuides: forExport ? null : activeSnapGuides,
       isExporting: forExport,
       enableDepthCutout: depthCutout,
       cutoutSensitivity,
@@ -298,6 +305,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }),
     [
       activeCoverImg,
+      activeSnapGuides,
       artist,
       aspect,
       bgBlur,
@@ -399,10 +407,16 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
     if (dragStateRef.current.active && dragStateRef.current.cardIndex >= 0) {
       const { cardIndex, offsetX, offsetY } = dragStateRef.current;
+      const snap = computeSmartSnap(pt.x - offsetX, pt.y - offsetY);
+      setActiveSnapGuides(
+        snap.verticalLines.length > 0 || snap.horizontalLines.length > 0
+          ? { verticalLines: snap.verticalLines, horizontalLines: snap.horizontalLines }
+          : null
+      );
       setCardTransforms((prev) =>
         applyCardTransformDelta(prev, cardIndex, {
-          x: pt.x - offsetX,
-          y: pt.y - offsetY,
+          x: snap.x,
+          y: snap.y,
         })
       );
     }
@@ -411,6 +425,50 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const handleCanvasPointerUp = () => {
     dragStateRef.current.active = false;
     brushActiveRef.current = false;
+    setActiveSnapGuides(null);
+  };
+
+  const handleRandomizeComposition = () => {
+    triggerHaptic(8);
+    const formats: StudioCardFormat[] = ['glass', 'cd', 'polaroid', 'vinyl', 'cassette', 'ticket'];
+    const nextFormat = formats[Math.floor(Math.random() * formats.length)];
+    const presets: StudioLayoutPresetId[] =
+      nextFormat === 'ticket'
+        ? ['top5-stack', 'hero-center']
+        : selectedStudioTracks.length >= 3
+          ? ['four-corners-3d', 'diagonal-cascade', 'twin-split', 'hero-center']
+          : ['hero-center', 'twin-split', 'diagonal-cascade'];
+    const nextPreset = presets[Math.floor(Math.random() * presets.length)];
+    const luts: StudioFilmLutId[] = [
+      'original',
+      'noir-bw',
+      'warm-film',
+      'matte-editorial',
+      'midnight-cool',
+      'faded-vintage',
+    ];
+    const nextLut = luts[Math.floor(Math.random() * luts.length)];
+    const useMasthead = Math.random() > 0.35;
+
+    setCardFormat(nextFormat);
+    setFilmLut(nextLut);
+    setStamps((prev) => ({
+      ...prev,
+      showMagazineMasthead: useMasthead,
+      showEditorialLyric: !useMasthead && Math.random() > 0.5,
+    }));
+    const baseTransforms = getDefaultCardTransforms(
+      nextPreset,
+      aspect,
+      Math.max(1, selectedStudioTracks.length)
+    ).map((t) => ({
+      ...t,
+      tiltDeg: Math.round((t.tiltDeg + (Math.random() * 6 - 3)) * 2) / 2,
+    }));
+    setLayoutPreset(nextPreset);
+    setCardTransforms(baseTransforms);
+    setSelectedCardIndex(0);
+    setStatusMessage('Komposisi editorial acak diterapkan!');
   };
 
   const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -891,11 +949,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: GAYA & LAYOUT (4 FORMAT KARTU + 5 PRESET + TILT/SCALE) */}
+          {/* TAB 3: GAYA & LAYOUT (6 FORMAT KARTU + 5 PRESET + ACAK KOMPOSISI + TILT/SCALE) */}
           {dockTab === 'style' && (
             <div className="max-w-2xl mx-auto space-y-3">
-              {/* 4 Original Card Formats */}
-              <div className="grid grid-cols-4 gap-1.5">
+              {/* 6 Original Card Formats */}
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {STUDIO_CARD_FORMATS.map((fmt) => {
                   const active = cardFormat === fmt.id;
                   return (
@@ -918,8 +976,16 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 })}
               </div>
 
-              {/* 5 One-Click Layout Presets */}
+              {/* 5 One-Click Layout Presets + Acak Komposisi Keren */}
               <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={handleRandomizeComposition}
+                  className="shrink-0 h-8 px-3 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Shuffle className="w-3 h-3" />
+                  <span>Acak Komposisi Keren</span>
+                </button>
                 {STUDIO_LAYOUT_PRESETS.map((preset) => {
                   const active = layoutPreset === preset.id;
                   return (
@@ -1082,6 +1148,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
               <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.07]">
                 {(
                   [
+                    ['showMagazineMasthead', 'Cover Majalah'],
                     ['showEditorialLyric', 'Lirik Editorial'],
                     ['showDate', 'Tanggal'],
                     ['showMoodBpm', 'Mood & BPM'],
