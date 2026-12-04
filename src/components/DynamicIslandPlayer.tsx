@@ -53,10 +53,13 @@ import { ensureAccessibleColor } from '../utils/contrastGuard';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
   computeCapoFret,
+  getTrackTimedMoments,
   parseEnhancedLrc,
   saveTimedMoment,
   transposeChord,
+  type TimedMoment,
 } from '../services/lyricsAndChords';
+import { LyricsFullscreenView } from './LyricsFullscreenView';
 import {
   dismissIosScreenNote,
   hasDismissedIosScreenNote,
@@ -89,9 +92,11 @@ interface DynamicIslandPlayerProps {
   onOpenContextMenu: (track: Track) => void;
   onFindSimilarByPsychology: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
-  onOpenStudio?: () => void;
+  onOpenStudio?: (initialLyrics?: string[]) => void;
   onOpenSocial?: () => void;
+  onShareMomentToDm?: (moment: TimedMoment) => void;
   onOpenDriving?: () => void;
+  onOpenArtist?: (artistName: string) => void;
 }
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
@@ -166,7 +171,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onShareTrack,
   onOpenStudio,
   onOpenSocial,
+  onShareMomentToDm,
   onOpenDriving,
+  onOpenArtist,
 }) => {
   const t = getTranslations(language);
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
@@ -174,6 +181,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [chordTranspose, setChordTranspose] = useState(0);
   const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
+  const [momentsVersion, setMomentsVersion] = useState(0);
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
   const [lyricsFullscreen, setLyricsFullscreen] = useState(false);
   const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
@@ -331,6 +339,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     []
   );
 
+  const trackMoments = useMemo(
+    () => (track ? getTrackTimedMoments(track.id) : []),
+    [track, momentsVersion]
+  );
+
   const enhancedSampleLineCount = useMemo(() => {
     const raw = player.lyrics?.plain || '';
     return raw.includes('<') ? parseEnhancedLrc(raw).length : 0;
@@ -404,9 +417,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const sleepBadgeText =
     player.sleepRemainingSec !== null
       ? formatDuration(player.sleepRemainingSec)
-      : player.sleepTimerMinutes
-        ? `${player.sleepTimerMinutes}m`
-        : 'Sleep';
+      : player.sleepTimerMinutes === 'end-of-track'
+        ? 'Akhir Lagu'
+        : player.sleepTimerMinutes
+          ? `${player.sleepTimerMinutes}m`
+          : 'Sleep';
 
   // Mini player touch gestures: swipe left/right = next/prev, swipe up = expand
   const onMiniTouchStart = (e: React.TouchEvent) => {
@@ -910,7 +925,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 <button
                   type="button"
                   onClick={onOpenEq}
-                  aria-label="Buka Equalizer 5-Band"
+                  aria-label="Buka Equalizer 10-Band"
                   className={`h-9 px-3 rounded-full border text-[11px] font-mono inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     player.eqEnabled
                       ? 'border-[var(--takt-accent)]/40 text-white bg-[var(--takt-accent)]/10'
@@ -1151,7 +1166,44 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       <h2 className="font-display text-2xl font-bold tracking-tight text-[#EDEBE3] truncate">
                         {track.title}
                       </h2>
-                      <p className="text-sm text-white/65 truncate mt-0.5">{track.artist}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onOpenArtist) {
+                            onSetExpanded(false);
+                            onOpenArtist(track.artist);
+                          }
+                        }}
+                        className="text-sm text-white/65 hover:text-[#B8E04A] truncate mt-0.5 text-left block max-w-full cursor-pointer transition-colors"
+                      >
+                        {track.artist}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {onUpdateVideoMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              onUpdateVideoMode(videoMode === 'hidden' ? 'auto' : 'hidden');
+                            }}
+                            className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Tv className="w-3 h-3 text-[#B8E04A]" />
+                            <span>{videoMode === 'hidden' ? 'Mode Video' : 'Mode Audio'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            void player.playAlternateVersion();
+                          }}
+                          className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-white/80 hover:text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3 text-[#B8E04A]" />
+                          <span>Ganti Sumber</span>
+                        </button>
+                      </div>
                       {player.isLoading && (
                         <p className="text-[11px] text-[#B8E04A] mt-1 inline-flex items-center gap-1.5">
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -1214,6 +1266,20 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
+                      {player.duration > 0 &&
+                        trackMoments.map((m) => {
+                          const pct = Math.max(0, Math.min(100, (m.positionSec / player.duration) * 100));
+                          return (
+                            <button
+                              key={`np-mk-${m.id}`}
+                              type="button"
+                              onClick={() => player.seekTo(m.positionSec)}
+                              title={`${formatDuration(m.positionSec)} — ${m.note}`}
+                              style={{ left: `${pct}%` }}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E04A] border border-[#0C100D] z-10 cursor-pointer"
+                            />
+                          );
+                        })}
                       <input
                         type="range"
                         min={0}
@@ -1471,6 +1537,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             positionSec: Math.floor(player.currentTime),
                             note: `Momen di ${formatDuration(player.currentTime)}`,
                           });
+                          setMomentsVersion((v) => v + 1);
                           setMomentSavedNote(`Tersimpan (${formatDuration(player.currentTime)})`);
                           window.setTimeout(() => setMomentSavedNote(null), 2200);
                         }}
@@ -1707,103 +1774,28 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         )}
       </AnimatePresence>
 
-      {/* C3. FULL-SCREEN SYNCHRONIZED LYRICS OVERLAY (Tap line to seek) */}
+      {/* C3. FULL-SCREEN KARAOKE LYRICS, TRANSLATION, ROMANIZATION & GUITAR CHORDS */}
       <AnimatePresence>
         {lyricsFullscreen && (
-          <motion.div
-            key="takt-fullscreen-lyrics"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.22 }}
-            className="fixed inset-0 z-[60] bg-[#0B0F0C]/98 backdrop-blur-2xl flex flex-col p-5 pt-safe pb-safe"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Lirik Tersinkron Layar Penuh"
-          >
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/[0.06] shrink-0">
-              <div className="min-w-0">
-                <p className="text-xs text-[var(--takt-accent)] font-medium">Lirik Tersinkron</p>
-                <h3 className="font-display text-xl font-bold text-white truncate">
-                  {track.title}
-                </h3>
-                <p className="text-xs text-white/60 truncate">{track.artist}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLyricsFullscreen(false)}
-                aria-label="Tutup lirik layar penuh"
-                className="w-11 h-11 rounded-full bg-[#141B16] border border-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto py-8 space-y-6 no-scrollbar max-w-2xl mx-auto w-full">
-              {player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
-                player.lyrics.synced.map((line, idx) => {
-                  const isActive = idx === activeLyricIndex;
-                  const isPast = idx < activeLyricIndex;
-                  return (
-                    <button
-                      key={`fs-${line.time}-${idx}`}
-                      ref={isActive ? activeLyricRef : null}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        player.seekTo(line.time);
-                      }}
-                      className="w-full text-left flex items-baseline gap-4 transition-all duration-200 cursor-pointer"
-                    >
-                      <span
-                        className={`font-mono text-xs takt-tabular w-11 shrink-0 ${
-                          isActive ? 'text-[var(--takt-accent)] font-semibold' : 'text-white/30'
-                        }`}
-                      >
-                        {formatDuration(line.time)}
-                      </span>
-                      <span
-                        className={`font-display leading-snug transition-all duration-200 ${
-                          isActive
-                            ? 'text-3xl sm:text-4xl font-bold text-[var(--takt-accent)]'
-                            : isPast
-                              ? 'text-xl sm:text-2xl font-medium text-white/30 hover:text-white/60'
-                              : 'text-xl sm:text-2xl font-medium text-white/60 hover:text-white'
-                        }`}
-                      >
-                        {line.text}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="whitespace-pre-line font-display text-2xl leading-relaxed text-white/85">
-                  {player.lyrics?.plain || 'Lirik belum tersedia.'}
-                </div>
-              )}
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between gap-4 max-w-2xl mx-auto w-full shrink-0">
-              <span className="font-mono text-xs takt-tabular text-white/60">
-                {formatDuration(player.currentTime)} / {formatDuration(player.duration)}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  player.togglePlayPause();
-                }}
-                aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center cursor-pointer"
-              >
-                {player.isPlaying ? (
-                  <Pause className="w-5 h-5 fill-current" />
-                ) : (
-                  <Play className="w-5 h-5 fill-current ml-0.5" />
-                )}
-              </button>
-            </div>
-          </motion.div>
+          <LyricsFullscreenView
+            open={lyricsFullscreen}
+            player={player}
+            initialTranspose={chordTranspose}
+            onClose={() => setLyricsFullscreen(false)}
+            onCreateLyricCard={(lines) => {
+              setLyricsFullscreen(false);
+              onOpenStudio?.(lines);
+            }}
+            onShareMomentToDm={(moment) => {
+              setLyricsFullscreen(false);
+              if (onShareMomentToDm) {
+                onShareMomentToDm(moment);
+              } else if (onOpenSocial) {
+                onOpenSocial();
+              }
+            }}
+            onMomentsChanged={() => setMomentsVersion((v) => v + 1)}
+          />
         )}
       </AnimatePresence>
     </>

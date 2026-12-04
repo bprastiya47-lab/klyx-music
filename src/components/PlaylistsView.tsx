@@ -11,14 +11,26 @@ import {
   Link2,
   ListMusic,
   Loader2,
+  Lock,
   MoreHorizontal,
   Pause,
   Pencil,
   Play,
   Plus,
+  Sparkles,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
+import { generateSmartPlaylists } from '../services/metadataEnricher';
+import { exportCsvPlaylist, exportM3uPlaylist } from '../services/security/mediaFileGuard';
+import {
+  isPlaylistPinLocked,
+  lockPlaylistWithPin,
+  removePlaylistPinLock,
+  verifyPlaylistPin,
+} from '../services/security/playlistVault';
+import { loadWrappedEvents } from '../services/wrappedStore';
 import type { CustomPlaylist, DownloadState, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
@@ -86,9 +98,59 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [importLinkUrl, setImportLinkUrl] = useState('');
   const [importLinkLoading, setImportLinkLoading] = useState(false);
   const [importLinkError, setImportLinkError] = useState<string | null>(null);
+  const [pinModalPlaylistId, setPinModalPlaylistId] = useState<string | null>(null);
+  const [pinModalMode, setPinModalMode] = useState<'lock' | 'unlock' | 'remove'>('lock');
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [unlockedSessionIds, setUnlockedSessionIds] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
+  const allLibraryTracks = playlists.flatMap((p) => p.tracks);
+  const smartPlaylists = generateSmartPlaylists(loadWrappedEvents(), allLibraryTracks);
+
+  const triggerDownloadText = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinModalPlaylistId) return;
+    setPinError(null);
+    if (pinModalMode === 'lock') {
+      const ok = await lockPlaylistWithPin(pinModalPlaylistId, pinInput);
+      if (!ok) {
+        setPinError('Masukkan 4 hingga 8 digit angka PIN.');
+        return;
+      }
+      setUnlockedSessionIds((prev) => prev.filter((id) => id !== pinModalPlaylistId));
+      setPinModalPlaylistId(null);
+      setPinInput('');
+    } else if (pinModalMode === 'unlock') {
+      const ok = await verifyPlaylistPin(pinModalPlaylistId, pinInput);
+      if (!ok) {
+        setPinError('PIN salah. Silakan coba lagi.');
+        return;
+      }
+      setUnlockedSessionIds((prev) => [...new Set([...prev, pinModalPlaylistId])]);
+      setPinModalPlaylistId(null);
+      setPinInput('');
+    } else {
+      const ok = await removePlaylistPinLock(pinModalPlaylistId, pinInput);
+      if (!ok) {
+        setPinError('PIN salah. Kunci tidak dapat dilepas.');
+        return;
+      }
+      setPinModalPlaylistId(null);
+      setPinInput('');
+    }
+  };
 
   const handleImportLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -512,6 +574,148 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               })}
             </div>
           )}
+
+          {/* Selected Playlist Vault PIN Gate + M3U/CSV Export */}
+          {selectedPlaylist && (
+            <div className="pt-4 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerDownloadText(
+                      exportM3uPlaylist(selectedPlaylist.tracks),
+                      `${selectedPlaylist.name.slice(0, 32)}.m3u8`,
+                      'audio/x-mpegurl'
+                    )
+                  }
+                  className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white/80 cursor-pointer"
+                >
+                  Ekspor M3U8
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerDownloadText(
+                      exportCsvPlaylist(selectedPlaylist.tracks),
+                      `${selectedPlaylist.name.slice(0, 32)}.csv`,
+                      'text/csv'
+                    )
+                  }
+                  className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white/80 cursor-pointer"
+                >
+                  Ekspor CSV
+                </button>
+              </div>
+              {(() => {
+                const locked = isPlaylistPinLocked(selectedPlaylist.id);
+                const unlocked = unlockedSessionIds.includes(selectedPlaylist.id);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalPlaylistId(selectedPlaylist.id);
+                      setPinModalMode(locked ? (unlocked ? 'remove' : 'unlock') : 'lock');
+                      setPinInput('');
+                      setPinError(null);
+                    }}
+                    className="h-8 px-3.5 rounded-full bg-white/[0.08] hover:bg-[#B8E04A] hover:text-[#0C100D] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    {locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                    <span>
+                      {locked ? (unlocked ? 'Lepas Kunci PIN' : 'Buka Kunci PIN') : 'Kunci dengan PIN'}
+                    </span>
+                  </button>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Smart Playlists Otomatis (Paling Sering Diputar, Tengah Malam, Baru Ditambahkan, Permata Terlupakan) */}
+      {!selectedPlaylist && smartPlaylists.length > 0 && (
+        <section className="space-y-3 pt-4 border-t border-white/[0.06]">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#B8E04A]" />
+            <h2 className="font-display text-base font-bold text-[#EDEBE3]">
+              Smart Playlists Otomatis
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {smartPlaylists.map((sp) => {
+              const matchedTracks = sp.trackIds
+                .map((id) => allLibraryTracks.find((t) => t.id === id))
+                .filter((t): t is Track => Boolean(t));
+              return (
+                <button
+                  key={sp.id}
+                  type="button"
+                  disabled={matchedTracks.length === 0}
+                  onClick={() => {
+                    if (matchedTracks.length > 0) onPlayTrack(matchedTracks[0], matchedTracks);
+                  }}
+                  className="rounded-2xl bg-[#141B16] hover:bg-[#1B251E] disabled:opacity-55 border border-white/[0.07] p-4 text-left space-y-1.5 transition-colors cursor-pointer"
+                >
+                  <p className="text-xs font-bold text-[#EDEBE3] truncate">{sp.name}</p>
+                  <p className="text-[11px] text-white/55 line-clamp-2">{sp.subtitle}</p>
+                  <p className="font-mono text-[10px] text-[#B8E04A] pt-1">
+                    {sp.trackIds.length} lagu terdeteksi
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Playlist Vault PIN Modal (PBKDF2) */}
+      {pinModalPlaylistId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Kunci PIN Playlist Vault"
+          onClick={() => setPinModalPlaylistId(null)}
+          className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={(e) => void handlePinSubmit(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-[#111713] border border-white/10 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+                {pinModalMode === 'lock'
+                  ? 'Kunci Playlist (PIN)'
+                  : pinModalMode === 'unlock'
+                    ? 'Buka Playlist Terkunci'
+                    : 'Lepas Kunci PIN'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPinModalPlaylistId(null)}
+                className="w-8 h-8 rounded-full bg-white/[0.08] text-white/75 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="\d{4,8}"
+              maxLength={8}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="Masukkan 4–8 digit PIN..."
+              className="w-full h-11 px-4 rounded-xl bg-[#0C100D] border border-white/10 text-center font-mono text-base tracking-[0.3em] text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+            />
+            {pinError && <p className="text-xs text-rose-400 text-center">{pinError}</p>}
+            <button
+              type="submit"
+              className="w-full h-10 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+            >
+              Konfirmasi PIN
+            </button>
+          </form>
         </div>
       )}
 

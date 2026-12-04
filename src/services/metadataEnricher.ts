@@ -185,3 +185,149 @@ export function generateSmartPlaylists(events: ListenEvent[], library: Track[]):
 
   return playlists;
 }
+
+export function enrichTrackMetadata(track: Track): Track {
+  const { cleanTitle, cleanArtist } = cleanTrackTitleAndArtist(track.title, track.artist);
+  return {
+    ...track,
+    title: cleanTitle,
+    artist: cleanArtist,
+  };
+}
+
+export interface ArtistAlbumSummary {
+  id: string;
+  title: string;
+  year: string;
+  artworkUrl: string | null;
+  trackCount: number;
+}
+
+export interface ArtistUniverseData {
+  name: string;
+  bio: string;
+  genre: string;
+  bannerUrl: string | null;
+  popularTracks: Track[];
+  albums: ArtistAlbumSummary[];
+  similarArtists: string[];
+}
+
+/**
+ * Fetches Artist Universe (HD banner, bio, popular tracks, albums/singles, similar artists)
+ * using public iTunes Search API (HTTPS) + local catalog fallback.
+ */
+export async function fetchArtistUniverse(
+  artistName: string,
+  localCatalog: Track[] = []
+): Promise<ArtistUniverseData> {
+  const cleanName = cleanTrackTitleAndArtist('', artistName).cleanArtist;
+  const localMatches = localCatalog
+    .filter((t) => t.artist.toLowerCase().includes(cleanName.toLowerCase()))
+    .map(enrichTrackMetadata);
+
+  const fallback: ArtistUniverseData = {
+    name: cleanName,
+    bio: `Eksplorasi karya populer, album, dan single pilihan dari ${cleanName} di TAKT.`,
+    genre: localMatches[0]?.genre || 'Musik',
+    bannerUrl: localMatches[0]?.artworkHdUrl || localMatches[0]?.artworkUrl || null,
+    popularTracks: localMatches.slice(0, 10),
+    albums: [],
+    similarArtists: [],
+  };
+
+  try {
+    const [songsRes, albumsRes] = await Promise.all([
+      fetch(`https://itunes.apple.com/search?entity=song&limit=15&term=${encodeURIComponent(cleanName)}`),
+      fetch(`https://itunes.apple.com/search?entity=album&limit=10&term=${encodeURIComponent(cleanName)}`),
+    ]);
+
+    let popularTracks: Track[] = [...localMatches];
+    let genre = fallback.genre;
+    let bannerUrl = fallback.bannerUrl;
+    const similarSet = new Set<string>();
+
+    if (songsRes.ok) {
+      const data = (await songsRes.json()) as {
+        results?: Array<{
+          trackId?: number;
+          trackName?: string;
+          artistName?: string;
+          collectionName?: string;
+          primaryGenreName?: string;
+          trackTimeMillis?: number;
+          artworkUrl100?: string;
+          previewUrl?: string;
+        }>;
+      };
+      for (const item of data.results || []) {
+        if (!item.trackName || !item.artistName) continue;
+        const artHd = item.artworkUrl100
+          ? item.artworkUrl100.replace('100x100bb', '600x600bb')
+          : null;
+        if (!bannerUrl && artHd) bannerUrl = artHd;
+        if (item.primaryGenreName && genre === 'Musik') genre = item.primaryGenreName;
+
+        if (item.artistName.toLowerCase().includes(cleanName.toLowerCase())) {
+          const { cleanTitle, cleanArtist } = cleanTrackTitleAndArtist(
+            item.trackName,
+            item.artistName
+          );
+          if (!popularTracks.some((t) => t.title.toLowerCase() === cleanTitle.toLowerCase())) {
+            popularTracks.push({
+              id: `artist-song-${item.trackId || Math.random().toString(36).slice(2)}`,
+              title: cleanTitle,
+              artist: cleanArtist,
+              album: item.collectionName,
+              genre: item.primaryGenreName || genre,
+              duration: Math.max(30, Math.round((item.trackTimeMillis || 210_000) / 1000)),
+              artworkUrl: item.artworkUrl100 || null,
+              artworkHdUrl: artHd,
+              streamUrl: item.previewUrl || null,
+              source: 'itunes',
+            });
+          }
+        } else if (similarSet.size < 6) {
+          similarSet.add(item.artistName);
+        }
+      }
+    }
+
+    const albums: ArtistAlbumSummary[] = [];
+    if (albumsRes.ok) {
+      const data = (await albumsRes.json()) as {
+        results?: Array<{
+          collectionId?: number;
+          collectionName?: string;
+          releaseDate?: string;
+          artworkUrl100?: string;
+          trackCount?: number;
+        }>;
+      };
+      for (const al of data.results || []) {
+        if (!al.collectionId || !al.collectionName) continue;
+        albums.push({
+          id: `alb-${al.collectionId}`,
+          title: al.collectionName,
+          year: (al.releaseDate || '').slice(0, 4) || '—',
+          artworkUrl: al.artworkUrl100
+            ? al.artworkUrl100.replace('100x100bb', '400x400bb')
+            : null,
+          trackCount: Number(al.trackCount || 1),
+        });
+      }
+    }
+
+    return {
+      name: cleanName,
+      bio: `${cleanName} — ${genre}. Dengarkan lagu populer, koleksi album, dan eksplorasi artis serupa langsung di TAKT.`,
+      genre,
+      bannerUrl,
+      popularTracks: popularTracks.slice(0, 12),
+      albums: albums.slice(0, 8),
+      similarArtists: [...similarSet],
+    };
+  } catch {
+    return fallback;
+  }
+}

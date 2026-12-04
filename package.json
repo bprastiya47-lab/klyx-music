@@ -1,7 +1,7 @@
 {
   "name": "takt-music",
   "private": true,
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "TAKT - Precision Audio Streaming & Offline Deck",
   "main": "electron/main.cjs",
   "type": "module",

@@ -1,5 +1,5 @@
--- TAKT v4.0 OMEGA Social Schema (Supabase Free Tier + S18 Strict RLS)
--- Run in Supabase SQL Editor. All tables enforce Row-Level Security (RLS).
+-- TAKT v4.4 Social, DM, Mutualan, Streak Api & Lingkar 2.0 Schema (Supabase Free Tier + S18 Strict RLS)
+-- Idempotent migration: safe to re-run in Supabase SQL Editor. All tables enforce Row-Level Security (RLS).
 
 create extension if not exists "pgcrypto";
 
@@ -49,7 +49,7 @@ create table if not exists public.dm_members (
   primary key (thread_id, user_id)
 );
 
--- 5. DM Messages (Plain-text + structured track/playlist attachment + optional E2EE)
+-- 5. DM Messages (Plain-text + structured track/playlist/moment/voice attachment + optional E2EE)
 create table if not exists public.dm_messages (
   id uuid primary key default gen_random_uuid(),
   thread_id uuid not null references public.dm_threads(id) on delete cascade,
@@ -76,14 +76,26 @@ create table if not exists public.streaks (
   check (user_a < user_b)
 );
 
--- 7. Lingkar 2.0 Rooms & Quiz Sessions
+-- 7. Lingkar 2.0 Rooms (Discord Voice/Stage + Shared Queue + Reactions) & Quiz Sessions
 create table if not exists public.lingkar_rooms (
   id uuid primary key default gen_random_uuid(),
   room_code text unique not null check (char_length(room_code) >= 20),
   host_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null default 'Lingkar Dengar Bareng',
+  visibility text not null default 'mutual' check (visibility in ('public', 'mutual', 'invite')),
   state_json jsonb not null default '{}'::jsonb,
+  queue_json jsonb not null default '[]'::jsonb,
+  voice_enabled boolean not null default true,
+  updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+
+-- Idempotent Sprint 3 column upgrades for existing installations
+alter table public.lingkar_rooms add column if not exists title text not null default 'Lingkar Dengar Bareng';
+alter table public.lingkar_rooms add column if not exists visibility text not null default 'mutual';
+alter table public.lingkar_rooms add column if not exists queue_json jsonb not null default '[]'::jsonb;
+alter table public.lingkar_rooms add column if not exists voice_enabled boolean not null default true;
+alter table public.lingkar_rooms add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.quiz_sessions (
   id uuid primary key default gen_random_uuid(),
@@ -105,23 +117,30 @@ alter table public.streaks enable row level security;
 alter table public.lingkar_rooms enable row level security;
 alter table public.quiz_sessions enable row level security;
 
--- Profiles: public read of non-sensitive profile fields; only owner can insert/update
+-- Profiles
+drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated" on public.profiles
   for select to authenticated using (true);
+drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own" on public.profiles
   for insert to authenticated with check (auth.uid() = id);
+drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
--- Follows: user can manage only their own follower_id rows
+-- Follows
+drop policy if exists "follows_select_own_or_target" on public.follows;
 create policy "follows_select_own_or_target" on public.follows
   for select to authenticated using (auth.uid() = follower_id or auth.uid() = following_id);
+drop policy if exists "follows_insert_own" on public.follows;
 create policy "follows_insert_own" on public.follows
   for insert to authenticated with check (auth.uid() = follower_id);
+drop policy if exists "follows_delete_own" on public.follows;
 create policy "follows_delete_own" on public.follows
   for delete to authenticated using (auth.uid() = follower_id);
 
--- Music Notes: readable by author or mutuals while unexpired; writable only by author
+-- Music Notes
+drop policy if exists "notes_select_active" on public.music_notes;
 create policy "notes_select_active" on public.music_notes
   for select to authenticated using (
     expires_at > now() and (
@@ -133,41 +152,81 @@ create policy "notes_select_active" on public.music_notes
       )
     )
   );
+drop policy if exists "notes_insert_own" on public.music_notes;
 create policy "notes_insert_own" on public.music_notes
   for insert to authenticated with check (auth.uid() = author_id);
+drop policy if exists "notes_delete_own" on public.music_notes;
 create policy "notes_delete_own" on public.music_notes
   for delete to authenticated using (auth.uid() = author_id);
 
--- DM Threads & Members: visible ONLY to members of that thread
+-- DM Threads & Members
+drop policy if exists "dm_threads_member_only" on public.dm_threads;
 create policy "dm_threads_member_only" on public.dm_threads
   for select to authenticated using (
     exists (select 1 from public.dm_members m where m.thread_id = id and m.user_id = auth.uid())
   );
+drop policy if exists "dm_threads_insert_authenticated" on public.dm_threads;
+create policy "dm_threads_insert_authenticated" on public.dm_threads
+  for insert to authenticated with check (true);
+
+drop policy if exists "dm_members_member_only" on public.dm_members;
 create policy "dm_members_member_only" on public.dm_members
   for select to authenticated using (
     user_id = auth.uid()
     or exists (select 1 from public.dm_members m where m.thread_id = thread_id and m.user_id = auth.uid())
   );
+drop policy if exists "dm_members_insert_self_or_peer" on public.dm_members;
+create policy "dm_members_insert_self_or_peer" on public.dm_members
+  for insert to authenticated with check (
+    user_id = auth.uid()
+    or exists (select 1 from public.dm_members m where m.thread_id = thread_id and m.user_id = auth.uid())
+  );
+drop policy if exists "dm_members_update_own_read" on public.dm_members;
+create policy "dm_members_update_own_read" on public.dm_members
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
--- DM Messages: ONLY thread members can read; ONLY sender who is a thread member can insert
+-- DM Messages
+drop policy if exists "dm_messages_select_member" on public.dm_messages;
 create policy "dm_messages_select_member" on public.dm_messages
   for select to authenticated using (
     exists (select 1 from public.dm_members m where m.thread_id = thread_id and m.user_id = auth.uid())
   );
+drop policy if exists "dm_messages_insert_member" on public.dm_messages;
 create policy "dm_messages_insert_member" on public.dm_messages
   for insert to authenticated with check (
     auth.uid() = sender_id
     and exists (select 1 from public.dm_members m where m.thread_id = thread_id and m.user_id = auth.uid())
   );
+drop policy if exists "dm_messages_update_reactions_member" on public.dm_messages;
+create policy "dm_messages_update_reactions_member" on public.dm_messages
+  for update to authenticated using (
+    exists (select 1 from public.dm_members m where m.thread_id = thread_id and m.user_id = auth.uid())
+  );
 
--- Streaks: readable/updatable ONLY by the two participants
+-- Streaks
+drop policy if exists "streaks_participants_only" on public.streaks;
 create policy "streaks_participants_only" on public.streaks
   for all to authenticated
   using (auth.uid() = user_a or auth.uid() = user_b)
   with check (auth.uid() = user_a or auth.uid() = user_b);
 
--- Lingkar & Quiz: host manages own rows
+-- Lingkar Rooms: host manages; authenticated members can view public rooms or rooms by 128-bit code
+drop policy if exists "lingkar_host_manage" on public.lingkar_rooms;
 create policy "lingkar_host_manage" on public.lingkar_rooms
   for all to authenticated using (auth.uid() = host_id) with check (auth.uid() = host_id);
+drop policy if exists "lingkar_select_discoverable" on public.lingkar_rooms;
+create policy "lingkar_select_discoverable" on public.lingkar_rooms
+  for select to authenticated using (
+    visibility = 'public'
+    or auth.uid() = host_id
+    or exists (
+      select 1 from public.follows f1
+      join public.follows f2 on f1.follower_id = f2.following_id and f1.following_id = f2.follower_id
+      where f1.follower_id = auth.uid() and f1.following_id = host_id
+    )
+  );
+
+-- Quiz Sessions
+drop policy if exists "quiz_host_manage" on public.quiz_sessions;
 create policy "quiz_host_manage" on public.quiz_sessions
   for all to authenticated using (auth.uid() = host_id) with check (auth.uid() = host_id);

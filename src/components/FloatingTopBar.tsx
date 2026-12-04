@@ -75,6 +75,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     { id: 'home', label: 'Beranda', icon: <Disc3 className="w-4 h-4" /> },
     { id: 'search', label: 'Eksplorasi', icon: <Compass className="w-4 h-4" /> },
     { id: 'playlists', label: 'Playlist', icon: <ListMusic className="w-4 h-4" /> },
+    { id: 'social', label: 'Sosial & DM', icon: <Flame className="w-4 h-4" /> },
     {
       id: 'offline',
       label: 'Offline Deck',
@@ -325,7 +326,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 <Sliders
                   className={`w-4 h-4 ${eqEnabled ? 'text-[var(--takt-accent)]' : 'text-white/60'}`}
                 />
-                <span>Equalizer 5-Band</span>
+                <span>Equalizer 10-Band</span>
               </span>
               <span
                 className={`font-mono text-[10px] takt-tabular ${

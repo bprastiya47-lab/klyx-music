@@ -75,6 +75,22 @@ import {
 import { TAKT_HUB_ICONS, type CommandAction } from './components/CommandPalette';
 
 // Perceptual performance: code-split secondary views & heavy modals
+const ArtistProfileView = lazy(() =>
+  import('./components/ArtistProfileView').then((m) => ({ default: m.ArtistProfileView }))
+);
+const MoodCompassModal = lazy(() =>
+  import('./components/MoodCompassModal').then((m) => ({ default: m.MoodCompassModal }))
+);
+const TimeCapsuleModal = lazy(() =>
+  import('./components/TimeCapsuleModal').then((m) => ({ default: m.TimeCapsuleModal }))
+);
+const SoundcheckModal = lazy(() =>
+  import('./components/SoundcheckModal').then((m) => ({ default: m.SoundcheckModal }))
+);
+const WrappedStoryModal = lazy(() =>
+  import('./components/WrappedStoryModal').then((m) => ({ default: m.WrappedStoryModal }))
+);
+import { OnboardingMiniModal, shouldShowOnboarding } from './components/OnboardingMiniModal';
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
@@ -169,7 +185,14 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [drivingOpen, setDrivingOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
-  const [socialOpen, setSocialOpen] = useState(false);
+  const [studioCustomLyrics, setStudioCustomLyrics] = useState<string[] | null>(null);
+  const [pendingDmMomentText, setPendingDmMomentText] = useState<string | null>(null);
+  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
+  const [moodCompassOpen, setMoodCompassOpen] = useState(false);
+  const [timeCapsuleOpen, setTimeCapsuleOpen] = useState(false);
+  const [soundcheckOpen, setSoundcheckOpen] = useState(false);
+  const [wrappedStoryOpen, setWrappedStoryOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => shouldShowOnboarding());
   const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
 
@@ -360,6 +383,36 @@ export default function App() {
   useEffect(() => {
     return dataTracker.subscribe(setDataStats);
   }, []);
+
+  // Sprint 3: Windows Electron Desktop Discord Rich Presence (optional, toggleable in Settings)
+  useEffect(() => {
+    const desktop = (
+      window as unknown as {
+        taktDesktop?: {
+          setDiscordPresence?: (p: { title: string; artist: string; remainingSec: number }) => Promise<boolean>;
+          clearDiscordPresence?: () => Promise<boolean>;
+        };
+      }
+    ).taktDesktop;
+    if (!desktop?.setDiscordPresence) return;
+
+    if (preferences.discordRpcEnabled === false || !player.currentTrack || !player.isPlaying) {
+      void desktop.clearDiscordPresence?.();
+      return;
+    }
+
+    const remainingSec = Math.max(0, (player.duration || 0) - (player.currentTime || 0));
+    void desktop.setDiscordPresence({
+      title: player.currentTrack.title,
+      artist: player.currentTrack.artist,
+      remainingSec,
+    });
+  }, [
+    player.currentTrack,
+    player.duration,
+    player.isPlaying,
+    preferences.discordRpcEnabled,
+  ]);
 
   // Support deep-link ?v=VIDEO_ID (direct playback) and ?q=... shared track URLs on launch (K11)
   const deepLinkHandledRef = useRef(false);
@@ -1213,6 +1266,38 @@ export default function App() {
     const firstRadio = CURATED_RADIO_STATIONS[0];
     return [
       {
+        id: 'hub-wrapped-story',
+        label: 'TAKT Wrapped Story (5 Slide)',
+        subtitle: 'Lihat kilas balik musikmu, Lagu #1, Sonic Aura & ekspor Story 9:16',
+        category: 'Studio & Lirik',
+        icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
+        onSelect: () => setWrappedStoryOpen(true),
+      },
+      {
+        id: 'hub-mood-compass',
+        label: 'TAKT Mood Compass & Flow Session',
+        subtitle: 'Kompas perasaan 2D interaktif + Flow Fokus 25m, Olahraga 45m & Tidur 30m',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
+        onSelect: () => setMoodCompassOpen(true),
+      },
+      {
+        id: 'hub-time-capsule',
+        label: 'TAKT Time Capsule (Kapsul Waktu Musik)',
+        subtitle: 'Kunci 1 lagu & catatan kenangan hingga tanggal spesial di masa depan',
+        category: 'Studio & Lirik',
+        icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
+        onSelect: () => setTimeCapsuleOpen(true),
+      },
+      {
+        id: 'hub-soundcheck',
+        label: 'TAKT Soundcheck & Ear-Safety Lab',
+        subtitle: 'Uji stereo Kiri/Kanan, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz & pengaman telinga',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
+        onSelect: () => setSoundcheckOpen(true),
+      },
+      {
         id: 'hub-eq',
         label: 'Equalizer, AutoEQ & DSP Pro',
         subtitle: '5-Band EQ, Slowed+Reverb, 8D Spatial, Ambience Mixer & A-B Loop',
@@ -1230,11 +1315,11 @@ export default function App() {
       },
       {
         id: 'hub-social',
-        label: 'TAKT Sosial, DM, Streak Api & Quiz',
-        subtitle: 'Music Notes 24 jam, Pesan Aman, Lingkar 2.0 & Kalender Musik',
+        label: 'TAKT Sosial, DM, Streak Api & Lingkar',
+        subtitle: 'Music Notes 24 jam, Pesan Aman, Dengar Bersama, Quiz & Kalender Musik',
         category: 'Sosial & Lingkar',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
-        onSelect: () => setSocialOpen(true),
+        onSelect: () => setActiveTab('social'),
       },
       {
         id: 'hub-driving',
@@ -1338,7 +1423,7 @@ export default function App() {
         onOpenListen={() => setListenOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        onOpenSocial={() => setSocialOpen(true)}
+        onOpenSocial={() => setActiveTab('social')}
         onOpenStudio={() => setStudioOpen(true)}
         onOpenDriving={() => setDrivingOpen(true)}
         onReplayIntro={handleReplayIntro}
@@ -1517,6 +1602,7 @@ export default function App() {
                   onDownloadTrack={(t) => handleDownloadTrack(t)}
                   onOpenContextMenu={setContextTrack}
                   onQuickExploreMood={handleQuickExploreMood}
+                  onOpenArtist={setSelectedArtistName}
                 />
               )}
 
@@ -1561,6 +1647,28 @@ export default function App() {
                 </Suspense>
               )}
 
+              {activeTab === 'social' && (
+                <Suspense
+                  fallback={
+                    <div className="space-y-4 py-8 px-6 animate-pulse">
+                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="h-64 rounded-[26px] bg-[#141B16]" />
+                    </div>
+                  }
+                >
+                  <SocialHubView
+                    player={player}
+                    userProfile={userProfile}
+                    recentTracks={recentlyPlayed}
+                    initialMomentText={pendingDmMomentText}
+                    onClearInitialMoment={() => setPendingDmMomentText(null)}
+                    onPlayTrack={(t) => void player.playTrack(t)}
+                    onOpenAuthSettings={() => setSettingsOpen(true)}
+                    onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+                  />
+                </Suspense>
+              )}
+
               {activeTab === 'offline' && (
                 <Suspense
                   fallback={
@@ -1589,6 +1697,7 @@ export default function App() {
                     onSaveStarterPack={handleSaveStarterPack}
                     onClearApiCache={handleClearApiCache}
                     onOpenContextMenu={setContextTrack}
+                    onRefreshOffline={() => void refreshOfflineVault()}
                     cacheClearedMsg={cacheClearedMsg}
                   />
                 </Suspense>
@@ -1619,9 +1728,23 @@ export default function App() {
         onOpenContextMenu={setContextTrack}
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
         onShareTrack={handleShareTrack}
-        onOpenStudio={() => setStudioOpen(true)}
-        onOpenSocial={() => setSocialOpen(true)}
+        onOpenStudio={(pickedLines) => {
+          setStudioCustomLyrics(pickedLines && pickedLines.length > 0 ? pickedLines : null);
+          setStudioOpen(true);
+        }}
+        onOpenSocial={() => {
+          setIslandExpanded(false);
+          setActiveTab('social');
+        }}
+        onShareMomentToDm={(moment) => {
+          setIslandExpanded(false);
+          setPendingDmMomentText(
+            `Momen "${moment.note}" di ${moment.title} — ${moment.artist}`
+          );
+          setActiveTab('social');
+        }}
         onOpenDriving={() => setDrivingOpen(true)}
+        onOpenArtist={setSelectedArtistName}
       />
 
       {/* Mobile Floating Dark-Green Glass Pill Bottom Nav */}
@@ -1706,6 +1829,94 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
+      {/* TAKT v5.0: Wrapped Story 5-Slide Showcase & First-Run Onboarding Mini */}
+      {wrappedStoryOpen && (
+        <Suspense fallback={null}>
+          <WrappedStoryModal
+            open={wrappedStoryOpen}
+            listenerName={userProfile?.name || preferences.listenerName || 'Pendengar TAKT'}
+            recentTracks={recentlyPlayed}
+            onClose={() => setWrappedStoryOpen(false)}
+            onPlayTrack={(t) => {
+              setWrappedStoryOpen(false);
+              void player.playTrack(t);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {!showSplash && onboardingOpen && (
+        <OnboardingMiniModal
+          open={onboardingOpen}
+          onDismiss={() => setOnboardingOpen(false)}
+        />
+      )}
+
+      {/* TAKT v5.0 SIGNATURE MODALS: Mood Compass, Time Capsule & Soundcheck Lab */}
+      {moodCompassOpen && (
+        <Suspense fallback={null}>
+          <MoodCompassModal
+            open={moodCompassOpen}
+            catalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
+            onClose={() => setMoodCompassOpen(false)}
+            onPlayQueue={(tracks, flowLabel) => {
+              if (tracks.length > 0) {
+                void player.playTrack(tracks[0], tracks);
+                if (flowLabel) showToast(`${flowLabel} dimulai (${tracks.length} lagu).`);
+              }
+            }}
+          />
+        </Suspense>
+      )}
+
+      {timeCapsuleOpen && (
+        <Suspense fallback={null}>
+          <TimeCapsuleModal
+            open={timeCapsuleOpen}
+            currentTrack={player.currentTrack}
+            onClose={() => setTimeCapsuleOpen(false)}
+            onPlayTrack={(t) => void player.playTrack(t)}
+          />
+        </Suspense>
+      )}
+
+      {soundcheckOpen && (
+        <Suspense fallback={null}>
+          <SoundcheckModal
+            open={soundcheckOpen}
+            safeListeningEnabled={preferences.safeListeningEnabled !== false}
+            onToggleSafeListening={() =>
+              handleUpdatePreferences({
+                safeListeningEnabled: preferences.safeListeningEnabled === false,
+              })
+            }
+            listeningMinutesToday={Math.round(
+              recentlyPlayed.reduce((acc, t) => acc + (t.duration || 180), 0) / 60
+            )}
+            onClose={() => setSoundcheckOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* TAKT v4.5: Full-Screen Artist & Album Universe */}
+      {selectedArtistName && (
+        <Suspense fallback={null}>
+          <ArtistProfileView
+            artistName={selectedArtistName}
+            localCatalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
+            onClose={() => setSelectedArtistName(null)}
+            onPlayTrack={(t, list) => {
+              void player.playTrack(t, list);
+            }}
+            onSelectArtist={setSelectedArtistName}
+            onSearchAlbum={(q) => {
+              setSearchInput(q);
+              setActiveTab('search');
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* TAKT v4.1 OMEGA LIVE: Command Palette (Ctrl+K) */}
       {commandPaletteOpen && (
         <Suspense fallback={null}>
@@ -1740,39 +1951,34 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* TAKT v4.1 OMEGA LIVE: TAKT Studio (9:16 / 1:1 Poster + WebM Short Clip) */}
+      {/* TAKT v4.3: TAKT Studio (Kartu Lirik, Poster 1-5 Lagu, Foto Depth Cutout, 15s Video) */}
       {studioOpen && (
         <Suspense fallback={null}>
           <TaktStudioModal
             open={studioOpen}
             trackTitle={player.currentTrack?.title || 'TAKT Audio'}
             artist={player.currentTrack?.artist || 'Pendengar TAKT'}
+            currentTrack={player.currentTrack}
+            availableTracks={[
+              ...recentlyPlayed,
+              ...playlists.flatMap((pl) => pl.tracks),
+            ]}
             defaultLyrics={
+              studioCustomLyrics ||
               player.lyrics?.synced?.slice(0, 4).map((l) => l.text) || [
                 'Dengarkan musik tanpa batas',
                 'Dengan ruang gelap hangat TAKT',
               ]
             }
-            onClose={() => setStudioOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* TAKT v4.1 OMEGA LIVE: TAKT Sosial, DM, Streak Api, Lingkar 2.0, Quiz & Kalender */}
-      {socialOpen && (
-        <Suspense fallback={null}>
-          <SocialHubView
-            open={socialOpen}
-            onClose={() => setSocialOpen(false)}
-            currentTrack={player.currentTrack}
-            recentTracks={recentlyPlayed}
-            onPlayTrack={(t) => {
-              setSocialOpen(false);
-              void player.playTrack(t);
+            onClose={() => {
+              setStudioOpen(false);
+              setStudioCustomLyrics(null);
             }}
           />
         </Suspense>
       )}
+
+      {/* TAKT Sosial & DM is now a full-screen primary page (activeTab === 'social') */}
 
       {/* Settings & Personalization Modal */}
       {settingsOpen && (

@@ -417,6 +417,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-44 h-8 px-3 rounded-lg bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] text-right focus:outline-none focus:border-[#B8E04A]"
                   />
                 </div>
+
+                {/* Discord Rich Presence (Windows Desktop) */}
+                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#EDEBE3]">Discord Rich Presence</p>
+                    <p className="text-[11px] text-white/50">
+                      Tampilkan lagu yang sedang diputar di profil Discord Desktop
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={preferences.discordRpcEnabled !== false}
+                    onClick={() =>
+                      onUpdatePreferences({
+                        discordRpcEnabled: preferences.discordRpcEnabled === false,
+                      })
+                    }
+                    className={`h-8 px-3.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                      preferences.discordRpcEnabled !== false
+                        ? 'bg-[#B8E04A] text-[#0C100D]'
+                        : 'bg-white/[0.08] text-white/65'
+                    }`}
+                  >
+                    {preferences.discordRpcEnabled !== false ? 'Aktif' : 'Mati'}
+                  </button>
+                </div>
               </section>
 
               {/* 2. PEMUTARAN & AUDIO */}

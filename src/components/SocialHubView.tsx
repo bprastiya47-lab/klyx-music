@@ -1,130 +1,183 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Calendar,
-  Copy,
+  Check,
+  CheckCheck,
   Flame,
   Gamepad2,
+  Headphones,
   Heart,
-  Link2,
+  LogIn,
   MessageCircle,
+  Mic,
   Music2,
   Play,
+  Plus,
+  QrCode,
+  Radio,
   Reply,
+  Search,
   Send,
   ShieldCheck,
   Snowflake,
   Sparkles,
+  Square,
+  UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import type { Track } from '../types/music';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
-import { generateLingkarRoomCode } from '../services/lingkarProtocol';
-import { loadWrappedEvents } from '../services/wrappedStore';
+import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { startOAuthLogin, type UserAuthProfile } from '../services/auth/oauthManager';
+import { scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import {
   buildMusicCalendar,
   generateQuizRound,
   getStreakTierBadge,
-  isMusicNoteActive,
   sanitizeDmText,
-  updateMutualStreak,
-  type MusicNote,
-  type MutualStreak,
   type QuizQuestion,
+  type StreakTier,
 } from '../services/social/dmAndStreak';
+import {
+  connectSupabaseRealtimeChannel,
+  followUser,
+  getOrCreateDirectThread,
+  getSupabaseSession,
+  isSupabaseConfigured,
+  listActiveMusicNotes,
+  listFollows,
+  listThreadMessages,
+  listUserStreaks,
+  publishMusicNote,
+  searchProfiles,
+  sendDirectMessage,
+  touchMutualStreak,
+  unfollowUser,
+  updateListeningPresence,
+  updateMessageReaction,
+  upsertOwnProfile,
+  type DmAttachment,
+  type RealtimeChannelHandle,
+  type SocialProfile,
+  type SupabaseDmMessageRow,
+  type SupabaseMusicNoteRow,
+  type SupabaseStreakRow,
+} from '../services/social/supabaseClient';
+import { loadWrappedEvents } from '../services/wrappedStore';
+import { computeSonicAura } from '../services/sonicAura';
+import type { Track } from '../types/music';
+import { triggerHaptic } from '../utils/appPreferences';
+import { LingkarRoomView } from './LingkarRoomView';
+import { SonicAuraAvatar } from './SonicAuraAvatar';
 
 interface SocialHubViewProps {
-  open: boolean;
-  onClose: () => void;
-  currentTrack?: Track | null;
-  recentTracks?: Track[];
-  onPlayTrack?: (track: Track) => void;
-}
-
-interface LocalDmMessage {
-  id: string;
-  sender: string;
-  text: string;
-  sentAt: string;
-  replyTo?: string;
-  liked?: boolean;
-  reaction?: string;
-  sharedTrack?: Track;
+  player: AudioPlayerController;
+  userProfile: UserAuthProfile | null;
+  recentTracks: Track[];
+  initialMomentText?: string | null;
+  onClearInitialMoment?: () => void;
+  onPlayTrack: (track: Track) => void;
+  onOpenAuthSettings?: () => void;
+  onOpenWrappedStory?: () => void;
 }
 
 const REACTION_EMOJIS = ['❤️', '🔥', '🎧', '✨'] as const;
 
-/**
- * TAKT v4.1 OMEGA LIVE Social Hub:
- * - Music Notes 24h bar
- * - Zero-Trust TAKT DM (S17) with Reply/Quote, Double-Tap Heart, Reactions & inline Playable Track Card
- * - Streak Api (🔥) + Streak Freeze
- * - Mutualan & Lingkar 2.0 128-bit cryptographic room code
- * - Interactive TAKT Quiz (Tebak Lagu)
- * - Music Calendar from Local Wrapped Store
- */
+function renderSimpleQrSvg(seed: string): React.ReactNode {
+  const cells = 11;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const rects: React.ReactNode[] = [];
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < cells; c++) {
+      const isCorner =
+        (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3);
+      const bit = ((hash >>> ((r * 5 + c * 3) % 24)) ^ (r * 7 + c * 11)) & 1;
+      if (isCorner || bit === 1) {
+        rects.push(
+          <rect
+            key={`${r}-${c}`}
+            x={c * 10 + 5}
+            y={r * 10 + 5}
+            width={8}
+            height={8}
+            rx={1.5}
+            fill={isCorner ? '#B8E04A' : '#EDEBE3'}
+          />
+        );
+      }
+    }
+  }
+  return (
+    <svg viewBox="0 0 120 120" className="w-28 h-28 rounded-2xl bg-[#0C100D] p-2 border border-white/10">
+      {rects}
+    </svg>
+  );
+}
+
+function formatShortTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
 export const SocialHubView: React.FC<SocialHubViewProps> = ({
-  open,
-  onClose,
-  currentTrack = null,
-  recentTracks = [],
+  player,
+  userProfile,
+  recentTracks,
+  initialMomentText = null,
+  onClearInitialMoment,
   onPlayTrack,
+  onOpenWrappedStory,
 }) => {
-  const [tab, setTab] = useState<'dm' | 'mutual' | 'quiz' | 'calendar'>('dm');
-  const [draft, setDraft] = useState('');
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [dmError, setDmError] = useState<string | null>(null);
+  const [subTab, setSubTab] = useState<'dm' | 'lingkar' | 'mutual' | 'quiz' | 'calendar'>('dm');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Music Notes 24h bar
+  // Real Supabase Session & Social State (ZERO fake @nadia.takt data!)
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<SocialProfile[]>([]);
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+  const [mutualIds, setMutualIds] = useState<string[]>([]);
+  const [notes, setNotes] = useState<SupabaseMusicNoteRow[]>([]);
+  const [streaks, setStreaks] = useState<SupabaseStreakRow[]>([]);
+
+  // Music Note Composer
+  const [noteComposerOpen, setNoteComposerOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
-  const [notes, setNotes] = useState<MusicNote[]>(() => {
-    const now = Date.now();
-    return [
-      {
-        id: 'n1',
-        authorHandle: '@nadia.wav',
-        text: 'Lagi fokus malam sambil dengar ambient 🎧',
-        trackTitle: 'Midnight Resonance',
-        createdAtMs: now - 3600_000,
-        expiresAtMs: now + 20 * 3600_000,
-      },
-      {
-        id: 'n2',
-        authorHandle: '@rafi.takt',
-        text: 'Ada rekomendasi lagu buat kerja?',
-        createdAtMs: now - 1800_000,
-        expiresAtMs: now + 22 * 3600_000,
-      },
-    ];
-  });
 
-  // Streak Api state
-  const [streak, setStreak] = useState<MutualStreak>(() => ({
-    pairId: 'mutual-takt',
-    currentCount: 7,
-    longestCount: 14,
-    lastInteractionDay: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
-    freezeRemaining: 1,
-    tier: 'blue-flame',
-    atRisk: false,
-  }));
+  // Full-Screen DM Chat Room State
+  const [activePeer, setActivePeer] = useState<SocialProfile | null>(null);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<SupabaseDmMessageRow[]>([]);
+  const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<SupabaseDmMessageRow | null>(null);
+  const [dmError, setDmError] = useState<string | null>(null);
+  const [peerTyping, setPeerTyping] = useState(false);
 
-  // DM Messages
-  const [messages, setMessages] = useState<LocalDmMessage[]>([
-    {
-      id: 'm1',
-      sender: 'TAKT Social',
-      text: 'Selamat datang di TAKT DM! Pesan di sini 100% plain-text anti-phishing (S17), mendukung kartu lagu interaktif & Streak Api.',
-      sentAt: 'Baru saja',
-    },
-  ]);
+  // Voice Note Recording (max 30s, S16 magic-byte validated)
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [voiceSec, setVoiceSec] = useState(0);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceTimerRef = useRef<number | null>(null);
+  const dmChannelRef = useRef<RealtimeChannelHandle | null>(null);
 
-  // Lingkar 2.0 Room Code & Handle
-  const [handle, setHandle] = useState('@pendengar.takt');
-  const [roomCode, setRoomCode] = useState<string>(() => generateLingkarRoomCode());
-  const [copiedRoom, setCopiedRoom] = useState(false);
+  // Mutual Search & QR
+  const [searchUserQuery, setSearchUserQuery] = useState('');
+  const [showQrCard, setShowQrCard] = useState(false);
 
-  // Interactive TAKT Quiz
+  // Lingkar room code from DM invite
+  const [pendingLingkarCode, setPendingLingkarCode] = useState<string | null>(null);
+
+  // TAKT Quiz (Real 5-second audio preview)
   const quizPool = useMemo(() => {
     const merged = [...recentTracks, ...BUILTIN_STUDIO_TRACKS];
     const seen = new Set<string>();
@@ -134,99 +187,324 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       return true;
     });
   }, [recentTracks]);
-
   const [quizRound, setQuizRound] = useState<QuizQuestion | null>(() =>
     generateQuizRound(quizPool)
   );
   const [quizChoice, setQuizChoice] = useState<string | null>(null);
   const [quizScore, setQuizScore] = useState({ correct: 0, total: 0 });
+  const [quizPreviewing, setQuizPreviewing] = useState(false);
+  const quizStopTimerRef = useRef<number | null>(null);
 
-  // Music Calendar from real local Wrapped events
+  // Real Music Calendar from wrappedStore.ts
   const calendarDays = useMemo(() => {
     const events = loadWrappedEvents();
-    return buildMusicCalendar(events).slice(-14).reverse();
-  }, [open, tab]);
+    return buildMusicCalendar(events).reverse();
+  }, [subTab]);
 
-  const hasSupabaseConfig = Boolean(
-    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
+  // TAKT v5.0 Signature Sonic Aura computed from real local Wrapped + recent tracks
+  const mySonicAura = useMemo(
+    () => computeSonicAura(loadWrappedEvents(), recentTracks),
+    [recentTracks, subTab]
   );
 
-  if (!open) return null;
+  const supabaseReady = isSupabaseConfigured();
+  const selfUsername = useMemo(() => {
+    const raw = (userProfile?.email?.split('@')[0] || userProfile?.name || 'pendengar')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '_')
+      .slice(0, 20);
+    return raw.length >= 3 ? raw : 'pendengar_takt';
+  }, [userProfile]);
 
-  const activeNotes = notes.filter((n) => isMusicNoteActive(n));
+  useEffect(() => {
+    if (initialMomentText) {
+      setDraft(initialMomentText);
+      onClearInitialMoment?.();
+    }
+  }, [initialMomentText, onClearInitialMoment]);
 
-  const bumpStreakToday = () => {
-    const today = new Date().toISOString().slice(0, 10);
-    setStreak((prev) => updateMutualStreak(prev, today));
+  // Bootstrap real Supabase session & data when logged in
+  useEffect(() => {
+    if (!userProfile || !supabaseReady) {
+      setSessionUserId(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const session = await getSupabaseSession();
+      if (cancelled || !session) return;
+      setSessionUserId(session.id);
+
+      await upsertOwnProfile(session.id, {
+        username: selfUsername,
+        display_name: userProfile.name,
+        avatar_url: userProfile.avatarUrl,
+        current_track_json: player.currentTrack
+          ? {
+              id: player.currentTrack.id,
+              title: player.currentTrack.title,
+              artist: player.currentTrack.artist,
+              artworkUrl: player.currentTrack.artworkUrl,
+              videoId: player.currentTrack.videoId,
+            }
+          : null,
+      });
+
+      const [foundProfiles, follows, activeNotes, userStreaks] = await Promise.all([
+        searchProfiles(''),
+        listFollows(session.id),
+        listActiveMusicNotes(),
+        listUserStreaks(session.id),
+      ]);
+      if (cancelled) return;
+      setProfiles(foundProfiles.filter((p) => p.id !== session.id));
+      setFollowingIds(follows.followingIds);
+      setMutualIds(follows.mutualIds);
+      setNotes(activeNotes);
+      setStreaks(userStreaks);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selfUsername, supabaseReady, userProfile]);
+
+  // Keep live listening presence updated in Supabase
+  useEffect(() => {
+    if (!sessionUserId) return;
+    void updateListeningPresence(sessionUserId, player.isPlaying ? player.currentTrack : null);
+  }, [player.currentTrack, player.isPlaying, sessionUserId]);
+
+  // Connect Realtime Broadcast for active DM thread (live messages + typing indicator)
+  useEffect(() => {
+    if (!activeThreadId || !sessionUserId) return;
+
+    void listThreadMessages(activeThreadId).then(setMessages);
+
+    const ch = connectSupabaseRealtimeChannel({
+      topic: `dm:${activeThreadId}`,
+      presenceKey: sessionUserId,
+      onBroadcast: (event, payload) => {
+        if (event === 'dm-new' && payload.message) {
+          const incoming = payload.message as SupabaseDmMessageRow;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+          );
+        } else if (event === 'dm-typing' && payload.senderId !== sessionUserId) {
+          setPeerTyping(true);
+          window.setTimeout(() => setPeerTyping(false), 2400);
+        }
+      },
+    });
+    dmChannelRef.current = ch;
+
+    return () => {
+      ch.close();
+      dmChannelRef.current = null;
+      setPeerTyping(false);
+    };
+  }, [activeThreadId, sessionUserId]);
+
+  // Cleanup quiz preview timer
+  useEffect(() => {
+    return () => {
+      if (quizStopTimerRef.current) window.clearTimeout(quizStopTimerRef.current);
+      if (voiceTimerRef.current) window.clearInterval(voiceTimerRef.current);
+    };
+  }, []);
+
+  const handleLoginWithGoogle = async () => {
+    setAuthLoading(true);
+    setAuthNotice(null);
+    const res = await startOAuthLogin('google');
+    setAuthLoading(false);
+    if (!res.started && res.message) {
+      setAuthNotice(res.message);
+    }
   };
 
-  const handlePostNote = (e: React.FormEvent) => {
+  const getStreakForPeer = (peerId: string): SupabaseStreakRow | undefined =>
+    streaks.find((s) => s.user_a === peerId || s.user_b === peerId);
+
+  const handleOpenChatWithPeer = async (peer: SocialProfile) => {
+    if (!sessionUserId) return;
+    triggerHaptic(6);
+    setActivePeer(peer);
+    setSubTab('dm');
+    const threadId = await getOrCreateDirectThread(sessionUserId, peer.id);
+    setActiveThreadId(threadId);
+  };
+
+  const handlePublishNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    const checked = sanitizeDmText(noteDraft, 120);
-    if (!checked.ok) {
-      setDmError(checked.reason || 'Catatan ditolak.');
+    if (!sessionUserId) return;
+    const res = await publishMusicNote(sessionUserId, noteDraft, player.currentTrack);
+    if (!res.ok) {
+      setDmError(res.error || 'Gagal menerbitkan catatan.');
       return;
     }
     setDmError(null);
-    const now = Date.now();
-    setNotes((prev) => [
-      {
-        id: `n-${now}`,
-        authorHandle: handle,
-        text: checked.text,
-        trackId: currentTrack?.id,
-        trackTitle: currentTrack?.title,
-        createdAtMs: now,
-        expiresAtMs: now + 24 * 3600_000,
-      },
-      ...prev,
-    ]);
     setNoteDraft('');
-    bumpStreakToday();
+    setNoteComposerOpen(false);
+    const updated = await listActiveMusicNotes();
+    setNotes(updated);
   };
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSendDm = async (e: React.FormEvent, customAttachment?: DmAttachment) => {
     e.preventDefault();
-    const checked = sanitizeDmText(draft);
-    if (!checked.ok) {
-      setDmError(checked.reason || 'Pesan ditolak.');
+    if (!sessionUserId || !activeThreadId || !activePeer) return;
+    const bodyText = customAttachment && !draft.trim() ? '' : draft;
+    const res = await sendDirectMessage({
+      threadId: activeThreadId,
+      senderId: sessionUserId,
+      body: bodyText,
+      replyToId: replyTo?.id || null,
+      attachment: customAttachment || null,
+    });
+    if (!res.ok || !res.message) {
+      setDmError(res.error || 'Pesan tidak dapat dikirim.');
       return;
     }
     setDmError(null);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `m-${Date.now()}`,
-        sender: 'Kamu',
-        text: checked.text,
-        sentAt: 'Sekarang',
-        replyTo: replyTo || undefined,
-      },
-    ]);
     setDraft('');
     setReplyTo(null);
-    bumpStreakToday();
+    setMessages((prev) => [...prev, res.message!]);
+    dmChannelRef.current?.sendBroadcast('dm-new', { message: res.message });
+
+    // Automatically update real Streak Api in Supabase
+    const updatedStreak = await touchMutualStreak(sessionUserId, activePeer.id);
+    if (updatedStreak) {
+      setStreaks((prev) => [
+        updatedStreak,
+        ...prev.filter((s) => s.id !== updatedStreak.id),
+      ]);
+    }
   };
 
-  const handleSendCurrentTrack = () => {
-    if (!currentTrack) return;
-    setDmError(null);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `m-track-${Date.now()}`,
-        sender: 'Kamu',
-        text: `Coba dengarkan "${currentTrack.title}" — ${currentTrack.artist}`,
-        sentAt: 'Sekarang',
-        sharedTrack: currentTrack,
-      },
-    ]);
-    bumpStreakToday();
+  const handleReactMessage = async (msg: SupabaseDmMessageRow, emoji: string) => {
+    if (!sessionUserId) return;
+    const nextReactions = { ...(msg.reactions || {}) };
+    if (nextReactions[sessionUserId] === emoji) {
+      delete nextReactions[sessionUserId];
+    } else {
+      nextReactions[sessionUserId] = emoji;
+    }
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, reactions: nextReactions } : m))
+    );
+    await updateMessageReaction(msg.id, nextReactions);
   };
 
-  const handleNextQuiz = () => {
-    setQuizChoice(null);
-    setQuizRound(generateQuizRound(quizPool));
+  const handleToggleVoiceRecord = async () => {
+    if (recordingVoice) {
+      voiceRecorderRef.current?.stop();
+      setRecordingVoice(false);
+      if (voiceTimerRef.current) {
+        window.clearInterval(voiceTimerRef.current);
+        voiceTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setDmError('Perekam suara tidak tersedia di perangkat ini.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      let elapsed = 0;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        const headerBytes = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+        const scan = scanAudioFileMagicBytes(headerBytes);
+        // WebM EBML header (0x1A 0x45 0xDF 0xA3) or valid audio magic bytes (S16)
+        const isWebm =
+          headerBytes[0] === 0x1a &&
+          headerBytes[1] === 0x45 &&
+          headerBytes[2] === 0xdf &&
+          headerBytes[3] === 0xa3;
+        if (!scan.safe && !isWebm) {
+          setDmError('Format pesan suara ditolak oleh pemeriksaan keamanan.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          if (dataUrl.startsWith('data:audio/')) {
+            void handleSendDm(
+              { preventDefault: () => {} } as React.FormEvent,
+              {
+                kind: 'voice',
+                voiceDataUrl: dataUrl,
+                voiceDurationSec: Math.max(1, elapsed),
+              }
+            );
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      voiceRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingVoice(true);
+      setVoiceSec(0);
+      voiceTimerRef.current = window.setInterval(() => {
+        elapsed += 1;
+        setVoiceSec(elapsed);
+        if (elapsed >= 30) {
+          recorder.stop();
+          setRecordingVoice(false);
+          if (voiceTimerRef.current) window.clearInterval(voiceTimerRef.current);
+        }
+      }, 1000);
+    } catch {
+      setDmError('Izin mikrofon diperlukan untuk mengirim pesan suara.');
+    }
+  };
+
+  const handleToggleFollow = async (targetId: string) => {
+    if (!sessionUserId) return;
+    triggerHaptic(6);
+    const isFollowing = followingIds.includes(targetId);
+    if (isFollowing) {
+      await unfollowUser(sessionUserId, targetId);
+    } else {
+      await followUser(sessionUserId, targetId);
+    }
+    const updated = await listFollows(sessionUserId);
+    setFollowingIds(updated.followingIds);
+    setMutualIds(updated.mutualIds);
+  };
+
+  const handleSearchUsers = async (q: string) => {
+    setSearchUserQuery(q);
+    if (!sessionUserId) return;
+    const found = await searchProfiles(q);
+    setProfiles(found.filter((p) => p.id !== sessionUserId));
+  };
+
+  const handlePlayQuizSnippet = () => {
+    if (!quizRound) return;
+    const targetTrack = quizPool.find((t) => t.id === quizRound.correctTrackId);
+    if (!targetTrack) return;
+    triggerHaptic(8);
+    setQuizPreviewing(true);
+    void player.playTrack(targetTrack);
+    if (quizStopTimerRef.current) window.clearTimeout(quizStopTimerRef.current);
+    quizStopTimerRef.current = window.setTimeout(() => {
+      if (player.isPlaying) {
+        void player.togglePlayPause();
+      }
+      setQuizPreviewing(false);
+    }, 5500);
   };
 
   const handleSelectQuizOption = (trackId: string) => {
@@ -238,445 +516,829 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }));
   };
 
+  const handleNextQuiz = () => {
+    setQuizChoice(null);
+    setQuizRound(generateQuizRound(quizPool));
+  };
+
+  const isLoggedInSocial = Boolean(userProfile && sessionUserId);
+  const highestStreak = streaks.reduce((max, s) => Math.max(max, s.current_count), 0);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="TAKT Sosial, DM & Lingkar"
-      className="fixed inset-0 z-[92] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl bg-[#111713] border border-white/[0.10] shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Flame className="w-5 h-5 text-[#B8E04A] shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-base font-bold text-[#EDEBE3] truncate">
-                  TAKT Sosial & DM
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/[0.06] text-white/65">
-                  {hasSupabaseConfig ? 'Supabase Live' : 'Mode Lokal'}
+    <section className="max-w-5xl mx-auto px-4 sm:px-8 pt-6 pb-36 space-y-6">
+      {/* Top Full-Screen Social Header with TAKT Sonic Aura */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <SonicAuraAvatar
+            aura={mySonicAura}
+            initials={userProfile?.name || 'TK'}
+            size={60}
+          />
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EDEBE3]">
+                TAKT Sosial
+              </h1>
+              {highestStreak > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-[#B8E04A]/15 border border-[#B8E04A]/35 text-xs font-bold text-[#B8E04A] inline-flex items-center gap-1">
+                  <Flame className="w-3.5 h-3.5" />
+                  {highestStreak} hari
                 </span>
-              </div>
-              <p className="text-[11px] text-white/55 inline-flex items-center gap-1.5 flex-wrap">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#6BCB77]" />
-                <span>Pesan Aman</span>
-                <span>·</span>
-                <span className="text-[#B8E04A] font-semibold">
-                  {getStreakTierBadge(streak.tier)} {streak.currentCount} hari
-                </span>
-                <span className="inline-flex items-center gap-0.5 text-sky-300">
-                  <Snowflake className="w-3 h-3" /> {streak.freezeRemaining} Freeze
-                </span>
-              </p>
+              )}
             </div>
+            <p className="text-xs text-white/55 mt-0.5 inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#B8E04A]" />
+              <span>Aura: {mySonicAura.label} · {mySonicAura.avgBpm} BPM · {mySonicAura.dominantMood}</span>
+            </p>
           </div>
+        </div>
+        {onOpenWrappedStory && (
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Tutup TAKT Sosial"
-            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/70 cursor-pointer shrink-0"
+            onClick={onOpenWrappedStory}
+            className="h-10 px-4 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <Sparkles className="w-4 h-4" />
+            <span>Wrapped Story</span>
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex gap-1.5 px-5 pt-3 overflow-x-auto no-scrollbar">
-          {(
-            [
-              ['dm', 'TAKT DM', MessageCircle],
-              ['mutual', 'Mutual & Lingkar', Users],
-              ['quiz', 'TAKT Quiz', Gamepad2],
-              ['calendar', 'Kalender Musik', Calendar],
-            ] as const
-          ).map(([id, label, Icon]) => (
+      {/* 5 Clean Full-Screen Navigation Tabs */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {(
+          [
+            ['dm', 'Pesan (DM)', MessageCircle],
+            ['lingkar', 'Lingkar', Radio],
+            ['mutual', 'Mutualan', Users],
+            ['quiz', 'TAKT Quiz', Gamepad2],
+            ['calendar', 'Kalender Musik', Calendar],
+          ] as const
+        ).map(([id, label, Icon]) => {
+          const active = subTab === id;
+          return (
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
-              className={`h-9 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                tab === id
+              onClick={() => {
+                triggerHaptic(5);
+                setSubTab(id);
+                if (id !== 'dm') setActivePeer(null);
+              }}
+              className={`h-10 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                active
                   ? 'bg-[#B8E04A] text-[#0C100D]'
-                  : 'bg-white/[0.06] text-white/70 hover:text-white'
+                  : 'bg-[#141B16] border border-white/[0.08] text-white/75 hover:text-[#EDEBE3]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-4 h-4" />
               <span>{label}</span>
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {tab === 'dm' && (
-            <div className="space-y-4">
-              {/* Music Notes 24h Bar */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                    Music Notes 24 Jam
-                  </span>
-                  <span className="text-[10px] font-mono text-white/40">
-                    {activeNotes.length} aktif
-                  </span>
+      {/* =====================================================================
+          LOGIN GATE FOR SOCIAL / DM / LINGKAR / MUTUALAN (NO FAKE DATA!)
+         ===================================================================== */}
+      {!isLoggedInSocial && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
+        <div className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-8 sm:p-10 text-center max-w-xl mx-auto space-y-5">
+          <div className="w-16 h-16 rounded-3xl bg-[#B8E04A]/15 border border-[#B8E04A]/35 flex items-center justify-center text-[#B8E04A] mx-auto">
+            <Flame className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#EDEBE3]">
+              Aktifkan TAKT Sosial &amp; Dengar Bersama
+            </h2>
+            <p className="text-sm text-white/65 leading-relaxed">
+              Kirim lagu ke teman, bangun Streak Api harian, bagikan Music Notes 24 jam, dan buat ruang Dengar Bersama secara langsung.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={authLoading}
+            onClick={() => void handleLoginWithGoogle()}
+            className="h-12 px-6 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] disabled:opacity-60 text-[#0C100D] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>
+              {authLoading
+                ? 'Menghubungkan...'
+                : 'Masuk dengan Google untuk Aktifkan Sosial, DM & Dengar Bersama'}
+            </span>
+          </button>
+          {authNotice && <p className="text-xs text-amber-300">{authNotice}</p>}
+          <p className="text-xs text-white/45">
+            Tanpa masuk, kamu tetap bisa bermain <strong>TAKT Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
+          </p>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 1: TAKT DM FULL-SCREEN ALA TIKTOK & INSTAGRAM
+         ===================================================================== */}
+      {isLoggedInSocial && subTab === 'dm' && !activePeer && (
+        <div className="space-y-6">
+          {/* Instagram-style Horizontal Music Notes 24h Bubble Strip */}
+          <div className="space-y-3">
+            <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+              {/* First Bubble: + Catatanmu */}
+              <button
+                type="button"
+                onClick={() => setNoteComposerOpen((v) => !v)}
+                className="flex flex-col items-center gap-1.5 shrink-0 w-20 cursor-pointer group"
+              >
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full bg-[#141B16] border-2 border-dashed border-[#B8E04A]/60 group-hover:border-[#B8E04A] flex items-center justify-center text-[#B8E04A]">
+                    <Plus className="w-6 h-6" />
+                  </div>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                  {activeNotes.map((n) => (
-                    <div
-                      key={n.id}
-                      className="min-w-[180px] max-w-[210px] rounded-2xl bg-white/[0.04] border border-white/[0.08] p-2.5 shrink-0 space-y-1"
-                    >
-                      <p className="text-[10px] font-mono text-[#B8E04A] truncate">
-                        {n.authorHandle}
-                      </p>
-                      <p className="text-[11.5px] text-white/85 line-clamp-2 leading-snug">
-                        {n.text}
-                      </p>
-                      {n.trackTitle && (
-                        <p className="text-[10px] text-white/50 inline-flex items-center gap-1 truncate max-w-full">
-                          <Music2 className="w-3 h-3 text-[#B8E04A] shrink-0" />
-                          <span className="truncate">{n.trackTitle}</span>
+                <span className="text-[11px] font-semibold text-[#EDEBE3] truncate w-full text-center">
+                  Catatanmu
+                </span>
+              </button>
+
+              {/* Live 24h Music Notes from Mutuals */}
+              {notes.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    if (n.track_ref) {
+                      onPlayTrack({
+                        id: n.track_ref.id,
+                        videoId: n.track_ref.videoId,
+                        title: n.track_ref.title,
+                        artist: n.track_ref.artist,
+                        genre: 'Sosial',
+                        duration: n.track_ref.duration || 180,
+                        artworkUrl: n.track_ref.artworkUrl || null,
+                        streamUrl: null,
+                        source: n.track_ref.videoId ? 'youtube' : 'studio',
+                      });
+                    } else if (n.author && n.author.id !== sessionUserId) {
+                      void handleOpenChatWithPeer(n.author);
+                    }
+                  }}
+                  className="flex flex-col items-center gap-1.5 shrink-0 w-24 cursor-pointer group"
+                >
+                  <div className="relative flex flex-col items-center">
+                    <div className="mb-1 px-2.5 py-1 rounded-2xl bg-[#1A241D] border border-white/15 text-[10px] text-[#EDEBE3] line-clamp-2 max-w-[96px] text-center shadow-lg">
+                      {n.note_text}
+                    </div>
+                    <div className="w-14 h-14 rounded-full ring-2 ring-[#B8E04A] bg-[#141B16] flex items-center justify-center font-display text-sm font-bold text-[#EDEBE3]">
+                      {(n.author?.display_name || 'TK').slice(0, 2).toUpperCase()}
+                    </div>
+                  </div>
+                  <span className="text-[11px] text-white/75 truncate w-full text-center">
+                    @{n.author?.username || 'teman'}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {noteComposerOpen && (
+              <form
+                onSubmit={(e) => void handlePublishNote(e)}
+                className="rounded-2xl bg-[#141B16] border border-[#B8E04A]/35 p-3 flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  maxLength={100}
+                  placeholder={
+                    player.currentTrack
+                      ? `Tulis catatan + tempel "${player.currentTrack.title}"...`
+                      : 'Tulis catatan singkat (aktif 24 jam)...'
+                  }
+                  className="flex-1 min-w-[200px] h-9 px-3 rounded-full bg-[#0C100D] text-xs text-[#EDEBE3] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-9 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+                >
+                  Bagikan 24 Jam
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* DM Inbox List */}
+          <div className="space-y-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white/55">
+              Pesan Langsung
+            </h2>
+            {profiles.length === 0 ? (
+              <div className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-[#EDEBE3]">Belum ada percakapan</p>
+                <p className="text-xs text-white/55">
+                  Buka tab <strong>Mutualan</strong> untuk mencari teman berdasarkan @username dan mulai kirim lagu.
+                </p>
+              </div>
+            ) : (
+              profiles.map((peer) => {
+                const st = getStreakForPeer(peer.id);
+                const listening = peer.privacy_show_listening && peer.current_track_json;
+                return (
+                  <button
+                    key={peer.id}
+                    type="button"
+                    onClick={() => void handleOpenChatWithPeer(peer)}
+                    className="w-full rounded-2xl bg-[#141B16] hover:bg-[#19231C] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`relative w-12 h-12 rounded-full flex items-center justify-center font-display text-sm font-bold shrink-0 ${
+                          listening
+                            ? 'ring-2 ring-[#B8E04A] bg-[#B8E04A]/15 text-[#B8E04A]'
+                            : 'bg-white/[0.08] text-[#EDEBE3]'
+                        }`}
+                      >
+                        {peer.display_name.slice(0, 2).toUpperCase()}
+                        {listening && (
+                          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#B8E04A] text-[#0C100D] flex items-center justify-center">
+                            <Music2 className="w-2.5 h-2.5" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#EDEBE3] truncate">
+                          {peer.display_name}
                         </p>
+                        <p className="text-xs text-white/55 truncate">
+                          {listening
+                            ? `Sedang memutar: ${peer.current_track_json!.title}`
+                            : `@${peer.username}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {st && st.current_count > 0 && (
+                        <span className="px-2.5 py-1 rounded-full bg-[#B8E04A]/15 text-[#B8E04A] text-xs font-bold">
+                          {getStreakTierBadge(st.tier as StreakTier)} {st.current_count}
+                        </span>
                       )}
                     </div>
-                  ))}
-                </div>
-                <form onSubmit={handlePostNote} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={noteDraft}
-                    onChange={(e) => setNoteDraft(e.target.value)}
-                    placeholder={
-                      currentTrack
-                        ? `Tulis Music Note + lampirkan "${currentTrack.title}"...`
-                        : 'Tulis Music Note 24 jam...'
-                    }
-                    className="flex-1 h-8 px-3 rounded-full bg-[#0C100D] border border-white/[0.08] text-[11.5px] text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
-                  />
-                  <button
-                    type="submit"
-                    className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-[#B8E04A] cursor-pointer"
-                  >
-                    Terbitkan
                   </button>
-                </form>
-              </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
 
-              {/* DM Chat Stream */}
-              <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                {messages.map((m) => (
+      {/* =====================================================================
+          FULL-SCREEN DM CHAT ROOM (TIKTOK / INSTAGRAM STYLE)
+         ===================================================================== */}
+      {isLoggedInSocial && subTab === 'dm' && activePeer && (
+        <div className="rounded-3xl bg-[#111713] border border-white/[0.08] overflow-hidden flex flex-col min-h-[540px] max-h-[72vh]">
+          {/* Chat Header */}
+          <div className="px-4 py-3.5 bg-[#141B16] border-b border-white/[0.07] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePeer(null);
+                  setActiveThreadId(null);
+                }}
+                aria-label="Kembali ke inbox"
+                className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#EDEBE3] cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#EDEBE3] truncate">{activePeer.display_name}</p>
+                <p className="text-[11px] text-[#B8E04A] truncate">
+                  {peerTyping
+                    ? 'sedang mengetik...'
+                    : activePeer.current_track_json
+                      ? `Mendengarkan ${activePeer.current_track_json.title}`
+                      : `@${activePeer.username}`}
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const st = getStreakForPeer(activePeer.id);
+              return (
+                <div className="flex items-center gap-2 shrink-0">
+                  {st && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#B8E04A]/15 text-[#B8E04A] text-xs font-bold">
+                      {getStreakTierBadge(st.tier as StreakTier)} {st.current_count}
+                    </span>
+                  )}
+                  {st && st.freeze_remaining > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (sessionUserId) void touchMutualStreak(sessionUserId, activePeer.id, true);
+                      }}
+                      title="Gunakan Streak Freeze (1x/minggu)"
+                      className="h-8 px-2.5 rounded-full bg-sky-500/15 text-sky-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Snowflake className="w-3 h-3" />
+                      <span>Freeze</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Messages Stream */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {messages.length === 0 ? (
+              <p className="text-xs text-white/45 text-center py-12">
+                Mulai obrolan atau kirim lagu yang sedang kamu dengarkan!
+              </p>
+            ) : (
+              messages.map((m) => {
+                const isMine = m.sender_id === sessionUserId;
+                const reactionList = Object.values(m.reactions || {});
+                const repliedMsg = m.reply_to_id
+                  ? messages.find((x) => x.id === m.reply_to_id)
+                  : null;
+
+                return (
                   <div
                     key={m.id}
-                    onDoubleClick={() =>
-                      setMessages((prev) =>
-                        prev.map((x) => (x.id === m.id ? { ...x, liked: !x.liked } : x))
-                      )
-                    }
-                    className={`rounded-2xl px-3.5 py-2.5 text-xs space-y-1.5 select-text ${
-                      m.sender === 'Kamu'
-                        ? 'bg-[#B8E04A]/15 border border-[#B8E04A]/30 ml-6 text-[#EDEBE3]'
-                        : 'bg-white/[0.05] border border-white/[0.07] mr-6 text-white/85'
-                    }`}
+                    className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[10px] font-mono text-white/45">
-                        {m.sender} · {m.sentAt}
-                      </p>
-                      <div className="flex items-center gap-1">
-                        {REACTION_EMOJIS.map((em) => (
+                    <div
+                      onDoubleClick={() => void handleReactMessage(m, '❤️')}
+                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1.5 select-text ${
+                        isMine
+                          ? 'bg-[#B8E04A]/18 border border-[#B8E04A]/35 text-[#EDEBE3]'
+                          : 'bg-white/[0.06] border border-white/[0.08] text-[#EDEBE3]'
+                      }`}
+                    >
+                      {repliedMsg && (
+                        <div className="px-2.5 py-1 rounded-lg bg-black/30 border-l-2 border-[#B8E04A] text-[11px] text-white/60 truncate">
+                          {repliedMsg.body || 'Lampiran'}
+                        </div>
+                      )}
+
+                      {m.body && <p className="text-xs sm:text-sm leading-relaxed">{m.body}</p>}
+
+                      {/* Playable Inline Track Card */}
+                      {m.attachment?.kind === 'track' && m.attachment.track && (
+                        <div className="rounded-xl bg-[#0C100D]/85 border border-white/10 p-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#EDEBE3] truncate">
+                              {m.attachment.track.title}
+                            </p>
+                            <p className="text-[11px] text-white/55 truncate">
+                              {m.attachment.track.artist}
+                            </p>
+                          </div>
                           <button
-                            key={em}
                             type="button"
                             onClick={() =>
-                              setMessages((prev) =>
-                                prev.map((x) =>
-                                  x.id === m.id
-                                    ? { ...x, reaction: x.reaction === em ? undefined : em }
-                                    : x
-                                )
-                              )
+                              onPlayTrack({
+                                id: m.attachment!.track!.id,
+                                videoId: m.attachment!.track!.videoId,
+                                title: m.attachment!.track!.title,
+                                artist: m.attachment!.track!.artist,
+                                genre: 'DM',
+                                duration: m.attachment!.track!.duration || 180,
+                                artworkUrl: m.attachment!.track!.artworkUrl || null,
+                                streamUrl: null,
+                                source: m.attachment!.track!.videoId ? 'youtube' : 'studio',
+                              })
                             }
-                            className="text-[11px] opacity-60 hover:opacity-100 cursor-pointer"
-                            aria-label={`Reaksi ${em}`}
-                          >
-                            {em}
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => setReplyTo(m.text.slice(0, 60))}
-                          aria-label="Balas pesan"
-                          className="p-1 text-white/45 hover:text-white cursor-pointer"
-                        >
-                          <Reply className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {m.replyTo && (
-                      <div className="px-2.5 py-1 rounded-lg bg-black/25 border-l-2 border-[#B8E04A] text-[10.5px] text-white/60 truncate">
-                        Membalas: {m.replyTo}
-                      </div>
-                    )}
-
-                    <p className="leading-relaxed">{m.text}</p>
-
-                    {/* Inline Playable Track Card */}
-                    {m.sharedTrack && (
-                      <div className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[#0C100D]/80 border border-white/[0.08]">
-                        <div className="min-w-0">
-                          <p className="text-[11.5px] font-semibold text-white truncate">
-                            {m.sharedTrack.title}
-                          </p>
-                          <p className="text-[10px] text-white/55 truncate">
-                            {m.sharedTrack.artist}
-                          </p>
-                        </div>
-                        {onPlayTrack && (
-                          <button
-                            type="button"
-                            onClick={() => onPlayTrack(m.sharedTrack!)}
-                            className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" />
                             <span>Putar</span>
                           </button>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      )}
 
-                    {(m.liked || m.reaction) && (
-                      <div className="flex items-center gap-1.5 text-[11px]">
-                        {m.liked && (
-                          <span className="inline-flex items-center gap-0.5 text-rose-400">
-                            <Heart className="w-3 h-3 fill-current" /> Disukai
+                      {/* Voice Note Player */}
+                      {m.attachment?.kind === 'voice' && m.attachment.voiceDataUrl && (
+                        <audio controls src={m.attachment.voiceDataUrl} className="h-8 max-w-[220px]" />
+                      )}
+
+                      {/* Lingkar Room Invite Card */}
+                      {m.attachment?.kind === 'lingkar' && m.attachment.roomCode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingLingkarCode(m.attachment!.roomCode!);
+                            setSubTab('lingkar');
+                          }}
+                          className="w-full rounded-xl bg-[#B8E04A]/15 border border-[#B8E04A]/45 p-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <div>
+                            <p className="text-xs font-bold text-[#B8E04A]">Undangan Dengar Bareng</p>
+                            <p className="text-[11px] text-[#EDEBE3]">{m.attachment.roomTitle || 'Lingkar'}</p>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-[#B8E04A] text-[#0C100D] text-[11px] font-bold">
+                            Gabung
                           </span>
-                        )}
-                        {m.reaction && <span>{m.reaction}</span>}
+                        </button>
+                      )}
+
+                      {/* Meta, Quick Reactions & Reply */}
+                      <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] text-white/45">
+                        <span className="inline-flex items-center gap-1">
+                          {formatShortTime(m.created_at)}
+                          {isMine && <CheckCheck className="w-3 h-3 text-[#B8E04A]" />}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {REACTION_EMOJIS.map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={() => void handleReactMessage(m, em)}
+                              className="opacity-65 hover:opacity-100 cursor-pointer"
+                            >
+                              {em}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setReplyTo(m)}
+                            aria-label="Balas pesan"
+                            className="ml-1 hover:text-white cursor-pointer"
+                          >
+                            <Reply className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {reactionList.length > 0 && (
+                      <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#141B16] border border-white/10 text-xs">
+                        {reactionList.join(' ')}
                       </div>
                     )}
                   </div>
-                ))}
+                );
+              })
+            )}
+          </div>
+
+          {/* Composer Footer */}
+          <div className="p-3 bg-[#141B16] border-t border-white/[0.07] space-y-2">
+            {dmError && <p className="text-xs text-rose-400 px-1">{dmError}</p>}
+
+            {replyTo && (
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.06] text-xs text-white/75">
+                <span className="truncate">Membalas: {replyTo.body || 'Lampiran'}</span>
+                <button type="button" onClick={() => setReplyTo(null)} className="cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
+            )}
 
-              {dmError && <p className="text-xs text-[#E56B6F]">{dmError}</p>}
-
-              {replyTo && (
-                <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.05] text-[11px] text-white/70">
-                  <span className="truncate">Membalas: "{replyTo}"</span>
-                  <button
-                    type="button"
-                    onClick={() => setReplyTo(null)}
-                    className="text-white/50 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            <div className="flex items-center gap-2">
+              {player.currentTrack && (
+                <button
+                  type="button"
+                  onClick={(e) =>
+                    void handleSendDm(e, {
+                      kind: 'track',
+                      track: {
+                        id: player.currentTrack!.id,
+                        videoId: player.currentTrack!.videoId,
+                        title: player.currentTrack!.title,
+                        artist: player.currentTrack!.artist,
+                        artworkUrl: player.currentTrack!.artworkUrl,
+                        duration: player.currentTrack!.duration,
+                      },
+                    })
+                  }
+                  title={`Kirim lagu: ${player.currentTrack.title}`}
+                  className="h-10 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-[#B8E04A] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Music2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">Kirim Lagu</span>
+                </button>
               )}
 
-              <div className="space-y-2">
-                {currentTrack && (
-                  <button
-                    type="button"
-                    onClick={handleSendCurrentTrack}
-                    className="w-full h-9 px-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-[#B8E04A] inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Music2 className="w-3.5 h-3.5" />
-                    <span className="truncate">
-                      Kirim Lagu Saat Ini: {currentTrack.title}
-                    </span>
-                  </button>
-                )}
-                <form onSubmit={handleSend} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Tulis pesan polos (double-tap pesan untuk ❤️)..."
-                    className="flex-1 h-10 px-4 rounded-full bg-[#0C100D] border border-white/[0.10] text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Kirim DM"
-                    className="h-10 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Kirim</span>
-                  </button>
-                </form>
-              </div>
-            </div>
-          )}
+              <button
+                type="button"
+                onClick={() => void handleToggleVoiceRecord()}
+                aria-label={recordingVoice ? 'Hentikan rekaman suara' : 'Rekam pesan suara'}
+                className={`h-10 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  recordingVoice
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'bg-white/[0.08] hover:bg-white/[0.14] text-white/80'
+                }`}
+              >
+                {recordingVoice ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
+                {recordingVoice && <span>{voiceSec}d</span>}
+              </button>
 
-          {tab === 'mutual' && (
-            <div className="space-y-4">
-              <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-white">Profil Mutualan Anda</span>
-                  <span className="text-[10.5px] font-mono text-[#B8E04A]">{handle}</span>
-                </div>
+              <form onSubmit={(e) => void handleSendDm(e)} className="flex-1 flex gap-2">
                 <input
                   type="text"
-                  value={handle}
-                  onChange={(e) => setHandle(e.target.value.replace(/[^a-zA-Z0-9._@-]/g, '').slice(0, 28))}
-                  className="w-full h-9 px-3 rounded-xl bg-[#0C100D] border border-white/[0.10] text-xs text-white focus:outline-none focus:border-[#B8E04A]"
-                  aria-label="Username TAKT"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    dmChannelRef.current?.sendBroadcast('dm-typing', { senderId: sessionUserId });
+                  }}
+                  placeholder="Tulis pesan..."
+                  className="flex-1 h-10 px-4 rounded-full bg-[#0C100D] border border-white/[0.10] text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
                 />
-              </div>
+                <button
+                  type="submit"
+                  aria-label="Kirim pesan"
+                  className="h-10 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
-              <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-3">
+      {/* =====================================================================
+          TAB 2: LINGKAR 2.0 (DISCORD STAGE & VOICE ROOM)
+         ===================================================================== */}
+      {isLoggedInSocial && subTab === 'lingkar' && (
+        <LingkarRoomView
+          selfUserId={sessionUserId!}
+          selfUsername={selfUsername}
+          selfDisplayName={userProfile!.name}
+          selfAvatarUrl={userProfile!.avatarUrl}
+          player={player}
+          recentTracks={recentTracks}
+          initialRoomCode={pendingLingkarCode}
+          onInviteFromDm={(code, title) => {
+            if (activePeer && activeThreadId) {
+              void handleSendDm(
+                { preventDefault: () => {} } as React.FormEvent,
+                { kind: 'lingkar', roomCode: code, roomTitle: title }
+              );
+              setSubTab('dm');
+            } else {
+              navigator.clipboard?.writeText(code).catch(() => {});
+              setSubTab('dm');
+            }
+          }}
+        />
+      )}
+
+      {/* =====================================================================
+          TAB 3: MUTUALAN (SEARCH @USERNAME, QR CODE, FOLLOW, IKUT DENGAR)
+         ===================================================================== */}
+      {isLoggedInSocial && subTab === 'mutual' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchUserQuery}
+                onChange={(e) => void handleSearchUsers(e.target.value)}
+                placeholder="Cari @username atau nama teman..."
+                className="w-full h-11 pl-10 pr-4 rounded-full bg-[#141B16] border border-white/[0.10] text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowQrCard((v) => !v)}
+              className="h-11 px-4 rounded-full bg-[#141B16] border border-[#B8E04A]/40 text-xs font-semibold text-[#B8E04A] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>QR Tambah Teman</span>
+            </button>
+          </div>
+
+          {showQrCard && (
+            <div className="rounded-3xl bg-[#141B16] border border-[#B8E04A]/35 p-5 flex items-center gap-4 max-w-md">
+              {renderSimpleQrSvg(`takt:@${selfUsername}`)}
+              <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-[#B8E04A]" />
-                  <h3 className="text-xs font-semibold text-white">
-                    Lingkar 2.0 · Dengar Bareng (128-bit Room Code)
-                  </h3>
+                  <SonicAuraAvatar aura={mySonicAura} initials={userProfile!.name} size={40} />
+                  <div className="min-w-0">
+                    <p className="font-display text-base font-bold text-[#EDEBE3] truncate">
+                      {userProfile!.name}
+                    </p>
+                    <p className="font-mono text-xs text-[#B8E04A] truncate">@{selfUsername}</p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 px-3 py-2 rounded-xl bg-[#0C100D] border border-white/[0.08] font-mono text-xs text-[#B8E04A] truncate">
-                    {roomCode}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(roomCode).catch(() => {});
-                      setCopiedRoom(true);
-                      window.setTimeout(() => setCopiedRoom(false), 1800);
-                    }}
-                    className="h-9 px-3 rounded-xl bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>{copiedRoom ? 'Disalin' : 'Salin'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoomCode(generateLingkarRoomCode())}
-                    className="h-9 px-3 rounded-xl bg-white/[0.08] text-xs text-white/80 hover:text-white cursor-pointer"
-                  >
-                    Acak
-                  </button>
-                </div>
-                <p className="text-[11px] text-white/55 leading-relaxed">
-                  {hasSupabaseConfig
-                    ? 'Supabase Realtime terhubung — mutual dapat bergabung dengan kode ruang di atas.'
-                    : 'Hubungkan Supabase gratis Anda (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY, lihat docs/SOCIAL_SETUP.md) untuk sinkronisasi realtime antar perangkat.'}
+                <p className="text-[11px] text-white/55">
+                  Sonic Aura: {mySonicAura.label} · Energi {mySonicAura.energyScore}%
                 </p>
               </div>
             </div>
           )}
 
-          {tab === 'quiz' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-white inline-flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-[#B8E04A]" />
-                    <span>TAKT Quiz — Tebak Lagu</span>
-                  </h3>
-                  <p className="text-[11px] text-white/55">
-                    Tebak judul yang tepat dari koleksi lagu TAKT Anda.
-                  </p>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-[#B8E04A]/15 text-[#B8E04A] font-mono text-xs font-bold">
-                  Skor {quizScore.correct}/{quizScore.total}
-                </span>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {profiles.map((p) => {
+              const isFollowing = followingIds.includes(p.id);
+              const isMutual = mutualIds.includes(p.id);
+              const listening = p.privacy_show_listening && p.current_track_json;
 
-              {quizRound ? (
-                <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-3">
-                  <p className="text-xs text-white/60">
-                    Petunjuk Artis: <strong className="text-white">{quizRound.artist}</strong>
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {quizRound.options.map((opt) => {
-                      const picked = quizChoice === opt.trackId;
-                      const isCorrect = opt.trackId === quizRound.correctTrackId;
-                      let btnStyle = 'bg-[#0C100D] border-white/[0.10] text-white/85 hover:border-[#B8E04A]/50';
-                      if (quizChoice) {
-                        if (isCorrect) btnStyle = 'bg-[#B8E04A]/20 border-[#B8E04A] text-[#B8E04A]';
-                        else if (picked) btnStyle = 'bg-rose-500/20 border-rose-400 text-rose-200';
-                      }
-                      return (
-                        <button
-                          key={opt.trackId}
-                          type="button"
-                          onClick={() => handleSelectQuizOption(opt.trackId)}
-                          className={`p-3 rounded-xl border text-left text-xs font-medium transition-colors cursor-pointer ${btnStyle}`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {quizChoice && (
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs text-white/75">
-                        {quizChoice === quizRound.correctTrackId
-                          ? 'Tepat! Telinga emas.'
-                          : `Jawaban benar: ${quizRound.correctTitle}`}
-                      </span>
+              return (
+                <div
+                  key={p.id}
+                  className="rounded-2xl bg-[#141B16] border border-white/[0.08] p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#EDEBE3] truncate">{p.display_name}</p>
+                    <p className="text-xs text-white/55 truncate">@{p.username}</p>
+                    {listening && (
                       <button
                         type="button"
-                        onClick={handleNextQuiz}
-                        className="h-8 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+                        onClick={() =>
+                          onPlayTrack({
+                            id: p.current_track_json!.id,
+                            videoId: p.current_track_json!.videoId,
+                            title: p.current_track_json!.title,
+                            artist: p.current_track_json!.artist,
+                            genre: 'Mutual',
+                            duration: 210,
+                            artworkUrl: p.current_track_json!.artworkUrl || null,
+                            streamUrl: null,
+                            source: p.current_track_json!.videoId ? 'youtube' : 'studio',
+                          })
+                        }
+                        className="mt-1.5 text-[11px] font-semibold text-[#B8E04A] inline-flex items-center gap-1 hover:underline cursor-pointer"
                       >
-                        Ronde Berikutnya
+                        <Headphones className="w-3 h-3" />
+                        <span>Ikut Dengar: {p.current_track_json!.title}</span>
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFollow(p.id)}
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
+                        isMutual
+                          ? 'bg-[#B8E04A]/18 border border-[#B8E04A]/50 text-[#B8E04A]'
+                          : isFollowing
+                            ? 'bg-white/[0.10] text-[#EDEBE3]'
+                            : 'bg-[#B8E04A] text-[#0C100D]'
+                      }`}
+                    >
+                      {isMutual ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Mutual</span>
+                        </>
+                      ) : isFollowing ? (
+                        <>
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Mengikuti</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>Ikuti</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                <p className="text-xs text-white/60">
-                  Putar minimal 4 lagu untuk memulai TAKT Quiz.
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 4: TAKT QUIZ (TEBAK LAGU CUPLIKAN 5 DETIK NYATA)
+         ===================================================================== */}
+      {subTab === 'quiz' && (
+        <div className="max-w-2xl mx-auto space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#EDEBE3] inline-flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#B8E04A]" />
+                <span>TAKT Quiz — Tebak Cuplikan 5 Detik</span>
+              </h2>
+              <p className="text-xs text-white/55">
+                Putar cuplikan 5 detik dan tebak judul lagu yang tepat dari katalogmu.
+              </p>
+            </div>
+            <span className="px-3.5 py-1.5 rounded-full bg-[#B8E04A]/15 text-[#B8E04A] font-mono text-xs font-bold">
+              Skor {quizScore.correct}/{quizScore.total}
+            </span>
+          </div>
+
+          {quizRound ? (
+            <div className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-white/65">
+                  Petunjuk Artis: <strong className="text-[#EDEBE3]">{quizRound.artist}</strong>
                 </p>
+                <button
+                  type="button"
+                  onClick={handlePlayQuizSnippet}
+                  className="h-9 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{quizPreviewing ? 'Memutar 5 detik...' : 'Putar Cuplikan 5 Detik'}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {quizRound.options.map((opt) => {
+                  const picked = quizChoice === opt.trackId;
+                  const isCorrect = opt.trackId === quizRound.correctTrackId;
+                  let style = 'bg-[#0C100D] border-white/[0.10] text-[#EDEBE3] hover:border-[#B8E04A]/50';
+                  if (quizChoice) {
+                    if (isCorrect) style = 'bg-[#B8E04A]/20 border-[#B8E04A] text-[#B8E04A]';
+                    else if (picked) style = 'bg-rose-500/20 border-rose-400 text-rose-200';
+                  }
+                  return (
+                    <button
+                      key={opt.trackId}
+                      type="button"
+                      onClick={() => handleSelectQuizOption(opt.trackId)}
+                      className={`p-3.5 rounded-2xl border text-left text-xs font-semibold transition-colors cursor-pointer ${style}`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {quizChoice && (
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.07]">
+                  <span className="text-xs text-white/80">
+                    {quizChoice === quizRound.correctTrackId
+                      ? 'Tepat sekali!'
+                      : `Jawaban benar: ${quizRound.correctTitle}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleNextQuiz}
+                    className="h-9 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+                  >
+                    Ronde Berikutnya
+                  </button>
+                </div>
               )}
             </div>
+          ) : (
+            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai TAKT Quiz.</p>
           )}
+        </div>
+      )}
 
-          {tab === 'calendar' && (
-            <div className="space-y-3">
-              <p className="text-xs text-white/65">
-                Lagu paling sering diputar setiap hari (100% dari Wrapped lokal di perangkat Anda):
+      {/* =====================================================================
+          TAB 5: KALENDER MUSIK NYATA (DARI WRAPPED STORE)
+         ===================================================================== */}
+      {subTab === 'calendar' && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#EDEBE3]">
+              Kalender Musik — Lagu Utamamu Setiap Hari
+            </h2>
+            <p className="text-xs text-white/55">
+              Dicatat otomatis dari riwayat putar nyatamu di perangkat ini.
+            </p>
+          </div>
+
+          {calendarDays.length === 0 ? (
+            <div className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-8 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-[#EDEBE3]">Belum ada catatan harian</p>
+              <p className="text-xs text-white/55">
+                Dengarkan lagu favoritmu hari ini agar muncul di grid Kalender Musik.
               </p>
-              {calendarDays.length === 0 ? (
-                <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-5 text-center space-y-1">
-                  <p className="text-xs font-semibold text-white">Belum ada riwayat harian</p>
-                  <p className="text-[11px] text-white/55">
-                    Putar lagu minimal 30 detik agar otomatis tercatat di Kalender Musik TAKT.
-                  </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {calendarDays.map((day) => (
+                <div
+                  key={day.date}
+                  className="rounded-2xl bg-[#141B16] border border-white/[0.08] p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-bold text-[#B8E04A]">
+                      {day.date}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-white/[0.07] font-mono text-[10px] text-white/75">
+                      {day.plays}×
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#EDEBE3] line-clamp-2">
+                      {day.topTrackTitle}
+                    </p>
+                    <p className="text-[11px] text-white/55 truncate mt-0.5">
+                      {day.topArtist}
+                    </p>
+                  </div>
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#B8E04A]/12 text-[10px] text-[#B8E04A]">
+                    {day.mood}
+                  </span>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {calendarDays.map((day) => (
-                    <div
-                      key={day.date}
-                      className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-mono text-[#B8E04A]">{day.date}</p>
-                        <p className="text-xs font-semibold text-white truncate">
-                          {day.topTrackTitle}
-                        </p>
-                        <p className="text-[11px] text-white/55 truncate">
-                          {day.topArtist} · {day.mood}
-                        </p>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full bg-white/[0.07] font-mono text-[10px] text-white/75 shrink-0">
-                        {day.plays}×
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              ))}
             </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </section>
   );
 };

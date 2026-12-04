@@ -1,8 +1,8 @@
-# Laporan Audit Keamanan & Fungsional TAKT v4 (3.0.0)
+# Laporan Audit Keamanan & Fungsional TAKT v5.0 "SIGNATURE"
 
-Status penutupan seluruh temuan terverifikasi (S1–S10, F1–F4) dan temuan tambahan hasil audit kode statis (S11–S14).
+Status penutupan seluruh temuan terverifikasi (**S1–S20** dan **F1–F4**) pada rilis TAKT v5.0.0.
 
-## 1. Status Temuan Keamanan (S1–S14)
+## 1. Status Temuan Keamanan (S1–S20)
 
 | ID | Tingkat | Status | Ringkasan Perbaikan | Bukti Nama Tes |
 |---|---|---|---|---|
