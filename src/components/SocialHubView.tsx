@@ -340,10 +340,10 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     };
   }, []);
 
-  const handleLoginWithGoogle = async () => {
+  const handleLoginWithProvider = async (provider: 'google' | 'spotify') => {
     setAuthLoading(true);
     setAuthNotice(null);
-    const res = await startOAuthLogin('google');
+    const res = await startOAuthLogin(provider);
     setAuthLoading(false);
     if (!res.started && res.message) {
       setAuthNotice(res.message);
@@ -681,20 +681,27 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               Kirim lagu ke teman, bangun Streak Api harian, bagikan Music Notes 24 jam, dan buat ruang Dengar Bersama secara langsung.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={authLoading}
-            onClick={() => void handleLoginWithGoogle()}
-            className="h-12 px-6 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-          >
-            <LogIn className="w-4 h-4" />
-            <span>
-              {authLoading
-                ? 'Menghubungkan...'
-                : 'Masuk dengan Google untuk Aktifkan Sosial, DM & Dengar Bersama'}
-            </span>
-          </button>
-          {authNotice && <p className="text-xs text-amber-300">{authNotice}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg mx-auto">
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={() => void handleLoginWithProvider('google')}
+              className="h-12 px-5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>{authLoading ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={() => void handleLoginWithProvider('spotify')}
+              className="h-12 px-5 rounded-full bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Music2 className="w-4 h-4 shrink-0" />
+              <span>{authLoading ? 'Menghubungkan...' : 'Masuk dengan Spotify'}</span>
+            </button>
+          </div>
+          {authNotice && <p className="text-xs text-white/75">{authNotice}</p>}
           <p className="text-xs text-white/45">
             Tanpa masuk, kamu tetap bisa bermain <strong>TAKT Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
           </p>

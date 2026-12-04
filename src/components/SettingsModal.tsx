@@ -417,34 +417,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleStartOAuth('google')}
-                        className="w-full h-11 px-4 rounded-full bg-[#FFFFFF] hover:bg-white text-[#090909] text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
-                      >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Cloud className="w-4 h-4" />
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleStartOAuth('google')}
+                          className="w-full h-11 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <Cloud className="w-4 h-4 shrink-0" />
                           <span>Masuk dengan Google</span>
-                        </span>
-                        <span className="text-[10.5px] font-medium text-[#090909]/70">
-                          Drive · YT Music · Sosial
-                        </span>
-                      </button>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleStartOAuth('spotify')}
-                        className="w-full h-11 px-4 rounded-full bg-[#1D1D1D] hover:bg-[#262626] border border-white/10 text-[#FFFFFF] text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
-                      >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Sparkles className="w-4 h-4 text-[#FFFFFF]" />
-                          <span>Hubungkan Spotify</span>
-                        </span>
-                        <span className="text-[10.5px] text-white/55">
-                          {authCaps.spotifyConfigured ? 'Sync Playlist' : 'Opsional'}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleStartOAuth('spotify')}
+                          className="w-full h-11 px-4 rounded-full bg-[#141414] hover:bg-[#1F1F1F] border border-white/25 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <Sparkles className="w-4 h-4 text-[#FFFFFF] shrink-0" />
+                          <span>Masuk dengan Spotify</span>
+                        </button>
+                      </div>
 
                       {/* Incremental Google Scopes (never combined in one request) */}
                       <div className="grid grid-cols-2 gap-2 pt-1">

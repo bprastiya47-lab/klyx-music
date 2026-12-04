@@ -342,7 +342,7 @@ export default function App() {
           name: meta.name,
           email: meta.email,
           avatarUrl: meta.avatarUrl,
-          providers: { ...(existing?.providers || {}), google: true },
+          providers: { ...(existing?.providers || {}), [meta.provider]: true },
           syncedAt: Date.now(),
         };
         saveUserAuthProfile(nextProfile);
@@ -365,7 +365,7 @@ export default function App() {
           name: meta.name,
           email: meta.email,
           avatarUrl: meta.avatarUrl,
-          providers: { ...(existing?.providers || {}), google: true },
+          providers: { ...(existing?.providers || {}), [meta.provider]: true },
           syncedAt: Date.now(),
         };
         saveUserAuthProfile(nextProfile);

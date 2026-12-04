@@ -72,10 +72,11 @@ export function getAuthProviderStatus(env?: Record<string, string | undefined>):
   const src =
     env ||
     (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
+  const supabaseConfigured = Boolean(src.VITE_SUPABASE_URL?.trim() && src.VITE_SUPABASE_ANON_KEY?.trim());
   return {
     googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim() || src.VITE_SUPABASE_URL?.trim()),
-    spotifyConfigured: Boolean(src.VITE_SPOTIFY_CLIENT_ID?.trim()),
-    supabaseConfigured: Boolean(src.VITE_SUPABASE_URL?.trim() && src.VITE_SUPABASE_ANON_KEY?.trim()),
+    spotifyConfigured: Boolean(src.VITE_SPOTIFY_CLIENT_ID?.trim() || supabaseConfigured),
+    supabaseConfigured,
   };
 }
 
@@ -391,6 +392,21 @@ export async function startOAuthLogin(
     return { started: true };
   }
 
+  // Spotify Login: PRIMARY PATH via Supabase Auth when configured (unlocks TAKT Sosial + provider_token for playlist sync)
+  if (isSupabaseConfigured(env)) {
+    const res = await supabase.auth.signInWithOAuth({
+      provider: 'spotify',
+      options: {
+        redirectTo: redirectUri,
+        scopes: 'playlist-read-private playlist-read-collaborative user-library-read user-read-email',
+      },
+    });
+    if (res.error) {
+      return { started: false, message: res.error };
+    }
+    return { started: true };
+  }
+
   const spotifyClientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
   if (!spotifyClientId) {
     return {
@@ -474,7 +490,7 @@ export async function handleOAuthCallback(
           name: meta.name,
           email: meta.email,
           avatarUrl: meta.avatarUrl,
-          providers: { ...(existingProfile?.providers || {}), google: true },
+          providers: { ...(existingProfile?.providers || {}), [meta.provider]: true },
           syncedAt: Date.now(),
         };
         saveUserAuthProfile(nextProfile);
@@ -520,7 +536,7 @@ export async function handleOAuthCallback(
           name: meta.name,
           email: meta.email,
           avatarUrl: meta.avatarUrl,
-          providers: { ...(existingProfile?.providers || {}), google: true },
+          providers: { ...(existingProfile?.providers || {}), [meta.provider]: true },
           syncedAt: Date.now(),
         };
         saveUserAuthProfile(nextProfile);

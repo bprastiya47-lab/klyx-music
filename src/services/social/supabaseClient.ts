@@ -129,6 +129,10 @@ export interface SupabaseAuthSession {
   user: {
     id: string;
     email?: string;
+    app_metadata?: {
+      provider?: string;
+      providers?: string[];
+    };
     user_metadata?: {
       full_name?: string;
       name?: string;
@@ -145,6 +149,7 @@ type AuthStateListener = (
 ) => void;
 
 const SB_PKCE_VERIFIER_KEY = 'takt_sb_pkce_verifier_v1';
+const SB_PKCE_PROVIDER_KEY = 'takt_sb_pkce_provider_v1';
 const authListeners = new Set<AuthStateListener>();
 let activeAuthSession: SupabaseAuthSession | null = null;
 
@@ -217,6 +222,19 @@ async function getAccessToken(): Promise<string | null> {
   }
 }
 
+function resolveSessionProvider(session: SupabaseAuthSession): 'google' | 'spotify' {
+  const appProv = session.user.app_metadata?.provider?.toLowerCase();
+  if (appProv === 'spotify') return 'spotify';
+  if (appProv === 'google') return 'google';
+  try {
+    const last = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SB_PKCE_PROVIDER_KEY) : null;
+    if (last === 'spotify') return 'spotify';
+  } catch {
+    // Ignore
+  }
+  return 'google';
+}
+
 async function persistSessionTokens(session: SupabaseAuthSession): Promise<void> {
   const expiresAtMs = session.expires_at
     ? session.expires_at * 1000
@@ -229,11 +247,15 @@ async function persistSessionTokens(session: SupabaseAuthSession): Promise<void>
   });
 
   if (session.provider_token) {
-    await saveOAuthToken('google', {
+    const provider = resolveSessionProvider(session);
+    await saveOAuthToken(provider, {
       accessToken: session.provider_token,
       refreshToken: session.provider_refresh_token || undefined,
       expiresAtMs,
-      scope: 'https://www.googleapis.com/auth/drive.appdata',
+      scope:
+        provider === 'spotify'
+          ? 'playlist-read-private playlist-read-collaborative user-library-read user-read-email'
+          : 'https://www.googleapis.com/auth/drive.appdata',
     });
   }
 }
@@ -244,6 +266,7 @@ export function extractProfileMetaFromSession(session: SupabaseAuthSession): {
   email: string;
   avatarUrl: string | null;
   username: string;
+  provider: 'google' | 'spotify';
 } {
   const meta = session.user.user_metadata || {};
   const email = session.user.email || '';
@@ -256,13 +279,13 @@ export function extractProfileMetaFromSession(session: SupabaseAuthSession): {
     .replace(/[^a-z0-9_]/g, '_')
     .slice(0, 20);
   const username = rawUser.length >= 3 ? rawUser : `takt_${session.user.id.slice(0, 6)}`;
-  return { id: session.user.id, name, email, avatarUrl, username };
+  return { id: session.user.id, name, email, avatarUrl, username, provider: resolveSessionProvider(session) };
 }
 
 export const supabase = {
   auth: {
     async signInWithOAuth(params: {
-      provider: 'google';
+      provider: 'google' | 'spotify';
       options?: {
         redirectTo?: string;
         scopes?: string;
@@ -285,6 +308,7 @@ export const supabase = {
       const pkce = await createSupabasePkce();
       try {
         sessionStorage.setItem(SB_PKCE_VERIFIER_KEY, pkce.verifier);
+        sessionStorage.setItem(SB_PKCE_PROVIDER_KEY, params.provider);
       } catch {
         // Ignore sessionStorage restrictions
       }
