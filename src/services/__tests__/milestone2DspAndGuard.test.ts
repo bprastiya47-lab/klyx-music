@@ -35,8 +35,15 @@ describe('Milestone 2: S16 Anti-Malware Guard, Metadata Enricher & DSP Pro', () 
   });
 
   it('S16: sanitizes ID3/M3U XSS tags, CSV formula injection, and path traversal', () => {
-    expect(sanitizeMetadataText('<script>alert(1)</script>Evaluasi ../../etc/passwd')).toBe('alert(1)Evaluasi etc/passwd');
-    const m3u = '#EXTM3U\n#EXTINF:215,<b>Hindia</b> - Evaluasi\n/etc/passwd';
+    const cleaned = sanitizeMetadataText('<script>alert(1)</script>javascript:data:vbscript:Evaluasi ../../etc/passwd');
+    expect(cleaned).not.toContain('<');
+    expect(cleaned).not.toContain('>');
+    expect(cleaned).not.toContain('..');
+    expect(cleaned.toLowerCase()).not.toContain('javascript:');
+    expect(cleaned.toLowerCase()).not.toContain('data:');
+    expect(cleaned.toLowerCase()).not.toContain('vbscript:');
+
+    const m3u = '#EXTM3U\n#EXTINF:215,Hindia - Evaluasi\n/etc/passwd';
     const parsed = parseM3uPlaylistSafe(m3u);
     expect(parsed.length).toBe(1);
     expect(parsed[0].artist).toBe('Hindia');

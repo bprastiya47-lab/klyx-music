@@ -20,6 +20,8 @@ const DANGEROUS_TEXT_SIGNATURES = [
   '<?xml',
   '#!/',
   'javascript:',
+  'data:',
+  'vbscript:',
   'eval(',
 ];
 
@@ -84,22 +86,28 @@ export function scanAudioFileMagicBytes(bytes: Uint8Array): MagicByteScanResult 
  */
 export function sanitizeMetadataText(raw: unknown, maxLen = 160): string {
   if (typeof raw !== 'string') return '';
-  let out = raw.replace(/[\u0000-\u001f\u007f]/g, ' ');
-  // Iteratively strip HTML tags, javascript: scheme, and path traversal until fixed-point
-  let prev = '';
-  while (out !== prev) {
-    prev = out;
-    out = out
-      .replace(/<[^>]*>/g, '')
-      .replace(/javascript:/gi, '')
-      .replace(/\.\.[/\\]/g, '');
+  // Remove control chars and all angle brackets outright (zero HTML tag possibility)
+  let out = raw.replace(/[\u0000-\u001f\u007f<>]/g, ' ');
+  // Remove dangerous URI schemes (javascript:, data:, vbscript:) & path traversal iteratively
+  const dangerousSchemes = ['javascript:', 'data:', 'vbscript:'];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const lower = out.toLowerCase();
+    for (const scheme of dangerousSchemes) {
+      const idx = lower.indexOf(scheme);
+      if (idx >= 0) {
+        out = out.slice(0, idx) + out.slice(idx + scheme.length);
+        changed = true;
+        break;
+      }
+    }
+    if (!changed && (out.includes('../') || out.includes('..\\'))) {
+      out = out.split('../').join('').split('..\\').join('');
+      changed = true;
+    }
   }
-  // Remove any leftover angle brackets completely
-  return out
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  return out.replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
 export interface ImportedPlaylistEntry {

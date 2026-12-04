@@ -17,8 +17,45 @@ export interface SmartPlaylist {
   trackIds: string[];
 }
 
-const NOISE_BRACKET_RE =
-  /\s*[\(\[](?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|lyrics|lirik|mv|m\/v|hd|4k|hq|visualizer|audio\s*only|full\s*album)[^\)\]]*[\)\]]/gi;
+const NOISE_KEYWORDS = [
+  'official music video',
+  'official video',
+  'official audio',
+  'lyric video',
+  'lyrics',
+  'lirik',
+  'mv',
+  'm/v',
+  'hd',
+  '4k',
+  'hq',
+  'visualizer',
+  'audio only',
+  'full album',
+];
+
+function stripBracketedNoise(input: string): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === '(' || ch === '[') {
+      const closeChar = ch === '(' ? ')' : ']';
+      const end = input.indexOf(closeChar, i + 1);
+      if (end > i) {
+        const inner = input.slice(i + 1, end).trim().toLowerCase();
+        const isNoise = NOISE_KEYWORDS.some((kw) => inner.startsWith(kw));
+        if (isNoise) {
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
 
 /**
  * Cleans messy YouTube video titles & channel names into crisp catalog metadata.
@@ -33,11 +70,15 @@ export function cleanTrackTitleAndArtist(rawTitle: string, rawArtist: string): {
     .replace(/\s*Official$/i, '')
     .trim();
 
-  let cleanTitle = (rawTitle || 'Untitled')
-    .replace(NOISE_BRACKET_RE, '')
-    .replace(/\s*\|\s*(?:official|lirik|lyrics|mv).*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  let cleanTitle = stripBracketedNoise(rawTitle || 'Untitled');
+  const pipeIdx = cleanTitle.indexOf('|');
+  if (pipeIdx > 0) {
+    const tail = cleanTitle.slice(pipeIdx + 1).trim().toLowerCase();
+    if (NOISE_KEYWORDS.some((kw) => tail.startsWith(kw)) || tail.startsWith('official')) {
+      cleanTitle = cleanTitle.slice(0, pipeIdx);
+    }
+  }
+  cleanTitle = cleanTitle.replace(/\s+/g, ' ').trim();
 
   // If title is "Artist - Song Name" and artist is generic, split cleanly
   const dashIdx = cleanTitle.indexOf(' - ');

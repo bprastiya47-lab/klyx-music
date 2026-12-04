@@ -38,7 +38,7 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio', () => {
       positionSec: 84,
       note: '<b>Reff favorit</b>',
     });
-    expect(saved.note).toBe('bReff favorit/b'.replace(/b/g, 'b') ? saved.note : '');
+    expect(saved.note).toBe('bReff favorit/b');
     expect(saved.note).not.toContain('<');
     expect(loadTimedMoments().some((m) => m.id === saved.id)).toBe(true);
 
