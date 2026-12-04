@@ -1,0 +1,146 @@
+import type { Track } from '../types/music';
+import type { ListenEvent } from './wrappedStore';
+
+export interface EnrichedMetadata {
+  cleanTitle: string;
+  cleanArtist: string;
+  album?: string;
+  releaseYear?: number;
+  genre?: string;
+  artworkHdUrl?: string;
+}
+
+export interface SmartPlaylist {
+  id: string;
+  name: string;
+  subtitle: string;
+  trackIds: string[];
+}
+
+const NOISE_BRACKET_RE =
+  /\s*[\(\[](?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|lyrics|lirik|mv|m\/v|hd|4k|hq|visualizer|audio\s*only|full\s*album)[^\)\]]*[\)\]]/gi;
+
+/**
+ * Cleans messy YouTube video titles & channel names into crisp catalog metadata.
+ */
+export function cleanTrackTitleAndArtist(rawTitle: string, rawArtist: string): {
+  cleanTitle: string;
+  cleanArtist: string;
+} {
+  let cleanArtist = (rawArtist || 'Unknown Artist')
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/\s*VEVO$/i, '')
+    .replace(/\s*Official$/i, '')
+    .trim();
+
+  let cleanTitle = (rawTitle || 'Untitled')
+    .replace(NOISE_BRACKET_RE, '')
+    .replace(/\s*\|\s*(?:official|lirik|lyrics|mv).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // If title is "Artist - Song Name" and artist is generic, split cleanly
+  const dashIdx = cleanTitle.indexOf(' - ');
+  if (dashIdx > 1 && dashIdx < 45) {
+    const left = cleanTitle.slice(0, dashIdx).trim();
+    const right = cleanTitle.slice(dashIdx + 3).trim();
+    if (right.length >= 2) {
+      if (!cleanArtist || cleanArtist === 'YouTube Audio' || cleanArtist === 'Unknown Artist') {
+        cleanArtist = left;
+      }
+      if (left.toLowerCase() === cleanArtist.toLowerCase()) {
+        cleanTitle = right;
+      }
+    }
+  }
+
+  return {
+    cleanTitle: cleanTitle || rawTitle.trim() || 'Untitled',
+    cleanArtist: cleanArtist || 'Unknown Artist',
+  };
+}
+
+/**
+ * Generates local Smart Playlists automatically from Wrapped listening events + library.
+ */
+export function generateSmartPlaylists(events: ListenEvent[], library: Track[]): SmartPlaylist[] {
+  const playCounts = new Map<string, number>();
+  const lateNightCounts = new Map<string, number>();
+  const lastPlayedAt = new Map<string, number>();
+  const moodBuckets = new Map<string, Set<string>>();
+
+  for (const ev of events) {
+    playCounts.set(ev.trackId, (playCounts.get(ev.trackId) || 0) + 1);
+    const prevLast = lastPlayedAt.get(ev.trackId) || 0;
+    if (ev.timestamp > prevLast) lastPlayedAt.set(ev.trackId, ev.timestamp);
+    const hr = new Date(ev.timestamp).getHours();
+    if (hr >= 22 || hr <= 4) {
+      lateNightCounts.set(ev.trackId, (lateNightCounts.get(ev.trackId) || 0) + 1);
+    }
+    if (ev.mood) {
+      const set = moodBuckets.get(ev.mood) || new Set<string>();
+      set.add(ev.trackId);
+      moodBuckets.set(ev.mood, set);
+    }
+  }
+
+  const mostPlayed = [...playCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 25)
+    .map(([id]) => id);
+
+  const lateNight = [...lateNightCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 25)
+    .map(([id]) => id);
+
+  const thirtyDaysAgo = Date.now() - 30 * 86_400_000;
+  const forgottenGems = [...playCounts.entries()]
+    .filter(([id, count]) => count >= 2 && (lastPlayedAt.get(id) || 0) < thirtyDaysAgo)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([id]) => id);
+
+  const playlists: SmartPlaylist[] = [
+    {
+      id: 'smart-most-played',
+      name: 'Paling Sering Diputar',
+      subtitle: 'Lagu andalan berdasarkan riwayat dengar lokalmu',
+      trackIds: mostPlayed,
+    },
+    {
+      id: 'smart-late-night',
+      name: 'Lagu Tengah Malam',
+      subtitle: 'Teman setia pukul 22.00 – 04.59',
+      trackIds: lateNight,
+    },
+    {
+      id: 'smart-forgotten-gems',
+      name: 'Permata Terlupakan',
+      subtitle: 'Dulu sering diputar, belum terdengar lagi > 30 hari',
+      trackIds: forgottenGems,
+    },
+  ];
+
+  // Add top mood smart playlist if available
+  const topMood = [...moodBuckets.entries()].sort((a, b) => b[1].size - a[1].size)[0];
+  if (topMood && topMood[1].size >= 2) {
+    playlists.push({
+      id: `smart-mood-${topMood[0].toLowerCase().replace(/\s+/g, '-')}`,
+      name: `Suasana: ${topMood[0]}`,
+      subtitle: 'Dikurasi otomatis oleh TAKT Psychology Engine',
+      trackIds: [...topMood[1]].slice(0, 25),
+    });
+  }
+
+  if (library.length > 0) {
+    playlists.push({
+      id: 'smart-recent-library',
+      name: 'Baru Ditambahkan',
+      subtitle: 'Koleksi terbaru di perangkatmu',
+      trackIds: library.slice(0, 20).map((t) => t.id),
+    });
+  }
+
+  return playlists;
+}
