@@ -681,24 +681,48 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               Kirim lagu ke teman, bangun Streak Api harian, bagikan Music Notes 24 jam, dan buat ruang Dengar Bersama secara langsung.
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg mx-auto">
+          <div className="grid grid-cols-2 gap-2.5 max-w-sm mx-auto">
             <button
               type="button"
               disabled={authLoading}
+              aria-label="Masuk dengan Google"
               onClick={() => void handleLoginWithProvider('google')}
-              className="h-12 px-5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="h-12 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
             >
-              <LogIn className="w-4 h-4 shrink-0" />
-              <span>{authLoading ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+              <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.805 10.023h-9.79v3.954h5.616c-.242 1.298-.978 2.398-2.082 3.137v2.606h3.368c1.97-1.814 3.105-4.487 3.105-7.66 0-.707-.063-1.387-.217-2.037z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M12.015 22c2.796 0 5.14-.927 6.854-2.512l-3.368-2.606c-.933.626-2.126.996-3.486.996-2.681 0-4.951-1.81-5.763-4.244H2.77v2.69C4.476 19.713 7.972 22 12.015 22z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M6.252 13.634a6.06 6.06 0 0 1-.315-1.91c0-.664.114-1.309.315-1.91V7.124H2.77A10.005 10.005 0 0 0 1.75 11.724c0 1.613.386 3.14 1.02 4.6l3.482-2.69z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M12.015 5.57c1.52 0 2.885.523 3.96 1.549l2.97-2.97C17.15 2.48 14.806 1.45 12.015 1.45 7.972 1.45 4.476 3.736 2.77 7.124l3.482 2.69c.812-2.434 3.082-4.244 5.763-4.244z"
+                />
+              </svg>
+              <span>{authLoading ? '...' : 'Google'}</span>
             </button>
             <button
               type="button"
               disabled={authLoading}
+              aria-label="Masuk dengan Spotify"
               onClick={() => void handleLoginWithProvider('spotify')}
-              className="h-12 px-5 rounded-full bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="h-12 px-4 rounded-2xl bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
             >
-              <Music2 className="w-4 h-4 shrink-0" />
-              <span>{authLoading ? 'Menghubungkan...' : 'Masuk dengan Spotify'}</span>
+              <svg viewBox="0 0 24 24" className="w-[19px] h-[19px] shrink-0" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M12 1.5C6.201 1.5 1.5 6.201 1.5 12S6.201 22.5 12 22.5 22.5 17.799 22.5 12 17.799 1.5 12 1.5zm4.815 15.146a.748.748 0 0 1-1.028.248c-2.815-1.72-6.36-2.108-10.535-1.155a.748.748 0 1 1-.334-1.458c4.568-1.044 8.487-.595 11.649 1.337a.748.748 0 0 1 .248 1.028zm1.466-3.26a.936.936 0 0 1-1.287.308c-3.223-1.981-8.136-2.555-11.948-1.398a.937.937 0 0 1-.544-1.792c4.355-1.322 9.768-.681 13.471 1.595a.936.936 0 0 1 .308 1.287zm.126-3.395C14.542 7.697 8.165 7.486 4.476 8.606a1.123 1.123 0 1 1-.651-2.15c4.234-1.285 11.278-1.037 15.729 1.605a1.123 1.123 0 0 1-1.147 1.93z"
+                />
+              </svg>
+              <span>{authLoading ? '...' : 'Spotify'}</span>
             </button>
           </div>
           {authNotice && <p className="text-xs text-white/75">{authNotice}</p>}
