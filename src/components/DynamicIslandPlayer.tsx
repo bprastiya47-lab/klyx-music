@@ -236,39 +236,40 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   }, []);
 
   // Attach YouTube IFrame cleanly based on Video Mode preference & viewport (NEVER hidden on iOS when active!)
+  const { attachYouTubeHost } = player;
   useEffect(() => {
     const forceIosVisible = shouldForceVisibleYouTubeIframe(isIosDevice, player.youtubeVideoActive);
     if (!player.youtubeVideoActive || (videoMode === 'hidden' && !forceIosVisible)) {
-      player.attachYouTubeHost(null);
+      attachYouTubeHost(null);
       return;
     }
 
     if (expanded) {
       if (ytExpandedHostRef.current) {
-        player.attachYouTubeHost(ytExpandedHostRef.current);
+        attachYouTubeHost(ytExpandedHostRef.current);
       }
       return;
     }
 
     if (videoMode === 'now-playing' && !forceIosVisible) {
-      player.attachYouTubeHost(null);
+      attachYouTubeHost(null);
       return;
     }
 
     // videoMode === 'auto' (or iOS forced visible) while minimized: mount in popout OR mini pill
     if ((miniPopoutOpen || forceIosVisible) && ytPopoutHostRef.current) {
-      player.attachYouTubeHost(ytPopoutHostRef.current);
+      attachYouTubeHost(ytPopoutHostRef.current);
       return;
     }
 
     const isMobileViewport = viewportBucket === 'mobile';
     const pillHost = isMobileViewport ? ytMobilePillHostRef.current : ytDesktopPillHostRef.current;
     if (pillHost) {
-      player.attachYouTubeHost(pillHost);
+      attachYouTubeHost(pillHost);
     } else {
-      player.attachYouTubeHost(null);
+      attachYouTubeHost(null);
     }
-  }, [expanded, isIosDevice, miniPopoutOpen, player, player.youtubeVideoActive, videoMode, viewportBucket]);
+  }, [attachYouTubeHost, expanded, isIosDevice, miniPopoutOpen, player.youtubeVideoActive, videoMode, viewportBucket]);
 
   const snapVideoCornerFromPoint = (clientX: number, clientY: number) => {
     if (typeof window === 'undefined') return;
@@ -1120,7 +1121,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     {player.youtubeVideoActive && videoMode !== 'hidden' && (
                       <div className="w-full h-full bg-black relative">
                         <div ref={ytExpandedHostRef} className="w-full h-full" />
-                        <div className="absolute right-3 bottom-3 flex items-center gap-1.5">
+                        <div className="absolute right-3 bottom-3 z-[52] flex items-center gap-1.5">
                           {supportsDocumentPip && (
                             <button
                               type="button"

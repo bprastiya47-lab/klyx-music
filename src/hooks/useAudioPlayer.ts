@@ -407,6 +407,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const directAudioRef = useRef<HTMLAudioElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytExternalHostRef = useRef<HTMLDivElement | null>(null);
+  const ytHostSyncCleanupRef = useRef<(() => void) | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
   const ytAutoplayTimerRef = useRef<number | null>(null);
@@ -745,11 +746,25 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
   }, []);
 
+  const clearYtHostSync = useCallback(() => {
+    if (ytHostSyncCleanupRef.current) {
+      ytHostSyncCleanupRef.current();
+      ytHostSyncCleanupRef.current = null;
+    }
+  }, []);
+
   const stopYouTubeEngine = useCallback(() => {
     clearYtAutoplayTimer();
+    clearYtHostSync();
     setYoutubeVideoActive(false);
     setYoutubeAutoplayBlocked(false);
-    if (ytContainerRef.current && !ytExternalHostRef.current) {
+    if (ytContainerRef.current) {
+      ytContainerRef.current.style.left = '-9999px';
+      ytContainerRef.current.style.top = '0px';
+      ytContainerRef.current.style.width = '200px';
+      ytContainerRef.current.style.height = '200px';
+      ytContainerRef.current.style.zIndex = '-1';
+      ytContainerRef.current.style.pointerEvents = 'none';
       ytContainerRef.current.style.display = 'none';
     }
     try {
@@ -759,52 +774,130 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     } catch {
       // Ignore
     }
-  }, [clearYtAutoplayTimer]);
+  }, [clearYtAutoplayTimer, clearYtHostSync]);
 
-  const attachYouTubeHost = useCallback((hostEl: HTMLDivElement | null) => {
-    ytExternalHostRef.current = hostEl;
-    const container = ytContainerRef.current;
-    if (!container) return;
+  const attachYouTubeHost = useCallback(
+    (hostEl: HTMLDivElement | null) => {
+      ytExternalHostRef.current = hostEl;
+      clearYtHostSync();
+      const container = ytContainerRef.current;
+      if (!container || typeof window === 'undefined' || !document.body) return;
 
-    if (hostEl) {
-      // Mount cleanly inside the provided layout slot (Now Playing cover, 56x56 mini pill, or draggable pop-out)
-      container.style.position = 'relative';
-      container.style.left = '';
-      container.style.top = '';
-      container.style.width = '100%';
-      container.style.height = '100%';
-      container.style.minWidth = '';
-      container.style.minHeight = '';
-      container.style.bottom = '';
-      container.style.right = '';
-      container.style.zIndex = '';
-      container.style.borderRadius = 'inherit';
-      container.style.boxShadow = '';
-      container.style.border = '';
-      container.style.overflow = 'hidden';
-      container.style.display = 'block';
-      container.style.pointerEvents = 'auto';
-      hostEl.appendChild(container);
-    } else if (document.body) {
-      // Off-screen policy-compliant 200x200 slot (NEVER opacity: 0 and NEVER floating over lists!)
-      container.style.position = 'fixed';
-      container.style.left = '-9999px';
-      container.style.top = '0px';
-      container.style.width = '200px';
-      container.style.height = '200px';
-      container.style.bottom = '';
-      container.style.right = '';
-      container.style.zIndex = '-1';
-      container.style.borderRadius = '0';
-      container.style.overflow = 'hidden';
-      container.style.boxShadow = 'none';
-      container.style.border = 'none';
-      container.style.background = '#090909';
-      container.style.pointerEvents = 'none';
-      container.style.display = activeChannelRef.current === 'youtube' ? 'block' : 'none';
-      document.body.appendChild(container);
-    }
-  }, []);
+      const parkOffscreen = () => {
+        container.style.position = 'fixed';
+        container.style.left = '-9999px';
+        container.style.top = '0px';
+        container.style.width = '200px';
+        container.style.height = '200px';
+        container.style.bottom = '';
+        container.style.right = '';
+        container.style.zIndex = '-1';
+        container.style.borderRadius = '0';
+        container.style.overflow = 'hidden';
+        container.style.boxShadow = 'none';
+        container.style.border = 'none';
+        container.style.background = '#090909';
+        container.style.pointerEvents = 'none';
+        container.style.display = activeChannelRef.current === 'youtube' ? 'block' : 'none';
+      };
+
+      // Handle cross-document PiP window explicitly; for same-document hosts NEVER reparent
+      // the iframe container because reparenting an <iframe> reloads it and kills YT.Player!
+      if (hostEl && hostEl.ownerDocument !== document) {
+        container.style.position = 'relative';
+        container.style.left = '';
+        container.style.top = '';
+        container.style.width = '100%';
+        container.style.height = '100%';
+        container.style.zIndex = '';
+        container.style.borderRadius = 'inherit';
+        container.style.overflow = 'hidden';
+        container.style.display = 'block';
+        container.style.pointerEvents = 'auto';
+        if (container.parentElement !== hostEl) {
+          hostEl.appendChild(container);
+        }
+        return;
+      }
+
+      if (container.parentElement !== document.body) {
+        document.body.appendChild(container);
+      }
+
+      if (!hostEl) {
+        parkOffscreen();
+        return;
+      }
+
+      const resolveOverlayZIndex = (el: HTMLElement): string => {
+        let cur: HTMLElement | null = el;
+        let maxZ = 20;
+        while (cur && cur !== document.body) {
+          const z = parseInt(window.getComputedStyle(cur).zIndex || '', 10);
+          if (Number.isFinite(z) && z > maxZ) maxZ = z;
+          cur = cur.parentElement;
+        }
+        return String(Math.min(54, maxZ + 1));
+      };
+
+      const syncRect = () => {
+        if (!hostEl.isConnected) {
+          parkOffscreen();
+          return;
+        }
+        const rect = hostEl.getBoundingClientRect();
+        if (rect.width < 16 || rect.height < 16) {
+          parkOffscreen();
+          return;
+        }
+        const style = window.getComputedStyle(hostEl);
+        container.style.position = 'fixed';
+        container.style.left = `${Math.round(rect.left)}px`;
+        container.style.top = `${Math.round(rect.top)}px`;
+        container.style.width = `${Math.round(rect.width)}px`;
+        container.style.height = `${Math.round(rect.height)}px`;
+        container.style.bottom = '';
+        container.style.right = '';
+        container.style.zIndex = resolveOverlayZIndex(hostEl);
+        container.style.borderRadius = style.borderRadius || '0px';
+        container.style.overflow = 'hidden';
+        container.style.boxShadow = 'none';
+        container.style.border = 'none';
+        container.style.background = '#090909';
+        container.style.pointerEvents = 'auto';
+        container.style.display = activeChannelRef.current === 'youtube' ? 'block' : 'none';
+      };
+
+      syncRect();
+
+      let ro: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(syncRect);
+        ro.observe(hostEl);
+      }
+      window.addEventListener('resize', syncRect, { passive: true });
+      window.addEventListener('scroll', syncRect, { passive: true, capture: true });
+
+      // Follow modal open/close transitions smoothly for ~450ms
+      let rafId: number | null = null;
+      const animEnd = performance.now() + 450;
+      const tick = () => {
+        syncRect();
+        if (performance.now() < animEnd) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+      rafId = window.requestAnimationFrame(tick);
+
+      ytHostSyncCleanupRef.current = () => {
+        ro?.disconnect();
+        window.removeEventListener('resize', syncRect);
+        window.removeEventListener('scroll', syncRect, true);
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+      };
+    },
+    [clearYtHostSync]
+  );
 
   const scheduleYtAutoplayCheck = useCallback(
     (reqId: number) => {
@@ -814,6 +907,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (userPausedRef.current) return;
         try {
           const state = ytPlayerRef.current?.getPlayerState();
+          // 1 = PLAYING -> ensure loading & watchdog are cleared even if onStateChange raced
+          if (state === 1) {
+            clearWatchdog();
+            try {
+              ytPlayerRef.current?.unMute?.();
+              ytPlayerRef.current?.setVolume(Math.round(volumeRef.current * 100));
+            } catch {
+              // Ignore
+            }
+            setIsLoading(false);
+            setIsPlaying(true);
+            setYoutubeAutoplayBlocked(false);
+            setPlaybackStatusText('');
+            setLoadingTimedOut(false);
+            return;
+          }
           // -1 = UNSTARTED, 5 = CUED -> Browser/iframe blocked autoplay (treat as normal state!)
           if (state === -1 || state === 5 || state === undefined) {
             clearWatchdog();
@@ -886,6 +995,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         return ytPlayerRef.current;
       }
 
+      // Clean up any stale unready YT player before creating a fresh instance
+      if (ytPlayerRef.current && !ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {
+          // Ignore
+        }
+        ytPlayerRef.current = null;
+      }
+
       if (!ytContainerRef.current) {
         const wrapper = document.createElement('div');
         wrapper.setAttribute('data-takt-yt-video', 'true');
@@ -894,8 +1013,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         mount.style.height = '100%';
         wrapper.appendChild(mount);
         ytContainerRef.current = wrapper;
-        attachYouTubeHost(ytExternalHostRef.current);
+        if (document.body) {
+          document.body.appendChild(wrapper);
+        }
+      } else if (!ytContainerRef.current.firstElementChild) {
+        const mount = document.createElement('div');
+        mount.style.width = '100%';
+        mount.style.height = '100%';
+        ytContainerRef.current.appendChild(mount);
       }
+
+      attachYouTubeHost(ytExternalHostRef.current);
 
       const mountEl = ytContainerRef.current.firstElementChild as HTMLElement;
       const inPreview = isInIframePreview();
