@@ -1,5 +1,6 @@
 import express from 'express';
 import type { Express, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import {
@@ -140,22 +141,35 @@ function extractJsonBetweenMarkers(html: string, startMarker: string, endMarker:
   return html.slice(jsonStart, endIdx);
 }
 
+const PLAYLIST_ALLOWED_ORIGINS: Readonly<Record<'youtube' | 'spotify', string>> = {
+  youtube: 'https://www.youtube.com',
+  spotify: 'https://open.spotify.com',
+};
+
 async function fetchHtmlWithSafeRedirects(
-  initialUrl: string,
-  allowedHostRegex: RegExp,
+  provider: 'youtube' | 'spotify',
+  initialRelativePath: string,
   timeoutMs = 5000,
   maxBytes = 2 * 1024 * 1024,
   maxRedirects = 3
 ): Promise<string> {
-  let current = new URL(initialUrl);
+  const pinnedOrigin = PLAYLIST_ALLOWED_ORIGINS[provider];
+  if (!pinnedOrigin || !initialRelativePath.startsWith('/') || initialRelativePath.startsWith('//')) {
+    throw new Error('Disallowed path');
+  }
+
+  let currentPath = initialRelativePath;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     for (let hop = 0; hop <= maxRedirects; hop++) {
-      if (current.protocol !== 'https:' || !allowedHostRegex.test(current.hostname.toLowerCase())) {
+      // Always construct target from the hardcoded constant origin + validated relative path
+      const parsedCheck = new URL(currentPath, pinnedOrigin);
+      if (parsedCheck.origin !== pinnedOrigin) {
         throw new Error('Disallowed host');
       }
-      const res = await fetch(current.toString(), {
+      const safePath = `${parsedCheck.pathname}${parsedCheck.search}`;
+      const res = await fetch(`${pinnedOrigin}${safePath}`, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0',
         },
@@ -166,7 +180,11 @@ async function fetchHtmlWithSafeRedirects(
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
         if (!loc) throw new Error('Empty redirect');
-        current = new URL(loc, current);
+        const nextUrl = new URL(loc, pinnedOrigin);
+        if (nextUrl.origin !== pinnedOrigin) {
+          throw new Error('Disallowed redirect host');
+        }
+        currentPath = `${nextUrl.pathname}${nextUrl.search}`;
         continue;
       }
 
@@ -1851,8 +1869,8 @@ export function registerApiRoutes(app: Express): void {
           // Fallback: fetch YouTube playlist HTML with safe manual redirects & size limit
           {
             const html = await fetchHtmlWithSafeRedirects(
-              `https://www.youtube.com/playlist?list=${encodeURIComponent(parsed.playlistId)}&hl=en`,
-              /(^|\.)youtube\.com$/i,
+              'youtube',
+              `/playlist?list=${encodeURIComponent(parsed.playlistId)}&hl=en`,
               5000,
               2 * 1024 * 1024
             );
@@ -1935,13 +1953,12 @@ export function registerApiRoutes(app: Express): void {
         }
 
         if (parsed.kind === 'spotify' && parsed.spotifyType && parsed.spotifyId) {
-          const embedUrl = `https://open.spotify.com/embed/${parsed.spotifyType}/${parsed.spotifyId}`;
           let queries: Array<{ title: string; artist: string }> = [];
           let plName = 'Playlist Spotify';
           {
             const html = await fetchHtmlWithSafeRedirects(
-              embedUrl,
-              /^open\.spotify\.com$/i,
+              'spotify',
+              `/embed/${encodeURIComponent(parsed.spotifyType)}/${encodeURIComponent(parsed.spotifyId)}`,
               5000,
               2 * 1024 * 1024
             );
@@ -2186,6 +2203,15 @@ export function registerApiRoutes(app: Express): void {
     }
   };
 
-  app.get('/api/media-proxy', handleMediaProxy);
-  app.head('/api/media-proxy', handleMediaProxy);
+  const mediaProxyRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => getTrustedClientIp(req),
+    message: { error: 'Terlalu banyak permintaan media.' },
+  });
+
+  app.get('/api/media-proxy', mediaProxyRateLimit, handleMediaProxy);
+  app.head('/api/media-proxy', mediaProxyRateLimit, handleMediaProxy);
 }

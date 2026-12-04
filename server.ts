@@ -1,10 +1,11 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerApiRoutes } from './server/core';
-import { createRateLimitStore, getTrustedClientIp } from './server/limits';
+import { getTrustedClientIp } from './server/limits';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,14 +26,15 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    const spaLimitStore = createRateLimitStore();
+    const spaRateLimit = rateLimit({
+      windowMs: 60_000,
+      limit: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => getTrustedClientIp(req),
+    });
     app.use(express.static(distPath));
-    app.get('/{*splat}', async (req: Request, res: Response) => {
-      const rl = await spaLimitStore.consume(`spa:${getTrustedClientIp(req)}`, 300, 60_000);
-      if (!rl.allowed) {
-        res.status(429).send('Terlalu banyak permintaan.');
-        return;
-      }
+    app.get('/{*splat}', spaRateLimit, (_req: Request, res: Response) => {
       const indexFile = path.join(distPath, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

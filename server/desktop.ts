@@ -1,12 +1,13 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { registerApiRoutes } from './core';
-import { createRateLimitStore, getTrustedClientIp } from './limits';
+import { getTrustedClientIp } from './limits';
 import { resolveWithYtdlp } from './ytdlpResolver';
 
 export interface DesktopServerOptions {
@@ -126,14 +127,15 @@ export async function startDesktopServer(
 
   registerApiRoutes(app);
 
-  const spaLimitStore = createRateLimitStore();
+  const spaRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => getTrustedClientIp(req),
+  });
   app.use(express.static(staticDir));
-  app.get('/{*splat}', async (req: Request, res: Response) => {
-    const rl = await spaLimitStore.consume(`spa:${getTrustedClientIp(req)}`, 300, 60_000);
-    if (!rl.allowed) {
-      res.status(429).send('Terlalu banyak permintaan.');
-      return;
-    }
+  app.get('/{*splat}', spaRateLimit, (_req: Request, res: Response) => {
     const indexFile = path.join(staticDir, 'index.html');
     if (fs.existsSync(indexFile)) {
       res.sendFile(indexFile);
