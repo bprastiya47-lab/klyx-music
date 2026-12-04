@@ -82,7 +82,7 @@ jobs:
             release-win/*.zip
 
       - name: Upload Windows Artifacts
-        uses: actions/upload-artifact@654628661af0c9b610204a8af8ecbb094f6dff8d # v4.4.0
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: TAKT-Windows
           path: |
@@ -107,7 +107,7 @@ jobs:
           node-version: '20'
 
       - name: Setup Java 17
-        uses: actions/setup-java@99b8673ff6ca876481711909907c468f892305ef # v4.2.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -172,7 +172,7 @@ jobs:
           subject-path: TAKT-v*.apk
 
       - name: Upload Android Release APK Artifact
-        uses: actions/upload-artifact@654628661af0c9b610204a8af8ecbb094f6dff8d # v4.4.0
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: TAKT-Android
           path: |
