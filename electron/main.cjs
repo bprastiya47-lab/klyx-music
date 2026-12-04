@@ -393,6 +393,19 @@ if (!gotLock) {
     savePrefs();
   });
 
+  ipcMain.handle('takt:set-always-on-top', (event, enabled) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (typeof enabled !== 'boolean') {
+      throw new Error('Invalid argument type');
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(enabled, 'floating');
+    }
+    return enabled;
+  });
+
   app.whenReady().then(async () => {
     loadPrefs();
     writeLog('INFO', `TAKT Desktop v${app.getVersion()} starting`);

@@ -24,6 +24,17 @@ import {
   type ListenCapabilities,
   type ListenDiagnosticEntry,
 } from '../services/listenEngine';
+import {
+  acquireMicStreamWithFallback,
+  createMicMetricsTracker,
+  listAudioInputDevices,
+  type AudioInputDevice,
+} from '../services/micCapture';
+import {
+  addListenHistoryEntry,
+  loadListenHistory,
+  type ListenHistoryEntry,
+} from '../services/listenHistory';
 import type { DownloadState, RecognitionMatch, Track } from '../types/music';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
@@ -84,6 +95,9 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
   const [micPermanentlyDenied, setMicPermanentlyDenied] = useState(false);
   const [pauseBeforeListen, setPauseBeforeListen] = useState(true);
   const [listenDiagnostics, setListenDiagnostics] = useState<ListenDiagnosticEntry[]>([]);
+  const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [listenHistory, setListenHistory] = useState<ListenHistoryEntry[]>(() => loadListenHistory());
   const [capabilities, setCapabilities] = useState<ListenCapabilities>({
     acoustIdServerReady: false,
     auddServerReady: false,
@@ -97,10 +111,16 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
     void probeListenCapabilities().then((caps) => {
       if (active) setCapabilities(caps);
     });
+    void listAudioInputDevices().then((devs) => {
+      if (active) setAudioDevices(devs);
+    });
+    setListenHistory(loadListenHistory());
     return () => {
       active = false;
     };
   }, [open]);
+
+  const metricsTrackerRef = useRef(createMicMetricsTracker());
 
   const scopeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -264,13 +284,18 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
   }, []);
 
   const analyzeCapturedSample = useCallback(
-    async (audioBlob: Blob | null, heardLyrics: string) => {
+    async (
+      audioBlob: Blob | null,
+      heardLyrics: string,
+      capturedDurationSec: number,
+      capturedPeakDb: number
+    ) => {
       if (cancelledRef.current) return;
       setPhase('analyzing');
       drawOscilloscopeFrame(null, true);
       setStatusDetail('Menjalankan analisis 3 lapis (AcoustID · Lirik LRCLIB · AudD opsional)...');
 
-      const sampleCheck = validateAudioSample(LISTEN_DURATION_SEC, dbReadout);
+      const sampleCheck = validateAudioSample(capturedDurationSec, capturedPeakDb);
       const pipeline = await runThreeLayerListen({
         transcript: heardLyrics,
         capabilities,
@@ -293,14 +318,24 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
 
       if (pipeline.matched && pipeline.topCandidates[0]) {
         const best = pipeline.topCandidates[0];
+        const methodKey = pipeline.matchedMethod === 'audd' ? 'audd' : 'lrclib';
+        setListenHistory(
+          addListenHistoryEntry({
+            title: best.title,
+            artist: best.artist,
+            album: best.album,
+            method: methodKey,
+            videoId: pipeline.tracks[0]?.videoId,
+          })
+        );
         if (pipeline.tracks.length > 0) {
           setMatchResult({
             title: best.title,
             artist: best.artist,
             album: best.album,
-            method: pipeline.matchedMethod === 'audd' ? 'audd' : 'lrclib',
+            method: methodKey,
             confidenceLabel:
-              pipeline.matchedMethod === 'audd'
+              methodKey === 'audd'
                 ? 'Sidik Jari Akustik · AudD'
                 : 'Pencocokan Lirik · LRCLIB',
             matchedSnippet: best.snippet,
@@ -331,7 +366,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
         );
       }
     },
-    [capabilities, dbReadout, drawOscilloscopeFrame, runLyricFallbackSearch]
+    [capabilities, drawOscilloscopeFrame, runLyricFallbackSearch]
   );
 
   const startListening = useCallback(async () => {
@@ -357,21 +392,19 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: true,
-        },
-      });
+      const { stream } = await acquireMicStreamWithFallback(selectedDeviceId || undefined);
       if (cancelledRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
 
       mediaStreamRef.current = stream;
+      metricsTrackerRef.current.start(Date.now());
       setPhase('listening');
       setStatusDetail('Merekam sampel akustik & transkripsi lirik langsung...');
+
+      // Refresh labeled device list after mic permission granted
+      void listAudioInputDevices().then(setAudioDevices);
 
       // Real-time Web Audio AnalyserNode feeding oscilloscope canvas & VU peak meter
       const AudioCtx =
@@ -405,6 +438,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
           }
           const rms = Math.sqrt(sumSq / data.length);
           const db = rms > 0.0005 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60;
+          metricsTrackerRef.current.recordSampleDb(db);
           const boosted = Math.min(1, rms * 4.5);
           smoothLevel = smoothLevel * 0.7 + boosted * 0.3;
           heldPeak = smoothLevel > heldPeak ? smoothLevel : Math.max(0, heldPeak - 0.008);
@@ -421,19 +455,21 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
         rafRef.current = window.requestAnimationFrame(pump);
       }
 
-      // Layer 2 Web Speech API Listener
+      // Layer 2 Web Speech API Listener (skip concurrent launch on Android WebView to avoid mic contention)
       const SpeechCtor =
-        (
-          window as unknown as {
-            SpeechRecognition?: new () => BrowserSpeechRecognition;
-            webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-          }
-        ).SpeechRecognition ||
-        (
-          window as unknown as {
-            webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-          }
-        ).webkitSpeechRecognition;
+        !isNativeAndroidPlayerAvailable()
+          ? (
+              window as unknown as {
+                SpeechRecognition?: new () => BrowserSpeechRecognition;
+                webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+              }
+            ).SpeechRecognition ||
+            (
+              window as unknown as {
+                webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+              }
+            ).webkitSpeechRecognition
+          : undefined;
 
       if (SpeechCtor) {
         try {
@@ -486,9 +522,10 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
               ? new Blob(chunksRef.current, { type: recorder?.mimeType || 'audio/webm' })
               : null;
           const heard = transcriptRef.current;
+          const metrics = metricsTrackerRef.current.snapshot(Date.now());
           releaseCaptureResources();
           if (!cancelledRef.current) {
-            analyzeCapturedSample(blob, heard);
+            void analyzeCapturedSample(blob, heard, metrics.durationSec, metrics.peakDb);
           }
         };
 
@@ -507,38 +544,31 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
           recorderRef.current.stop();
         } else {
           const heard = transcriptRef.current;
+          const metrics = metricsTrackerRef.current.snapshot(Date.now());
           releaseCaptureResources();
           if (!cancelledRef.current) {
-            analyzeCapturedSample(null, heard);
+            void analyzeCapturedSample(null, heard, metrics.durationSec, metrics.peakDb);
           }
         }
       }, LISTEN_DURATION_SEC * 1000);
     } catch (err) {
       releaseCaptureResources();
       setPhase('error');
-      const denied =
-        err instanceof DOMException &&
-        (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
-      setErrorMsg(
-        denied
-          ? 'Izin mikrofon ditolak. Aktifkan izin mikrofon di perangkat, atau masukkan sepenggal lirik di bawah.'
-          : 'Mikrofon tidak terdeteksi. Gunakan pencarian potongan lirik (LRCLIB) di bawah.'
-      );
+      const formatted = formatMicPermissionError(err);
+      setMicPermanentlyDenied(formatted.permanentlyDenied);
+      setErrorMsg(formatted.message);
+      return;
     }
-  }, [
-    analyzeCapturedSample,
-    drawOscilloscopeFrame,
-    onPauseCurrentBeforeListen,
-    releaseCaptureResources,
-  ]);
+  }, [analyzeCapturedSample, drawOscilloscopeFrame, onPauseCurrentBeforeListen, pauseBeforeListen, releaseCaptureResources, selectedDeviceId]);
 
   const stopEarlyAndAnalyze = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state === 'recording') {
       recorderRef.current.stop();
     } else {
       const heard = transcriptRef.current;
+      const metrics = metricsTrackerRef.current.snapshot(Date.now());
       releaseCaptureResources();
-      analyzeCapturedSample(null, heard);
+      void analyzeCapturedSample(null, heard, metrics.durationSec, metrics.peakDb);
     }
   }, [analyzeCapturedSample, releaseCaptureResources]);
 
@@ -898,7 +928,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                 </div>
               )}
 
-              {/* Listen Controls & 3-Layer Diagnostics Panel */}
+              {/* Listen Controls, Mic Picker, History & 3-Layer Diagnostics Panel */}
               <div className="pt-4 border-t border-white/[0.06] space-y-2.5">
                 <label className="flex items-center justify-between gap-2 text-xs text-[#9EA89F] cursor-pointer">
                   <span>Jeda musik saat mendengarkan</span>
@@ -909,6 +939,36 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                     className="accent-[var(--takt-accent)] w-4 h-4 cursor-pointer"
                   />
                 </label>
+                {audioDevices.length > 1 && (
+                  <label className="flex items-center justify-between gap-2 text-xs text-[#9EA89F]">
+                    <span>Input Mikrofon</span>
+                    <select
+                      value={selectedDeviceId}
+                      onChange={(e) => setSelectedDeviceId(e.target.value)}
+                      className="max-w-[200px] h-8 px-2.5 rounded-lg bg-[#141B16] border border-white/[0.10] text-xs text-[#EDEBE3]"
+                    >
+                      <option value="">Default Sistem</option>
+                      {audioDevices.map((d) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {listenHistory.length > 0 && (
+                  <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
+                      Riwayat TAKT Listen ({listenHistory.length})
+                    </p>
+                    {listenHistory.slice(0, 3).map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-white/85 truncate">{item.title} — {item.artist}</span>
+                        <span className="font-mono text-[10px] text-white/40 shrink-0">{item.method}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {listenDiagnostics.length > 0 && (
                   <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1.5">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
