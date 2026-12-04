@@ -11,6 +11,16 @@ const {
 } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  isSameOrigin,
+  isExactErrorPageUrl,
+  isSafeExternalHttpsUrl,
+  isValidIpcSender,
+  isAllowedMediaCommand,
+} = require('./security.cjs');
+
+// Enforce OS-level Chromium sandbox globally
+app.enableSandbox();
 
 // Enable Windows SMTC & hardware media keys
 app.commandLine.appendSwitch(
@@ -21,13 +31,16 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const SERVER_START_TIMEOUT_MS = 8000;
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
+const ERROR_PAGE_PATH = path.join(__dirname, 'error.html');
 
 let mainWindow = null;
 let tray = null;
 let serverHandle = null;
 let serverOrigin = '';
+let desktopToken = '';
 let isQuitting = false;
 let trayOnClose = true;
+let webRequestHookInstalled = false;
 
 function getLogsDir() {
   const dir = path.join(app.getPath('userData'), 'logs');
@@ -84,6 +97,7 @@ function writeLog(level, message) {
 }
 
 function sendMediaCommand(cmd) {
+  if (!isAllowedMediaCommand(cmd)) return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('takt:media-cmd', cmd);
 }
@@ -130,6 +144,19 @@ async function startInProcessServer() {
 
   serverHandle = handle;
   serverOrigin = new URL(handle.url).origin;
+  desktopToken = handle.desktopToken || '';
+
+  if (!webRequestHookInstalled) {
+    webRequestHookInstalled = true;
+    session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (desktopToken && serverOrigin && isSameOrigin(details.url, serverOrigin)) {
+        headers['X-Takt-Desktop-Token'] = desktopToken;
+      }
+      callback({ requestHeaders: headers });
+    });
+  }
+
   writeLog('INFO', `In-process server started at ${handle.url}`);
   return handle;
 }
@@ -139,6 +166,7 @@ async function stopInProcessServer() {
   const handle = serverHandle;
   serverHandle = null;
   serverOrigin = '';
+  desktopToken = '';
   try {
     await handle.close();
     writeLog('INFO', 'In-process server stopped cleanly.');
@@ -246,36 +274,62 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      webviewTag: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
   });
 
   // Restrict permissions strictly to microphone on our own local origin
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents.getURL();
-    const isOwnOrigin = Boolean(serverOrigin) && url.startsWith(serverOrigin);
-    if (permission === 'media' && isOwnOrigin) {
+    if (permission === 'media' && isSameOrigin(url, serverOrigin)) {
       return callback(true);
     }
     callback(false);
   });
 
-  // Open external links in default OS browser
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    const originToCheck = requestingOrigin || (webContents ? webContents.getURL() : '');
+    if (permission === 'media' && isSameOrigin(originToCheck, serverOrigin)) {
+      return true;
+    }
+    return false;
+  });
+
+  // Open safe external https:// links in default OS browser; never allow popups
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
+    if (isSafeExternalHttpsUrl(url)) {
       shell.openExternal(url).catch(() => {});
     }
     return { action: 'deny' };
   });
 
-  // Block navigation away from our local server or error page
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isOwn = Boolean(serverOrigin) && url.startsWith(serverOrigin);
-    const isErrorPage = url.startsWith('file://') && url.endsWith('error.html');
+  // Reject webview attachment completely
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+
+  const guardNavigation = (event, url) => {
+    const isOwn = isSameOrigin(url, serverOrigin);
+    const isErrorPage = isExactErrorPageUrl(url, ERROR_PAGE_PATH);
     if (!isOwn && !isErrorPage) {
       event.preventDefault();
-      if (/^https?:\/\//i.test(url)) {
+      if (isSafeExternalHttpsUrl(url)) {
         shell.openExternal(url).catch(() => {});
       }
+    }
+  };
+
+  // Block navigation & redirects away from our local server or exact error page
+  mainWindow.webContents.on('will-navigate', guardNavigation);
+  mainWindow.webContents.on('will-redirect', guardNavigation);
+  mainWindow.webContents.on('will-frame-navigate', (details) => {
+    const url = details && details.url ? details.url : '';
+    const isOwn = isSameOrigin(url, serverOrigin);
+    const isYtEmbed = /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com)\//i.test(url);
+    if (!isOwn && !isYtEmbed && details && typeof details.preventDefault === 'function') {
+      details.preventDefault();
     }
   });
 
@@ -312,23 +366,50 @@ if (!gotLock) {
     showMainWindow();
   });
 
-  ipcMain.on('takt:open-logs', () => {
+  ipcMain.on('takt:open-logs', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, true)) return;
     shell.openPath(getLogsDir()).catch(() => {});
   });
 
-  ipcMain.on('takt:retry-app', () => {
+  ipcMain.on('takt:retry-app', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, true)) return;
     loadAppOrError();
   });
 
-  ipcMain.handle('takt:get-tray-on-close', () => trayOnClose);
-  ipcMain.handle('takt:set-tray-on-close', (_event, enabled) => {
-    trayOnClose = Boolean(enabled);
+  ipcMain.handle('takt:get-tray-on-close', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    return trayOnClose;
+  });
+  ipcMain.handle('takt:set-tray-on-close', (event, enabled) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (typeof enabled !== 'boolean') {
+      throw new Error('Invalid argument type');
+    }
+    trayOnClose = enabled;
     savePrefs();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     loadPrefs();
     writeLog('INFO', `TAKT Desktop v${app.getVersion()} starting`);
+    if (process.argv.includes('--smoke-test')) {
+      try {
+        const handle = await startInProcessServer();
+        const healthRes = await fetch(`${handle.url}/api/health`);
+        const unauthRes = await fetch(`${handle.url}/api/desktop/resolve-ytdlp?videoId=dQw4w9WgXcQ`);
+        const hasCsp = Boolean(healthRes.headers.get('content-security-policy'));
+        const ok = healthRes.status === 200 && unauthRes.status === 401 && hasCsp;
+        await stopInProcessServer();
+        app.exit(ok ? 0 : 1);
+      } catch {
+        app.exit(1);
+      }
+      return;
+    }
     setupTray();
     registerMediaShortcuts();
     createWindow();

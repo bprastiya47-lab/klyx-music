@@ -1,5 +1,6 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -12,13 +13,23 @@ export interface DesktopServerOptions {
   port?: number;
   staticDir: string;
   dataDir?: string;
+  enableYtdlp?: boolean;
 }
 
 export interface DesktopServerHandle {
   url: string;
   port: number;
   host: string;
+  desktopToken: string;
   close: () => Promise<void>;
+}
+
+function timingSafeTokenMatch(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 export async function startDesktopServer(
@@ -27,44 +38,88 @@ export async function startDesktopServer(
   const host = options.host || '127.0.0.1';
   const port = typeof options.port === 'number' ? options.port : 0;
   const staticDir = path.resolve(options.staticDir);
+  const enableYtdlp =
+    typeof options.enableYtdlp === 'boolean' ? options.enableYtdlp : process.platform === 'win32';
+  const desktopToken = crypto.randomBytes(32).toString('base64url');
 
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', false);
 
-  // Security headers including CSP tailored for TAKT desktop webview
+  let boundPort = port;
+
+  // 1. Strict Host header validation (mitigates DNS rebinding against local desktop server)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const rawHost = String(req.headers.host || '').trim().toLowerCase();
+    const expected1 = `127.0.0.1:${boundPort}`;
+    const expected2 = `localhost:${boundPort}`;
+    if (boundPort > 0 && rawHost !== expected1 && rawHost !== expected2) {
+      res.status(403).json({ error: 'Header Host tidak diizinkan.' });
+      return;
+    }
+    next();
+  });
+
+  // 2. Hardened desktop security headers (NO script-src 'unsafe-inline', explicit connect-src)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader(
       'Content-Security-Policy',
       [
-        "default-src 'self' https: data: blob:",
-        "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com",
+        "default-src 'self'",
+        "script-src 'self' https://www.youtube.com https://s.ytimg.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "img-src 'self' https: data: blob:",
-        "media-src 'self' https: data: blob:",
-        "connect-src 'self' https: http://127.0.0.1:*",
+        "img-src 'self' data: blob: https://i.ytimg.com https://lh3.googleusercontent.com https://is1-ssl.mzstatic.com https://e-cdns-images.dzcdn.net https://api.audius.co https://archive.org https://*.archive.org https://*.jamendo.com",
+        "media-src 'self' blob: data: https://*.googlevideo.com https://api.audius.co https://*.audiuscontent.com https://*.jamendo.com https://archive.org https://*.archive.org",
+        "connect-src 'self' http://127.0.0.1:* https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://lrclib.net https://archive.org https://de1.api.radio-browser.info https://huggingface.co https://cdn-lfs.hf.co wss:",
         "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
         "font-src 'self' https://fonts.gstatic.com data:",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "object-src 'none'",
       ].join('; ')
     );
     next();
   });
 
+  // 3. Per-launch desktop token gate for sensitive local API routes
+  const requireDesktopToken = (req: Request, res: Response, next: NextFunction) => {
+    const provided = String(req.headers['x-takt-desktop-token'] || '').trim();
+    if (!timingSafeTokenMatch(provided, desktopToken)) {
+      res.status(401).json({ error: 'Token sesi desktop tidak valid.' });
+      return;
+    }
+    next();
+  };
+
+  app.use('/api/desktop', requireDesktopToken);
+  app.use('/api/media-proxy', requireDesktopToken);
+  app.use('/api/recognize', requireDesktopToken);
+
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, runtime: 'desktop', host });
+    res.json({ ok: true, runtime: 'desktop', host, ytdlpEnabled: enableYtdlp });
   });
 
   app.get('/api/desktop/resolve-ytdlp', async (req: Request, res: Response) => {
+    if (!enableYtdlp) {
+      res.status(403).json({ error: 'Modul yt-dlp dinonaktifkan pada pengaturan desktop.' });
+      return;
+    }
     const videoId = String(req.query.videoId || '').trim();
     const quality = String(req.query.quality || 'normal').trim();
     try {
       const resolved = await resolveWithYtdlp(videoId, quality);
-      res.json({ streamUrl: resolved.url, provider: resolved.source, quality: resolved.quality });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      res.status(502).json({ error: 'Gagal menyelesaikan aliran via yt-dlp lokal.', reason: msg });
+      res.json({
+        streamUrl: resolved.url,
+        signedProxyUrl: resolved.signedProxyUrl,
+        provider: resolved.source,
+        quality: resolved.quality,
+      });
+    } catch {
+      res.status(502).json({ error: 'Gagal menyelesaikan aliran via yt-dlp lokal.' });
     }
   });
 
@@ -91,13 +146,14 @@ export async function startDesktopServer(
   });
 
   const addr = server.address() as AddressInfo;
-  const boundPort = addr.port;
+  boundPort = addr.port;
   const url = `http://${host}:${boundPort}`;
 
   return {
     url,
     port: boundPort,
     host,
+    desktopToken,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

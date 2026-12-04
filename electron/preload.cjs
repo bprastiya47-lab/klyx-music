@@ -1,8 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const ALLOWED_MEDIA_COMMANDS = new Set(['toggle', 'play', 'pause', 'next', 'prev', 'stop']);
+
 contextBridge.exposeInMainWorld('taktDesktop', {
   platform: process.platform,
-  version: process.env.TAKT_APP_VERSION || '1.0.0',
+  version: process.env.TAKT_APP_VERSION || '3.0.0',
   apiBase: '',
   openLogs: () => ipcRenderer.send('takt:open-logs'),
   retryApp: () => ipcRenderer.send('takt:retry-app'),
@@ -10,7 +12,12 @@ contextBridge.exposeInMainWorld('taktDesktop', {
   setTrayOnClose: (enabled) => ipcRenderer.invoke('takt:set-tray-on-close', Boolean(enabled)),
   onMediaCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
-    const handler = (_event, cmd) => callback(String(cmd));
+    const handler = (_event, cmd) => {
+      const normalized = String(cmd || '');
+      if (ALLOWED_MEDIA_COMMANDS.has(normalized)) {
+        callback(normalized);
+      }
+    };
     ipcRenderer.on('takt:media-cmd', handler);
     return () => ipcRenderer.removeListener('takt:media-cmd', handler);
   },
