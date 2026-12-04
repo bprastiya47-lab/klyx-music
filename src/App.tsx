@@ -67,6 +67,7 @@ import {
 } from './utils/playlistsStorage';
 
 import { QueueEditorController } from './player/queueEditor';
+import { shouldAutoPopulateSmartQueue } from './player/queueController';
 import { CURATED_RADIO_STATIONS } from './services/sources/providers/radioAndPodcast';
 import { recordWrappedEvent } from './services/wrappedStore';
 import {
@@ -450,14 +451,17 @@ export default function App() {
     onQueueEnded: handleQueueEnded,
   });
 
-  // Smart Queue Auto-Populate: when user plays 1 track from Home/Search, fill matching upcoming queue in background
+  // Smart Queue Auto-Populate: ONLY when user plays 1 single track from Home/Search (NEVER inside a Playlist/Offline Deck!)
   useEffect(() => {
     const active = player.currentTrack;
     if (
       !active ||
       active.source === 'studio' ||
-      !preferences.autoRadioEnabled ||
-      player.queue.length > 1 ||
+      !shouldAutoPopulateSmartQueue({
+        isPlaylistContext: player.isPlaylistContext,
+        queueLength: player.queue.length,
+        autoRadioEnabled: preferences.autoRadioEnabled,
+      }) ||
       smartQueueAutoSeededIdRef.current === active.id ||
       (typeof navigator !== 'undefined' && !navigator.onLine)
     ) {
@@ -480,7 +484,14 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [player.currentTrack, player.queue.length, player.replaceUpcomingQueue, preferences.autoRadioEnabled, preferences.regionCode]);
+  }, [
+    player.currentTrack,
+    player.isPlaylistContext,
+    player.queue.length,
+    player.replaceUpcomingQueue,
+    preferences.autoRadioEnabled,
+    preferences.regionCode,
+  ]);
 
   const handleRefreshSmartQueue = useCallback(async () => {
     const active = player.currentTrack;

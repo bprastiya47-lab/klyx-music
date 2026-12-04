@@ -25,8 +25,10 @@ import {
 import {
   analyzeTrackPsychology,
   canonicalTitleKey,
+  detectStrictVibeProfile,
+  isStrictVibeCompatible,
   normalizeTrackMetadata,
-  type TrackLanguageProfile,
+  type StrictVibeProfile,
 } from '../utils/musicPsychology';
 import {
   dataTracker,
@@ -760,6 +762,7 @@ export function rankSmartQueueCandidates(
     if (k.length >= 4) blockedTitleKeys.add(k);
   }
 
+  const seedVibe = detectStrictVibeProfile(seedTrack);
   const scored: Array<{ track: Track; score: number; artistKey: string; titleKey: string }> = [];
   const seenIds = new Set<string>(excludedIds);
 
@@ -768,14 +771,19 @@ export function rankSmartQueueCandidates(
     if (isCompilationOrSpamTrack(cand)) continue;
     if (isSameSongDuplicate(seedTrack.title, cand.title)) continue;
 
+    // HARD VIBE / LANGUAGE / SUB-GENRE LOCK: strictly reject incompatible vibes!
+    const candVibe = detectStrictVibeProfile(cand);
+    if (!isStrictVibeCompatible(seedVibe, candVibe)) continue;
+
     const candNorm = normalizeTrackMetadata(cand.title, cand.artist);
     const titleKey = candNorm.canonicalKey || canonicalTitleKey(cand.title);
     if (titleKey.length >= 4 && blockedTitleKeys.has(titleKey)) continue;
 
     seenIds.add(cand.id);
+    const exactVibeBonus = candVibe === seedVibe ? 40 : 12;
     scored.push({
       track: cand,
-      score: scoreSmartQueueCandidate(seedTrack, cand),
+      score: scoreSmartQueueCandidate(seedTrack, cand) + exactVibeBonus,
       artistKey: (candNorm.cleanArtist || cand.artist || 'unknown').toLowerCase().trim(),
       titleKey,
     });
@@ -820,66 +828,83 @@ export function rankSmartQueueCandidates(
 
 function buildSmartRadioQueries(
   cleanArtist: string,
-  lang: TrackLanguageProfile,
-  quadrantLabel: string,
-  bpm: number
+  vibe: StrictVibeProfile
 ): [string, string] {
-  const isMelancholic = quadrantLabel.includes('Reflektif') || bpm < 92;
-  const isEnergetic = quadrantLabel.includes('Energik') || bpm >= 116;
-
-  switch (lang) {
-    case 'id':
+  switch (vibe) {
+    case 'dj-jawa':
       return [
-        cleanArtist
-          ? `${cleanArtist} pop indonesia hits`
-          : 'pop indonesia hits populer',
-        isMelancholic
-          ? 'lagu pop indonesia galau ballad populer mahalini tiara andini tulus'
-          : 'pop indonesia populer terbaru hindia juicy luicy bernadya',
+        'dj slow jawa full bass viral tiktok',
+        'dj remix jawa slow bass terbaru',
+      ];
+    case 'dj-remix':
+      return [
+        'dj slow bass remix viral tiktok terbaru',
+        'dj full bass jedag jedug breakbeat remix',
+      ];
+    case 'indo-sad':
+      return [
+        cleanArtist ? `${cleanArtist} lagu galau indonesia` : 'lagu galau indonesia populer',
+        'pop indonesia galau sedih ballad mahalini bernadya lyodra tulus',
+      ];
+    case 'indo-pop':
+      return [
+        cleanArtist ? `${cleanArtist} pop indonesia` : 'pop indonesia santai populer',
+        'lagu pop indonesia hits romantis terbaru',
+      ];
+    case 'en-sad':
+      return [
+        cleanArtist ? `${cleanArtist} sad songs` : 'english sad ballad songs',
+        'billie eilish joji conan gray sad emotional ballad',
+      ];
+    case 'en-rock':
+      return [
+        cleanArtist ? `${cleanArtist} rock songs` : 'alternative rock classic hits',
+        'indie rock alternative hits official audio',
+      ];
+    case 'en-hiphop':
+      return [
+        cleanArtist ? `${cleanArtist} hip hop rnb` : 'hip hop rnb top hits',
+        'english rap rnb chill hits official audio',
       ];
     case 'dangdut':
       return [
-        cleanArtist ? `${cleanArtist} koplo hits` : 'dangdut koplo populer',
-        'lagu jawa koplo populer denny caknan happy asmara',
+        cleanArtist ? `${cleanArtist} dangdut koplo` : 'dangdut koplo populer',
+        'lagu jawa koplo denny caknan happy asmara',
       ];
     case 'kpop':
       return [
-        cleanArtist ? `${cleanArtist} kpop hits` : 'kpop top hits',
-        isMelancholic ? 'korean ballad ost hits' : 'kpop popular songs mix',
+        cleanArtist ? `${cleanArtist} kpop songs` : 'kpop top hits',
+        'korean pop kpop hits official audio',
       ];
     case 'jpop':
       return [
         cleanArtist ? `${cleanArtist} jpop songs` : 'jpop top hits',
-        isMelancholic ? 'jpop emotional ballad anime ost' : 'jpop city pop hits',
+        'japanese pop anime ost city pop hits',
       ];
     case 'phonk':
       return [
-        cleanArtist ? `${cleanArtist} phonk` : 'drift phonk hits',
-        'phonk brazilian funk energetic bass',
+        cleanArtist ? `${cleanArtist} phonk` : 'drift phonk bass hits',
+        'brazilian funk phonk energetic mix',
       ];
     case 'lofi':
       return [
         cleanArtist ? `${cleanArtist} lofi` : 'lofi chill beats',
         'chillhop ambient study focus instrumental',
       ];
+    case 'en-pop':
     default:
       return [
         cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
-          ? `${cleanArtist} similar songs`
-          : 'global pop hits official audio',
-        isMelancholic
-          ? 'emotional indie pop ballad hits'
-          : isEnergetic
-            ? 'upbeat pop electronic dance hits'
-            : 'indie pop chill hits',
+          ? `${cleanArtist} pop songs`
+          : 'english pop hits official audio',
+        'top english pop hits global official audio',
       ];
   }
 }
 
 /**
- * Smart Seed-Matched Auto-Radio / Queue Engine (v5.4):
- * Extracts clean DNA from the seed track, queries genre/language/mood-aligned candidates,
- * scores by language + BPM (<=22) + mood, enforces max 2 per artist, and rejects duplicates/compilations.
+ * Smart Seed-Matched Auto-Radio / Queue Engine (v6.0 Hotfix Final):
+ * Locks Language + Sub-Genre + Mood strictly to the seed track via detectStrictVibeProfile().
  */
 export async function fetchAutoRadioTracks(
   seedTrack: Track,
@@ -888,23 +913,18 @@ export async function fetchAutoRadioTracks(
   excludeTitles: string[] = []
 ): Promise<Track[]> {
   const psych = analyzeTrackPsychology(seedTrack);
-  const [queryA, queryB] = buildSmartRadioQueries(
-    psych.cleanArtist,
-    psych.languageProfile,
-    psych.quadrantLabel,
-    psych.estimatedBpm
-  );
+  const [queryA, queryB] = buildSmartRadioQueries(psych.cleanArtist, psych.vibeProfile);
 
   const [resA, resB] = await Promise.all([
     searchAllSources(queryA, {
       limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
-      expandUnofficial: false,
+      expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
     }).catch(() => ({ tracks: [] as Track[] })),
     searchAllSources(queryB, {
       limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
-      expandUnofficial: false,
+      expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
     }).catch(() => ({ tracks: [] as Track[] })),
   ]);
 

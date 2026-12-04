@@ -216,6 +216,7 @@ export interface AudioPlayerController {
   currentTrack: Track | null;
   queue: Track[];
   queueIndex: number;
+  isPlaylistContext: boolean;
   isPlaying: boolean;
   isLoading: boolean;
   currentTime: number;
@@ -329,6 +330,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(-1);
+  const [isPlaylistContext, setIsPlaylistContext] = useState<boolean>(false);
+  const youtubeLockedTrackIdRef = useRef<string | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -1827,7 +1830,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           if (ok) return;
         }
 
-        // 3. Online Full-Length Resolution (Promise.any race: Cache -> Browser Piped/Invidious -> Server -> Audius -> YouTube Mode Video)
+        // 3. Stable Web Playback Pipeline (Zero Engine Bouncing):
+        //    1) Offline IndexedDB / Cache (handled above)
+        //    2) Single 6-second server call to /api/resolve-full-stream (no dead Piped/Invidious mirror loops)
+        //    3) Permanent lock to official YouTube IFrame (ytPlayerRef) until track ends
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           clearWatchdog();
           setIsLoading(false);
@@ -1838,84 +1844,111 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           return;
         }
 
-        setPlaybackStatusText('Menghubungkan sumber tercepat...');
-        const resolved = await resolveFullPlayback(
-          track,
-          audioQualityRef.current,
-          abortController.signal,
-          {
-            providerMs: timeoutBudget.resolveProviderMs,
-            raceMs: timeoutBudget.resolveRaceMs,
+        const alreadyLockedToYouTube = youtubeLockedTrackIdRef.current === track.id;
+        let serverPlayableUrl: string | null = null;
+        let serverResolvedDuration = track.duration;
+        let serverProviderLabel = 'TAKT Server';
+
+        if (!alreadyLockedToYouTube) {
+          // If track already has a direct non-YouTube stream URL (Audius/Jamendo/Archive/Radio), use it directly
+          if (track.streamUrl && track.source !== 'youtube' && /^https?:\/\//i.test(track.streamUrl)) {
+            serverPlayableUrl = track.streamUrl;
+            serverProviderLabel = track.providerId || 'Direct Stream';
+          } else if (track.videoId) {
+            setPlaybackStatusText('Menghubungkan stream server...');
+            const serverAbort = new AbortController();
+            const onOuterAbort = () => serverAbort.abort();
+            abortController.signal.addEventListener('abort', onOuterAbort, { once: true });
+            const serverTimer = window.setTimeout(() => serverAbort.abort(), 6000);
+            try {
+              const params = new URLSearchParams({
+                videoId: track.videoId,
+                quality: audioQualityRef.current === 'high' ? 'high' : audioQualityRef.current === 'low' ? 'low' : 'normal',
+                title: track.title,
+                artist: track.artist,
+              });
+              const res = await fetch(apiUrl(`/api/resolve-full-stream?${params.toString()}`), {
+                signal: serverAbort.signal,
+              });
+              if (res.ok) {
+                const json = (await res.json()) as {
+                  engine?: string;
+                  playableUrl?: string | null;
+                  streamUrl?: string | null;
+                  directBrowserUrl?: string | null;
+                  duration?: number;
+                  providerLabel?: string;
+                };
+                const candidateUrl = json.playableUrl || json.streamUrl || json.directBrowserUrl || null;
+                if (candidateUrl && json.engine !== 'youtube-iframe') {
+                  serverPlayableUrl = candidateUrl.startsWith('/api/')
+                    ? apiUrl(candidateUrl)
+                    : candidateUrl;
+                  if (typeof json.duration === 'number' && json.duration > 0) {
+                    serverResolvedDuration = json.duration;
+                  }
+                  serverProviderLabel = json.providerLabel || 'TAKT Server';
+                }
+              }
+            } catch {
+              // 6s timeout or server unavailable -> lock cleanly to official YouTube IFrame below
+            } finally {
+              window.clearTimeout(serverTimer);
+              abortController.signal.removeEventListener('abort', onOuterAbort);
+            }
+          } else {
+            // Non-YouTube track without videoId -> resolve once with 6s cap
+            try {
+              const resolved = await resolveFullPlayback(
+                track,
+                audioQualityRef.current,
+                abortController.signal,
+                { providerMs: 5500, raceMs: 6000 }
+              );
+              if (resolved.engine === 'html-audio' && (resolved.playableUrl || resolved.directBrowserUrl)) {
+                const rawUrl = resolved.playableUrl || resolved.directBrowserUrl!;
+                serverPlayableUrl = rawUrl.startsWith('/api/') ? apiUrl(rawUrl) : rawUrl;
+                serverResolvedDuration = resolved.resolvedDuration || track.duration;
+                serverProviderLabel = resolved.providerLabel;
+              }
+            } catch {
+              // Fall through cleanly
+            }
           }
-        );
+        }
+
         if (reqId !== playRequestIdRef.current) return;
 
         setPlaybackOrigin('stream');
         activeOriginRef.current = 'stream';
-        setProviderLabel(resolved.providerLabel);
-        if (resolved.resolvedDuration && resolved.resolvedDuration > 0) {
-          resolvedDurationRef.current = resolved.resolvedDuration;
-          setDuration(resolved.resolvedDuration);
-          syncMediaSessionPosition(0, resolved.resolvedDuration);
+        if (serverResolvedDuration && serverResolvedDuration > 0) {
+          resolvedDurationRef.current = serverResolvedDuration;
+          setDuration(serverResolvedDuration);
+          syncMediaSessionPosition(0, serverResolvedDuration);
         }
 
-        // Case A: Direct HTML5 Audio with automatic chained fallback (CORS DSP -> Direct Non-CORS -> Proxy)
-        if (resolved.engine === 'html-audio' && (resolved.playableUrl || resolved.directBrowserUrl)) {
-          const proxyOrPrimaryUrl = resolved.playableUrl
-            ? resolved.playableUrl.startsWith('/api/')
-              ? apiUrl(resolved.playableUrl)
-              : resolved.playableUrl
-            : resolved.directBrowserUrl!;
-
-          const directUrl = resolved.directBrowserUrl || proxyOrPrimaryUrl;
-          activeStreamUrlForCacheRef.current = proxyOrPrimaryUrl;
-
-          // If residential Piped/Invidious direct URL (googlevideo), try non-CORS direct first so browser IP works cleanly!
-          if (resolved.requiresDirectNoCors && directAudioRef.current) {
-            setPlaybackStatusText(`Memutar via ${resolved.providerLabel}...`);
-            const directOk = await playHtmlAudio(
-              directAudioRef.current,
-              'direct',
-              directUrl,
-              resolved.resolvedDuration || track.duration
-            );
-            if (directOk) return;
+        // Attempt HTML5 Audio ONCE when server stream succeeded
+        if (serverPlayableUrl) {
+          setProviderLabel(serverProviderLabel);
+          activeStreamUrlForCacheRef.current = serverPlayableUrl;
+          const targetEl = dspAudioRef.current || directAudioRef.current;
+          const targetChan: 'dsp' | 'direct' = dspAudioRef.current ? 'dsp' : 'direct';
+          if (targetEl) {
+            setPlaybackStatusText(`Memutar via ${serverProviderLabel}...`);
+            const ok = await playHtmlAudio(targetEl, targetChan, serverPlayableUrl, serverResolvedDuration);
+            if (ok) return;
           }
-
-          // Try DSP Web Audio 5-Band EQ channel
-          if (dspAudioRef.current) {
-            setPlaybackStatusText(`Memutar via ${resolved.providerLabel}...`);
-            const dspOk = await playHtmlAudio(
-              dspAudioRef.current,
-              'dsp',
-              proxyOrPrimaryUrl,
-              resolved.resolvedDuration || track.duration
-            );
-            if (dspOk) return;
-          }
-
-          // Fallback: non-CORS direct channel
-          if (directAudioRef.current && !resolved.requiresDirectNoCors) {
-            const directOk = await playHtmlAudio(
-              directAudioRef.current,
-              'direct',
-              directUrl,
-              resolved.resolvedDuration || track.duration
-            );
-            if (directOk) return;
-          }
-
-          // Stream URL expired/blocked -> invalidate resolve cache before falling back
           void invalidateCachedResolvedStream(track.id);
         }
 
-        // Case B: Policy-Compliant Visible YouTube IFrame ("Mode Video", >= 200x200px)
-        const ytId = resolved.videoId || track.videoId;
+        // Permanent Lock to Official YouTube IFrame (ytPlayerRef) until track ends
+        const ytId = track.videoId;
         if (ytId) {
+          youtubeLockedTrackIdRef.current = track.id;
           activeChannelRef.current = 'youtube';
           setDspMode('direct');
-          setProviderLabel('YouTube Mode Video');
-          setPlaybackStatusText('Memuat YouTube Mode Video...');
+          setProviderLabel('YouTube Audio');
+          setPlaybackStatusText('Memuat YouTube...');
           await ensureYouTubePlayer(ytId, reqId, timeoutBudget.ytApiMs, timeoutBudget.ytInitMs);
           return;
         }
@@ -2009,14 +2042,35 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setIsLoading(true);
     setPlaybackStatusText('Mencari versi lain lagu ini...');
     const altBudget = computeAdaptiveTimeouts(loadTimeoutSecRef.current);
+
+    // Clean noisy YouTube title tokens into 3-4 core words for accurate alternate search
+    const coreWords = track.title
+      .replace(/[\(\[][^\)\]]*[\)\]]/g, ' ')
+      .replace(
+        /\b(full\s*song|viral|tiktok|tik\s*tok|202\d|official|video|music|audio|lyrics?|lirik|hd|4k|mv|slowed|slow\s*bass|full\s*bass|terbaru|remix|jedag\s*jedug)\b/gi,
+        ' '
+      )
+      .replace(/[^a-zA-Z0-9\u00c0-\u024f\s]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 2)
+      .slice(0, 4)
+      .join(' ');
+
+    const cleanedTrack: Track = {
+      ...track,
+      title: coreWords || track.title,
+    };
+
     try {
       const alts = await withTimeout(
-        findAlternateVersions(track, triedVideoIdsRef.current),
+        findAlternateVersions(cleanedTrack, triedVideoIdsRef.current),
         altBudget.alternateSearchMs,
         'find-alternate'
       );
       if (alts.length > 0) {
         const chosen = alts[0];
+        youtubeLockedTrackIdRef.current = null;
         // Update current queue slot with working alternate version
         setQueue((prev) =>
           prev.map((item, idx) => (idx === queueIndexRef.current ? chosen : item))
@@ -2044,6 +2098,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           contextList.every((t, i) => t.id === queueRef.current[i]?.id));
 
       if (contextList && contextList.length > 0) {
+        setIsPlaylistContext(true);
         const idx = contextList.findIndex((t) => t.id === track.id);
         if (idx >= 0) {
           setQueue(contextList);
@@ -2056,15 +2111,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           setQueueIndex(0);
         }
       } else {
-        const existingIdx = queueRef.current.findIndex((t) => t.id === track.id);
-        if (existingIdx >= 0) {
-          setQueueIndex(existingIdx);
-        } else {
-          const nextQueue = [...queueRef.current, track];
-          setQueue(nextQueue);
-          queueRef.current = nextQueue;
-          setQueueIndex(nextQueue.length - 1);
-        }
+        setIsPlaylistContext(false);
+        const nextQueue = [track];
+        setQueue(nextQueue);
+        queueRef.current = nextQueue;
+        setQueueIndex(0);
       }
 
       // Fast path on native Android: if track is already in the loaded native queue, jump without rebuilding ExoPlayer playlist
@@ -3366,6 +3417,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     currentTrack,
     queue,
     queueIndex,
+    isPlaylistContext,
     isPlaying,
     isLoading,
     currentTime,

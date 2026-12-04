@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { deduplicateQueue, replaceUpcomingQueue } from '../../player/queueController';
+import {
+  buildPlaylistQueueState,
+  deduplicateQueue,
+  replaceUpcomingQueue,
+  shouldAutoPopulateSmartQueue,
+} from '../../player/queueController';
 import type { LyricsCandidate, Track } from '../../types/music';
 import { normalizeLyricsQuery, scoreLrclibCandidate } from '../../utils/colorAndLyrics';
-import { analyzeTrackPsychology, normalizeTrackMetadata } from '../../utils/musicPsychology';
+import {
+  analyzeTrackPsychology,
+  detectStrictVibeProfile,
+  normalizeTrackMetadata,
+} from '../../utils/musicPsychology';
 import {
   isCompilationOrSpamTrack,
   isSameSongDuplicate,
@@ -171,9 +180,79 @@ describe('v5.4 Smart Seed-Matched Queue & 3-Layer LRCLIB Lyrics Engine', () => {
     const mahaliniCount = ranked.filter((t) => t.artist === 'Mahalini').length;
     expect(mahaliniCount).toBe(2);
 
-    // Indonesian ballads ranked ahead of Phonk
-    expect(ids.indexOf('id-1')).toBeLessThan(ids.indexOf('phonk-1'));
-    expect(ids.indexOf('id-4')).toBeLessThan(ids.indexOf('phonk-1'));
+    // Hard Vibe Lock: unrelated Phonk track is strictly rejected for indo-sad seed!
+    expect(ids).not.toContain('phonk-1');
+    expect(ids).toContain('id-1');
+    expect(ids).toContain('id-4');
+  });
+
+  it('enforces 100% pure Playlist queue without Auto-Radio injection and locks strict Vibes for DJ Jawa, Indo Sad & English Sad', () => {
+    // 1. Pure Playlist queue order preserved & Auto-Radio blocked while in playlist context
+    const plTracks = [
+      makeTrack({ id: 'p1', title: 'Lagu Satu', artist: 'Artis A' }),
+      makeTrack({ id: 'p2', title: 'Lagu Dua', artist: 'Artis B' }),
+      makeTrack({ id: 'p3', title: 'Lagu Tiga', artist: 'Artis C' }),
+    ];
+    const plState = buildPlaylistQueueState(plTracks, 'p2');
+    expect(plState.items.map((t) => t.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(plState.currentIndex).toBe(1);
+    expect(
+      shouldAutoPopulateSmartQueue({ isPlaylistContext: true, queueLength: 1, autoRadioEnabled: true })
+    ).toBe(false);
+    expect(
+      shouldAutoPopulateSmartQueue({ isPlaylistContext: false, queueLength: 1, autoRadioEnabled: true })
+    ).toBe(true);
+
+    // 2. DJ NEGORO ANGIN SLOW VIRAL TIKTOK -> dj-jawa (strictly rejects Dangdut Koplo!)
+    const djJawaSeed = makeTrack({
+      id: 'dj-seed',
+      title: 'DJ NEGORO ANGIN SLOW VIRAL TIKTOK',
+      artist: 'DJ Remix Channel',
+      genre: 'DJ Remix',
+    });
+    expect(detectStrictVibeProfile(djJawaSeed)).toBe('dj-jawa');
+
+    const djRanked = rankSmartQueueCandidates(djJawaSeed, [
+      makeTrack({ id: 'dj-ok', title: 'DJ Klebus Slow Bass Viral TikTok', artist: 'DJ Jawa' }),
+      makeTrack({ id: 'koplo-no', title: 'Cundamani (Live Dangdut Koplo)', artist: 'Denny Caknan' }),
+      makeTrack({ id: 'sad-no', title: 'Pesan Terakhir', artist: 'Lyodra' }),
+    ]);
+    expect(djRanked.map((t) => t.id)).toEqual(['dj-ok']);
+
+    // 3. Lyodra - Pesan Terakhir -> indo-sad (strictly rejects DJ & Dangdut!)
+    const indoSadSeed = makeTrack({
+      id: 'indo-sad-seed',
+      title: 'Lyodra - Pesan Terakhir',
+      artist: 'Lyodra',
+    });
+    expect(detectStrictVibeProfile(indoSadSeed)).toBe('indo-sad');
+    const indoSadRanked = rankSmartQueueCandidates(indoSadSeed, [
+      makeTrack({ id: 'bernadya-ok', title: 'Satu Bulan', artist: 'Bernadya' }),
+      makeTrack({ id: 'dj-no', title: 'DJ Rungkad Full Bass Remix', artist: 'DJ Viral' }),
+      makeTrack({ id: 'dangdut-no', title: 'Rungkad Koplo', artist: 'Happy Asmara' }),
+    ]);
+    expect(indoSadRanked.map((t) => t.id)).toEqual(['bernadya-ok']);
+
+    // 4. Billie Eilish / Joji -> en-sad (strictly rejects Indonesian songs!)
+    const billieSeed = makeTrack({
+      id: 'en-1',
+      title: 'Billie Eilish - Birds of a Feather',
+      artist: 'Billie Eilish',
+    });
+    const jojiSeed = makeTrack({
+      id: 'en-2',
+      title: 'Joji - Glimpse of Us',
+      artist: 'Joji',
+    });
+    expect(detectStrictVibeProfile(billieSeed)).toBe('en-sad');
+    expect(detectStrictVibeProfile(jojiSeed)).toBe('en-sad');
+
+    const enRanked = rankSmartQueueCandidates(jojiSeed, [
+      makeTrack({ id: 'conan-ok', title: 'Heather', artist: 'Conan Gray' }),
+      makeTrack({ id: 'indo-no', title: 'Sial', artist: 'Mahalini' }),
+      makeTrack({ id: 'dj-indo-no', title: 'DJ Slow Bass Viral', artist: 'DJ Indo' }),
+    ]);
+    expect(enRanked.map((t) => t.id)).toEqual(['conan-ok']);
   });
 
   it('deduplicates and replaces upcoming queue while preserving active track', () => {

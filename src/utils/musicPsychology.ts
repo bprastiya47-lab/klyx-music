@@ -10,6 +10,21 @@ export type TrackLanguageProfile =
   | 'lofi'
   | 'global';
 
+export type StrictVibeProfile =
+  | 'dj-jawa'
+  | 'dj-remix'
+  | 'indo-sad'
+  | 'indo-pop'
+  | 'en-sad'
+  | 'en-pop'
+  | 'en-rock'
+  | 'en-hiphop'
+  | 'dangdut'
+  | 'phonk'
+  | 'kpop'
+  | 'jpop'
+  | 'lofi';
+
 export interface NormalizedTrackIdentity {
   cleanTitle: string;
   cleanArtist: string;
@@ -30,6 +45,7 @@ export interface PsychoacousticProfile {
   recommendedFilter: SearchFilterMode;
   similarQuery: string;
   languageProfile: TrackLanguageProfile;
+  vibeProfile: StrictVibeProfile;
   cleanTitle: string;
   cleanArtist: string;
 }
@@ -155,32 +171,97 @@ export function canonicalTitleKey(rawTitle: string): string {
     .trim();
 }
 
-export function detectTrackLanguageProfile(track: Track): TrackLanguageProfile {
+const DJ_REMIX_REGEX =
+  /(\bdj\b|\brmx\b|remix|slow\s*bass|full\s*bass|jedag\s*jedug|breakbeat|funkot|viral\s*tik\s*tok|tik\s*tok\s*viral|dj\s*slow|bass\s*glerr|horeg)/i;
+
+const JAWA_TERMS_REGEX =
+  /\b(jawa|negoro|angin|tresno|ati|kangen|loro|klebus|rungkad|rasah|ambyar|ngawi|kartonyono|bojo|wes|kowe|cidro|mendung|udan|sewu|lintang|cundamani|kalih\s*welasku|dumes|nemen|sanes|wong|opo|ora|iso)\b/i;
+
+const DANGDUT_REGEX =
+  /(dangdut|koplo|orkes|campursari|denny\s*caknan|happy\s*asmara|yeni\s*inka|guyon\s*waton|om\s*adella|pallapa|ndarboy|aftershine|gilga|niken\s*salindry|difarina)/i;
+
+const INDO_SAD_ARTISTS_REGEX =
+  /(lyodra|bernadya|mahalini|fabio\s*asher|nadin\s*amizah|tulus|tiara\s*andini|keisya\s*levronka|hindia|feast|sal\s*priadi|juicy\s*luicy|ziva\s*magnolya|anggi\s*marito|andmesh|virgoun|budi\s*doremi|fiersa\s*besari|mario\s*g\.?\s*klau|nyoman\s*paul|rony\s*parulian|nabila\s*taqiyyah|raisa|rossa|judika|cakra\s*khan)/i;
+
+const INDO_SAD_KEYWORDS_REGEX =
+  /(ballad|galau|sedih|patah\s*hati|luka|terakhir|pergi|rindu|sial|menyesal|tak\s*segampang|bertaut|evaluasi|hati-hati\s*di\s*jalan|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|hilang|kenangan|sendiri)/i;
+
+const INDO_GENERAL_REGEX =
+  /(indonesia|pop\s*indo|lagu\s*indo|sheila\s*on\s*7|dewa\s*19|noah|peterpan|maliq|rizky\s*febian|pamungkas|ungu|armada|st12|kangen\s*band|fourtwnty|payung\s*teduh|reality\s*club|afgan|salma\s*salsabil|yovie|arsy\s*widianto|cinta|hatiku|kekasih|senja|malam\s*ini|pulang|bahagia|sempurna)/i;
+
+const EN_SAD_ARTISTS_REGEX =
+  /(billie\s*eilish|joji|adele|olivia\s*rodrigo|sam\s*smith|conan\s*gray|cigarettes\s*after\s*sex|lord\s*huron|lana\s*del\s*rey|mitski|phoebe\s*bridgers|lewis\s*capaldi|sasha\s*alex\s*sloan|gracie\s*abrams|laufey|frank\s*ocean|d4vd|wave\s*to\s*earth)/i;
+
+const EN_SAD_KEYWORDS_REGEX =
+  /(sad|heartbreak|lonely|cry|glimpse\s*of\s*us|birds\s*of\s*a\s*feather|acoustic\s*ballad|broken|tears|miss\s*you|hurt|depressed|melancholy|ballad|slow\s*dance|all\s*too\s*well|drivers\s*license|vampire|someone\s*like\s*you)/i;
+
+/**
+ * Strict Vibe + Language + Sub-Genre Classifier (v6.0 Hotfix Final).
+ * Locks every song to its exact vibe so Auto-Radio never mixes incompatible genres/languages.
+ */
+export function detectStrictVibeProfile(track: Track): StrictVibeProfile {
   const hay = `${track.title} ${track.artist} ${track.genre || ''} ${track.album || ''}`.toLowerCase();
 
-  if (/(dangdut|koplo|campursari|denny caknan|happy asmara|yeni inka|guyon waton|om adella|pallapa|ambyar|jawa|ndarboy|aftershine)/.test(hay)) {
-    return 'dangdut';
-  }
-  if (/[\uac00-\ud7af]/.test(hay) || /(k-?pop|bts|blackpink|newjeans|aespa|twice|stray kids|seventeen|ive|le sserafim|iu\b|jungkook|exo|nct|ost korea|korean)/.test(hay)) {
-    return 'kpop';
-  }
-  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(hay) || /(j-?pop|city pop|anime|yoasobi|ado\b|fujii kaze|vaundy|kenshi yonezu|radwimps|aimyon|official hige dandism|lisa\s+anime)/.test(hay)) {
-    return 'jpop';
-  }
-  if (/(phonk|drift phonk|brazilian funk|funk mandel|montagem|kordhell|interworld)/.test(hay)) {
+  if (/(phonk|drift\s*phonk|brazilian\s*funk|funk\s*mandel|montagem|kordhell|interworld)/.test(hay)) {
     return 'phonk';
   }
-  if (/(lofi|lo-fi|chillhop|study beats|deep focus|ambient sleep|piano relaxing|instrumental beats)/.test(hay)) {
+  if (DJ_REMIX_REGEX.test(hay)) {
+    return JAWA_TERMS_REGEX.test(hay) ? 'dj-jawa' : 'dj-remix';
+  }
+  if (DANGDUT_REGEX.test(hay)) {
+    return 'dangdut';
+  }
+  if (/[\uac00-\ud7af]/.test(hay) || /(k-?pop|bts|blackpink|newjeans|aespa|twice|stray\s*kids|seventeen|ive\b|le\s*sserafim|iu\b|jungkook|exo\b|nct\b|ost\s*korea|korean)/.test(hay)) {
+    return 'kpop';
+  }
+  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(hay) || /(j-?pop|city\s*pop|anime|yoasobi|ado\b|fujii\s*kaze|vaundy|kenshi\s*yonezu|radwimps|aimyon|official\s*hige\s*dandism)/.test(hay)) {
+    return 'jpop';
+  }
+  if (/(lofi|lo-fi|chillhop|study\s*beats|deep\s*focus|ambient\s*sleep|piano\s*relaxing|instrumental\s*beats)/.test(hay)) {
     return 'lofi';
   }
-  if (
-    /(lyodra|tiara andini|mahalini|tulus|hindia|pamungkas|rizky febian|raisa|juicy luicy|bernadya|sal priadi|nadin amizah|sheila on 7|dewa 19|noah|peterpan|maliq|virgoun|budi doremi|fabio asher|ziva magnolya|keisya levronka|andmesh|mario g\.?\s*klau|yovie|arsy widianto|ungu|armada|st12|kangen band|fiersa besari|fourtwnty|payung teduh|feast|reality club|rossa|afgan|judika|cakra khan|bunga citra lestari|anggi marito|nyoman paul|rony parulian|nabila taqiyyah|salma salsabil|indonesia|pop indo|galau|lagu indo|pesan terakhir|sial|komang|evaluasi|hati-hati di jalan|tak segampang itu|monokrom|bertaut|mesra-mesraannya|satu bulan|untungnya|cinta|rindu|hatiku|kekasih|terakhir|kenangan|sempurna|sepihak|bertahan|menyesal|pergi|pulang|sendiri|malam ini|senja|bukan untukku|aku yang salah)/.test(
-      hay
-    )
-  ) {
+  if (INDO_SAD_ARTISTS_REGEX.test(hay) || (INDO_GENERAL_REGEX.test(hay) && INDO_SAD_KEYWORDS_REGEX.test(hay)) || INDO_SAD_KEYWORDS_REGEX.test(hay)) {
+    // Disambiguate English "ballad" keyword when no Indonesian signal exists
+    const hasIndoSignal = INDO_SAD_ARTISTS_REGEX.test(hay) || INDO_GENERAL_REGEX.test(hay) || /(galau|sedih|patah\s*hati|luka|terakhir|pergi|rindu|sial|menyesal|tak\s*segampang|bertaut|evaluasi|hati-hati|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|kenangan|sendiri)/i.test(hay);
+    if (hasIndoSignal) return 'indo-sad';
+  }
+  if (INDO_GENERAL_REGEX.test(hay) || JAWA_TERMS_REGEX.test(hay)) {
+    return 'indo-pop';
+  }
+  if (EN_SAD_ARTISTS_REGEX.test(hay) || EN_SAD_KEYWORDS_REGEX.test(hay)) {
+    return 'en-sad';
+  }
+  if (/(rock|metal|punk|grunge|alternative\s*rock|indie\s*rock|linkin\s*park|arctic\s*monkeys|radiohead|nirvana|queen\b|coldplay|green\s*day|bring\s*me\s*the\s*horizon)/.test(hay)) {
+    return 'en-rock';
+  }
+  if (/(hip\s*hop|rap\b|trap\b|drill\b|kendrick|drake\b|travis\s*scott|kanye|eminem|21\s*savage|metro\s*boomin|sza\b|r&b|\brnb\b)/.test(hay)) {
+    return 'en-hiphop';
+  }
+  return 'en-pop';
+}
+
+export function isStrictVibeCompatible(
+  seedVibe: StrictVibeProfile,
+  candidateVibe: StrictVibeProfile
+): boolean {
+  if (seedVibe === candidateVibe) return true;
+  if (seedVibe === 'dj-jawa' && candidateVibe === 'dj-remix') return true;
+  if (seedVibe === 'dj-remix' && candidateVibe === 'dj-jawa') return true;
+  if (seedVibe === 'indo-pop' && candidateVibe === 'indo-sad') return true;
+  if (seedVibe === 'en-pop' && candidateVibe === 'en-sad') return true;
+  return false;
+}
+
+export function detectTrackLanguageProfile(track: Track): TrackLanguageProfile {
+  const vibe = detectStrictVibeProfile(track);
+  if (vibe === 'dangdut') return 'dangdut';
+  if (vibe === 'kpop') return 'kpop';
+  if (vibe === 'jpop') return 'jpop';
+  if (vibe === 'phonk') return 'phonk';
+  if (vibe === 'lofi') return 'lofi';
+  if (vibe === 'indo-sad' || vibe === 'indo-pop' || vibe === 'dj-jawa' || vibe === 'dj-remix') {
     return 'id';
   }
-
   return 'western';
 }
 
@@ -252,6 +333,7 @@ function hashNormalized(input: string): number {
  */
 export function analyzeTrackPsychology(track: Track): PsychoacousticProfile {
   const norm = normalizeTrackMetadata(track.title, track.artist);
+  const vibeProfile = detectStrictVibeProfile(track);
   const languageProfile = detectTrackLanguageProfile(track);
   const hay = `${norm.cleanTitle} ${norm.cleanArtist} ${track.genre} ${track.album || ''}`.toLowerCase();
   const seed = hashNormalized(track.id);
@@ -345,6 +427,7 @@ export function analyzeTrackPsychology(track: Track): PsychoacousticProfile {
     recommendedFilter: filter,
     similarQuery,
     languageProfile,
+    vibeProfile,
     cleanTitle: norm.cleanTitle,
     cleanArtist: norm.cleanArtist,
   };

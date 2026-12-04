@@ -112,6 +112,34 @@ export function clearQueueKeepCurrent(state: QueueState): QueueState {
 }
 
 /**
+ * Builds a 100% pure Playlist / Offline Deck / Album queue preserving exact track order
+ * with zero Auto-Radio injection.
+ */
+export function buildPlaylistQueueState(playlistTracks: Track[], startTrackId: string): QueueState {
+  const cleanList = [...playlistTracks];
+  if (cleanList.length === 0) return { items: [], currentIndex: -1 };
+  const idx = cleanList.findIndex((t) => t.id === startTrackId);
+  return {
+    items: cleanList,
+    currentIndex: idx >= 0 ? idx : 0,
+  };
+}
+
+/**
+ * Strict guard: Auto-Radio may ONLY auto-populate when playing a single track from Home/Search,
+ * NEVER while inside a Playlist, Offline Deck, or Album.
+ */
+export function shouldAutoPopulateSmartQueue(params: {
+  isPlaylistContext: boolean;
+  queueLength: number;
+  autoRadioEnabled: boolean;
+}): boolean {
+  if (params.isPlaylistContext) return false;
+  if (!params.autoRadioEnabled) return false;
+  return params.queueLength <= 1;
+}
+
+/**
  * Replaces all upcoming tracks (after currentIndex) with a fresh Smart Queue list,
  * preserving the currently playing track and any already-played history before it.
  */
