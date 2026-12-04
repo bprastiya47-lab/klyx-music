@@ -45,7 +45,14 @@ import {
   type VideoModePreference,
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { ensureAccessibleColor } from '../utils/contrastGuard';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
+import {
+  computeCapoFret,
+  parseEnhancedLrc,
+  saveTimedMoment,
+  transposeChord,
+} from '../services/lyricsAndChords';
 import {
   dismissIosScreenNote,
   hasDismissedIosScreenNote,
@@ -78,6 +85,9 @@ interface DynamicIslandPlayerProps {
   onOpenContextMenu: (track: Track) => void;
   onFindSimilarByPsychology: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
+  onOpenStudio?: () => void;
+  onOpenSocial?: () => void;
+  onOpenDriving?: () => void;
 }
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
@@ -150,9 +160,15 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onOpenContextMenu,
   onFindSimilarByPsychology,
   onShareTrack,
+  onOpenStudio,
+  onOpenSocial,
+  onOpenDriving,
 }) => {
   const t = getTranslations(language);
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
+  const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'vinyl' | 'cinema'>('modern');
+  const [chordTranspose, setChordTranspose] = useState(0);
+  const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
   const [lyricsFullscreen, setLyricsFullscreen] = useState(false);
   const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
@@ -304,6 +320,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     }
     return idx;
   }, [player.currentTime, player.lyrics?.synced]);
+
+  const safeAccentColor = useMemo(
+    () => ensureAccessibleColor('#B8E04A', '#0C100D'),
+    []
+  );
+
+  const enhancedSampleLineCount = useMemo(() => {
+    const raw = player.lyrics?.plain || '';
+    return raw.includes('<') ? parseEnhancedLrc(raw).length : 0;
+  }, [player.lyrics?.plain]);
+
+  const lastArtworkTapRef = useRef<number>(0);
+  const artworkSwipeRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if ((!expanded && !lyricsFullscreen) || activeLyricIndex < 0) return;
@@ -929,20 +958,83 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 {/* HERO FULL-BLEED COVER COLUMN */}
                 <div className="lg:col-span-5 space-y-5">
                   <div
-                    onTouchStart={onExpandedHeaderTouchStart}
-                    onTouchEnd={onExpandedHeaderTouchEnd}
-                    className="relative w-full aspect-[4/4.2] sm:aspect-square lg:rounded-[28px] overflow-hidden bg-[#141B16]"
+                    className={`relative w-full ${
+                      playerVisualMode === 'cinema'
+                        ? 'aspect-[4/4.6] sm:aspect-[16/10]'
+                        : 'aspect-[4/4.2] sm:aspect-square'
+                    } lg:rounded-[28px] overflow-hidden bg-[#141B16] transition-all duration-300`}
+                    style={{
+                      boxShadow: `0 20px 60px -24px ${safeAccentColor}40`,
+                    }}
+                    onDoubleClick={() => {
+                      if (onToggleLike) {
+                        triggerHaptic(10);
+                        onToggleLike(track);
+                      }
+                    }}
+                    onTouchStart={(e) => {
+                      onExpandedHeaderTouchStart(e);
+                      const touch = e.touches[0];
+                      if (touch) artworkSwipeRef.current = { x: touch.clientX, y: touch.clientY };
+                    }}
+                    onTouchEnd={(e) => {
+                      onExpandedHeaderTouchEnd(e);
+                      const start = artworkSwipeRef.current;
+                      artworkSwipeRef.current = null;
+                      const touch = e.changedTouches[0];
+                      if (!start || !touch) return;
+                      const dx = touch.clientX - start.x;
+                      const dy = touch.clientY - start.y;
+                      if (Math.abs(dx) > 62 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                        triggerHaptic(8);
+                        if (dx < 0) player.nextTrack();
+                        else player.prevTrack();
+                        return;
+                      }
+                      const now = Date.now();
+                      if (now - lastArtworkTapRef.current < 300 && onToggleLike) {
+                        triggerHaptic(10);
+                        onToggleLike(track);
+                      }
+                      lastArtworkTapRef.current = now;
+                    }}
                   >
                     {(!player.youtubeVideoActive || videoMode === 'hidden') && (
-                      <TrackArtwork
-                        track={track}
-                        extraDataSaver={extraDataSaver}
-                        isOfflineSaved={isOfflineSaved}
-                        isActive
-                        preferHd
-                        size="lg"
-                        className="w-full h-full rounded-none"
-                      />
+                      playerVisualMode === 'vinyl' ? (
+                        <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(184,224,74,0.16),#0C100D_72%)] p-8">
+                          <div
+                            className={`relative w-full max-w-[260px] aspect-square rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#141B16_0px,#141B16_3px,#0B0F0C_4px,#0B0F0C_7px)] border border-white/15 shadow-[0_18px_50px_rgba(0,0,0,0.85)] ${
+                              player.isPlaying ? 'animate-[spin_14s_linear_infinite]' : ''
+                            }`}
+                          >
+                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[var(--takt-accent)]/40">
+                              <TrackArtwork
+                                track={track}
+                                extraDataSaver={extraDataSaver}
+                                isOfflineSaved={isOfflineSaved}
+                                isActive
+                                preferHd
+                                size="lg"
+                                className="w-full h-full rounded-full"
+                              />
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#0C100D] border-2 border-white/30"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <TrackArtwork
+                          track={track}
+                          extraDataSaver={extraDataSaver}
+                          isOfflineSaved={isOfflineSaved}
+                          isActive
+                          preferHd
+                          size="lg"
+                          className="w-full h-full rounded-none"
+                        />
+                      )
                     )}
 
                     {/* Visible >=200x200px YouTube Mode Video embedded cleanly in Now Playing cover area */}
@@ -1056,20 +1148,47 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       </div>
                     </div>
 
-                    {/* Centered Glass Pill Badge over Cover: "Visualizer" */}
+                    {/* Centered Glass Pill Badge over Cover: Mode Switcher + "Visualizer" */}
                     {!player.youtubeVideoActive && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setVisualizerFullscreen(true);
-                        }}
-                        aria-label="Buka Spectrum Visualizer layar penuh"
-                        className="absolute left-1/2 bottom-10 -translate-x-1/2 px-4 py-2 rounded-full takt-glass text-xs font-semibold text-white inline-flex items-center gap-2 hover:border-[var(--takt-accent)]/60 active:scale-95 transition-all cursor-pointer shadow-xl"
-                      >
-                        <AudioLines className="w-4 h-4 text-[var(--takt-accent)]" />
-                        <span>Visualizer</span>
-                      </button>
+                      <div className="absolute left-1/2 bottom-8 -translate-x-1/2 flex items-center gap-1.5 z-10">
+                        <div className="inline-flex items-center p-0.5 rounded-full takt-glass border border-white/10">
+                          {(
+                            [
+                              ['modern', 'Modern'],
+                              ['vinyl', 'Vinyl'],
+                              ['cinema', 'Cinema'],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setPlayerVisualMode(mode);
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                playerVisualMode === mode
+                                  ? 'bg-[var(--takt-accent)] text-[#0B0F0C]'
+                                  : 'text-white/75 hover:text-white'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setVisualizerFullscreen(true);
+                          }}
+                          aria-label="Buka Spectrum Visualizer layar penuh"
+                          className="px-3.5 py-1.5 rounded-full takt-glass text-[11px] font-semibold text-white inline-flex items-center gap-1.5 hover:border-[var(--takt-accent)]/60 active:scale-95 transition-all cursor-pointer shadow-xl"
+                        >
+                          <AudioLines className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                          <span>Visualizer</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1424,6 +1543,48 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         <span className="truncate">Serupa</span>
                       </button>
                     </div>
+
+                    {/* OMEGA Live Quick Actions (TAKT Studio · Kirim DM · Mode Berkendara) */}
+                    {(onOpenStudio || onOpenSocial || onOpenDriving) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {onOpenStudio && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              onOpenStudio();
+                            }}
+                            className="flex-1 min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-[var(--takt-accent)] cursor-pointer"
+                          >
+                            Buat Poster / Story
+                          </button>
+                        )}
+                        {onOpenSocial && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              onOpenSocial();
+                            }}
+                            className="flex-1 min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-white/85 cursor-pointer"
+                          >
+                            Kirim ke TAKT DM
+                          </button>
+                        )}
+                        {onOpenDriving && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              onOpenDriving();
+                            }}
+                            className="min-h-[34px] px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] font-medium text-white/75 cursor-pointer"
+                          >
+                            Berkendara
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1469,28 +1630,70 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <div className="rounded-[26px] bg-[#141B16] border border-white/[0.06] p-5 min-h-[280px] lg:min-h-[460px] flex flex-col">
                     {activeSubTab === 'lyrics' && (
                       <div className="flex-1 flex flex-col">
-                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
                           <span className="text-xs font-medium text-white/70">
                             {player.lyrics?.fromOffline
                               ? 'Lirik Offline Tersimpan'
                               : player.lyrics?.synced?.length
-                                ? `${player.lyrics.synced.length} baris tersinkron`
+                                ? `${player.lyrics.synced.length} baris tersinkron${enhancedSampleLineCount > 0 ? ' · Karaoke' : ''}`
                                 : 'LRCLIB'}
                           </span>
-                          {(player.lyrics?.synced?.length || player.lyrics?.plain) && (
+                          <div className="flex items-center gap-2">
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[10.5px] font-mono text-white/75">
+                              <span>Kunci {transposeChord('C', chordTranspose)}</span>
+                              <button
+                                type="button"
+                                onClick={() => setChordTranspose((v) => v - 1)}
+                                className="px-1 hover:text-[var(--takt-accent)] cursor-pointer"
+                                aria-label="Turunkan nada chord"
+                              >
+                                −
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setChordTranspose((v) => v + 1)}
+                                className="px-1 hover:text-[var(--takt-accent)] cursor-pointer"
+                                aria-label="Naikkan nada chord"
+                              >
+                                +
+                              </button>
+                              <span className="text-white/45">
+                                Capo {computeCapoFret(chordTranspose)}
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => {
                                 triggerHaptic(6);
-                                setLyricsFullscreen(true);
+                                saveTimedMoment({
+                                  trackId: track.id,
+                                  title: track.title,
+                                  artist: track.artist,
+                                  positionSec: Math.floor(player.currentTime),
+                                  note: `Momen favorit di ${formatDuration(player.currentTime)}`,
+                                });
+                                setMomentSavedNote(`Tersimpan di ${formatDuration(player.currentTime)}`);
+                                window.setTimeout(() => setMomentSavedNote(null), 2400);
                               }}
-                              aria-label="Buka lirik layar penuh"
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--takt-accent)] hover:underline cursor-pointer"
+                              className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[10.5px] font-medium text-white/80 cursor-pointer"
                             >
-                              <Maximize2 className="w-3.5 h-3.5" />
-                              <span>Layar Penuh</span>
+                              {momentSavedNote || 'Tandai Momen'}
                             </button>
-                          )}
+                            {(player.lyrics?.synced?.length || player.lyrics?.plain) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  setLyricsFullscreen(true);
+                                }}
+                                aria-label="Buka lirik layar penuh"
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--takt-accent)] hover:underline cursor-pointer"
+                              >
+                                <Maximize2 className="w-3.5 h-3.5" />
+                                <span>Layar Penuh</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex-1 max-h-[340px] lg:max-h-[420px] overflow-y-auto py-4 space-y-4 no-scrollbar">

@@ -1,13 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#0C100D"/>
-  <!-- Letter T formed by precision spectrum & beat bars -->
-  <!-- Top crossbar segments (3 balanced beat pulses) -->
-  <rect x="96" y="108" width="92" height="54" rx="18" fill="#B8E04A"/>
-  <rect x="210" y="96" width="92" height="66" rx="18" fill="#B8E04A"/>
-  <rect x="324" y="108" width="92" height="54" rx="18" fill="#B8E04A"/>
-  <!-- Center stem spectrum column -->
-  <rect x="220" y="186" width="72" height="226" rx="22" fill="#B8E04A"/>
-  <!-- Subtle side harmonic beat bars flanking stem (legible down to 16px) -->
-  <rect x="132" y="218" width="54" height="118" rx="18" fill="#EDEBE3" fill-opacity="0.28"/>
-  <rect x="326" y="250" width="54" height="86" rx="18" fill="#EDEBE3" fill-opacity="0.28"/>
+  <defs>
+    <linearGradient id="taktPrismBg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#151D17"/>
+      <stop offset="100%" stop-color="#0A0E0B"/>
+    </linearGradient>
+    <linearGradient id="taktPrismLime" x1="256" y1="96" x2="256" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CCF05E"/>
+      <stop offset="100%" stop-color="#9AC62E"/>
+    </linearGradient>
+  </defs>
+  <!-- Warm Charcoal Luxury Squircle -->
+  <rect width="512" height="512" rx="118" fill="url(#taktPrismBg)"/>
+  <rect x="18" y="18" width="476" height="476" rx="102" stroke="#EDEBE3" stroke-opacity="0.09" stroke-width="4"/>
+  <!-- Symmetrical Sonic Prism "T" Crossbar -->
+  <path d="M104 128 C104 114.7 114.7 104 128 104 H384 C397.3 104 408 114.7 408 128 V152 C408 165.3 397.3 176 384 176 H128 C114.7 176 104 165.3 104 152 Z" fill="url(#taktPrismLime)"/>
+  <!-- Precision Center Acoustic Stem -->
+  <rect x="220" y="196" width="72" height="216" rx="28" fill="url(#taktPrismLime)"/>
+  <!-- Symmetrical Flanking Sonic Pulse Bars -->
+  <rect x="134" y="218" width="48" height="122" rx="22" fill="#EDEBE3" fill-opacity="0.34"/>
+  <rect x="330" y="218" width="48" height="122" rx="22" fill="#EDEBE3" fill-opacity="0.34"/>
+  <!-- Subtle Outer Resonance Dots -->
+  <rect x="134" y="362" width="48" height="36" rx="18" fill="#B8E04A" fill-opacity="0.55"/>
+  <rect x="330" y="362" width="48" height="36" rx="18" fill="#B8E04A" fill-opacity="0.55"/>
 </svg>

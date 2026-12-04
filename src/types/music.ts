@@ -20,7 +20,9 @@ export type TrackSource =
   | 'archive'
   | 'deezer'
   | 'itunes'
-  | 'studio';
+  | 'studio'
+  | 'radio'
+  | 'local';
 
 export interface SearchFilterOption {
   id: SearchFilterMode;

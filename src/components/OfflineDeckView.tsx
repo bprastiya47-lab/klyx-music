@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { offlineMetaToTrack } from '../db/offlineStore';
+import { cleanTrackTitleAndArtist } from '../services/metadataEnricher';
+import { sanitizeMetadataText, scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import type { DataUsageStats, DownloadState, OfflineTrackMeta, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatBytes, formatDuration } from '../utils/dataTracker';
@@ -67,6 +69,37 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
     null
   );
   const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+
+  const handleImportLocalAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+      const scan = scanAudioFileMagicBytes(head);
+      if (!scan.safe) {
+        setImportFeedback(scan.reason || 'Berkas ditolak oleh penjaga anti-malware S16.');
+        return;
+      }
+      const rawName = sanitizeMetadataText(file.name.replace(/\.[^.]+$/, ''), 120);
+      const { cleanTitle, cleanArtist } = cleanTrackTitleAndArtist(rawName, 'Audio Lokal');
+      const localTrack: Track = {
+        id: `local-${Date.now()}`,
+        title: cleanTitle,
+        artist: cleanArtist,
+        genre: `Lokal (${scan.format?.toUpperCase() || 'AUDIO'})`,
+        duration: 210,
+        artworkUrl: null,
+        streamUrl: URL.createObjectURL(file),
+        source: 'local',
+      };
+      setImportFeedback(`Lolos verifikasi S16 (${scan.format?.toUpperCase()}) · Memutar "${cleanTitle}"`);
+      onPlayTrack(localTrack, [localTrack]);
+    } catch {
+      setImportFeedback('Gagal membaca berkas audio lokal.');
+    }
+  };
   const isIOSDevice =
     typeof navigator !== 'undefined' &&
     (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -179,8 +212,21 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               )}
               <span>Paket Studio 0 KB</span>
             </button>
+            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#B8E04A]/30 text-[12.5px] font-medium text-[#B8E04A] inline-flex items-center gap-1.5 cursor-pointer">
+              <HardDrive className="w-3.5 h-3.5" />
+              <span>Impor Audio Lokal (S16)</span>
+              <input
+                type="file"
+                accept="audio/*,.flac,.mp3,.wav,.ogg,.m4a,.opus"
+                onChange={handleImportLocalAudio}
+                className="hidden"
+              />
+            </label>
           </div>
         </div>
+        {importFeedback && (
+          <p className="font-mono text-[11px] text-[#B8E04A]">{importFeedback}</p>
+        )}
 
         {/* Lime Storage Bar */}
         <div className="space-y-1.5">

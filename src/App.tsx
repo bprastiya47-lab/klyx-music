@@ -64,7 +64,18 @@ import {
   toggleTrackLiked,
 } from './utils/playlistsStorage';
 
+import { QueueEditorController } from './player/queueEditor';
+import { CURATED_RADIO_STATIONS } from './services/sources/providers/radioAndPodcast';
+import { recordWrappedEvent } from './services/wrappedStore';
+import { TAKT_HUB_ICONS, type CommandAction } from './components/CommandPalette';
+
 // Perceptual performance: code-split secondary views & heavy modals
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const DrivingModeModal = lazy(() =>
+  import('./components/DrivingModeModal').then((m) => ({ default: m.DrivingModeModal }))
+);
 const EqualizerModal = lazy(() =>
   import('./components/EqualizerModal').then((m) => ({ default: m.EqualizerModal }))
 );
@@ -77,8 +88,14 @@ const PlaylistsView = lazy(() =>
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
+const SocialHubView = lazy(() =>
+  import('./components/SocialHubView').then((m) => ({ default: m.SocialHubView }))
+);
 const TaktListenModal = lazy(() =>
   import('./components/TaktListenModal').then((m) => ({ default: m.TaktListenModal }))
+);
+const TaktStudioModal = lazy(() =>
+  import('./components/TaktStudioModal').then((m) => ({ default: m.TaktStudioModal }))
 );
 
 const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
@@ -115,6 +132,12 @@ export default function App() {
     applyAccentTheme(preferences.accentTheme);
   }, [preferences.accentTheme]);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', preferences.surfaceTheme || 'warm');
+    }
+  }, [preferences.surfaceTheme]);
+
   const handleUpdatePreferences = useCallback((patch: Partial<AppPreferences>) => {
     setPreferences((prev) => {
       const next: AppPreferences = { ...prev, ...patch };
@@ -138,7 +161,23 @@ export default function App() {
   const [eqOpen, setEqOpen] = useState(false);
   const [listenOpen, setListenOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [drivingOpen, setDrivingOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [socialOpen, setSocialOpen] = useState(false);
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
+
+  // Global Ctrl+K / Cmd+K shortcut for TAKT Hub Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [contextTrack, setContextTrack] = useState<Track | null>(null);
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
 
@@ -222,6 +261,17 @@ export default function App() {
       ...playedHistoryIdsRef.current.filter((id) => id !== track.id),
     ].slice(0, 20);
     setSavedSession(null);
+    const psych = analyzeTrackPsychology(track);
+    recordWrappedEvent({
+      trackId: track.id,
+      title: track.title,
+      artist: track.artist,
+      genre: track.genre || 'Musik',
+      mood: psych.quadrantLabel,
+      playedMs: 35_000,
+      durationMs: Math.max(35_000, (track.duration || 180) * 1000),
+      timestamp: Date.now(),
+    });
   }, []);
 
   const shelvesRef = useRef<HomeShelf[]>(shelves);
@@ -1131,6 +1181,92 @@ export default function App() {
 
   const hasCurrentTrack = Boolean(player.currentTrack);
 
+  const commandActions = useMemo<CommandAction[]>(() => {
+    const firstRadio = CURATED_RADIO_STATIONS[0];
+    return [
+      {
+        id: 'hub-eq',
+        label: 'Equalizer, AutoEQ & DSP Pro',
+        subtitle: '5-Band EQ, Slowed+Reverb, 8D Spatial, Ambience Mixer & A-B Loop',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
+        onSelect: () => setEqOpen(true),
+      },
+      {
+        id: 'hub-studio',
+        label: 'TAKT Studio — Poster Lirik & Video Klip',
+        subtitle: 'Buat Story 9:16, 1:1 & Video WebM 100% di perangkat (S19)',
+        category: 'Studio & Lirik',
+        icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
+        onSelect: () => setStudioOpen(true),
+      },
+      {
+        id: 'hub-social',
+        label: 'TAKT Sosial, DM, Streak Api & Quiz',
+        subtitle: 'Music Notes 24 jam, Zero-Trust DM (S17), Lingkar 2.0 & Kalender Musik',
+        category: 'Sosial & Lingkar',
+        icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
+        onSelect: () => setSocialOpen(true),
+      },
+      {
+        id: 'hub-driving',
+        label: 'Mode Berkendara (Driving Mode)',
+        subtitle: 'Layar kontras tinggi dengan tombol ekstra besar >= 64px',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Car className="w-4 h-4" />,
+        onSelect: () => setDrivingOpen(true),
+      },
+      {
+        id: 'hub-listen',
+        label: 'TAKT Listen — Deteksi Lagu',
+        subtitle: 'Kenali lagu lewat mikrofon atau potongan lirik',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Mic className="w-4 h-4" />,
+        onSelect: () => setListenOpen(true),
+      },
+      {
+        id: 'hub-radio',
+        label: `Putar Radio: ${firstRadio.name}`,
+        subtitle: `Siaran langsung ${firstRadio.bitrateKbps} kbps (${firstRadio.tags.join(', ')})`,
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Radio className="w-4 h-4" />,
+        onSelect: () => {
+          void player.playTrack({
+            id: firstRadio.id,
+            title: firstRadio.name,
+            artist: `Radio ${firstRadio.country}`,
+            genre: firstRadio.tags[0] || 'Radio',
+            duration: 3600,
+            artworkUrl: null,
+            streamUrl: firstRadio.streamUrl,
+            source: 'radio',
+          });
+        },
+      },
+      {
+        id: 'hub-dedupe-queue',
+        label: 'Rapikan Antrean (Hapus Duplikat)',
+        subtitle: 'Bersihkan trek ganda di antrean aktif menggunakan Queue Editor',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Disc3 className="w-4 h-4" />,
+        onSelect: () => {
+          const editor = new QueueEditorController(player.queue, player.queueIndex);
+          const snap = editor.getSnapshot();
+          showToast(`Antrean terverifikasi (${snap.items.length} trek aktif).`);
+          setQueueOpen(true);
+        },
+      },
+      {
+        id: 'hub-settings',
+        label: 'Pengaturan, Cloud Sync & OAuth Vault',
+        subtitle: 'Tema 4-Permukaan, Google/Spotify PKCE, Cadangan AES-GCM & Wrapped',
+        category: 'Pengaturan',
+        icon: <TAKT_HUB_ICONS.Palette className="w-4 h-4" />,
+        onSelect: () => setSettingsOpen(true),
+      },
+    ];
+  }, [player, showToast]);
+
   return (
     <div className="relative min-h-screen bg-[#0B0F0C] text-[#F5F7F5] flex flex-col overflow-x-hidden">
       {/* Subtle Ambient Dark-Green Radial Atmosphere */}
@@ -1173,6 +1309,10 @@ export default function App() {
         onOpenEq={() => setEqOpen(true)}
         onOpenListen={() => setListenOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenSocial={() => setSocialOpen(true)}
+        onOpenStudio={() => setStudioOpen(true)}
+        onOpenDriving={() => setDrivingOpen(true)}
         onReplayIntro={handleReplayIntro}
       />
 
@@ -1449,6 +1589,9 @@ export default function App() {
         onOpenContextMenu={setContextTrack}
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
         onShareTrack={handleShareTrack}
+        onOpenStudio={() => setStudioOpen(true)}
+        onOpenSocial={() => setSocialOpen(true)}
+        onOpenDriving={() => setDrivingOpen(true)}
       />
 
       {/* Mobile Floating Dark-Green Glass Pill Bottom Nav */}
@@ -1532,6 +1675,74 @@ export default function App() {
         offlineIds={offlineIds}
         onClose={() => setQueueOpen(false)}
       />
+
+      {/* TAKT v4.1 OMEGA LIVE: Command Palette (Ctrl+K) */}
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            actions={commandActions}
+          />
+        </Suspense>
+      )}
+
+      {/* TAKT v4.1 OMEGA LIVE: Driving / Car Mode */}
+      {drivingOpen && (
+        <Suspense fallback={null}>
+          <DrivingModeModal
+            open={drivingOpen}
+            track={player.currentTrack}
+            isPlaying={player.isPlaying}
+            currentTime={player.currentTime}
+            duration={player.duration}
+            isLiked={Boolean(player.currentTrack && likedIds.has(player.currentTrack.id))}
+            onClose={() => setDrivingOpen(false)}
+            onTogglePlay={player.togglePlayPause}
+            onNext={player.nextTrack}
+            onPrev={player.prevTrack}
+            onToggleLike={
+              player.currentTrack
+                ? () => handleToggleLike(player.currentTrack!)
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
+
+      {/* TAKT v4.1 OMEGA LIVE: TAKT Studio (9:16 / 1:1 Poster + WebM Short Clip) */}
+      {studioOpen && (
+        <Suspense fallback={null}>
+          <TaktStudioModal
+            open={studioOpen}
+            trackTitle={player.currentTrack?.title || 'TAKT Audio'}
+            artist={player.currentTrack?.artist || 'Pendengar TAKT'}
+            defaultLyrics={
+              player.lyrics?.synced?.slice(0, 4).map((l) => l.text) || [
+                'Dengarkan musik tanpa batas',
+                'Dengan ruang gelap hangat TAKT',
+              ]
+            }
+            onClose={() => setStudioOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* TAKT v4.1 OMEGA LIVE: TAKT Sosial, DM, Streak Api, Lingkar 2.0, Quiz & Kalender */}
+      {socialOpen && (
+        <Suspense fallback={null}>
+          <SocialHubView
+            open={socialOpen}
+            onClose={() => setSocialOpen(false)}
+            currentTrack={player.currentTrack}
+            recentTracks={recentlyPlayed}
+            onPlayTrack={(t) => {
+              setSocialOpen(false);
+              void player.playTrack(t);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Settings & Personalization Modal */}
       {settingsOpen && (

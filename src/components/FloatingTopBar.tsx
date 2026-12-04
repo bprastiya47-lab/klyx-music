@@ -1,9 +1,12 @@
 import React from 'react';
 import {
   AudioLines,
+  Car,
+  Command,
   Compass,
   Disc3,
   EyeOff,
+  Flame,
   HardDrive,
   Image as ImageIcon,
   ListMusic,
@@ -11,6 +14,7 @@ import {
   Search,
   Settings,
   Sliders,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type { NavTab } from '../types/music';
@@ -33,6 +37,10 @@ interface FloatingTopBarProps {
   onOpenEq: () => void;
   onOpenListen: () => void;
   onOpenSettings?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenSocial?: () => void;
+  onOpenStudio?: () => void;
+  onOpenDriving?: () => void;
   onReplayIntro: () => void;
 }
 
@@ -57,6 +65,10 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   onOpenEq,
   onOpenListen,
   onOpenSettings,
+  onOpenCommandPalette,
+  onOpenSocial,
+  onOpenStudio,
+  onOpenDriving,
   onReplayIntro,
 }) => {
   const navItems: { id: NavTab; label: string; icon: React.ReactNode; count?: number }[] = [
@@ -86,10 +98,30 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           </button>
 
           <div className="flex items-center gap-2">
+            {onOpenSocial && (
+              <button
+                type="button"
+                onClick={onOpenSocial}
+                aria-label="Buka TAKT Sosial & DM"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-[#B8E04A] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              >
+                <Flame className="w-4 h-4" />
+              </button>
+            )}
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                aria-label="Buka TAKT Hub"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              >
+                <Command className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenEq}
-              aria-label="Buka Equalizer 5-Band"
+              aria-label="Buka Equalizer & DSP Pro"
               className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                 eqEnabled
                   ? 'border-[var(--takt-accent)]/40 bg-[#141B16] text-[var(--takt-accent)]'
@@ -228,6 +260,61 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               </span>
               <span className="font-mono text-[10px] text-white/45">MIC</span>
             </button>
+
+            {onOpenSocial && (
+              <button
+                type="button"
+                onClick={onOpenSocial}
+                className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/85 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Flame className="w-4 h-4 text-[var(--takt-accent)]" />
+                  <span>TAKT Sosial &amp; DM</span>
+                </span>
+                <span className="font-mono text-[10px] text-[var(--takt-accent)]">🔥</span>
+              </button>
+            )}
+
+            {onOpenStudio && (
+              <button
+                type="button"
+                onClick={onOpenStudio}
+                className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
+                  <span>TAKT Studio</span>
+                </span>
+                <span className="font-mono text-[10px] text-white/45">9:16</span>
+              </button>
+            )}
+
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/75 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Command className="w-4 h-4 text-white/60" />
+                  <span>TAKT Hub</span>
+                </span>
+                <span className="font-mono text-[10px] text-white/40">Ctrl+K</span>
+              </button>
+            )}
+
+            {onOpenDriving && (
+              <button
+                type="button"
+                onClick={onOpenDriving}
+                className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Car className="w-4 h-4 text-white/60" />
+                  <span>Mode Berkendara</span>
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

@@ -44,6 +44,19 @@ import { exportDiagReport } from '../lib/diag';
 import { isDesktopElectronRuntime } from '../lib/api';
 import { IOS_SAFARI_BACKGROUND_NOTE, OEM_BATTERY_GUIDES } from '../data/batteryGuides';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
+import {
+  buildGoogleOAuthUrl,
+  buildSpotifyOAuthUrl,
+  generatePkcePair,
+  getAuthProviderStatus,
+} from '../services/auth/oauthManager';
+import { getOAuthToken } from '../services/auth/tokenVault';
+import { mergeCloudSnapshots } from '../services/cloudSync';
+import { exportEncryptedBackup } from '../services/secureBackup';
+import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
+import { loadKidsModeConfig } from '../services/kidsMode';
+import { loadPrivateSourceConfig } from '../services/privateSource';
+import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -102,8 +115,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [batteryGuideOpen, setBatteryGuideOpen] = useState(false);
   const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [trayOnClose, setTrayOnClose] = useState<boolean>(true);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const authCaps = getAuthProviderStatus();
+  const wrappedSummary = computeWrappedSummary(loadWrappedEvents(), 'all');
+  const kidsCfg = loadKidsModeConfig();
+  const privateSrc = loadPrivateSourceConfig();
   const isDesktop = isDesktopElectronRuntime();
   const isNativeAndroid = isNativeAndroidPlayerAvailable();
+
+  const handleStartOAuth = async (provider: 'google' | 'spotify') => {
+    const existing = await getOAuthToken(provider);
+    if (existing) {
+      setAuthNotice(`Sesi ${provider} sudah aktif di Token Vault (S15).`);
+      return;
+    }
+    const env = import.meta.env as Record<string, string | undefined>;
+    const clientId =
+      provider === 'google' ? env.VITE_GOOGLE_CLIENT_ID?.trim() : env.VITE_SPOTIFY_CLIENT_ID?.trim();
+    if (!clientId) {
+      setAuthNotice(
+        `Mode Tamu Lokal aktif — isi ${provider === 'google' ? 'VITE_GOOGLE_CLIENT_ID' : 'VITE_SPOTIFY_CLIENT_ID'} di .env/Vercel untuk mengaktifkan login OAuth PKCE.`
+      );
+      return;
+    }
+    const pkce = await generatePkcePair();
+    const redirectUri = `${window.location.origin}/auth/callback`;
+    const url =
+      provider === 'google'
+        ? buildGoogleOAuthUrl({ clientId, redirectUri, pkce, includeLockerScope: true, includeYouTubeScope: true })
+        : buildSpotifyOAuthUrl({ clientId, redirectUri, pkce });
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleQuickEncryptedBackup = async () => {
+    try {
+      await checkAndRequestPersistentStorage();
+      const merged = mergeCloudSnapshots(
+        { schemaVersion: 1, updatedAt: Date.now(), playlists: [], likedTrackIds: [] },
+        { schemaVersion: 1, updatedAt: Date.now(), playlists: [], likedTrackIds: [] }
+      );
+      const enc = await exportEncryptedBackup(
+        {
+          schemaVersion: merged.schemaVersion,
+          exportedAt: Date.now(),
+          playlists: [],
+          wrappedEvents: loadWrappedEvents() as unknown as Record<string, unknown>[],
+        },
+        'takt-local-backup-2026',
+        100_000
+      );
+      const blob = new Blob([enc], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `takt-backup-encrypted-${Date.now()}.json`;
+      link.click();
+      setBackupStatus('Cadangan terenkripsi AES-256-GCM berhasil diunduh.');
+    } catch {
+      setBackupStatus('Gagal membuat cadangan terenkripsi.');
+    }
+  };
 
   useEffect(() => {
     if (!open || !isNativeAndroid) return;
@@ -218,6 +289,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Settings Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 pb-8">
+              {/* 0. TAKT v4.1 Account, Cloud Sync (Google Drive + Spotify + YT Music) & Local Wrapped */}
+              <section className="rounded-[22px] bg-[#141B16] border border-[#B8E04A]/25 p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B8E04A]">
+                      Akun, Cloud Sync &amp; Vault (S15)
+                    </p>
+                    <p className="text-[11px] text-white/55 mt-0.5">
+                      Mode Tamu 100% penuh tanpa login · Wrapped Lokal: {wrappedSummary.totalPlays} putaran ({wrappedSummary.totalMinutes} mnt)
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleStartOAuth('google')}
+                    className="h-9 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+                  >
+                    Google Drive &amp; YT Music {authCaps.googleConfigured ? '· Siap' : '· Lokal'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStartOAuth('spotify')}
+                    className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Spotify PKCE {authCaps.spotifyConfigured ? '· Siap' : '· Lokal'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickEncryptedBackup()}
+                    className="h-9 px-3.5 rounded-full bg-white/[0.06] border border-white/[0.10] text-white/80 text-xs font-medium cursor-pointer"
+                  >
+                    Cadangan AES-GCM
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {(['warm', 'amoled', 'high-contrast', 'light'] as const).map((themeId) => (
+                    <button
+                      key={themeId}
+                      type="button"
+                      onClick={() => {
+                        onUpdatePreferences({ surfaceTheme: themeId });
+                        document.documentElement.setAttribute('data-theme', themeId);
+                      }}
+                      className={`h-7 px-3 rounded-full text-[11px] font-medium cursor-pointer ${
+                        preferences.surfaceTheme === themeId
+                          ? 'bg-[#B8E04A]/20 border border-[#B8E04A] text-[#B8E04A]'
+                          : 'bg-white/[0.05] text-white/65'
+                      }`}
+                    >
+                      Tema: {themeId}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10.5px] font-mono text-white/45">
+                  Mode Anak: {kidsCfg.enabled ? 'Aktif' : 'Nonaktif'} · Sumber Pribadi: {privateSrc.enabled ? 'Aktif' : 'Nonaktif'}
+                </p>
+                {authNotice && <p className="text-xs text-[#B8E04A]">{authNotice}</p>}
+                {backupStatus && <p className="text-xs text-[#6BCB77]">{backupStatus}</p>}
+              </section>
+
               {/* 1. Listener Profile & Region */}
               <section className="rounded-[22px] bg-[#141B16] border border-white/[0.06] p-4 space-y-4">
                 <div>

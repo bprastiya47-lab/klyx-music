@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { playTaktIntroChime } from '../audio/taktChime';
+import { TaktBeatMark } from './TaktLogo';
 
 interface SplashIntroProps {
   visible: boolean;
@@ -7,9 +9,12 @@ interface SplashIntroProps {
   onComplete: () => void;
 }
 
+const SPECTRUM_BAR_HEIGHTS = [14, 26, 36, 26, 14];
+
 /**
- * TAKT v4.0 "OMEGA" 1.15s Cinematic Splash Intro (60 FPS GPU-Composited)
- * with optional procedural Web Audio signature chime.
+ * TAKT v4.1 "OMEGA LIVE" — Centered Luxury Emblem Reveal (~1.15s, skippable, GPU-composited).
+ * Replaces legacy curved-arc SVG with ambient emerald-lime glow, spring emblem reveal,
+ * 5-bar harmonic pulse synced to procedural chime, and crisp TAKT · PRECISION AUDIO wordmark.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
@@ -35,13 +40,10 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const exitStartMs = prefersReduced ? 280 : 820;
-    const finishMs = prefersReduced ? 520 : 1120;
+    const exitStartMs = prefersReduced ? 280 : 880;
+    const finishMs = prefersReduced ? 520 : 1180;
 
-    const exitTimer = window.setTimeout(() => {
-      setExiting(true);
-    }, exitStartMs);
-
+    const exitTimer = window.setTimeout(() => setExiting(true), exitStartMs);
     const finishTimer = window.setTimeout(() => {
       if (!completedRef.current) {
         completedRef.current = true;
@@ -53,7 +55,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       window.clearTimeout(exitTimer);
       window.clearTimeout(finishTimer);
     };
-  }, [visible]);
+  }, [soundEnabled, visible]);
 
   const handleEarlyDismiss = () => {
     if (completedRef.current) return;
@@ -68,101 +70,69 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     <div
       role="presentation"
       onClick={handleEarlyDismiss}
-      className={`fixed inset-0 z-[80] bg-[#0B0F0C] flex items-center justify-center overflow-hidden select-none transition-[opacity,transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
-        exiting ? 'opacity-0 scale-[1.02] pointer-events-none' : 'opacity-100 scale-100 cursor-pointer'
+      className={`fixed inset-0 z-[80] bg-[#0C100D] flex flex-col items-center justify-center overflow-hidden select-none transition-[opacity,transform] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
+        exiting ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100 cursor-pointer'
       }`}
     >
+      {/* Ambient Emerald-Lime Radial Glow */}
+      <div
+        aria-hidden="true"
+        className="absolute w-[380px] h-[380px] rounded-full pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(184, 224, 74, 0.18) 0%, rgba(18, 28, 20, 0.25) 48%, rgba(12, 16, 13, 0) 72%)',
+        }}
+      />
+
       <button
         type="button"
-        onClick={handleEarlyDismiss}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleEarlyDismiss();
+        }}
         aria-label="Lewati intro"
-        className="absolute top-5 right-5 z-10 px-3.5 py-2 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-white/60 hover:text-white transition-colors cursor-pointer"
+        className="absolute top-5 right-5 z-10 px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/[0.10] text-xs font-medium text-[#EDEBE3]/65 hover:text-[#EDEBE3] transition-colors cursor-pointer"
       >
         Lewati
       </button>
 
-      <div className="relative w-[560px] h-[360px] shrink-0 scale-[0.76] sm:scale-100 will-change-transform">
-        <svg
-          width="560"
-          height="360"
-          viewBox="0 0 560 360"
-          fill="none"
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none overflow-visible"
+      {/* Centered Flagship Emblem + 5-Bar Harmonic Pulse + Wordmark */}
+      <div className="relative z-10 flex flex-col items-center gap-5 px-6">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.78 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+          className="w-24 h-24 rounded-[28px] bg-[#141A15]/90 border border-white/[0.10] shadow-[0_18px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl flex items-center justify-center"
         >
-          <defs>
-            <linearGradient
-              id="taktIntroArcGrad"
-              x1="24"
-              y1="332"
-              x2="212"
-              y2="180"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="#C6F432" stopOpacity="0" />
-              <stop offset="55%" stopColor="#C6F432" stopOpacity="0.75" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.95" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M 24 332 C 62 182, 132 132, 212 180"
-            stroke="url(#taktIntroArcGrad)"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            pathLength={100}
-            className="takt-intro-trail"
-          />
-        </svg>
+          <TaktBeatMark size={54} />
+        </motion.div>
 
-        <div
-          aria-hidden="true"
-          className="takt-intro-point absolute top-0 left-0 w-2.5 h-2.5 rounded-full bg-[#C6F432] shadow-[0_0_16px_rgba(198,244,50,0.8)] pointer-events-none will-change-transform"
-        />
-
-        <div className="absolute left-[191px] top-[180px] -translate-y-1/2 flex items-center gap-4">
-          <svg
-            width="42"
-            height="40"
-            viewBox="0 0 34 32"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0 overflow-visible"
-          >
-            <rect
-              x="3.5"
-              y="16"
-              width="4"
-              height="12"
-              rx="1.5"
-              fill="#FFFFFF"
-              className="takt-intro-bar takt-intro-bar-left"
+        <div className="flex items-end gap-1.5 h-9" aria-hidden="true">
+          {SPECTRUM_BAR_HEIGHTS.map((h, i) => (
+            <motion.span
+              key={i}
+              initial={{ scaleY: 0.25, opacity: 0.35 }}
+              animate={{ scaleY: [0.35, 1, 0.55], opacity: [0.5, 1, 0.85] }}
+              transition={{ duration: 0.75, delay: 0.08 + i * 0.06, ease: 'easeOut' }}
+              style={{ height: h }}
+              className="w-1.5 rounded-full bg-[#B8E04A] origin-bottom"
             />
-            <g transform="rotate(12 16.8 16)">
-              <rect
-                x="14.8"
-                y="4"
-                width="4"
-                height="24"
-                rx="1.5"
-                style={{ fill: 'var(--takt-accent, #C6F432)' }}
-                className="takt-intro-bar takt-intro-bar-center"
-              />
-            </g>
-            <rect
-              x="25.2"
-              y="10"
-              width="4"
-              height="18"
-              rx="1.5"
-              fill="#FFFFFF"
-              className="takt-intro-bar takt-intro-bar-right"
-            />
-          </svg>
+          ))}
+        </div>
 
-          <span className="takt-intro-wordmark font-display text-[42px] font-bold uppercase tracking-[0.06em] text-white leading-none whitespace-nowrap">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, delay: 0.16, ease: 'easeOut' }}
+          className="text-center space-y-1"
+        >
+          <span className="block font-display text-[36px] sm:text-[42px] font-bold uppercase tracking-[0.16em] text-[#EDEBE3] leading-none">
             TAKT
           </span>
-        </div>
+          <span className="block font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.34em] text-[#B8E04A]/85">
+            PRECISION AUDIO
+          </span>
+        </motion.div>
       </div>
     </div>
   );
