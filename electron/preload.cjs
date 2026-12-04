@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('taktDesktop', {
   retryApp: () => ipcRenderer.send('takt:retry-app'),
   getTrayOnClose: () => ipcRenderer.invoke('takt:get-tray-on-close'),
   setTrayOnClose: (enabled) => ipcRenderer.invoke('takt:set-tray-on-close', Boolean(enabled)),
+  setAlwaysOnTop: (enabled) => ipcRenderer.invoke('takt:set-always-on-top', Boolean(enabled)),
+  vaultSet: (provider, jsonValue) => ipcRenderer.invoke('takt:vault-set', String(provider), String(jsonValue)),
+  vaultGet: (provider) => ipcRenderer.invoke('takt:vault-get', String(provider)),
+  vaultDelete: (provider) => ipcRenderer.invoke('takt:vault-delete', String(provider)),
   onMediaCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, cmd) => {

@@ -6,6 +6,7 @@ const {
   globalShortcut,
   ipcMain,
   nativeImage,
+  safeStorage,
   session,
   shell,
 } = require('electron');
@@ -391,6 +392,75 @@ if (!gotLock) {
     }
     trayOnClose = enabled;
     savePrefs();
+  });
+
+  ipcMain.handle('takt:set-always-on-top', (event, enabled) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (typeof enabled !== 'boolean') {
+      throw new Error('Invalid argument type');
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(enabled, 'floating');
+    }
+    return enabled;
+  });
+
+  // S15: Windows DPAPI encrypted OAuth token vault via electron.safeStorage
+  const VAULT_PROVIDERS = new Set(['google', 'spotify', 'youtube_music', 'supabase', 'lastfm']);
+  const getVaultFile = () => path.join(app.getPath('userData'), 'takt-vault.bin.json');
+  const readVaultMap = () => {
+    const out = Object.create(null);
+    try {
+      const parsed = JSON.parse(fs.readFileSync(getVaultFile(), 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        for (const k of VAULT_PROVIDERS) {
+          if (typeof parsed[k] === 'string') out[k] = parsed[k];
+        }
+      }
+    } catch {
+      // Fresh vault
+    }
+    return out;
+  };
+
+  ipcMain.handle('takt:vault-set', (event, provider, jsonValue) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!VAULT_PROVIDERS.has(String(provider)) || typeof jsonValue !== 'string' || jsonValue.length > 16_384) {
+      throw new Error('Invalid vault arguments');
+    }
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    const enc = safeStorage.encryptString(jsonValue).toString('base64');
+    const map = readVaultMap();
+    map[provider] = enc;
+    fs.writeFileSync(getVaultFile(), JSON.stringify(map), 'utf8');
+    return true;
+  });
+
+  ipcMain.handle('takt:vault-get', (event, provider) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!VAULT_PROVIDERS.has(String(provider))) return null;
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const map = readVaultMap();
+    const b64 = map[provider];
+    if (!b64) return null;
+    return safeStorage.decryptString(Buffer.from(b64, 'base64'));
+  });
+
+  ipcMain.handle('takt:vault-delete', (event, provider) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!VAULT_PROVIDERS.has(String(provider))) return false;
+    const map = readVaultMap();
+    delete map[provider];
+    fs.writeFileSync(getVaultFile(), JSON.stringify(map), 'utf8');
+    return true;
   });
 
   app.whenReady().then(async () => {

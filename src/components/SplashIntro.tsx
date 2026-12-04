@@ -1,14 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { playTaktIntroChime } from '../audio/taktChime';
 
 interface SplashIntroProps {
   visible: boolean;
+  soundEnabled?: boolean;
   onComplete: () => void;
 }
 
 /**
- * TAKT 1.30s Precision Splash Intro (60 FPS GPU-Composited) in Matte Obsidian & Signal Vermilion.
+ * TAKT v4.0 "OMEGA" 1.15s Cinematic Splash Intro (60 FPS GPU-Composited)
+ * with optional procedural Web Audio signature chime.
  */
-export const SplashIntro: React.FC<SplashIntroProps> = ({ visible, onComplete }) => {
+export const SplashIntro: React.FC<SplashIntroProps> = ({
+  visible,
+  soundEnabled = true,
+  onComplete,
+}) => {
   const [exiting, setExiting] = useState(false);
   const onCompleteRef = useRef(onComplete);
   const completedRef = useRef(false);
@@ -22,6 +29,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ visible, onComplete })
 
     completedRef.current = false;
     setExiting(false);
+    playTaktIntroChime({ enabled: soundEnabled });
 
     const prefersReduced =
       typeof window !== 'undefined' &&

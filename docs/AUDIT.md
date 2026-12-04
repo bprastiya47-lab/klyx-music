@@ -20,6 +20,12 @@ Status penutupan seluruh temuan terverifikasi (S1–S10, F1–F4) dan temuan tam
 | **S12** *(Baru)* | Rendah | **DITUTUP** | `electron/security.cjs` `isExactErrorPageUrl` menggantikan `url.startsWith('file://') && url.endsWith('error.html')`. | `server/__tests__/desktopSecurity.test.ts`: `S4/S12: electron/security.cjs...` |
 | **S13** *(Baru)* | Rendah–Sedang | **DITUTUP** | `/api/import-playlist` memakai `fetchHtmlWithSafeRedirects` dengan `redirect: 'manual'`, validasi ulang host, timeout 5 dtk, dan batas 2 MB. | `server/core.ts` |
 | **S14** *(Baru)* | Rendah | **DITUTUP** | `dev-dist/sw.js` dan `dev-dist/workbox-*.js` dihapus dari pelacakan git (`git rm -r --cached dev-dist`). | `git ls-files dev-dist` kosong |
+| **S15** *(OMEGA)* | Tinggi | **DITUTUP** | `src/services/auth/tokenVault.ts` + `electron/main.cjs`: token OAuth TIDAK PERNAH disimpan mentah di `localStorage`; memakai Windows DPAPI (`electron.safeStorage`) atau memori volatil di Web. | `src/services/__tests__/milestone4AuthAndSync.test.ts`: `S15: tokenVault stores tokens strictly in-memory...` |
+| **S16** *(OMEGA)* | Tinggi | **DITUTUP** | `src/services/security/mediaFileGuard.ts`: validasi magic bytes ketat (tolak PE/MZ, ELF, Mach-O, HTML/SVG/JS polyglot) + sanitasi ID3/M3U/CSV anti-XSS & formula injection. | `src/services/__tests__/milestone2DspAndGuard.test.ts`: `S16: rejects PE/EXE, ELF, HTML/SVG/JS polyglots...` |
+| **S17** *(OMEGA)* | Tinggi | **DITUTUP** | `src/services/social/dmAndStreak.ts`: TAKT DM & Music Notes 100% plain-text, blokir HTML & link phishing non-allowlist, dukung E2EE AES-GCM Web Crypto. | `src/services/__tests__/milestone5SocialAndDm.test.ts`: `S17: blocks HTML XSS and untrusted phishing links...`, `S17: supports optional AES-GCM E2EE...` |
+| **S18** *(OMEGA)* | Tinggi | **DITUTUP** | `supabase/migrations/001_takt_social.sql`: seluruh 9 tabel sosial mengaktifkan `ENABLE ROW LEVEL SECURITY` dengan kebijakan akses ketat berbasis `auth.uid()` & keanggotaan thread DM. | `supabase/migrations/001_takt_social.sql` |
+| **S19** *(OMEGA)* | Sedang | **DITUTUP** | `src/services/studioRenderer.ts` + `src/components/TaktStudioModal.tsx`: seluruh poster, depth cutout, dan analisis audio diproses 100% di perangkat (zero upload foto/video pribadi). | `src/services/__tests__/milestone3LyricsStudio.test.ts` |
+| **S20** *(OMEGA)* | Sedang | **DITUTUP** | Audit rantai pasok dependensi produksi bersih (0 high/critical) & aksi CI dipin SHA commit penuh. | `npm audit --omit=dev --audit-level=high` (0 vulnerabilities) |
 
 ## 2. Status Temuan Fungsional (F1–F4)
 

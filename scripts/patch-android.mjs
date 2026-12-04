@@ -39,6 +39,7 @@ const JAVA_UNIT_TESTS = [
 const REQUIRED_PERMISSIONS = [
   'android.permission.INTERNET',
   'android.permission.RECORD_AUDIO',
+  'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'android.permission.WAKE_LOCK',
