@@ -7,12 +7,14 @@ import {
   Layers,
   ListMusic,
   Loader2,
+  Palette,
   Share2,
   ShieldCheck,
   Sparkles,
   Type,
   X,
 } from 'lucide-react';
+import { mediaProxyUrl } from '../lib/api';
 import {
   renderStudioPosterToCanvas,
   STUDIO_TEMPLATES,
@@ -22,7 +24,9 @@ import {
   type StudioTrackItem,
 } from '../services/studioRenderer';
 import type { Track } from '../types/music';
+import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { TrackArtwork } from './TrackArtwork';
 
 interface TaktStudioModalProps {
   open: boolean;
@@ -34,23 +38,39 @@ interface TaktStudioModalProps {
   onClose: () => void;
 }
 
-function loadCorsImage(url: string | null | undefined): Promise<HTMLImageElement | null> {
-  if (!url) return Promise.resolve(null);
+type StudioDockTab = 'content' | 'style' | 'photo' | 'export';
+
+function loadImageOnce(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
+    img.onload = () => resolve(img.naturalWidth > 0 ? img : null);
     img.onerror = () => resolve(null);
-    img.src = url;
+    img.src = src;
   });
 }
 
 /**
- * TAKT Studio v4.3 — 100% On-Device Creation Studio (S19):
- * 1) Mode Kartu Lirik (1–5 baris + cover HD)
- * 2) Mode Poster 1–5 Lagu (ala Auvalys)
- * 3) Mode Foto + 3-Layer Depth Cutout Effect
- * + 5 Template Premium, 9:16 / 1:1, Export PNG HD, 15s Animated Story Video (WebM) & Direct Share.
+ * Loads HD album artwork safely onto Canvas without CORS taint:
+ * 1) mediaProxyUrl(url) first (guaranteed Access-Control-Allow-Origin for Canvas export!)
+ * 2) Direct URL fallback
+ * 3) null -> GeometricCover fallback drawn natively on Canvas
+ */
+async function loadCanvasSafeCover(url: string | null | undefined): Promise<HTMLImageElement | null> {
+  if (!url) return null;
+  if (url.startsWith('data:image/') || url.startsWith('blob:')) {
+    return loadImageOnce(url);
+  }
+  const proxied = mediaProxyUrl(url);
+  const viaProxy = await loadImageOnce(proxied);
+  if (viaProxy) return viaProxy;
+  return loadImageOnce(url);
+}
+
+/**
+ * TAKT Studio v5.1 — Full-Screen Visual Story Studio ala IG Story / Spotify Share / Auvalys.
+ * Top ~62%: Live HD Canvas Preview stage.
+ * Bottom ~38%: Clean 4-Tab Dock (Mode & Lagu, Gaya, Foto & Depth, Ekspor).
  */
 export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   open,
@@ -61,12 +81,12 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   defaultLyrics = ['Dengarkan musik tanpa batas', 'Dengan ruang gelap hangat TAKT'],
   onClose,
 }) => {
+  const [dockTab, setDockTab] = useState<StudioDockTab>('content');
   const [mode, setMode] = useState<StudioCreationMode>('lyric-card');
   const [aspect, setAspect] = useState<StudioAspectRatio>('9:16');
   const [template, setTemplate] = useState<StudioTemplateId>('warm-charcoal');
   const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 5).join('\n'));
 
-  // Multi-track selection (1..5 tracks)
   const trackPool = useMemo(() => {
     const map = new Map<string, Track>();
     if (currentTrack) map.set(currentTrack.id, currentTrack);
@@ -81,13 +101,13 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   );
   const [loadedCovers, setLoadedCovers] = useState<Record<string, HTMLImageElement | null>>({});
 
-  // Photo + 3-Layer Depth Cutout state
+  // Photo + 3-Layer Depth Cutout
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
   const [depthCutout, setDepthCutout] = useState(true);
   const [cutoutSoftness, setCutoutSoftness] = useState(55);
   const [cardVerticalPos, setCardVerticalPos] = useState(54);
 
-  // Export state
+  // Export
   const [recordingVideo, setRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -103,7 +123,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }
   }, [selectedTrackIds.length, trackPool]);
 
-  // Load HD album artwork safely with crossOrigin="anonymous" (falls back to GeometricCover on canvas)
+  // Load CORS-safe HD album covers via mediaProxyUrl -> direct -> GeometricCover
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -118,7 +138,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       if (loadedCovers[tr.id] !== undefined) continue;
       const url = tr.artworkHdUrl || tr.artworkUrl;
       if (!url) continue;
-      void loadCorsImage(url).then((img) => {
+      void loadCanvasSafeCover(url).then((img) => {
         if (!cancelled) {
           setLoadedCovers((prev) => ({ ...prev, [tr.id]: img }));
         }
@@ -191,6 +211,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   if (!open) return null;
 
   const toggleTrackSelection = (id: string) => {
+    triggerHaptic(5);
     setSelectedTrackIds((prev) => {
       if (prev.includes(id)) {
         if (prev.length <= 1) return prev;
@@ -210,7 +231,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       img.onload = () => {
         setPhotoImg(img);
         setMode('photo-depth');
-        setStatusMessage('Foto dimuat lokal. Geser slider untuk mengatur efek Depth Cutout.');
+        setDockTab('photo');
+        setStatusMessage('Foto dimuat lokal. Atur kehalusan cutout di bawah.');
       };
       img.src = String(reader.result || '');
     };
@@ -220,16 +242,18 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const handleExportPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    triggerHaptic(8);
     const link = document.createElement('a');
     link.download = `takt-studio-${aspect.replace(':', 'x')}-${Date.now()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    setStatusMessage('Gambar PNG HD berhasil disimpan.');
+    setStatusMessage('Poster PNG HD berhasil disimpan!');
   };
 
   const handleSharePoster = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    triggerHaptic(8);
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) return;
@@ -243,7 +267,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           text: `Dibuat di TAKT Studio · ${trackTitle}`,
           files: [file],
         });
-        setStatusMessage('Berhasil dibagikan.');
+        setStatusMessage('Berhasil dibagikan!');
       } else {
         handleExportPng();
       }
@@ -255,7 +279,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const handleExportVideoStory = async () => {
     const canvas = canvasRef.current;
     if (!canvas || typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
-      setStatusMessage('Perangkat ini tidak mendukung ekspor video; gunakan Simpan PNG HD.');
+      setStatusMessage('Perangkat ini tidak mendukung ekspor video WebM; gunakan Simpan PNG HD.');
       return;
     }
 
@@ -293,14 +317,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       const animateFrame = () => {
         const elapsed = performance.now() - startMs;
-        const remaining = Math.max(0, Math.ceil((VIDEO_DURATION_MS - elapsed) / 1000));
-        setRecordingSeconds(remaining);
-
+        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - elapsed) / 1000)));
         if (elapsed >= VIDEO_DURATION_MS) {
           recorder.stop();
           return;
         }
-
         renderStudioPosterToCanvas(
           canvas,
           {
@@ -323,7 +344,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       };
       window.requestAnimationFrame(animateFrame);
       await done;
-      setStatusMessage('Video Story 15 detik berhasil disimpan (siap IG Story / WA Status / TikTok).');
+      setStatusMessage('Video Story 15 detik siap diunggah ke IG Story / WA Status / TikTok!');
     } catch {
       setStatusMessage('Gagal merekam video di perangkat ini.');
     } finally {
@@ -337,205 +358,258 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="TAKT Studio"
-      className="fixed inset-0 z-[92] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md"
-      onClick={onClose}
+      className="fixed inset-0 z-[92] bg-[#070A08] flex flex-col pt-safe pb-safe overflow-hidden"
     >
-      <div
-        className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0C100D] border border-white/[0.10] p-5 sm:p-6 space-y-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-[#B8E04A]" />
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#EDEBE3]">TAKT Studio</h2>
-              <p className="text-[11px] text-white/55 inline-flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#B8E04A]" />
-                Diproses 100% di perangkat Anda — foto tetap pribadi
-              </p>
-            </div>
-          </div>
+      {/* Top Minimal Floating Bar */}
+      <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 border-b border-white/[0.06] bg-[#0C100D]/90 backdrop-blur-xl">
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles className="w-4 h-4 text-[#B8E04A] shrink-0" />
+          <h2 className="font-display text-base font-bold text-[#F5F5F2] truncate">TAKT Studio</h2>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-white/45 ml-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#B8E04A]" />
+            100% di perangkat
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAspect((a) => (a === '9:16' ? '1:1' : '9:16'))}
+            className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#F5F5F2] cursor-pointer"
+          >
+            {aspect}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPng}
+            className="h-8 px-3.5 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Simpan</span>
+          </button>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup TAKT Studio"
-            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/75 cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+      </header>
 
-        {/* 3 Creation Modes */}
-        <div className="grid grid-cols-3 gap-2">
+      {/* TOP STAGE (~60%): LARGE SHARP LIVE CANVAS PREVIEW */}
+      <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_center,rgba(184,224,74,0.08)_0%,#070A08_70%)] overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          className="max-h-full max-w-full w-auto h-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] border border-white/[0.10]"
+        />
+      </div>
+
+      {/* BOTTOM CONTROL DOCK (~38%): 4 CLEAN TABS */}
+      <div className="shrink-0 max-h-[42vh] bg-[#111713] border-t border-white/[0.08] rounded-t-[26px] flex flex-col">
+        {/* Dock Tab Bar */}
+        <div className="grid grid-cols-4 gap-1 px-3 pt-2.5 pb-2 border-b border-white/[0.06] shrink-0">
           {(
             [
-              ['lyric-card', 'Kartu Lirik', Type],
-              ['multi-track', 'Poster 1–5 Lagu', ListMusic],
-              ['photo-depth', 'Foto Depth', Layers],
+              ['content', 'Mode & Lagu', ListMusic],
+              ['style', 'Gaya', Palette],
+              ['photo', 'Foto & Depth', Layers],
+              ['export', 'Ekspor', Share2],
             ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setMode(id)}
-              className={`h-10 px-3 rounded-2xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                mode === id
-                  ? 'bg-[#B8E04A] text-[#0C100D]'
-                  : 'bg-[#141B16] border border-white/[0.08] text-white/75 hover:text-[#EDEBE3]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{label}</span>
-            </button>
-          ))}
+          ).map(([id, label, Icon]) => {
+            const active = dockTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setDockTab(id);
+                }}
+                className={`h-9 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#B8E04A] text-[#0C100D]'
+                    : 'text-white/65 hover:text-[#F5F5F2] hover:bg-white/[0.05]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-          {/* Live HD Canvas Preview */}
-          <div className="flex flex-col items-center justify-center bg-[#080B09] rounded-2xl p-3 border border-white/[0.07] space-y-2">
-            <canvas
-              ref={canvasRef}
-              className={`rounded-xl shadow-2xl ${aspect === '9:16' ? 'max-h-[460px] w-auto' : 'max-h-[360px] w-auto'}`}
-            />
-            <span className="text-[11px] text-white/45">
-              {aspect === '9:16' ? '1080 × 1920 · Story & TikTok' : '1080 × 1080 · Feed Persegi'}
-            </span>
-          </div>
-
-          {/* Studio Controls */}
-          <div className="space-y-4">
-            {/* Aspect Ratio */}
-            <div className="flex gap-2">
-              {(
-                [
-                  ['9:16', '9:16 Story / WA / TikTok'],
-                  ['1:1', '1:1 Feed'],
-                ] as Array<[StudioAspectRatio, string]>
-              ).map(([r, label]) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setAspect(r)}
-                  className={`flex-1 h-9 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                    aspect === r
-                      ? 'bg-[#B8E04A] text-[#0C100D]'
-                      : 'bg-white/[0.06] text-white/75 hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* 5 Premium Templates */}
-            <div className="space-y-1.5">
-              <p className="text-xs text-white/60">Template</p>
-              <div className="flex flex-wrap gap-1.5">
-                {STUDIO_TEMPLATES.map((tpl) => (
+        {/* Dock Body */}
+        <div className="overflow-y-auto px-4 sm:px-6 py-3.5 space-y-3">
+          {/* TAB 1: MODE & LAGU */}
+          {dockTab === 'content' && (
+            <div className="max-w-2xl mx-auto space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['lyric-card', 'Kartu Lirik', Type],
+                    ['multi-track', 'Poster 1–5 Lagu', ListMusic],
+                    ['photo-depth', 'Foto + Depth', ImageIcon],
+                  ] as const
+                ).map(([mId, lbl, Icon]) => (
                   <button
-                    key={tpl.id}
+                    key={mId}
                     type="button"
-                    onClick={() => setTemplate(tpl.id)}
-                    className={`h-8 px-3 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
-                      template === tpl.id
-                        ? 'bg-white/20 text-[#EDEBE3] border border-[#B8E04A]'
-                        : 'bg-[#141B16] border border-white/[0.07] text-white/65 hover:text-white'
+                    onClick={() => {
+                      setMode(mId);
+                      if (mId === 'photo-depth') setDockTab('photo');
+                    }}
+                    className={`h-9 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                      mode === mId
+                        ? 'bg-white/15 border border-[#B8E04A] text-[#F5F5F2]'
+                        : 'bg-[#0C100D] border border-white/[0.08] text-white/65'
                     }`}
                   >
-                    {tpl.name}
+                    <Icon className="w-3.5 h-3.5 text-[#B8E04A]" />
+                    <span className="truncate">{lbl}</span>
+                  </button>
+                ))}
+              </div>
+
+              {mode === 'lyric-card' && (
+                <textarea
+                  rows={3}
+                  value={lyricsText}
+                  onChange={(e) => setLyricsText(e.target.value)}
+                  placeholder="Tulis 1–5 baris lirik favoritmu..."
+                  className="w-full rounded-2xl bg-[#0C100D] border border-white/[0.10] p-3 text-xs text-[#F5F5F2] focus:outline-none focus:border-[#B8E04A]"
+                />
+              )}
+
+              {mode === 'multi-track' && (
+                <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                  {trackPool.map((tr) => {
+                    const picked = selectedTrackIds.includes(tr.id);
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => toggleTrackSelection(tr.id)}
+                        className={`shrink-0 w-44 rounded-2xl p-2 flex items-center gap-2.5 text-left border transition-colors cursor-pointer ${
+                          picked
+                            ? 'bg-[#B8E04A]/15 border-[#B8E04A]'
+                            : 'bg-[#0C100D] border-white/[0.08]'
+                        }`}
+                      >
+                        <TrackArtwork
+                          track={tr}
+                          extraDataSaver={false}
+                          className="w-10 h-10 rounded-lg shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-[#F5F5F2] truncate">{tr.title}</p>
+                          <p className="text-[10px] text-white/55 truncate">
+                            {tr.artist} · {formatDuration(tr.duration)}
+                          </p>
+                        </div>
+                        {picked && <Check className="w-3.5 h-3.5 text-[#B8E04A] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: GAYA (5 VISUAL TEMPLATE THUMBNAILS + RATIO) */}
+          {dockTab === 'style' && (
+            <div className="max-w-2xl mx-auto space-y-3">
+              <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                {STUDIO_TEMPLATES.map((tpl) => {
+                  const active = template === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        setTemplate(tpl.id);
+                      }}
+                      className={`shrink-0 w-24 rounded-2xl p-2 border text-center space-y-1.5 transition-all cursor-pointer ${
+                        active
+                          ? 'border-[#B8E04A] bg-white/[0.08] scale-[1.03]'
+                          : 'border-white/[0.08] bg-[#0C100D]'
+                      }`}
+                    >
+                      <div
+                        style={{
+                          background: `linear-gradient(135deg, ${tpl.bg} 0%, ${tpl.bgSecondary} 100%)`,
+                          borderColor: tpl.cardBorder,
+                        }}
+                        className="h-12 w-full rounded-xl border flex flex-col justify-between p-1.5"
+                      >
+                        <span
+                          style={{ backgroundColor: tpl.accent }}
+                          className="w-6 h-1.5 rounded-full"
+                        />
+                        <span
+                          style={{ backgroundColor: tpl.fg, opacity: 0.7 }}
+                          className="w-12 h-1.5 rounded-full"
+                        />
+                      </div>
+                      <p className="text-[10.5px] font-semibold text-[#F5F5F2] truncate">
+                        {tpl.name}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-2">
+                {(
+                  [
+                    ['9:16', '9:16 Story / WA / TikTok'],
+                    ['1:1', '1:1 Feed Persegi'],
+                  ] as Array<[StudioAspectRatio, string]>
+                ).map(([r, label]) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setAspect(r)}
+                    className={`flex-1 h-9 rounded-full text-xs font-semibold cursor-pointer ${
+                      aspect === r
+                        ? 'bg-[#B8E04A] text-[#0C100D]'
+                        : 'bg-[#0C100D] border border-white/[0.08] text-white/75'
+                    }`}
+                  >
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
+          )}
 
-            {/* Mode-Specific Controls */}
-            {mode === 'lyric-card' && (
-              <div className="space-y-1.5">
-                <label className="text-xs text-white/65">Potongan Lirik (1–5 baris)</label>
-                <textarea
-                  rows={4}
-                  value={lyricsText}
-                  onChange={(e) => setLyricsText(e.target.value)}
-                  className="w-full rounded-xl bg-[#141B16] border border-white/[0.10] p-3 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
-                />
+          {/* TAB 3: FOTO & DEPTH CUTOUT */}
+          {dockTab === 'photo' && (
+            <div className="max-w-2xl mx-auto space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <label className="h-9 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>{photoImg ? 'Ganti Foto Galeri' : 'Pilih Foto dari Galeri'}</span>
+                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#F5F5F2] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={depthCutout}
+                    onChange={(e) => setDepthCutout(e.target.checked)}
+                    className="accent-[#B8E04A]"
+                  />
+                  <span>Depth Cutout</span>
+                </label>
               </div>
-            )}
 
-            {mode === 'multi-track' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-white/65">
-                  <span>Pilih 1–5 lagu dari riwayat &amp; playlist</span>
-                  <span className="text-[#B8E04A] font-semibold">{selectedTrackIds.length}/5</span>
-                </div>
-                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                  {trackPool.length === 0 ? (
-                    <p className="text-xs text-white/50 py-4 text-center">
-                      Putar beberapa lagu dulu untuk membuat poster daftar lagu.
-                    </p>
-                  ) : (
-                    trackPool.map((tr) => {
-                      const picked = selectedTrackIds.includes(tr.id);
-                      return (
-                        <button
-                          key={tr.id}
-                          type="button"
-                          onClick={() => toggleTrackSelection(tr.id)}
-                          className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs transition-colors cursor-pointer ${
-                            picked
-                              ? 'bg-[#B8E04A]/15 border border-[#B8E04A]/50 text-[#EDEBE3]'
-                              : 'bg-[#141B16] border border-white/[0.06] text-white/70 hover:text-white'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold truncate">{tr.title}</p>
-                            <p className="text-[11px] text-white/50 truncate">{tr.artist}</p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono text-[10px] text-white/45">
-                              {formatDuration(tr.duration)}
-                            </span>
-                            <span
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                picked
-                                  ? 'bg-[#B8E04A] border-[#B8E04A] text-[#0C100D]'
-                                  : 'border-white/25'
-                              }`}
-                            >
-                              {picked && <Check className="w-2.5 h-2.5" />}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-
-            {mode === 'photo-depth' && (
-              <div className="space-y-3 rounded-2xl bg-[#141B16] border border-white/[0.08] p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-2 cursor-pointer">
-                    <ImageIcon className="w-3.5 h-3.5 text-[#B8E04A]" />
-                    <span>{photoImg ? 'Ganti Foto Pribadi' : 'Pilih Foto Pribadi'}</span>
-                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                  </label>
-                  <label className="inline-flex items-center gap-2 text-xs text-white/80 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={depthCutout}
-                      onChange={(e) => setDepthCutout(e.target.checked)}
-                      className="accent-[#B8E04A]"
-                    />
-                    <span>Depth Cutout</span>
-                  </label>
-                </div>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-white/65">
                     <span>Kehalusan Cutout</span>
-                    <span className="text-[#B8E04A] font-mono">{cutoutSoftness}%</span>
+                    <span className="font-mono text-[#B8E04A]">{cutoutSoftness}%</span>
                   </div>
                   <input
                     type="range"
@@ -547,11 +621,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     className="w-full takt-range"
                   />
                 </div>
-
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-white/65">
-                    <span>Posisi Vertikal Kartu</span>
-                    <span className="text-[#B8E04A] font-mono">{cardVerticalPos}%</span>
+                    <span>Posisi Kartu</span>
+                    <span className="font-mono text-[#B8E04A]">{cardVerticalPos}%</span>
                   </div>
                   <input
                     type="range"
@@ -559,55 +632,53 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     max={85}
                     value={cardVerticalPos}
                     onChange={(e) => setCardVerticalPos(Number(e.target.value))}
-                    aria-label="Posisi Vertikal Kartu"
+                    aria-label="Posisi Kartu"
                     className="w-full takt-range"
                   />
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Export & Share Actions */}
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={handleExportPng}
-                className="w-full h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Simpan PNG HD</span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-2">
+          {/* TAB 4: EKSPOR */}
+          {dockTab === 'export' && (
+            <div className="max-w-2xl mx-auto space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportPng}
+                  className="h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Simpan PNG HD</span>
+                </button>
                 <button
                   type="button"
                   disabled={recordingVideo}
                   onClick={() => void handleExportVideoStory()}
-                  className="h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-60 text-xs font-semibold text-[#EDEBE3] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] disabled:opacity-55 text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {recordingVideo ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B8E04A]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
                   ) : (
-                    <Film className="w-3.5 h-3.5 text-[#B8E04A]" />
+                    <Film className="w-4 h-4 text-[#B8E04A]" />
                   )}
-                  <span>
-                    {recordingVideo ? `Merekam (${recordingSeconds}d)...` : 'Video Story 15 Detik'}
-                  </span>
+                  <span>{recordingVideo ? `Merekam ${recordingSeconds}d...` : 'Rekam Video 15 dtk'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSharePoster()}
-                  className="h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#EDEBE3] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Share2 className="w-3.5 h-3.5 text-[#B8E04A]" />
-                  <span>Bagikan Langsung</span>
+                  <Share2 className="w-4 h-4 text-[#B8E04A]" />
+                  <span>Bagikan IG / WA / TikTok</span>
                 </button>
               </div>
+              {statusMessage && (
+                <p className="text-xs text-[#B8E04A] text-center">{statusMessage}</p>
+              )}
             </div>
-
-            {statusMessage && (
-              <p className="text-[11px] text-[#B8E04A] text-center">{statusMessage}</p>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

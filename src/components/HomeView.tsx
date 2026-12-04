@@ -321,7 +321,7 @@ const ShelfTrackCard: React.FC<{
             else onPlayTrack(track, contextList);
           }
         }}
-        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#141B16] shadow-md ${
+        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#141B16] shadow-lg ${
           isCurrent ? 'ring-2 ring-[var(--takt-accent)]' : ''
         }`}
       >
@@ -358,13 +358,13 @@ const ShelfTrackCard: React.FC<{
           className="min-w-0 flex-1 cursor-pointer"
         >
           <h3
-            className={`text-[13px] font-semibold tracking-tight line-clamp-2 leading-snug transition-colors ${
-              isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#EDEBE3]'
+            className={`text-sm font-semibold tracking-tight line-clamp-2 leading-snug transition-colors ${
+              isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#F5F5F2]'
             }`}
           >
             {track.title}
           </h3>
-          <p className="text-[11.5px] text-white/55 truncate mt-0.5">
+          <p className="text-xs text-white/60 truncate mt-0.5">
             {track.artist}
             {isSaved ? ' · Offline' : ''}
           </p>
@@ -715,7 +715,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const activeRegion = REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-3 sm:pt-7 pb-8 space-y-6">
+    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-3 sm:pt-7 pb-36 md:pb-24 space-y-6">
       {/* SPOTIFY-GRADE CLEAN HEADER: Circular Profile Avatar + Filter Pills (Semua · Musik · Podcast · Radio) */}
       <header className="flex items-center gap-2.5 pt-safe">
         <button
@@ -949,19 +949,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   active ? 'ring-1 ring-[#B8E04A]/60' : ''
                 }`}
               >
-                <div className="w-12 h-12 shrink-0 bg-[#0C100D] overflow-hidden">
+                <div className="w-14 h-14 shrink-0 bg-[#0C100D] overflow-hidden rounded-l-lg">
                   <TrackArtwork
                     track={track}
                     extraDataSaver={extraDataSaver}
                     isOfflineSaved={saved}
                     isActive={active}
                     size="sm"
-                    className="w-full h-full rounded-none"
+                    className="w-full h-full object-cover rounded-none"
                   />
                 </div>
                 <span
-                  className={`text-xs font-semibold line-clamp-2 leading-tight flex-1 ${
-                    active ? 'text-[#B8E04A]' : 'text-[#EDEBE3]'
+                  className={`text-[13px] font-semibold line-clamp-2 leading-tight flex-1 ${
+                    active ? 'text-[#B8E04A]' : 'text-[#F5F5F2]'
                   }`}
                 >
                   {track.title}
