@@ -1,14 +1,33 @@
 /**
- * TAKT Studio v5.1 — Magazine / Editorial Quality On-Device Story & Poster Renderer (S19).
- * - Blurred Dominant-Color Album Mesh + Subtle Film Grain
- * - True Multi-Line Word Wrapping (titles & lyrics never clipped mid-word)
- * - Frosted Glass Player Card with deep drop shadow, mini progress bar & live waveform
- * - Natural 3-Layer Depth Cutout Effect (border background color + edge-aware feathering)
- * - 5 Premium Templates & 15s Animated WebM Story support
+ * TAKT Studio Pro Max v5.3 — Pure Monochrome 3-Layer On-Device Creative Poster & Story Engine (S19).
+ *
+ * Layer 1: Photo/Video Background + 6 Analog Film LUTs + Blur, Vignette & Film Grain
+ * Layer 2: 4 Original TAKT Card Formats (Glass, Vinyl, Cassette, Ticket/Receipt),
+ *          5 One-Click Layout Presets, Interactive Drag/Tilt/Scale, Swiss Editorial Lyric Overlay
+ * Layer 3: Real On-Device Foreground Subject Cutout (Edge-Aware Color-Distance Matting
+ *          + Separable Gaussian Feathering + Refine Mask Brush Add/Erase)
+ * Top HUD: Editorial Stamps (Camera Date, Mood & BPM, Location, Streak, LISTEN ON TAKT)
+ *          & Live Kinetic Waveform for 15s 30FPS Story Video Export.
  */
 
 export type StudioAspectRatio = '9:16' | '1:1';
 export type StudioCreationMode = 'lyric-card' | 'multi-track' | 'photo-depth';
+export type StudioCardFormat = 'glass' | 'vinyl' | 'cassette' | 'ticket';
+export type StudioLayoutPresetId =
+  | 'four-corners-3d'
+  | 'diagonal-cascade'
+  | 'hero-center'
+  | 'twin-split'
+  | 'top5-stack';
+export type StudioFilmLutId =
+  | 'original'
+  | 'noir-bw'
+  | 'warm-film'
+  | 'matte-editorial'
+  | 'midnight-cool'
+  | 'faded-vintage';
+export type StudioBrushMode = 'off' | 'add' | 'erase';
+
 export type StudioTemplateId =
   | 'warm-charcoal'
   | 'spotify-editorial'
@@ -25,21 +44,183 @@ export interface StudioTrackItem {
   coverImage?: HTMLImageElement | null;
 }
 
+export interface StudioCardTransform {
+  id: string;
+  x: number; // 0..1 normalized center X
+  y: number; // 0..1 normalized center Y
+  tiltDeg: number; // -25..+25
+  scale: number; // 0.6..1.35
+}
+
+export interface StudioRefineStroke {
+  mode: 'add' | 'erase';
+  x: number; // 0..1 normalized X
+  y: number; // 0..1 normalized Y
+  radius: number; // normalized radius relative to width (e.g. 0.045)
+}
+
+export interface StudioStampsConfig {
+  showDate: boolean;
+  dateText?: string;
+  showMoodBpm: boolean;
+  moodBpmText?: string;
+  showLocation: boolean;
+  locationText?: string;
+  showStreak: boolean;
+  streakDays?: number;
+  showListenTag: boolean;
+  showEditorialLyric: boolean;
+}
+
 export interface StudioPosterConfig {
   aspect: StudioAspectRatio;
-  template: StudioTemplateId;
-  mode?: StudioCreationMode;
   trackTitle: string;
   artist: string;
   lyricLines: string[]; // 1..5 lines
-  tracks?: StudioTrackItem[]; // 1..5 tracks for multi-track mode
+  tracks?: StudioTrackItem[]; // 1..5 tracks
   coverImage?: HTMLImageElement | null;
-  accentHex?: string;
-  backgroundPhoto?: HTMLImageElement | null;
+
+  // Layer 1 — Photo / Video + Film LUT
+  backgroundMedia?: HTMLImageElement | HTMLVideoElement | null;
+  backgroundPhoto?: HTMLImageElement | null; // legacy alias
+  filmLut?: StudioFilmLutId;
+  bgBlur?: number; // 0..100
+  vignette?: number; // 0..100
+  filmGrain?: number; // 0..100
+
+  // Layer 2 — Cards, Layout & Interactive Transforms
+  cardFormat?: StudioCardFormat;
+  layoutPreset?: StudioLayoutPresetId;
+  cardTransforms?: StudioCardTransform[];
+  selectedCardIndex?: number;
+  isExporting?: boolean;
+
+  // Layer 3 — Real Foreground Cutout & Refine Brush
   enableDepthCutout?: boolean;
-  cutoutSoftness?: number; // 0..100 (default 55)
-  cardVerticalPos?: number; // 15..85 percentage (default 54)
+  cutoutSensitivity?: number; // 0..100 (default 50)
+  cutoutFeather?: number; // 0..100 (default 55)
+  cutoutSoftness?: number; // legacy alias for cutoutFeather
+  refineStrokes?: StudioRefineStroke[];
+  externalCutoutCanvas?: HTMLCanvasElement | null;
+
+  // Editorial Stamps
+  stamps?: Partial<StudioStampsConfig>;
+
+  // Legacy compatibility fields
+  template?: StudioTemplateId;
+  mode?: StudioCreationMode;
+  accentHex?: string;
+  cardVerticalPos?: number;
 }
+
+export interface StudioCardFormatMeta {
+  id: StudioCardFormat;
+  name: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const STUDIO_CARD_FORMATS: readonly StudioCardFormatMeta[] = [
+  {
+    id: 'glass',
+    name: 'Glass Card',
+    shortLabel: 'Glass',
+    description: 'Kartu pemutar kaca buram monokrom miring',
+  },
+  {
+    id: 'vinyl',
+    name: 'Vinyl Sleeve',
+    shortLabel: 'Vinyl',
+    description: 'Sampul album persegi dengan piringan hitam',
+  },
+  {
+    id: 'cassette',
+    name: 'Analog Cassette',
+    shortLabel: 'Cassette',
+    description: 'Kaset pita retro dengan label & durasi',
+  },
+  {
+    id: 'ticket',
+    name: 'Concert Ticket',
+    shortLabel: 'Ticket',
+    description: 'Tiket VIP / struk 1–5 lagu + barcode',
+  },
+];
+
+export interface StudioLayoutPresetMeta {
+  id: StudioLayoutPresetId;
+  name: string;
+  shortLabel: string;
+  cardCount: number;
+}
+
+export const STUDIO_LAYOUT_PRESETS: readonly StudioLayoutPresetMeta[] = [
+  { id: 'four-corners-3d', name: '4 Sudut 3D', shortLabel: '4 Sudut', cardCount: 4 },
+  { id: 'diagonal-cascade', name: 'Diagonal Cascade', shortLabel: 'Diagonal', cardCount: 3 },
+  { id: 'hero-center', name: 'Hero Center', shortLabel: 'Hero', cardCount: 1 },
+  { id: 'twin-split', name: 'Twin Split', shortLabel: 'Twin', cardCount: 2 },
+  { id: 'top5-stack', name: 'Top 5 Stack', shortLabel: 'Top 5', cardCount: 1 },
+];
+
+export interface StudioFilmLutMeta {
+  id: StudioFilmLutId;
+  name: string;
+  cssFilter: string;
+  overlayColor: string;
+  overlayBlend: GlobalCompositeOperation;
+  previewGradient: string;
+}
+
+export const STUDIO_FILM_LUTS: readonly StudioFilmLutMeta[] = [
+  {
+    id: 'original',
+    name: 'Original',
+    cssFilter: 'none',
+    overlayColor: 'rgba(0,0,0,0)',
+    overlayBlend: 'source-over',
+    previewGradient: 'linear-gradient(135deg,#262626,#090909)',
+  },
+  {
+    id: 'noir-bw',
+    name: 'Noir B&W',
+    cssFilter: 'grayscale(1) contrast(1.32) brightness(0.95)',
+    overlayColor: 'rgba(255,255,255,0.03)',
+    overlayBlend: 'overlay',
+    previewGradient: 'linear-gradient(135deg,#E4E4E7,#090909)',
+  },
+  {
+    id: 'warm-film',
+    name: 'Warm Film',
+    cssFilter: 'sepia(0.24) contrast(1.08) saturate(1.14) brightness(1.02)',
+    overlayColor: 'rgba(255,196,120,0.09)',
+    overlayBlend: 'soft-light',
+    previewGradient: 'linear-gradient(135deg,#6B4F35,#16120E)',
+  },
+  {
+    id: 'matte-editorial',
+    name: 'Matte Editorial',
+    cssFilter: 'contrast(0.90) saturate(0.72) brightness(1.05)',
+    overlayColor: 'rgba(220,220,220,0.07)',
+    overlayBlend: 'lighten',
+    previewGradient: 'linear-gradient(135deg,#52525B,#18181B)',
+  },
+  {
+    id: 'midnight-cool',
+    name: 'Midnight Cool',
+    cssFilter: 'contrast(1.16) saturate(0.82) hue-rotate(-14deg) brightness(0.90)',
+    overlayColor: 'rgba(90,130,190,0.12)',
+    overlayBlend: 'soft-light',
+    previewGradient: 'linear-gradient(135deg,#283952,#090C12)',
+  },
+  {
+    id: 'faded-vintage',
+    name: 'Faded Vintage',
+    cssFilter: 'sepia(0.32) contrast(0.86) saturate(0.74) brightness(1.06)',
+    overlayColor: 'rgba(235,220,195,0.10)',
+    overlayBlend: 'screen',
+    previewGradient: 'linear-gradient(135deg,#7A6E5D,#211E1A)',
+  },
+];
 
 export interface StudioTemplateMeta {
   id: StudioTemplateId;
@@ -55,80 +236,237 @@ export interface StudioTemplateMeta {
   isLight: boolean;
 }
 
+/**
+ * Pure monochrome-harmonized template registry kept for backwards compatibility.
+ */
 export const STUDIO_TEMPLATES: readonly StudioTemplateMeta[] = [
   {
     id: 'warm-charcoal',
-    name: 'Warm Charcoal',
+    name: 'Monochrome Obsidian',
     bg: '#090909',
-    bgSecondary: '#18231B',
-    meshGlow: 'rgba(255, 255, 255, 0.24)',
-    fg: '#F5F5F2',
-    muted: 'rgba(237,235,227,0.70)',
+    bgSecondary: '#141414',
+    meshGlow: 'rgba(255, 255, 255, 0.14)',
+    fg: '#FFFFFF',
+    muted: 'rgba(255,255,255,0.68)',
     accent: '#FFFFFF',
-    cardBg: 'rgba(16, 23, 18, 0.78)',
-    cardBorder: 'rgba(255, 255, 255, 0.16)',
+    cardBg: 'rgba(14, 14, 14, 0.78)',
+    cardBorder: 'rgba(255, 255, 255, 0.18)',
     isLight: false,
   },
   {
     id: 'spotify-editorial',
-    name: 'Spotify Editorial',
-    bg: '#0F2217',
-    bgSecondary: '#07100B',
-    meshGlow: 'rgba(140, 235, 110, 0.28)',
-    fg: '#FAF9F4',
-    muted: 'rgba(250,249,244,0.74)',
+    name: 'Swiss Editorial',
+    bg: '#090909',
+    bgSecondary: '#18181B',
+    meshGlow: 'rgba(255, 255, 255, 0.18)',
+    fg: '#FFFFFF',
+    muted: 'rgba(255,255,255,0.72)',
     accent: '#FFFFFF',
-    cardBg: 'rgba(10, 18, 13, 0.84)',
-    cardBorder: 'rgba(255, 255, 255, 0.34)',
+    cardBg: 'rgba(12, 12, 12, 0.84)',
+    cardBorder: 'rgba(255, 255, 255, 0.28)',
     isLight: false,
   },
   {
     id: 'vinyl-glass',
     name: 'Vinyl Glass',
-    bg: '#111417',
-    bgSecondary: '#1D2228',
-    meshGlow: 'rgba(216, 242, 121, 0.18)',
-    fg: '#F2F0E8',
-    muted: 'rgba(242,240,232,0.68)',
+    bg: '#0C0C0C',
+    bgSecondary: '#1A1A1A',
+    meshGlow: 'rgba(255, 255, 255, 0.12)',
+    fg: '#F5F5F2',
+    muted: 'rgba(245,245,242,0.66)',
     accent: '#E4E4E7',
-    cardBg: 'rgba(255, 255, 255, 0.10)',
-    cardBorder: 'rgba(255, 255, 255, 0.26)',
+    cardBg: 'rgba(255, 255, 255, 0.08)',
+    cardBorder: 'rgba(255, 255, 255, 0.24)',
     isLight: false,
   },
   {
     id: 'neon-lime',
-    name: 'Neon Lime',
-    bg: '#0D0D0D',
-    bgSecondary: '#16280E',
-    meshGlow: 'rgba(196, 242, 73, 0.32)',
-    fg: '#F6FAEE',
-    muted: 'rgba(246,250,238,0.74)',
+    name: 'High Contrast Noir',
+    bg: '#090909',
+    bgSecondary: '#121212',
+    meshGlow: 'rgba(255, 255, 255, 0.22)',
+    fg: '#FFFFFF',
+    muted: 'rgba(255,255,255,0.74)',
     accent: '#FFFFFF',
-    cardBg: 'rgba(196, 242, 73, 0.11)',
-    cardBorder: 'rgba(196, 242, 73, 0.55)',
+    cardBg: 'rgba(18, 18, 18, 0.86)',
+    cardBorder: 'rgba(255, 255, 255, 0.42)',
     isLight: false,
   },
   {
     id: 'polaroid-story',
-    name: 'Polaroid Story',
-    bg: '#F4F0E6',
-    bgSecondary: '#E7E0CF',
-    meshGlow: 'rgba(76, 107, 20, 0.14)',
-    fg: '#141915',
-    muted: 'rgba(20,25,21,0.65)',
-    accent: '#4C6B14',
-    cardBg: 'rgba(255, 255, 255, 0.90)',
-    cardBorder: 'rgba(20, 25, 21, 0.14)',
+    name: 'Editorial Paper',
+    bg: '#F4F4F2',
+    bgSecondary: '#E4E4E0',
+    meshGlow: 'rgba(9, 9, 9, 0.08)',
+    fg: '#090909',
+    muted: 'rgba(9,9,9,0.62)',
+    accent: '#090909',
+    cardBg: 'rgba(255, 255, 255, 0.92)',
+    cardBorder: 'rgba(9, 9, 9, 0.16)',
     isLight: true,
   },
 ];
 
-export function getStudioTemplate(id: StudioTemplateId): StudioTemplateMeta {
+export const DEFAULT_STUDIO_STAMPS: StudioStampsConfig = {
+  showDate: true,
+  dateText: '',
+  showMoodBpm: false,
+  moodBpmText: 'NOIR · 118 BPM',
+  showLocation: false,
+  locationText: 'JAKARTA, ID',
+  showStreak: false,
+  streakDays: 7,
+  showListenTag: true,
+  showEditorialLyric: false,
+};
+
+export function getStudioTemplate(id?: StudioTemplateId): StudioTemplateMeta {
   return STUDIO_TEMPLATES.find((t) => t.id === id) || STUDIO_TEMPLATES[0];
+}
+
+export function getFilmLutMeta(id?: StudioFilmLutId): StudioFilmLutMeta {
+  return STUDIO_FILM_LUTS.find((l) => l.id === id) || STUDIO_FILM_LUTS[0];
+}
+
+export function buildLutCanvasFilter(lutId: StudioFilmLutId, bgBlur = 0): string {
+  const lut = getFilmLutMeta(lutId);
+  const clampedBlur = Math.max(0, Math.min(100, bgBlur));
+  const blurPx = clampedBlur > 0 ? Math.round((clampedBlur / 100) * 32) : 0;
+  const parts: string[] = [];
+  if (blurPx > 0) parts.push(`blur(${blurPx}px)`);
+  if (lut.cssFilter && lut.cssFilter !== 'none') parts.push(lut.cssFilter);
+  return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
 export function getStudioDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
   return aspect === '9:16' ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
+}
+
+export function formatCameraDate(date: Date = new Date()): string {
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yy = String(date.getFullYear()).slice(-2);
+  return `${dd} · ${mm} · ${yy}`;
+}
+
+export function clampCardTransform(t: StudioCardTransform): StudioCardTransform {
+  return {
+    id: t.id,
+    x: Math.max(0.06, Math.min(0.94, t.x)),
+    y: Math.max(0.06, Math.min(0.94, t.y)),
+    tiltDeg: Math.max(-25, Math.min(25, Math.round(t.tiltDeg * 10) / 10)),
+    scale: Math.max(0.6, Math.min(1.35, Math.round(t.scale * 100) / 100)),
+  };
+}
+
+export function getDefaultCardTransforms(
+  preset: StudioLayoutPresetId,
+  aspect: StudioAspectRatio,
+  trackCount = 4
+): StudioCardTransform[] {
+  const isStory = aspect === '9:16';
+  const count = Math.max(1, Math.min(5, trackCount));
+
+  switch (preset) {
+    case 'four-corners-3d': {
+      const slots: StudioCardTransform[] = [
+        { id: 'card-0', x: 0.25, y: isStory ? 0.24 : 0.26, tiltDeg: -7, scale: isStory ? 0.86 : 0.76 },
+        { id: 'card-1', x: 0.75, y: isStory ? 0.27 : 0.28, tiltDeg: 6, scale: isStory ? 0.86 : 0.76 },
+        { id: 'card-2', x: 0.25, y: isStory ? 0.72 : 0.73, tiltDeg: 5, scale: isStory ? 0.86 : 0.76 },
+        { id: 'card-3', x: 0.75, y: isStory ? 0.74 : 0.74, tiltDeg: -6, scale: isStory ? 0.86 : 0.76 },
+      ];
+      return slots.slice(0, Math.min(4, Math.max(1, count))).map(clampCardTransform);
+    }
+    case 'diagonal-cascade': {
+      const slots: StudioCardTransform[] = [
+        { id: 'card-0', x: 0.30, y: isStory ? 0.27 : 0.28, tiltDeg: -8, scale: isStory ? 0.92 : 0.80 },
+        { id: 'card-1', x: 0.52, y: 0.50, tiltDeg: -2, scale: isStory ? 0.96 : 0.84 },
+        { id: 'card-2', x: 0.72, y: isStory ? 0.73 : 0.72, tiltDeg: 7, scale: isStory ? 0.90 : 0.78 },
+      ];
+      return slots.slice(0, Math.min(3, Math.max(1, count))).map(clampCardTransform);
+    }
+    case 'twin-split': {
+      const slots: StudioCardTransform[] = [
+        { id: 'card-0', x: 0.27, y: 0.50, tiltDeg: -6, scale: isStory ? 0.94 : 0.82 },
+        { id: 'card-1', x: 0.73, y: 0.52, tiltDeg: 6, scale: isStory ? 0.94 : 0.82 },
+      ];
+      return slots.slice(0, Math.min(2, Math.max(1, count))).map(clampCardTransform);
+    }
+    case 'top5-stack':
+      return [
+        clampCardTransform({
+          id: 'card-0',
+          x: 0.50,
+          y: 0.51,
+          tiltDeg: -1.5,
+          scale: isStory ? 1.04 : 0.92,
+        }),
+      ];
+    case 'hero-center':
+    default:
+      return [
+        clampCardTransform({
+          id: 'card-0',
+          x: 0.50,
+          y: isStory ? 0.53 : 0.51,
+          tiltDeg: -2.5,
+          scale: isStory ? 1.12 : 0.96,
+        }),
+      ];
+  }
+}
+
+export function applyCardTransformDelta(
+  transforms: StudioCardTransform[],
+  index: number,
+  patch: Partial<Omit<StudioCardTransform, 'id'>>
+): StudioCardTransform[] {
+  return transforms.map((t, i) =>
+    i === index ? clampCardTransform({ ...t, ...patch }) : t
+  );
+}
+
+function getCardBaseSize(format: StudioCardFormat, aspect: StudioAspectRatio): { w: number; h: number } {
+  const isStory = aspect === '9:16';
+  switch (format) {
+    case 'vinyl':
+      return isStory ? { w: 470, h: 360 } : { w: 420, h: 320 };
+    case 'cassette':
+      return isStory ? { w: 480, h: 308 } : { w: 430, h: 276 };
+    case 'ticket':
+      return isStory ? { w: 620, h: 860 } : { w: 560, h: 680 };
+    case 'glass':
+    default:
+      return isStory ? { w: 430, h: 600 } : { w: 380, h: 520 };
+  }
+}
+
+export function hitTestStudioCard(
+  transforms: StudioCardTransform[],
+  normX: number,
+  normY: number,
+  cardFormat: StudioCardFormat,
+  aspect: StudioAspectRatio
+): number {
+  const { width, height } = getStudioDimensions(aspect);
+  const px = normX * width;
+  const py = normY * height;
+  const base = getCardBaseSize(cardFormat, aspect);
+
+  for (let i = transforms.length - 1; i >= 0; i--) {
+    const t = transforms[i];
+    const cx = t.x * width;
+    const cy = t.y * height;
+    const rad = (-t.tiltDeg * Math.PI) / 180;
+    const dx = px - cx;
+    const dy = py - cy;
+    const localX = (dx * Math.cos(rad) - dy * Math.sin(rad)) / t.scale;
+    const localY = (dx * Math.sin(rad) + dy * Math.cos(rad)) / t.scale;
+    if (Math.abs(localX) <= base.w / 2 + 18 && Math.abs(localY) <= base.h / 2 + 18) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 function formatTrackDur(sec: number): string {
@@ -156,16 +494,46 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawSubtleFilmGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+export function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const w of words) {
+    const test = current ? `${current} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current);
+      current = w;
+    } else {
+      current = test;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawSubtleFilmGrain(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  intensity = 30,
+  animTimeMs = 0
+): void {
+  const clamped = Math.max(0, Math.min(100, intensity));
+  if (clamped <= 0) return;
   ctx.save();
-  ctx.globalAlpha = 0.045;
-  let seed = 987654321;
+  ctx.globalAlpha = (clamped / 100) * 0.085;
+  let seed = (987654321 + Math.floor(animTimeMs / 90) * 1337) >>> 0;
   const next = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 0xffffffff;
   };
-  const step = 12;
-  for (let i = 0; i < 1400; i++) {
+  const step = 10;
+  const count = Math.round(900 + (clamped / 100) * 1500);
+  for (let i = 0; i < count; i++) {
     const x = Math.floor(next() * (width / step)) * step;
     const y = Math.floor(next() * (height / step)) * step;
     ctx.fillStyle = next() > 0.5 ? '#FFFFFF' : '#000000';
@@ -174,63 +542,13 @@ function drawSubtleFilmGrain(ctx: CanvasRenderingContext2D, width: number, heigh
   ctx.restore();
 }
 
-function drawBlurredAlbumMeshBg(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  tpl: StudioTemplateMeta,
-  coverImg: HTMLImageElement | null | undefined
-): void {
-  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-  bgGrad.addColorStop(0, tpl.bg);
-  bgGrad.addColorStop(1, tpl.bgSecondary);
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, width, height);
-
-  // Blurred dominant-color album mesh when HD cover is available
-  if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0 && !tpl.isLight) {
-    ctx.save();
-    if (typeof ctx.filter === 'string') {
-      ctx.filter = 'blur(72px) saturate(1.45) brightness(0.62)';
-    }
-    ctx.globalAlpha = 0.78;
-    const scale = Math.max(width / coverImg.naturalWidth, height / coverImg.naturalHeight) * 1.2;
-    const dw = coverImg.naturalWidth * scale;
-    const dh = coverImg.naturalHeight * scale;
-    ctx.drawImage(coverImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
-    ctx.restore();
-
-    const overlay = ctx.createLinearGradient(0, 0, 0, height);
-    overlay.addColorStop(0, 'rgba(12,16,13,0.42)');
-    overlay.addColorStop(0.5, 'rgba(12,16,13,0.34)');
-    overlay.addColorStop(1, 'rgba(10,14,11,0.82)');
-    ctx.fillStyle = overlay;
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    // Rich radial editorial mesh glow
-    const rad1 = ctx.createRadialGradient(width * 0.22, height * 0.18, 40, width * 0.22, height * 0.18, width * 0.85);
-    rad1.addColorStop(0, tpl.meshGlow);
-    rad1.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rad1;
-    ctx.fillRect(0, 0, width, height);
-
-    const rad2 = ctx.createRadialGradient(width * 0.84, height * 0.78, 30, width * 0.84, height * 0.78, width * 0.7);
-    rad2.addColorStop(0, tpl.meshGlow);
-    rad2.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rad2;
-    ctx.fillRect(0, 0, width, height);
-  }
-
-  drawSubtleFilmGrain(ctx, width, height);
-}
-
 function drawGeometricCoverFallback(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number,
   seedText: string,
-  accent: string
+  radius = Math.round(size * 0.12)
 ): void {
   let hash = 0;
   for (let i = 0; i < seedText.length; i++) {
@@ -238,29 +556,29 @@ function drawGeometricCoverFallback(
   }
 
   ctx.save();
-  drawRoundedRect(ctx, x, y, size, size, Math.round(size * 0.14));
+  drawRoundedRect(ctx, x, y, size, size, radius);
   ctx.clip();
 
   const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-  grad.addColorStop(0, '#1A271E');
+  grad.addColorStop(0, '#27272A');
   grad.addColorStop(1, '#090909');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, size, size);
 
-  const cx = x + size * (0.35 + ((hash % 30) / 100));
-  const cy = y + size * (0.35 + (((hash >> 4) % 30) / 100));
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = Math.max(2, size * 0.025);
+  const cx = x + size * (0.34 + ((hash % 32) / 100));
+  const cy = y + size * (0.34 + (((hash >> 4) % 32) / 100));
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = Math.max(2, size * 0.02);
   for (let i = 1; i <= 3; i++) {
-    ctx.globalAlpha = 0.22 + i * 0.14;
+    ctx.globalAlpha = 0.14 + i * 0.1;
     ctx.beginPath();
     ctx.arc(cx, cy, size * (0.16 * i), 0, Math.PI * 2);
     ctx.stroke();
   }
 
   ctx.globalAlpha = 0.94;
-  ctx.fillStyle = '#F5F5F2';
-  ctx.font = `800 ${Math.round(size * 0.28)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${Math.round(size * 0.26)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const initials = (seedText.trim().slice(0, 2) || 'TK').toUpperCase();
@@ -275,21 +593,20 @@ function drawArtworkOrFallback(
   y: number,
   size: number,
   seed: string,
-  accent: string
+  radius = Math.round(size * 0.1)
 ): void {
-  // Deep soft drop shadow behind square cover
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
-  ctx.shadowBlur = 32;
-  ctx.shadowOffsetY = 14;
-  drawRoundedRect(ctx, x, y, size, size, Math.round(size * 0.14));
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
+  drawRoundedRect(ctx, x, y, size, size, radius);
   ctx.fillStyle = '#090909';
   ctx.fill();
   ctx.restore();
 
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     ctx.save();
-    drawRoundedRect(ctx, x, y, size, size, Math.round(size * 0.14));
+    drawRoundedRect(ctx, x, y, size, size, radius);
     ctx.clip();
     const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
     const dw = img.naturalWidth * scale;
@@ -298,23 +615,36 @@ function drawArtworkOrFallback(
     ctx.restore();
     return;
   }
-  drawGeometricCoverFallback(ctx, x, y, size, seed, accent);
+  drawGeometricCoverFallback(ctx, x, y, size, seed, radius);
+}
+
+function getMediaDimensions(media: HTMLImageElement | HTMLVideoElement | null | undefined): { w: number; h: number } {
+  if (!media) return { w: 0, h: 0 };
+  if (typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement) {
+    return { w: media.videoWidth || 0, h: media.videoHeight || 0 };
+  }
+  const img = media as HTMLImageElement;
+  return { w: img.naturalWidth || img.width || 0, h: img.naturalHeight || img.height || 0 };
 }
 
 /**
- * Pure on-device foreground segmentation for Depth Cutout Effect (Layer 3).
- * Samples border background color + luminance/edge contrast + portrait center-prior
- * with smoothstep feathering controlled by `softness` (0..100).
+ * Pure on-device foreground segmentation for Layer 3 Depth Cutout.
+ * - Samples all 4 canvas edges for background color estimation
+ * - Edge-aware color-distance + luminance gradient + portrait center prior
+ * - Separable 3x3 Gaussian-like feathering pass for smooth edges
+ * - Applies optional user Refine Mask Brush strokes (`add` / `erase`)
  */
 export function computeSubjectCutoutAlpha(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  softness = 55
+  softness = 55,
+  sensitivity = 50,
+  refineStrokes?: StudioRefineStroke[]
 ): Uint8ClampedArray {
   const total = width * height;
-  const alpha = new Uint8ClampedArray(total);
-  if (total === 0) return alpha;
+  const rawAlpha = new Uint8ClampedArray(total);
+  if (total === 0) return rawAlpha;
 
   let bgR = 0;
   let bgG = 0;
@@ -323,11 +653,12 @@ export function computeSubjectCutoutAlpha(
   const borderStep = Math.max(1, Math.floor(Math.min(width, height) / 40));
 
   for (let x = 0; x < width; x += borderStep) {
-    const idx = x * 4;
-    bgR += rgba[idx];
-    bgG += rgba[idx + 1];
-    bgB += rgba[idx + 2];
-    borderCount++;
+    const idxTop = x * 4;
+    const idxBot = ((height - 1) * width + x) * 4;
+    bgR += rgba[idxTop] + rgba[idxBot] * 0.35;
+    bgG += rgba[idxTop + 1] + rgba[idxBot + 1] * 0.35;
+    bgB += rgba[idxTop + 2] + rgba[idxBot + 2] * 0.35;
+    borderCount += 1.35;
   }
   for (let y = 0; y < height; y += borderStep) {
     const idxL = y * width * 4;
@@ -343,8 +674,10 @@ export function computeSubjectCutoutAlpha(
   bgB /= Math.max(1, borderCount);
 
   const clampedSoft = Math.max(5, Math.min(100, softness));
-  const featherSpan = 0.14 + (clampedSoft / 100) * 0.34;
-  const threshold = 0.42;
+  const clampedSens = Math.max(0, Math.min(100, sensitivity));
+  const featherSpan = 0.12 + (clampedSoft / 100) * 0.34;
+  // Higher sensitivity lowers the threshold so more of the subject is kept
+  const threshold = 0.56 - (clampedSens / 100) * 0.28;
 
   for (let y = 0; y < height; y++) {
     const ny = y / Math.max(1, height - 1);
@@ -380,13 +713,65 @@ export function computeSubjectCutoutAlpha(
       const score = colorDist * 0.52 + centerPrior * 0.38 + edgeStrength * 0.18;
 
       if (score <= threshold - featherSpan / 2) {
-        alpha[p] = 0;
+        rawAlpha[p] = 0;
       } else if (score >= threshold + featherSpan / 2) {
-        alpha[p] = 255;
+        rawAlpha[p] = 255;
       } else {
         const t = (score - (threshold - featherSpan / 2)) / featherSpan;
         const smooth = t * t * (3 - 2 * t);
-        alpha[p] = Math.round(smooth * 255);
+        rawAlpha[p] = Math.round(smooth * 255);
+      }
+    }
+  }
+
+  // Fast 3x3 Gaussian-weighted smoothing pass when feathering > 15
+  const alpha = new Uint8ClampedArray(rawAlpha);
+  if (clampedSoft > 15 && width > 4 && height > 4) {
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const p = y * width + x;
+        const weighted =
+          rawAlpha[p - width - 1] +
+          rawAlpha[p - width] * 2 +
+          rawAlpha[p - width + 1] +
+          rawAlpha[p - 1] * 2 +
+          rawAlpha[p] * 4 +
+          rawAlpha[p + 1] * 2 +
+          rawAlpha[p + width - 1] +
+          rawAlpha[p + width] * 2 +
+          rawAlpha[p + width + 1];
+        alpha[p] = Math.round(weighted / 16);
+      }
+    }
+  }
+
+  // Apply interactive Refine Mask Brush strokes
+  if (refineStrokes && refineStrokes.length > 0) {
+    for (const stroke of refineStrokes) {
+      const cx = stroke.x * width;
+      const cy = stroke.y * height;
+      const rPx = Math.max(2, stroke.radius * width);
+      const rSq = rPx * rPx;
+      const x0 = Math.max(0, Math.floor(cx - rPx));
+      const x1 = Math.min(width - 1, Math.ceil(cx + rPx));
+      const y0 = Math.max(0, Math.floor(cy - rPx));
+      const y1 = Math.min(height - 1, Math.ceil(cy + rPx));
+
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - cy;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > rSq) continue;
+          const distNorm = Math.sqrt(distSq) / rPx;
+          const falloff = 1 - distNorm * distNorm;
+          const p = y * width + x;
+          if (stroke.mode === 'add') {
+            alpha[p] = Math.min(255, Math.round(alpha[p] + (255 - alpha[p]) * falloff));
+          } else {
+            alpha[p] = Math.max(0, Math.round(alpha[p] * (1 - falloff)));
+          }
+        }
       }
     }
   }
@@ -394,15 +779,21 @@ export function computeSubjectCutoutAlpha(
   return alpha;
 }
 
-function createForegroundCutoutCanvas(
-  photo: HTMLImageElement,
+export function createForegroundCutoutCanvas(
+  media: HTMLImageElement | HTMLVideoElement,
   targetW: number,
   targetH: number,
-  softness: number
+  softness = 55,
+  sensitivity = 50,
+  refineStrokes?: StudioRefineStroke[],
+  filmLut: StudioFilmLutId = 'original'
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const segW = Math.max(120, Math.round(targetW / 4));
-  const segH = Math.max(120, Math.round(targetH / 4));
+  const dims = getMediaDimensions(media);
+  if (dims.w <= 0 || dims.h <= 0) return null;
+
+  const segW = Math.max(140, Math.round(targetW / 4));
+  const segH = Math.max(140, Math.round(targetH / 4));
 
   const off = document.createElement('canvas');
   off.width = segW;
@@ -410,14 +801,28 @@ function createForegroundCutoutCanvas(
   const octx = off.getContext('2d', { willReadFrequently: true });
   if (!octx) return null;
 
-  const scale = Math.max(segW / photo.width, segH / photo.height);
-  const dw = photo.width * scale;
-  const dh = photo.height * scale;
-  octx.drawImage(photo, (segW - dw) / 2, (segH - dh) / 2, dw, dh);
+  const scale = Math.max(segW / dims.w, segH / dims.h);
+  const dw = dims.w * scale;
+  const dh = dims.h * scale;
+
+  octx.save();
+  const lutFilter = buildLutCanvasFilter(filmLut, 0);
+  if (typeof octx.filter === 'string' && lutFilter !== 'none') {
+    octx.filter = lutFilter;
+  }
+  octx.drawImage(media, (segW - dw) / 2, (segH - dh) / 2, dw, dh);
+  octx.restore();
 
   try {
     const imgData = octx.getImageData(0, 0, segW, segH);
-    const mask = computeSubjectCutoutAlpha(imgData.data, segW, segH, softness);
+    const mask = computeSubjectCutoutAlpha(
+      imgData.data,
+      segW,
+      segH,
+      softness,
+      sensitivity,
+      refineStrokes
+    );
     for (let i = 0; i < mask.length; i++) {
       imgData.data[i * 4 + 3] = mask[i];
     }
@@ -428,64 +833,736 @@ function createForegroundCutoutCanvas(
   }
 }
 
-export function wrapTextLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const w of words) {
-    const test = current ? `${current} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && current) {
-      lines.push(current);
-      current = w;
-    } else {
-      current = test;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
+// =============================================================================
+// LAYER 1: BACKGROUND + ANALOG FILM LUT + BLUR + VIGNETTE + FILM GRAIN
+// =============================================================================
 
-function drawMiniPlayerBarAndWaveform(
+function drawLayer1Background(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  accent: string,
-  muted: string,
+  width: number,
+  height: number,
+  config: StudioPosterConfig,
   animTimeMs: number
 ): void {
-  // Subtle progress track
+  const media = config.backgroundMedia || config.backgroundPhoto || null;
+  const dims = getMediaDimensions(media);
+  const filmLut = config.filmLut || 'original';
+  const lut = getFilmLutMeta(filmLut);
+  const bgBlur = config.bgBlur ?? (media && config.enableDepthCutout !== false ? 18 : 0);
+  const vignetteAmt = config.vignette ?? 52;
+  const grainAmt = config.filmGrain ?? 28;
+
+  // Base pure monochrome obsidian canvas
+  const baseGrad = ctx.createLinearGradient(0, 0, width, height);
+  baseGrad.addColorStop(0, '#090909');
+  baseGrad.addColorStop(1, '#141414');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  if (media && dims.w > 0 && dims.h > 0) {
+    const scale = Math.max(width / dims.w, height / dims.h) * (bgBlur > 0 ? 1.06 : 1);
+    const dw = dims.w * scale;
+    const dh = dims.h * scale;
+    const dx = (width - dw) / 2;
+    const dy = (height - dh) / 2;
+
+    ctx.save();
+    if (typeof ctx.filter === 'string') {
+      ctx.filter = buildLutCanvasFilter(filmLut, bgBlur);
+    }
+    ctx.drawImage(media, dx, dy, dw, dh);
+    ctx.restore();
+
+    if (lut.overlayColor !== 'rgba(0,0,0,0)') {
+      ctx.save();
+      ctx.globalCompositeOperation = lut.overlayBlend;
+      ctx.fillStyle = lut.overlayColor;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  } else {
+    // Pure monochrome studio backdrop with optional desaturated blurred album atmosphere
+    const coverImg = config.coverImage || config.tracks?.[0]?.coverImage || null;
+    if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
+      ctx.save();
+      if (typeof ctx.filter === 'string') {
+        const blurPx = 44 + Math.round((bgBlur / 100) * 38);
+        ctx.filter = `grayscale(1) blur(${blurPx}px) contrast(1.15) brightness(0.42)`;
+      }
+      ctx.globalAlpha = 0.65;
+      const scale = Math.max(width / coverImg.naturalWidth, height / coverImg.naturalHeight) * 1.15;
+      const dw = coverImg.naturalWidth * scale;
+      const dh = coverImg.naturalHeight * scale;
+      ctx.drawImage(coverImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
+      ctx.restore();
+    } else {
+      const glow = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.36,
+        30,
+        width * 0.5,
+        height * 0.36,
+        width * 0.85
+      );
+      glow.addColorStop(0, 'rgba(255,255,255,0.09)');
+      glow.addColorStop(1, 'rgba(9,9,9,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
+  // Vignette
+  if (vignetteAmt > 0) {
+    const strength = Math.max(0, Math.min(1, vignetteAmt / 100));
+    const vig = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.48,
+      width * 0.22,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(9,9,9,0)');
+    vig.addColorStop(1, `rgba(9,9,9,${(0.88 * strength).toFixed(2)})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  drawSubtleFilmGrain(ctx, width, height, grainAmt, animTimeMs);
+}
+
+// =============================================================================
+// LAYER 2: EDITORIAL LYRIC OVERLAY + 4 ORIGINAL TAKT CARD FORMATS
+// =============================================================================
+
+function drawEditorialLyricOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  lyricLines: string[],
+  animTimeMs: number
+): void {
+  const lines = lyricLines.filter(Boolean).slice(0, 4);
+  if (lines.length === 0) return;
+
+  const isStory = height > width;
   ctx.save();
-  drawRoundedRect(ctx, x, y, w, 6, 3);
-  ctx.fillStyle = muted;
-  ctx.globalAlpha = 0.25;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isStory ? 92 : 68}px "Plus Jakarta Sans", system-ui, sans-serif`;
+
+  const maxW = width - 120;
+  const wrappedAll: string[] = [];
+  for (const ln of lines) {
+    wrappedAll.push(...wrapTextLines(ctx, ln.toUpperCase(), maxW).slice(0, 2));
+  }
+  const visible = wrappedAll.slice(0, 5);
+  const lineH = isStory ? 102 : 76;
+  const startY = height * (isStory ? 0.34 : 0.38) - ((visible.length - 1) * lineH) / 2;
+  const activeIdx =
+    animTimeMs > 0 ? Math.floor(animTimeMs / 2800) % Math.max(1, visible.length) : -1;
+
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 8;
+
+  visible.forEach((txt, idx) => {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.globalAlpha = activeIdx >= 0 ? (idx === activeIdx ? 0.96 : 0.34) : 0.86;
+    ctx.fillText(txt, width / 2, startY + idx * lineH);
+  });
+  ctx.restore();
+}
+
+function drawGlassCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  track: StudioTrackItem,
+  animTimeMs: number
+): void {
+  const x = -w / 2;
+  const y = -h / 2;
+  const r = 34;
+
+  // Deep card shadow + frosted monochrome glass fill
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.68)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 20;
+  drawRoundedRect(ctx, x, y, w, h, r);
+  const glassGrad = ctx.createLinearGradient(x, y, x, y + h);
+  glassGrad.addColorStop(0, 'rgba(28, 28, 30, 0.82)');
+  glassGrad.addColorStop(1, 'rgba(11, 11, 12, 0.88)');
+  ctx.fillStyle = glassGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp monochrome border
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Header: TAKT •••
+  const pad = 26;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TAKT', x + pad, y + 28);
+
+  // Three dots right
+  for (let d = 0; d < 3; d++) {
+    ctx.beginPath();
+    ctx.arc(x + w - pad - d * 11, y + 28, 2.7, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.fill();
+  }
+
+  // Large square HD album cover
+  const artSize = w - pad * 2;
+  const artY = y + 52;
+  drawArtworkOrFallback(
+    ctx,
+    track.coverImage,
+    x + pad,
+    artY,
+    artSize,
+    `${track.title}-${track.artist}`,
+    20
+  );
+
+  // Title + Artist + Heart icon
+  const metaY = artY + artSize + 30;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const titleLines = wrapTextLines(ctx, track.title, artSize - 42).slice(0, 2);
+  titleLines.forEach((line, idx) => {
+    ctx.fillText(line, x + pad, metaY + idx * 30);
+  });
+
+  ctx.fillStyle = 'rgba(255,255,255,0.62)';
+  ctx.font = '500 20px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(
+    track.artist.slice(0, 28),
+    x + pad,
+    metaY + titleLines.length * 30 + 6,
+    artSize - 42
+  );
+
+  // Minimalist Heart icon (♡)
+  const hx = x + w - pad - 14;
+  const hy = metaY - 6;
+  ctx.save();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy + 8);
+  ctx.bezierCurveTo(hx - 14, hy - 2, hx - 12, hy - 14, hx, hy - 6);
+  ctx.bezierCurveTo(hx + 12, hy - 14, hx + 14, hy - 2, hx, hy + 8);
+  ctx.stroke();
+  ctx.restore();
+
+  // Thin progress bar
+  const barY = y + h - 78;
+  drawRoundedRect(ctx, x + pad, barY, artSize, 5, 2.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
   ctx.fill();
 
-  const pct = animTimeMs > 0 ? 0.25 + ((animTimeMs % 15000) / 15000) * 0.65 : 0.42;
-  drawRoundedRect(ctx, x, y, Math.max(24, w * pct), 6, 3);
-  ctx.fillStyle = accent;
-  ctx.globalAlpha = 0.95;
+  const pct = animTimeMs > 0 ? 0.2 + ((animTimeMs % 15000) / 15000) * 0.72 : 0.46;
+  drawRoundedRect(ctx, x + pad, barY, Math.max(18, artSize * pct), 5, 2.5);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // Compact live waveform bars underneath
-  const barCount = 28;
-  const gap = 8;
-  const barW = (w - gap * (barCount - 1)) / barCount;
-  const phase = animTimeMs / 180;
-  ctx.fillStyle = accent;
-  ctx.globalAlpha = animTimeMs > 0 ? 0.62 : 0.36;
-  for (let i = 0; i < barCount; i++) {
-    const wave = Math.sin(i * 0.52 + phase) * 0.5 + Math.cos(i * 0.27 - phase * 0.8) * 0.5;
-    const h = 10 + Math.abs(wave) * 34;
-    drawRoundedRect(ctx, x + i * (barW + gap), y + 48 - h, barW, h, barW / 2);
+  // Transport controls: ⏮  ❚❚  ⏭
+  const ctrlY = y + h - 36;
+  const cx = 0;
+  ctx.fillStyle = '#FFFFFF';
+
+  // Previous icon (⏮)
+  ctx.fillRect(cx - 78, ctrlY - 10, 3.5, 20);
+  ctx.beginPath();
+  ctx.moveTo(cx - 72, ctrlY);
+  ctx.lineTo(cx - 56, ctrlY - 10);
+  ctx.lineTo(cx - 56, ctrlY + 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // Pause icon (❚❚)
+  ctx.fillRect(cx - 10, ctrlY - 12, 6, 24);
+  ctx.fillRect(cx + 4, ctrlY - 12, 6, 24);
+
+  // Next icon (⏭)
+  ctx.fillRect(cx + 74, ctrlY - 10, 3.5, 20);
+  ctx.beginPath();
+  ctx.moveTo(cx + 72, ctrlY);
+  ctx.lineTo(cx + 56, ctrlY - 10);
+  ctx.lineTo(cx + 56, ctrlY + 10);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawVinylSleeveCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  track: StudioTrackItem,
+  animTimeMs: number
+): void {
+  const sleeveSize = Math.min(h, Math.round(w * 0.68));
+  const sleeveX = -w / 2;
+  const sleeveY = -sleeveSize / 2;
+
+  // Vinyl disc peeking out to the right
+  const discR = sleeveSize * 0.47;
+  const discCx = sleeveX + sleeveSize + discR * 0.36;
+  const discCy = 0;
+
+  ctx.save();
+  ctx.translate(discCx, discCy);
+  if (animTimeMs > 0) {
+    ctx.rotate((animTimeMs / 2400) * Math.PI * 2);
+  }
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 32;
+  ctx.beginPath();
+  ctx.arc(0, 0, discR, 0, Math.PI * 2);
+  ctx.fillStyle = '#0B0B0B';
+  ctx.fill();
+  ctx.restore();
+
+  // Concentric vinyl grooves
+  ctx.save();
+  ctx.translate(discCx, discCy);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1.5;
+  for (let r = discR * 0.42; r <= discR * 0.92; r += 10) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Center white monochrome vinyl label
+  ctx.beginPath();
+  ctx.arc(0, 0, discR * 0.32, 0, Math.PI * 2);
+  ctx.fillStyle = '#E4E4E7';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, discR * 0.08, 0, Math.PI * 2);
+  ctx.fillStyle = '#090909';
+  ctx.fill();
+  ctx.restore();
+
+  // Sharp square sleeve on left
+  drawArtworkOrFallback(
+    ctx,
+    track.coverImage,
+    sleeveX,
+    sleeveY,
+    sleeveSize,
+    `${track.title}-${track.artist}`,
+    8
+  );
+
+  // Subtle sleeve border + minimal bottom label strip
+  ctx.save();
+  drawRoundedRect(ctx, sleeveX, sleeveY, sleeveSize, sleeveSize, 8);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const stripH = 74;
+  const stripY = sleeveY + sleeveSize - stripH;
+  ctx.fillStyle = 'rgba(9,9,9,0.82)';
+  ctx.fillRect(sleeveX + 1, stripY, sleeveSize - 2, stripH - 1);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(track.title.slice(0, 24), sleeveX + 16, stripY + 30, sleeveSize - 32);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = '500 17px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(track.artist.slice(0, 28), sleeveX + 16, stripY + 56, sleeveSize - 32);
+  ctx.restore();
+}
+
+function drawAnalogCassetteCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  track: StudioTrackItem,
+  animTimeMs: number
+): void {
+  const x = -w / 2;
+  const y = -h / 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
+  drawRoundedRect(ctx, x, y, w, h, 24);
+  ctx.fillStyle = '#141414';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 24);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Corner screws
+  const screwOffsets = [
+    [x + 18, y + 18],
+    [x + w - 18, y + 18],
+    [x + 18, y + h - 18],
+    [x + w - 18, y + h - 18],
+  ];
+  ctx.fillStyle = 'rgba(255,255,255,0.34)';
+  for (const [sx, sy] of screwOffsets) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Top paper sticker label
+  const lblX = x + 32;
+  const lblY = y + 26;
+  const lblW = w - 64;
+  const lblH = h * 0.56;
+  drawRoundedRect(ctx, lblX, lblY, lblW, lblH, 12);
+  ctx.fillStyle = '#F5F5F2';
+  ctx.fill();
+
+  // Black header stripe on sticker
+  ctx.fillStyle = '#090909';
+  ctx.fillRect(lblX, lblY + 34, lblW, 2);
+
+  ctx.fillStyle = '#090909';
+  ctx.font = '800 15px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('SIDE A · TAKT C-90', lblX + 14, lblY + 23);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(formatTrackDur(track.durationSec || 214), lblX + lblW - 14, lblY + 23);
+
+  // Track title & artist on label
+  ctx.textAlign = 'left';
+  ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(track.title.slice(0, 26), lblX + 14, lblY + 66, lblW - 28);
+
+  ctx.fillStyle = 'rgba(9,9,9,0.66)';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(track.artist.slice(0, 32), lblX + 14, lblY + 94, lblW - 28);
+
+  // Tape window & spinning reels
+  const winW = lblW * 0.68;
+  const winH = 54;
+  const winX = -winW / 2;
+  const winY = lblY + lblH - winH - 12;
+  drawRoundedRect(ctx, winX, winY, winW, winH, 27);
+  ctx.fillStyle = '#090909';
+  ctx.fill();
+
+  const reelY = winY + winH / 2;
+  const reelAngle = animTimeMs > 0 ? (animTimeMs / 1100) * Math.PI * 2 : 0.4;
+  for (const reelX of [winX + 42, winX + winW - 42]) {
+    ctx.save();
+    ctx.translate(reelX, reelY);
+    ctx.rotate(reelAngle);
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let s = 0; s < 3; s++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.lineTo(0, 16);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Bottom tape head bridge trapezoid
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.34, y + h - 1);
+  ctx.lineTo(-w * 0.28, y + h - 54);
+  ctx.lineTo(w * 0.28, y + h - 54);
+  ctx.lineTo(w * 0.34, y + h - 1);
+  ctx.closePath();
+  ctx.fillStyle = '#0B0B0B';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawConcertTicketCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  tracks: StudioTrackItem[],
+  dateText: string
+): void {
+  const x = -w / 2;
+  const y = -h / 2;
+  const items = tracks.slice(0, 5);
+  const totalSec = items.reduce((acc, tr) => acc + Math.max(0, tr.durationSec || 180), 0);
+
+  // Off-white monochrome ticket paper with side notches
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.68)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 20;
+
+  const notchY = y + h * 0.72;
+  const notchR = 20;
+  ctx.beginPath();
+  ctx.moveTo(x + 20, y);
+  ctx.lineTo(x + w - 20, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + 20);
+  ctx.lineTo(x + w, notchY - notchR);
+  ctx.arc(x + w, notchY, notchR, -Math.PI / 2, Math.PI / 2, true);
+  ctx.lineTo(x + w, y + h - 20);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - 20, y + h);
+  ctx.lineTo(x + 20, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - 20);
+  ctx.lineTo(x, notchY + notchR);
+  ctx.arc(x, notchY, notchR, Math.PI / 2, -Math.PI / 2, true);
+  ctx.lineTo(x, y + 20);
+  ctx.quadraticCurveTo(x, y, x + 20, y);
+  ctx.closePath();
+  ctx.fillStyle = '#F5F5F2';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  const pad = 38;
+  ctx.fillStyle = '#090909';
+  ctx.textAlign = 'center';
+  ctx.font = '900 32px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('TAKT AUDIO RECEIPT', 0, y + 58);
+
+  ctx.font = '600 18px monospace';
+  ctx.fillStyle = 'rgba(9,9,9,0.65)';
+  ctx.fillText(`VIP SESSION  ·  ${dateText}`, 0, y + 90);
+
+  // Top dashed rule
+  ctx.strokeStyle = 'rgba(9,9,9,0.28)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(x + pad, y + 112);
+  ctx.lineTo(x + w - pad, y + 112);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Track rows (1..5)
+  const rowStartY = y + 158;
+  const rowGap = Math.min(84, (notchY - rowStartY - 88) / Math.max(1, items.length));
+  items.forEach((tr, idx) => {
+    const ry = rowStartY + idx * rowGap;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(9,9,9,0.5)';
+    ctx.font = '700 19px monospace';
+    ctx.fillText(`0${idx + 1}`, x + pad, ry);
+
+    ctx.fillStyle = '#090909';
+    ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(tr.title.slice(0, 26), x + pad + 44, ry, w - pad * 2 - 125);
+
+    ctx.fillStyle = 'rgba(9,9,9,0.6)';
+    ctx.font = '500 17px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(tr.artist.slice(0, 30), x + pad + 44, ry + 24, w - pad * 2 - 125);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#090909';
+    ctx.font = '700 19px monospace';
+    ctx.fillText(formatTrackDur(tr.durationSec || 180), x + w - pad, ry + 6);
+  });
+
+  // Total duration row above perforation
+  const totY = notchY - 34;
+  ctx.fillStyle = '#090909';
+  ctx.font = '800 20px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`TOTAL (${items.length} TRACKS)`, x + pad, totY);
+  ctx.textAlign = 'right';
+  ctx.fillText(formatTrackDur(totalSec), x + w - pad, totY);
+
+  // Perforation line at notchY
+  ctx.strokeStyle = 'rgba(9,9,9,0.35)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.moveTo(x + 28, notchY);
+  ctx.lineTo(x + w - 28, notchY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Decorative barcode
+  const barY = notchY + 34;
+  const barH = Math.max(54, y + h - barY - 56);
+  const barAreaW = w - pad * 2;
+  let bx = x + pad;
+  let seed = 4219;
+  ctx.fillStyle = '#090909';
+  while (bx < x + w - pad - 4) {
+    seed = (Math.imul(1103515245, seed) + 12345) >>> 0;
+    const bw = 2 + (seed % 6);
+    const gap = 2 + ((seed >> 4) % 5);
+    if (bx + bw <= x + w - pad) {
+      ctx.fillRect(bx, barY, bw, barH);
+    }
+    bx += bw + gap;
+  }
+
+  ctx.textAlign = 'center';
+  ctx.font = '700 16px monospace';
+  ctx.fillStyle = 'rgba(9,9,9,0.72)';
+  ctx.fillText('TKT-2026-PRO-MAX-S19', 0, y + h - 22);
+  ctx.restore();
+}
+
+function drawSelectionOutline(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 8]);
+  drawRoundedRect(ctx, -w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 24);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Corner handles
+  ctx.fillStyle = '#FFFFFF';
+  const corners = [
+    [-w / 2 - 12, -h / 2 - 12],
+    [w / 2 + 12, -h / 2 - 12],
+    [-w / 2 - 12, h / 2 + 12],
+    [w / 2 + 12, h / 2 + 12],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
 }
+
+// =============================================================================
+// TOP HUD: EDITORIAL STAMPS & LIVE KINETIC WAVEFORM
+// =============================================================================
+
+function drawEditorialStamps(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  stamps: StudioStampsConfig,
+  animTimeMs: number
+): void {
+  ctx.save();
+
+  // Camera Date stamp (top-left)
+  if (stamps.showDate) {
+    const dateStr = (stamps.dateText || '').trim() || formatCameraDate();
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '700 24px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 12;
+    ctx.fillText(dateStr, 54, 52);
+  }
+
+  // Top-right monochrome pill stack: Streak + Mood/BPM + Location
+  let pillY = 48;
+  const drawPill = (label: string) => {
+    ctx.save();
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 34;
+    const ph = 42;
+    const px = width - 54 - pw;
+
+    drawRoundedRect(ctx, px, pillY, pw, ph, 21);
+    ctx.fillStyle = 'rgba(9,9,9,0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px + pw / 2, pillY + ph / 2 + 1);
+    ctx.restore();
+    pillY += ph + 12;
+  };
+
+  if (stamps.showStreak) {
+    const days = Math.max(1, stamps.streakDays ?? 7);
+    drawPill(`🔥 ${days} HARI`);
+  }
+  if (stamps.showMoodBpm && (stamps.moodBpmText || '').trim()) {
+    drawPill((stamps.moodBpmText || '').trim().toUpperCase());
+  }
+  if (stamps.showLocation && (stamps.locationText || '').trim()) {
+    drawPill(`◎ ${(stamps.locationText || '').trim().toUpperCase()}`);
+  }
+
+  // Live Kinetic Waveform at bottom
+  const waveW = width - 140;
+  const waveX = 70;
+  const waveY = height - 92;
+  const barCount = 36;
+  const gap = 8;
+  const barW = (waveW - gap * (barCount - 1)) / barCount;
+  const phase = animTimeMs / 170;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.globalAlpha = animTimeMs > 0 ? 0.78 : 0.34;
+  for (let i = 0; i < barCount; i++) {
+    const envelope = Math.sin((i / (barCount - 1)) * Math.PI);
+    const wave =
+      Math.sin(i * 0.48 + phase) * 0.55 + Math.cos(i * 0.29 - phase * 0.85) * 0.45;
+    const bh = 8 + Math.abs(wave) * 32 * (0.4 + 0.6 * envelope);
+    drawRoundedRect(ctx, waveX + i * (barW + gap), waveY - bh / 2, barW, bh, barW / 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Minimal LISTEN ON TAKT tag at bottom corner
+  if (stamps.showListenTag) {
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 10;
+    ctx.fillText('LISTEN ON TAKT', width - 54, height - 34);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.52)';
+    ctx.font = '700 18px monospace';
+    ctx.fillText('TAKT · STUDIO', 54, height - 34);
+  }
+
+  ctx.restore();
+}
+
+// =============================================================================
+// MAIN 3-LAYER COMPOSITOR ENTRYPOINT
+// =============================================================================
 
 export function renderStudioPosterToCanvas(
   canvas: HTMLCanvasElement,
@@ -499,306 +1576,105 @@ export function renderStudioPosterToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const tpl = getStudioTemplate(config.template);
-  const accent = config.accentHex || tpl.accent;
-  const mode: StudioCreationMode = config.mode || (config.backgroundPhoto ? 'photo-depth' : 'lyric-card');
-  const isStory = config.aspect === '9:16';
+  const media = config.backgroundMedia || config.backgroundPhoto || null;
+  const stamps: StudioStampsConfig = {
+    ...DEFAULT_STUDIO_STAMPS,
+    ...(config.stamps || {}),
+  };
 
-  // Editorial Blurred Dominant-Color Album Mesh + Film Grain
-  drawBlurredAlbumMeshBg(ctx, width, height, tpl, config.coverImage);
+  const trackList: StudioTrackItem[] =
+    config.tracks && config.tracks.length > 0
+      ? config.tracks.slice(0, 5)
+      : [
+          {
+            id: 'current',
+            title: config.trackTitle || 'TAKT Audio',
+            artist: config.artist || 'Pendengar TAKT',
+            durationSec: 214,
+            coverImage: config.coverImage || null,
+          },
+        ];
 
-  // Vinyl Glass subtle groove motif
-  if (config.template === 'vinyl-glass') {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(245,245,242,0.07)';
-    ctx.lineWidth = 2.5;
-    for (let r = 170; r <= 440; r += 42) {
-      ctx.beginPath();
-      ctx.arc(width * 0.84, height * 0.16, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
+  const cardFormat: StudioCardFormat = config.cardFormat || 'glass';
+  const layoutPreset: StudioLayoutPresetId =
+    config.layoutPreset || (trackList.length >= 4 ? 'four-corners-3d' : 'hero-center');
+
+  const transforms =
+    config.cardTransforms && config.cardTransforms.length > 0
+      ? config.cardTransforms
+      : getDefaultCardTransforms(layoutPreset, config.aspect, trackList.length);
+
+  // ---------------------------------------------------------------------------
+  // LAYER 1: Background Photo/Video + Analog Film LUT + Blur + Vignette + Grain
+  // ---------------------------------------------------------------------------
+  drawLayer1Background(ctx, width, height, config, animTimeMs);
+
+  // ---------------------------------------------------------------------------
+  // LAYER 2: Editorial Lyric Overlay + 4 Original TAKT Music Cards
+  // ---------------------------------------------------------------------------
+  if (stamps.showEditorialLyric || (layoutPreset === 'hero-center' && config.lyricLines.length > 0 && !media)) {
+    drawEditorialLyricOverlay(ctx, width, height, config.lyricLines, animTimeMs);
   }
 
-  // Polaroid Story warm outer frame
-  if (config.template === 'polaroid-story') {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(20,25,21,0.12)';
-    ctx.lineWidth = 4;
-    drawRoundedRect(ctx, 42, 42, width - 84, height - 84, 34);
-    ctx.stroke();
-    ctx.restore();
-  }
+  const effectiveFormat: StudioCardFormat =
+    layoutPreset === 'top5-stack' ? 'ticket' : cardFormat;
+  const baseSize = getCardBaseSize(effectiveFormat, config.aspect);
+  const dateStr = (stamps.dateText || '').trim() || formatCameraDate();
 
-  // =========================================================================
-  // MODE 3: PHOTO + NATURAL 3-LAYER DEPTH CUTOUT EFFECT
-  // =========================================================================
-  if (mode === 'photo-depth' && config.backgroundPhoto) {
-    const photo = config.backgroundPhoto;
-    const scale = Math.max(width / photo.width, height / photo.height);
-    const drawW = photo.width * scale;
-    const drawH = photo.height * scale;
-    const drawX = (width - drawW) / 2;
-    const drawY = (height - drawH) / 2;
+  transforms.forEach((rawT, idx) => {
+    const t = clampCardTransform(rawT);
+    const track = trackList[idx % trackList.length];
 
-    // LAYER 1: Softly blurred photo background + cinematic vignette
+    // Gentle floating breathing animation during 15s Video Story export
+    const floatY = animTimeMs > 0 ? Math.sin(animTimeMs / 850 + idx * 1.4) * 11 : 0;
+    const floatTilt = animTimeMs > 0 ? Math.sin(animTimeMs / 1200 + idx * 0.9) * 0.9 : 0;
+
     ctx.save();
-    if (typeof ctx.filter === 'string') {
-      ctx.filter = config.enableDepthCutout ? 'blur(10px) saturate(1.12)' : 'blur(3px)';
+    ctx.translate(t.x * width, t.y * height + floatY);
+    ctx.rotate(((t.tiltDeg + floatTilt) * Math.PI) / 180);
+    ctx.scale(t.scale, t.scale);
+
+    if (effectiveFormat === 'vinyl') {
+      drawVinylSleeveCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
+    } else if (effectiveFormat === 'cassette') {
+      drawAnalogCassetteCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
+    } else if (effectiveFormat === 'ticket') {
+      drawConcertTicketCard(ctx, baseSize.w, baseSize.h, trackList, dateStr);
+    } else {
+      drawGlassCard(ctx, baseSize.w, baseSize.h, track, animTimeMs);
     }
-    ctx.drawImage(photo, drawX, drawY, drawW, drawH);
+
+    if (!config.isExporting && config.selectedCardIndex === idx) {
+      drawSelectionOutline(ctx, baseSize.w, baseSize.h);
+    }
     ctx.restore();
+  });
 
-    const vignette = ctx.createLinearGradient(0, 0, 0, height);
-    vignette.addColorStop(0, 'rgba(12,16,13,0.40)');
-    vignette.addColorStop(0.5, 'rgba(12,16,13,0.22)');
-    vignette.addColorStop(1, 'rgba(12,16,13,0.88)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
-
-    // LAYER 2: Frosted Glass Floating Card at customizable vertical position
-    const cardPosPct = Math.max(15, Math.min(85, config.cardVerticalPos ?? 54));
-    const cardW = width - 132;
-    const lines = config.lyricLines.slice(0, 4);
-    const cardH = isStory ? 440 : 350;
-    const cardX = 66;
-    const cardY = Math.round(((height - cardH) * cardPosPct) / 100);
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 44;
-    ctx.shadowOffsetY = 18;
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
-    ctx.fillStyle = 'rgba(14, 20, 16, 0.76)';
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    drawArtworkOrFallback(ctx, config.coverImage, cardX + 34, cardY + 34, 114, config.trackTitle, accent);
-    ctx.fillStyle = '#F5F5F2';
-    ctx.font = '800 34px "Plus Jakarta Sans", system-ui, sans-serif';
-    const wrappedTitle = wrapTextLines(ctx, config.trackTitle, cardW - 208).slice(0, 2);
-    wrappedTitle.forEach((tLine, ti) => {
-      ctx.fillText(tLine, cardX + 170, cardY + 76 + ti * 40);
-    });
-
-    ctx.fillStyle = 'rgba(245,245,242,0.70)';
-    ctx.font = '500 25px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(config.artist.slice(0, 36), cardX + 170, cardY + 76 + wrappedTitle.length * 40 + 4);
-
-    ctx.font = '700 34px "Plus Jakarta Sans", system-ui, sans-serif';
-    let ly = cardY + 218;
-    lines.forEach((ln, idx) => {
-      const isLit = animTimeMs > 0 && idx === Math.floor(animTimeMs / 3000) % Math.max(1, lines.length);
-      ctx.fillStyle = isLit ? accent : '#F5F5F2';
-      const wrapped = wrapTextLines(ctx, ln, cardW - 72).slice(0, 1);
-      if (wrapped[0] && ly < cardY + cardH - 36) {
-        ctx.fillText(wrapped[0], cardX + 36, ly);
-        ly += 48;
-      }
-    });
-    ctx.restore();
-
-    // LAYER 3: Natural Subject Foreground Cutout composited ABOVE the card
-    if (config.enableDepthCutout !== false) {
-      const cutoutCanvas = createForegroundCutoutCanvas(
-        photo,
+  // ---------------------------------------------------------------------------
+  // LAYER 3: Real Foreground Subject Cutout (Subject IN FRONT of cards & text!)
+  // ---------------------------------------------------------------------------
+  if (media && config.enableDepthCutout !== false) {
+    const cutoutCanvas =
+      config.externalCutoutCanvas ||
+      createForegroundCutoutCanvas(
+        media,
         width,
         height,
-        config.cutoutSoftness ?? 55
+        config.cutoutFeather ?? config.cutoutSoftness ?? 55,
+        config.cutoutSensitivity ?? 50,
+        config.refineStrokes,
+        config.filmLut || 'original'
       );
-      if (cutoutCanvas) {
-        ctx.save();
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(cutoutCanvas, 0, 0, width, height);
-        ctx.restore();
-      }
+    if (cutoutCanvas) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(cutoutCanvas, 0, 0, width, height);
+      ctx.restore();
     }
-
-    drawMiniPlayerBarAndWaveform(ctx, 84, height - 130, width - 168, accent, '#FFFFFF', animTimeMs);
-  }
-  // =========================================================================
-  // MODE 2: MULTI-TRACK EDITORIAL POSTER (1–5 LAGU ALA AUVALYS)
-  // =========================================================================
-  else if (mode === 'multi-track') {
-    const items = (config.tracks && config.tracks.length > 0
-      ? config.tracks
-      : [{ id: 'current', title: config.trackTitle, artist: config.artist, durationSec: 210, coverImage: config.coverImage }]
-    ).slice(0, 5);
-
-    ctx.fillStyle = tpl.fg;
-    ctx.font = `800 ${isStory ? 60 : 46}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText('Lagu Pilihan Hari Ini', 80, isStory ? 225 : 165);
-
-    ctx.fillStyle = tpl.muted;
-    ctx.font = '500 28px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(`${items.length} trek berputar di TAKT`, 80, isStory ? 276 : 208);
-
-    const startY = isStory ? 344 : 246;
-    const cardH = isStory ? 214 : 132;
-    const gap = isStory ? 26 : 16;
-    const cardW = width - 160;
-    const artSize = isStory ? 148 : 94;
-
-    items.forEach((item, idx) => {
-      const y = startY + idx * (cardH + gap);
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.32)';
-      ctx.shadowBlur = 28;
-      ctx.shadowOffsetY = 10;
-      drawRoundedRect(ctx, 80, y, cardW, cardH, 28);
-      ctx.fillStyle = tpl.cardBg;
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      drawRoundedRect(ctx, 80, y, cardW, cardH, 28);
-      ctx.strokeStyle = tpl.cardBorder;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const artPad = Math.round((cardH - artSize) / 2);
-      drawArtworkOrFallback(
-        ctx,
-        item.coverImage,
-        80 + artPad,
-        y + artPad,
-        artSize,
-        `${item.title}-${item.artist}`,
-        accent
-      );
-
-      const textX = 80 + artPad + artSize + 28;
-      const textMaxW = cardW - (artPad + artSize + 150);
-
-      ctx.fillStyle = tpl.fg;
-      ctx.font = `700 ${isStory ? 34 : 26}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      const wrappedT = wrapTextLines(ctx, item.title, textMaxW).slice(0, 2);
-      wrappedT.forEach((line, li) => {
-        ctx.fillText(line, textX, y + (wrappedT.length > 1 ? cardH * 0.36 : cardH * 0.44) + li * (isStory ? 38 : 30));
-      });
-
-      ctx.fillStyle = tpl.muted;
-      ctx.font = `500 ${isStory ? 25 : 21}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ctx.fillText(item.artist.slice(0, 34), textX, y + cardH * 0.78, textMaxW);
-
-      ctx.fillStyle = accent;
-      ctx.font = `700 ${isStory ? 25 : 21}px monospace`;
-      ctx.textAlign = 'right';
-      ctx.fillText(formatTrackDur(item.durationSec), 80 + cardW - 32, y + cardH * 0.55);
-      ctx.textAlign = 'left';
-      ctx.restore();
-    });
-
-    drawMiniPlayerBarAndWaveform(ctx, 80, height - 134, width - 160, accent, tpl.muted, animTimeMs);
-  }
-  // =========================================================================
-  // MODE 1: FROSTED GLASS EDITORIAL LYRIC CARD (1–5 BARIS + COVER HD)
-  // =========================================================================
-  else {
-    const cardX = 74;
-    const cardW = width - 148;
-    const cardY = isStory ? 210 : 122;
-    const cardH = isStory ? 1420 : 810;
-
-    // Frosted Glass Card with Deep Shadow
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
-    ctx.shadowBlur = 52;
-    ctx.shadowOffsetY = 22;
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 42);
-    ctx.fillStyle = tpl.cardBg;
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 42);
-    ctx.strokeStyle = tpl.cardBorder;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Header: HD Square Cover + Multi-Line Wrapped Title & Artist
-    const coverSize = isStory ? 180 : 132;
-    drawArtworkOrFallback(
-      ctx,
-      config.coverImage,
-      cardX + 48,
-      cardY + 48,
-      coverSize,
-      `${config.trackTitle}-${config.artist}`,
-      accent
-    );
-
-    const metaX = cardX + 48 + coverSize + 32;
-    const metaMaxW = cardW - (coverSize + 128);
-    ctx.fillStyle = tpl.fg;
-    ctx.font = `800 ${isStory ? 38 : 32}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    const wrappedTitle = wrapTextLines(ctx, config.trackTitle, metaMaxW).slice(0, 2);
-    wrappedTitle.forEach((tLine, ti) => {
-      ctx.fillText(tLine, metaX, cardY + 96 + ti * (isStory ? 44 : 36));
-    });
-
-    ctx.fillStyle = tpl.muted;
-    ctx.font = `500 ${isStory ? 28 : 24}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(
-      config.artist.slice(0, 38),
-      metaX,
-      cardY + 96 + wrappedTitle.length * (isStory ? 44 : 36) + 10,
-      metaMaxW
-    );
-
-    // Lyric lines (1..5) with automatic word wrapping (never clipped mid-word)
-    const rawLines = config.lyricLines.slice(0, 5);
-    const activeAnimIdx =
-      animTimeMs > 0 ? Math.floor(animTimeMs / 2800) % Math.max(1, rawLines.length) : -1;
-
-    ctx.font = `800 ${isStory ? 52 : 38}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    let cursorY = cardY + coverSize + (isStory ? 156 : 108);
-    const lineHeight = isStory ? 68 : 50;
-    const maxTextW = cardW - 96;
-
-    rawLines.forEach((line, idx) => {
-      const wrapped = wrapTextLines(ctx, line, maxTextW).slice(0, 2);
-      const isHighlighted = activeAnimIdx === idx;
-      ctx.fillStyle = isHighlighted ? accent : tpl.fg;
-      ctx.globalAlpha = activeAnimIdx >= 0 && !isHighlighted ? 0.58 : 1;
-      for (const wLine of wrapped) {
-        if (cursorY < cardY + cardH - 160) {
-          ctx.fillText(wLine, cardX + 48, cursorY);
-          cursorY += lineHeight;
-        }
-      }
-      cursorY += isStory ? 20 : 12;
-    });
-    ctx.globalAlpha = 1;
-
-    // Mini Player Progress Bar & Live Waveform inside the card footer
-    drawMiniPlayerBarAndWaveform(
-      ctx,
-      cardX + 48,
-      cardY + cardH - 110,
-      cardW - 96,
-      accent,
-      tpl.muted,
-      animTimeMs
-    );
-    ctx.restore();
   }
 
-  // Minimal Elegant TAKT Watermark
-  ctx.save();
-  ctx.fillStyle = accent;
-  ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('TAKT', 80, height - 48);
-
-  ctx.fillStyle = tpl.muted;
-  ctx.font = '500 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(config.aspect === '9:16' ? 'STORY 9:16' : 'FEED 1:1', width - 80, height - 48);
-  ctx.restore();
+  // ---------------------------------------------------------------------------
+  // TOP HUD: Editorial Stamps & Live Kinetic Waveform
+  // ---------------------------------------------------------------------------
+  drawEditorialStamps(ctx, width, height, stamps, animTimeMs);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   computeCapoFret,
   GUITAR_CHORD_FINGERINGS,
@@ -7,9 +7,67 @@ import {
   saveTimedMoment,
   transposeChord,
 } from '../lyricsAndChords';
-import { getStudioDimensions } from '../studioRenderer';
+import {
+  applyCardTransformDelta,
+  buildLutCanvasFilter,
+  clampCardTransform,
+  computeSubjectCutoutAlpha,
+  formatCameraDate,
+  getDefaultCardTransforms,
+  getStudioDimensions,
+  hitTestStudioCard,
+  renderStudioPosterToCanvas,
+  STUDIO_CARD_FORMATS,
+  STUDIO_FILM_LUTS,
+  STUDIO_LAYOUT_PRESETS,
+  type StudioCardFormat,
+} from '../studioRenderer';
 
-describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio', () => {
+function createMockCanvasContext() {
+  const calls: string[] = [];
+  const grad = { addColorStop: vi.fn() };
+  const ctx = {
+    filter: 'none',
+    fillStyle: '#000',
+    strokeStyle: '#fff',
+    lineWidth: 1,
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    shadowColor: 'transparent',
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+    font: '16px sans-serif',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    imageSmoothingEnabled: true,
+    save: vi.fn(),
+    restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    scale: vi.fn(),
+    beginPath: vi.fn(),
+    closePath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    arcTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    bezierCurveTo: vi.fn(),
+    clip: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    setLineDash: vi.fn(),
+    fillRect: vi.fn(() => calls.push('fillRect')),
+    fillText: vi.fn((txt: string) => calls.push(`text:${txt}`)),
+    drawImage: vi.fn(() => calls.push('drawImage')),
+    measureText: vi.fn((txt: string) => ({ width: txt.length * 14 })),
+    createLinearGradient: vi.fn(() => grad),
+    createRadialGradient: vi.fn(() => grad),
+  };
+  return { ctx, calls };
+}
+
+describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.3', () => {
   it('parses enhanced word-by-word LRC and interpolates standard LRC smoothly', () => {
     const enhanced = parseEnhancedLrc('[00:10.00] <00:10.00>Hati <00:10.80>di <00:11.20>jalan');
     expect(enhanced.length).toBe(1);
@@ -44,5 +102,149 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio', () => {
 
     expect(getStudioDimensions('9:16')).toEqual({ width: 1080, height: 1920 });
     expect(getStudioDimensions('1:1')).toEqual({ width: 1080, height: 1080 });
+  });
+
+  it('exposes 4 original TAKT card formats, 5 layout presets, and 6 analog film LUTs', () => {
+    expect(STUDIO_CARD_FORMATS.map((f) => f.id)).toEqual([
+      'glass',
+      'vinyl',
+      'cassette',
+      'ticket',
+    ]);
+    expect(STUDIO_LAYOUT_PRESETS.map((p) => p.id)).toEqual([
+      'four-corners-3d',
+      'diagonal-cascade',
+      'hero-center',
+      'twin-split',
+      'top5-stack',
+    ]);
+    expect(STUDIO_FILM_LUTS.map((l) => l.id)).toEqual([
+      'original',
+      'noir-bw',
+      'warm-film',
+      'matte-editorial',
+      'midnight-cool',
+      'faded-vintage',
+    ]);
+
+    expect(buildLutCanvasFilter('original', 0)).toBe('none');
+    expect(buildLutCanvasFilter('noir-bw', 50)).toContain('grayscale(1)');
+    expect(buildLutCanvasFilter('noir-bw', 50)).toContain('blur(16px)');
+    expect(formatCameraDate(new Date(2026, 11, 4))).toBe('04 · 12 · 26');
+  });
+
+  it('generates layout presets and enforces drag/tilt/scale bounds + card hit-testing', () => {
+    const corners = getDefaultCardTransforms('four-corners-3d', '9:16', 4);
+    expect(corners.length).toBe(4);
+    expect(getDefaultCardTransforms('diagonal-cascade', '9:16', 3).length).toBe(3);
+    expect(getDefaultCardTransforms('twin-split', '1:1', 2).length).toBe(2);
+    expect(getDefaultCardTransforms('hero-center', '9:16', 1).length).toBe(1);
+    expect(getDefaultCardTransforms('top5-stack', '9:16', 5).length).toBe(1);
+
+    const clamped = clampCardTransform({
+      id: 'card-0',
+      x: 1.5,
+      y: -0.2,
+      tiltDeg: 48,
+      scale: 2.5,
+    });
+    expect(clamped.x).toBe(0.94);
+    expect(clamped.y).toBe(0.06);
+    expect(clamped.tiltDeg).toBe(25);
+    expect(clamped.scale).toBe(1.35);
+
+    const updated = applyCardTransformDelta(corners, 1, { x: 0.62, y: 0.35, tiltDeg: -12, scale: 1.1 });
+    expect(updated[1].x).toBe(0.62);
+    expect(updated[1].tiltDeg).toBe(-12);
+    expect(updated[1].scale).toBe(1.1);
+
+    const hitIdx = hitTestStudioCard(corners, corners[2].x, corners[2].y, 'glass', '9:16');
+    expect(hitIdx).toBe(2);
+    expect(hitTestStudioCard(corners, 0.5, 0.5, 'glass', '9:16')).toBe(-1);
+  });
+
+  it('supports foreground cutout segmentation with Refine Mask Brush add/erase and 3-layer compositing', () => {
+    const w = 40;
+    const h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const isSubject = x >= 14 && x <= 26 && y >= 14 && y <= 30;
+        rgba[i] = isSubject ? 235 : 12;
+        rgba[i + 1] = isSubject ? 215 : 12;
+        rgba[i + 2] = isSubject ? 195 : 12;
+        rgba[i + 3] = 255;
+      }
+    }
+
+    const baseMask = computeSubjectCutoutAlpha(rgba, w, h, 50, 50);
+    expect(baseMask[0]).toBeLessThan(60);
+    expect(baseMask[22 * w + 20]).toBeGreaterThan(180);
+
+    // Refine brush: add subject at top-left corner, erase at center
+    const refinedMask = computeSubjectCutoutAlpha(rgba, w, h, 50, 50, [
+      { mode: 'add', x: 0.02, y: 0.02, radius: 0.12 },
+      { mode: 'erase', x: 0.5, y: 0.55, radius: 0.12 },
+    ]);
+    expect(refinedMask[0]).toBeGreaterThan(200);
+    expect(refinedMask[22 * w + 20]).toBeLessThan(40);
+
+    // Render all 4 card formats + Layer 3 external cutout canvas on mock canvas
+    const formats: StudioCardFormat[] = ['glass', 'vinyl', 'cassette', 'ticket'];
+    for (const fmt of formats) {
+      const { ctx, calls } = createMockCanvasContext();
+      const fakeCanvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ctx,
+      } as unknown as HTMLCanvasElement;
+      const fakePhoto = {
+        width: 1080,
+        height: 1920,
+        naturalWidth: 1080,
+        naturalHeight: 1920,
+      } as unknown as HTMLImageElement;
+      const fakeCutout = { width: 270, height: 480 } as unknown as HTMLCanvasElement;
+
+      renderStudioPosterToCanvas(
+        fakeCanvas,
+        {
+          aspect: '9:16',
+          trackTitle: 'Evaluasi',
+          artist: 'Hindia',
+          lyricLines: ['Bilas muka gosok gigi evaluasi'],
+          tracks: [
+            { id: '1', title: 'Evaluasi', artist: 'Hindia', durationSec: 194 },
+            { id: '2', title: 'Secukupnya', artist: 'Hindia', durationSec: 205 },
+          ],
+          backgroundMedia: fakePhoto,
+          externalCutoutCanvas: fakeCutout,
+          enableDepthCutout: true,
+          filmLut: 'noir-bw',
+          cardFormat: fmt,
+          layoutPreset: fmt === 'ticket' ? 'top5-stack' : 'twin-split',
+          stamps: {
+            showDate: true,
+            dateText: '04 · 12 · 26',
+            showMoodBpm: true,
+            moodBpmText: 'NOIR · 118 BPM',
+            showLocation: true,
+            locationText: 'JAKARTA, ID',
+            showStreak: true,
+            streakDays: 14,
+            showListenTag: true,
+            showEditorialLyric: true,
+          },
+        },
+        1200
+      );
+
+      expect(fakeCanvas.width).toBe(1080);
+      expect(fakeCanvas.height).toBe(1920);
+      // Layer 1 photo + Layer 3 cutout canvas both drawn
+      expect(calls.filter((c) => c === 'drawImage').length).toBeGreaterThanOrEqual(2);
+      expect(calls.some((c) => c === 'text:LISTEN ON TAKT')).toBe(true);
+    }
   });
 });

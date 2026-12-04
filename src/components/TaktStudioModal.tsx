@@ -1,26 +1,43 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Download,
+  Eraser,
   Film,
   Image as ImageIcon,
   Layers,
   ListMusic,
   Loader2,
-  Palette,
+  Paintbrush,
+  RotateCcw,
   Share2,
-  ShieldCheck,
-  Sparkles,
-  Type,
+  SlidersHorizontal,
+  Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import { mediaProxyUrl } from '../lib/api';
 import {
+  applyCardTransformDelta,
+  createForegroundCutoutCanvas,
+  DEFAULT_STUDIO_STAMPS,
+  formatCameraDate,
+  getDefaultCardTransforms,
+  getStudioDimensions,
+  hitTestStudioCard,
   renderStudioPosterToCanvas,
-  STUDIO_TEMPLATES,
+  STUDIO_CARD_FORMATS,
+  STUDIO_FILM_LUTS,
+  STUDIO_LAYOUT_PRESETS,
   type StudioAspectRatio,
-  type StudioCreationMode,
-  type StudioTemplateId,
+  type StudioBrushMode,
+  type StudioCardFormat,
+  type StudioCardTransform,
+  type StudioFilmLutId,
+  type StudioLayoutPresetId,
+  type StudioPosterConfig,
+  type StudioRefineStroke,
+  type StudioStampsConfig,
   type StudioTrackItem,
 } from '../services/studioRenderer';
 import type { Track } from '../types/music';
@@ -35,10 +52,11 @@ interface TaktStudioModalProps {
   currentTrack?: Track | null;
   availableTracks?: Track[];
   defaultLyrics?: string[];
+  streakDays?: number;
   onClose: () => void;
 }
 
-type StudioDockTab = 'content' | 'style' | 'photo' | 'export';
+type StudioDockTab = 'media' | 'tracks' | 'style' | 'cutout' | 'export';
 
 function loadImageOnce(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -52,9 +70,9 @@ function loadImageOnce(src: string): Promise<HTMLImageElement | null> {
 
 /**
  * Loads HD album artwork safely onto Canvas without CORS taint:
- * 1) mediaProxyUrl(url) first (guaranteed Access-Control-Allow-Origin for Canvas export!)
+ * 1) mediaProxyUrl(url) first (guaranteed CORS-safe for Canvas export)
  * 2) Direct URL fallback
- * 3) null -> GeometricCover fallback drawn natively on Canvas
+ * 3) null -> GeometricCover monochrome fallback drawn natively on Canvas
  */
 async function loadCanvasSafeCover(url: string | null | undefined): Promise<HTMLImageElement | null> {
   if (!url) return null;
@@ -68,9 +86,8 @@ async function loadCanvasSafeCover(url: string | null | undefined): Promise<HTML
 }
 
 /**
- * TAKT Studio v5.1 — Full-Screen Visual Story Studio ala IG Story / Spotify Share / Auvalys.
- * Top ~62%: Live HD Canvas Preview stage.
- * Bottom ~38%: Clean 4-Tab Dock (Mode & Lagu, Gaya, Foto & Depth, Ekspor).
+ * TAKT Studio Pro Max v5.3 — Full-Screen Pure Monochrome (#090909 + #FFFFFF)
+ * Creative Poster & Video Story Editor.
  */
 export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   open,
@@ -78,50 +95,91 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   artist,
   currentTrack,
   availableTracks = [],
-  defaultLyrics = ['Dengarkan musik tanpa batas', 'Dengan ruang gelap hangat TAKT'],
+  defaultLyrics = ['Dengarkan musik tanpa batas', 'Dalam ruang monokrom TAKT'],
+  streakDays = 7,
   onClose,
 }) => {
-  const [dockTab, setDockTab] = useState<StudioDockTab>('content');
-  const [mode, setMode] = useState<StudioCreationMode>('lyric-card');
+  const [dockTab, setDockTab] = useState<StudioDockTab>('media');
   const [aspect, setAspect] = useState<StudioAspectRatio>('9:16');
-  const [template, setTemplate] = useState<StudioTemplateId>('warm-charcoal');
-  const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 5).join('\n'));
 
+  // Layer 1: Photo / Video + 6 Analog Film LUTs + Blur/Vignette/Grain
+  const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const [filmLut, setFilmLut] = useState<StudioFilmLutId>('original');
+  const [bgBlur, setBgBlur] = useState(14);
+  const [vignette, setVignette] = useState(50);
+  const [filmGrain, setFilmGrain] = useState(26);
+
+  // Layer 2: Tracks, Lyrics, 4 Card Formats, 5 Layout Presets & Interactive Transforms
   const trackPool = useMemo(() => {
     const map = new Map<string, Track>();
     if (currentTrack) map.set(currentTrack.id, currentTrack);
     for (const tr of availableTracks) {
       if (!map.has(tr.id)) map.set(tr.id, tr);
     }
-    return Array.from(map.values()).slice(0, 20);
+    return Array.from(map.values()).slice(0, 24);
   }, [availableTracks, currentTrack]);
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>(() =>
-    trackPool.slice(0, Math.min(3, trackPool.length)).map((t) => t.id)
+    trackPool.slice(0, Math.min(4, Math.max(1, trackPool.length))).map((t) => t.id)
   );
   const [loadedCovers, setLoadedCovers] = useState<Record<string, HTMLImageElement | null>>({});
+  const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 4).join('\n'));
+  const [cardFormat, setCardFormat] = useState<StudioCardFormat>('glass');
+  const [layoutPreset, setLayoutPreset] = useState<StudioLayoutPresetId>('hero-center');
+  const [cardTransforms, setCardTransforms] = useState<StudioCardTransform[]>(() =>
+    getDefaultCardTransforms('hero-center', '9:16', 1)
+  );
+  const [selectedCardIndex, setSelectedCardIndex] = useState(0);
 
-  // Photo + 3-Layer Depth Cutout
-  const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
+  // Layer 3: Real Depth 3D Cutout + Refine Mask Brush
   const [depthCutout, setDepthCutout] = useState(true);
-  const [cutoutSoftness, setCutoutSoftness] = useState(55);
-  const [cardVerticalPos, setCardVerticalPos] = useState(54);
+  const [cutoutSensitivity, setCutoutSensitivity] = useState(52);
+  const [cutoutFeather, setCutoutFeather] = useState(55);
+  const [brushMode, setBrushMode] = useState<StudioBrushMode>('off');
+  const [refineStrokes, setRefineStrokes] = useState<StudioRefineStroke[]>([]);
 
-  // Export
+  // Editorial Stamps
+  const [stamps, setStamps] = useState<StudioStampsConfig>(() => ({
+    ...DEFAULT_STUDIO_STAMPS,
+    dateText: formatCameraDate(),
+    streakDays,
+  }));
+
+  // Export & Interaction Refs
   const [recordingVideo, setRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoElRef = useRef<HTMLVideoElement | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    cardIndex: number;
+    offsetX: number;
+    offsetY: number;
+  }>({ active: false, cardIndex: -1, offsetX: 0, offsetY: 0 });
+  const brushActiveRef = useRef(false);
+
+  // Sync default lyrics when track changes
   useEffect(() => {
-    setLyricsText(defaultLyrics.slice(0, 5).join('\n'));
+    setLyricsText(defaultLyrics.slice(0, 4).join('\n'));
   }, [defaultLyrics, trackTitle, artist]);
 
+  // Ensure at least 1 track selected when pool loads
   useEffect(() => {
     if (selectedTrackIds.length === 0 && trackPool.length > 0) {
-      setSelectedTrackIds(trackPool.slice(0, Math.min(3, trackPool.length)).map((t) => t.id));
+      setSelectedTrackIds(trackPool.slice(0, Math.min(4, trackPool.length)).map((t) => t.id));
     }
   }, [selectedTrackIds.length, trackPool]);
+
+  // Revoke video object URL on unmount or replace
+  useEffect(() => {
+    return () => {
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+    };
+  }, [videoUrl]);
 
   // Load CORS-safe HD album covers via mediaProxyUrl -> direct -> GeometricCover
   useEffect(() => {
@@ -154,108 +212,296 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       .map((id) => trackPool.find((t) => t.id === id))
       .filter((t): t is Track => Boolean(t))
       .slice(0, 5);
+    if (picked.length === 0) {
+      return [
+        {
+          id: currentTrack?.id || 'current',
+          title: trackTitle || 'TAKT Audio',
+          artist: artist || 'Pendengar TAKT',
+          durationSec: currentTrack?.duration || 214,
+          coverImage: currentTrack ? loadedCovers[currentTrack.id] || null : null,
+        },
+      ];
+    }
     return picked.map((t) => ({
       id: t.id,
       title: t.title,
       artist: t.artist,
-      durationSec: t.duration || 0,
+      durationSec: t.duration || 210,
       artworkUrl: t.artworkHdUrl || t.artworkUrl,
       coverImage: loadedCovers[t.id] || null,
     }));
-  }, [loadedCovers, selectedTrackIds, trackPool]);
+  }, [artist, currentTrack, loadedCovers, selectedTrackIds, trackPool, trackTitle]);
 
   const parsedLines = useMemo(() => {
     const lines = lyricsText
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
-      .slice(0, 5);
-    return lines.length > 0 ? lines : ['Dengarkan musik penuh warna di TAKT'];
+      .slice(0, 4);
+    return lines.length > 0 ? lines : ['Dengarkan musik tanpa batas'];
   }, [lyricsText]);
 
   const activeCoverImg = currentTrack ? loadedCovers[currentTrack.id] || null : null;
 
-  useEffect(() => {
-    if (!open || !canvasRef.current || recordingVideo) return;
-    renderStudioPosterToCanvas(canvasRef.current, {
+  // Apply preset helper
+  const applyLayoutPreset = useCallback(
+    (preset: StudioLayoutPresetId, nextAspect: StudioAspectRatio = aspect, count?: number) => {
+      const effectiveCount = count ?? Math.max(1, selectedStudioTracks.length);
+      setLayoutPreset(preset);
+      const nextTransforms = getDefaultCardTransforms(preset, nextAspect, effectiveCount);
+      setCardTransforms(nextTransforms);
+      setSelectedCardIndex(0);
+    },
+    [aspect, selectedStudioTracks.length]
+  );
+
+  // Precompute foreground cutout canvas for static photos (60fps card drag!)
+  const cachedPhotoCutout = useMemo<HTMLCanvasElement | null>(() => {
+    if (!photoImg || !depthCutout) return null;
+    const { width, height } = getStudioDimensions(aspect);
+    return createForegroundCutoutCanvas(
+      photoImg,
+      width,
+      height,
+      cutoutFeather,
+      cutoutSensitivity,
+      refineStrokes,
+      filmLut
+    );
+  }, [aspect, cutoutFeather, cutoutSensitivity, depthCutout, filmLut, photoImg, refineStrokes]);
+
+  const buildRenderConfig = useCallback(
+    (forExport = false): StudioPosterConfig => ({
       aspect,
-      template,
-      mode,
       trackTitle: trackTitle || 'TAKT Audio',
       artist: artist || 'Pendengar TAKT',
       lyricLines: parsedLines,
       tracks: selectedStudioTracks,
       coverImage: activeCoverImg,
-      backgroundPhoto: photoImg,
+      backgroundMedia: videoReady && videoElRef.current ? videoElRef.current : photoImg,
+      filmLut,
+      bgBlur,
+      vignette,
+      filmGrain,
+      cardFormat,
+      layoutPreset,
+      cardTransforms,
+      selectedCardIndex: forExport || brushMode !== 'off' ? -1 : selectedCardIndex,
+      isExporting: forExport,
       enableDepthCutout: depthCutout,
-      cutoutSoftness,
-      cardVerticalPos,
-    });
-  }, [
-    activeCoverImg,
-    artist,
-    aspect,
-    cardVerticalPos,
-    cutoutSoftness,
-    depthCutout,
-    mode,
-    open,
-    parsedLines,
-    photoImg,
-    recordingVideo,
-    selectedStudioTracks,
-    template,
-    trackTitle,
-  ]);
+      cutoutSensitivity,
+      cutoutFeather,
+      refineStrokes,
+      externalCutoutCanvas: videoReady ? null : cachedPhotoCutout,
+      stamps,
+    }),
+    [
+      activeCoverImg,
+      artist,
+      aspect,
+      bgBlur,
+      brushMode,
+      cachedPhotoCutout,
+      cardFormat,
+      cardTransforms,
+      cutoutFeather,
+      cutoutSensitivity,
+      depthCutout,
+      filmGrain,
+      filmLut,
+      layoutPreset,
+      parsedLines,
+      photoImg,
+      refineStrokes,
+      selectedCardIndex,
+      selectedStudioTracks,
+      stamps,
+      trackTitle,
+      videoReady,
+    ]
+  );
+
+  // Render static frame (or RAF loop when video background is playing)
+  useEffect(() => {
+    if (!open || !canvasRef.current || recordingVideo) return;
+    if (videoReady && videoElRef.current) {
+      let rafId = 0;
+      const start = performance.now();
+      const loop = () => {
+        if (canvasRef.current) {
+          renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), performance.now() - start);
+        }
+        rafId = window.requestAnimationFrame(loop);
+      };
+      rafId = window.requestAnimationFrame(loop);
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), 0);
+  }, [buildRenderConfig, open, recordingVideo, videoReady]);
 
   if (!open) return null;
+
+  const activeTransform = cardTransforms[selectedCardIndex] || cardTransforms[0];
+  const effectiveFormat: StudioCardFormat = layoutPreset === 'top5-stack' ? 'ticket' : cardFormat;
+  const hasMedia = Boolean(photoImg || videoReady);
+
+  const getNormalizedCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getNormalizedCanvasPoint(e);
+    if (!pt) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (brushMode !== 'off' && hasMedia) {
+      brushActiveRef.current = true;
+      setRefineStrokes((prev) => [
+        ...prev.slice(-180),
+        { mode: brushMode, x: pt.x, y: pt.y, radius: 0.048 },
+      ]);
+      return;
+    }
+
+    const hitIdx = hitTestStudioCard(cardTransforms, pt.x, pt.y, effectiveFormat, aspect);
+    if (hitIdx >= 0) {
+      triggerHaptic(4);
+      setSelectedCardIndex(hitIdx);
+      const t = cardTransforms[hitIdx];
+      dragStateRef.current = {
+        active: true,
+        cardIndex: hitIdx,
+        offsetX: pt.x - t.x,
+        offsetY: pt.y - t.y,
+      };
+    }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getNormalizedCanvasPoint(e);
+    if (!pt) return;
+
+    if (brushMode !== 'off' && brushActiveRef.current && hasMedia) {
+      setRefineStrokes((prev) => [
+        ...prev.slice(-180),
+        { mode: brushMode, x: pt.x, y: pt.y, radius: 0.048 },
+      ]);
+      return;
+    }
+
+    if (dragStateRef.current.active && dragStateRef.current.cardIndex >= 0) {
+      const { cardIndex, offsetX, offsetY } = dragStateRef.current;
+      setCardTransforms((prev) =>
+        applyCardTransformDelta(prev, cardIndex, {
+          x: pt.x - offsetX,
+          y: pt.y - offsetY,
+        })
+      );
+    }
+  };
+
+  const handleCanvasPointerUp = () => {
+    dragStateRef.current.active = false;
+    brushActiveRef.current = false;
+  };
+
+  const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type.startsWith('video/')) {
+      const nextUrl = URL.createObjectURL(file);
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      setPhotoImg(null);
+      setVideoUrl(nextUrl);
+      setVideoReady(false);
+      setRefineStrokes([]);
+      setDepthCutout(true);
+      setStatusMessage('Video latar dimuat lokal (100% di perangkat).');
+      return;
+    }
+
+    if (file.type.startsWith('image/')) {
+      if (videoUrl) {
+        URL.revokeObjectURL(videoUrl);
+        setVideoUrl(null);
+        setVideoReady(false);
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          setPhotoImg(img);
+          setRefineStrokes([]);
+          setDepthCutout(true);
+          if (selectedStudioTracks.length >= 2 && layoutPreset === 'hero-center') {
+            applyLayoutPreset('four-corners-3d', aspect, selectedStudioTracks.length);
+          }
+          setStatusMessage('Foto dimuat lokal. Depth 3D aktif — geser kartu langsung di layar!');
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const clearBackgroundMedia = () => {
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    setVideoUrl(null);
+    setVideoReady(false);
+    setPhotoImg(null);
+    setRefineStrokes([]);
+    setBrushMode('off');
+    setStatusMessage('Latar media dihapus. Kembali ke kanvas monokrom.');
+  };
 
   const toggleTrackSelection = (id: string) => {
     triggerHaptic(5);
     setSelectedTrackIds((prev) => {
+      let next: string[];
       if (prev.includes(id)) {
         if (prev.length <= 1) return prev;
-        return prev.filter((x) => x !== id);
+        next = prev.filter((x) => x !== id);
+      } else {
+        if (prev.length >= 5) return prev;
+        next = [...prev, id];
       }
-      if (prev.length >= 5) return prev;
-      return [...prev, id];
+      setCardTransforms(getDefaultCardTransforms(layoutPreset, aspect, next.length));
+      setSelectedCardIndex(0);
+      return next;
     });
-  };
-
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        setPhotoImg(img);
-        setMode('photo-depth');
-        setDockTab('photo');
-        setStatusMessage('Foto dimuat lokal. Atur kehalusan cutout di bawah.');
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleExportPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
+    // Re-render clean without selection outline before exporting
+    renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
     const link = document.createElement('a');
     link.download = `takt-studio-${aspect.replace(':', 'x')}-${Date.now()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    setStatusMessage('Poster PNG HD berhasil disimpan!');
+    renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
+    setStatusMessage(`Poster PNG HD (${aspect === '9:16' ? '1080×1920' : '1080×1080'}) disimpan!`);
   };
 
   const handleSharePoster = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
+    renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
       if (!blob) return;
       const file = new File([blob], `takt-story-${Date.now()}.png`, { type: 'image/png' });
       const nav = navigator as Navigator & {
@@ -264,10 +510,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
         await nav.share({
           title: `${trackTitle} — ${artist}`,
-          text: `Dibuat di TAKT Studio · ${trackTitle}`,
+          text: `LISTEN ON TAKT · ${trackTitle}`,
           files: [file],
         });
-        setStatusMessage('Berhasil dibagikan!');
+        setStatusMessage('Berhasil dibagikan ke Story / Status!');
       } else {
         handleExportPng();
       }
@@ -279,20 +525,24 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const handleExportVideoStory = async () => {
     const canvas = canvasRef.current;
     if (!canvas || typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
-      setStatusMessage('Perangkat ini tidak mendukung ekspor video WebM; gunakan Simpan PNG HD.');
+      setStatusMessage('Perangkat tidak mendukung rekam video; gunakan Simpan PNG HD.');
       return;
     }
 
     const VIDEO_DURATION_MS = 15_000;
     setRecordingVideo(true);
     setRecordingSeconds(15);
-    setStatusMessage('Merekam Video Story 15 detik dengan animasi spektrum & lirik...');
+    setBrushMode('off');
+    setStatusMessage('Merekam Video Story 15 detik (30FPS) + Kinetic Waveform...');
 
     try {
       const stream = canvas.captureStream(30);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
+      const mimeType = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')
+        ? 'video/mp4;codecs=avc1'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+          ? 'video/webm;codecs=vp9'
+          : 'video/webm';
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const recorder = new MediaRecorder(stream, { mimeType });
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = (ev) => {
@@ -301,10 +551,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       const done = new Promise<void>((resolve) => {
         recorder.onstop = () => {
-          const blob = new Blob(chunks, { type: 'video/webm' });
+          const blob = new Blob(chunks, { type: mimeType });
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
-          link.download = `takt-story-15s-${Date.now()}.webm`;
+          link.download = `takt-story-15s-${Date.now()}.${ext}`;
           link.href = url;
           link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -314,6 +564,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       recorder.start();
       const startMs = performance.now();
+      const exportConfig = buildRenderConfig(true);
 
       const animateFrame = () => {
         const elapsed = performance.now() - startMs;
@@ -322,29 +573,12 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           recorder.stop();
           return;
         }
-        renderStudioPosterToCanvas(
-          canvas,
-          {
-            aspect,
-            template,
-            mode,
-            trackTitle: trackTitle || 'TAKT Audio',
-            artist: artist || 'Pendengar TAKT',
-            lyricLines: parsedLines,
-            tracks: selectedStudioTracks,
-            coverImage: activeCoverImg,
-            backgroundPhoto: photoImg,
-            enableDepthCutout: depthCutout,
-            cutoutSoftness,
-            cardVerticalPos,
-          },
-          elapsed
-        );
+        renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
         window.requestAnimationFrame(animateFrame);
       };
       window.requestAnimationFrame(animateFrame);
       await done;
-      setStatusMessage('Video Story 15 detik siap diunggah ke IG Story / WA Status / TikTok!');
+      setStatusMessage(`Video Story 15 detik (${ext.toUpperCase()}) siap dibagikan!`);
     } catch {
       setStatusMessage('Gagal merekam video di perangkat ini.');
     } finally {
@@ -357,64 +591,113 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="TAKT Studio"
-      className="fixed inset-0 z-[92] bg-[#090909] flex flex-col pt-safe pb-safe overflow-hidden"
+      aria-label="TAKT Studio Pro Max"
+      className="fixed inset-0 z-[92] bg-[#090909] text-[#FFFFFF] flex flex-col pt-safe pb-safe overflow-hidden select-none"
     >
-      {/* Top Minimal Floating Bar */}
-      <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 border-b border-white/[0.06] bg-[#090909]/90 backdrop-blur-xl">
-        <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-[#FFFFFF] shrink-0" />
-          <h2 className="font-display text-base font-bold text-[#F5F5F2] truncate">TAKT Studio</h2>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-white/45 ml-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" />
-            100% di perangkat
-          </span>
-        </div>
+      {/* Hidden looping video source for Video Story backgrounds */}
+      {videoUrl && (
+        <video
+          ref={videoElRef}
+          src={videoUrl}
+          muted
+          loop
+          playsInline
+          autoPlay
+          onLoadedData={() => {
+            setVideoReady(true);
+            void videoElRef.current?.play();
+          }}
+          className="hidden"
+        />
+      )}
 
+      {/* THIN TOP BAR */}
+      <header className="h-12 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 border-b border-white/[0.08] bg-[#090909]">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAspect((a) => (a === '9:16' ? '1:1' : '9:16'))}
-            className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#F5F5F2] cursor-pointer"
-          >
-            {aspect}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportPng}
-            className="h-8 px-3.5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Simpan</span>
-          </button>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup TAKT Studio"
-            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
+          <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90">
+            TAKT STUDIO
+          </span>
         </div>
+
+        {/* Aspect Ratio Toggle */}
+        <div className="flex items-center rounded-full bg-white/[0.07] p-0.5 border border-white/[0.08]">
+          {(['9:16', '1:1'] as StudioAspectRatio[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => {
+                triggerHaptic(4);
+                setAspect(r);
+                applyLayoutPreset(layoutPreset, r);
+              }}
+              className={`h-7 px-3 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                aspect === r ? 'bg-[#FFFFFF] text-[#090909]' : 'text-white/65 hover:text-[#FFFFFF]'
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(6);
+            setDockTab('export');
+          }}
+          className="h-8 px-3.5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Ekspor</span>
+        </button>
       </header>
 
-      {/* TOP STAGE (~60%): LARGE SHARP LIVE CANVAS PREVIEW */}
-      <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_center,rgba(255, 255, 255,0.08)_0%,#090909_70%)] overflow-hidden">
+      {/* CENTER INTERACTIVE PREVIEW STAGE (~65%) */}
+      <div className="relative flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 bg-[#090909] overflow-hidden">
+        {/* Brush Mode Floating Pill */}
+        {brushMode !== 'off' && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
+            <span>{brushMode === 'add' ? 'Kuas: Tambah Subjek' : 'Kuas: Hapus Area'}</span>
+            <button
+              type="button"
+              onClick={() => setBrushMode('off')}
+              className="px-2 py-0.5 rounded-full bg-[#FFFFFF] text-[#090909] font-bold cursor-pointer"
+            >
+              Selesai
+            </button>
+          </div>
+        )}
+
         <canvas
           ref={canvasRef}
-          className="max-h-full max-w-full w-auto h-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] border border-white/[0.10]"
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
+          className={`max-h-full max-w-full w-auto h-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+            brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+          }`}
         />
       </div>
 
-      {/* BOTTOM CONTROL DOCK (~38%): 4 CLEAN TABS */}
-      <div className="shrink-0 max-h-[42vh] bg-[#141414] border-t border-white/[0.08] rounded-t-[26px] flex flex-col">
-        {/* Dock Tab Bar */}
-        <div className="grid grid-cols-4 gap-1 px-3 pt-2.5 pb-2 border-b border-white/[0.06] shrink-0">
+      {/* CLEAN BOTTOM DOCK (~35%): 5 ICON TABS */}
+      <div className="shrink-0 max-h-[38vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
+        {/* 5-Tab Navigation Bar */}
+        <div className="grid grid-cols-5 gap-1 px-2.5 pt-2 pb-1.5 border-b border-white/[0.07] shrink-0">
           {(
             [
-              ['content', 'Mode & Lagu', ListMusic],
-              ['style', 'Gaya', Palette],
-              ['photo', 'Foto & Depth', Layers],
+              ['media', 'Media', ImageIcon],
+              ['tracks', 'Lagu', ListMusic],
+              ['style', 'Gaya', Layers],
+              ['cutout', 'Cutout', Wand2],
               ['export', 'Ekspor', Share2],
             ] as const
           ).map(([id, label, Icon]) => {
@@ -424,13 +707,14 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 key={id}
                 type="button"
                 onClick={() => {
-                  triggerHaptic(5);
+                  triggerHaptic(4);
                   setDockTab(id);
+                  if (id !== 'cutout') setBrushMode('off');
                 }}
-                className={`h-9 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-9 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#FFFFFF] text-[#090909]'
-                    : 'text-white/65 hover:text-[#F5F5F2] hover:bg-white/[0.05]'
+                    : 'text-white/60 hover:text-[#FFFFFF] hover:bg-white/[0.06]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -441,198 +725,117 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </div>
 
         {/* Dock Body */}
-        <div className="overflow-y-auto px-4 sm:px-6 py-3.5 space-y-3">
-          {/* TAB 1: MODE & LAGU */}
-          {dockTab === 'content' && (
+        <div className="overflow-y-auto px-4 py-3 space-y-3">
+          {/* TAB 1: MEDIA & 6 ANALOG FILM LUTS */}
+          {dockTab === 'media' && (
             <div className="max-w-2xl mx-auto space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ['lyric-card', 'Kartu Lirik', Type],
-                    ['multi-track', 'Poster 1–5 Lagu', ListMusic],
-                    ['photo-depth', 'Foto + Depth', ImageIcon],
-                  ] as const
-                ).map(([mId, lbl, Icon]) => (
-                  <button
-                    key={mId}
-                    type="button"
-                    onClick={() => {
-                      setMode(mId);
-                      if (mId === 'photo-depth') setDockTab('photo');
-                    }}
-                    className={`h-9 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      mode === mId
-                        ? 'bg-white/15 border border-[#FFFFFF] text-[#F5F5F2]'
-                        : 'bg-[#090909] border border-white/[0.08] text-white/65'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                    <span className="truncate">{lbl}</span>
-                  </button>
-                ))}
-              </div>
-
-              {mode === 'lyric-card' && (
-                <textarea
-                  rows={3}
-                  value={lyricsText}
-                  onChange={(e) => setLyricsText(e.target.value)}
-                  placeholder="Tulis 1–5 baris lirik favoritmu..."
-                  className="w-full rounded-2xl bg-[#090909] border border-white/[0.10] p-3 text-xs text-[#F5F5F2] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              )}
-
-              {mode === 'multi-track' && (
-                <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-                  {trackPool.map((tr) => {
-                    const picked = selectedTrackIds.includes(tr.id);
-                    return (
-                      <button
-                        key={tr.id}
-                        type="button"
-                        onClick={() => toggleTrackSelection(tr.id)}
-                        className={`shrink-0 w-44 rounded-2xl p-2 flex items-center gap-2.5 text-left border transition-colors cursor-pointer ${
-                          picked
-                            ? 'bg-[#FFFFFF]/15 border-[#FFFFFF]'
-                            : 'bg-[#090909] border-white/[0.08]'
-                        }`}
-                      >
-                        <TrackArtwork
-                          track={tr}
-                          extraDataSaver={false}
-                          className="w-10 h-10 rounded-lg shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[11px] font-bold text-[#F5F5F2] truncate">{tr.title}</p>
-                          <p className="text-[10px] text-white/55 truncate">
-                            {tr.artist} · {formatDuration(tr.duration)}
-                          </p>
-                        </div>
-                        {picked && <Check className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 2: GAYA (5 VISUAL TEMPLATE THUMBNAILS + RATIO) */}
-          {dockTab === 'style' && (
-            <div className="max-w-2xl mx-auto space-y-3">
-              <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-                {STUDIO_TEMPLATES.map((tpl) => {
-                  const active = template === tpl.id;
-                  return (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>{hasMedia ? 'Ganti Foto / Video' : 'Pilih Foto / Video'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,image/*,video/*"
+                      onChange={handleMediaUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {hasMedia && (
                     <button
-                      key={tpl.id}
                       type="button"
-                      onClick={() => {
-                        triggerHaptic(5);
-                        setTemplate(tpl.id);
-                      }}
-                      className={`shrink-0 w-24 rounded-2xl p-2 border text-center space-y-1.5 transition-all cursor-pointer ${
-                        active
-                          ? 'border-[#FFFFFF] bg-white/[0.08] scale-[1.03]'
-                          : 'border-white/[0.08] bg-[#090909]'
-                      }`}
+                      onClick={clearBackgroundMedia}
+                      aria-label="Hapus latar media"
+                      className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
                     >
-                      <div
-                        style={{
-                          background: `linear-gradient(135deg, ${tpl.bg} 0%, ${tpl.bgSecondary} 100%)`,
-                          borderColor: tpl.cardBorder,
-                        }}
-                        className="h-12 w-full rounded-xl border flex flex-col justify-between p-1.5"
-                      >
-                        <span
-                          style={{ backgroundColor: tpl.accent }}
-                          className="w-6 h-1.5 rounded-full"
-                        />
-                        <span
-                          style={{ backgroundColor: tpl.fg, opacity: 0.7 }}
-                          className="w-12 h-1.5 rounded-full"
-                        />
-                      </div>
-                      <p className="text-[10.5px] font-semibold text-[#F5F5F2] truncate">
-                        {tpl.name}
-                      </p>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
 
-              <div className="flex gap-2">
-                {(
-                  [
-                    ['9:16', '9:16 Story / WA / TikTok'],
-                    ['1:1', '1:1 Feed Persegi'],
-                  ] as Array<[StudioAspectRatio, string]>
-                ).map(([r, label]) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setAspect(r)}
-                    className={`flex-1 h-9 rounded-full text-xs font-semibold cursor-pointer ${
-                      aspect === r
-                        ? 'bg-[#FFFFFF] text-[#090909]'
-                        : 'bg-[#090909] border border-white/[0.08] text-white/75'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: FOTO & DEPTH CUTOUT */}
-          {dockTab === 'photo' && (
-            <div className="max-w-2xl mx-auto space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <label className="h-9 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  <span>{photoImg ? 'Ganti Foto Galeri' : 'Pilih Foto dari Galeri'}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                </label>
-                <label className="inline-flex items-center gap-2 text-xs text-[#F5F5F2] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-white/90 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={depthCutout}
                     onChange={(e) => setDepthCutout(e.target.checked)}
                     className="accent-[#FFFFFF]"
                   />
-                  <span>Depth Cutout</span>
+                  <span>Depth 3D</span>
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 6 Analog Film LUTs */}
+              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {STUDIO_FILM_LUTS.map((lut) => {
+                  const active = filmLut === lut.id;
+                  return (
+                    <button
+                      key={lut.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setFilmLut(lut.id);
+                      }}
+                      className={`shrink-0 w-20 rounded-xl p-1.5 border text-center space-y-1 transition-all cursor-pointer ${
+                        active
+                          ? 'border-[#FFFFFF] bg-white/[0.12]'
+                          : 'border-white/[0.10] bg-[#090909]'
+                      }`}
+                    >
+                      <div
+                        style={{ background: lut.previewGradient }}
+                        className="h-8 w-full rounded-lg border border-white/10"
+                      />
+                      <p className="text-[10px] font-semibold text-white/90 truncate">{lut.name}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Blur / Vignette / Film Grain Sliders */}
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-white/65">
-                    <span>Kehalusan Cutout</span>
-                    <span className="font-mono text-[#FFFFFF]">{cutoutSoftness}%</span>
+                  <div className="flex justify-between text-[10px] text-white/60">
+                    <span>Blur</span>
+                    <span className="font-mono text-[#FFFFFF]">{bgBlur}%</span>
                   </div>
                   <input
                     type="range"
-                    min={10}
+                    min={0}
                     max={100}
-                    value={cutoutSoftness}
-                    onChange={(e) => setCutoutSoftness(Number(e.target.value))}
-                    aria-label="Kehalusan Cutout"
+                    value={bgBlur}
+                    onChange={(e) => setBgBlur(Number(e.target.value))}
+                    aria-label="Background Blur"
                     className="w-full takt-range"
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-white/65">
-                    <span>Posisi Kartu</span>
-                    <span className="font-mono text-[#FFFFFF]">{cardVerticalPos}%</span>
+                  <div className="flex justify-between text-[10px] text-white/60">
+                    <span>Vignette</span>
+                    <span className="font-mono text-[#FFFFFF]">{vignette}%</span>
                   </div>
                   <input
                     type="range"
-                    min={15}
-                    max={85}
-                    value={cardVerticalPos}
-                    onChange={(e) => setCardVerticalPos(Number(e.target.value))}
-                    aria-label="Posisi Kartu"
+                    min={0}
+                    max={100}
+                    value={vignette}
+                    onChange={(e) => setVignette(Number(e.target.value))}
+                    aria-label="Vignette"
+                    className="w-full takt-range"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-white/60">
+                    <span>Grain</span>
+                    <span className="font-mono text-[#FFFFFF]">{filmGrain}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={filmGrain}
+                    onChange={(e) => setFilmGrain(Number(e.target.value))}
+                    aria-label="Film Grain"
                     className="w-full takt-range"
                   />
                 </div>
@@ -640,14 +843,311 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: EKSPOR */}
+          {/* TAB 2: LAGU (1–5 VISUAL PICKER + KUTIPAN LIRIK) */}
+          {dockTab === 'tracks' && (
+            <div className="max-w-2xl mx-auto space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] text-white/60">
+                <span>Pilih 1–5 Lagu ({selectedTrackIds.length}/5)</span>
+                <span className="font-mono text-white/80">Tap untuk pilih</span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {trackPool.map((tr) => {
+                  const picked = selectedTrackIds.includes(tr.id);
+                  return (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      onClick={() => toggleTrackSelection(tr.id)}
+                      className={`shrink-0 w-44 rounded-xl p-2 flex items-center gap-2 text-left border transition-colors cursor-pointer ${
+                        picked
+                          ? 'bg-white/[0.14] border-[#FFFFFF]'
+                          : 'bg-[#090909] border-white/[0.10]'
+                      }`}
+                    >
+                      <TrackArtwork
+                        track={tr}
+                        extraDataSaver={false}
+                        className="w-9 h-9 rounded-lg shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold text-[#FFFFFF] truncate">{tr.title}</p>
+                        <p className="text-[10px] text-white/55 truncate">
+                          {tr.artist} · {formatDuration(tr.duration)}
+                        </p>
+                      </div>
+                      {picked && <Check className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                rows={2}
+                value={lyricsText}
+                onChange={(e) => setLyricsText(e.target.value)}
+                placeholder="Kutipan lirik Editorial (aktif saat Lirik Editorial dicentang)..."
+                className="w-full rounded-xl bg-[#090909] border border-white/[0.12] px-3 py-2 text-xs text-[#FFFFFF] placeholder:text-white/35 focus:outline-none focus:border-[#FFFFFF]"
+              />
+            </div>
+          )}
+
+          {/* TAB 3: GAYA & LAYOUT (4 FORMAT KARTU + 5 PRESET + TILT/SCALE) */}
+          {dockTab === 'style' && (
+            <div className="max-w-2xl mx-auto space-y-3">
+              {/* 4 Original Card Formats */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {STUDIO_CARD_FORMATS.map((fmt) => {
+                  const active = cardFormat === fmt.id;
+                  return (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setCardFormat(fmt.id);
+                      }}
+                      className={`h-8 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          : 'bg-[#090909] text-white/75 border-white/[0.10] hover:border-white/30'
+                      }`}
+                    >
+                      {fmt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 5 One-Click Layout Presets */}
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                {STUDIO_LAYOUT_PRESETS.map((preset) => {
+                  const active = layoutPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        applyLayoutPreset(preset.id);
+                      }}
+                      className={`shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                        active
+                          ? 'bg-white/[0.16] text-[#FFFFFF] border-[#FFFFFF]'
+                          : 'bg-[#090909] text-white/65 border-white/[0.10]'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tilt & Scale Sliders for Selected Card */}
+              {activeTransform && (
+                <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>Kemiringan #{selectedCardIndex + 1}</span>
+                      <span className="font-mono text-[#FFFFFF]">{activeTransform.tiltDeg}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-25}
+                      max={25}
+                      step={0.5}
+                      value={activeTransform.tiltDeg}
+                      onChange={(e) =>
+                        setCardTransforms((prev) =>
+                          applyCardTransformDelta(prev, selectedCardIndex, {
+                            tiltDeg: Number(e.target.value),
+                          })
+                        )
+                      }
+                      aria-label="Kemiringan Kartu"
+                      className="w-full takt-range"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>Skala</span>
+                      <span className="font-mono text-[#FFFFFF]">{activeTransform.scale.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.35}
+                      step={0.02}
+                      value={activeTransform.scale}
+                      onChange={(e) =>
+                        setCardTransforms((prev) =>
+                          applyCardTransformDelta(prev, selectedCardIndex, {
+                            scale: Number(e.target.value),
+                          })
+                        )
+                      }
+                      aria-label="Skala Kartu"
+                      className="w-full takt-range"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => applyLayoutPreset(layoutPreset)}
+                    title="Reset Posisi Layout"
+                    className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: CUTOUT REFINE BRUSH & EDITORIAL STAMPS */}
+          {dockTab === 'cutout' && (
+            <div className="max-w-2xl mx-auto space-y-3">
+              {/* Sensitivity & Feathering + Refine Brush */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-white/60">
+                    <span>Sensitivitas Cutout</span>
+                    <span className="font-mono text-[#FFFFFF]">{cutoutSensitivity}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={cutoutSensitivity}
+                    onChange={(e) => setCutoutSensitivity(Number(e.target.value))}
+                    aria-label="Sensitivitas Cutout"
+                    className="w-full takt-range"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-white/60">
+                    <span>Kehalusan Tepi</span>
+                    <span className="font-mono text-[#FFFFFF]">{cutoutFeather}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    value={cutoutFeather}
+                    onChange={(e) => setCutoutFeather(Number(e.target.value))}
+                    aria-label="Kehalusan Tepi"
+                    className="w-full takt-range"
+                  />
+                </div>
+              </div>
+
+              {/* Refine Mask Brush Controls */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setBrushMode((m) => (m === 'add' ? 'off' : 'add'))}
+                  className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
+                    brushMode === 'add'
+                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                      : 'bg-[#090909] text-white/80 border-white/[0.12]'
+                  }`}
+                >
+                  <Paintbrush className="w-3 h-3" />
+                  <span>Tambah Subjek</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrushMode((m) => (m === 'erase' ? 'off' : 'erase'))}
+                  className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
+                    brushMode === 'erase'
+                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                      : 'bg-[#090909] text-white/80 border-white/[0.12]'
+                  }`}
+                >
+                  <Eraser className="w-3 h-3" />
+                  <span>Hapus Area</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefineStrokes([]);
+                    setBrushMode('off');
+                  }}
+                  className="h-8 px-3 rounded-full text-[11px] font-semibold bg-white/[0.06] text-white/70 hover:text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              </div>
+
+              {/* Editorial Stamp Toggles */}
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.07]">
+                {(
+                  [
+                    ['showEditorialLyric', 'Lirik Editorial'],
+                    ['showDate', 'Tanggal'],
+                    ['showMoodBpm', 'Mood & BPM'],
+                    ['showLocation', 'Lokasi'],
+                    ['showStreak', `Streak 🔥 ${stamps.streakDays ?? 7}`],
+                    ['showListenTag', 'LISTEN ON TAKT'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const active = Boolean(stamps[key]);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setStamps((prev) => ({ ...prev, [key]: !prev[key] }));
+                      }}
+                      className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        active
+                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          : 'bg-[#090909] text-white/65 border-white/[0.12]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(stamps.showLocation || stamps.showMoodBpm) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {stamps.showLocation && (
+                    <input
+                      type="text"
+                      value={stamps.locationText || ''}
+                      onChange={(e) =>
+                        setStamps((prev) => ({ ...prev, locationText: e.target.value }))
+                      }
+                      placeholder="Kota / Lokasi..."
+                      className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                    />
+                  )}
+                  {stamps.showMoodBpm && (
+                    <input
+                      type="text"
+                      value={stamps.moodBpmText || ''}
+                      onChange={(e) =>
+                        setStamps((prev) => ({ ...prev, moodBpmText: e.target.value }))
+                      }
+                      placeholder="NOIR · 118 BPM"
+                      className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: EKSPOR & BAGIKAN */}
           {dockTab === 'export' && (
             <div className="max-w-2xl mx-auto space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={handleExportPng}
-                  className="h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Simpan PNG HD</span>
@@ -656,27 +1156,33 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   type="button"
                   disabled={recordingVideo}
                   onClick={() => void handleExportVideoStory()}
-                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] disabled:opacity-55 text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-10 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-55 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {recordingVideo ? (
                     <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                   ) : (
                     <Film className="w-4 h-4 text-[#FFFFFF]" />
                   )}
-                  <span>{recordingVideo ? `Merekam ${recordingSeconds}d...` : 'Rekam Video 15 dtk'}</span>
+                  <span>
+                    {recordingVideo ? `Merekam ${recordingSeconds}d...` : 'Video Story 15 dtk'}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSharePoster()}
-                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-10 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Share2 className="w-4 h-4 text-[#FFFFFF]" />
-                  <span>Bagikan IG / WA / TikTok</span>
+                  <span>Bagikan IG / TikTok / WA</span>
                 </button>
               </div>
-              {statusMessage && (
-                <p className="text-xs text-[#FFFFFF] text-center">{statusMessage}</p>
-              )}
+              <p className="text-[11px] text-white/55 text-center flex items-center justify-center gap-1.5">
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>
+                  {statusMessage ||
+                    '100% diproses lokal di perangkat · Geser kartu langsung di preview'}
+                </span>
+              </p>
             </div>
           )}
         </div>
