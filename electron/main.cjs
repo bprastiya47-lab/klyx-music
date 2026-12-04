@@ -411,11 +411,18 @@ if (!gotLock) {
   const VAULT_PROVIDERS = new Set(['google', 'spotify', 'youtube_music', 'supabase', 'lastfm']);
   const getVaultFile = () => path.join(app.getPath('userData'), 'takt-vault.bin.json');
   const readVaultMap = () => {
+    const out = Object.create(null);
     try {
-      return JSON.parse(fs.readFileSync(getVaultFile(), 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(getVaultFile(), 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        for (const k of VAULT_PROVIDERS) {
+          if (typeof parsed[k] === 'string') out[k] = parsed[k];
+        }
+      }
     } catch {
-      return {};
+      // Fresh vault
     }
+    return out;
   };
 
   ipcMain.handle('takt:vault-set', (event, provider, jsonValue) => {

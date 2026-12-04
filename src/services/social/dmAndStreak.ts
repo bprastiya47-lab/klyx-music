@@ -35,7 +35,7 @@ const ALLOWED_DM_LINK_HOSTS = new Set(['takt-music.vercel.app', 'open.spotify.co
  */
 export function sanitizeDmText(raw: string, maxLen = 600): { ok: boolean; text: string; reason?: string } {
   if (typeof raw !== 'string') return { ok: false, text: '', reason: 'Pesan tidak valid.' };
-  if (/<[^>]+>/.test(raw)) {
+  if (raw.includes('<') || raw.includes('>')) {
     return { ok: false, text: '', reason: 'HTML tidak diizinkan dalam TAKT DM (S17).' };
   }
   if (/javascript:|data:|vbscript:/i.test(raw)) {

@@ -84,11 +84,19 @@ export function scanAudioFileMagicBytes(bytes: Uint8Array): MagicByteScanResult 
  */
 export function sanitizeMetadataText(raw: unknown, maxLen = 160): string {
   if (typeof raw !== 'string') return '';
-  return raw
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/<[^>]*>/g, '')
-    .replace(/javascript:/gi, '')
-    .replace(/\.\.[/\\]/g, '')
+  let out = raw.replace(/[\u0000-\u001f\u007f]/g, ' ');
+  // Iteratively strip HTML tags, javascript: scheme, and path traversal until fixed-point
+  let prev = '';
+  while (out !== prev) {
+    prev = out;
+    out = out
+      .replace(/<[^>]*>/g, '')
+      .replace(/javascript:/gi, '')
+      .replace(/\.\.[/\\]/g, '');
+  }
+  // Remove any leftover angle brackets completely
+  return out
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLen);
