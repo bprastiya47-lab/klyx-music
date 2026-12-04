@@ -162,20 +162,20 @@ jobs:
           TAKT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TAKT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TAKT_VERSION_CODE: ${{ github.run_number }}
-          TAKT_VERSION_NAME: 3.0.${{ github.run_number }}
+          TAKT_VERSION_NAME: 5.0.${{ github.run_number }}
         run: |
           echo "$ANDROID_KEYSTORE_B64" | base64 --decode > /tmp/takt-release.jks
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
           cd android
           chmod +x gradlew
           ./gradlew testDebugUnitTest lintRelease assembleRelease
-          APK_OUT="../TAKT-v3.0.${{ github.run_number }}.apk"
+          APK_OUT="../TAKT-v5.0.${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs "TAKT-v3.0.${{ github.run_number }}.apk"
-          sha256sum "TAKT-v3.0.${{ github.run_number }}.apk" > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs "TAKT-v5.0.${{ github.run_number }}.apk"
+          sha256sum "TAKT-v5.0.${{ github.run_number }}.apk" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
@@ -209,8 +209,8 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: v3.0.${{ github.run_number }}
-          name: TAKT v3.0.${{ github.run_number }}
+          tag_name: v5.0.${{ github.run_number }}
+          name: TAKT v5.0.${{ github.run_number }}
           files: |
             TAKT-Windows/*.exe
             TAKT-Windows/*.zip

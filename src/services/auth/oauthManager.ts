@@ -75,10 +75,20 @@ export function buildGoogleOAuthUrl(options: {
   pkce: PkcePair;
   includeLockerScope?: boolean;
   includeYouTubeScope?: boolean;
+  extraScope?: 'locker' | 'youtube';
 }): string {
   const scopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.appdata'];
-  if (options.includeLockerScope) scopes.push('https://www.googleapis.com/auth/drive.file');
-  if (options.includeYouTubeScope) scopes.push('https://www.googleapis.com/auth/youtube.readonly');
+  // Google rejects drive.file + youtube.readonly together (Error 400: invalid_request).
+  // Enforce incremental authorization: at most ONE optional extra scope per request!
+  const requestedExtra =
+    options.extraScope ||
+    (options.includeLockerScope ? 'locker' : options.includeYouTubeScope ? 'youtube' : undefined);
+
+  if (requestedExtra === 'locker') {
+    scopes.push('https://www.googleapis.com/auth/drive.file');
+  } else if (requestedExtra === 'youtube') {
+    scopes.push('https://www.googleapis.com/auth/youtube.readonly');
+  }
 
   const params = new URLSearchParams({
     client_id: options.clientId,
@@ -90,6 +100,7 @@ export function buildGoogleOAuthUrl(options: {
     state: options.pkce.state,
     access_type: 'offline',
     prompt: 'consent',
+    ...(requestedExtra ? { include_granted_scopes: 'true' } : {}),
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
@@ -151,7 +162,8 @@ export async function signOutUser(): Promise<void> {
 }
 
 export async function startOAuthLogin(
-  provider: 'google' | 'spotify'
+  provider: 'google' | 'spotify',
+  options?: { googleExtraScope?: 'locker' | 'youtube' }
 ): Promise<{ started: boolean; message?: string }> {
   const env =
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
@@ -198,8 +210,7 @@ export async function startOAuthLogin(
       clientId: googleClientId,
       redirectUri,
       pkce,
-      includeLockerScope: true,
-      includeYouTubeScope: true,
+      extraScope: options?.googleExtraScope,
     });
     if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
     else window.location.assign(url);
