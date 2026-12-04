@@ -66,9 +66,9 @@ describe('Tahap 7: Queue Editor, Local Wrapped, AES-GCM Backup, Lingkar P2P & Ki
     expect(isQualifyingPlay(30_000, 200_000)).toBe(true);
     expect(isQualifyingPlay(20_000, 35_000)).toBe(true);
 
-    const day1Late = new Date('2026-12-01T23:30:00Z').getTime();
-    const day2 = new Date('2026-12-02T14:00:00Z').getTime();
-    const day3Late = new Date('2026-12-03T23:45:00Z').getTime();
+    const day1Late = new Date(2026, 11, 1, 23, 30, 0).getTime();
+    const day2 = new Date(2026, 11, 2, 14, 0, 0).getTime();
+    const day3Late = new Date(2026, 11, 3, 23, 45, 0).getTime();
 
     const summary = computeWrappedSummary(
       [
