@@ -71,7 +71,7 @@ export async function startDesktopServer(
   registerApiRoutes(app);
 
   app.use(express.static(staticDir));
-  app.get('*', (_req: Request, res: Response) => {
+  app.get('/{*splat}', (_req: Request, res: Response) => {
     const indexFile = path.join(staticDir, 'index.html');
     if (fs.existsSync(indexFile)) {
       res.sendFile(indexFile);
