@@ -331,6 +331,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(-1);
   const [isPlaylistContext, setIsPlaylistContext] = useState<boolean>(false);
+  const isPlaylistContextRef = useRef<boolean>(false);
+  isPlaylistContextRef.current = isPlaylistContext;
   const youtubeLockedTrackIdRef = useRef<string | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -1440,6 +1442,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       }
       const list = queueRef.current;
       const remaining = list.length - 1 - currentIdx;
+      // Pure Playlist Rule on Android: NEVER inject Auto-Radio while Playlist tracks remain
+      if (isPlaylistContextRef.current && remaining > 0) return;
       // Prefill immediately until at least 8 upcoming tracks exist in native queue
       if (remaining >= 8) return;
 
@@ -1539,6 +1543,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         setQueueIndex(resolved.index);
         setCurrentTrack(resolved.track);
         activeTrackRef.current = resolved.track;
+        const atPlaylistEnd = !isPlaylistContextRef.current || resolved.index >= list.length - 1;
+        engine.setAutoRadio(Boolean(onQueueEndedRef.current) && atPlaylistEnd);
         maybePrefillNativeRadio(resolved.track, resolved.index);
       } else if (mediaId) {
         diagLog('queue', 'warn', 'QUEUE_DESYNC', `trackChanged mediaId=${mediaId} not in JS queue`);
@@ -1877,7 +1883,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
             engine.setShuffle(shuffleRef.current);
             engine.setVolume(volumeRef.current);
             engine.setRate(playbackRateRef.current);
-            engine.setAutoRadio(Boolean(onQueueEndedRef.current));
+            const allowNativeRadioNow =
+              Boolean(onQueueEndedRef.current) &&
+              (!isPlaylistContextRef.current || startIdx >= qList.length - 1);
+            engine.setAutoRadio(allowNativeRadioNow);
             engine.applyEq(eqEnabledRef.current ? eqGainsRef.current : [0, 0, 0, 0, 0]);
             await engine.play();
             clearWatchdog();
@@ -2226,6 +2235,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           contextList.every((t, i) => t.id === queueRef.current[i]?.id));
 
       if (contextList && contextList.length > 0) {
+        isPlaylistContextRef.current = true;
         setIsPlaylistContext(true);
         const idx = contextList.findIndex((t) => t.id === track.id);
         if (idx >= 0) {
@@ -2239,6 +2249,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           setQueueIndex(0);
         }
       } else {
+        isPlaylistContextRef.current = false;
         setIsPlaylistContext(false);
         const nextQueue = [track];
         setQueue(nextQueue);

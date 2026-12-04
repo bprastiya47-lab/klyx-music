@@ -268,7 +268,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 640,
     title: 'TAKT',
-    backgroundColor: '#0B0F0C',
+    backgroundColor: '#090909',
     autoHideMenuBar: true,
     icon: resolveIconPath(),
     webPreferences: {
