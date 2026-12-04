@@ -358,15 +358,15 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="TAKT Studio"
-      className="fixed inset-0 z-[92] bg-[#070A08] flex flex-col pt-safe pb-safe overflow-hidden"
+      className="fixed inset-0 z-[92] bg-[#090909] flex flex-col pt-safe pb-safe overflow-hidden"
     >
       {/* Top Minimal Floating Bar */}
-      <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 border-b border-white/[0.06] bg-[#0C100D]/90 backdrop-blur-xl">
+      <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 border-b border-white/[0.06] bg-[#090909]/90 backdrop-blur-xl">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-[#B8E04A] shrink-0" />
+          <Sparkles className="w-4 h-4 text-[#FFFFFF] shrink-0" />
           <h2 className="font-display text-base font-bold text-[#F5F5F2] truncate">TAKT Studio</h2>
           <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-white/45 ml-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#B8E04A]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" />
             100% di perangkat
           </span>
         </div>
@@ -382,7 +382,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           <button
             type="button"
             onClick={handleExportPng}
-            className="h-8 px-3.5 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            className="h-8 px-3.5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Simpan</span>
@@ -399,7 +399,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       </header>
 
       {/* TOP STAGE (~60%): LARGE SHARP LIVE CANVAS PREVIEW */}
-      <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_center,rgba(184,224,74,0.08)_0%,#070A08_70%)] overflow-hidden">
+      <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_center,rgba(255, 255, 255,0.08)_0%,#090909_70%)] overflow-hidden">
         <canvas
           ref={canvasRef}
           className="max-h-full max-w-full w-auto h-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] border border-white/[0.10]"
@@ -407,7 +407,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       </div>
 
       {/* BOTTOM CONTROL DOCK (~38%): 4 CLEAN TABS */}
-      <div className="shrink-0 max-h-[42vh] bg-[#111713] border-t border-white/[0.08] rounded-t-[26px] flex flex-col">
+      <div className="shrink-0 max-h-[42vh] bg-[#141414] border-t border-white/[0.08] rounded-t-[26px] flex flex-col">
         {/* Dock Tab Bar */}
         <div className="grid grid-cols-4 gap-1 px-3 pt-2.5 pb-2 border-b border-white/[0.06] shrink-0">
           {(
@@ -429,7 +429,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 }}
                 className={`h-9 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#B8E04A] text-[#0C100D]'
+                    ? 'bg-[#FFFFFF] text-[#090909]'
                     : 'text-white/65 hover:text-[#F5F5F2] hover:bg-white/[0.05]'
                 }`}
               >
@@ -462,11 +462,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     }}
                     className={`h-9 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       mode === mId
-                        ? 'bg-white/15 border border-[#B8E04A] text-[#F5F5F2]'
-                        : 'bg-[#0C100D] border border-white/[0.08] text-white/65'
+                        ? 'bg-white/15 border border-[#FFFFFF] text-[#F5F5F2]'
+                        : 'bg-[#090909] border border-white/[0.08] text-white/65'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 text-[#B8E04A]" />
+                    <Icon className="w-3.5 h-3.5 text-[#FFFFFF]" />
                     <span className="truncate">{lbl}</span>
                   </button>
                 ))}
@@ -478,7 +478,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   value={lyricsText}
                   onChange={(e) => setLyricsText(e.target.value)}
                   placeholder="Tulis 1–5 baris lirik favoritmu..."
-                  className="w-full rounded-2xl bg-[#0C100D] border border-white/[0.10] p-3 text-xs text-[#F5F5F2] focus:outline-none focus:border-[#B8E04A]"
+                  className="w-full rounded-2xl bg-[#090909] border border-white/[0.10] p-3 text-xs text-[#F5F5F2] focus:outline-none focus:border-[#FFFFFF]"
                 />
               )}
 
@@ -493,8 +493,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         onClick={() => toggleTrackSelection(tr.id)}
                         className={`shrink-0 w-44 rounded-2xl p-2 flex items-center gap-2.5 text-left border transition-colors cursor-pointer ${
                           picked
-                            ? 'bg-[#B8E04A]/15 border-[#B8E04A]'
-                            : 'bg-[#0C100D] border-white/[0.08]'
+                            ? 'bg-[#FFFFFF]/15 border-[#FFFFFF]'
+                            : 'bg-[#090909] border-white/[0.08]'
                         }`}
                       >
                         <TrackArtwork
@@ -508,7 +508,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                             {tr.artist} · {formatDuration(tr.duration)}
                           </p>
                         </div>
-                        {picked && <Check className="w-3.5 h-3.5 text-[#B8E04A] shrink-0" />}
+                        {picked && <Check className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />}
                       </button>
                     );
                   })}
@@ -533,8 +533,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       }}
                       className={`shrink-0 w-24 rounded-2xl p-2 border text-center space-y-1.5 transition-all cursor-pointer ${
                         active
-                          ? 'border-[#B8E04A] bg-white/[0.08] scale-[1.03]'
-                          : 'border-white/[0.08] bg-[#0C100D]'
+                          ? 'border-[#FFFFFF] bg-white/[0.08] scale-[1.03]'
+                          : 'border-white/[0.08] bg-[#090909]'
                       }`}
                     >
                       <div
@@ -574,8 +574,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     onClick={() => setAspect(r)}
                     className={`flex-1 h-9 rounded-full text-xs font-semibold cursor-pointer ${
                       aspect === r
-                        ? 'bg-[#B8E04A] text-[#0C100D]'
-                        : 'bg-[#0C100D] border border-white/[0.08] text-white/75'
+                        ? 'bg-[#FFFFFF] text-[#090909]'
+                        : 'bg-[#090909] border border-white/[0.08] text-white/75'
                     }`}
                   >
                     {label}
@@ -589,7 +589,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           {dockTab === 'photo' && (
             <div className="max-w-2xl mx-auto space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <label className="h-9 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
+                <label className="h-9 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
                   <ImageIcon className="w-3.5 h-3.5" />
                   <span>{photoImg ? 'Ganti Foto Galeri' : 'Pilih Foto dari Galeri'}</span>
                   <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
@@ -599,7 +599,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     type="checkbox"
                     checked={depthCutout}
                     onChange={(e) => setDepthCutout(e.target.checked)}
-                    className="accent-[#B8E04A]"
+                    className="accent-[#FFFFFF]"
                   />
                   <span>Depth Cutout</span>
                 </label>
@@ -609,7 +609,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-white/65">
                     <span>Kehalusan Cutout</span>
-                    <span className="font-mono text-[#B8E04A]">{cutoutSoftness}%</span>
+                    <span className="font-mono text-[#FFFFFF]">{cutoutSoftness}%</span>
                   </div>
                   <input
                     type="range"
@@ -624,7 +624,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-white/65">
                     <span>Posisi Kartu</span>
-                    <span className="font-mono text-[#B8E04A]">{cardVerticalPos}%</span>
+                    <span className="font-mono text-[#FFFFFF]">{cardVerticalPos}%</span>
                   </div>
                   <input
                     type="range"
@@ -647,7 +647,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <button
                   type="button"
                   onClick={handleExportPng}
-                  className="h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Simpan PNG HD</span>
@@ -659,9 +659,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] disabled:opacity-55 text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {recordingVideo ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                   ) : (
-                    <Film className="w-4 h-4 text-[#B8E04A]" />
+                    <Film className="w-4 h-4 text-[#FFFFFF]" />
                   )}
                   <span>{recordingVideo ? `Merekam ${recordingSeconds}d...` : 'Rekam Video 15 dtk'}</span>
                 </button>
@@ -670,12 +670,12 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   onClick={() => void handleSharePoster()}
                   className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Share2 className="w-4 h-4 text-[#B8E04A]" />
+                  <Share2 className="w-4 h-4 text-[#FFFFFF]" />
                   <span>Bagikan IG / WA / TikTok</span>
                 </button>
               </div>
               {statusMessage && (
-                <p className="text-xs text-[#B8E04A] text-center">{statusMessage}</p>
+                <p className="text-xs text-[#FFFFFF] text-center">{statusMessage}</p>
               )}
             </div>
           )}

@@ -4,50 +4,50 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-obsidian: #0B0F0C;
-  --color-obsidian-soft: #101812;
-  --color-surface: #141B16;
-  --color-surface-elevated: #1B241E;
-  --color-well: #080C09;
-  --color-lime-accent: #C6F432;
-  --color-lime-hover: #D4FA55;
-  --color-ash: rgba(255, 255, 255, 0.6);
-  --color-ash-muted: rgba(255, 255, 255, 0.42);
+  --color-obsidian: #090909;
+  --color-obsidian-soft: #111111;
+  --color-surface: #141414;
+  --color-surface-elevated: #1D1D1D;
+  --color-well: #050505;
+  --color-lime-accent: #FFFFFF;
+  --color-lime-hover: #E4E4E7;
+  --color-ash: #A1A1AA;
+  --color-ash-muted: #71717A;
   --color-ivory: #FFFFFF;
 }
 
 :root {
-  /* TAKT v4 "Ruang Gelap Hangat + Spektrum Hidup" calibrated tokens */
-  --ink: #0C100D;
-  --panel: #141A15;
-  --panel-elevated: #1B231C;
-  --bone: #EDEBE3;
-  --lime: #B8E04A;
-  --amber: #E8B86D;
-  --danger: #E56B6F;
-  --ok: #6BCB77;
-  --line: rgba(237, 235, 227, 0.08);
+  /* TAKT v5.3 Pure Monochrome Hi-Fi (Dark & White) */
+  --ink: #090909;
+  --panel: #141414;
+  --panel-elevated: #1D1D1D;
+  --bone: #FFFFFF;
+  --lime: #FFFFFF;
+  --amber: #E4E4E7;
+  --danger: #EF4444;
+  --ok: #FFFFFF;
+  --line: rgba(255, 255, 255, 0.08);
 
-  --takt-bg: var(--ink);
-  --takt-bg-grad: #121913;
-  --takt-surface: var(--panel);
-  --takt-surface-elevated: var(--panel-elevated);
-  --takt-well: #080C09;
-  --takt-border: var(--line);
-  --takt-accent: var(--lime);
-  --takt-accent-hover: #C8EB63;
-  --takt-accent-fg: #0C100D;
-  --takt-accent-glow: 0 0 24px rgba(184, 224, 74, 0.22);
-  --takt-accent-rgb: 184, 224, 74;
-  --takt-text: var(--bone);
-  --takt-text-muted: rgba(237, 235, 227, 0.64);
-  --takt-text-dim: rgba(237, 235, 227, 0.44);
+  --takt-bg: #090909;
+  --takt-bg-grad: #090909;
+  --takt-surface: #141414;
+  --takt-surface-elevated: #1D1D1D;
+  --takt-well: #050505;
+  --takt-border: rgba(255, 255, 255, 0.08);
+  --takt-accent: #FFFFFF;
+  --takt-accent-hover: #E4E4E7;
+  --takt-accent-fg: #090909;
+  --takt-accent-glow: none;
+  --takt-accent-rgb: 255, 255, 255;
+  --takt-text: #FFFFFF;
+  --takt-text-muted: #A1A1AA;
+  --takt-text-dim: #71717A;
 }
 
 :root[data-theme="amoled"] {
   --ink: #000000;
-  --panel: #0A0D0A;
-  --panel-elevated: #121713;
+  --panel: #0D0D0D;
+  --panel-elevated: #171717;
   --takt-bg: #000000;
   --takt-bg-grad: #000000;
   --takt-well: #000000;
@@ -55,47 +55,47 @@
 
 :root[data-theme="high-contrast"] {
   --ink: #000000;
-  --panel: #0D110E;
+  --panel: #111111;
   --bone: #FFFFFF;
-  --lime: #D2FF52;
-  --line: rgba(255, 255, 255, 0.28);
+  --lime: #FFFFFF;
+  --line: rgba(255, 255, 255, 0.30);
   --takt-text: #FFFFFF;
-  --takt-text-muted: rgba(255, 255, 255, 0.86);
-  --takt-border: rgba(255, 255, 255, 0.28);
+  --takt-text-muted: #D4D4D8;
+  --takt-border: rgba(255, 255, 255, 0.30);
 }
 
 :root[data-theme="light"] {
-  --ink: #F5F3EC;
-  --panel: #ECE9DF;
-  --panel-elevated: #E3DFD3;
-  --bone: #161B17;
-  --lime: #4D6B12;
-  --line: rgba(22, 27, 23, 0.14);
-  --takt-bg: #F5F3EC;
-  --takt-bg-grad: #EDE9DE;
-  --takt-surface: #ECE9DF;
-  --takt-surface-elevated: #E3DFD3;
-  --takt-well: #DFDBD0;
-  --takt-accent: #4D6B12;
-  --takt-accent-hover: #3E570E;
-  --takt-accent-fg: #F5F3EC;
+  --ink: #FFFFFF;
+  --panel: #F4F4F5;
+  --panel-elevated: #E4E4E7;
+  --bone: #090909;
+  --lime: #090909;
+  --line: rgba(9, 9, 9, 0.10);
+  --takt-bg: #FFFFFF;
+  --takt-bg-grad: #F4F4F5;
+  --takt-surface: #F4F4F5;
+  --takt-surface-elevated: #E4E4E7;
+  --takt-well: #E4E4E7;
+  --takt-accent: #090909;
+  --takt-accent-hover: #27272A;
+  --takt-accent-fg: #FFFFFF;
   --takt-accent-glow: none;
-  --takt-text: #161B17;
-  --takt-text-muted: rgba(22, 27, 23, 0.72);
-  --takt-text-dim: rgba(22, 27, 23, 0.54);
+  --takt-text: #090909;
+  --takt-text-muted: #52525B;
+  --takt-text-dim: #71717A;
 }
 
 :root[data-reduce-glare="true"] {
   --takt-accent-glow: none;
-  filter: contrast(0.96) brightness(0.95);
+  filter: contrast(0.96) brightness(0.96);
 }
 
 :root[data-accent="white"] {
-  --takt-accent: #EDEBE3;
-  --takt-accent-hover: #FFFFFF;
-  --takt-accent-fg: #0C100D;
-  --takt-accent-glow: 0 0 20px rgba(237, 235, 227, 0.18);
-  --takt-accent-rgb: 237, 235, 227;
+  --takt-accent: #FFFFFF;
+  --takt-accent-hover: #E4E4E7;
+  --takt-accent-fg: #090909;
+  --takt-accent-glow: none;
+  --takt-accent-rgb: 255, 255, 255;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -111,8 +111,7 @@
   html,
   body {
     background-color: var(--takt-bg);
-    background-image: radial-gradient(circle at 80% 0%, rgba(16, 24, 18, 0.9) 0%, var(--takt-bg) 55%);
-    background-attachment: fixed;
+    background-image: none;
     color: var(--takt-text);
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     letter-spacing: 0.005em;
@@ -137,26 +136,22 @@
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(var(--takt-accent-rgb), 0.5);
+    background: rgba(255, 255, 255, 0.35);
   }
 }
 
 .takt-glass {
-  background: rgba(20, 27, 22, 0.78);
+  background: rgba(20, 20, 20, 0.86);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .takt-glass-light {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.takt-lime-glow {
-  box-shadow: var(--takt-accent-glow);
+  border: 1px solid rgba(255, 255, 255, 0.10);
 }
 
 .takt-tabular {
@@ -190,7 +185,7 @@ input[type="range"].takt-range::-webkit-slider-thumb {
   height: 14px;
   border-radius: 999px;
   background: var(--takt-accent);
-  border: 2px solid #0B0F0C;
+  border: 2px solid #090909;
   margin-top: -5px;
   box-shadow: 0 0 12px rgba(var(--takt-accent-rgb), 0.45);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
@@ -213,7 +208,7 @@ input[type="range"].takt-range::-moz-range-thumb {
   height: 14px;
   border-radius: 999px;
   background: var(--takt-accent);
-  border: 2px solid #0B0F0C;
+  border: 2px solid #090909;
 }
 
 /* ============================================================================

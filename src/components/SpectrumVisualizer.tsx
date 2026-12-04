@@ -58,7 +58,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       ctx.scale(dpr, dpr);
 
       // Recessed Dark-Green Well background
-      ctx.fillStyle = '#080C09';
+      ctx.fillStyle = '#0D0D0D';
       ctx.fillRect(0, 0, w, h);
 
       // Precision horizontal dB graticule hairlines
@@ -149,9 +149,9 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
           const sy = h - 5 - (s + 1) * (segH + segGap) + segGap;
           const segRatio = (s * (segH + segGap)) / maxBarH;
           if (segRatio > 0.62) {
-            ctx.fillStyle = '#C6F432'; // Lime peak zone
+            ctx.fillStyle = '#FFFFFF'; // Lime peak zone
           } else if (segRatio > 0.34) {
-            ctx.fillStyle = 'rgba(198, 244, 50, 0.55)'; // Soft lime mid zone
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'; // Soft lime mid zone
           } else {
             ctx.fillStyle = '#2B3A30'; // Deep green base zone
           }
@@ -160,7 +160,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
 
         // Sharp peak-hold cap
         const peakY = h - 5 - Math.max(2, peaks[i] * maxBarH) - 2;
-        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#C6F432' : '#243128';
+        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#FFFFFF' : '#243128';
         ctx.fillRect(x, Math.max(3, peakY), barW, 1.5);
       }
 
@@ -173,7 +173,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   }, [barCount, dspMode, eqEnabled, eqGains, getAnalyserNode, isPlaying]);
 
   return (
-    <div className="w-full rounded-[20px] border border-white/[0.06] bg-[#080C09] overflow-hidden">
+    <div className="w-full rounded-[20px] border border-white/[0.06] bg-[#0D0D0D] overflow-hidden">
       <canvas
         ref={canvasRef}
         style={{ height: `${height}px` }}

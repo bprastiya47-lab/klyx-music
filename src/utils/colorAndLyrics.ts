@@ -36,7 +36,7 @@ export function parseLrc(raw: string | null | undefined): SyncedLyricLine[] {
 
 // Subtle dark-green obsidian & lime-compatible ambient tones
 const LOUNGE_AURA_PALETTE = [
-  '198, 244, 50',  // Signature Lime
+  '255, 255, 255',  // Signature Lime
   '132, 204, 22',  // Forest Lime
   '52, 211, 153',  // Emerald Mist
   '148, 163, 184', // Slate Fog

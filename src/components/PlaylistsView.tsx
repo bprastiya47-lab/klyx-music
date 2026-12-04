@@ -214,7 +214,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
                 KOLEKSI PRIBADI
               </p>
-              <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
+              <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
                 Playlist Saya
               </h1>
             </div>
@@ -229,7 +229,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     setShowImportLinkModal(true);
                   }}
                   title="Impor Tautan YouTube / Spotify"
-                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-[var(--takt-accent)]/35 hover:border-[var(--takt-accent)]/70 text-[12px] text-[var(--takt-accent)] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-[var(--takt-accent)]/35 hover:border-[var(--takt-accent)]/70 text-[12px] text-[var(--takt-accent)] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Link2 className="w-3.5 h-3.5" />
                   <span>Impor Tautan</span>
@@ -240,7 +240,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="Impor JSON Playlist"
-                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileUp className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">JSON</span>
@@ -251,7 +251,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   type="button"
                   onClick={onExportPlaylists}
                   title="Ekspor JSON Playlist"
-                  className="h-10 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Ekspor</span>
@@ -263,7 +263,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   triggerHaptic(8);
                   onSetShowCreateModal(true);
                 }}
-                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[12.5px] inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
+                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5  cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Playlist Baru</span>
@@ -283,7 +283,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     triggerHaptic(6);
                     onSelectPlaylist(pl.id);
                   }}
-                  className="group rounded-[24px] bg-[#141B16] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
+                  className="group rounded-[24px] bg-[#141414] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
                 >
                   <PlaylistCollage
                     playlistId={pl.id}
@@ -298,11 +298,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       {pl.isSystemLiked && (
                         <Heart className="w-4 h-4 text-[var(--takt-accent)] fill-current shrink-0" />
                       )}
-                      <h3 className="font-display text-[17px] font-semibold text-[#F5F7F5] truncate group-hover:text-[var(--takt-accent)] transition-colors">
+                      <h3 className="font-display text-[17px] font-semibold text-[#FFFFFF] truncate group-hover:text-[var(--takt-accent)] transition-colors">
                         {pl.name}
                       </h3>
                     </div>
-                    <p className="text-[12px] text-[#9EA89F] line-clamp-1 mt-0.5">
+                    <p className="text-[12px] text-[#A1A1AA] line-clamp-1 mt-0.5">
                       {pl.description || 'Koleksi kustom TAKT'}
                     </p>
                     <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-white/55">
@@ -328,14 +328,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectPlaylist(null)}
-            className="h-9 px-3.5 rounded-full bg-[#141B16] border border-white/[0.08] text-[12.5px] text-white/80 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] text-[12.5px] text-white/80 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Semua Playlist</span>
           </button>
 
           {/* Hero Card */}
-          <div className="rounded-[28px] bg-[#141B16] border border-white/[0.07] p-5 flex flex-col sm:flex-row sm:items-center gap-5">
+          <div className="rounded-[28px] bg-[#141414] border border-white/[0.07] p-5 flex flex-col sm:flex-row sm:items-center gap-5">
             <PlaylistCollage
               playlistId={selectedPlaylist.id}
               name={selectedPlaylist.name}
@@ -361,11 +361,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     value={renameValue}
                     onChange={(e) => setRenameValue(e.target.value)}
                     autoFocus
-                    className="h-10 px-3.5 rounded-full bg-[#0B0F0C] border border-[var(--takt-accent)]/50 text-[15px] text-white focus:outline-none"
+                    className="h-10 px-3.5 rounded-full bg-[#090909] border border-[var(--takt-accent)]/50 text-[15px] text-white focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold cursor-pointer"
+                    className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[12px] font-semibold cursor-pointer"
                   >
                     Simpan
                   </button>
@@ -375,7 +375,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   {selectedPlaylist.isSystemLiked && (
                     <Heart className="w-5 h-5 text-[var(--takt-accent)] fill-current shrink-0" />
                   )}
-                  <h2 className="font-display text-[24px] font-bold text-[#F5F7F5] truncate">
+                  <h2 className="font-display text-[24px] font-bold text-[#FFFFFF] truncate">
                     {selectedPlaylist.name}
                   </h2>
                   {onRenamePlaylist && !selectedPlaylist.isSystemLiked && (
@@ -394,7 +394,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 </div>
               )}
 
-              <p className="text-[13px] text-[#9EA89F] mt-1">
+              <p className="text-[13px] text-[#A1A1AA] mt-1">
                 {selectedPlaylist.description || 'Koleksi kustom TAKT'}
               </p>
 
@@ -408,7 +408,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       onPlayTrack(selectedPlaylist.tracks[0], selectedPlaylist.tracks);
                     }
                   }}
-                  className="h-11 px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[13px] inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[13px] inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Putar Playlist</span>
@@ -421,7 +421,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     batchProgress?.playlistId === selectedPlaylist.id
                   }
                   onClick={() => onBatchDownloadPlaylist(selectedPlaylist)}
-                  className="h-11 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[#F5F7F5] text-[12.5px] font-medium inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                  className="h-11 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[#FFFFFF] text-[12.5px] font-medium inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
                 >
                   {batchProgress?.playlistId === selectedPlaylist.id ? (
                     <>
@@ -457,12 +457,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
           {/* Track List */}
           {selectedPlaylist.tracks.length === 0 ? (
-            <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-8 text-center space-y-2">
+            <div className="rounded-[24px] bg-[#141414] border border-white/[0.06] p-8 text-center space-y-2">
               <ListMusic className="w-8 h-8 text-white/30 mx-auto" />
-              <p className="font-display text-[16px] font-semibold text-[#F5F7F5]">
+              <p className="font-display text-[16px] font-semibold text-[#FFFFFF]">
                 Playlist masih kosong
               </p>
-              <p className="text-[12.5px] text-[#9EA89F]">
+              <p className="text-[12.5px] text-[#A1A1AA]">
                 Tambahkan lagu dari tombol titik tiga atau layar Sedang Diputar.
               </p>
             </div>
@@ -484,7 +484,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
-                        : 'bg-[#141B16] border-white/[0.06] hover:border-white/[0.14]'
+                        : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'
                     }`}
                   >
                     <span className="font-mono text-[11px] text-white/40 w-5 text-center shrink-0">
@@ -498,12 +498,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     <div className="min-w-0 flex-1">
                       <p
                         className={`text-[13.5px] font-semibold truncate ${
-                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#FFFFFF]'
                         }`}
                       >
                         {track.title}
                       </p>
-                      <p className="text-[12px] text-[#9EA89F] truncate">
+                      <p className="text-[12px] text-[#A1A1AA] truncate">
                         {track.artist} · {formatDuration(track.duration)}
                       </p>
                     </div>
@@ -618,7 +618,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       setPinInput('');
                       setPinError(null);
                     }}
-                    className="h-8 px-3.5 rounded-full bg-white/[0.08] hover:bg-[#B8E04A] hover:text-[#0C100D] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="h-8 px-3.5 rounded-full bg-white/[0.08] hover:bg-[#FFFFFF] hover:text-[#090909] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     {locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                     <span>
@@ -636,8 +636,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       {!selectedPlaylist && smartPlaylists.length > 0 && (
         <section className="space-y-3 pt-4 border-t border-white/[0.06]">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#B8E04A]" />
-            <h2 className="font-display text-base font-bold text-[#EDEBE3]">
+            <Sparkles className="w-4 h-4 text-[#FFFFFF]" />
+            <h2 className="font-display text-base font-bold text-[#FFFFFF]">
               Smart Playlists Otomatis
             </h2>
           </div>
@@ -654,11 +654,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   onClick={() => {
                     if (matchedTracks.length > 0) onPlayTrack(matchedTracks[0], matchedTracks);
                   }}
-                  className="rounded-2xl bg-[#141B16] hover:bg-[#1B251E] disabled:opacity-55 border border-white/[0.07] p-4 text-left space-y-1.5 transition-colors cursor-pointer"
+                  className="rounded-2xl bg-[#141414] hover:bg-[#1D1D1D] disabled:opacity-55 border border-white/[0.07] p-4 text-left space-y-1.5 transition-colors cursor-pointer"
                 >
-                  <p className="text-xs font-bold text-[#EDEBE3] truncate">{sp.name}</p>
+                  <p className="text-xs font-bold text-[#FFFFFF] truncate">{sp.name}</p>
                   <p className="text-[11px] text-white/55 line-clamp-2">{sp.subtitle}</p>
-                  <p className="font-mono text-[10px] text-[#B8E04A] pt-1">
+                  <p className="font-mono text-[10px] text-[#FFFFFF] pt-1">
                     {sp.trackIds.length} lagu terdeteksi
                   </p>
                 </button>
@@ -680,10 +680,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           <form
             onSubmit={(e) => void handlePinSubmit(e)}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-3xl bg-[#111713] border border-white/10 p-5 space-y-4"
+            className="w-full max-w-xs rounded-3xl bg-[#141414] border border-white/10 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+              <h3 className="font-display text-base font-bold text-[#FFFFFF]">
                 {pinModalMode === 'lock'
                   ? 'Kunci Playlist (PIN)'
                   : pinModalMode === 'unlock'
@@ -706,12 +706,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
               placeholder="Masukkan 4–8 digit PIN..."
-              className="w-full h-11 px-4 rounded-xl bg-[#0C100D] border border-white/10 text-center font-mono text-base tracking-[0.3em] text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+              className="w-full h-11 px-4 rounded-xl bg-[#090909] border border-white/10 text-center font-mono text-base tracking-[0.3em] text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
             />
             {pinError && <p className="text-xs text-rose-400 text-center">{pinError}</p>}
             <button
               type="submit"
-              className="w-full h-10 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+              className="w-full h-10 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
             >
               Konfirmasi PIN
             </button>
@@ -728,10 +728,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           />
           <form
             onSubmit={handleCreateSubmit}
-            className="relative w-full md:max-w-[440px] rounded-t-[28px] md:rounded-[28px] bg-[#101612] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            className="relative w-full md:max-w-[440px] rounded-t-[28px] md:rounded-[28px] bg-[#121212] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-[20px] font-bold text-[#F5F7F5]">
+              <h3 className="font-display text-[20px] font-bold text-[#FFFFFF]">
                 Buat Playlist Baru
               </h3>
               <button
@@ -750,7 +750,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Nama playlist (mis. Malam Tenang)"
-                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[14px] text-[#F5F7F5]"
+                className="w-full h-11 px-4 rounded-full bg-[#141414] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[14px] text-[#FFFFFF]"
               />
               <input
                 type="text"
@@ -758,12 +758,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 placeholder="Deskripsi singkat (opsional)"
-                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#F5F7F5]"
+                className="w-full h-11 px-4 rounded-full bg-[#141414] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#FFFFFF]"
               />
             </div>
             <button
               type="submit"
-              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[14px] takt-lime-glow cursor-pointer"
+              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[14px]  cursor-pointer"
             >
               Simpan Playlist
             </button>
@@ -780,14 +780,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           />
           <form
             onSubmit={handleImportLinkSubmit}
-            className="relative w-full md:max-w-[460px] rounded-t-[28px] md:rounded-[28px] bg-[#101612] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            className="relative w-full md:max-w-[460px] rounded-t-[28px] md:rounded-[28px] bg-[#121212] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-[20px] font-bold text-[#F5F7F5]">
+                <h3 className="font-display text-[20px] font-bold text-[#FFFFFF]">
                   Impor Playlist Publik
                 </h3>
-                <p className="text-[12px] text-[#9EA89F] mt-0.5">
+                <p className="text-[12px] text-[#A1A1AA] mt-0.5">
                   Tempel tautan playlist YouTube atau Spotify yang bersifat publik.
                 </p>
               </div>
@@ -808,7 +808,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 value={importLinkUrl}
                 onChange={(e) => setImportLinkUrl(e.target.value)}
                 placeholder="https://www.youtube.com/playlist?list=... atau https://open.spotify.com/playlist/..."
-                className="w-full h-11 px-4 rounded-full bg-[#141B16] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#F5F7F5]"
+                className="w-full h-11 px-4 rounded-full bg-[#141414] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#FFFFFF]"
               />
               {importLinkError && (
                 <p className="text-[12px] text-amber-300 px-1">{importLinkError}</p>
@@ -818,7 +818,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             <button
               type="submit"
               disabled={importLinkLoading || !importLinkUrl.trim()}
-              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[14px] takt-lime-glow disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[14px]  disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {importLinkLoading ? (
                 <>

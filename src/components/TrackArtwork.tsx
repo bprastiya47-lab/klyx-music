@@ -135,7 +135,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   return (
     <div
       className={`relative overflow-hidden shrink-0 ${className}`}
-      style={{ backgroundColor: track.dominantColor || '#141B16' }}
+      style={{ backgroundColor: track.dominantColor || '#141414' }}
     >
       {!imgLoaded && (
         <GeometricCover

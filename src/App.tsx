@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence, motion } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
@@ -283,26 +285,46 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // Handle real OAuth /auth/callback redirects (Google / Supabase / Spotify PKCE)
+  // Handle real OAuth redirects (root `/`, `/auth/callback`, and native `takt://auth` deep link)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    void handleOAuthCallback(window.location.href).then((res) => {
-      if (!res.handled) return;
-      if (res.profile) {
-        setUserProfile(res.profile);
-        if (res.profile.name) {
-          handleUpdatePreferences({ listenerName: res.profile.name });
+    const processOAuthUrl = (urlStr: string, cleanHistory: boolean) => {
+      void handleOAuthCallback(urlStr).then((res) => {
+        if (!res.handled) return;
+        if (res.profile) {
+          setUserProfile(res.profile);
+          if (res.profile.name) {
+            handleUpdatePreferences({ listenerName: res.profile.name });
+          }
         }
+        if (res.message) {
+          showToast(res.message);
+        }
+        if (cleanHistory) {
+          try {
+            window.history.replaceState({}, document.title, '/');
+          } catch {
+            // Ignore history restriction
+          }
+        }
+      });
+    };
+
+    processOAuthUrl(window.location.href, true);
+
+    if (!Capacitor.isNativePlatform()) return;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (url && (url.startsWith('takt://auth') || url.includes('code=') || url.includes('access_token='))) {
+        processOAuthUrl(url, false);
       }
-      if (res.message) {
-        showToast(res.message);
-      }
-      try {
-        window.history.replaceState({}, document.title, '/');
-      } catch {
-        // Ignore history restriction
-      }
+    }).then((handle) => {
+      listenerHandle = handle;
     });
+
+    return () => {
+      void listenerHandle?.remove();
+    };
   }, [handleUpdatePreferences, showToast]);
 
   const handleTrackStarted = useCallback((track: Track) => {
@@ -1381,7 +1403,7 @@ export default function App() {
   }, [player, showToast]);
 
   return (
-    <div className="relative min-h-screen bg-[#0B0F0C] text-[#F5F7F5] flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen bg-[#090909] text-[#FFFFFF] flex flex-col overflow-x-hidden">
       {/* Subtle Ambient Dark-Green Radial Atmosphere */}
       <div
         aria-hidden="true"
@@ -1433,8 +1455,8 @@ export default function App() {
       <div className="relative z-10 md:pl-[236px] flex-1 flex flex-col min-w-0">
         {/* Offline Banner */}
         {!isOnline && (
-          <div className="border-b border-white/[0.06] bg-[#141B16]/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-[#F5F7F5]">
+          <div className="border-b border-white/[0.06] bg-[#141414]/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium text-[#FFFFFF]">
               <WifiOff className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />
               <span>Offline Deck Aktif — Memutar rekaman lokal (0 KB).</span>
             </span>
@@ -1452,13 +1474,13 @@ export default function App() {
 
         {/* Actionable Playback Error Banner */}
         {player.error && (
-          <div className="border-b border-amber-400/30 bg-[#141B16]/95 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="text-[#F5F7F5] flex-1 min-w-[200px]">{player.error}</span>
+          <div className="border-b border-amber-400/30 bg-[#141414]/95 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="text-[#FFFFFF] flex-1 min-w-[200px]">{player.error}</span>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void player.retryCurrentTrack()}
-                className="h-7 px-2.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Coba lagi</span>
@@ -1484,7 +1506,7 @@ export default function App() {
                 type="button"
                 onClick={player.clearError}
                 aria-label="Tutup pesan kesalahan"
-                className="text-[#9EA89F] hover:text-[#F5F7F5] cursor-pointer ml-1"
+                className="text-[#A1A1AA] hover:text-[#FFFFFF] cursor-pointer ml-1"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1494,7 +1516,7 @@ export default function App() {
 
         {/* Main Canvas with safe mobile bottom padding for floating glass pill nav + mini player */}
         <main
-          className={`flex-1 max-w-6xl w-full mx-auto px-4 md:px-8 pt-4 md:pt-7 ${
+          className={`flex-1 w-full max-w-none lg:max-w-[1440px] mx-auto px-4 md:px-8 pt-3 md:pt-6 ${
             hasCurrentTrack ? 'pb-[184px] md:pb-[108px]' : 'pb-[108px] md:pb-12'
           }`}
         >
@@ -1610,10 +1632,10 @@ export default function App() {
                 <Suspense
                   fallback={
                     <div className="space-y-4 py-4 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
+                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
-                        <div className="h-44 rounded-[24px] bg-[#141B16]" />
+                        <div className="h-44 rounded-[24px] bg-[#141414]" />
+                        <div className="h-44 rounded-[24px] bg-[#141414]" />
                       </div>
                     </div>
                   }
@@ -1651,8 +1673,8 @@ export default function App() {
                 <Suspense
                   fallback={
                     <div className="space-y-4 py-8 px-6 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
-                      <div className="h-64 rounded-[26px] bg-[#141B16]" />
+                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
+                      <div className="h-64 rounded-[26px] bg-[#141414]" />
                     </div>
                   }
                 >
@@ -1673,8 +1695,8 @@ export default function App() {
                 <Suspense
                   fallback={
                     <div className="space-y-4 py-4 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141B16]" />
-                      <div className="h-44 rounded-[26px] bg-[#141B16]" />
+                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
+                      <div className="h-44 rounded-[26px] bg-[#141414]" />
                     </div>
                   }
                 >
@@ -2018,7 +2040,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-amber-400/35 px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-amber-400/35 px-4 py-3 text-xs text-[#FFFFFF] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
             hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
           }`}
         >
@@ -2037,7 +2059,7 @@ export default function App() {
                   void player.requestNotificationPermission();
                 }
               }}
-              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold cursor-pointer"
             >
               {player.notificationPermissionBanner.permanentlyDenied ? 'Pengaturan' : 'Izinkan'}
             </button>
@@ -2058,7 +2080,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-[var(--takt-accent)]/35 px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[81] sm:max-w-sm rounded-2xl takt-glass border border-[var(--takt-accent)]/35 px-4 py-3 text-xs text-[#FFFFFF] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
             hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
           }`}
         >
@@ -2071,7 +2093,7 @@ export default function App() {
               onClick={() => {
                 void player.requestBatteryExemptionFromBanner();
               }}
-              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold cursor-pointer"
             >
               Izinkan
             </button>
@@ -2091,7 +2113,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[82] sm:max-w-sm rounded-full takt-glass border border-[var(--takt-accent)]/40 px-4 py-2.5 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[82] sm:max-w-sm rounded-full takt-glass border border-[var(--takt-accent)]/40 px-4 py-2.5 text-xs text-[#FFFFFF] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
             hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
           }`}
         >
@@ -2100,7 +2122,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => swUpdateReload()}
-              className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[11px] cursor-pointer"
+              className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[11px] cursor-pointer"
             >
               Muat ulang
             </button>
@@ -2108,7 +2130,7 @@ export default function App() {
               type="button"
               onClick={() => setSwUpdateReload(null)}
               aria-label="Tutup pemberitahuan pembaruan"
-              className="text-white/55 hover:text-[#F5F7F5] cursor-pointer"
+              className="text-white/55 hover:text-[#FFFFFF] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -2121,7 +2143,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[80] sm:max-w-sm rounded-full takt-glass px-4 py-3 text-xs text-[#F5F7F5] shadow-[0_14px_40px_rgba(0,0,0,0.65)] flex items-center justify-between gap-3 ${
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[80] sm:max-w-sm rounded-full takt-glass px-4 py-3 text-xs text-[#FFFFFF] shadow-[0_14px_40px_rgba(0,0,0,0.65)] flex items-center justify-between gap-3 ${
             hasCurrentTrack ? 'bottom-[162px] md:bottom-24' : 'bottom-[88px] md:bottom-6'
           }`}
         >
@@ -2130,7 +2152,7 @@ export default function App() {
             type="button"
             onClick={() => setToast(null)}
             aria-label="Tutup notifikasi"
-            className="text-white/55 hover:text-[#F5F7F5] shrink-0 cursor-pointer"
+            className="text-white/55 hover:text-[#FFFFFF] shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

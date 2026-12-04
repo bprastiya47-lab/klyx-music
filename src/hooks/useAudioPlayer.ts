@@ -335,7 +335,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [playbackOrigin, setPlaybackOrigin] = useState<PlaybackOrigin>(null);
   const [providerLabel, setProviderLabel] = useState<string>('');
   const [dspMode, setDspMode] = useState<DspMode>('live');
-  const [ambientColor, setAmbientColor] = useState<string>('198, 244, 50');
+  const [ambientColor, setAmbientColor] = useState<string>('255, 255, 255');
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -791,7 +791,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       container.style.overflow = 'hidden';
       container.style.boxShadow = 'none';
       container.style.border = 'none';
-      container.style.background = '#0B0F0C';
+      container.style.background = '#090909';
       container.style.pointerEvents = 'none';
       container.style.display = activeChannelRef.current === 'youtube' ? 'block' : 'none';
       document.body.appendChild(container);

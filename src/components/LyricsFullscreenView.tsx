@@ -69,13 +69,13 @@ const ChordDiagramSvg: React.FC<{ diagram: GuitarChordDiagram }> = ({ diagram })
           width={stringGap * 5 + 2}
           height={5}
           rx={2}
-          fill="#EDEBE3"
+          fill="#FFFFFF"
         />
       ) : (
         <text
           x={10}
           y={startY + fretGap * 0.65}
-          fill="#B8E04A"
+          fill="#FFFFFF"
           fontSize="11"
           fontFamily="monospace"
           fontWeight="700"
@@ -124,7 +124,7 @@ const ChordDiagramSvg: React.FC<{ diagram: GuitarChordDiagram }> = ({ diagram })
             width={x2 - x1 + 16}
             height={16}
             rx={8}
-            fill="#B8E04A"
+            fill="#FFFFFF"
             fillOpacity={0.92}
           />
         );
@@ -156,7 +156,7 @@ const ChordDiagramSvg: React.FC<{ diagram: GuitarChordDiagram }> = ({ diagram })
               cy={startY - 15}
               r={4.5}
               fill="none"
-              stroke="#B8E04A"
+              stroke="#FFFFFF"
               strokeWidth="1.6"
             />
           );
@@ -167,13 +167,13 @@ const ChordDiagramSvg: React.FC<{ diagram: GuitarChordDiagram }> = ({ diagram })
         const finger = diagram.fingers[sIdx];
         return (
           <g key={`dot-${sIdx}`}>
-            <circle cx={cx} cy={cy} r={8.5} fill="#B8E04A" />
+            <circle cx={cx} cy={cy} r={8.5} fill="#FFFFFF" />
             {finger > 0 && (
               <text
                 x={cx}
                 y={cy + 3.5}
                 textAnchor="middle"
-                fill="#0C100D"
+                fill="#090909"
                 fontSize="10"
                 fontWeight="800"
               >
@@ -346,9 +346,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       exit={{ opacity: 0, y: 24 }}
       transition={{ duration: 0.22 }}
       style={{
-        background: `radial-gradient(ellipse 85% 45% at 50% 0%, rgba(${player.ambientColor}, 0.24) 0%, #0C100D 64%)`,
+        background: `radial-gradient(ellipse 85% 45% at 50% 0%, rgba(${player.ambientColor}, 0.24) 0%, #090909 64%)`,
       }}
-      className="fixed inset-0 z-[65] flex flex-col text-[#EDEBE3] pt-safe pb-safe"
+      className="fixed inset-0 z-[65] flex flex-col text-[#FFFFFF] pt-safe pb-safe"
       role="dialog"
       aria-modal="true"
       aria-label="Lirik Karaoke dan Chord"
@@ -357,7 +357,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-white/[0.07] shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
           <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#EDEBE3] truncate">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF] truncate">
               {track.title}
             </h2>
             <p className="text-xs text-white/60 truncate">{track.artist}</p>
@@ -366,7 +366,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup layar lirik"
-            className="w-10 h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-[#EDEBE3] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-10 h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -382,7 +382,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             }}
             className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               chordMode
-                ? 'bg-[#B8E04A] text-[#0C100D]'
+                ? 'bg-[#FFFFFF] text-[#090909]'
                 : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
             }`}
           >
@@ -405,7 +405,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             }}
             className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               showTranslation
-                ? 'bg-[#B8E04A] text-[#0C100D]'
+                ? 'bg-[#FFFFFF] text-[#090909]'
                 : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
             }`}
           >
@@ -423,7 +423,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             }}
             className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               showRomanization
-                ? 'bg-[#B8E04A] text-[#0C100D]'
+                ? 'bg-[#FFFFFF] text-[#090909]'
                 : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
             }`}
           >
@@ -442,11 +442,11 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             }}
             className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               selectMode
-                ? 'bg-white/20 border border-[#B8E04A] text-[#EDEBE3]'
+                ? 'bg-white/20 border border-[#FFFFFF] text-[#FFFFFF]'
                 : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#B8E04A]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
             <span>{selectMode ? `Pilih (${selectedIndices.length}/5)` : 'Pilih Lirik'}</span>
           </button>
 
@@ -457,18 +457,18 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 type="button"
                 onClick={() => setTranspose((v) => v - 1)}
                 aria-label="Turunkan setengah nada"
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#B8E04A] hover:text-[#0C100D] flex items-center justify-center font-bold cursor-pointer"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#FFFFFF] hover:text-[#090909] flex items-center justify-center font-bold cursor-pointer"
               >
                 −
               </button>
-              <span className="min-w-[26px] text-center text-[#B8E04A] font-bold">
+              <span className="min-w-[26px] text-center text-[#FFFFFF] font-bold">
                 {transpose > 0 ? `+${transpose}` : transpose}
               </span>
               <button
                 type="button"
                 onClick={() => setTranspose((v) => v + 1)}
                 aria-label="Naikkan setengah nada"
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#B8E04A] hover:text-[#0C100D] flex items-center justify-center font-bold cursor-pointer"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#FFFFFF] hover:text-[#090909] flex items-center justify-center font-bold cursor-pointer"
               >
                 +
               </button>
@@ -525,7 +525,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                   }}
                   className={`group rounded-2xl px-4 py-3 transition-all duration-300 cursor-pointer select-none ${
                     isSelected
-                      ? 'bg-[#B8E04A]/18 border border-[#B8E04A]/60'
+                      ? 'bg-[#FFFFFF]/18 border border-[#FFFFFF]/60'
                       : isActive
                         ? 'bg-white/[0.04]'
                         : 'hover:bg-white/[0.03]'
@@ -543,7 +543,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                             triggerHaptic(8);
                             setSelectedChord(ch);
                           }}
-                          className="px-2.5 py-0.5 rounded-lg bg-[#B8E04A]/15 hover:bg-[#B8E04A] border border-[#B8E04A]/45 text-[#B8E04A] hover:text-[#0C100D] font-mono text-xs font-bold transition-colors cursor-pointer"
+                          className="px-2.5 py-0.5 rounded-lg bg-[#FFFFFF]/15 hover:bg-[#FFFFFF] border border-[#FFFFFF]/45 text-[#FFFFFF] hover:text-[#090909] font-mono text-xs font-bold transition-colors cursor-pointer"
                         >
                           {ch}
                         </button>
@@ -557,7 +557,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                       <span
                         className={`mt-1.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                           isSelected
-                            ? 'bg-[#B8E04A] border-[#B8E04A] text-[#0C100D]'
+                            ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#090909]'
                             : 'border-white/30'
                         }`}
                       >
@@ -584,9 +584,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                                 key={`w-${wi}`}
                                 className={`inline-block mr-[0.28em] transition-all duration-150 ${
                                   activeWord
-                                    ? 'text-[#B8E04A] scale-[1.03] drop-shadow-[0_0_14px_rgba(184,224,74,0.45)]'
+                                    ? 'text-[#FFFFFF] scale-[1.03] drop-shadow-[0_0_14px_rgba(255, 255, 255,0.45)]'
                                     : lit
-                                      ? 'text-[#EDEBE3]'
+                                      ? 'text-[#FFFFFF]'
                                       : 'text-white/45'
                                 }`}
                               >
@@ -600,7 +600,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
 
                   {/* Romanization */}
                   {showRomanization && line.romanization && (
-                    <p className="mt-1 text-xs sm:text-sm italic text-[#B8E04A]/80">
+                    <p className="mt-1 text-xs sm:text-sm italic text-[#FFFFFF]/80">
                       {line.romanization}
                     </p>
                   )}
@@ -627,8 +627,8 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             exit={{ y: 20, opacity: 0 }}
             className="px-5 pb-3 max-w-2xl mx-auto w-full shrink-0"
           >
-            <div className="rounded-2xl bg-[#151D17] border border-[#B8E04A]/45 p-3 flex items-center justify-between gap-3 shadow-2xl">
-              <span className="text-xs text-[#EDEBE3] font-medium">
+            <div className="rounded-2xl bg-[#161616] border border-[#FFFFFF]/45 p-3 flex items-center justify-between gap-3 shadow-2xl">
+              <span className="text-xs text-[#FFFFFF] font-medium">
                 {selectedIndices.length} baris dipilih
               </span>
               <div className="flex items-center gap-2">
@@ -645,7 +645,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCreateStudioCard}
-                  className="h-9 px-4 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Buat Kartu Lirik di TAKT Studio</span>
@@ -660,8 +660,8 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       {(moments.length > 0 || momentComposerOpen || momentFeedback) && (
         <div className="px-5 pb-2 max-w-2xl mx-auto w-full shrink-0 space-y-2">
           {momentComposerOpen && (
-            <div className="rounded-2xl bg-[#141B16] border border-[#B8E04A]/35 p-3 flex items-center gap-2">
-              <span className="font-mono text-xs text-[#B8E04A] shrink-0">
+            <div className="rounded-2xl bg-[#141414] border border-[#FFFFFF]/35 p-3 flex items-center gap-2">
+              <span className="font-mono text-xs text-[#FFFFFF] shrink-0">
                 {formatDuration(player.currentTime)}
               </span>
               <input
@@ -670,7 +670,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 onChange={(e) => setMomentNote(e.target.value)}
                 placeholder="Catatan singkat momen ini..."
                 maxLength={120}
-                className="flex-1 bg-transparent text-xs text-[#EDEBE3] placeholder:text-white/40 focus:outline-none"
+                className="flex-1 bg-transparent text-xs text-[#FFFFFF] placeholder:text-white/40 focus:outline-none"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSaveMoment();
                 }}
@@ -678,7 +678,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               <button
                 type="button"
                 onClick={handleSaveMoment}
-                className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+                className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
               >
                 Simpan
               </button>
@@ -686,7 +686,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
           )}
 
           {momentFeedback && (
-            <p className="text-xs text-[#B8E04A] font-medium text-center">{momentFeedback}</p>
+            <p className="text-xs text-[#FFFFFF] font-medium text-center">{momentFeedback}</p>
           )}
 
           {moments.length > 0 && (
@@ -694,14 +694,14 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               {moments.map((m) => (
                 <div
                   key={m.id}
-                  className="shrink-0 rounded-full bg-[#151D17] border border-white/10 pl-3 pr-2 py-1 flex items-center gap-2 text-xs"
+                  className="shrink-0 rounded-full bg-[#161616] border border-white/10 pl-3 pr-2 py-1 flex items-center gap-2 text-xs"
                 >
                   <button
                     type="button"
                     onClick={() => player.seekTo(m.positionSec)}
-                    className="inline-flex items-center gap-1.5 text-[#EDEBE3] hover:text-[#B8E04A] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-[#FFFFFF] hover:text-[#FFFFFF] cursor-pointer"
                   >
-                    <span className="font-mono text-[#B8E04A]">{formatDuration(m.positionSec)}</span>
+                    <span className="font-mono text-[#FFFFFF]">{formatDuration(m.positionSec)}</span>
                     <span className="max-w-[140px] truncate">{m.note}</span>
                   </button>
                   {onShareMomentToDm && (
@@ -710,7 +710,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                       onClick={() => onShareMomentToDm(m)}
                       aria-label="Bagikan momen ke TAKT DM"
                       title="Bagikan ke TAKT DM"
-                      className="text-white/60 hover:text-[#B8E04A] cursor-pointer"
+                      className="text-white/60 hover:text-[#FFFFFF] cursor-pointer"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                     </button>
@@ -731,14 +731,14 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       )}
 
       {/* Bottom Transport & Seekbar with Timed Moment Markers */}
-      <div className="px-5 py-4 border-t border-white/[0.07] bg-[#0C100D]/90 backdrop-blur-xl shrink-0">
+      <div className="px-5 py-4 border-t border-white/[0.07] bg-[#090909]/90 backdrop-blur-xl shrink-0">
         <div className="max-w-2xl mx-auto space-y-3">
           {/* Seekbar with moment diamonds */}
           <div className="space-y-1">
             <div className="relative h-5 flex items-center">
               <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#B8E04A] transition-[width] duration-100 ease-linear"
+                  className="h-full rounded-full bg-[#FFFFFF] transition-[width] duration-100 ease-linear"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -752,7 +752,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                       onClick={() => player.seekTo(m.positionSec)}
                       title={`${formatDuration(m.positionSec)} — ${m.note}`}
                       style={{ left: `${pct}%` }}
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E04A] border border-[#0C100D] z-10 cursor-pointer"
+                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#FFFFFF] border border-[#090909] z-10 cursor-pointer"
                     />
                   );
                 })}
@@ -780,9 +780,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 triggerHaptic(6);
                 setMomentComposerOpen((v) => !v);
               }}
-              className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Bookmark className="w-3.5 h-3.5 text-[#B8E04A]" />
+              <Bookmark className="w-3.5 h-3.5 text-[#FFFFFF]" />
               <span>Tandai Momen</span>
             </button>
 
@@ -802,7 +802,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                   player.togglePlayPause();
                 }}
                 aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                className="w-12 h-12 rounded-full bg-[#B8E04A] text-[#0C100D] flex items-center justify-center shadow-lg cursor-pointer"
+                className="w-12 h-12 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center shadow-lg cursor-pointer"
               >
                 {player.isPlaying ? (
                   <Pause className="w-5 h-5 fill-current" />
@@ -840,12 +840,12 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xs rounded-3xl bg-[#141B16] border border-[#B8E04A]/35 p-5 shadow-2xl space-y-3"
+              className="w-full max-w-xs rounded-3xl bg-[#141414] border border-[#FFFFFF]/35 p-5 shadow-2xl space-y-3"
             >
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[11px] text-white/55">Diagram Jari Gitar</p>
-                  <h3 className="font-display text-2xl font-bold text-[#B8E04A]">
+                  <h3 className="font-display text-2xl font-bold text-[#FFFFFF]">
                     {activeChordDiagram.name}
                   </h3>
                 </div>

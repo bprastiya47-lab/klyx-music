@@ -48,9 +48,9 @@ export class ErrorBoundary extends React.Component<
     }
 
     return (
-      <div className="min-h-screen bg-[#0C100D] text-[#EDEBE3] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-3xl bg-[#141A15] border border-white/[0.10] p-6 space-y-5 text-center shadow-2xl">
-          <div className="w-12 h-12 rounded-2xl bg-[#B8E04A]/15 border border-[#B8E04A]/35 flex items-center justify-center mx-auto text-[#B8E04A]">
+      <div className="min-h-screen bg-[#090909] text-[#FFFFFF] flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-3xl bg-[#141414] border border-white/[0.10] p-6 space-y-5 text-center shadow-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 flex items-center justify-center mx-auto text-[#FFFFFF]">
             <ShieldAlert className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
@@ -67,7 +67,7 @@ export class ErrorBoundary extends React.Component<
           <button
             type="button"
             onClick={this.handleReloadAndClearCache}
-            className="w-full h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Muat Ulang &amp; Bersihkan Cache</span>

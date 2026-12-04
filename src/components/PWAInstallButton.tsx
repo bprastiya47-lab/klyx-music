@@ -28,8 +28,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         onClick={install}
         className={
           variant === 'header'
-            ? 'w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-xs hover:opacity-90 active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer'
-            : 'inline-flex items-center justify-center gap-2 min-h-[40px] px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-xs hover:opacity-90 active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer'
+            ? 'w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-xs hover:opacity-90 active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer'
+            : 'inline-flex items-center justify-center gap-2 min-h-[40px] px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-xs hover:opacity-90 active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer'
         }
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
@@ -46,7 +46,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           onClick={() => setShowIOSGuide(true)}
           className={
             variant === 'header'
-              ? 'w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full border border-white/[0.08] bg-[#141B16] text-white font-medium text-xs hover:border-[var(--takt-accent)] transition-colors whitespace-nowrap cursor-pointer'
+              ? 'w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full border border-white/[0.08] bg-[#141414] text-white font-medium text-xs hover:border-[var(--takt-accent)] transition-colors whitespace-nowrap cursor-pointer'
               : 'inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-full border border-white/[0.08] bg-white/5 text-white font-medium text-xs hover:border-[var(--takt-accent)] transition-colors whitespace-nowrap cursor-pointer'
           }
         >
@@ -63,7 +63,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] border border-white/[0.08] bg-[#141B16]/95 backdrop-blur-xl p-6 shadow-2xl pb-safe"
+              className="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] border border-white/[0.08] bg-[#141414]/95 backdrop-blur-xl p-6 shadow-2xl pb-safe"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="sm:hidden flex justify-center pb-3">
@@ -144,7 +144,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-6 w-full min-h-[46px] rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-sm hover:opacity-90 active:scale-[0.97] transition-all cursor-pointer"
+                className="mt-6 w-full min-h-[46px] rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-sm hover:opacity-90 active:scale-[0.97] transition-all cursor-pointer"
               >
                 Mengerti
               </button>

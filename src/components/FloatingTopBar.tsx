@@ -88,7 +88,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     <>
       {/* MOBILE TOP BAR (Shown on Search / Playlists / Offline; Home uses its own mobile header) */}
       {activeTab !== 'home' && (
-        <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#0B0F0C]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
+        <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#090909]/85 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -104,7 +104,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenSocial}
                 aria-label="Buka TAKT Sosial & DM"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-[#B8E04A] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-[#FFFFFF] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Flame className="w-4 h-4" />
               </button>
@@ -114,7 +114,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenCommandPalette}
                 aria-label="Buka TAKT Hub"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Command className="w-4 h-4" />
               </button>
@@ -125,8 +125,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               aria-label="Buka Equalizer & DSP Pro"
               className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                 eqEnabled
-                  ? 'border-[var(--takt-accent)]/40 bg-[#141B16] text-[var(--takt-accent)]'
-                  : 'border-white/[0.08] bg-[#141B16] text-white/60'
+                  ? 'border-[var(--takt-accent)]/40 bg-[#141414] text-[var(--takt-accent)]'
+                  : 'border-white/[0.08] bg-[#141414] text-white/60'
               }`}
             >
               <Sliders className="w-4 h-4" />
@@ -137,7 +137,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenSettings}
                 aria-label="Buka Pengaturan"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141B16] text-white/70 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-white/70 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -149,7 +149,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
       {/* DESKTOP STUDIO RAIL (Fixed 236px left rail) */}
       <aside
         aria-label="Studio Rail TAKT"
-        className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#0F1611] border-r border-white/[0.06] flex-col justify-between select-none"
+        className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#0E0E0E] border-r border-white/[0.06] flex-col justify-between select-none"
       >
         <div className="flex flex-col min-h-0">
           {/* Brand Plate */}
@@ -198,7 +198,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 onChange={(e) => onQuickSearchChange(e.target.value)}
                 placeholder="Cari katalog..."
                 aria-label="Pencarian cepat katalog global"
-                className="w-full h-10 pl-9 pr-8 rounded-full bg-[#141B16] border border-white/[0.06] focus:border-[var(--takt-accent)] text-xs text-white placeholder:text-white/40 focus:outline-none transition-colors"
+                className="w-full h-10 pl-9 pr-8 rounded-full bg-[#141414] border border-white/[0.06] focus:border-[var(--takt-accent)] text-xs text-white placeholder:text-white/40 focus:outline-none transition-colors"
               />
               {searchInput && (
                 <button
@@ -224,7 +224,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   onClick={() => onSelectTab(item.id)}
                   className={`relative w-full h-10 px-3.5 rounded-full text-[13px] font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold'
+                      ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
                       : 'text-white/65 hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
@@ -235,7 +235,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   {item.count !== undefined && (
                     <span
                       className={`font-mono text-[11px] takt-tabular ${
-                        active ? 'text-[#0B0F0C]/80 font-semibold' : 'text-white/50'
+                        active ? 'text-[#090909]/80 font-semibold' : 'text-white/50'
                       }`}
                     >
                       {item.count}

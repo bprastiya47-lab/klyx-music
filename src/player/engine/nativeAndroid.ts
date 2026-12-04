@@ -59,6 +59,7 @@ interface TaktPlayerCapacitorPlugin {
   openAppSettings?(): Promise<void>;
   isIgnoringBatteryOptimizations?(): Promise<{ ignoring: boolean }>;
   requestBatteryOptimizationExemption?(): Promise<void>;
+  pickGoogleAccount?(): Promise<{ email: string; accountType?: string }>;
   play(): Promise<void>;
   pause(): Promise<void>;
   seekTo(opts: { positionMs: number }): Promise<void>;
@@ -137,6 +138,7 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     openAppSettings: () => invoke('openAppSettings'),
     isIgnoringBatteryOptimizations: () => invoke('isIgnoringBatteryOptimizations'),
     requestBatteryOptimizationExemption: () => invoke('requestBatteryOptimizationExemption'),
+    pickGoogleAccount: () => invoke<{ email: string; accountType?: string }>('pickGoogleAccount'),
     play: () => invoke('play'),
     pause: () => invoke('pause'),
     seekTo: (opts) => invoke('seekTo', opts),
@@ -254,6 +256,23 @@ export async function deleteOfflineFileNative(id: string): Promise<void> {
   const plugin = getNativePlugin();
   if (!plugin?.deleteOfflineFile) return;
   await plugin.deleteOfflineFile({ id, ext: 'audio' }).catch(() => {});
+}
+
+export async function pickNativeGoogleAccount(): Promise<{
+  email: string;
+  accountType?: string;
+} | null> {
+  const plugin = getNativePlugin();
+  if (!plugin?.pickGoogleAccount) return null;
+  try {
+    const res = await plugin.pickGoogleAccount();
+    if (res && typeof res.email === 'string' && res.email.includes('@')) {
+      return { email: res.email, accountType: res.accountType };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export async function blobToBase64(blob: Blob): Promise<string> {

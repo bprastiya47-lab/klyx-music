@@ -145,13 +145,13 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-[#0C100D] border border-white/[0.10] p-5 sm:p-6 space-y-5 shadow-2xl"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-[#090909] border border-white/[0.10] p-5 sm:p-6 space-y-5 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Headphones className="w-5 h-5 text-[#B8E04A]" />
+            <Headphones className="w-5 h-5 text-[#FFFFFF]" />
             <div>
-              <h2 className="font-display text-lg font-bold text-[#EDEBE3]">
+              <h2 className="font-display text-lg font-bold text-[#FFFFFF]">
                 TAKT Soundcheck &amp; Ear-Safety Lab
               </h2>
               <p className="text-xs text-white/55">
@@ -170,9 +170,9 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
         </div>
 
         {/* Stereo Channel Test (L / C / R) */}
-        <div className="rounded-2xl bg-[#141B16] border border-white/[0.08] p-4 space-y-3">
-          <p className="text-xs font-bold text-[#EDEBE3] inline-flex items-center gap-1.5">
-            <Volume2 className="w-4 h-4 text-[#B8E04A]" />
+        <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
+          <p className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
+            <Volume2 className="w-4 h-4 text-[#FFFFFF]" />
             <span>Uji Saluran Stereo (Kiri / Tengah / Kanan)</span>
           </p>
           <div className="grid grid-cols-3 gap-2">
@@ -189,8 +189,8 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
                 onClick={() => runToneTest(k)}
                 className={`h-10 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                   activeTest === k
-                    ? 'bg-[#B8E04A] text-[#0C100D]'
-                    : 'bg-[#0C100D] border border-white/10 text-[#EDEBE3] hover:border-[#B8E04A]/50'
+                    ? 'bg-[#FFFFFF] text-[#090909]'
+                    : 'bg-[#090909] border border-white/10 text-[#FFFFFF] hover:border-[#FFFFFF]/50'
                 }`}
               >
                 {lbl}
@@ -200,9 +200,9 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
         </div>
 
         {/* Driver Frequency Tests */}
-        <div className="rounded-2xl bg-[#141B16] border border-white/[0.08] p-4 space-y-3">
-          <p className="text-xs font-bold text-[#EDEBE3] inline-flex items-center gap-1.5">
-            <Waves className="w-4 h-4 text-[#B8E04A]" />
+        <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
+          <p className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
+            <Waves className="w-4 h-4 text-[#FFFFFF]" />
             <span>Uji Rentang Frekuensi Driver</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -211,8 +211,8 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
               onClick={() => runToneTest('subbass')}
               className={`h-11 px-4 rounded-2xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 activeTest === 'subbass'
-                  ? 'bg-[#B8E04A] text-[#0C100D]'
-                  : 'bg-[#0C100D] border border-white/10 text-[#EDEBE3] hover:border-[#B8E04A]/50'
+                  ? 'bg-[#FFFFFF] text-[#090909]'
+                  : 'bg-[#090909] border border-white/10 text-[#FFFFFF] hover:border-[#FFFFFF]/50'
               }`}
             >
               <Activity className="w-4 h-4" />
@@ -223,8 +223,8 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
               onClick={() => runToneTest('sweep')}
               className={`h-11 px-4 rounded-2xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 activeTest === 'sweep'
-                  ? 'bg-[#B8E04A] text-[#0C100D]'
-                  : 'bg-[#0C100D] border border-white/10 text-[#EDEBE3] hover:border-[#B8E04A]/50'
+                  ? 'bg-[#FFFFFF] text-[#090909]'
+                  : 'bg-[#090909] border border-white/10 text-[#FFFFFF] hover:border-[#FFFFFF]/50'
               }`}
             >
               <Waves className="w-4 h-4" />
@@ -233,7 +233,7 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
           </div>
           {activeTest && (
             <div className="flex items-center justify-between pt-1">
-              <span className="text-xs text-[#B8E04A] font-mono">
+              <span className="text-xs text-[#FFFFFF] font-mono">
                 Sedang menguji: {activeTest.toUpperCase()} (~{currentFreqHz} Hz)
               </span>
               <button
@@ -249,14 +249,14 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
         </div>
 
         {/* Safe Listening Guard */}
-        <div className="rounded-2xl bg-[#141B16] border border-[#B8E04A]/25 p-4 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-[#141414] border border-[#FFFFFF]/25 p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#EDEBE3] inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#B8E04A]" />
+            <p className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#FFFFFF]" />
               <span>Safe Listening Guard</span>
             </p>
             <p className="text-[11px] text-white/60">
-              Sesi hari ini: <strong className="text-[#EDEBE3]">{listeningMinutesToday} menit</strong> · {earStatus}
+              Sesi hari ini: <strong className="text-[#FFFFFF]">{listeningMinutesToday} menit</strong> · {earStatus}
             </p>
           </div>
           <button
@@ -266,7 +266,7 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
             onClick={onToggleSafeListening}
             className={`h-8 px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
               safeListeningEnabled
-                ? 'bg-[#B8E04A] text-[#0C100D]'
+                ? 'bg-[#FFFFFF] text-[#090909]'
                 : 'bg-white/[0.08] text-white/65'
             }`}
           >

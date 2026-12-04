@@ -295,7 +295,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       const slot = pipWin.document.createElement('div');
       slot.style.width = '100vw';
       slot.style.height = '100vh';
-      slot.style.background = '#0B0F0C';
+      slot.style.background = '#090909';
       pipWin.document.body.style.margin = '0';
       pipWin.document.body.appendChild(slot);
       player.attachYouTubeHost(slot);
@@ -335,7 +335,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   }, [player.currentTime, player.lyrics?.synced]);
 
   const safeAccentColor = useMemo(
-    () => ensureAccessibleColor('#B8E04A', '#0C100D'),
+    () => ensureAccessibleColor('#FFFFFF', '#090909'),
     []
   );
 
@@ -479,7 +479,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       {/* OPTIONAL USER-OPENED DRAGGABLE VIDEO POPOUT (z-25: strictly BELOW nav, sidebar, mini player, modals, toast) */}
       {!expanded && player.youtubeVideoActive && videoMode === 'auto' && miniPopoutOpen && (
         <div
-          className={`fixed z-[25] w-[220px] rounded-2xl overflow-hidden bg-[#0B0F0C] border border-[var(--takt-accent)]/40 shadow-[0_14px_40px_rgba(0,0,0,0.75)] ${popoutCornerClass[videoCorner]}`}
+          className={`fixed z-[25] w-[220px] rounded-2xl overflow-hidden bg-[#090909] border border-[var(--takt-accent)]/40 shadow-[0_14px_40px_rgba(0,0,0,0.75)] ${popoutCornerClass[videoCorner]}`}
           aria-label="Mode Video YouTube (Pop-out)"
         >
           <div
@@ -496,7 +496,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               }
             }}
             title="Geser ke sudut layar mana pun"
-            className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 bg-[#141B16] border-b border-white/[0.06] cursor-grab active:cursor-grabbing select-none"
+            className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 bg-[#141414] border-b border-white/[0.06] cursor-grab active:cursor-grabbing select-none"
           >
             <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--takt-accent)]">
               <Tv className="w-3 h-3" />
@@ -530,7 +530,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 }}
                 className="absolute inset-0 z-10 bg-black/55 hover:bg-black/45 flex items-center justify-center p-3 cursor-pointer"
               >
-                <span className="px-3.5 py-2 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11.5px] font-bold inline-flex items-center gap-1.5 takt-lime-glow">
+                <span className="px-3.5 py-2 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11.5px] font-bold inline-flex items-center gap-1.5 ">
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>{playActionVerb} untuk memutar</span>
                 </span>
@@ -588,7 +588,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     triggerHaptic(6);
                     onSetExpanded(true);
                   }}
-                  className="w-11 h-11 ml-1 rounded-full overflow-hidden border border-white/15 bg-[#0B0F0C] shrink-0 cursor-pointer"
+                  className="w-11 h-11 ml-1 rounded-full overflow-hidden border border-white/15 bg-[#090909] shrink-0 cursor-pointer"
                 >
                   <TrackArtwork
                     track={track}
@@ -652,7 +652,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       triggerHaptic(10);
                       player.triggerManualYouTubePlay();
                     }}
-                    className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                    className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Putar</span>
@@ -665,7 +665,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.togglePlayPause();
                     }}
                     aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                    className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                    className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#090909] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
                   >
                     {player.isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
@@ -717,7 +717,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="hidden md:block fixed left-[236px] right-0 bottom-0 z-40 bg-[#141B16]/95 backdrop-blur-xl border-t border-white/[0.06]"
+            className="hidden md:block fixed left-[236px] right-0 bottom-0 z-40 bg-[#141414]/95 backdrop-blur-xl border-t border-white/[0.06]"
           >
             <div
               onClick={(e) => {
@@ -762,7 +762,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 ) : (
                   <div
                     onClick={() => onSetExpanded(true)}
-                    className="w-12 h-12 rounded-2xl overflow-hidden border border-white/10 bg-[#0B0F0C] shrink-0 cursor-pointer"
+                    className="w-12 h-12 rounded-2xl overflow-hidden border border-white/10 bg-[#090909] shrink-0 cursor-pointer"
                   >
                     <TrackArtwork
                       track={track}
@@ -839,7 +839,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     <button
                       type="button"
                       onClick={() => player.triggerManualYouTubePlay()}
-                      className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909]  text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>{playActionVerb} untuk memutar</span>
@@ -849,7 +849,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       type="button"
                       onClick={player.togglePlayPause}
                       aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                      className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#090909]  active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                     >
                       {player.isPlaying ? (
                         <Pause className="w-4 h-4 fill-current" />
@@ -969,9 +969,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             style={{
-              background: `linear-gradient(180deg, rgba(${player.ambientColor}, 0.42) 0%, #0C100D 54%, #0C100D 100%)`,
+              background: `linear-gradient(180deg, rgba(${player.ambientColor}, 0.42) 0%, #090909 54%, #090909 100%)`,
             }}
-            className="fixed inset-0 z-50 bg-[#0C100D] flex flex-col overflow-hidden"
+            className="fixed inset-0 z-50 bg-[#090909] flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-label={t.nowPlayingTitle}
@@ -1015,7 +1015,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       }}
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
                         playerVisualMode === mode
-                          ? 'bg-white/15 text-[#EDEBE3]'
+                          ? 'bg-white/15 text-[#FFFFFF]'
                           : 'text-white/45 hover:text-white/80'
                       }`}
                     >
@@ -1044,7 +1044,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 <div className="lg:col-span-6 space-y-6">
                   {/* 2. Large Square Artwork (ALWAYS visible — automatic GeometricCover fallback, never blank!) */}
                   <div
-                    className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-[#141B16] shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
+                    className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-[#141414] shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
                     style={{
                       boxShadow: `0 24px 64px -18px ${safeAccentColor}35, 0 20px 50px rgba(0,0,0,0.7)`,
                     }}
@@ -1081,13 +1081,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   >
                     {(!player.youtubeVideoActive || videoMode === 'hidden') &&
                       (playerVisualMode === 'vinyl' ? (
-                        <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(184,224,74,0.14),#0C100D_74%)] p-6">
+                        <div className="w-full h-full flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(255, 255, 255,0.14),#090909_74%)] p-6">
                           <div
-                            className={`relative w-full h-full rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#181F1A_0px,#181F1A_3px,#0B0F0C_4px,#0B0F0C_7px)] border border-white/15 shadow-2xl ${
+                            className={`relative w-full h-full rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#181F1A_0px,#181F1A_3px,#090909_4px,#090909_7px)] border border-white/15 shadow-2xl ${
                               player.isPlaying ? 'animate-[spin_14s_linear_infinite]' : ''
                             }`}
                           >
-                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#B8E04A]/40">
+                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#FFFFFF]/40">
                               <TrackArtwork
                                 track={track}
                                 extraDataSaver={false}
@@ -1100,7 +1100,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             </div>
                             <span
                               aria-hidden="true"
-                              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#0C100D] border-2 border-white/30"
+                              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#090909] border-2 border-white/30"
                             />
                           </div>
                         </div>
@@ -1152,7 +1152,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         }}
                         className="absolute inset-0 z-20 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
                       >
-                        <span className="px-5 py-3 rounded-full bg-[#B8E04A] text-[#0C100D] font-bold text-sm inline-flex items-center gap-2">
+                        <span className="px-5 py-3 rounded-full bg-[#FFFFFF] text-[#090909] font-bold text-sm inline-flex items-center gap-2">
                           <Play className="w-4 h-4 fill-current" />
                           <span>{playActionVerb} untuk memutar</span>
                         </span>
@@ -1163,7 +1163,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   {/* 3. Title + Artist left, Heart (Like) right */}
                   <div className="flex items-center justify-between gap-4">
                     <div className="min-w-0 flex-1">
-                      <h2 className="font-display text-2xl font-bold tracking-tight text-[#EDEBE3] truncate">
+                      <h2 className="font-display text-2xl font-bold tracking-tight text-[#FFFFFF] truncate">
                         {track.title}
                       </h2>
                       <button
@@ -1174,7 +1174,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             onOpenArtist(track.artist);
                           }
                         }}
-                        className="text-sm text-white/65 hover:text-[#B8E04A] truncate mt-0.5 text-left block max-w-full cursor-pointer transition-colors"
+                        className="text-sm text-white/65 hover:text-[#FFFFFF] truncate mt-0.5 text-left block max-w-full cursor-pointer transition-colors"
                       >
                         {track.artist}
                       </button>
@@ -1186,9 +1186,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               triggerHaptic(6);
                               onUpdateVideoMode(videoMode === 'hidden' ? 'auto' : 'hidden');
                             }}
-                            className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+                            className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Tv className="w-3 h-3 text-[#B8E04A]" />
+                            <Tv className="w-3 h-3 text-[#FFFFFF]" />
                             <span>{videoMode === 'hidden' ? 'Mode Video' : 'Mode Audio'}</span>
                           </button>
                         )}
@@ -1198,14 +1198,14 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             triggerHaptic(6);
                             void player.playAlternateVersion();
                           }}
-                          className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-white/80 hover:text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+                          className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-white/80 hover:text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <RefreshCw className="w-3 h-3 text-[#B8E04A]" />
+                          <RefreshCw className="w-3 h-3 text-[#FFFFFF]" />
                           <span>Ganti Sumber</span>
                         </button>
                       </div>
                       {player.isLoading && (
-                        <p className="text-[11px] text-[#B8E04A] mt-1 inline-flex items-center gap-1.5">
+                        <p className="text-[11px] text-[#FFFFFF] mt-1 inline-flex items-center gap-1.5">
                           <Loader2 className="w-3 h-3 animate-spin" />
                           <span>Menyiapkan audio...</span>
                         </p>
@@ -1220,7 +1220,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         }}
                         aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
                         className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 cursor-pointer ${
-                          isLiked ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                          isLiked ? 'text-[#FFFFFF]' : 'text-white/65 hover:text-white'
                         }`}
                       >
                         <Heart className={`w-6 h-6 ${isLiked ? 'fill-current' : ''}`} />
@@ -1250,7 +1250,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       <button
                         type="button"
                         onClick={() => player.retryCurrentTrack()}
-                        className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-semibold shrink-0 cursor-pointer"
+                        className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-semibold shrink-0 cursor-pointer"
                       >
                         Coba lagi
                       </button>
@@ -1262,7 +1262,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     <div className="relative h-5 flex items-center">
                       <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#EDEBE3] transition-[width] duration-100 ease-linear"
+                          className="h-full rounded-full bg-[#FFFFFF] transition-[width] duration-100 ease-linear"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
@@ -1276,7 +1276,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               onClick={() => player.seekTo(m.positionSec)}
                               title={`${formatDuration(m.positionSec)} — ${m.note}`}
                               style={{ left: `${pct}%` }}
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E04A] border border-[#0C100D] z-10 cursor-pointer"
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#FFFFFF] border border-[#090909] z-10 cursor-pointer"
                             />
                           );
                         })}
@@ -1308,7 +1308,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       aria-label="Mode acak"
                       aria-pressed={player.shuffle}
                       className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        player.shuffle ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                        player.shuffle ? 'text-[#FFFFFF]' : 'text-white/65 hover:text-white'
                       }`}
                     >
                       <Shuffle className="w-5 h-5" />
@@ -1333,7 +1333,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         player.togglePlayPause();
                       }}
                       aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                      className="w-16 h-16 rounded-full bg-[#EDEBE3] hover:bg-[#B8E04A] text-[#0C100D] shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                      className="w-16 h-16 rounded-full bg-[#FFFFFF] hover:bg-[#FFFFFF] text-[#090909] shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                     >
                       {player.isLoading ? (
                         <Loader2 className="w-7 h-7 animate-spin" />
@@ -1364,7 +1364,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       }}
                       aria-label={`Ulang: ${player.repeat}`}
                       className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        player.repeat !== 'off' ? 'text-[#B8E04A]' : 'text-white/65 hover:text-white'
+                        player.repeat !== 'off' ? 'text-[#FFFFFF]' : 'text-white/65 hover:text-white'
                       }`}
                     >
                       {player.repeat === 'one' ? (
@@ -1384,7 +1384,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         setLyricsFullscreen(true);
                       }}
                       aria-label="Buka Lirik dan Chord"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <FileText className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Lirik</span>
@@ -1397,7 +1397,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         onOpenQueue();
                       }}
                       aria-label="Buka Antrean"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <ListMusic className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Antrean</span>
@@ -1411,7 +1411,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         else handleShare();
                       }}
                       aria-label="TAKT Studio dan Bagikan"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <Share2 className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Studio</span>
@@ -1425,7 +1425,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         else handleShare();
                       }}
                       aria-label="Kirim ke TAKT DM"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#B8E04A] transition-colors cursor-pointer"
+                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-5 h-5" />
                       <span className="text-[10px] font-medium">TAKT DM</span>
@@ -1437,7 +1437,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 <div className="lg:col-span-6">
                   <div
                     style={{
-                      background: `linear-gradient(155deg, rgba(${player.ambientColor}, 0.28) 0%, #141B16 100%)`,
+                      background: `linear-gradient(155deg, rgba(${player.ambientColor}, 0.28) 0%, #141414 100%)`,
                     }}
                     className="rounded-2xl border border-white/[0.08] p-5 space-y-4"
                   >
@@ -1452,7 +1452,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           <button
                             type="button"
                             onClick={() => setChordTranspose((v) => v - 1)}
-                            className="px-1 hover:text-[#B8E04A] cursor-pointer"
+                            className="px-1 hover:text-[#FFFFFF] cursor-pointer"
                             aria-label="Turunkan chord"
                           >
                             −
@@ -1460,7 +1460,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           <button
                             type="button"
                             onClick={() => setChordTranspose((v) => v + 1)}
-                            className="px-1 hover:text-[#B8E04A] cursor-pointer"
+                            className="px-1 hover:text-[#FFFFFF] cursor-pointer"
                             aria-label="Naikkan chord"
                           >
                             +
@@ -1492,7 +1492,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     >
                       {player.lyricsLoading ? (
                         <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/65">
-                          <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                          <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                           <span>Memuat lirik...</span>
                         </div>
                       ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
@@ -1504,7 +1504,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               key={`${line.time}-${realIdx}`}
                               className={`leading-snug transition-colors ${
                                 isActive
-                                  ? 'font-display text-xl font-bold text-[#EDEBE3]'
+                                  ? 'font-display text-xl font-bold text-[#FFFFFF]'
                                   : 'text-base font-semibold text-white/45'
                               }`}
                             >
@@ -1541,7 +1541,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           setMomentSavedNote(`Tersimpan (${formatDuration(player.currentTime)})`);
                           window.setTimeout(() => setMomentSavedNote(null), 2200);
                         }}
-                        className="text-xs font-semibold text-[#B8E04A] hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#FFFFFF] hover:underline cursor-pointer"
                       >
                         {momentSavedNote || 'Tandai Momen Ini'}
                       </button>
@@ -1550,7 +1550,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         onClick={() => setVisualizerFullscreen(true)}
                         className="text-xs font-medium text-white/70 hover:text-white inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <AudioLines className="w-3.5 h-3.5 text-[#B8E04A]" />
+                        <AudioLines className="w-3.5 h-3.5 text-[#FFFFFF]" />
                         <span>Visualizer</span>
                       </button>
                     </div>
@@ -1575,18 +1575,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     exit={{ y: '100%' }}
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-lg rounded-t-3xl bg-[#151C17] border-t border-white/10 p-5 pb-safe space-y-2"
+                    className="w-full max-w-lg rounded-t-3xl bg-[#161616] border-t border-white/10 p-5 pb-safe space-y-2"
                   >
                     <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3" />
                     <div className="pb-2 border-b border-white/[0.07]">
-                      <p className="text-sm font-bold text-[#EDEBE3] truncate">{track.title}</p>
+                      <p className="text-sm font-bold text-[#FFFFFF] truncate">{track.title}</p>
                       <p className="text-xs text-white/55 truncate">{track.artist}</p>
                     </div>
 
                     {[
                       {
                         label: 'Equalizer & DSP Pro',
-                        icon: <Sliders className="w-4 h-4 text-[#B8E04A]" />,
+                        icon: <Sliders className="w-4 h-4 text-[#FFFFFF]" />,
                         onClick: () => {
                           setMoreSheetOpen(false);
                           onOpenEq();
@@ -1596,7 +1596,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         ? [
                             {
                               label: 'Buat Poster / Story (TAKT Studio)',
-                              icon: <Sparkles className="w-4 h-4 text-[#B8E04A]" />,
+                              icon: <Sparkles className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
                                 onOpenStudio();
@@ -1608,7 +1608,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         ? [
                             {
                               label: 'Kirim ke TAKT DM',
-                              icon: <MessageCircle className="w-4 h-4 text-[#B8E04A]" />,
+                              icon: <MessageCircle className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
                                 onOpenSocial();
@@ -1620,7 +1620,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         ? [
                             {
                               label: 'Mode Berkendara',
-                              icon: <Car className="w-4 h-4 text-[#B8E04A]" />,
+                              icon: <Car className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
                                 onOpenDriving();
@@ -1639,7 +1639,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       {
                         label: isOfflineSaved ? t.savedOffline : t.saveOffline,
                         icon: isOfflineSaved ? (
-                          <Check className="w-4 h-4 text-[#B8E04A]" />
+                          <Check className="w-4 h-4 text-[#FFFFFF]" />
                         ) : (
                           <Download className="w-4 h-4 text-white/80" />
                         ),
@@ -1676,7 +1676,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         key={item.label}
                         type="button"
                         onClick={item.onClick}
-                        className="w-full h-11 px-3 rounded-xl hover:bg-white/[0.06] flex items-center gap-3 text-left text-sm font-medium text-[#EDEBE3] cursor-pointer"
+                        className="w-full h-11 px-3 rounded-xl hover:bg-white/[0.06] flex items-center gap-3 text-left text-sm font-medium text-[#FFFFFF] cursor-pointer"
                       >
                         {item.icon}
                         <span className="truncate">{item.label}</span>
@@ -1699,7 +1699,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[60] bg-[#0B0F0C]/98 backdrop-blur-2xl flex flex-col justify-between p-5 pt-safe pb-safe"
+            className="fixed inset-0 z-[60] bg-[#090909]/98 backdrop-blur-2xl flex flex-col justify-between p-5 pt-safe pb-safe"
             role="dialog"
             aria-modal="true"
             aria-label="Spectrum Visualizer Layar Penuh"
@@ -1716,7 +1716,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 type="button"
                 onClick={() => setVisualizerFullscreen(false)}
                 aria-label="Tutup Visualizer"
-                className="w-11 h-11 rounded-full bg-[#141B16] border border-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
+                className="w-11 h-11 rounded-full bg-[#141414] border border-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1745,7 +1745,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 type="button"
                 onClick={player.prevTrack}
                 aria-label="Sebelumnya"
-                className="w-12 h-12 rounded-full bg-[#141B16] border border-white/10 text-white flex items-center justify-center cursor-pointer"
+                className="w-12 h-12 rounded-full bg-[#141414] border border-white/10 text-white flex items-center justify-center cursor-pointer"
               >
                 <SkipBack className="w-5 h-5 fill-current" />
               </button>
@@ -1753,7 +1753,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 type="button"
                 onClick={player.togglePlayPause}
                 aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                className="w-16 h-16 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center cursor-pointer"
+                className="w-16 h-16 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center cursor-pointer"
               >
                 {player.isPlaying ? (
                   <Pause className="w-7 h-7 fill-current" />
@@ -1765,7 +1765,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 type="button"
                 onClick={player.nextTrack}
                 aria-label="Berikutnya"
-                className="w-12 h-12 rounded-full bg-[#141B16] border border-white/10 text-white flex items-center justify-center cursor-pointer"
+                className="w-12 h-12 rounded-full bg-[#141414] border border-white/10 text-white flex items-center justify-center cursor-pointer"
               >
                 <SkipForward className="w-5 h-5 fill-current" />
               </button>

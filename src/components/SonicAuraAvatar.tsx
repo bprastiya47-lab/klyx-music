@@ -79,7 +79,7 @@ export const SonicAuraAvatar: React.FC<SonicAuraAvatarProps> = ({
           opacity="0.7"
         />
       </svg>
-      <span className="absolute font-display font-bold text-[#EDEBE3]" style={{ fontSize: Math.round(size * 0.26) }}>
+      <span className="absolute font-display font-bold text-[#FFFFFF]" style={{ fontSize: Math.round(size * 0.26) }}>
         {initials.slice(0, 2).toUpperCase()}
       </span>
     </div>

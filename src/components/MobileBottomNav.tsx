@@ -73,7 +73,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               onOpenListen();
             }}
             aria-label="TAKT Listen — Deteksi Lagu"
-            className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+            className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
           >
             <AudioLines className="w-5 h-5" strokeWidth={2.4} />
           </button>
@@ -116,7 +116,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               strokeWidth={activeTab === 'offline' ? 2.4 : 1.9}
             />
             {offlineCount > 0 && (
-              <span className="absolute -top-1.5 -right-3 px-1 min-w-[16px] h-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-mono text-[9px] font-bold takt-tabular flex items-center justify-center">
+              <span className="absolute -top-1.5 -right-3 px-1 min-w-[16px] h-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-mono text-[9px] font-bold takt-tabular flex items-center justify-center">
                 {offlineCount > 99 ? '99+' : offlineCount}
               </span>
             )}

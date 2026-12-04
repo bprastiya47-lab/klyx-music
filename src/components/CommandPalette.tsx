@@ -80,18 +80,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, a
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-3xl bg-[#111713] border border-white/[0.10] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-3xl bg-[#141414] border border-white/[0.10] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.08]">
-          <Search className="w-4 h-4 text-[var(--takt-accent,#B8E04A)] shrink-0" />
+          <Search className="w-4 h-4 text-[var(--takt-accent,#FFFFFF)] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari fitur TAKT (EQ 10-Band, TAKT Studio, DM, Driving Mode, Quiz)..."
-            className="flex-1 bg-transparent text-sm text-[var(--bone,#EDEBE3)] placeholder:text-white/40 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--bone,#FFFFFF)] placeholder:text-white/40 focus:outline-none"
           />
           <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.06] font-mono text-[10px] text-white/50">
             <Command className="w-3 h-3" /> K
@@ -122,11 +122,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, a
                 }}
                 className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left hover:bg-white/[0.06] transition-colors cursor-pointer group"
               >
-                <div className="w-9 h-9 rounded-xl bg-white/[0.05] group-hover:bg-[var(--takt-accent,#B8E04A)]/15 text-[var(--takt-accent,#B8E04A)] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-white/[0.05] group-hover:bg-[var(--takt-accent,#FFFFFF)]/15 text-[var(--takt-accent,#FFFFFF)] flex items-center justify-center shrink-0">
                   {action.icon}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[var(--bone,#EDEBE3)] truncate">
+                  <p className="text-sm font-medium text-[var(--bone,#FFFFFF)] truncate">
                     {action.label}
                   </p>
                   <p className="text-[11px] text-white/50 truncate">{action.subtitle}</p>

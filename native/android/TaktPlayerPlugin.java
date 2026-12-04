@@ -1,6 +1,8 @@
 package __TAKT_PACKAGE__;
 
 import android.Manifest;
+import android.accounts.AccountManager;
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -13,6 +15,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
+import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -29,6 +32,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
@@ -1276,6 +1280,50 @@ public class TaktPlayerPlugin extends Plugin {
             Log.e(TAG, "requestBatteryOptimizationExemption failed", t);
             call.reject("BATTERY_REQ_FAILED", t.getMessage() != null ? t.getMessage() : "Battery exemption failed");
         }
+    }
+
+    @PluginMethod
+    public void pickGoogleAccount(PluginCall call) {
+        try {
+            if (getActivity() == null) {
+                call.reject("NO_ACTIVITY", "Activity unavailable");
+                return;
+            }
+            Intent intent = AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                new String[]{"com.google"},
+                null,
+                null,
+                null,
+                null
+            );
+            startActivityForResult(call, intent, "handlePickGoogleAccountResult");
+        } catch (Throwable t) {
+            Log.e(TAG, "pickGoogleAccount failed", t);
+            call.reject("ACCOUNT_PICKER_FAILED", t.getMessage() != null ? t.getMessage() : "Account picker unavailable");
+        }
+    }
+
+    @ActivityCallback
+    private void handlePickGoogleAccountResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("CANCELLED", "Account selection cancelled");
+            return;
+        }
+        String email = result.getData().getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
+        String accountType = result.getData().getStringExtra(AccountManager.KEY_ACCOUNT_TYPE);
+        if (email == null || email.trim().isEmpty()) {
+            call.reject("NO_EMAIL", "Selected account has no email");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("email", email.trim());
+        if (accountType != null) {
+            out.put("accountType", accountType);
+        }
+        call.resolve(out);
     }
 
     @Override

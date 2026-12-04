@@ -28,7 +28,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-md max-h-[85vh] md:max-h-none md:h-full rounded-t-[28px] md:rounded-none bg-[#101612] border-t md:border-t-0 md:border-l border-white/[0.10] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
+        className="w-full md:max-w-md max-h-[85vh] md:max-h-none md:h-full rounded-t-[28px] md:rounded-none bg-[#121212] border-t md:border-t-0 md:border-l border-white/[0.10] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="md:hidden pt-2.5 pb-1 flex justify-center">
@@ -37,8 +37,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 
         <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-[20px] font-bold text-[#F5F7F5]">Antrean Putar</h2>
-            <p className="font-mono text-[11px] tabular-nums text-[#9EA89F]">
+            <h2 className="font-display text-[20px] font-bold text-[#FFFFFF]">Antrean Putar</h2>
+            <p className="font-mono text-[11px] tabular-nums text-[#A1A1AA]">
               {player.queue.length} trek dalam daftar
             </p>
           </div>
@@ -68,7 +68,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5 pb-8">
           {player.queue.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#9EA89F]">
+            <div className="p-10 text-center text-xs text-[#A1A1AA]">
               Antrean masih kosong. Putar lagu atau pilih menu titik tiga pada lagu mana pun.
             </div>
           ) : (
@@ -85,7 +85,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
                       : failedInfo
                         ? 'bg-red-500/10 border-red-400/25'
-                        : 'bg-[#141B16] border-white/[0.05] hover:border-white/[0.12]'
+                        : 'bg-[#141414] border-white/[0.05] hover:border-white/[0.12]'
                   }`}
                 >
                   <button
@@ -97,7 +97,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     }}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                   >
-                    <span className="font-mono text-xs tabular-nums w-6 text-[#9EA89F] shrink-0 flex justify-center">
+                    <span className="font-mono text-xs tabular-nums w-6 text-[#A1A1AA] shrink-0 flex justify-center">
                       {isCurrent ? (
                         player.isPlaying ? (
                           <Pause className="w-3.5 h-3.5 text-[var(--takt-accent)] fill-current" />
@@ -111,12 +111,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     <div className="min-w-0 flex-1">
                       <p
                         className={`text-[13.5px] font-semibold truncate ${
-                          isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                          isCurrent ? 'text-[var(--takt-accent)]' : 'text-[#FFFFFF]'
                         }`}
                       >
                         {track.title}
                       </p>
-                      <p className="text-[11.5px] text-[#9EA89F] truncate">
+                      <p className="text-[11.5px] text-[#A1A1AA] truncate">
                         {track.artist}
                         {isSaved ? ' · Offline' : ''}
                       </p>
@@ -128,7 +128,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     </div>
                   </button>
 
-                  <span className="font-mono text-[11px] tabular-nums text-[#9EA89F] shrink-0 hidden sm:inline">
+                  <span className="font-mono text-[11px] tabular-nums text-[#A1A1AA] shrink-0 hidden sm:inline">
                     {formatDuration(track.duration)}
                   </span>
 

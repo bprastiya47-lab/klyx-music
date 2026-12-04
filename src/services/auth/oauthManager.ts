@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
 import { deleteOAuthToken, saveOAuthToken } from './tokenVault';
 
 /**
@@ -76,6 +77,7 @@ export function buildGoogleOAuthUrl(options: {
   includeLockerScope?: boolean;
   includeYouTubeScope?: boolean;
   extraScope?: 'locker' | 'youtube';
+  loginHint?: string;
 }): string {
   const scopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.appdata'];
   // Google rejects drive.file + youtube.readonly together (Error 400: invalid_request).
@@ -101,6 +103,7 @@ export function buildGoogleOAuthUrl(options: {
     access_type: 'offline',
     prompt: 'consent',
     ...(requestedExtra ? { include_granted_scopes: 'true' } : {}),
+    ...(options.loginHint ? { login_hint: options.loginHint } : {}),
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
@@ -161,6 +164,20 @@ export async function signOutUser(): Promise<void> {
   saveUserAuthProfile(null);
 }
 
+/**
+ * Returns the OAuth redirect URI.
+ * IMPORTANT: Vite uses `base: './'`, so redirecting to `/auth/callback` causes relative
+ * `./assets/*.js` requests to 404 (black screen). We MUST redirect to the root URL `/`
+ * on web and the custom scheme `takt://auth` on Capacitor native Android.
+ */
+export function getOAuthRedirectUri(isNative = Capacitor.isNativePlatform()): string {
+  if (isNative) return 'takt://auth';
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/`;
+  }
+  return 'https://takt-music.vercel.app/';
+}
+
 export async function startOAuthLogin(
   provider: 'google' | 'spotify',
   options?: { googleExtraScope?: 'locker' | 'youtube' }
@@ -168,16 +185,24 @@ export async function startOAuthLogin(
   const env =
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
   const isNative = Capacitor.isNativePlatform();
-  const redirectUri = isNative
-    ? 'https://takt-music.vercel.app/auth/callback'
-    : `${window.location.origin}/auth/callback`;
+  const redirectUri = getOAuthRedirectUri(isNative);
 
   if (provider === 'google') {
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
     const supabaseUrl = env.VITE_SUPABASE_URL?.trim();
 
+    // On native Android, offer the native Google Account Picker first to pre-fill login_hint
+    let loginHint: string | undefined;
+    if (isNative) {
+      const picked = await pickNativeGoogleAccount();
+      if (picked?.email) {
+        loginHint = picked.email;
+      }
+    }
+
     if (supabaseUrl && !googleClientId) {
-      const authUrl = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}`;
+      const hintQuery = loginHint ? `&query_params=${encodeURIComponent(`login_hint=${loginHint}`)}` : '';
+      const authUrl = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}${hintQuery}`;
       if (isNative) window.open(authUrl, '_blank', 'noopener,noreferrer');
       else window.location.assign(authUrl);
       return { started: true };
@@ -211,6 +236,7 @@ export async function startOAuthLogin(
       redirectUri,
       pkce,
       extraScope: options?.googleExtraScope,
+      loginHint,
     });
     if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
     else window.location.assign(url);
@@ -261,13 +287,26 @@ export async function handleOAuthCallback(
     return { handled: false };
   }
 
-  const isCallbackPath = parsedUrl.pathname.endsWith('/auth/callback');
+  const isCallbackPath =
+    parsedUrl.pathname.endsWith('/auth/callback') || parsedUrl.protocol === 'takt:';
   const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
   const queryParams = parsedUrl.searchParams;
 
   const accessTokenFromHash = hashParams.get('access_token');
   const code = queryParams.get('code');
   const state = queryParams.get('state');
+  const oauthError = queryParams.get('error') || hashParams.get('error');
+
+  if (oauthError) {
+    const desc =
+      queryParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      oauthError;
+    return {
+      handled: true,
+      message: `Login dibatalkan atau gagal (${desc.slice(0, 80)}).`,
+    };
+  }
 
   if (!isCallbackPath && !accessTokenFromHash && !code) {
     return { handled: false };

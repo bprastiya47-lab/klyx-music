@@ -94,9 +94,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
     // Dark Luxury background + Sonic Aura radial glow
     const bg = ctx.createLinearGradient(0, 0, 1080, 1920);
-    bg.addColorStop(0, '#0C100D');
+    bg.addColorStop(0, '#090909');
     bg.addColorStop(0.55, '#131D16');
-    bg.addColorStop(1, '#080B09');
+    bg.addColorStop(1, '#0D0D0D');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 1080, 1920);
 
@@ -107,11 +107,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     ctx.fillRect(0, 0, 1080, 1920);
 
     // Header
-    ctx.fillStyle = '#B8E04A';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText('TAKT WRAPPED', 84, 128);
 
-    ctx.fillStyle = '#EDEBE3';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 72px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(listenerName.slice(0, 22), 84, 220);
 
@@ -128,11 +128,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     ctx.arc(540, 560, 152, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#EDEBE3';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 44px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(aura.label, 540, 550);
-    ctx.fillStyle = '#B8E04A';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 30px monospace';
     ctx.fillText(`${aura.avgBpm} BPM · ${aura.dominantMood}`, 540, 604);
     ctx.textAlign = 'left';
@@ -141,7 +141,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     // Summary Metrics Card
     ctx.fillStyle = 'rgba(20, 27, 22, 0.86)';
     ctx.fillRect(80, 860, 920, 760);
-    ctx.strokeStyle = 'rgba(184, 224, 74, 0.35)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 3;
     ctx.strokeRect(80, 860, 920, 760);
 
@@ -158,10 +158,10 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
     rows.forEach(([label, value], i) => {
       const y = 948 + i * 136;
-      ctx.fillStyle = '#B8E04A';
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = '700 24px monospace';
       ctx.fillText(label, 128, y);
-      ctx.fillStyle = '#EDEBE3';
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = '700 36px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(value.slice(0, 38), 128, y + 48, 824);
     });
@@ -216,7 +216,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${aura.primaryHex}33, #0C100D 68%)`,
+          background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${aura.primaryHex}33, #090909 68%)`,
         }}
         className="relative w-full max-w-md h-[84vh] max-h-[760px] rounded-[32px] border border-white/[0.12] shadow-2xl flex flex-col justify-between p-5 overflow-hidden select-none"
       >
@@ -233,7 +233,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               >
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    idx <= slide ? 'w-full bg-[#B8E04A]' : 'w-0'
+                    idx <= slide ? 'w-full bg-[#FFFFFF]' : 'w-0'
                   }`}
                 />
               </button>
@@ -241,14 +241,14 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#B8E04A]">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#FFFFFF]">
               TAKT Wrapped · {slide + 1}/{TOTAL_SLIDES}
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Tutup Wrapped Story"
-              className="w-8 h-8 rounded-full bg-white/[0.10] hover:bg-white/[0.18] flex items-center justify-center text-[#EDEBE3] cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/[0.10] hover:bg-white/[0.18] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -259,35 +259,35 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
         <div className="my-auto py-4 space-y-5 z-10">
           {slide === 0 && (
             <div className="space-y-4 text-center">
-              <Flame className="w-12 h-12 text-[#B8E04A] mx-auto" />
+              <Flame className="w-12 h-12 text-[#FFFFFF] mx-auto" />
               <p className="text-xs uppercase tracking-widest text-white/55">
                 Perjalanan Musik {listenerName}
               </p>
-              <h2 className="font-display text-5xl font-extrabold text-[#EDEBE3]">
-                {summary.totalMinutes} <span className="text-2xl text-[#B8E04A]">menit</span>
+              <h2 className="font-display text-5xl font-extrabold text-[#FFFFFF]">
+                {summary.totalMinutes} <span className="text-2xl text-[#FFFFFF]">menit</span>
               </h2>
               <p className="text-sm text-white/70">
                 Total <strong>{summary.totalPlays} putaran</strong> terekam lokal di perangkatmu dengan rekor{' '}
-                <strong className="text-[#B8E04A]">{summary.dailyStreak} hari streak</strong>.
+                <strong className="text-[#FFFFFF]">{summary.dailyStreak} hari streak</strong>.
               </p>
             </div>
           )}
 
           {slide === 1 && (
             <div className="space-y-4 text-center">
-              <Trophy className="w-12 h-12 text-[#B8E04A] mx-auto" />
+              <Trophy className="w-12 h-12 text-[#FFFFFF] mx-auto" />
               <p className="text-xs uppercase tracking-widest text-white/55">Lagu &amp; Artis #1 Kamu</p>
-              <h2 className="font-display text-3xl font-extrabold text-[#EDEBE3] line-clamp-2">
+              <h2 className="font-display text-3xl font-extrabold text-[#FFFFFF] line-clamp-2">
                 {topTrack ? topTrack.title : 'Belum Ada Lagu Teratas'}
               </h2>
-              <p className="text-base font-semibold text-[#B8E04A]">
+              <p className="text-base font-semibold text-[#FFFFFF]">
                 {topArtist ? topArtist.artist : 'Mulai putar lagu favoritmu hari ini'}
               </p>
               {topTrack && onPlayTrack && (
                 <button
                   type="button"
                   onClick={handlePreviewTopTrack}
-                  className="h-11 px-6 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                  className="h-11 px-6 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Putar Preview Lagu #1</span>
@@ -298,11 +298,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
           {slide === 2 && (
             <div className="space-y-4 text-center">
-              <Moon className="w-12 h-12 text-[#B8E04A] mx-auto" />
+              <Moon className="w-12 h-12 text-[#FFFFFF] mx-auto" />
               <p className="text-xs uppercase tracking-widest text-white/55">
                 Lagu Penyelamat Tengah Malam (22:00–05:00)
               </p>
-              <h2 className="font-display text-3xl font-extrabold text-[#EDEBE3] line-clamp-2">
+              <h2 className="font-display text-3xl font-extrabold text-[#FFFFFF] line-clamp-2">
                 {savior ? savior.title : 'Belum Ada Sesi Tengah Malam'}
               </h2>
               <p className="text-sm text-white/70">
@@ -321,8 +321,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               <p className="text-xs uppercase tracking-widest text-white/55">
                 Peta Mood &amp; Sonic Aura Unikmu
               </p>
-              <h2 className="font-display text-3xl font-extrabold text-[#EDEBE3]">{aura.label}</h2>
-              <p className="text-xs font-mono text-[#B8E04A]">
+              <h2 className="font-display text-3xl font-extrabold text-[#FFFFFF]">{aura.label}</h2>
+              <p className="text-xs font-mono text-[#FFFFFF]">
                 Rata-rata {aura.avgBpm} BPM · Energi {aura.energyScore}% · {aura.dominantMood}
               </p>
               {topMoods.length > 0 && (
@@ -330,7 +330,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   {topMoods.map(([m, c]) => (
                     <span
                       key={m}
-                      className="px-3 py-1 rounded-full bg-white/[0.08] text-xs text-[#EDEBE3]"
+                      className="px-3 py-1 rounded-full bg-white/[0.08] text-xs text-[#FFFFFF]"
                     >
                       {m} ({c}×)
                     </span>
@@ -342,28 +342,28 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
           {slide === 4 && (
             <div className="space-y-4">
-              <div className="rounded-3xl bg-[#141B16]/90 border border-[#B8E04A]/35 p-4 space-y-3">
+              <div className="rounded-3xl bg-[#141414]/90 border border-[#FFFFFF]/35 p-4 space-y-3">
                 <div className="flex items-center gap-3">
                   <SonicAuraAvatar aura={aura} initials={listenerName} size={56} />
                   <div className="min-w-0">
-                    <p className="text-xs text-[#B8E04A] font-bold">Ringkasan TAKT Wrapped</p>
-                    <h3 className="font-display text-lg font-bold text-[#EDEBE3] truncate">
+                    <p className="text-xs text-[#FFFFFF] font-bold">Ringkasan TAKT Wrapped</p>
+                    <h3 className="font-display text-lg font-bold text-[#FFFFFF] truncate">
                       {listenerName} · {aura.label}
                     </h3>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-2xl bg-[#0C100D] p-3">
+                  <div className="rounded-2xl bg-[#090909] p-3">
                     <p className="text-white/50">Total Dengar</p>
-                    <p className="font-bold text-[#EDEBE3] mt-0.5">{summary.totalMinutes} menit</p>
+                    <p className="font-bold text-[#FFFFFF] mt-0.5">{summary.totalMinutes} menit</p>
                   </div>
-                  <div className="rounded-2xl bg-[#0C100D] p-3">
+                  <div className="rounded-2xl bg-[#090909] p-3">
                     <p className="text-white/50">Streak</p>
-                    <p className="font-bold text-[#B8E04A] mt-0.5">{summary.dailyStreak} hari</p>
+                    <p className="font-bold text-[#FFFFFF] mt-0.5">{summary.dailyStreak} hari</p>
                   </div>
-                  <div className="rounded-2xl bg-[#0C100D] p-3 col-span-2">
+                  <div className="rounded-2xl bg-[#090909] p-3 col-span-2">
                     <p className="text-white/50">Lagu #1</p>
-                    <p className="font-bold text-[#EDEBE3] truncate mt-0.5">
+                    <p className="font-bold text-[#FFFFFF] truncate mt-0.5">
                       {topTrack ? `${topTrack.title} — ${topTrack.artist}` : 'Belum tercatat'}
                     </p>
                   </div>
@@ -373,13 +373,13 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSaveOrShareStory()}
-                className="w-full h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Share2 className="w-4 h-4" />
                 <span>Simpan / Bagikan Story (PNG 9:16)</span>
               </button>
               {exportMsg && (
-                <p className="text-xs text-[#B8E04A] text-center inline-flex items-center justify-center gap-1 w-full">
+                <p className="text-xs text-[#FFFFFF] text-center inline-flex items-center justify-center gap-1 w-full">
                   <Download className="w-3.5 h-3.5" />
                   <span>{exportMsg}</span>
                 </p>
@@ -394,19 +394,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             type="button"
             onClick={goPrev}
             disabled={slide === 0}
-            className="h-10 px-4 rounded-full bg-white/[0.08] disabled:opacity-30 text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+            className="h-10 px-4 rounded-full bg-white/[0.08] disabled:opacity-30 text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Kembali</span>
           </button>
           <span className="text-[11px] text-white/45 inline-flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-[#B8E04A]" />
+            <Sparkles className="w-3 h-3 text-[#FFFFFF]" />
             <span>TAKT v5.0</span>
           </span>
           <button
             type="button"
             onClick={slide + 1 < TOTAL_SLIDES ? goNext : onClose}
-            className="h-10 px-4 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             <span>{slide + 1 < TOTAL_SLIDES ? 'Lanjut' : 'Selesai'}</span>
             {slide + 1 < TOTAL_SLIDES && <ChevronRight className="w-4 h-4" />}

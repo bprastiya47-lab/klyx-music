@@ -57,7 +57,7 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
 
       const accent =
         getComputedStyle(document.documentElement).getPropertyValue('--takt-accent').trim() ||
-        '#B8E04A';
+        '#FFFFFF';
       const gap = variant === 'mini' ? 2 : 3;
       const barW = Math.max(2, (w - gap * (barCount - 1)) / barCount);
 

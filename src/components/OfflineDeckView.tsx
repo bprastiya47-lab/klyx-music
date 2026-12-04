@@ -261,7 +261,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
             INDEXEDDB VAULT · 0 KB STREAM
           </p>
-          <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
+          <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
             Offline Deck
           </h1>
         </div>
@@ -279,17 +279,17 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       </div>
 
       {/* Storage & Quota Card */}
-      <section className="rounded-[26px] bg-[#141B16] border border-white/[0.07] p-5 space-y-4">
+      <section className="rounded-[26px] bg-[#141414] border border-white/[0.07] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/25 flex items-center justify-center text-[var(--takt-accent)]">
               <HardDrive className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-display text-[17px] font-semibold text-[#F5F7F5]">
+              <p className="font-display text-[17px] font-semibold text-[#FFFFFF]">
                 {offlineTracks.length} Lagu Tersimpan
               </p>
-              <p className="font-mono text-[11.5px] text-[#9EA89F]">
+              <p className="font-mono text-[11.5px] text-[#A1A1AA]">
                 {formatBytes(totalBytes)} / {offlineLimitMb} MB ({usagePercent}%)
               </p>
             </div>
@@ -303,7 +303,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   triggerHaptic(8);
                   onPlayTrack(playableList[0], playableList);
                 }}
-                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-[12.5px] inline-flex items-center gap-1.5 takt-lime-glow cursor-pointer"
+                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5  cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Putar Semua</span>
@@ -313,7 +313,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               type="button"
               onClick={onSaveStarterPack}
               disabled={isSavingStarter}
-              className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#F5F7F5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isSavingStarter ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
@@ -322,7 +322,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               )}
               <span>Paket Studio 0 KB</span>
             </button>
-            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#B8E04A]/30 text-[12.5px] font-medium text-[#B8E04A] inline-flex items-center gap-1.5 cursor-pointer">
+            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#FFFFFF]/30 text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
               <HardDrive className="w-3.5 h-3.5" />
               <span>Impor Audio Lokal</span>
               <input
@@ -335,7 +335,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           </div>
         </div>
         {importFeedback && (
-          <p className="font-mono text-[11px] text-[#B8E04A]">{importFeedback}</p>
+          <p className="font-mono text-[11px] text-[#FFFFFF]">{importFeedback}</p>
         )}
 
         {/* Lime Storage Bar */}
@@ -356,26 +356,26 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
 
         {/* Compact Data Breakdown */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#9EA89F]">API Katalog</p>
-            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#A1A1AA]">API Katalog</p>
+            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
               {formatBytes(dataStats.apiBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#9EA89F]">Sampul</p>
-            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#A1A1AA]">Sampul</p>
+            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
               {formatBytes(dataStats.artworkBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#9EA89F]">Streaming</p>
-            <p className="font-mono text-[13px] font-semibold text-[#F5F7F5] mt-0.5">
+          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#A1A1AA]">Streaming</p>
+            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
               {formatBytes(dataStats.streamBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#0B0F0C]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#9EA89F]">Unduhan Offline</p>
+          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#A1A1AA]">Unduhan Offline</p>
             <p className="font-mono text-[13px] font-semibold text-[var(--takt-accent)] mt-0.5">
               {formatBytes(dataStats.offlineDownloadBytes)}
             </p>
@@ -423,7 +423,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
 
       {/* Active & Queued Downloads (K9) */}
       {activeDownloads.length > 0 && (
-        <section className="rounded-[24px] bg-[#141B16] border border-[var(--takt-accent)]/25 p-4 space-y-3">
+        <section className="rounded-[24px] bg-[#141414] border border-[var(--takt-accent)]/25 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-[12px] font-semibold text-[var(--takt-accent)] inline-flex items-center gap-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -436,7 +436,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               return (
                 <div
                   key={dl.trackId}
-                  className="rounded-2xl bg-[#0B0F0C]/70 border border-white/[0.06] px-3.5 py-2.5 flex items-center gap-3"
+                  className="rounded-2xl bg-[#090909]/70 border border-white/[0.06] px-3.5 py-2.5 flex items-center gap-3"
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[12.5px]">
@@ -473,14 +473,14 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
 
       {/* Saved Tracks List */}
       {offlineTracks.length === 0 ? (
-        <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-8 text-center space-y-3">
+        <div className="rounded-[24px] bg-[#141414] border border-white/[0.06] p-8 text-center space-y-3">
           <div className="w-12 h-12 rounded-full bg-[var(--takt-accent-soft)] text-[var(--takt-accent)] mx-auto flex items-center justify-center">
             <Download className="w-5 h-5" />
           </div>
-          <p className="font-display text-[18px] font-semibold text-[#F5F7F5]">
+          <p className="font-display text-[18px] font-semibold text-[#FFFFFF]">
             Belum ada lagu di Offline Deck
           </p>
-          <p className="text-[12.5px] text-[#9EA89F] max-w-sm mx-auto">
+          <p className="text-[12.5px] text-[#A1A1AA] max-w-sm mx-auto">
             Tekan ikon unduh pada lagu mana pun atau simpan Paket Studio 0 KB untuk pemutaran tanpa internet.
           </p>
         </div>
@@ -501,7 +501,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                   isActive
                     ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
-                    : 'bg-[#141B16] border-white/[0.06] hover:border-white/[0.14]'
+                    : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'
                 }`}
               >
                 <div className="relative shrink-0">
@@ -524,12 +524,12 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <p
                     className={`text-[14px] font-semibold truncate ${
-                      isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                      isActive ? 'text-[var(--takt-accent)]' : 'text-[#FFFFFF]'
                     }`}
                   >
                     {meta.title}
                   </p>
-                  <p className="text-[12px] text-[#9EA89F] truncate mt-0.5">
+                  <p className="text-[12px] text-[#A1A1AA] truncate mt-0.5">
                     {meta.artist}
                     <span className="mx-1.5 text-white/25">·</span>
                     <span className="font-mono text-[11px]">{formatDuration(meta.duration)}</span>
@@ -546,7 +546,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                     onClick={() => openTagEditor(meta)}
                     aria-label="Edit tag dan sampul"
                     title="Edit Tag & Sampul"
-                    className="w-10 h-10 rounded-full text-white/50 hover:text-[#B8E04A] hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                    className="w-10 h-10 rounded-full text-white/50 hover:text-[#FFFFFF] hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -574,12 +574,12 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       )}
 
       {/* TAKT Cloud Locker (5TB Personal Google Drive Audio Storage) */}
-      <section className="rounded-3xl bg-[#141B16] border border-white/[0.08] p-5 space-y-4">
+      <section className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Cloud className="w-5 h-5 text-[#B8E04A]" />
+            <Cloud className="w-5 h-5 text-[#FFFFFF]" />
             <div>
-              <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+              <h3 className="font-display text-base font-bold text-[#FFFFFF]">
                 TAKT Cloud Locker (Google Drive Pribadi)
               </h3>
               <p className="text-xs text-white/55">
@@ -593,12 +593,12 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               type="button"
               onClick={() => void handleLoadCloudLocker()}
               disabled={lockerLoading}
-              className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#B8E04A] ${lockerLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-[#FFFFFF] ${lockerLoading ? 'animate-spin' : ''}`} />
               <span>Muat Locker</span>
             </button>
-            <label className="h-9 px-3.5 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            <label className="h-9 px-3.5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
               <CloudUpload className="w-3.5 h-3.5" />
               <span>Unggah Audio</span>
               <input
@@ -611,17 +611,17 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           </div>
         </div>
 
-        {lockerMsg && <p className="text-xs text-[#B8E04A]">{lockerMsg}</p>}
+        {lockerMsg && <p className="text-xs text-[#FFFFFF]">{lockerMsg}</p>}
 
         {lockerFiles.length > 0 && (
           <div className="space-y-2">
             {lockerFiles.map((f) => (
               <div
                 key={f.id}
-                className="rounded-2xl bg-[#0C100D] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                className="rounded-2xl bg-[#090909] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#EDEBE3] truncate">{f.title}</p>
+                  <p className="text-xs font-bold text-[#FFFFFF] truncate">{f.title}</p>
                   <p className="text-[11px] text-white/50 truncate">
                     {f.artist} · {formatBytes(f.sizeBytes)}
                   </p>
@@ -629,7 +629,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handlePlayLockerFile(f)}
-                  className="h-8 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <Play className="w-3 h-3 fill-current" />
                   <span>Putar</span>
@@ -652,10 +652,10 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           <form
             onSubmit={(e) => void handleSaveTagEditor(e)}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#111713] border border-white/10 p-5 space-y-4"
+            className="w-full max-w-md rounded-3xl bg-[#141414] border border-white/10 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#EDEBE3]">
+              <h3 className="font-display text-lg font-bold text-[#FFFFFF]">
                 Edit Tag &amp; Sampul Lagu
               </h3>
               <button
@@ -677,8 +677,8 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   </div>
                 )}
               </div>
-              <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#EDEBE3] inline-flex items-center gap-1.5 cursor-pointer">
-                <ImageIcon className="w-3.5 h-3.5 text-[#B8E04A]" />
+              <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
+                <ImageIcon className="w-3.5 h-3.5 text-[#FFFFFF]" />
                 <span>Ganti Sampul</span>
                 <input type="file" accept="image/*" onChange={handleCoverReplaceUpload} className="hidden" />
               </label>
@@ -690,34 +690,34 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 value={tagTitle}
                 onChange={(e) => setTagTitle(e.target.value)}
                 placeholder="Judul Lagu"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
               <input
                 type="text"
                 value={tagArtist}
                 onChange={(e) => setTagArtist(e.target.value)}
                 placeholder="Nama Artis"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
               <input
                 type="text"
                 value={tagAlbum}
                 onChange={(e) => setTagAlbum(e.target.value)}
                 placeholder="Nama Album"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
               <textarea
                 rows={3}
                 value={tagLyrics}
                 onChange={(e) => setTagLyrics(e.target.value)}
                 placeholder="Lirik lagu (opsional)..."
-                className="w-full rounded-xl bg-[#0C100D] border border-white/10 p-3 text-xs text-[#EDEBE3] focus:outline-none focus:border-[#B8E04A]"
+                className="w-full rounded-xl bg-[#090909] border border-white/10 p-3 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full h-10 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold cursor-pointer"
+              className="w-full h-10 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
             >
               Simpan Perubahan
             </button>

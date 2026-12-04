@@ -410,7 +410,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
               TAKT EXPLORE · MULTI-SUMBER
             </p>
-            <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F5F7F5] leading-tight mt-0.5">
+            <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
               {language === 'en' ? 'All Songs Worldwide' : 'Semua Lagu Dunia'}
             </h1>
           </div>
@@ -422,7 +422,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </span>
             )}
             {fromCache && results.length > 0 && !isLoading && (
-              <span className="h-7 px-3 rounded-full bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-[#9EA89F] inline-flex items-center">
+              <span className="h-7 px-3 rounded-full bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-[#A1A1AA] inline-flex items-center">
                 CACHE 0 KB
               </span>
             )}
@@ -449,8 +449,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
               }}
               className={`h-9 px-4 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
                 sourceTab === id
-                  ? 'bg-[#B8E04A] text-[#0C100D]'
-                  : 'bg-[#141B16] border border-white/[0.08] text-white/75 hover:text-[#EDEBE3]'
+                  ? 'bg-[#FFFFFF] text-[#090909]'
+                  : 'bg-[#141414] border border-white/[0.08] text-white/75 hover:text-[#FFFFFF]'
               }`}
             >
               {label}
@@ -463,7 +463,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           <div className="space-y-3 pt-1">
             {indieLoading ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
-                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                 <span>Mencari trek SoundCloud &amp; Bandcamp...</span>
               </div>
             ) : indieTracks.length === 0 ? (
@@ -475,14 +475,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 {indieTracks.map((tr) => (
                   <div
                     key={tr.id}
-                    className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3 flex items-center justify-between gap-3"
+                    className="rounded-2xl bg-[#141414] border border-white/[0.07] p-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#EDEBE3] truncate">{tr.title}</p>
+                      <p className="text-xs font-bold text-[#FFFFFF] truncate">{tr.title}</p>
                       <button
                         type="button"
                         onClick={() => onOpenArtist?.(tr.artist)}
-                        className="text-[11px] text-white/55 hover:text-[#B8E04A] truncate block cursor-pointer"
+                        className="text-[11px] text-white/55 hover:text-[#FFFFFF] truncate block cursor-pointer"
                       >
                         {tr.artist} · {formatDuration(tr.duration)}
                       </button>
@@ -490,7 +490,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onPlayTrack(tr, indieTracks)}
-                      className="h-9 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      className="h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>Putar</span>
@@ -509,7 +509,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+                    <h3 className="font-display text-base font-bold text-[#FFFFFF]">
                       {selectedShow.title}
                     </h3>
                     <p className="text-xs text-white/55">{selectedShow.author}</p>
@@ -527,7 +527,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 </div>
                 {podcastLoading ? (
                   <div className="py-8 flex items-center justify-center gap-2 text-xs text-white/60">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                     <span>Memuat episode podcast...</span>
                   </div>
                 ) : (
@@ -537,10 +537,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       return (
                         <div
                           key={ep.id}
-                          className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
+                          className="rounded-2xl bg-[#141414] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
                         >
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#EDEBE3] line-clamp-1">{ep.title}</p>
+                            <p className="text-xs font-bold text-[#FFFFFF] line-clamp-1">{ep.title}</p>
                             <p className="text-[11px] text-white/55 mt-0.5">
                               {formatDuration(ep.durationSec)}
                               {resumeSec > 10 ? ` · Lanjut dari ${formatDuration(resumeSec)}` : ''}
@@ -560,7 +560,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                                 source: 'radio',
                               })
                             }
-                            className="h-9 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            className="h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5 fill-current" />
                             <span>Putar</span>
@@ -573,7 +573,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </div>
             ) : podcastLoading ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
-                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                 <span>Mencari acara podcast...</span>
               </div>
             ) : (
@@ -583,7 +583,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     key={show.id}
                     type="button"
                     onClick={() => void handleOpenPodcastShow(show)}
-                    className="rounded-2xl bg-[#141B16] hover:bg-[#1A241D] border border-white/[0.08] p-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors"
+                    className="rounded-2xl bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.08] p-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors"
                   >
                     {show.artworkUrl ? (
                       <img
@@ -595,7 +595,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       <div className="w-14 h-14 rounded-xl bg-white/[0.06] shrink-0" />
                     )}
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#EDEBE3] line-clamp-2">{show.title}</p>
+                      <p className="text-xs font-bold text-[#FFFFFF] line-clamp-2">{show.title}</p>
                       <p className="text-[11px] text-white/55 truncate mt-0.5">{show.author}</p>
                     </div>
                   </button>
@@ -625,7 +625,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   onClick={() => setRadioCountry(code)}
                   className={`h-8 px-3 rounded-full text-xs font-semibold cursor-pointer ${
                     radioCountry === code
-                      ? 'bg-[#B8E04A] text-[#0C100D]'
+                      ? 'bg-[#FFFFFF] text-[#090909]'
                       : 'bg-white/[0.06] text-white/75 hover:text-white'
                   }`}
                 >
@@ -636,7 +636,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
             {radioLoading ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-white/60">
-                <Loader2 className="w-4 h-4 animate-spin text-[#B8E04A]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
                 <span>Memuat stasiun radio langsung...</span>
               </div>
             ) : (
@@ -646,10 +646,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   return (
                     <div
                       key={st.id}
-                      className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
+                      className="rounded-2xl bg-[#141414] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#EDEBE3] truncate">{st.name}</p>
+                        <p className="text-xs font-bold text-[#FFFFFF] truncate">{st.name}</p>
                         <p className="text-[11px] text-white/55 truncate">
                           {st.country} · {st.bitrateKbps} kbps · {st.tags.slice(0, 2).join(', ') || 'Live'}
                         </p>
@@ -660,7 +660,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                           onClick={() => setFavRadioIds(toggleFavoriteRadioId(st.id))}
                           aria-label="Favoritkan stasiun radio"
                           className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                            isFav ? 'text-[#B8E04A]' : 'text-white/45 hover:text-white'
+                            isFav ? 'text-[#FFFFFF]' : 'text-white/45 hover:text-white'
                           }`}
                         >
                           <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
@@ -679,7 +679,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                               source: 'radio',
                             })
                           }
-                          className="h-8 px-3 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-current" />
                           <span>Dengar</span>
@@ -717,7 +717,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     : t.searchPlaceholder
                 }
                 aria-label="Cari lagu global"
-                className="w-full h-12 pl-11 pr-11 rounded-full bg-white/[0.06] border border-white/[0.10] focus:border-[var(--takt-accent)]/55 focus:bg-white/[0.08] focus:outline-none text-[14px] text-[#F5F7F5] placeholder:text-white/40 transition-colors"
+                className="w-full h-12 pl-11 pr-11 rounded-full bg-white/[0.06] border border-white/[0.10] focus:border-[var(--takt-accent)]/55 focus:bg-white/[0.08] focus:outline-none text-[14px] text-[#FFFFFF] placeholder:text-white/40 transition-colors"
               />
               {query && (
                 <button
@@ -736,7 +736,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
               {/* Autocomplete Suggestions Popover */}
               {suggestOpen && !lyricMode && suggestions.length > 0 && query.trim().length >= 2 && (
-                <div className="absolute left-0 right-0 top-[54px] z-30 rounded-[22px] bg-[#121A14]/95 backdrop-blur-xl border border-white/[0.10] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden py-1.5">
+                <div className="absolute left-0 right-0 top-[54px] z-30 rounded-[22px] bg-[#141414]/95 backdrop-blur-xl border border-white/[0.10] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden py-1.5">
                   {suggestions.map((s) => (
                     <button
                       key={s}
@@ -769,8 +769,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
               title="Cari lagu lewat penggalan lirik (LRCLIB)"
               className={`h-12 px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
                 lyricMode
-                  ? 'bg-[var(--takt-accent)] text-[#0B0F0C] border-transparent'
-                  : 'bg-[#141B16] border-white/[0.09] text-white/75 hover:border-white/25'
+                  ? 'bg-[var(--takt-accent)] text-[#090909] border-transparent'
+                  : 'bg-[#141414] border-white/[0.09] text-white/75 hover:border-white/25'
               }`}
             >
               <FileText className="w-4 h-4" />
@@ -786,7 +786,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 }}
                 aria-label="Cari lewat suara TAKT Listen"
                 title="TAKT Listen — Deteksi Lagu"
-                className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] takt-lime-glow flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
+                className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
               >
                 <AudioLines className="w-5 h-5" />
               </button>
@@ -799,7 +799,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <button
                 type="submit"
                 disabled={lyricSearching || query.trim().length < 3}
-                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold text-xs shrink-0 disabled:opacity-50 cursor-pointer"
+                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-xs shrink-0 disabled:opacity-50 cursor-pointer"
               >
                 {lyricSearching ? 'Mencari...' : 'Cocokkan'}
               </button>
@@ -821,8 +821,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 }}
                 className={`h-9 px-4 rounded-full text-[12.5px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   active
-                    ? 'bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold'
-                    : 'bg-[#141B16] text-white/75 border border-white/[0.08] hover:border-white/20 hover:text-white'
+                    ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
+                    : 'bg-[#141414] text-white/75 border border-white/[0.08] hover:border-white/20 hover:text-white'
                 }`}
               >
                 {opt.label}
@@ -837,7 +837,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             {searchHistory.length > 0 && (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#9EA89F]">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#A1A1AA]">
                     <History className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
                     <span>{language === 'en' ? 'Recent Searches' : 'Pencarian Terakhir'}</span>
                   </div>
@@ -855,7 +855,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   {searchHistory.map((term) => (
                     <div
                       key={term}
-                      className="inline-flex items-center rounded-full bg-[#141B16] border border-white/[0.08] overflow-hidden"
+                      className="inline-flex items-center rounded-full bg-[#141414] border border-white/[0.08] overflow-hidden"
                     >
                       <button
                         type="button"
@@ -881,7 +881,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             )}
 
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#9EA89F]">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#A1A1AA]">
                 <Flame className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
                 <span>Trending Pencarian</span>
               </div>
@@ -894,7 +894,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       triggerHaptic(6);
                       onQueryChange(chip);
                     }}
-                    className="h-8 px-3.5 rounded-full bg-[#141B16] hover:bg-[#1B251E] border border-white/[0.07] hover:border-[var(--takt-accent)]/40 text-[12px] text-white/80 hover:text-white transition-colors cursor-pointer"
+                    className="h-8 px-3.5 rounded-full bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.07] hover:border-[var(--takt-accent)]/40 text-[12px] text-white/80 hover:text-white transition-colors cursor-pointer"
                   >
                     {chip}
                   </button>
@@ -907,7 +907,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       {/* Lyric Match Result Banner (K5) */}
       {lyricMatchBanner && (
-        <div className="rounded-[22px] bg-[#141B16] border border-[var(--takt-accent)]/35 p-4 space-y-1">
+        <div className="rounded-[22px] bg-[#141414] border border-[var(--takt-accent)]/35 p-4 space-y-1">
           <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--takt-accent)]">
             Cocok lewat lirik · LRCLIB
           </span>
@@ -934,7 +934,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-[68px] rounded-[20px] bg-[#141B16] border border-white/[0.05] px-3 flex items-center gap-3 animate-pulse"
+              className="h-[68px] rounded-[20px] bg-[#141414] border border-white/[0.05] px-3 flex items-center gap-3 animate-pulse"
             >
               <div className="w-12 h-12 rounded-2xl bg-white/[0.06]" />
               <div className="flex-1 space-y-2">
@@ -950,7 +950,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
       {query.trim() && displayedResults.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <span className="text-[12px] font-medium text-[#9EA89F]">
+            <span className="text-[12px] font-medium text-[#A1A1AA]">
               {results.length} hasil ditemukan
               {isLoading ? ' (melengkapi...)' : ''}
             </span>
@@ -962,7 +962,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     triggerHaptic(8);
                     onShufflePlay(displayedResults);
                   }}
-                  className="h-8 px-3 rounded-full bg-[#141B16] border border-white/[0.09] hover:border-white/25 text-white/85 text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-full bg-[#141414] border border-white/[0.09] hover:border-white/25 text-white/85 text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Shuffle className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
                   <span>Acak</span>
@@ -974,7 +974,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   triggerHaptic(8);
                   onPlayTrack(displayedResults[0], displayedResults);
                 }}
-                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Putar Semua</span>
@@ -1033,7 +1033,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   className={`group rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
-                      : 'bg-[#141B16] border-white/[0.06] hover:border-white/[0.14]'
+                      : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'
                   }`}
                 >
                   <div className="relative shrink-0">
@@ -1059,18 +1059,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     <div className="flex items-center gap-1.5">
                       <p
                         className={`text-[14px] font-semibold truncate ${
-                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#F5F7F5]'
+                          isActive ? 'text-[var(--takt-accent)]' : 'text-[#FFFFFF]'
                         }`}
                       >
                         {track.title}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                      <span className="text-[12px] text-[#9EA89F] truncate max-w-[160px] sm:max-w-[260px]">
+                      <span className="text-[12px] text-[#A1A1AA] truncate max-w-[160px] sm:max-w-[260px]">
                         {track.artist}
                       </span>
                       <span className="text-white/25">·</span>
-                      <span className="font-mono text-[11px] text-[#9EA89F]">
+                      <span className="font-mono text-[11px] text-[#A1A1AA]">
                         {formatDuration(track.duration)}
                       </span>
                       {track.isPreviewOnly ? (
@@ -1163,7 +1163,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <button
                 type="button"
                 onClick={() => setVisibleLimit((v) => v + 60)}
-                className="h-10 px-5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white cursor-pointer"
+                className="h-10 px-5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white cursor-pointer"
               >
                 Tampilkan lebih banyak ({results.length - visibleLimit} tersisa)
               </button>
@@ -1177,7 +1177,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 type="button"
                 disabled={isLoadingMore}
                 onClick={onLoadMore}
-                className="h-10 px-5 rounded-full bg-[#141B16] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white/90 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="h-10 px-5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-[var(--takt-accent)]/40 text-xs font-semibold text-white/90 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isLoadingMore ? (
                   <>
@@ -1195,17 +1195,17 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       {/* Honest Empty / All-Sources-Failed Result (ONLY shown after ALL providers finish!) */}
       {!isLoading && !lyricSearching && query.trim() && displayedResults.length === 0 && (
-        <div className="rounded-[24px] bg-[#141B16] border border-white/[0.06] p-7 text-center space-y-4">
-          <div className="w-12 h-12 rounded-full bg-white/[0.05] mx-auto flex items-center justify-center text-[#9EA89F]">
+        <div className="rounded-[24px] bg-[#141414] border border-white/[0.06] p-7 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-white/[0.05] mx-auto flex items-center justify-center text-[#A1A1AA]">
             <Compass className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
-            <p className="font-display text-[17px] font-semibold text-[#F5F7F5]">
+            <p className="font-display text-[17px] font-semibold text-[#FFFFFF]">
               {allSourcesFailed
                 ? 'Sumber katalog belum merespons'
                 : `Tidak ada hasil untuk "${query}"`}
             </p>
-            <p className="text-[12.5px] text-[#9EA89F] max-w-md mx-auto leading-relaxed">
+            <p className="text-[12.5px] text-[#A1A1AA] max-w-md mx-auto leading-relaxed">
               {allSourcesFailed
                 ? 'Semua sumber pencarian sedang sibuk atau dibatasi jaringan saat ini. Coba ulangi atau periksa Diagnostik Sumber.'
                 : 'Coba cari tanpa filter, periksa ejaan judul/artis, atau gunakan pencarian lirik.'}
@@ -1231,7 +1231,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <button
                 type="button"
                 onClick={() => onFilterModeChange('all')}
-                className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold cursor-pointer"
               >
                 Coba tanpa filter
               </button>
@@ -1265,7 +1265,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <section className="space-y-3.5">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
-            <h2 className="font-display text-[17px] font-semibold text-[#F5F7F5]">
+            <h2 className="font-display text-[17px] font-semibold text-[#FFFFFF]">
               {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
             </h2>
           </div>
@@ -1279,7 +1279,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className="group text-left rounded-[22px] bg-[#141B16] hover:bg-[#19231C] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 transition-all cursor-pointer"
+                className="group text-left rounded-[22px] bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-3">
                   <span className="h-6 px-2.5 rounded-full bg-[var(--takt-accent-soft)] text-[var(--takt-accent)] font-mono text-[10px] font-semibold inline-flex items-center tracking-[0.08em]">
@@ -1287,10 +1287,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   </span>
                   <Clock className="w-3.5 h-3.5 text-white/30 group-hover:text-[var(--takt-accent)] transition-colors" />
                 </div>
-                <p className="font-display text-[16px] font-semibold text-[#F5F7F5] leading-snug">
+                <p className="font-display text-[16px] font-semibold text-[#FFFFFF] leading-snug">
                   {item.title}
                 </p>
-                <p className="text-[12px] text-[#9EA89F] mt-1 leading-relaxed">
+                <p className="text-[12px] text-[#A1A1AA] mt-1 leading-relaxed">
                   {item.subtitle}
                 </p>
               </button>

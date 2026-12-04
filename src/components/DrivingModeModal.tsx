@@ -42,11 +42,11 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Mode Berkendara TAKT"
-      className="fixed inset-0 z-[95] bg-[#000000] text-[#EDEBE3] flex flex-col justify-between p-6 sm:p-10 select-none"
+      className="fixed inset-0 z-[95] bg-[#000000] text-[#FFFFFF] flex flex-col justify-between p-6 sm:p-10 select-none"
     >
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/[0.08] border border-white/15">
-          <Car className="w-5 h-5 text-[#B8E04A]" />
+          <Car className="w-5 h-5 text-[#FFFFFF]" />
           <span className="text-sm font-semibold tracking-wide">MODE BERKENDARA</span>
         </div>
         <button
@@ -71,7 +71,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
         <div className="pt-4 space-y-2">
           <div className="h-3 w-full rounded-full bg-white/15 overflow-hidden">
             <div
-              className="h-full bg-[#B8E04A] transition-all duration-300"
+              className="h-full bg-[#FFFFFF] transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -96,7 +96,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Jeda' : 'Putar'}
-          className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#B8E04A] text-[#0C100D] flex items-center justify-center shadow-2xl cursor-pointer"
+          className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center shadow-2xl cursor-pointer"
         >
           {isPlaying ? <Pause className="w-14 h-14 fill-current" /> : <Play className="w-14 h-14 fill-current ml-1" />}
         </button>
@@ -117,7 +117,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             aria-label={isLiked ? 'Hapus suka' : 'Sukai lagu'}
             className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center cursor-pointer ${
               isLiked
-                ? 'bg-[#B8E04A]/20 border-[#B8E04A] text-[#B8E04A]'
+                ? 'bg-[#FFFFFF]/20 border-[#FFFFFF] text-[#FFFFFF]'
                 : 'bg-white/[0.08] border-white/15 text-white/75'
             }`}
           >

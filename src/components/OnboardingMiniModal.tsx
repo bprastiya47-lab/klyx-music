@@ -78,14 +78,14 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
       aria-label="Selamat Datang di TAKT"
       className="fixed inset-0 z-[96] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#0C100D] border border-white/[0.12] p-6 space-y-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-3xl bg-[#090909] border border-white/[0.12] p-6 space-y-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             {STEPS.map((_, idx) => (
               <span
                 key={idx}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === step ? 'w-6 bg-[#B8E04A]' : 'w-2 bg-white/20'
+                  idx === step ? 'w-6 bg-[#FFFFFF]' : 'w-2 bg-white/20'
                 }`}
               />
             ))}
@@ -94,7 +94,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
             type="button"
             onClick={finishGuest}
             aria-label="Lewati panduan"
-            className="text-xs text-white/55 hover:text-[#EDEBE3] inline-flex items-center gap-1 cursor-pointer"
+            className="text-xs text-white/55 hover:text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
           >
             <span>Lewati</span>
             <X className="w-3.5 h-3.5" />
@@ -102,10 +102,10 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
         </div>
 
         <div className="text-center space-y-3 py-2">
-          <div className="w-16 h-16 rounded-3xl bg-[#B8E04A]/15 border border-[#B8E04A]/35 flex items-center justify-center text-[#B8E04A] mx-auto">
+          <div className="w-16 h-16 rounded-3xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 flex items-center justify-center text-[#FFFFFF] mx-auto">
             <Icon className="w-8 h-8" />
           </div>
-          <h2 className="font-display text-xl font-bold text-[#EDEBE3]">{current.title}</h2>
+          <h2 className="font-display text-xl font-bold text-[#FFFFFF]">{current.title}</h2>
           <p className="text-xs sm:text-sm text-white/65 leading-relaxed">{current.desc}</p>
         </div>
 
@@ -116,7 +116,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
               triggerHaptic(6);
               setStep((s) => s + 1);
             }}
-            className="w-full h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold cursor-pointer"
+            className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold cursor-pointer"
           >
             Lanjut ({step + 1}/{STEPS.length})
           </button>
@@ -125,7 +125,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
             <button
               type="button"
               onClick={() => void finishGoogle()}
-              className="w-full h-11 rounded-full bg-[#B8E04A] hover:bg-[#C8EB63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
               <span>Masuk dengan Google</span>
@@ -133,7 +133,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
             <button
               type="button"
               onClick={finishGuest}
-              className="w-full h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[#EDEBE3] text-xs font-semibold cursor-pointer"
+              className="w-full h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
             >
               Lanjut Mode Tamu
             </button>

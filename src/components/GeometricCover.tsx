@@ -56,7 +56,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                     cx={17 + c * 13.2}
                     cy={17 + r * 13.2}
                     r={2.4}
-                    fill={isSignal ? '#C6F432' : (r + c) % 2 === 0 ? '#243228' : '#18221B'}
+                    fill={isSignal ? '#FFFFFF' : (r + c) % 2 === 0 ? '#243228' : '#18221B'}
                   />
                 );
               })
@@ -75,16 +75,16 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
               cy="50"
               r="13"
               fill="none"
-              stroke={isActive ? '#C6F432' : '#405647'}
+              stroke={isActive ? '#FFFFFF' : '#405647'}
               strokeWidth="1.4"
             />
-            <circle cx="50" cy="50" r="3.5" fill="#C6F432" />
+            <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" />
             <line
               x1="50"
               y1="50"
               x2={accentSlot % 2 === 0 ? '82' : '18'}
               y2="18"
-              stroke="#C6F432"
+              stroke="#FFFFFF"
               strokeOpacity="0.85"
               strokeWidth="1.2"
             />
@@ -105,7 +105,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                   width="5.5"
                   rx="2.5"
                   height={barH}
-                  fill={highlight ? '#C6F432' : '#213026'}
+                  fill={highlight ? '#FFFFFF' : '#213026'}
                 />
               );
             })}
@@ -126,7 +126,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
             <path
               d="M12 58 C 34 26, 62 32, 86 24"
               fill="none"
-              stroke={isActive ? '#C6F432' : '#4E6655'}
+              stroke={isActive ? '#FFFFFF' : '#4E6655'}
               strokeWidth="1.8"
               strokeLinecap="round"
             />
@@ -134,7 +134,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
               cx={accentSlot % 2 === 0 ? 74 : 28}
               cy={accentSlot < 2 ? 32 : 62}
               r="5.5"
-              fill="#C6F432"
+              fill="#FFFFFF"
             />
           </g>
         )}
@@ -150,7 +150,7 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
                 width={i === accentSlot + 1 ? 48 : 76}
                 height="4.5"
                 rx="2"
-                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#C6F432' : '#202E24'}
+                fill={i === accentSlot + 1 || (isActive && i === 2) ? '#FFFFFF' : '#202E24'}
               />
             ))}
           </g>

@@ -10,9 +10,8 @@ interface SplashIntroProps {
 }
 
 /**
- * TAKT v4.2 Minimalist Luxury Splash Intro (~1.0s, tap anywhere to skip).
- * Clean Spotify/Apple Music-grade reveal: pure #0C100D canvas, ultra-subtle radial glow,
- * sharp Sonic Prism emblem scale-in + TAKT wordmark crossfade. Zero gray box, zero dots.
+ * TAKT v5.3 Monochrome Splash Intro (~0.95s, tap anywhere to skip).
+ * Pure #090909 background + sharp white geometric monogram + clean fade. Zero neon, zero gray box.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
@@ -39,7 +38,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       playTaktIntroChime({ enabled: true });
     }
 
-    const timer = window.setTimeout(finish, reducedMotion ? 220 : 1020);
+    const timer = window.setTimeout(finish, reducedMotion ? 200 : 950);
     return () => window.clearTimeout(timer);
   }, [onComplete, soundEnabled, visible]);
 
@@ -53,45 +52,29 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     <AnimatePresence>
       {visible && (
         <motion.div
-          key="takt-luxury-splash"
+          key="takt-monochrome-splash"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           onClick={handleSkip}
           role="presentation"
           aria-label="TAKT"
-          className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#0C100D] select-none overflow-hidden cursor-pointer"
+          className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#090909] select-none overflow-hidden cursor-pointer"
         >
-          {/* Ultra-subtle emerald-lime ambient halo behind emblem */}
-          <motion.div
-            aria-hidden="true"
-            initial={{ opacity: 0, scale: 0.72 }}
-            animate={{ opacity: [0, 0.55, 0.32], scale: [0.72, 1.08, 1.0] }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute w-[260px] h-[260px] rounded-full"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(184, 224, 74, 0.20) 0%, rgba(184, 224, 74, 0.04) 48%, transparent 74%)',
-            }}
-          />
-
           <div className="relative z-10 flex flex-col items-center gap-4">
-            {/* Pure vector emblem — no gray container box */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.82 }}
+              initial={{ opacity: 0, scale: 0.88 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-              style={{ filter: 'drop-shadow(0 0 28px rgba(184, 224, 74, 0.24))' }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             >
-              <TaktBeatMark size={74} />
+              <TaktBeatMark size={72} />
             </motion.div>
 
-            {/* Refined wordmark */}
             <motion.span
-              initial={{ opacity: 0, y: 6, letterSpacing: '0.28em' }}
+              initial={{ opacity: 0, y: 5, letterSpacing: '0.28em' }}
               animate={{ opacity: 1, y: 0, letterSpacing: '0.22em' }}
-              transition={{ delay: 0.16, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="font-display text-2xl font-bold text-[#EDEBE3] pl-[0.22em]"
+              transition={{ delay: 0.14, duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+              className="font-display text-2xl font-bold text-white pl-[0.22em]"
             >
               TAKT
             </motion.span>

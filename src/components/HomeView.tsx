@@ -321,7 +321,7 @@ const ShelfTrackCard: React.FC<{
             else onPlayTrack(track, contextList);
           }
         }}
-        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#141B16] shadow-lg ${
+        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#141414] shadow-lg ${
           isCurrent ? 'ring-2 ring-[var(--takt-accent)]' : ''
         }`}
       >
@@ -335,7 +335,7 @@ const ShelfTrackCard: React.FC<{
         />
 
         <div
-          className={`absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[var(--takt-accent)] text-[#0C100D] flex items-center justify-center transition-all duration-150 shadow-xl ${
+          className={`absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[var(--takt-accent)] text-[#090909] flex items-center justify-center transition-all duration-150 shadow-xl ${
             isCurrent
               ? 'opacity-100 scale-100'
               : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
@@ -441,7 +441,7 @@ const ShelfRow: React.FC<{
               {title}
             </h2>
             {isStudioShelf && (
-              <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.09] font-mono text-[10px] text-[#9EA89F] shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.09] font-mono text-[10px] text-[#A1A1AA] shrink-0">
                 0 KB · Bawaan
               </span>
             )}
@@ -465,7 +465,7 @@ const ShelfRow: React.FC<{
               type="button"
               onClick={() => scrollShelf(-1)}
               aria-label={`Geser kiri ${title}`}
-              className="w-9 h-9 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#141414] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -473,7 +473,7 @@ const ShelfRow: React.FC<{
               type="button"
               onClick={() => scrollShelf(1)}
               aria-label={`Geser kanan ${title}`}
-              className="w-9 h-9 rounded-full bg-[#141B16] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#141414] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -483,7 +483,7 @@ const ShelfRow: React.FC<{
 
       <div
         ref={scrollRef}
-        className="flex gap-3.5 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory"
+        className="flex gap-3.5 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0"
       >
         {tracks.map((track) => (
           <ShelfTrackCard
@@ -715,7 +715,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const activeRegion = REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-3 sm:pt-7 pb-36 md:pb-24 space-y-6">
+    <div className="w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-6">
       {/* SPOTIFY-GRADE CLEAN HEADER: Circular Profile Avatar + Filter Pills (Semua · Musik · Podcast · Radio) */}
       <header className="flex items-center gap-2.5 pt-safe">
         <button
@@ -725,7 +725,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onOpenSettings?.(null);
           }}
           aria-label="Buka Pengaturan & Akun"
-          className="relative w-10 h-10 rounded-full bg-[#161E19] border border-white/15 flex items-center justify-center shrink-0 overflow-hidden text-xs font-display font-bold text-[#B8E04A] hover:border-[#B8E04A] transition-colors cursor-pointer"
+          className="relative w-10 h-10 rounded-full bg-[#161E19] border border-white/15 flex items-center justify-center shrink-0 overflow-hidden text-xs font-display font-bold text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
         >
           {userAvatarUrl ? (
             <img
@@ -740,7 +740,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {!isLoggedIn && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#B8E04A] ring-2 ring-[#0C100D]"
+              className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#FFFFFF] ring-2 ring-[#090909]"
             />
           )}
         </button>
@@ -774,8 +774,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 }}
                 className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#B8E04A] text-[#0C100D]'
-                    : 'bg-[#171E1A] text-[#EDEBE3]/80 hover:bg-[#1F2923] hover:text-white'
+                    ? 'bg-[#FFFFFF] text-[#090909]'
+                    : 'bg-[#181818] text-[#FFFFFF]/80 hover:bg-[#1F2923] hover:text-white'
                 }`}
               >
                 {label}
@@ -792,9 +792,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setRegionPickerOpen((v) => !v);
             }}
             aria-label="Pilih wilayah"
-            className="hidden sm:inline-flex h-9 px-3 rounded-full bg-[#171E1A] hover:bg-[#1F2923] text-xs font-medium text-white/80 items-center gap-1.5 shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex h-9 px-3 rounded-full bg-[#181818] hover:bg-[#1F2923] text-xs font-medium text-white/80 items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <Globe2 className="w-3.5 h-3.5 text-[#B8E04A]" />
+            <Globe2 className="w-3.5 h-3.5 text-[#FFFFFF]" />
             <span>{activeRegion.code}</span>
           </button>
         )}
@@ -802,9 +802,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Quick Country/Region Selector Popover (K3) */}
       {regionPickerOpen && onRegionChange && (
-        <div className="rounded-[22px] bg-[#141B16] border border-white/[0.08] p-3.5 space-y-2.5">
+        <div className="rounded-[22px] bg-[#141414] border border-white/[0.08] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#9EA89F] flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-[#A1A1AA] flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
               Wilayah Tangga Lagu &amp; Katalog Lokal
             </span>
@@ -830,8 +830,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   }}
                   className={`h-8 px-3 rounded-full text-xs font-medium cursor-pointer transition-all ${
                     active
-                      ? 'bg-[var(--takt-accent)] text-[#0B0F0C] font-semibold'
-                      : 'bg-[#0B0F0C] border border-white/[0.08] text-white/75 hover:border-white/20'
+                      ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
+                      : 'bg-[#090909] border border-white/[0.08] text-white/75 hover:border-white/20'
                   }`}
                 >
                   {reg.label}
@@ -844,7 +844,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Session Resume Banner (F9) */}
       {savedSession && !currentTrack && onResumeSavedSession && (
-        <div className="rounded-[22px] bg-[#141B16] border border-[var(--takt-accent)]/30 p-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-[22px] bg-[#141414] border border-[var(--takt-accent)]/30 p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <TrackArtwork
               track={savedSession.track}
@@ -858,7 +858,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <p className="text-[13.5px] font-semibold text-white truncate">
                 {savedSession.track.title}
               </p>
-              <p className="text-[11.5px] text-[#9EA89F] truncate">{savedSession.track.artist}</p>
+              <p className="text-[11.5px] text-[#A1A1AA] truncate">{savedSession.track.artist}</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -868,7 +868,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 triggerHaptic(8);
                 onResumeSavedSession();
               }}
-              className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Lanjutkan</span>
@@ -909,7 +909,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={onRefresh}
-              className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Coba lagi</span>
@@ -945,11 +945,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   e.preventDefault();
                   onOpenContextMenu(track);
                 }}
-                className={`group flex items-center gap-2.5 pr-2.5 rounded-lg overflow-hidden bg-[#171E1A] hover:bg-[#212B25] transition-colors text-left cursor-pointer ${
-                  active ? 'ring-1 ring-[#B8E04A]/60' : ''
+                className={`group flex items-center gap-2.5 pr-2.5 rounded-lg overflow-hidden bg-[#181818] hover:bg-[#222222] transition-colors text-left cursor-pointer ${
+                  active ? 'ring-1 ring-[#FFFFFF]/60' : ''
                 }`}
               >
-                <div className="w-14 h-14 shrink-0 bg-[#0C100D] overflow-hidden rounded-l-lg">
+                <div className="w-14 h-14 shrink-0 bg-[#090909] overflow-hidden rounded-l-lg">
                   <TrackArtwork
                     track={track}
                     extraDataSaver={extraDataSaver}
@@ -961,7 +961,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <span
                   className={`text-[13px] font-semibold line-clamp-2 leading-tight flex-1 ${
-                    active ? 'text-[#B8E04A]' : 'text-[#F5F5F2]'
+                    active ? 'text-[#FFFFFF]' : 'text-[#F5F5F2]'
                   }`}
                 >
                   {track.title}
@@ -996,7 +996,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {isLoading && shelves.length === 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-12 rounded-lg bg-[#171E1A] animate-pulse" />
+            <div key={idx} className="h-12 rounded-lg bg-[#181818] animate-pulse" />
           ))}
         </div>
       )}
@@ -1048,12 +1048,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="space-y-6">
           {[0, 1].map((row) => (
             <div key={row} className="space-y-3">
-              <div className="h-6 w-44 rounded-full bg-[#141B16] animate-pulse" />
+              <div className="h-6 w-44 rounded-full bg-[#141414] animate-pulse" />
               <div className="flex gap-3.5 overflow-hidden">
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="w-[166px] h-[220px] shrink-0 rounded-[24px] bg-[#141B16] border border-white/[0.06] animate-pulse"
+                    className="w-[166px] h-[220px] shrink-0 rounded-[24px] bg-[#141414] border border-white/[0.06] animate-pulse"
                   />
                 ))}
               </div>

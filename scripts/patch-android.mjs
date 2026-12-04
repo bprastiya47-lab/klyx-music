@@ -236,6 +236,18 @@ export function patchManifestContent(content) {
     next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
   }
 
+  // Inject custom scheme deep-link `takt://auth` into MainActivity for seamless OAuth return
+  if (!next.includes('android:scheme="takt"') && next.includes('</activity>')) {
+    const deepLinkFilter = `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="takt" android:host="auth" />
+            </intent-filter>
+        </activity>`;
+    next = next.replace('</activity>', deepLinkFilter);
+  }
+
   return next;
 }
 
@@ -270,12 +282,12 @@ export function patchStylesXmlContent(content) {
   if (!next.includes('android:windowBackground')) {
     next = next.replace(
       closeStyle,
-      `        <item name="android:windowBackground">#0C100D</item>\n        <item name="android:statusBarColor">#0C100D</item>\n        <item name="android:navigationBarColor">#0C100D</item>\n    ${closeStyle}`
+      `        <item name="android:windowBackground">#090909</item>\n        <item name="android:statusBarColor">#090909</item>\n        <item name="android:navigationBarColor">#090909</item>\n    ${closeStyle}`
     );
   } else {
     next = next.replace(
       /<item name="android:windowBackground">[^<]*<\/item>/g,
-      '<item name="android:windowBackground">#0C100D</item>'
+      '<item name="android:windowBackground">#090909</item>'
     );
   }
   return next;
@@ -319,10 +331,13 @@ function runCheck() {
     fail('patchBuildGradleContent is not idempotent');
   }
 
-  const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n    </application>\n</manifest>\n`;
+  const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n        <activity android:name=".MainActivity">\n        </activity>\n    </application>\n</manifest>\n`;
   const onceManifest = patchManifestContent(sampleManifest);
   if (onceManifest !== patchManifestContent(onceManifest)) {
     fail('patchManifestContent is not idempotent');
+  }
+  if (!onceManifest.includes('android:scheme="takt"')) {
+    fail('patchManifestContent did not inject takt://auth deep link intent-filter');
   }
 
   const sampleStrings = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">TAKT</string>\n</resources>\n`;

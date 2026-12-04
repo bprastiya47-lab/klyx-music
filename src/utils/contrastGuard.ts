@@ -37,7 +37,7 @@ export function contrastRatio(hexA: string, hexB: string): number {
 export function ensureAccessibleColor(
   candidateHex: string,
   backgroundHex: string,
-  fallbackHex = '#B8E04A',
+  fallbackHex = '#FFFFFF',
   minRatio = 4.5
 ): string {
   if (contrastRatio(candidateHex, backgroundHex) >= minRatio) {

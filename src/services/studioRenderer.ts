@@ -59,12 +59,12 @@ export const STUDIO_TEMPLATES: readonly StudioTemplateMeta[] = [
   {
     id: 'warm-charcoal',
     name: 'Warm Charcoal',
-    bg: '#0C100D',
+    bg: '#090909',
     bgSecondary: '#18231B',
-    meshGlow: 'rgba(184, 224, 74, 0.24)',
+    meshGlow: 'rgba(255, 255, 255, 0.24)',
     fg: '#F5F5F2',
     muted: 'rgba(237,235,227,0.70)',
-    accent: '#B8E04A',
+    accent: '#FFFFFF',
     cardBg: 'rgba(16, 23, 18, 0.78)',
     cardBorder: 'rgba(255, 255, 255, 0.16)',
     isLight: false,
@@ -77,9 +77,9 @@ export const STUDIO_TEMPLATES: readonly StudioTemplateMeta[] = [
     meshGlow: 'rgba(140, 235, 110, 0.28)',
     fg: '#FAF9F4',
     muted: 'rgba(250,249,244,0.74)',
-    accent: '#B8E04A',
+    accent: '#FFFFFF',
     cardBg: 'rgba(10, 18, 13, 0.84)',
-    cardBorder: 'rgba(184, 224, 74, 0.34)',
+    cardBorder: 'rgba(255, 255, 255, 0.34)',
     isLight: false,
   },
   {
@@ -90,7 +90,7 @@ export const STUDIO_TEMPLATES: readonly StudioTemplateMeta[] = [
     meshGlow: 'rgba(216, 242, 121, 0.18)',
     fg: '#F2F0E8',
     muted: 'rgba(242,240,232,0.68)',
-    accent: '#D8F279',
+    accent: '#E4E4E7',
     cardBg: 'rgba(255, 255, 255, 0.10)',
     cardBorder: 'rgba(255, 255, 255, 0.26)',
     isLight: false,
@@ -98,12 +98,12 @@ export const STUDIO_TEMPLATES: readonly StudioTemplateMeta[] = [
   {
     id: 'neon-lime',
     name: 'Neon Lime',
-    bg: '#080C09',
+    bg: '#0D0D0D',
     bgSecondary: '#16280E',
     meshGlow: 'rgba(196, 242, 73, 0.32)',
     fg: '#F6FAEE',
     muted: 'rgba(246,250,238,0.74)',
-    accent: '#C4F249',
+    accent: '#FFFFFF',
     cardBg: 'rgba(196, 242, 73, 0.11)',
     cardBorder: 'rgba(196, 242, 73, 0.55)',
     isLight: false,
@@ -243,7 +243,7 @@ function drawGeometricCoverFallback(
 
   const grad = ctx.createLinearGradient(x, y, x + size, y + size);
   grad.addColorStop(0, '#1A271E');
-  grad.addColorStop(1, '#0C100D');
+  grad.addColorStop(1, '#090909');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, size, size);
 
@@ -283,7 +283,7 @@ function drawArtworkOrFallback(
   ctx.shadowBlur = 32;
   ctx.shadowOffsetY = 14;
   drawRoundedRect(ctx, x, y, size, size, Math.round(size * 0.14));
-  ctx.fillStyle = '#0C100D';
+  ctx.fillStyle = '#090909';
   ctx.fill();
   ctx.restore();
 
@@ -620,7 +620,7 @@ export function renderStudioPosterToCanvas(
       }
     }
 
-    drawMiniPlayerBarAndWaveform(ctx, 84, height - 130, width - 168, accent, '#EDEBE3', animTimeMs);
+    drawMiniPlayerBarAndWaveform(ctx, 84, height - 130, width - 168, accent, '#FFFFFF', animTimeMs);
   }
   // =========================================================================
   // MODE 2: MULTI-TRACK EDITORIAL POSTER (1–5 LAGU ALA AUVALYS)

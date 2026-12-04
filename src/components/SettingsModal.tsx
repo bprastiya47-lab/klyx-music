@@ -99,8 +99,8 @@ const THEME_OPTIONS: Array<{ id: NonNullable<AppPreferences['surfaceTheme']>; la
 ];
 
 const ACCENT_OPTIONS: Array<{ id: AccentTheme; label: string; dot: string }> = [
-  { id: 'lime', label: 'Neon Lime', dot: '#B8E04A' },
-  { id: 'white', label: 'Bone White', dot: '#EDEBE3' },
+  { id: 'lime', label: 'Neon Lime', dot: '#FFFFFF' },
+  { id: 'white', label: 'Bone White', dot: '#FFFFFF' },
 ];
 
 const ToggleSwitch: React.FC<{
@@ -118,11 +118,11 @@ const ToggleSwitch: React.FC<{
       onChange();
     }}
     className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-      checked ? 'bg-[#B8E04A]' : 'bg-white/15'
+      checked ? 'bg-[#FFFFFF]' : 'bg-white/15'
     }`}
   >
     <span
-      className={`block w-5 h-5 rounded-full bg-[#0C100D] shadow transition-transform ${
+      className={`block w-5 h-5 rounded-full bg-[#090909] shadow transition-transform ${
         checked ? 'translate-x-5' : 'translate-x-0'
       }`}
     />
@@ -264,14 +264,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-[85] bg-[#0C100D] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[85] bg-[#090909] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Pengaturan TAKT"
         >
           {/* Sticky Clean Top Header */}
           <header
-            className="shrink-0 px-5 pb-3.5 border-b border-white/[0.06] bg-[#0C100D]/95 backdrop-blur-xl flex items-center justify-between gap-3"
+            className="shrink-0 px-5 pb-3.5 border-b border-white/[0.06] bg-[#090909]/95 backdrop-blur-xl flex items-center justify-between gap-3"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="flex items-center gap-3">
@@ -279,11 +279,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup Pengaturan"
-                className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-[#EDEBE3] flex items-center justify-center cursor-pointer"
+                className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-[#FFFFFF] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
-              <h2 className="font-display text-lg font-bold text-[#EDEBE3]">Pengaturan</h2>
+              <h2 className="font-display text-lg font-bold text-[#FFFFFF]">Pengaturan</h2>
             </div>
             <PWAInstallButton />
           </header>
@@ -292,11 +292,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-5 pb-16">
             <div className="max-w-2xl mx-auto space-y-7">
               {/* 1. KARTU PROFIL & AKUN */}
-              <section className="rounded-2xl bg-[#141B16] border border-white/[0.07] p-5 space-y-4">
+              <section className="rounded-2xl bg-[#141414] border border-white/[0.07] p-5 space-y-4">
                 {userProfile ? (
                   <>
                     <div className="flex items-center gap-3.5">
-                      <div className="w-14 h-14 rounded-full bg-[#1E2821] border border-[#B8E04A]/40 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#B8E04A]">
+                      <div className="w-14 h-14 rounded-full bg-[#1E2821] border border-[#FFFFFF]/40 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#FFFFFF]">
                         {userProfile.avatarUrl ? (
                           <img
                             src={userProfile.avatarUrl}
@@ -309,7 +309,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-display text-base font-bold text-[#EDEBE3] truncate">
+                        <p className="font-display text-base font-bold text-[#FFFFFF] truncate">
                           {userProfile.name}
                         </p>
                         {userProfile.email && (
@@ -317,7 +317,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                           {userProfile.providers.google && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B8E04A]/15 text-[#B8E04A] text-[10.5px] font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[10.5px] font-semibold">
                               <Check className="w-3 h-3" /> Google
                             </span>
                           )}
@@ -335,7 +335,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={handleSyncNow}
                         disabled={syncing}
-                        className="h-10 rounded-full bg-[#B8E04A] hover:bg-[#C9EE63] text-[#0C100D] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#C9EE63] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                         <span>{syncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
@@ -353,11 +353,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <>
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-[#1C261F] flex items-center justify-center text-[#B8E04A] shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-[#1C261F] flex items-center justify-center text-[#FFFFFF] shrink-0">
                         <User className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-base font-bold text-[#EDEBE3]">
+                        <h3 className="font-display text-base font-bold text-[#FFFFFF]">
                           Masuk ke TAKT
                         </h3>
                         <p className="text-xs text-white/60 leading-snug">
@@ -370,13 +370,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleStartOAuth('google')}
-                        className="w-full h-11 px-4 rounded-full bg-[#EDEBE3] hover:bg-white text-[#0C100D] text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
+                        className="w-full h-11 px-4 rounded-full bg-[#FFFFFF] hover:bg-white text-[#090909] text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
                       >
                         <span className="inline-flex items-center gap-2.5">
                           <Cloud className="w-4 h-4" />
                           <span>Masuk dengan Google</span>
                         </span>
-                        <span className="text-[10.5px] font-medium text-[#0C100D]/70">
+                        <span className="text-[10.5px] font-medium text-[#090909]/70">
                           Drive · YT Music · Sosial
                         </span>
                       </button>
@@ -384,10 +384,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleStartOAuth('spotify')}
-                        className="w-full h-11 px-4 rounded-full bg-[#1B241E] hover:bg-[#233027] border border-white/10 text-[#EDEBE3] text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
+                        className="w-full h-11 px-4 rounded-full bg-[#1D1D1D] hover:bg-[#262626] border border-white/10 text-[#FFFFFF] text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
                       >
                         <span className="inline-flex items-center gap-2.5">
-                          <Sparkles className="w-4 h-4 text-[#B8E04A]" />
+                          <Sparkles className="w-4 h-4 text-[#FFFFFF]" />
                           <span>Hubungkan Spotify</span>
                         </span>
                         <span className="text-[10.5px] text-white/55">
@@ -400,14 +400,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void startOAuthLogin('google', { googleExtraScope: 'locker' })}
-                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#EDEBE3] cursor-pointer"
+                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
                         >
                           Aktifkan Cloud Locker
                         </button>
                         <button
                           type="button"
                           onClick={() => void startOAuthLogin('google', { googleExtraScope: 'youtube' })}
-                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#EDEBE3] cursor-pointer"
+                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
                         >
                           Sync YouTube Music
                         </button>
@@ -417,7 +417,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
 
                 {authNotice && (
-                  <p className="text-xs text-[#B8E04A] leading-snug">{authNotice}</p>
+                  <p className="text-xs text-[#FFFFFF] leading-snug">{authNotice}</p>
                 )}
 
                 {/* Display Name (local listener name) */}
@@ -432,14 +432,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) =>
                       onUpdatePreferences({ listenerName: e.target.value.slice(0, 32) })
                     }
-                    className="w-44 h-8 px-3 rounded-lg bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3] text-right focus:outline-none focus:border-[#B8E04A]"
+                    className="w-44 h-8 px-3 rounded-lg bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] text-right focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
 
                 {/* Discord Rich Presence (Windows Desktop) */}
                 <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-[#EDEBE3]">Discord Rich Presence</p>
+                    <p className="text-xs font-semibold text-[#FFFFFF]">Discord Rich Presence</p>
                     <p className="text-[11px] text-white/50">
                       Tampilkan lagu yang sedang diputar di profil Discord Desktop
                     </p>
@@ -455,7 +455,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className={`h-8 px-3.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
                       preferences.discordRpcEnabled !== false
-                        ? 'bg-[#B8E04A] text-[#0C100D]'
+                        ? 'bg-[#FFFFFF] text-[#090909]'
                         : 'bg-white/[0.08] text-white/65'
                     }`}
                   >
@@ -469,13 +469,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-white/45">
                   Pemutaran &amp; Audio
                 </h3>
-                <div className="rounded-2xl bg-[#141B16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.06] divide-y divide-white/[0.06]">
                   {/* Kualitas Streaming */}
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center gap-3">
-                      <Volume2 className="w-4 h-4 text-[#B8E04A] shrink-0" />
+                      <Volume2 className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Kualitas Streaming</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Kualitas Streaming</p>
                         <p className="text-xs text-white/50">
                           Sesuaikan kejernihan audio dengan kecepatan jaringan
                         </p>
@@ -489,7 +489,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onClick={() => onUpdatePreferences({ audioQuality: q.id })}
                           className={`h-8 rounded-full text-xs font-semibold cursor-pointer ${
                             preferences.audioQuality === q.id
-                              ? 'bg-[#B8E04A] text-[#0C100D]'
+                              ? 'bg-[#FFFFFF] text-[#090909]'
                               : 'bg-white/[0.05] text-white/70 hover:text-white'
                           }`}
                         >
@@ -510,9 +510,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="w-full p-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <Sliders className="w-4 h-4 text-[#B8E04A] shrink-0" />
+                        <Sliders className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-[#EDEBE3]">Equalizer &amp; DSP</p>
+                          <p className="text-sm font-medium text-[#FFFFFF]">Equalizer &amp; DSP</p>
                           <p className="text-xs text-white/50 truncate">
                             AutoEQ headphone, Slowed+Reverb, 8D Spatial &amp; Ambience
                           </p>
@@ -527,7 +527,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <Clock className="w-4 h-4 text-white/60 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#EDEBE3]">Crossfade</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Crossfade</p>
                         <p className="text-xs text-white/50">
                           Transisi halus antar lagu ({preferences.crossfadeSec} detik)
                         </p>
@@ -543,7 +543,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onUpdatePreferences({ crossfadeSec: Number(e.target.value) })
                       }
                       aria-label="Durasi Crossfade"
-                      className="w-24 accent-[#B8E04A]"
+                      className="w-24 accent-[#FFFFFF]"
                     />
                   </div>
 
@@ -552,7 +552,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <Radio className="w-4 h-4 text-white/60 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#EDEBE3]">Auto-Radio</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Auto-Radio</p>
                         <p className="text-xs text-white/50">
                           Putar lagu serupa otomatis saat antrean selesai
                         </p>
@@ -572,7 +572,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <FastForward className="w-4 h-4 text-white/60 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#EDEBE3]">Lewati Bagian Senyap</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Lewati Bagian Senyap</p>
                         <p className="text-xs text-white/50">
                           Pangkas jeda hening panjang di awal atau akhir lagu
                         </p>
@@ -592,7 +592,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <EyeOff className="w-4 h-4 text-white/60 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#EDEBE3]">Mode Hemat Data</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Mode Hemat Data</p>
                         <p className="text-xs text-white/50">
                           Kurangi pemakaian kuota gambar &amp; audio ({formatBytes(sessionBytes)} sesi ini)
                         </p>
@@ -612,12 +612,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-white/45">
                   Tampilan
                 </h3>
-                <div className="rounded-2xl bg-[#141B16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.06] divide-y divide-white/[0.06]">
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center gap-3">
-                      <Palette className="w-4 h-4 text-[#B8E04A] shrink-0" />
+                      <Palette className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Tema Permukaan</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Tema Permukaan</p>
                         <p className="text-xs text-white/50">Pilih suasana layar yang paling nyaman</p>
                       </div>
                     </div>
@@ -629,7 +629,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onClick={() => onUpdatePreferences({ surfaceTheme: tm.id })}
                           className={`h-8 rounded-full text-xs font-semibold cursor-pointer ${
                             (preferences.surfaceTheme || 'warm') === tm.id
-                              ? 'bg-[#B8E04A] text-[#0C100D]'
+                              ? 'bg-[#FFFFFF] text-[#090909]'
                               : 'bg-white/[0.05] text-white/70 hover:text-white'
                           }`}
                         >
@@ -641,7 +641,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium text-[#EDEBE3]">Aksen Warna</p>
+                      <p className="text-sm font-medium text-[#FFFFFF]">Aksen Warna</p>
                       <p className="text-xs text-white/50">Warna sorotan tombol &amp; spektrum</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -652,7 +652,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onClick={() => onUpdatePreferences({ accentTheme: ac.id })}
                           aria-label={`Aksen ${ac.label}`}
                           className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
-                            preferences.accentTheme === ac.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141B16]' : ''
+                            preferences.accentTheme === ac.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141414]' : ''
                           }`}
                           style={{ backgroundColor: ac.dot }}
                         />
@@ -664,7 +664,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <Globe className="w-4 h-4 text-white/60 shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Bahasa &amp; Wilayah</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Bahasa &amp; Wilayah</p>
                         <p className="text-xs text-white/50">Bahasa antarmuka dan tangga lagu</p>
                       </div>
                     </div>
@@ -675,7 +675,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={(e) =>
                           onUpdatePreferences({ language: e.target.value as AppLanguage })
                         }
-                        className="h-8 px-2.5 rounded-lg bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3]"
+                        className="h-8 px-2.5 rounded-lg bg-[#090909] border border-white/10 text-xs text-[#FFFFFF]"
                       >
                         <option value="id">Indonesia</option>
                         <option value="en">English</option>
@@ -686,7 +686,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={(e) =>
                           onUpdatePreferences({ regionCode: e.target.value as RegionCode })
                         }
-                        className="h-8 px-2.5 rounded-lg bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3]"
+                        className="h-8 px-2.5 rounded-lg bg-[#090909] border border-white/10 text-xs text-[#FFFFFF]"
                       >
                         {REGION_OPTIONS.map((r) => (
                           <option key={r.code} value={r.code}>
@@ -704,12 +704,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-white/45">
                   Penyimpanan &amp; Offline
                 </h3>
-                <div className="rounded-2xl bg-[#141B16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.06] divide-y divide-white/[0.06]">
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
-                        <HardDrive className="w-4 h-4 text-[#B8E04A]" />
-                        <span className="text-sm font-medium text-[#EDEBE3]">Penyimpanan Offline</span>
+                        <HardDrive className="w-4 h-4 text-[#FFFFFF]" />
+                        <span className="text-sm font-medium text-[#FFFFFF]">Penyimpanan Offline</span>
                       </div>
                       <span className="font-mono text-xs text-white/65">
                         {formatBytes(offlineUsedBytes)} / {preferences.offlineLimitMb} MB
@@ -717,7 +717,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#B8E04A]"
+                        className="h-full rounded-full bg-[#FFFFFF]"
                         style={{ width: `${offlineUsagePct}%` }}
                       />
                     </div>
@@ -729,7 +729,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={(e) =>
                           onUpdatePreferences({ offlineLimitMb: Number(e.target.value) })
                         }
-                        className="h-7 px-2 rounded-lg bg-[#0C100D] border border-white/10 text-xs text-[#EDEBE3]"
+                        className="h-7 px-2 rounded-lg bg-[#090909] border border-white/10 text-xs text-[#FFFFFF]"
                       >
                         {[250, 500, 1000, 2000].map((mb) => (
                           <option key={mb} value={mb}>
@@ -748,7 +748,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <Download className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Cadangan Terenkripsi</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Cadangan Terenkripsi</p>
                         <p className="text-xs text-white/50">
                           {backupStatus || `Ekspor playlist & riwayat (${wrappedSummary.totalMinutes} mnt diputar)`}
                         </p>
@@ -768,7 +768,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <Trash2 className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Bersihkan Cache</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Bersihkan Cache</p>
                         <p className="text-xs text-white/50">
                           Hapus cache katalog sementara &amp; riwayat pencarian
                         </p>
@@ -784,12 +784,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-white/45">
                   Privasi &amp; Keluarga
                 </h3>
-                <div className="rounded-2xl bg-[#141B16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.06] divide-y divide-white/[0.06]">
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Shield className="w-4 h-4 text-[#B8E04A] shrink-0" />
+                      <Shield className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Mode Anak</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Mode Anak</p>
                         <p className="text-xs text-white/50">
                           Saring konten eksplisit untuk pengalaman ramah keluarga
                         </p>
@@ -804,7 +804,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium text-[#EDEBE3]">Sumber Pribadi</p>
+                      <p className="text-sm font-medium text-[#FFFFFF]">Sumber Pribadi</p>
                       <p className="text-xs text-white/50">
                         {privateSrc.baseUrl ? 'Server pribadi terhubung' : 'Belum ada server pribadi'}
                       </p>
@@ -821,7 +821,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="w-full p-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left cursor-pointer"
                     >
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">
+                        <p className="text-sm font-medium text-[#FFFFFF]">
                           Izinkan Pemutaran Latar Belakang
                         </p>
                         <p className="text-xs text-white/50">
@@ -839,12 +839,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-white/45">
                   Tentang &amp; Bantuan
                 </h3>
-                <div className="rounded-2xl bg-[#141B16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.06] divide-y divide-white/[0.06]">
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <Info className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Versi TAKT</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Versi TAKT</p>
                         <p className="text-xs text-white/50">
                           TAKT v4.2 {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
                         </p>
@@ -864,7 +864,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <RotateCcw className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#EDEBE3]">Putar Ulang Intro TAKT</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Putar Ulang Intro TAKT</p>
                         <p className="text-xs text-white/50">Tampilkan animasi pembuka kembali</p>
                       </div>
                     </div>
@@ -881,7 +881,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center gap-3">
                         <Activity className="w-4 h-4 text-white/55" />
                         <div>
-                          <p className="text-sm font-medium text-[#EDEBE3]">Diagnostik Lanjutan</p>
+                          <p className="text-sm font-medium text-[#FFFFFF]">Diagnostik Lanjutan</p>
                           <p className="text-xs text-white/50">
                             Cek kesehatan sumber katalog &amp; log teknis
                           </p>
@@ -901,7 +901,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             type="button"
                             onClick={() => void handleRunDiagnostics()}
                             disabled={diagLoading}
-                            className="h-8 px-3.5 rounded-full bg-[#B8E04A] text-[#0C100D] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${diagLoading ? 'animate-spin' : ''}`} />
                             <span>{diagLoading ? 'Memeriksa...' : 'Periksa Sumber'}</span>
@@ -941,12 +941,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             {diagItems.map((item) => (
                               <div
                                 key={item.id}
-                                className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#0C100D] border border-white/[0.06]"
+                                className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#090909] border border-white/[0.06]"
                               >
                                 <span className="text-white/80 truncate">{item.label}</span>
                                 <span
                                   className={`font-mono text-[10.5px] ${
-                                    item.status === 'ok' ? 'text-[#B8E04A]' : 'text-amber-300'
+                                    item.status === 'ok' ? 'text-[#FFFFFF]' : 'text-amber-300'
                                   }`}
                                 >
                                   {item.status === 'ok'

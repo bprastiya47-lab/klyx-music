@@ -200,7 +200,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
       ctx.scale(dpr, dpr);
 
       // Matte dark-green instrument screen
-      ctx.fillStyle = '#080C09';
+      ctx.fillStyle = '#0D0D0D';
       ctx.fillRect(0, 0, w, h);
 
       // Precision vertical & horizontal graticule grid
@@ -233,7 +233,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
 
       // Waveform trace (Lime accent)
       ctx.lineWidth = 2;
-      ctx.strokeStyle = analyzingMode ? '#9EA89F' : '#C6F432';
+      ctx.strokeStyle = analyzingMode ? '#A1A1AA' : '#FFFFFF';
       ctx.beginPath();
 
       if (samples && samples.length > 0 && !analyzingMode) {
@@ -630,7 +630,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
             exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#101612] border-t sm:border border-white/[0.10] shadow-[0_30px_90px_rgba(0,0,0,0.85)] overflow-hidden"
+            className="w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#121212] border-t sm:border border-white/[0.10] shadow-[0_30px_90px_rgba(0,0,0,0.85)] overflow-hidden"
           >
             <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
               <div className="w-10 h-1 rounded-full bg-white/20" />
@@ -639,10 +639,10 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
             {/* Instrument Header */}
             <div className="px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-[#F5F7F5]">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-[#FFFFFF]">
                   TAKT Listen
                 </h2>
-                <p className="font-mono text-[11px] text-[#9EA89F] mt-0.5">
+                <p className="font-mono text-[11px] text-[#A1A1AA] mt-0.5">
                   Osiloskop Input · AudD &amp; LRCLIB
                 </p>
               </div>
@@ -664,7 +664,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                 <div className="space-y-4">
                   {/* Top Metering Readout Strip */}
                   <div className="flex items-center justify-between font-mono text-[11px] tabular-nums">
-                    <div className="flex items-center gap-2 text-[#F5F7F5]">
+                    <div className="flex items-center gap-2 text-[#FFFFFF]">
                       {phase === 'analyzing' ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
                       ) : (
@@ -676,13 +676,13 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                           : `Sampling · 0${secondsLeft}.0 s`}
                       </span>
                     </div>
-                    <span className="text-[#9EA89F]">
+                    <span className="text-[#A1A1AA]">
                       {dbReadout <= -59 ? '-∞ dBFS' : `${dbReadout.toFixed(1)} dBFS`}
                     </span>
                   </div>
 
                   {/* Live Oscilloscope Well */}
-                  <div className="rounded-[20px] border border-white/[0.08] bg-[#080C09] overflow-hidden">
+                  <div className="rounded-[20px] border border-white/[0.08] bg-[#0D0D0D] overflow-hidden">
                     <canvas
                       ref={scopeCanvasRef}
                       className="w-full h-[132px] block"
@@ -693,7 +693,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                   {/* Precision Horizontal VU-Meter with dB Scale */}
                   <div className="space-y-1.5">
                     <div
-                      className="grid gap-[2px] h-4 bg-[#080C09] p-1 border border-white/[0.07] rounded-full overflow-hidden"
+                      className="grid gap-[2px] h-4 bg-[#0D0D0D] p-1 border border-white/[0.07] rounded-full overflow-hidden"
                       style={{ gridTemplateColumns: `repeat(${VU_SEGMENTS}, minmax(0, 1fr))` }}
                       aria-label="VU-meter level input mikrofon"
                     >
@@ -705,9 +705,9 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
 
                         let bg = 'rgba(245, 247, 245, 0.07)';
                         if (isPeak) {
-                          bg = '#C6F432';
+                          bg = '#FFFFFF';
                         } else if (isLit) {
-                          bg = isHotZone ? '#C6F432' : isMidZone ? '#F5F7F5' : '#6A7B6D';
+                          bg = isHotZone ? '#FFFFFF' : isMidZone ? '#FFFFFF' : '#6A7B6D';
                         }
 
                         return (
@@ -729,15 +729,15 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#9EA89F] leading-relaxed">{statusDetail}</p>
+                  <p className="text-xs text-[#A1A1AA] leading-relaxed">{statusDetail}</p>
 
                   {/* Live Captured Lyric Transcript */}
                   {liveTranscript && (
                     <div className="border-t border-white/[0.06] pt-3">
-                      <p className="font-mono text-[10px] text-[#9EA89F]">
+                      <p className="font-mono text-[10px] text-[#A1A1AA]">
                         Transkripsi Langsung
                       </p>
-                      <p className="font-display text-lg italic text-[#F5F7F5] mt-1">
+                      <p className="font-display text-lg italic text-[#FFFFFF] mt-1">
                         &ldquo;{liveTranscript}&rdquo;
                       </p>
                     </div>
@@ -748,7 +748,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       <button
                         type="button"
                         onClick={stopEarlyAndAnalyze}
-                        className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold transition-colors cursor-pointer takt-lime-glow"
+                        className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold transition-colors cursor-pointer "
                       >
                         Analisis Sekarang
                       </button>
@@ -768,17 +768,17 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       <button
                         type="button"
                         onClick={startListening}
-                        className="inline-flex items-center gap-1.5 text-xs text-[#9EA89F] hover:text-[#F5F7F5] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs text-[#A1A1AA] hover:text-[#FFFFFF] cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Dengar Lagi</span>
                       </button>
                     </div>
 
-                    <h3 className="font-display text-2xl font-bold text-[#F5F7F5]">
+                    <h3 className="font-display text-2xl font-bold text-[#FFFFFF]">
                       {matchResult.title}
                     </h3>
-                    <p className="text-sm text-[#9EA89F]">
+                    <p className="text-sm text-[#A1A1AA]">
                       {matchResult.artist}
                       {matchResult.album ? ` · ${matchResult.album}` : ''}
                     </p>
@@ -792,7 +792,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
 
                   {matchResult.tracks.length > 0 ? (
                     <div className="space-y-2">
-                      <p className="font-mono text-[11px] text-[#9EA89F] pb-1">
+                      <p className="font-mono text-[11px] text-[#A1A1AA] pb-1">
                         Siap Diputar Durasi Penuh
                       </p>
                       {matchResult.tracks.slice(0, 3).map((track) => {
@@ -803,7 +803,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                         return (
                           <div
                             key={track.id}
-                            className="p-2.5 rounded-2xl bg-[#141B16] border border-white/[0.06] flex items-center gap-3"
+                            className="p-2.5 rounded-2xl bg-[#141414] border border-white/[0.06] flex items-center gap-3"
                           >
                             <TrackArtwork
                               track={track}
@@ -814,10 +814,10 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                             />
 
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-[#F5F7F5] truncate">
+                              <p className="text-sm font-semibold text-[#FFFFFF] truncate">
                                 {track.title}
                               </p>
-                              <p className="text-xs text-[#9EA89F] truncate">
+                              <p className="text-xs text-[#A1A1AA] truncate">
                                 {track.artist} ·{' '}
                                 <span className="font-mono tabular-nums">
                                   {formatDuration(track.duration)}
@@ -832,7 +832,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                                   if (active) onTogglePlayPause();
                                   else onPlayTrack(track, matchResult.tracks);
                                 }}
-                                className="min-h-[38px] px-4 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="min-h-[38px] px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 {active && isPlaying ? (
                                   <>
@@ -875,7 +875,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       })}
                     </div>
                   ) : (
-                    <p className="text-xs text-[#9EA89F]">
+                    <p className="text-xs text-[#A1A1AA]">
                       Lagu teridentifikasi, namun belum ada stream langsung yang cocok. Coba cari
                       judulnya di menu Eksplorasi.
                     </p>
@@ -895,12 +895,12 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       )}
                     </div>
                     <div className="space-y-1">
-                      <p className="text-sm font-semibold text-[#F5F7F5]">
+                      <p className="text-sm font-semibold text-[#FFFFFF]">
                         {phase === 'error'
                           ? 'Akses Mikrofon Tidak Aktif'
                           : 'Lagu Belum Terdeteksi'}
                       </p>
-                      <p className="text-xs text-[#9EA89F] leading-relaxed">
+                      <p className="text-xs text-[#A1A1AA] leading-relaxed">
                         {errorMsg || statusDetail}
                       </p>
                     </div>
@@ -909,7 +909,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                     <button
                       type="button"
                       onClick={startListening}
-                      className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      className="min-h-[42px] px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Rekam Ulang</span>
@@ -930,7 +930,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
 
               {/* Listen Controls, Mic Picker, History & 3-Layer Diagnostics Panel */}
               <div className="pt-4 border-t border-white/[0.06] space-y-2.5">
-                <label className="flex items-center justify-between gap-2 text-xs text-[#9EA89F] cursor-pointer">
+                <label className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA] cursor-pointer">
                   <span>Jeda musik saat mendengarkan</span>
                   <input
                     type="checkbox"
@@ -940,12 +940,12 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                   />
                 </label>
                 {audioDevices.length > 1 && (
-                  <label className="flex items-center justify-between gap-2 text-xs text-[#9EA89F]">
+                  <label className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
                     <span>Input Mikrofon</span>
                     <select
                       value={selectedDeviceId}
                       onChange={(e) => setSelectedDeviceId(e.target.value)}
-                      className="max-w-[200px] h-8 px-2.5 rounded-lg bg-[#141B16] border border-white/[0.10] text-xs text-[#EDEBE3]"
+                      className="max-w-[200px] h-8 px-2.5 rounded-lg bg-[#141414] border border-white/[0.10] text-xs text-[#FFFFFF]"
                     >
                       <option value="">Default Sistem</option>
                       {audioDevices.map((d) => (
@@ -993,7 +993,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
               >
                 <label
                   htmlFor="takt-listen-lyric-input"
-                  className="block text-xs font-medium text-[#9EA89F]"
+                  className="block text-xs font-medium text-[#A1A1AA]"
                 >
                   Atau cocokkan lewat sepenggal lirik (LRCLIB)
                 </label>
@@ -1007,13 +1007,13 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                       onChange={(e) => setManualLyricInput(e.target.value)}
                       placeholder="Ketik penggalan lirik yang terdengar..."
                       maxLength={180}
-                      className="w-full h-10 pl-10 pr-3 rounded-full bg-[#141B16] border border-white/[0.08] focus:border-[var(--takt-accent)] text-xs text-[#F5F7F5] placeholder:text-white/35 focus:outline-none"
+                      className="w-full h-10 pl-10 pr-3 rounded-full bg-[#141414] border border-white/[0.08] focus:border-[var(--takt-accent)] text-xs text-[#FFFFFF] placeholder:text-white/35 focus:outline-none"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={manualLyricInput.trim().length < 3 || phase === 'analyzing'}
-                    className="h-10 px-4 rounded-full bg-[#F5F7F5] hover:bg-white disabled:opacity-35 text-[#0B0F0C] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                    className="h-10 px-4 rounded-full bg-[#FFFFFF] hover:bg-white disabled:opacity-35 text-[#090909] text-xs font-semibold transition-colors cursor-pointer shrink-0"
                   >
                     Cocokkan
                   </button>
