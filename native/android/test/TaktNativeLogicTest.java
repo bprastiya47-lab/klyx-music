@@ -1,5 +1,6 @@
 package __TAKT_PACKAGE__;
 
+import java.io.File;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.util.Arrays;
@@ -157,5 +158,41 @@ public class TaktNativeLogicTest {
 
         assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5"));
         assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"));
+    }
+
+    @Test
+    public void testUriSecurityValidatorBlocksTraversalHttpAndForeignContent() throws Exception {
+        // S7/S11: Cleartext http:// and disallowed hosts must be rejected
+        assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("http://rr1.googlevideo.com/videoplayback", null));
+        assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("https://evil.example/audio.mp3", null));
+        assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("https://127.0.0.1/secret", null));
+        assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("https://user:pass@api.audius.co/v1/tracks/1/stream", null));
+        assertTrue(UriSecurityValidator.isAllowedHttpsStreamUrl("https://rr1---sn-test.googlevideo.com/videoplayback", null));
+        assertTrue(UriSecurityValidator.isAllowedHttpsStreamUrl("https://takt-music.vercel.app/api/media-proxy?url=x", "takt-music.vercel.app"));
+
+        // S7: file:// allowed ONLY inside app private files dir; ../ traversal blocked
+        File fakeFilesDir = new File(System.getProperty("java.io.tmpdir"), "takt-sec-test-" + System.nanoTime());
+        File offlineDir = new File(fakeFilesDir, "offline");
+        assertTrue(offlineDir.mkdirs());
+        File validAudio = new File(offlineDir, "track1.audio");
+        assertTrue(validAudio.createNewFile());
+        try {
+            assertTrue(UriSecurityValidator.isSafePrivateFileUri(validAudio.toURI().toString(), fakeFilesDir));
+            String traversalUri = fakeFilesDir.toURI().toString() + "offline/../../etc/passwd";
+            assertFalse(UriSecurityValidator.isSafePrivateFileUri(traversalUri, fakeFilesDir));
+            assertFalse(UriSecurityValidator.isSafePrivateFileUri("file:///data/data/other.app/secret.db", fakeFilesDir));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            validAudio.delete();
+            //noinspection ResultOfMethodCallIgnored
+            offlineDir.delete();
+            //noinspection ResultOfMethodCallIgnored
+            fakeFilesDir.delete();
+        }
+
+        // S7: content:// allowed ONLY for TAKT's own FileProvider authority
+        String ownAuthority = "id.my.ohternyatapedia.takt.fileprovider";
+        assertTrue(UriSecurityValidator.isSafeOwnFileProviderUri("content://" + ownAuthority + "/offline/a.audio", ownAuthority));
+        assertFalse(UriSecurityValidator.isSafeOwnFileProviderUri("content://com.android.contacts/contacts", ownAuthority));
     }
 }

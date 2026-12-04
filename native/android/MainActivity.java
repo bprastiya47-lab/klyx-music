@@ -48,10 +48,28 @@ public class MainActivity extends BridgeActivity {
         boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(isDebuggable);
 
+        // Configure unified API base URL injected by patch-android.mjs (S5)
+        try {
+            int apiBaseResId = getResources().getIdentifier("takt_api_base", "string", getPackageName());
+            if (apiBaseResId != 0) {
+                String apiBase = getString(apiBaseResId);
+                if (apiBase != null && apiBase.startsWith("https://")) {
+                    TaktStreamResolver.setApiBaseUrl(apiBase);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to read takt_api_base string resource", t);
+        }
+
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView wv = this.bridge.getWebView();
             WebSettings ws = wv.getSettings();
             ws.setMediaPlaybackRequiresUserGesture(false);
+            // Harden WebView against local file / content provider exposure (Tahap 3.1)
+            ws.setAllowFileAccess(false);
+            ws.setAllowContentAccess(false);
+            ws.setAllowFileAccessFromFileURLs(false);
+            ws.setAllowUniversalAccessFromFileURLs(false);
             wv.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {

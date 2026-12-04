@@ -379,11 +379,38 @@ public class TaktPlayerPlugin extends Plugin {
         String videoId = safeOptString(item, "videoId", "");
         String quality = safeOptString(item, "quality", "normal");
 
+        String ownAuthority = getContext().getPackageName() + ".fileprovider";
+        String apiHost = null;
+        try {
+            apiHost = java.net.URI.create(TaktStreamResolver.getApiBaseUrl()).getHost();
+        } catch (Throwable ignored) {}
+
         Uri mediaUri;
-        if (!localFileUri.isEmpty() && (localFileUri.startsWith("file://") || localFileUri.startsWith("content://"))) {
-            mediaUri = Uri.parse(localFileUri);
-        } else if (!streamUrl.isEmpty() && (streamUrl.startsWith("http://") || streamUrl.startsWith("https://"))) {
-            mediaUri = Uri.parse(streamUrl);
+        if (!localFileUri.isEmpty()) {
+            if (UriSecurityValidator.isSafePrivateFileUri(localFileUri, getContext().getFilesDir())
+                || UriSecurityValidator.isSafeOwnFileProviderUri(localFileUri, ownAuthority)) {
+                mediaUri = Uri.parse(localFileUri);
+            } else {
+                if (rejectedOut != null) {
+                    JSObject rej = new JSObject();
+                    rej.put("mediaId", id);
+                    rej.put("reason", "UNSAFE_LOCAL_URI");
+                    rejectedOut.put(rej);
+                }
+                return null;
+            }
+        } else if (!streamUrl.isEmpty()) {
+            if (UriSecurityValidator.isAllowedHttpsStreamUrl(streamUrl, apiHost)) {
+                mediaUri = Uri.parse(streamUrl);
+            } else {
+                if (rejectedOut != null) {
+                    JSObject rej = new JSObject();
+                    rej.put("mediaId", id);
+                    rej.put("reason", "UNSAFE_STREAM_URL");
+                    rejectedOut.put(rej);
+                }
+                return null;
+            }
         } else if (!videoId.isEmpty()) {
             mediaUri = Uri.parse("takt://track/" + Uri.encode(id)
                 + "?v=" + Uri.encode(videoId)
@@ -1034,7 +1061,11 @@ public class TaktPlayerPlugin extends Plugin {
                 File tmpFile = null;
                 try {
                     String targetUrl = null;
-                    if (streamUrl != null && (streamUrl.startsWith("http://") || streamUrl.startsWith("https://"))) {
+                    String apiHost = null;
+                    try {
+                        apiHost = java.net.URI.create(TaktStreamResolver.getApiBaseUrl()).getHost();
+                    } catch (Throwable ignored) {}
+                    if (streamUrl != null && UriSecurityValidator.isAllowedHttpsStreamUrl(streamUrl, apiHost)) {
                         targetUrl = streamUrl;
                     } else if (videoId != null && !videoId.trim().isEmpty()) {
                         TaktStreamResolver.ResolvedStream resolved =
