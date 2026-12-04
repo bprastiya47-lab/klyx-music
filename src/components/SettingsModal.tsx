@@ -394,6 +394,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           {authCaps.spotifyConfigured ? 'Sync Playlist' : 'Opsional'}
                         </span>
                       </button>
+
+                      {/* Incremental Google Scopes (never combined in one request) */}
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void startOAuthLogin('google', { googleExtraScope: 'locker' })}
+                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#EDEBE3] cursor-pointer"
+                        >
+                          Aktifkan Cloud Locker
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void startOAuthLogin('google', { googleExtraScope: 'youtube' })}
+                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#EDEBE3] cursor-pointer"
+                        >
+                          Sync YouTube Music
+                        </button>
+                      </div>
                     </div>
                   </>
                 )}

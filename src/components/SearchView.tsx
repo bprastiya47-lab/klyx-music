@@ -402,7 +402,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   }, [query, suggestions]);
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-36 md:pb-24">
       {/* Header + Pill Search Input */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">

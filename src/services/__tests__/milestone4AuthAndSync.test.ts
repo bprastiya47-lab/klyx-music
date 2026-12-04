@@ -24,15 +24,36 @@ describe('Milestone 4: S15 Token Vault, OAuth PKCE & Cloud Sync Merge', () => {
     expect(pkce.challenge.length).toBe(43);
     expect(pkce.state.length).toBeGreaterThanOrEqual(16);
 
-    const gUrl = buildGoogleOAuthUrl({
+    // Default Google login ONLY requests safe base scopes (never combines drive.file + youtube.readonly)
+    const gBaseUrl = buildGoogleOAuthUrl({
+      clientId: 'test-google-client',
+      redirectUri: 'https://takt-music.vercel.app/auth/callback',
+      pkce,
+    });
+    expect(gBaseUrl).toContain('drive.appdata');
+    expect(gBaseUrl).not.toContain('drive.file');
+    expect(gBaseUrl).not.toContain('youtube.readonly');
+    expect(gBaseUrl).toContain('code_challenge_method=S256');
+
+    // Guard: even if both flags are passed, drive.file & youtube.readonly are NEVER combined (prevents Google Error 400)
+    const gBothGuard = buildGoogleOAuthUrl({
       clientId: 'test-google-client',
       redirectUri: 'https://takt-music.vercel.app/auth/callback',
       pkce,
       includeLockerScope: true,
+      includeYouTubeScope: true,
     });
-    expect(gUrl).toContain('drive.appdata');
-    expect(gUrl).toContain('drive.file');
-    expect(gUrl).toContain('code_challenge_method=S256');
+    expect(gBothGuard.includes('drive.file') && gBothGuard.includes('youtube.readonly')).toBe(false);
+
+    // Incremental YouTube scope works cleanly alone
+    const gYtUrl = buildGoogleOAuthUrl({
+      clientId: 'test-google-client',
+      redirectUri: 'https://takt-music.vercel.app/auth/callback',
+      pkce,
+      extraScope: 'youtube',
+    });
+    expect(gYtUrl).toContain('youtube.readonly');
+    expect(gYtUrl).not.toContain('drive.file');
 
     const sUrl = buildSpotifyOAuthUrl({
       clientId: 'test-spotify-client',

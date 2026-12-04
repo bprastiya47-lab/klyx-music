@@ -254,7 +254,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   );
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-36 md:pb-24">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
