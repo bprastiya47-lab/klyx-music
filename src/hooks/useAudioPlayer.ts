@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useRef, useState } from 'react';
 import { synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineBlob } from '../db/offlineStore';
 import { apiUrl } from '../lib/api';
@@ -243,6 +243,8 @@ export interface AudioPlayerController {
   sleepTimerMinutes: SleepTimerMinutes;
   sleepRemainingSec: number | null;
   getAnalyserNode: () => AnalyserNode | null;
+  getPlaybackTime: () => number;
+  getAudioCaptureStream: () => MediaStream | null;
   // Transport
   playTrack: (track: Track, contextList?: Track[]) => Promise<void>;
   togglePlayPause: () => Promise<void>;
@@ -433,6 +435,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const eightDPannerRef = useRef<StereoPannerNode | null>(null);
   const eightDLfoDepthRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const captureDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const captureDestCtxRef = useRef<AudioContext | null>(null);
 
   const currentObjectUrlRef = useRef<string | null>(null);
   const currentArtworkUrlRef = useRef<string | null>(null);
@@ -2985,6 +2989,36 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const clearError = useCallback(() => setError(null), []);
   const getAnalyserNode = useCallback(() => analyserRef.current, []);
 
+  /** High-resolution playback position (seconds) for 60fps visual sync. */
+  const getPlaybackTime = useCallback((): number => {
+    const html = getActiveHtmlAudio();
+    if (html) return html.currentTime;
+    if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+      const t = ytPlayerRef.current.getCurrentTime();
+      if (Number.isFinite(t)) return t;
+    }
+    return currentTimeRef.current;
+  }, [getActiveHtmlAudio]);
+
+  /** Live audio MediaStream tapped from the Web Audio graph (null for YouTube/native channels). */
+  const getAudioCaptureStream = useCallback((): MediaStream | null => {
+    const ctx = audioCtxRef.current;
+    const analyser = analyserRef.current;
+    if (!ctx || !analyser || typeof ctx.createMediaStreamDestination !== 'function') return null;
+    if (activeChannelRef.current !== 'dsp') return null;
+    if (!captureDestRef.current || captureDestCtxRef.current !== ctx) {
+      try {
+        const dest = ctx.createMediaStreamDestination();
+        analyser.connect(dest);
+        captureDestRef.current = dest;
+        captureDestCtxRef.current = ctx;
+      } catch {
+        return null;
+      }
+    }
+    return captureDestRef.current.stream;
+  }, []);
+
   // Poll YouTube Full-Length Engine time & duration cleanly while playing and sync to native/MediaSession
   useEffect(() => {
     if (!isPlaying || activeChannelRef.current !== 'youtube') return;
@@ -3581,6 +3615,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     sleepTimerMinutes,
     sleepRemainingSec,
     getAnalyserNode,
+  getPlaybackTime,
+  getAudioCaptureStream,
     playTrack,
     togglePlayPause,
     nextTrack,

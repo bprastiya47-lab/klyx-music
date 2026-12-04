@@ -35,6 +35,12 @@ export type BodyMotionFilterId =
   | 'dynamic-motion-zoom';
 export type CodingParticleStyle = 'hearts' | 'petals' | 'confetti' | 'stars';
 
+export interface ClipLyricLine {
+  /** Seconds relative to the clip start. */
+  t: number;
+  text: string;
+}
+
 export interface CustomNotificationItem {
   app: string;
   sender: string;
@@ -68,6 +74,14 @@ export interface ReelsStudioConfig {
   beatEffect?: BeatSyncEffectId;
   beatIntensity?: number; // 0..100
   analyserNode?: AnalyserNode | null;
+  // Chorus clip window ("Ambil Part Enak / Reff")
+  startSec?: number;
+  clipDurationSec?: number;
+  songDurationSec?: number;
+  /** Real synced lyrics inside startSec -> endSec, timestamps relative to startSec (seconds). */
+  clipLines?: ClipLyricLine[];
+  /** Added to animTimeMs for BPM-fallback beat phase (use startSec * 1000 to align with the song grid). */
+  beatTimeOffsetMs?: number;
   // Transitions & Body-Motion
   transition?: SceneTransitionId;
   bodyMotionFilter?: BodyMotionFilterId;
@@ -147,6 +161,8 @@ export interface BeatSyncTransform {
   rgbSplitPx: number;
 }
 
+const bassTracker = { slow: 0.3, peak: 0.12, energy: 0, lastT: 0 };
+
 /**
  * Extracts sub-bass energy (40-150Hz) from Web Audio AnalyserNode when live audio is playing,
  * or computes a sharp rhythmic onset pulse from BPM when recording offline.
@@ -162,8 +178,8 @@ export function computeBeatSyncEnergy(
       analyser.getByteFrequencyData(bins);
       const sampleRate = analyser.context?.sampleRate || 44100;
       const binHz = sampleRate / (analyser.fftSize || 2048);
-      const startBin = Math.max(1, Math.floor(40 / binHz));
-      const endBin = Math.min(bins.length - 1, Math.ceil(150 / binHz));
+      const startBin = Math.max(0, Math.floor(40 / binHz));
+      const endBin = Math.max(startBin, Math.min(bins.length - 1, Math.ceil(150 / binHz)));
       let sum = 0;
       let count = 0;
       for (let i = startBin; i <= endBin; i++) {
@@ -172,8 +188,21 @@ export function computeBeatSyncEnergy(
       }
       const avg = count > 0 ? sum / count / 255 : 0;
       if (avg > 0.05) {
-        // Onset emphasis curve
-        return Math.min(1, Math.pow(Math.max(0, (avg - 0.18) / 0.82), 1.35));
+        // Adaptive onset detector: kick = jump above the slow running bass average.
+        const tr = bassTracker;
+        if (animTimeMs < tr.lastT - 400) {
+          tr.slow = avg;
+          tr.peak = 0.12;
+        }
+        tr.lastT = animTimeMs;
+        tr.slow += (avg - tr.slow) * 0.04;
+        const rise = Math.max(0, avg - tr.slow);
+        tr.peak = Math.max(0.08, tr.peak * 0.995, rise);
+        const onset = Math.min(1, rise / tr.peak);
+        const level = Math.max(0, (avg - 0.35) / 0.65);
+        const live = Math.min(1, onset * 0.82 + level * 0.28);
+        tr.energy = Math.max(live, tr.energy * 0.86);
+        return tr.energy;
       }
     } catch {
       // Fall through to BPM synthesis
@@ -308,6 +337,137 @@ export interface LockscreenTimelineState {
   activeLyricIndex: number;
   showFloatingPopup: boolean;
   popupProgress: number; // 0..1 slide down
+  popupIndex: number; // which notification (0 at 6s, 1 at 11s)
+}
+
+// =============================================================================
+// CLIP WINDOW + REAL SYNCED LYRICS HELPERS ("AMBIL PART ENAK / REFF")
+// =============================================================================
+
+export interface SyncedLineLike {
+  time: number;
+  text: string;
+}
+
+export function clampClipWindow(
+  startSec: number,
+  lengthSec: number,
+  songDurationSec: number
+): { startSec: number; endSec: number } {
+  const len = Math.max(1, lengthSec);
+  const dur = songDurationSec > 0 ? songDurationSec : startSec + len;
+  const maxStart = Math.max(0, dur - len);
+  const s = Math.max(0, Math.min(maxStart, Number.isFinite(startSec) ? startSec : 0));
+  return { startSec: s, endSec: Math.min(dur, s + len) };
+}
+
+export function formatClipTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Real synced lyrics falling inside [startSec, endSec), timestamps relative to startSec. */
+export function extractClipLyrics(
+  synced: readonly SyncedLineLike[] | null | undefined,
+  startSec: number,
+  endSec: number
+): ClipLyricLine[] {
+  if (!synced || synced.length === 0) return [];
+  const clean = synced.filter((l) => l.text && l.text.trim().length > 0);
+  const out: ClipLyricLine[] = [];
+  // Line already being sung when the clip starts
+  let carry: SyncedLineLike | null = null;
+  for (const l of clean) {
+    if (l.time < startSec - 0.05) carry = l;
+  }
+  const first = clean.find((l) => l.time >= startSec - 0.05);
+  if (carry && (!first || first.time - startSec > 0.6)) {
+    out.push({ t: 0, text: carry.text.trim() });
+  }
+  for (const l of clean) {
+    if (l.time >= startSec - 0.05 && l.time < endSec) {
+      out.push({ t: Math.max(0, l.time - startSec), text: l.text.trim() });
+    }
+  }
+  return out;
+}
+
+/** First lyric line sung at (or just after) startSec, for the trimmer preview. */
+export function getLyricPreviewAt(
+  synced: readonly SyncedLineLike[] | null | undefined,
+  startSec: number
+): string {
+  if (!synced || synced.length === 0) return '';
+  const clean = synced.filter((l) => l.text && l.text.trim().length > 0);
+  let current: SyncedLineLike | null = null;
+  for (const l of clean) {
+    if (l.time <= startSec + 0.4) current = l;
+    else break;
+  }
+  return (current || clean.find((l) => l.time >= startSec) || clean[0])?.text.trim() || '';
+}
+
+export function distributeFallbackLyrics(lines: string[], durationSec: number): ClipLyricLine[] {
+  const clean = lines.filter((l) => l && l.trim());
+  const safe = clean.length > 0 ? clean : ['Dengarkan musik tanpa batas'];
+  const step = Math.max(1.5, durationSec / safe.length);
+  return safe.map((text, i) => ({ t: i * step, text }));
+}
+
+export function resolveClipLyrics(config: {
+  clipLines?: ClipLyricLine[];
+  lyricLines: string[];
+  clipDurationSec?: number;
+}): ClipLyricLine[] {
+  if (config.clipLines && config.clipLines.length > 0) return config.clipLines;
+  return distributeFallbackLyrics(config.lyricLines, config.clipDurationSec ?? 15);
+}
+
+export function getActiveClipLyricIndex(lines: readonly ClipLyricLine[], elapsedSec: number): number {
+  let idx = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].t <= elapsedSec + 0.02) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+/** Deterministic waveform estimate (no PCM decode needed): lyric density + seeded section energy. */
+export function buildPseudoWaveform(
+  seed: string,
+  bars: number,
+  synced: readonly SyncedLineLike[] | null | undefined,
+  durationSec: number
+): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const rand = () => {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    return ((h >>> 0) % 10000) / 10000;
+  };
+  const dur = Math.max(30, durationSec || 210);
+  const out: number[] = [];
+  for (let i = 0; i < bars; i++) {
+    const t = (i / bars) * dur;
+    let sung = 0;
+    if (synced && synced.length > 0) {
+      for (let k = 0; k < synced.length; k++) {
+        const next = synced[k + 1]?.time ?? synced[k].time + 4;
+        if (t >= synced[k].time && t < Math.min(next, synced[k].time + 6)) {
+          sung = 1;
+          break;
+        }
+      }
+    }
+    const section = 0.5 + 0.5 * Math.sin((i / bars) * Math.PI * 7 + rand());
+    out.push(Math.max(0.1, Math.min(1, 0.16 + rand() * 0.3 + section * 0.22 + sung * 0.28)));
+  }
+  return out;
 }
 
 export function computeLockscreenTimeline(
@@ -315,17 +475,18 @@ export function computeLockscreenTimeline(
   lyricCount: number
 ): LockscreenTimelineState {
   const safeCount = Math.max(1, lyricCount);
-  if (animTimeMs < 2600) {
+  if (animTimeMs < 2500) {
     return {
       phase: 'lockscreen',
       morphProgress: 0,
       activeLyricIndex: 0,
       showFloatingPopup: false,
       popupProgress: 0,
+      popupIndex: 0,
     };
   }
-  if (animTimeMs < 3400) {
-    const raw = (animTimeMs - 2600) / 800;
+  if (animTimeMs < 3300) {
+    const raw = (animTimeMs - 2500) / 800;
     const eased = 1 - Math.pow(1 - raw, 3);
     return {
       phase: 'morph',
@@ -333,20 +494,30 @@ export function computeLockscreenTimeline(
       activeLyricIndex: 0,
       showFloatingPopup: false,
       popupProgress: 0,
+      popupIndex: 0,
     };
   }
 
-  const lyricElapsed = animTimeMs - 3400;
-  const lineDuration = 11_600 / safeCount;
+  const lyricElapsed = animTimeMs - 3300;
+  const lineDuration = 11_700 / safeCount;
   const activeLyricIndex = Math.min(safeCount - 1, Math.floor(lyricElapsed / Math.max(1400, lineDuration)));
 
-  const showFloatingPopup = animTimeMs >= 5600 && animTimeMs <= 10400;
+  // Custom pop-up notifications drop in at 6s and again at 11s
+  const windows: [number, number][] = [
+    [6000, 9000],
+    [11_000, 14_000],
+  ];
+  let showFloatingPopup = false;
   let popupProgress = 0;
-  if (showFloatingPopup) {
-    if (animTimeMs < 6100) popupProgress = (animTimeMs - 5600) / 500;
-    else if (animTimeMs > 9800) popupProgress = (10400 - animTimeMs) / 600;
+  let popupIndex = 0;
+  windows.forEach(([a, b], i) => {
+    if (animTimeMs < a || animTimeMs > b) return;
+    showFloatingPopup = true;
+    popupIndex = i;
+    if (animTimeMs < a + 500) popupProgress = (animTimeMs - a) / 500;
+    else if (animTimeMs > b - 600) popupProgress = (b - animTimeMs) / 600;
     else popupProgress = 1;
-  }
+  });
 
   return {
     phase: 'split-lyrics',
@@ -354,6 +525,7 @@ export function computeLockscreenTimeline(
     activeLyricIndex,
     showFloatingPopup,
     popupProgress: Math.max(0, Math.min(1, popupProgress)),
+    popupIndex,
   };
 }
 
@@ -389,14 +561,15 @@ const CODE_STATUS_COMMENTS = [
 export function tokenizeLyricsToCodeLines(
   trackTitle: string,
   artist: string,
-  lyricLines: string[]
+  lyricLines: string[],
+  maxLyricLines = 6
 ): CodedLyricLine[] {
   const safeSlug = (trackTitle || 'track')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '')
     .slice(0, 18) || 'song';
-  const cleanLyrics = lyricLines.filter(Boolean).slice(0, 6);
+  const cleanLyrics = lyricLines.filter(Boolean).slice(0, Math.max(1, maxLyricLines));
   const lines: CodedLyricLine[] = [
     {
       lineNumber: 1,
@@ -574,18 +747,19 @@ function drawFloatingCodingParticles(
   width: number,
   height: number,
   style: CodingParticleStyle,
-  animTimeMs: number
+  animTimeMs: number,
+  energy = 0
 ): void {
   ctx.save();
-  const count = 24;
+  const count = 32;
   for (let i = 0; i < count; i++) {
     const seed = (i * 2654435761) >>> 0;
     const baseX = ((seed % 1000) / 1000) * width;
     const speed = 0.045 + ((seed >> 8) % 100) / 1600;
     const py = ((height + 60 - ((animTimeMs * speed + (seed % 1920)) % (height + 120))) + height) % (height + 120) - 60;
     const px = baseX + Math.sin(animTimeMs * 0.0018 + i) * 28;
-    const size = 14 + (i % 4) * 5;
-    ctx.globalAlpha = 0.32 + (i % 3) * 0.16;
+    const size = (14 + (i % 4) * 5) * (1 + energy * 0.9);
+    ctx.globalAlpha = Math.min(1, 0.32 + (i % 3) * 0.16 + energy * 0.3);
 
     if (style === 'hearts') {
       ctx.fillStyle = i % 2 === 0 ? '#F472B6' : '#FFFFFF';
@@ -676,12 +850,20 @@ export function renderReelsVideoFrame(
   animTimeMs = 0
 ): void {
   const { width, height } = getVideoCanvasDimensions(config.aspect);
-  canvas.width = width;
-  canvas.height = height;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
-  const beatEnergy = computeBeatSyncEnergy(animTimeMs, config.bpm || 116, config.analyserNode);
+  const beatEnergy = computeBeatSyncEnergy(
+    animTimeMs + (config.beatTimeOffsetMs || 0),
+    config.bpm || 116,
+    config.analyserNode
+  );
   const beatFx = computeBeatTransform(
     config.beatEffect || 'none',
     config.beatIntensity ?? 65,
@@ -703,7 +885,7 @@ export function renderReelsVideoFrame(
   if (config.template === 'lockscreen-lyrics') {
     renderLockscreenSplitLyrics(ctx, width, height, config, animTimeMs);
   } else if (config.template === 'coding-lyrics-3d') {
-    renderCodingLyrics3D(ctx, width, height, config, animTimeMs);
+    renderCodingLyrics3D(ctx, width, height, config, animTimeMs, beatEnergy);
   } else {
     renderMultiSceneReels(ctx, width, height, config, animTimeMs);
   }
@@ -729,6 +911,19 @@ export function renderReelsVideoFrame(
   }
 }
 
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function easeOutCubic(v: number): number {
+  return 1 - Math.pow(1 - clamp01(v), 3);
+}
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 function renderLockscreenSplitLyrics(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -737,12 +932,16 @@ function renderLockscreenSplitLyrics(
   animTimeMs: number
 ): void {
   const isLandscape = width > height;
-  const lyrics = config.lyricLines.length > 0 ? config.lyricLines : ['Dengarkan musik tanpa batas'];
-  const tl = computeLockscreenTimeline(animTimeMs, lyrics.length);
+  const lines = resolveClipLyrics(config);
+  const durSec = Math.max(1, config.clipDurationSec ?? 15);
+  const elapsedSec = Math.max(0, animTimeMs / 1000);
+  const tl = computeLockscreenTimeline(animTimeMs, lines.length);
+  const activeIdx = getActiveClipLyricIndex(lines, elapsedSec);
   const notifs =
     config.notifications && config.notifications.length > 0
       ? config.notifications
       : DEFAULT_LOCKSCREEN_NOTIFICATIONS;
+  const progressPct = clamp01(elapsedSec / durSec);
 
   // Background media or blurred album cover
   if (config.backgroundMedia) {
@@ -759,7 +958,6 @@ function renderLockscreenSplitLyrics(
     ctx.restore();
   }
 
-  // Dark vignette overlay
   const vig = ctx.createLinearGradient(0, 0, 0, height);
   vig.addColorStop(0, 'rgba(9,9,9,0.55)');
   vig.addColorStop(0.5, 'rgba(9,9,9,0.35)');
@@ -767,12 +965,15 @@ function renderLockscreenSplitLyrics(
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
 
-  // PHASE 1: LOCKSCREEN (fades & scales out during morph)
+  // PHASE 1: LOCKSCREEN (0 -> 2.5s, slow zoom-in, then morphs away)
   if (tl.morphProgress < 0.99) {
+    const zoom = 1 + clamp01(animTimeMs / 2500) * 0.06 + tl.morphProgress * 0.14;
     ctx.save();
     ctx.globalAlpha = 1 - tl.morphProgress;
-    const shiftY = -tl.morphProgress * 140;
-    ctx.translate(0, shiftY);
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-width / 2, -height / 2);
+    ctx.translate(0, -tl.morphProgress * 140);
 
     const now = new Date();
     const clockStr =
@@ -791,7 +992,7 @@ function renderLockscreenSplitLyrics(
     ctx.font = `900 ${isLandscape ? 148 : 196}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillText(clockStr, width / 2, isLandscape ? 268 : 400);
 
-    // Mini Player Card on Lockscreen
+    // Mini player card
     const cardW = Math.min(860, width - 110);
     const cardX = (width - cardW) / 2;
     const cardY = isLandscape ? 320 : 480;
@@ -823,75 +1024,94 @@ function renderLockscreenSplitLyrics(
     ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(config.artist.slice(0, 30), cardX + 196, cardY + 114, cardW - 224);
 
-    // Thin progress bar
     drawRounded(ctx, cardX + 196, cardY + 144, cardW - 228, 6, 3);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fill();
-    drawRounded(ctx, cardX + 196, cardY + 144, (cardW - 228) * 0.34, 6, 3);
+    drawRounded(ctx, cardX + 196, cardY + 144, Math.max(6, (cardW - 228) * progressPct), 6, 3);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
 
-    // 2 Custom Notification Bubbles
+    // 2 custom notifications slide in one after another
     notifs.slice(0, 2).forEach((item, idx) => {
-      drawNotificationCard(ctx, cardX, cardY + cardH + 26 + idx * 128, cardW, item);
+      const appear = easeOutCubic((animTimeMs - 350 - idx * 450) / 420);
+      if (appear <= 0) return;
+      ctx.save();
+      ctx.globalAlpha *= appear;
+      drawNotificationCard(ctx, cardX, cardY + cardH + 26 + idx * 128 + (1 - appear) * 40, cardW, item);
+      ctx.restore();
     });
     ctx.restore();
   }
 
-  // PHASE 2: SPLIT-SCREEN LYRICS PLAYER (morphs in smoothly)
+  // PHASE 2: SPLIT-SCREEN LYRICS PLAYER (2.5s -> end, morphs in smoothly)
   if (tl.morphProgress > 0.01) {
+    const m = tl.morphProgress;
     ctx.save();
-    ctx.globalAlpha = tl.morphProgress;
+    ctx.globalAlpha = m;
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(0.93 + 0.07 * m, 0.93 + 0.07 * m);
+    ctx.translate(-width / 2, (1 - m) * 70 - height / 2);
 
     const pad = 64;
     const leftW = isLandscape ? width * 0.42 : width - pad * 2;
-    const artSize = isLandscape ? 360 : 320;
+    const artSize = isLandscape ? 400 : 440;
     const leftX = isLandscape ? pad + 20 : (width - artSize) / 2;
-    const leftY = isLandscape ? (height - artSize - 180) / 2 : 250;
+    const leftY = isLandscape ? (height - artSize - 180) / 2 : 190;
 
-    // Cover Art
+    // HD cover art
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowBlur = 40;
     ctx.shadowOffsetY = 18;
-    drawRounded(ctx, leftX, leftY, artSize, artSize, 26);
+    drawRounded(ctx, leftX, leftY, artSize, artSize, 28);
     ctx.fillStyle = '#18181B';
     ctx.fill();
+    ctx.restore();
     if (config.coverImage && config.coverImage.naturalWidth > 0) {
+      ctx.save();
+      drawRounded(ctx, leftX, leftY, artSize, artSize, 28);
       ctx.clip();
       ctx.drawImage(config.coverImage, leftX, leftY, artSize, artSize);
+      ctx.restore();
     }
-    ctx.restore();
 
-    // Title, Artist, Progress Bar & Controls
     const metaX = isLandscape ? leftX : pad + 20;
     const metaW = isLandscape ? leftW - 40 : width - (pad + 20) * 2;
-    const metaY = leftY + artSize + 52;
+    const metaY = leftY + artSize + 58;
     ctx.textAlign = isLandscape ? 'left' : 'center';
     const textAnchorX = isLandscape ? metaX : width / 2;
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 36px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(config.trackTitle.slice(0, 28), textAnchorX, metaY, metaW);
-
     ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(config.artist.slice(0, 32), textAnchorX, metaY + 38, metaW);
+    ctx.font = '500 25px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(config.artist.slice(0, 32), textAnchorX, metaY + 40, metaW);
 
-    const barX = isLandscape ? metaX : (width - 520) / 2;
-    const barW = isLandscape ? Math.min(420, metaW) : 520;
-    const barY = metaY + 68;
-    drawRounded(ctx, barX, barY, barW, 6, 3);
+    // Progress bar driven by real clipElapsed
+    const barW = isLandscape ? Math.min(440, metaW) : 560;
+    const barX = isLandscape ? metaX : (width - barW) / 2;
+    const barY = metaY + 74;
+    drawRounded(ctx, barX, barY, barW, 7, 3.5);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fill();
-    const pct = Math.min(1, 0.15 + (animTimeMs / 15_000) * 0.78);
-    drawRounded(ctx, barX, barY, barW * pct, 6, 3);
+    drawRounded(ctx, barX, barY, Math.max(7, barW * progressPct), 7, 3.5);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
+    ctx.beginPath();
+    ctx.arc(barX + barW * progressPct, barY + 3.5, 9, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Transport icons ⏮  ❚❚  ⏭
+    ctx.font = '600 20px monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.textAlign = 'left';
+    ctx.fillText(formatClock((config.startSec ?? 0) + elapsedSec), barX, barY + 36);
+    ctx.textAlign = 'right';
+    ctx.fillText(formatClock((config.startSec ?? 0) + durSec), barX + barW, barY + 36);
+
+    // Transport icons
     const cx = barX + barW / 2;
-    const cy = barY + 46;
+    const cy = barY + 66;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(cx - 80, cy - 10, 4, 20);
     ctx.beginPath();
@@ -910,39 +1130,64 @@ function renderLockscreenSplitLyrics(
     ctx.closePath();
     ctx.fill();
 
-    // Right/Bottom Synchronized Lyrics Stream
+    // Real synced lyrics, scrolling smoothly and lighting up line by line
     const lyricAreaX = isLandscape ? width * 0.48 : pad + 20;
     const lyricAreaW = isLandscape ? width * 0.46 : width - (pad + 20) * 2;
-    const lyricCenterY = isLandscape ? height * 0.5 : height * 0.69;
+    const lyricCenterY = isLandscape ? height * 0.5 : height * 0.79;
     ctx.textAlign = isLandscape ? 'left' : 'center';
     const lAnchor = isLandscape ? lyricAreaX : width / 2;
+    const nextT = lines[activeIdx + 1]?.t;
+    const glide = nextT !== undefined ? easeOutCubic((elapsedSec - (nextT - 0.4)) / 0.4) : 0;
+    const pos = activeIdx + glide;
+    const spacing = isLandscape ? 92 : 84;
+    const visible = isLandscape ? 3 : 2;
 
-    lyrics.forEach((line, idx) => {
-      const dist = idx - tl.activeLyricIndex;
-      if (Math.abs(dist) > 3) return;
-      const ly = lyricCenterY + dist * (isLandscape ? 86 : 78);
+    lines.forEach((line, idx) => {
+      const dist = idx - pos;
+      if (Math.abs(dist) > visible + 0.6) return;
+      const focus = clamp01(1 - Math.abs(dist));
+      const ly = lyricCenterY + dist * spacing;
+      const size = (isLandscape ? 34 : 32) + focus * (isLandscape ? 16 : 14);
       ctx.save();
-      if (dist === 0) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `900 ${isLandscape ? 48 : 44}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.30)';
-        ctx.font = `700 ${isLandscape ? 34 : 32}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.globalAlpha *= clamp01(1.3 - Math.abs(dist) * 0.35);
+      ctx.fillStyle = `rgba(255,255,255,${(0.3 + focus * 0.7).toFixed(2)})`;
+      if (focus > 0.7) {
+        ctx.shadowColor = 'rgba(255,255,255,0.45)';
+        ctx.shadowBlur = 22 * focus;
       }
-      ctx.fillText(line.slice(0, 38), lAnchor, ly, lyricAreaW);
+      ctx.font = `${focus > 0.5 ? 900 : 700} ${size.toFixed(1)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(line.text.slice(0, 44), lAnchor, ly, lyricAreaW);
       ctx.restore();
     });
 
-    // Mid-song Floating Custom Notification Pop-Up sliding down at top
-    if (tl.showFloatingPopup && notifs[0]) {
-      const popW = Math.min(820, width - 96);
-      const popX = (width - popW) / 2;
-      const popY = -120 + tl.popupProgress * 184;
-      drawNotificationCard(ctx, popX, popY, popW, notifs[0]);
+    // Custom floating notification dropping from the top at 6s and 11s
+    if (tl.showFloatingPopup) {
+      const item = notifs[tl.popupIndex] || notifs[0];
+      if (item) {
+        const popW = Math.min(820, width - 96);
+        const popX = (width - popW) / 2;
+        const popY = -130 + easeOutCubic(tl.popupProgress) * 200;
+        drawNotificationCard(ctx, popX, popY, popW, item);
+      }
     }
 
     ctx.restore();
   }
+}
+
+// -----------------------------------------------------------------------------
+// 3D CODING LYRICS IDE (perspective editor, word-by-word real lyrics, IntelliSense)
+// -----------------------------------------------------------------------------
+
+let ideScratch: HTMLCanvasElement | null = null;
+const ideCamera = { x: 0, y: 0, z: 1.08, lastT: -1 };
+
+function wordEnds(text: string): number[] {
+  const ends: number[] = [];
+  const re = /\S+\s*/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) ends.push(m.index + m[0].length);
+  return ends.length > 0 ? ends : [text.length];
 }
 
 function renderCodingLyrics3D(
@@ -950,159 +1195,271 @@ function renderCodingLyrics3D(
   width: number,
   height: number,
   config: ReelsStudioConfig,
-  animTimeMs: number
+  animTimeMs: number,
+  beatEnergy = 0
 ): void {
-  const coded = tokenizeLyricsToCodeLines(config.trackTitle, config.artist, config.lyricLines);
-  const totalChars = coded.reduce((s, l) => s + l.rawText.length, 0);
-  const typedChars = Math.min(totalChars, Math.floor((animTimeMs / 13_500) * totalChars) + 18);
+  const isLandscape = width > height;
+  const clip = resolveClipLyrics(config).slice(0, 12);
+  const coded = tokenizeLyricsToCodeLines(
+    config.trackTitle,
+    config.artist,
+    clip.map((l) => l.text),
+    12
+  );
+  const headerCount = 2;
 
-  // Subtle dark ambient grid background
-  const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 40, width * 0.5, height * 0.5, width * 0.9);
-  bg.addColorStop(0, '#18181B');
-  bg.addColorStop(1, '#070709');
+  // Reveal schedule (ms): header lines first, then each real lyric typed while it is sung
+  const schedule = coded.map((line, idx) => {
+    if (idx === 0) return { start: 80, end: 700 };
+    if (idx === 1) return { start: 600, end: 1150 };
+    const k = idx - headerCount;
+    if (k >= 0 && k < clip.length) {
+      const sung = clip[k].t * 1000;
+      const nextSung = clip[k + 1] ? clip[k + 1].t * 1000 : sung + 3600;
+      const start = Math.max(1150 + k * 20, sung);
+      const end = Math.max(start + 700, Math.min(nextSung - 120, start + 3800));
+      return { start, end };
+    }
+    const last = clip.length > 0 ? clip[clip.length - 1].t * 1000 + 3600 : 3000;
+    return { start: last, end: last + 400 };
+  });
+
+  const revealChars = coded.map((line, idx) => {
+    const { start, end } = schedule[idx];
+    if (animTimeMs <= start) return 0;
+    const frac = clamp01((animTimeMs - start) / Math.max(1, end - start));
+    if (frac >= 1) return line.rawText.length;
+    const ends = wordEnds(line.rawText);
+    const shown = Math.max(1, Math.ceil(frac * ends.length));
+    return ends[Math.min(ends.length, shown) - 1] ?? line.rawText.length;
+  });
+
+  let activeIdx = 0;
+  for (let i = 0; i < coded.length; i++) {
+    if (revealChars[i] > 0) activeIdx = i;
+  }
+  const activeInfo = schedule[activeIdx];
+  const activeFrac = activeInfo
+    ? clamp01((animTimeMs - activeInfo.start) / Math.max(1, activeInfo.end - activeInfo.start))
+    : 0;
+
+  // Backdrop
+  const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 40, width * 0.5, height * 0.5, width * 0.95);
+  bg.addColorStop(0, '#1B1B24');
+  bg.addColorStop(1, '#060608');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Floating particles behind IDE
-  drawFloatingCodingParticles(ctx, width, height, config.particleStyle || 'stars', animTimeMs);
+  drawFloatingCodingParticles(ctx, width, height, config.particleStyle || 'stars', animTimeMs, beatEnergy);
 
-  // Determine active typing line for dynamic camera pan & zoom
-  let acc = 0;
-  let activeIdx = 0;
-  for (let i = 0; i < coded.length; i++) {
-    acc += coded[i].rawText.length;
-    if (typedChars <= acc) {
-      activeIdx = i;
-      break;
-    }
-    activeIdx = i;
-  }
+  // ---- Offscreen IDE window --------------------------------------------------
+  const winW = Math.floor(isLandscape ? width * 0.7 : width * 0.88);
+  const winH = Math.floor(isLandscape ? height * 0.78 : Math.min(height * 0.5, winW * 1.08));
+  if (!ideScratch) ideScratch = document.createElement('canvas');
+  if (ideScratch.width !== winW) ideScratch.width = winW;
+  if (ideScratch.height !== winH) ideScratch.height = winH;
+  const ictx = ideScratch.getContext('2d');
+  if (!ictx) return;
+  ictx.setTransform(1, 0, 0, 1, 0, 0);
+  ictx.clearRect(0, 0, winW, winH);
 
-  const camZoom = 1.03 + Math.sin(animTimeMs / 1800) * 0.025;
-  const camPanY = (activeIdx - coded.length / 2) * -18;
+  const fontPx = Math.max(18, Math.round(winW / 34));
+  const lineH = Math.round(fontPx * 1.85);
+  const topBar = Math.round(fontPx * 2.2);
+  const gutterW = Math.round(fontPx * 2.8);
+  const visibleRows = Math.max(3, Math.floor((winH - topBar - 28) / lineH));
+  const scrollRow = Math.max(0, activeIdx - (visibleRows - 3));
 
-  ctx.save();
-  ctx.translate(width / 2, height / 2 + camPanY);
-  // Subtle 3D tilted IDE perspective via affine skew + rotation
-  ctx.scale(camZoom, camZoom);
-  ctx.transform(1, -0.045, 0.06, 0.98, 0, 0);
+  drawRounded(ictx, 0, 0, winW, winH, 26);
+  ictx.fillStyle = '#0D0E13';
+  ictx.fill();
+  ictx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ictx.lineWidth = 2;
+  ictx.stroke();
+  ictx.save();
+  drawRounded(ictx, 0, 0, winW, winH, 26);
+  ictx.clip();
 
-  const winW = Math.min(width - 110, 960);
-  const winH = Math.min(height * 0.58, 760);
-  const wx = -winW / 2;
-  const wy = -winH / 2;
-
-  // IDE window shadow + macOS dark frame
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.78)';
-  ctx.shadowBlur = 64;
-  ctx.shadowOffsetY = 28;
-  drawRounded(ctx, wx, wy, winW, winH, 24);
-  ctx.fillStyle = '#0D0E12';
-  ctx.fill();
-  ctx.restore();
-
-  drawRounded(ctx, wx, wy, winW, winH, 24);
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // macOS Title Bar + Traffic Lights
-  ctx.fillStyle = '#15171E';
-  drawRounded(ctx, wx + 1, wy + 1, winW - 2, 54, 22);
-  ctx.fill();
-
-  const dots = ['#FF5F56', '#FFBD2E', '#27C93F'];
-  dots.forEach((col, i) => {
-    ctx.beginPath();
-    ctx.arc(wx + 28 + i * 24, wy + 28, 7, 0, Math.PI * 2);
-    ctx.fillStyle = col;
-    ctx.fill();
+  ictx.fillStyle = '#161821';
+  ictx.fillRect(0, 0, winW, topBar);
+  ['#FF5F56', '#FFBD2E', '#27C93F'].forEach((col, i) => {
+    ictx.beginPath();
+    ictx.arc(fontPx * 1.3 + i * fontPx * 1.1, topBar / 2, fontPx * 0.36, 0, Math.PI * 2);
+    ictx.fillStyle = col;
+    ictx.fill();
   });
+  ictx.fillStyle = 'rgba(255,255,255,0.74)';
+  ictx.font = `600 ${Math.round(fontPx * 0.8)}px monospace`;
+  ictx.textAlign = 'center';
+  ictx.fillText(
+    `${config.trackTitle.toLowerCase().replace(/\s+/g, '_').slice(0, 22)}.ts — TAKT IDE`,
+    winW / 2,
+    topBar / 2 + fontPx * 0.28
+  );
 
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
-  ctx.font = '600 18px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${config.trackTitle.toLowerCase().replace(/\s+/g, '_').slice(0, 22)}.ts — TAKT IDE`, 0, wy + 34);
-
-  // Syntax-highlighted typewriter lines
   const syntaxColor: Record<CodeSyntaxToken['kind'], string> = {
-    keyword: '#C084FC',
-    identifier: '#60A5FA',
-    string: '#FBBF24',
-    operator: '#E4E4E7',
-    comment: '#71717A',
+    keyword: '#D8B4FE',
+    identifier: '#7DD3FC',
+    string: '#FDE68A',
+    operator: '#F4F4F5',
+    comment: '#7C8190',
   };
 
-  let remaining = typedChars;
-  let cursorX = wx + 86;
-  let cursorY = wy + 104;
-  const lineH = 54;
-
-  ctx.textAlign = 'left';
-  ctx.font = '600 22px monospace';
+  let cursorX = gutterW + fontPx;
+  let cursorY = topBar + lineH;
+  ictx.textAlign = 'left';
+  ictx.font = `600 ${fontPx}px monospace`;
 
   coded.forEach((line, idx) => {
-    const ly = wy + 104 + idx * lineH;
-    if (ly > wy + winH - 54) return;
-
-    // Active line highlight bar
+    const row = idx - scrollRow;
+    if (row < 0 || row >= visibleRows) return;
+    const ly = topBar + 14 + (row + 1) * lineH - lineH * 0.28;
     if (idx === activeIdx) {
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(wx + 12, ly - 30, winW - 24, 42);
+      ictx.fillStyle = 'rgba(255,255,255,0.07)';
+      ictx.fillRect(0, ly - lineH * 0.72, winW, lineH);
     }
+    ictx.fillStyle = idx === activeIdx ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.26)';
+    ictx.fillText(String(line.lineNumber).padStart(2, '0'), fontPx * 0.9, ly);
 
-    // Line number
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillText(String(line.lineNumber).padStart(2, '0'), wx + 26, ly);
-
-    let xPos = wx + 74;
+    let remaining = revealChars[idx];
+    let xPos = gutterW + fontPx * 0.6;
     for (const tok of line.tokens) {
       if (remaining <= 0) break;
       const slice = tok.text.slice(0, remaining);
       remaining -= slice.length;
-      ctx.fillStyle = syntaxColor[tok.kind];
-      ctx.fillText(slice, xPos, ly);
-      xPos += ctx.measureText(slice).width;
-      if (idx === activeIdx) {
-        cursorX = xPos;
-        cursorY = ly;
+      ictx.save();
+      ictx.fillStyle = syntaxColor[tok.kind];
+      if (tok.kind === 'string' || tok.kind === 'keyword') {
+        ictx.shadowColor = syntaxColor[tok.kind];
+        ictx.shadowBlur = 10;
       }
+      ictx.fillText(slice, xPos, ly, winW - xPos - 10);
+      ictx.restore();
+      xPos += ictx.measureText(slice).width;
+    }
+    if (idx === activeIdx) {
+      cursorX = xPos;
+      cursorY = ly;
     }
   });
 
-  // Blinking cursor
-  if (Math.floor(animTimeMs / 420) % 2 === 0) {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(cursorX + 2, cursorY - 22, 3, 28);
+  // Blinking cursor (solid while typing)
+  if (activeFrac < 1 || Math.floor(animTimeMs / 420) % 2 === 0) {
+    ictx.fillStyle = '#FFFFFF';
+    ictx.fillRect(cursorX + 2, cursorY - fontPx * 0.95, Math.max(3, fontPx * 0.12), fontPx * 1.2);
   }
 
-  // IntelliSense / Autocomplete Pop-up following active line
+  // IntelliSense autocomplete: opens on each fresh word while the line is being typed
   const activeLine = coded[activeIdx];
-  if (activeLine) {
-    const popW = 360;
-    const popH = 92;
-    const px = Math.min(wx + winW - popW - 20, Math.max(wx + 72, cursorX - 40));
-    const py = Math.min(wy + winH - popH - 16, cursorY + 18);
-
-    drawRounded(ctx, px, py, popW, popH, 12);
-    ctx.fillStyle = '#1B1D26';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 17px monospace';
-    ctx.fillText(`ƒ ${activeLine.intellisenseHint.slice(0, 32)}`, px + 14, py + 34);
-    ctx.fillStyle = 'rgba(255,255,255,0.58)';
-    ctx.font = '500 15px monospace';
-    ctx.fillText(activeLine.statusComment || '// TAKT Studio v6.0', px + 14, py + 66);
+  if (activeLine && activeFrac > 0 && activeFrac < 0.92 && activeIdx >= 1) {
+    const sugg = [
+      activeLine.intellisenseHint,
+      `${activeLine.intellisenseHint.split(':')[0] || 'feelings'}.replay()`,
+      'memory.resolve(hati)',
+    ];
+    const selected = Math.floor(animTimeMs / 380) % sugg.length;
+    const popW = Math.min(winW * 0.62, fontPx * 17);
+    const rowH = Math.round(fontPx * 1.5);
+    const popH = rowH * sugg.length + 12;
+    const px = Math.max(gutterW, Math.min(winW - popW - 16, cursorX - fontPx));
+    const wantBelow = cursorY + 14 + popH < winH - 10;
+    const py = wantBelow ? cursorY + 12 : cursorY - fontPx - popH - 4;
+    drawRounded(ictx, px, py, popW, popH, 12);
+    ictx.fillStyle = '#1C1E29';
+    ictx.fill();
+    ictx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ictx.lineWidth = 1.6;
+    ictx.stroke();
+    sugg.forEach((s, i) => {
+      const ry = py + 6 + i * rowH;
+      if (i === selected) {
+        ictx.fillStyle = 'rgba(125,211,252,0.22)';
+        ictx.fillRect(px + 6, ry, popW - 12, rowH);
+      }
+      ictx.fillStyle = '#C084FC';
+      ictx.font = `700 ${Math.round(fontPx * 0.8)}px monospace`;
+      ictx.fillText('ƒ', px + 14, ry + rowH * 0.7);
+      ictx.fillStyle = i === selected ? '#FFFFFF' : 'rgba(255,255,255,0.7)';
+      ictx.font = `600 ${Math.round(fontPx * 0.78)}px monospace`;
+      ictx.fillText(s.slice(0, 30), px + 14 + fontPx, ry + rowH * 0.7, popW - fontPx * 2);
+    });
   }
+  ictx.restore();
 
+  // ---- Camera follows cursor (smoothed zoom + pan) ---------------------------
+  const cam = ideCamera;
+  const dt = cam.lastT < 0 || animTimeMs < cam.lastT || animTimeMs - cam.lastT > 1200 ? 999 : animTimeMs - cam.lastT;
+  cam.lastT = animTimeMs;
+  const targetZoom = 1.06 + (activeFrac > 0 && activeFrac < 1 ? 0.12 : 0.04) + beatEnergy * 0.025;
+  const dx = cursorX - winW / 2;
+  const dy = cursorY - winH / 2;
+  const targetX = -dx * targetZoom * 0.5;
+  const targetY = -dy * targetZoom * 0.5;
+  const k = dt >= 999 ? 1 : 1 - Math.exp(-dt / 260);
+  cam.x += (targetX - cam.x) * k;
+  cam.y += (targetY - cam.y) * k;
+  cam.z += (targetZoom - cam.z) * k;
+
+  // ---- Dramatic perspective projection (vertical slices) --------------------
+  const theta = ((-17 + Math.sin(animTimeMs / 1900) * 3.2) * Math.PI) / 180;
+  const dist = winW * 1.7;
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+  const proj = (x: number) => {
+    const xr = x * cosT;
+    const z = x * sinT;
+    const s = dist / (dist + z);
+    return { sx: xr * s, s };
+  };
+
+  ctx.save();
+  ctx.translate(width / 2 + cam.x, height / 2 + cam.y + height * 0.015);
+  ctx.scale(cam.z, cam.z);
+  ctx.rotate(-0.035);
+
+  const left = proj(-winW / 2);
+  const right = proj(winW / 2);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.8)';
+  ctx.shadowBlur = 70;
+  ctx.shadowOffsetY = 34;
+  ctx.fillStyle = '#0D0E13';
+  ctx.beginPath();
+  ctx.moveTo(left.sx, (-winH / 2) * left.s);
+  ctx.lineTo(right.sx, (-winH / 2) * right.s);
+  ctx.lineTo(right.sx, (winH / 2) * right.s);
+  ctx.lineTo(left.sx, (winH / 2) * left.s);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
-  // Minimal monochrome footer tag
+  const step = 4;
+  for (let sx = 0; sx < winW; sx += step) {
+    const a = proj(sx - winW / 2);
+    const b = proj(sx + step - winW / 2);
+    ctx.drawImage(
+      ideScratch,
+      sx,
+      0,
+      step,
+      winH,
+      a.sx,
+      (-winH / 2) * a.s,
+      b.sx - a.sx + 0.75,
+      winH * a.s
+    );
+  }
+  ctx.restore();
+
+  // Bass-reactive glow rim
+  if (beatEnergy > 0.2) {
+    const glow = ctx.createRadialGradient(width / 2, height / 2, width * 0.2, width / 2, height / 2, width * 0.8);
+    glow.addColorStop(0, 'rgba(255,255,255,0)');
+    glow.addColorStop(1, `rgba(125,211,252,${(beatEnergy * 0.16).toFixed(3)})`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  }
+
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -1231,8 +1588,8 @@ function renderMultiSceneReels(
   ctx.fillStyle = grad;
   ctx.fillRect(0, height * 0.68, width, height * 0.32);
 
-  const activeLyric =
-    config.lyricLines[Math.floor(animTimeMs / 3000) % Math.max(1, config.lyricLines.length)] || '';
+  const clipLyrics = resolveClipLyrics(config);
+  const activeLyric = clipLyrics[getActiveClipLyricIndex(clipLyrics, animTimeMs / 1000)]?.text || '';
   if (activeLyric) {
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';

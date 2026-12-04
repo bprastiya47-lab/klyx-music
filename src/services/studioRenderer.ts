@@ -392,18 +392,18 @@ export function getDefaultCardTransforms(
   switch (preset) {
     case 'four-corners-3d': {
       const slots: StudioCardTransform[] = [
-        { id: 'card-0', x: 0.25, y: isStory ? 0.24 : 0.26, tiltDeg: -7, scale: isStory ? 0.86 : 0.76 },
-        { id: 'card-1', x: 0.75, y: isStory ? 0.27 : 0.28, tiltDeg: 6, scale: isStory ? 0.86 : 0.76 },
-        { id: 'card-2', x: 0.25, y: isStory ? 0.72 : 0.73, tiltDeg: 5, scale: isStory ? 0.86 : 0.76 },
-        { id: 'card-3', x: 0.75, y: isStory ? 0.74 : 0.74, tiltDeg: -6, scale: isStory ? 0.86 : 0.76 },
+        { id: 'card-0', x: 0.25, y: isStory ? 0.22 : 0.25, tiltDeg: -7, scale: isStory ? 0.82 : 0.72 },
+        { id: 'card-1', x: 0.75, y: isStory ? 0.25 : 0.27, tiltDeg: 6, scale: isStory ? 0.82 : 0.72 },
+        { id: 'card-2', x: 0.25, y: isStory ? 0.67 : 0.68, tiltDeg: 5, scale: isStory ? 0.82 : 0.72 },
+        { id: 'card-3', x: 0.75, y: isStory ? 0.69 : 0.69, tiltDeg: -6, scale: isStory ? 0.82 : 0.72 },
       ];
       return slots.slice(0, Math.min(4, Math.max(1, count))).map(clampCardTransform);
     }
     case 'diagonal-cascade': {
       const slots: StudioCardTransform[] = [
-        { id: 'card-0', x: 0.30, y: isStory ? 0.27 : 0.28, tiltDeg: -8, scale: isStory ? 0.92 : 0.80 },
-        { id: 'card-1', x: 0.52, y: 0.50, tiltDeg: -2, scale: isStory ? 0.96 : 0.84 },
-        { id: 'card-2', x: 0.72, y: isStory ? 0.73 : 0.72, tiltDeg: 7, scale: isStory ? 0.90 : 0.78 },
+        { id: 'card-0', x: 0.30, y: isStory ? 0.25 : 0.26, tiltDeg: -8, scale: isStory ? 0.88 : 0.76 },
+        { id: 'card-1', x: 0.52, y: 0.47, tiltDeg: -2, scale: isStory ? 0.92 : 0.80 },
+        { id: 'card-2', x: 0.72, y: isStory ? 0.68 : 0.67, tiltDeg: 7, scale: isStory ? 0.86 : 0.74 },
       ];
       return slots.slice(0, Math.min(3, Math.max(1, count))).map(clampCardTransform);
     }
@@ -556,6 +556,35 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+export function cleanCardTitle(raw: string): string {
+  const cleaned = (raw || '')
+    .replace(
+      /\s*[\(\[]\s*(official\s*(music\s*)?(video|audio|mv|lyric(s)?(\s*video)?)|music\s*video|lyric(s)?(\s*video)?|lirik(\s*lagu)?|audio|mv|hd|4k|full\s*song|visualizer)[^\)\]]*[\)\]]/gi,
+      ''
+    )
+    .replace(/\s*\|\s*(official|lyric|audio|mv|video).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || (raw || '').trim() || 'TAKT Audio';
+}
+
+export function clampTextLinesWithEllipsis(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 2
+): string[] {
+  const all = wrapTextLines(ctx, text, maxWidth);
+  if (all.length <= maxLines) return all;
+  const kept = all.slice(0, maxLines);
+  let last = kept[maxLines - 1];
+  while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+    last = last.slice(0, -1).trimEnd();
+  }
+  kept[maxLines - 1] = `${last}…`;
+  return kept;
+}
+
 export function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -668,6 +697,8 @@ function drawArtworkOrFallback(
 
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     drawRoundedRect(ctx, x, y, size, size, radius);
     ctx.clip();
     const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
@@ -845,7 +876,7 @@ export function createForegroundCutoutCanvas(
   media: HTMLImageElement | HTMLVideoElement,
   targetW: number,
   targetH: number,
-  softness = 55,
+  softness = 25,
   sensitivity = 50,
   refineStrokes?: StudioRefineStroke[],
   filmLut: StudioFilmLutId = 'original'
@@ -854,29 +885,27 @@ export function createForegroundCutoutCanvas(
   const dims = getMediaDimensions(media);
   if (dims.w <= 0 || dims.h <= 0) return null;
 
-  const segW = Math.max(140, Math.round(targetW / 4));
-  const segH = Math.max(140, Math.round(targetH / 4));
+  // High-resolution alpha mask canvas (minimum 540x960 for 9:16 or 540x540 for 1:1)
+  const isStory = targetH > targetW;
+  const segW = Math.max(540, Math.round(targetW / 2));
+  const segH = Math.max(isStory ? 960 : 540, Math.round(targetH / 2));
 
-  const off = document.createElement('canvas');
-  off.width = segW;
-  off.height = segH;
-  const octx = off.getContext('2d', { willReadFrequently: true });
-  if (!octx) return null;
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = segW;
+  maskCanvas.height = segH;
+  const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
+  if (!mctx) return null;
 
-  const scale = Math.max(segW / dims.w, segH / dims.h);
-  const dw = dims.w * scale;
-  const dh = dims.h * scale;
+  mctx.imageSmoothingEnabled = true;
+  mctx.imageSmoothingQuality = 'high';
 
-  octx.save();
-  const lutFilter = buildLutCanvasFilter(filmLut, 0);
-  if (typeof octx.filter === 'string' && lutFilter !== 'none') {
-    octx.filter = lutFilter;
-  }
-  octx.drawImage(media, (segW - dw) / 2, (segH - dh) / 2, dw, dh);
-  octx.restore();
+  const segScale = Math.max(segW / dims.w, segH / dims.h);
+  const segDw = dims.w * segScale;
+  const segDh = dims.h * segScale;
+  mctx.drawImage(media, (segW - segDw) / 2, (segH - segDh) / 2, segDw, segDh);
 
   try {
-    const imgData = octx.getImageData(0, 0, segW, segH);
+    const imgData = mctx.getImageData(0, 0, segW, segH);
     const mask = computeSubjectCutoutAlpha(
       imgData.data,
       segW,
@@ -885,11 +914,51 @@ export function createForegroundCutoutCanvas(
       sensitivity,
       refineStrokes
     );
+    // Write pure alpha mask (white RGB + computed alpha) for crisp source-in compositing
     for (let i = 0; i < mask.length; i++) {
-      imgData.data[i * 4 + 3] = mask[i];
+      const idx = i * 4;
+      imgData.data[idx] = 255;
+      imgData.data[idx + 1] = 255;
+      imgData.data[idx + 2] = 255;
+      imgData.data[idx + 3] = mask[i];
     }
-    octx.putImageData(imgData, 0, 0);
-    return off;
+    mctx.putImageData(imgData, 0, 0);
+
+    // Composite FULL-RESOLUTION 1080p original photo through the high-res alpha mask
+    const hdOut = document.createElement('canvas');
+    hdOut.width = targetW;
+    hdOut.height = targetH;
+    const hctx = hdOut.getContext('2d');
+    if (!hctx) return maskCanvas;
+
+    hctx.imageSmoothingEnabled = true;
+    hctx.imageSmoothingQuality = 'high';
+
+    // Crisp subtle feathering (1.5px - 2.5px) on the mask edge only, NEVER blurring the subject!
+    const featherPx = (1.5 + (Math.max(0, Math.min(100, softness)) / 100) * 1.0).toFixed(2);
+    hctx.save();
+    if (typeof hctx.filter === 'string') {
+      hctx.filter = `blur(${featherPx}px)`;
+    }
+    hctx.drawImage(maskCanvas, 0, 0, targetW, targetH);
+    hctx.restore();
+
+    // Draw razor-sharp 1080p original subject clipped strictly inside the alpha mask
+    hctx.save();
+    hctx.globalCompositeOperation = 'source-in';
+    hctx.imageSmoothingEnabled = true;
+    hctx.imageSmoothingQuality = 'high';
+    const lutFilter = buildLutCanvasFilter(filmLut, 0);
+    if (typeof hctx.filter === 'string' && lutFilter !== 'none') {
+      hctx.filter = lutFilter;
+    }
+    const fullScale = Math.max(targetW / dims.w, targetH / dims.h);
+    const fullDw = dims.w * fullScale;
+    const fullDh = dims.h * fullScale;
+    hctx.drawImage(media, (targetW - fullDw) / 2, (targetH - fullDh) / 2, fullDw, fullDh);
+    hctx.restore();
+
+    return hdOut;
   } catch {
     return null;
   }
@@ -1207,41 +1276,42 @@ function drawGlassCard(
     ctx.fill();
   }
 
-  // Large square HD album cover
-  const artSize = w - pad * 2;
-  const artY = y + 52;
+  // Large square HD album cover (reserved bottom zone guarantees >=14px spacing between text, bar & controls)
+  const artSize = Math.min(w - pad * 2, h - 242);
+  const artX = -artSize / 2;
+  const artY = y + 48;
   drawArtworkOrFallback(
     ctx,
     track.coverImage,
-    x + pad,
+    artX,
     artY,
     artSize,
     `${track.title}-${track.artist}`,
     20
   );
 
-  // Title + Artist + Heart icon
-  const metaY = artY + artSize + 30;
+  // Title (cleaned, max 2 lines with ellipsis) + Artist + Heart icon
+  const cleanTitle = cleanCardTitle(track.title);
+  const metaY = artY + artSize + 28;
+  const textMaxW = w - pad * 2 - 38;
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '800 23px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  const titleLines = wrapTextLines(ctx, track.title, artSize - 42).slice(0, 2);
+  const titleLines = clampTextLinesWithEllipsis(ctx, cleanTitle, textMaxW, 2);
+  const titleLineH = 27;
   titleLines.forEach((line, idx) => {
-    ctx.fillText(line, x + pad, metaY + idx * 30);
+    ctx.fillText(line, x + pad, metaY + idx * titleLineH);
   });
 
-  ctx.fillStyle = 'rgba(255,255,255,0.62)';
-  ctx.font = '500 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(
-    track.artist.slice(0, 28),
-    x + pad,
-    metaY + titleLines.length * 30 + 6,
-    artSize - 42
-  );
+  const artistY = metaY + (titleLines.length - 1) * titleLineH + 24;
+  ctx.fillStyle = 'rgba(255,255,255,0.64)';
+  ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  const artistLine = clampTextLinesWithEllipsis(ctx, track.artist || 'TAKT Artist', textMaxW, 1)[0] || '';
+  ctx.fillText(artistLine, x + pad, artistY, textMaxW);
 
   // Minimalist Heart icon (♡)
-  const hx = x + w - pad - 14;
+  const hx = x + w - pad - 12;
   const hy = metaY - 6;
   ctx.save();
   ctx.strokeStyle = '#FFFFFF';
@@ -1253,19 +1323,20 @@ function drawGlassCard(
   ctx.stroke();
   ctx.restore();
 
-  // Thin progress bar
-  const barY = y + h - 78;
-  drawRoundedRect(ctx, x + pad, barY, artSize, 5, 2.5);
+  // Thin progress bar (guaranteed >=16px below artist & >=26px above transport controls)
+  const ctrlY = y + h - 32;
+  const barY = Math.max(artistY + 18, Math.min(y + h - 72, ctrlY - 36));
+  const barW = w - pad * 2;
+  drawRoundedRect(ctx, x + pad, barY, barW, 5, 2.5);
   ctx.fillStyle = 'rgba(255,255,255,0.20)';
   ctx.fill();
 
   const pct = animTimeMs > 0 ? 0.2 + ((animTimeMs % 15000) / 15000) * 0.72 : 0.46;
-  drawRoundedRect(ctx, x + pad, barY, Math.max(18, artSize * pct), 5, 2.5);
+  drawRoundedRect(ctx, x + pad, barY, Math.max(18, barW * pct), 5, 2.5);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
   // Transport controls: ⏮  ❚❚  ⏭
-  const ctrlY = y + h - 36;
   const cx = 0;
   ctx.fillStyle = '#FFFFFF';
 
@@ -1368,13 +1439,15 @@ function drawVinylSleeveCard(
   ctx.fillRect(sleeveX + 1, stripY, sleeveSize - 2, stripH - 1);
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '800 21px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(track.title.slice(0, 24), sleeveX + 16, stripY + 30, sleeveSize - 32);
+  const vinylTitle = clampTextLinesWithEllipsis(ctx, cleanCardTitle(track.title), sleeveSize - 32, 1)[0] || '';
+  ctx.fillText(vinylTitle, sleeveX + 16, stripY + 30, sleeveSize - 32);
 
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.font = '500 17px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(track.artist.slice(0, 28), sleeveX + 16, stripY + 56, sleeveSize - 32);
+  ctx.font = '500 16px "Plus Jakarta Sans", system-ui, sans-serif';
+  const vinylArtist = clampTextLinesWithEllipsis(ctx, track.artist || '', sleeveSize - 32, 1)[0] || '';
+  ctx.fillText(vinylArtist, sleeveX + 16, stripY + 55, sleeveSize - 32);
   ctx.restore();
 }
 
@@ -1830,16 +1903,21 @@ function drawPolaroidFrameCard(
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x + pad, y + pad, artSize, artSize);
 
-  // Minimal editorial track title + artist in bottom Polaroid margin
-  const textTop = y + pad + artSize + 36;
+  // Minimal editorial track title (cleaned, max 2 lines) + artist in bottom Polaroid margin
+  const cleanPolaroidTitle = cleanCardTitle(track.title);
+  const textTop = y + pad + artSize + 30;
   ctx.fillStyle = '#090909';
-  ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(track.title.slice(0, 26), x + pad, textTop, artSize - 10);
+  const pTitleLines = clampTextLinesWithEllipsis(ctx, cleanPolaroidTitle, artSize - 8, 2);
+  pTitleLines.forEach((ln, idx) => {
+    ctx.fillText(ln, x + pad, textTop + idx * 25, artSize - 8);
+  });
 
   ctx.fillStyle = 'rgba(9,9,9,0.58)';
-  ctx.font = '600 17px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(track.artist.slice(0, 30), x + pad, textTop + 28, artSize - 10);
+  ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+  const pArtist = clampTextLinesWithEllipsis(ctx, track.artist || '', artSize - 8, 1)[0] || '';
+  ctx.fillText(pArtist, x + pad, textTop + (pTitleLines.length - 1) * 25 + 24, artSize - 8);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(9,9,9,0.34)';
@@ -1972,22 +2050,22 @@ function drawEditorialStamps(
     drawPill(`◎ ${(stamps.locationText || '').trim().toUpperCase()}`);
   }
 
-  // Live Kinetic Waveform at bottom
-  const waveW = width - 140;
-  const waveX = 70;
-  const waveY = height - 92;
-  const barCount = 36;
-  const gap = 8;
-  const barW = (waveW - gap * (barCount - 1)) / barCount;
+  // Sleek Live Kinetic Waveform at very bottom margin (y = height - 88, max height 32px)
+  const waveW = width - 160;
+  const waveX = 80;
+  const waveY = height - 88;
+  const barCount = 42;
+  const gap = 7;
+  const barW = Math.max(4, (waveW - gap * (barCount - 1)) / barCount);
   const phase = animTimeMs / 170;
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.globalAlpha = animTimeMs > 0 ? 0.78 : 0.34;
+  ctx.globalAlpha = animTimeMs > 0 ? 0.80 : 0.34;
   for (let i = 0; i < barCount; i++) {
     const envelope = Math.sin((i / (barCount - 1)) * Math.PI);
     const wave =
       Math.sin(i * 0.48 + phase) * 0.55 + Math.cos(i * 0.29 - phase * 0.85) * 0.45;
-    const bh = 8 + Math.abs(wave) * 32 * (0.4 + 0.6 * envelope);
+    const bh = Math.min(32, 4 + Math.abs(wave) * 28 * (0.35 + 0.65 * envelope));
     drawRoundedRect(ctx, waveX + i * (barW + gap), waveY - bh / 2, barW, bh, barW / 2);
     ctx.fill();
   }
@@ -2027,6 +2105,9 @@ export function renderStudioPosterToCanvas(
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const media = config.backgroundMedia || config.backgroundPhoto || null;
   const stamps: StudioStampsConfig = {
@@ -2133,6 +2214,7 @@ export function renderStudioPosterToCanvas(
     if (cutoutCanvas) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(cutoutCanvas, 0, 0, width, height);
       ctx.restore();
     }

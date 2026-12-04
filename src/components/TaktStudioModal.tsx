@@ -9,6 +9,8 @@ import {
   ListMusic,
   Loader2,
   Paintbrush,
+  Pause,
+  Play,
   RotateCcw,
   Share2,
   Shuffle,
@@ -45,8 +47,13 @@ import {
 import {
   BEAT_SYNC_EFFECTS,
   BODY_MOTION_FILTERS,
+  buildPseudoWaveform,
+  clampClipWindow,
   CODING_PARTICLE_STYLES,
   DEFAULT_LOCKSCREEN_NOTIFICATIONS,
+  extractClipLyrics,
+  formatClipTime,
+  getLyricPreviewAt,
   REELS_TEMPLATES,
   renderReelsVideoFrame,
   SCENE_TRANSITIONS,
@@ -59,11 +66,23 @@ import {
   type SceneTransitionId,
   type StudioVideoAspect,
 } from '../services/studioVideoEngine';
-import type { Track } from '../types/music';
+import type { SyncedLyricLine, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
+
+/** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
+export interface StudioPlaybackBridge {
+  isPlaying: boolean;
+  duration: number;
+  syncedLyrics: SyncedLyricLine[];
+  getPlaybackTime: () => number;
+  seekTo: (sec: number) => void;
+  togglePlayPause: () => Promise<void>;
+  getAnalyserNode: () => AnalyserNode | null;
+  getAudioCaptureStream: () => MediaStream | null;
+}
 
 interface TaktStudioModalProps {
   open: boolean;
@@ -73,6 +92,7 @@ interface TaktStudioModalProps {
   availableTracks?: Track[];
   defaultLyrics?: string[];
   streakDays?: number;
+  playback?: StudioPlaybackBridge;
   onClose: () => void;
 }
 
@@ -88,21 +108,49 @@ function loadImageOnce(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function extractVideoIdFromArtwork(url?: string | null): string | null {
+  if (!url) return null;
+  const m = url.match(/ytimg\.com\/vi(?:_webp)?\/([a-zA-Z0-9_-]{11})\//i);
+  return m ? m[1] : null;
+}
+
 /**
  * Loads HD album artwork safely onto Canvas without CORS taint:
  * 1) mediaProxyUrl(url) first (guaranteed CORS-safe for Canvas export)
  * 2) Direct URL fallback
- * 3) null -> GeometricCover monochrome fallback drawn natively on Canvas
+ * 3) YouTube hqdefault / sddefault via mediaProxyUrl when videoId is available
+ * 4) null -> GeometricCover monochrome fallback drawn natively on Canvas
  */
-async function loadCanvasSafeCover(url: string | null | undefined): Promise<HTMLImageElement | null> {
-  if (!url) return null;
-  if (url.startsWith('data:image/') || url.startsWith('blob:')) {
-    return loadImageOnce(url);
+async function loadCanvasSafeCover(
+  url: string | null | undefined,
+  videoId?: string | null
+): Promise<HTMLImageElement | null> {
+  if (url) {
+    if (url.startsWith('data:image/') || url.startsWith('blob:')) {
+      const localImg = await loadImageOnce(url);
+      if (localImg) return localImg;
+    } else {
+      const viaProxy = await loadImageOnce(mediaProxyUrl(url));
+      if (viaProxy) return viaProxy;
+      const direct = await loadImageOnce(url);
+      if (direct) return direct;
+    }
   }
-  const proxied = mediaProxyUrl(url);
-  const viaProxy = await loadImageOnce(proxied);
-  if (viaProxy) return viaProxy;
-  return loadImageOnce(url);
+
+  const resolvedVid = videoId || extractVideoIdFromArtwork(url);
+  if (resolvedVid) {
+    const ytCandidates = [
+      `https://i.ytimg.com/vi/${resolvedVid}/hqdefault.jpg`,
+      `https://i.ytimg.com/vi/${resolvedVid}/sddefault.jpg`,
+    ];
+    for (const ytUrl of ytCandidates) {
+      const viaProxy = await loadImageOnce(mediaProxyUrl(ytUrl));
+      if (viaProxy) return viaProxy;
+      const direct = await loadImageOnce(ytUrl);
+      if (direct) return direct;
+    }
+  }
+  return null;
 }
 
 /**
@@ -117,6 +165,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   availableTracks = [],
   defaultLyrics = ['Dengarkan musik tanpa batas', 'Dalam ruang monokrom TAKT'],
   streakDays = 7,
+  playback,
   onClose,
 }) => {
   const [dockTab, setDockTab] = useState<StudioDockTab>('media');
@@ -173,7 +222,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   // Layer 3: Real Depth 3D Cutout + Refine Mask Brush
   const [depthCutout, setDepthCutout] = useState(true);
   const [cutoutSensitivity, setCutoutSensitivity] = useState(52);
-  const [cutoutFeather, setCutoutFeather] = useState(55);
+  const [cutoutFeather, setCutoutFeather] = useState(25);
   const [brushMode, setBrushMode] = useState<StudioBrushMode>('off');
   const [refineStrokes, setRefineStrokes] = useState<StudioRefineStroke[]>([]);
 
@@ -187,7 +236,42 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   // Export & Interaction Refs
   const [recordingVideo, setRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [exportProgress, setExportProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Chorus clip window ("Ambil Part Enak / Reff")
+  const [clipLength, setClipLength] = useState<15 | 30>(15);
+  const [clipStartSec, setClipStartSec] = useState(0);
+  const [partMode, setPartMode] = useState(false);
+  const playheadRef = useRef<HTMLDivElement | null>(null);
+  const simBaseRef = useRef(0);
+  const lastSeekRef = useRef(0);
+  const trimDragRef = useRef<{ active: boolean; pending: number }>({ active: false, pending: 0 });
+  const initClipKeyRef = useRef<string | null>(null);
+
+  const songDuration = Math.max(
+    30,
+    playback?.duration || currentTrack?.duration || 210
+  );
+  const clipWindow = useMemo(
+    () => clampClipWindow(clipStartSec, clipLength, songDuration),
+    [clipLength, clipStartSec, songDuration]
+  );
+  const startSec = clipWindow.startSec;
+  const endSec = clipWindow.endSec;
+  const syncedLyrics = playback?.syncedLyrics;
+  const clipLines = useMemo(
+    () => extractClipLyrics(syncedLyrics, startSec, endSec),
+    [endSec, startSec, syncedLyrics]
+  );
+  const previewLyric = useMemo(
+    () => getLyricPreviewAt(syncedLyrics, startSec),
+    [startSec, syncedLyrics]
+  );
+  const waveform = useMemo(
+    () => buildPseudoWaveform(currentTrack?.id || trackTitle, 96, syncedLyrics, songDuration),
+    [currentTrack?.id, songDuration, syncedLyrics, trackTitle]
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -198,6 +282,22 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     offsetY: number;
   }>({ active: false, cardIndex: -1, offsetX: 0, offsetY: 0 });
   const brushActiveRef = useRef(false);
+
+  // Pick a sensible default part once per track: current playback position, else ~30% in
+  useEffect(() => {
+    if (!open) return;
+    const key = currentTrack?.id || trackTitle;
+    if (initClipKeyRef.current === key) return;
+    initClipKeyRef.current = key;
+    const live = playback?.getPlaybackTime() ?? 0;
+    const guess = live > 5 ? live : songDuration * 0.3;
+    setClipStartSec(Math.max(0, Math.floor(guess)));
+  }, [currentTrack?.id, open, playback, songDuration, trackTitle]);
+
+  // Restart simulated preview clock whenever the window changes
+  useEffect(() => {
+    simBaseRef.current = performance.now();
+  }, [clipLength, startSec]);
 
   // Sync default lyrics when track changes
   useEffect(() => {
@@ -232,8 +332,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     for (const tr of targets) {
       if (loadedCovers[tr.id] !== undefined) continue;
       const url = tr.artworkHdUrl || tr.artworkUrl;
-      if (!url) continue;
-      void loadCanvasSafeCover(url).then((img) => {
+      if (!url && !tr.videoId) continue;
+      void loadCanvasSafeCover(url, tr.videoId).then((img) => {
         if (!cancelled) {
           setLoadedCovers((prev) => ({ ...prev, [tr.id]: img }));
         }
@@ -303,6 +403,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       beatIntensity,
       transition: sceneTransition,
       bodyMotionFilter,
+      startSec,
+      clipDurationSec: endSec - startSec,
+      songDurationSec: songDuration,
+      clipLines,
+      beatTimeOffsetMs: startSec * 1000,
     }),
     [
       activeCoverImg,
@@ -310,13 +415,17 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       beatEffect,
       beatIntensity,
       bodyMotionFilter,
+      clipLines,
       customNotifs,
+      endSec,
       extraScenes,
       parsedLines,
       particleStyle,
       photoImg,
       reelsTemplate,
       sceneTransition,
+      songDuration,
+      startSec,
       trackBpm,
       trackTitle,
       videoAspect,
@@ -404,28 +513,90 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     ]
   );
 
-  // Render static frame (or RAF loop when Viral Reels template or video background is playing)
+  // Keep the latest builders/state reachable from the 60fps loop without restarting it
+  const liveRef = useRef({
+    buildReelsConfig,
+    buildRenderConfig,
+    playback,
+    startSec,
+    clipLength,
+    partMode,
+    reelsTemplate,
+    videoReady,
+    songDuration,
+  });
+  useEffect(() => {
+    liveRef.current = {
+      buildReelsConfig,
+      buildRenderConfig,
+      playback,
+      startSec,
+      clipLength,
+      partMode,
+      reelsTemplate,
+      videoReady,
+      songDuration,
+    };
+  });
+
+  // LIVE 60FPS PREVIEW: real audio clock when the part is playing, simulated clock otherwise
+  useEffect(() => {
+    if (!open || recordingVideo) return;
+    let rafId = 0;
+    simBaseRef.current = performance.now();
+    const loop = () => {
+      const canvas = canvasRef.current;
+      const L = liveRef.current;
+      const nowMs = performance.now();
+      const len = L.clipLength;
+      const pb = L.playback;
+      let elapsedSec = ((nowMs - simBaseRef.current) / 1000) % len;
+      let live = false;
+
+      if (pb?.isPlaying) {
+        const t = pb.getPlaybackTime();
+        const inRange = t >= L.startSec - 0.25 && t < L.startSec + len;
+        if (inRange) {
+          elapsedSec = Math.max(0, t - L.startSec);
+          live = true;
+        } else if (L.partMode && nowMs - lastSeekRef.current > 900) {
+          // Auto-loop the chosen part
+          lastSeekRef.current = nowMs;
+          pb.seekTo(L.startSec);
+        }
+      }
+
+      if (playheadRef.current) {
+        playheadRef.current.style.opacity = live ? '1' : '0';
+        if (live) {
+          playheadRef.current.style.left = `${((L.startSec + elapsedSec) / L.songDuration) * 100}%`;
+        }
+      }
+
+      if (canvas) {
+        if (L.reelsTemplate !== 'poster-3d') {
+          renderReelsVideoFrame(
+            canvas,
+            { ...L.buildReelsConfig(), analyserNode: live ? pb?.getAnalyserNode() ?? null : null },
+            elapsedSec * 1000
+          );
+        } else if (live || L.videoReady) {
+          renderStudioPosterToCanvas(canvas, L.buildRenderConfig(false), elapsedSec * 1000);
+        }
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [open, recordingVideo]);
+
+  // Static poster frame when idle
   useEffect(() => {
     if (!open || !canvasRef.current || recordingVideo) return;
-    if (reelsTemplate !== 'poster-3d' || (videoReady && videoElRef.current)) {
-      let rafId = 0;
-      const start = performance.now();
-      const loop = () => {
-        if (canvasRef.current) {
-          const elapsed = (performance.now() - start) % 15_000;
-          if (reelsTemplate !== 'poster-3d') {
-            renderReelsVideoFrame(canvasRef.current, buildReelsConfig(), elapsed);
-          } else {
-            renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), elapsed);
-          }
-        }
-        rafId = window.requestAnimationFrame(loop);
-      };
-      rafId = window.requestAnimationFrame(loop);
-      return () => window.cancelAnimationFrame(rafId);
+    if (reelsTemplate === 'poster-3d' && !videoReady) {
+      renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), 0);
     }
-    renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), 0);
-  }, [buildReelsConfig, buildRenderConfig, open, recordingVideo, reelsTemplate, videoReady]);
+  }, [buildRenderConfig, open, recordingVideo, reelsTemplate, videoReady]);
 
   if (!open) return null;
 
@@ -683,6 +854,56 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }
   };
 
+  const handlePlayPart = async () => {
+    if (!playback) {
+      setStatusMessage('Pemutar lagu belum aktif — preview berjalan dalam mode simulasi.');
+      return;
+    }
+    triggerHaptic(6);
+    if (partMode && playback.isPlaying) {
+      setPartMode(false);
+      await playback.togglePlayPause();
+      return;
+    }
+    setPartMode(true);
+    simBaseRef.current = performance.now();
+    lastSeekRef.current = performance.now();
+    playback.seekTo(startSec);
+    if (!playback.isPlaying) await playback.togglePlayPause();
+  };
+
+  const setTrimFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const next = clampClipWindow(
+      Math.round(frac * songDuration - clipLength / 2),
+      clipLength,
+      songDuration
+    ).startSec;
+    trimDragRef.current.pending = next;
+    setClipStartSec(next);
+  };
+
+  const handleTrimPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    trimDragRef.current.active = true;
+    setTrimFromPointer(e);
+  };
+
+  const handleTrimPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (trimDragRef.current.active) setTrimFromPointer(e);
+  };
+
+  const handleTrimPointerUp = () => {
+    if (!trimDragRef.current.active) return;
+    trimDragRef.current.active = false;
+    if (partMode && playback?.isPlaying) {
+      lastSeekRef.current = performance.now();
+      playback.seekTo(trimDragRef.current.pending);
+    }
+  };
+
   const handleExportVideoStory = async () => {
     const canvas = canvasRef.current;
     if (!canvas || typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
@@ -690,48 +911,134 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       return;
     }
 
-    const VIDEO_DURATION_MS = 15_000;
+    const lenSec = clipLength;
+    const VIDEO_DURATION_MS = lenSec * 1000;
+    const pb = playback;
+    const wasPlaying = Boolean(pb?.isPlaying);
     setRecordingVideo(true);
-    setRecordingSeconds(15);
+    setRecordingSeconds(lenSec);
+    setExportProgress(0);
     setBrushMode('off');
-    setStatusMessage('Merekam Video Story 15 detik (30FPS) + Kinetic Waveform...');
+    setPartMode(false);
+    setStatusMessage(`Menyiapkan ekspor ${lenSec} detik (${formatClipTime(startSec)} – ${formatClipTime(endSec)})...`);
 
+    let audioStarted = false;
     try {
-      const stream = canvas.captureStream(30);
-      const mimeType = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')
-        ? 'video/mp4;codecs=avc1'
-        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-          ? 'video/webm;codecs=vp9'
-          : 'video/webm';
+      // Enforce full HD 1080p canvas resolution before capturing stream
+      const dims = getStudioDimensions(aspect);
+      canvas.width = dims.width;
+      canvas.height = dims.height;
+
+      // Start the song exactly at startSec
+      if (pb) {
+        pb.seekTo(startSec);
+        if (!pb.isPlaying) {
+          await pb.togglePlayPause();
+          audioStarted = true;
+        }
+        await new Promise((r) => window.setTimeout(r, 450));
+      }
+
+      const videoStream = canvas.captureStream(60);
+      const audioStream = pb?.getAudioCaptureStream() ?? null;
+      const audioTracks = audioStream ? audioStream.getAudioTracks() : [];
+      const stream =
+        audioTracks.length > 0
+          ? new MediaStream([...videoStream.getVideoTracks(), ...audioTracks])
+          : videoStream;
+      const hasAudio = audioTracks.length > 0;
+
+      const codecPriority = hasAudio
+        ? [
+            'video/mp4;codecs=avc1.640028,mp4a.40.2',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+          ]
+        : [
+            'video/mp4;codecs=avc1.640028',
+            'video/mp4;codecs=avc1',
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm',
+          ];
+      const mimeType = codecPriority.find((t) => MediaRecorder.isTypeSupported(t)) || 'video/webm';
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, {
+          mimeType,
+          videoBitsPerSecond: 14_000_000,
+          ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
+        });
+      } catch {
+        recorder = new MediaRecorder(stream, { mimeType });
+      }
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
 
+      const fileName = `takt-story-${lenSec}s-1080p60-${Date.now()}.${ext}`;
       const done = new Promise<void>((resolve) => {
         recorder.onstop = () => {
-          const blob = new Blob(chunks, { type: mimeType });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.download = `takt-story-15s-${Date.now()}.${ext}`;
-          link.href = url;
-          link.click();
-          window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-          resolve();
+          void (async () => {
+            const blob = new Blob(chunks, { type: mimeType });
+            const file = new File([blob], fileName, { type: mimeType });
+            const nav = navigator as Navigator & { canShare?: (data: { files?: File[] }) => boolean };
+            let shared = false;
+            if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+              try {
+                await nav.share({
+                  title: `${trackTitle} — ${artist}`,
+                  text: `LISTEN ON TAKT · ${trackTitle}`,
+                  files: [file],
+                });
+                shared = true;
+              } catch {
+                shared = false;
+              }
+            }
+            if (!shared) {
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.download = fileName;
+              link.href = url;
+              link.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+            }
+            resolve();
+          })();
         };
       });
 
-      recorder.start();
-      const startMs = performance.now();
+      const reelsExportConfig = {
+        ...buildReelsConfig(),
+        analyserNode: hasAudio ? pb?.getAnalyserNode() ?? null : null,
+      };
       const exportConfig = buildRenderConfig(true);
-      const reelsExportConfig = buildReelsConfig();
+      setStatusMessage(
+        hasAudio
+          ? `Merekam Full HD 1080p 60FPS + audio · ${lenSec} detik...`
+          : `Merekam Full HD 1080p 60FPS (video saja — audio sumber ini tidak bisa ditangkap) · ${lenSec} detik...`
+      );
+
+      recorder.start(250);
+      const startMs = performance.now();
 
       const animateFrame = () => {
-        const elapsed = performance.now() - startMs;
-        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - elapsed) / 1000)));
-        if (elapsed >= VIDEO_DURATION_MS) {
+        const wall = performance.now() - startMs;
+        // Prefer the audio clock so lyrics stay locked to the song
+        let elapsed = wall;
+        if (pb && hasAudio) {
+          const t = pb.getPlaybackTime();
+          if (t >= startSec - 0.2 && t <= endSec + 0.5) elapsed = Math.max(0, (t - startSec) * 1000);
+        }
+        const pct = Math.min(100, Math.round((wall / VIDEO_DURATION_MS) * 100));
+        setExportProgress(pct);
+        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - wall) / 1000)));
+        if (wall >= VIDEO_DURATION_MS) {
           recorder.stop();
           return;
         }
@@ -744,12 +1051,23 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       };
       window.requestAnimationFrame(animateFrame);
       await done;
-      setStatusMessage(`Video Story 15 detik (${ext.toUpperCase()}) siap dibagikan!`);
+      setExportProgress(100);
+      setStatusMessage(
+        `Video Full HD 1080p 60FPS (${ext.toUpperCase()}${hasAudio ? ' + audio' : ''}) siap dibagikan!`
+      );
     } catch {
       setStatusMessage('Gagal merekam video di perangkat ini.');
     } finally {
+      if (pb && audioStarted && !wasPlaying) {
+        try {
+          await pb.togglePlayPause();
+        } catch {
+          /* ignore */
+        }
+      }
       setRecordingVideo(false);
       setRecordingSeconds(0);
+      window.setTimeout(() => setExportProgress(0), 2500);
     }
   };
 
@@ -860,7 +1178,102 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       </div>
 
       {/* CLEAN BOTTOM DOCK (~35%): 5 ICON TABS */}
-      <div className="shrink-0 max-h-[38vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
+      <div className="shrink-0 max-h-[46vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
+        {/* AUDIO CLIP TRIMMER — "Ambil Part Enak / Reff" (always visible on every template) */}
+        <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.07] shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-mono text-[12px] font-extrabold text-[#FFFFFF] shrink-0">
+                {formatClipTime(startSec)} – {formatClipTime(endSec)}
+              </span>
+              <span className="text-[10px] text-white/45 truncate">Pilih part enak / reff</span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {([15, 30] as const).map((len) => (
+                <button
+                  key={len}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(4);
+                    setClipLength(len);
+                  }}
+                  className={`h-6 px-2 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                    clipLength === len
+                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                      : 'bg-[#090909] text-white/70 border-white/[0.12]'
+                  }`}
+                >
+                  {len}d
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => void handlePlayPart()}
+                disabled={recordingVideo}
+                className="h-6 px-2.5 rounded-full bg-[#FFFFFF] text-[#090909] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                {partMode && playback?.isPlaying ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3" />
+                )}
+                <span>{partMode && playback?.isPlaying ? 'Jeda' : 'Putar Part Ini'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            role="slider"
+            aria-label="Geser jendela part lagu"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(songDuration)}
+            aria-valuenow={Math.round(startSec)}
+            tabIndex={0}
+            onPointerDown={handleTrimPointerDown}
+            onPointerMove={handleTrimPointerMove}
+            onPointerUp={handleTrimPointerUp}
+            onPointerCancel={handleTrimPointerUp}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') setClipStartSec(Math.max(0, startSec - 1));
+              if (e.key === 'ArrowRight') setClipStartSec(startSec + 1);
+            }}
+            className="relative h-11 rounded-lg bg-[#090909] border border-white/[0.10] overflow-hidden touch-none cursor-ew-resize"
+          >
+            <div className="absolute inset-0 flex items-center gap-[1.5px] px-1">
+              {waveform.map((v, i) => {
+                const barSec = (i / waveform.length) * songDuration;
+                const inside = barSec >= startSec - 0.5 && barSec < endSec;
+                return (
+                  <div
+                    key={i}
+                    style={{ height: `${Math.round(v * 100)}%` }}
+                    className={`flex-1 rounded-full ${inside ? 'bg-[#FFFFFF]' : 'bg-white/25'}`}
+                  />
+                );
+              })}
+            </div>
+            <div
+              className="absolute top-0 bottom-0 border-x-2 border-[#FFFFFF] bg-white/[0.10] pointer-events-none"
+              style={{
+                left: `${(startSec / songDuration) * 100}%`,
+                width: `${((endSec - startSec) / songDuration) * 100}%`,
+              }}
+            />
+            <div
+              ref={playheadRef}
+              className="absolute top-0 bottom-0 w-[2px] bg-[#F472B6] pointer-events-none opacity-0"
+            />
+          </div>
+
+          <p className="text-[10.5px] text-white/65 truncate">
+            <span className="font-mono text-white/40 mr-1.5">♪ {formatClipTime(startSec)}</span>
+            {previewLyric ||
+              (syncedLyrics && syncedLyrics.length > 0
+                ? '…'
+                : 'Lirik tersinkron belum tersedia untuk lagu ini')}
+          </p>
+        </div>
+
         {/* 5-Tab Navigation Bar */}
         <div className="grid grid-cols-5 gap-1 px-2.5 pt-2 pb-1.5 border-b border-white/[0.07] shrink-0">
           {(
@@ -896,7 +1309,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </div>
 
         {/* Dock Body */}
-        <div className="overflow-y-auto px-4 py-3 space-y-3">
+        <div className="overflow-y-auto min-h-0 px-4 py-3 space-y-3">
           {/* TAB 1: REELS STUDIO TEMPLATES + MEDIA & 6 ANALOG FILM LUTS */}
           {dockTab === 'media' && (
             <div className="max-w-2xl mx-auto space-y-3">
@@ -1511,7 +1924,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     <Film className="w-4 h-4 text-[#FFFFFF]" />
                   )}
                   <span>
-                    {recordingVideo ? `Merekam ${recordingSeconds}d...` : 'Video Story 15 dtk'}
+                    {recordingVideo
+                      ? `Merekam ${recordingSeconds}d · ${exportProgress}%`
+                      : `Ekspor Video ${clipLength} dtk`}
                   </span>
                 </button>
                 <button
@@ -1523,6 +1938,20 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   <span>Bagikan IG / TikTok / WA</span>
                 </button>
               </div>
+              {(recordingVideo || exportProgress > 0) && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10.5px] text-white/65">
+                    <span>{exportProgress >= 100 ? 'Selesai' : 'Mengekspor video + audio'}</span>
+                    <span className="font-mono text-[#FFFFFF]">{exportProgress}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white/[0.12] overflow-hidden">
+                    <div
+                      className="h-full bg-[#FFFFFF] transition-[width] duration-150"
+                      style={{ width: `${exportProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               <p className="text-[11px] text-white/55 text-center flex items-center justify-center gap-1.5">
                 <SlidersHorizontal className="w-3 h-3" />
                 <span>

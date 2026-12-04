@@ -2132,6 +2132,16 @@ export default function App() {
                 'Dengan ruang gelap hangat TAKT',
               ]
             }
+            playback={{
+              isPlaying: player.isPlaying,
+              duration: player.duration,
+              syncedLyrics: player.lyrics?.synced ?? [],
+              getPlaybackTime: player.getPlaybackTime,
+              seekTo: player.seekTo,
+              togglePlayPause: player.togglePlayPause,
+              getAnalyserNode: player.getAnalyserNode,
+              getAudioCaptureStream: player.getAudioCaptureStream,
+            }}
             onClose={() => {
               setStudioOpen(false);
               setStudioCustomLyrics(null);
