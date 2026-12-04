@@ -46,6 +46,12 @@ import {
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
+import {
+  dismissIosScreenNote,
+  hasDismissedIosScreenNote,
+  isIosSafariOrStandalone,
+  shouldForceVisibleYouTubeIframe,
+} from '../player/iosPlayback';
 import { TrackArtwork } from './TrackArtwork';
 
 const SpectrumVisualizer = lazy(() =>
@@ -158,6 +164,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     loadSavedVideoCorner(getViewportBucket())
   );
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(isCoarsePointerDevice);
+  const [isIosDevice] = useState<boolean>(() => isIosSafariOrStandalone());
+  const [showIosScreenNote, setShowIosScreenNote] = useState<boolean>(
+    () => isIosSafariOrStandalone() && !hasDismissedIosScreenNote()
+  );
 
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
   const miniTouchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -196,9 +206,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     return () => conn.removeEventListener('change', onChange);
   }, []);
 
-  // Attach YouTube IFrame cleanly based on Video Mode preference & viewport (NEVER blocking lists!)
+  // Attach YouTube IFrame cleanly based on Video Mode preference & viewport (NEVER hidden on iOS when active!)
   useEffect(() => {
-    if (!player.youtubeVideoActive || videoMode === 'hidden') {
+    const forceIosVisible = shouldForceVisibleYouTubeIframe(isIosDevice, player.youtubeVideoActive);
+    if (!player.youtubeVideoActive || (videoMode === 'hidden' && !forceIosVisible)) {
       player.attachYouTubeHost(null);
       return;
     }
@@ -210,13 +221,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       return;
     }
 
-    if (videoMode === 'now-playing') {
+    if (videoMode === 'now-playing' && !forceIosVisible) {
       player.attachYouTubeHost(null);
       return;
     }
 
-    // videoMode === 'auto' while minimized: mount in draggable popout (if opened) OR 56x56 mini pill inside player bar
-    if (miniPopoutOpen && ytPopoutHostRef.current) {
+    // videoMode === 'auto' (or iOS forced visible) while minimized: mount in popout OR mini pill
+    if ((miniPopoutOpen || forceIosVisible) && ytPopoutHostRef.current) {
       player.attachYouTubeHost(ytPopoutHostRef.current);
       return;
     }
@@ -228,7 +239,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     } else {
       player.attachYouTubeHost(null);
     }
-  }, [expanded, miniPopoutOpen, player, player.youtubeVideoActive, videoMode, viewportBucket]);
+  }, [expanded, isIosDevice, miniPopoutOpen, player, player.youtubeVideoActive, videoMode, viewportBucket]);
 
   const snapVideoCornerFromPoint = (clientX: number, clientY: number) => {
     if (typeof window === 'undefined') return;
@@ -1132,6 +1143,25 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {/* One-time honest iPhone YouTube screen-on note (F1) */}
+                    {showIosScreenNote && player.youtubeVideoActive && (
+                      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.10] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <p className="text-[11.5px] text-white/80 leading-snug">
+                          Di iPhone, YouTube hanya berputar saat layar menyala. Sumber langsung (Audius, Jamendo, Radio) tetap berjalan saat layar mati.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dismissIosScreenNote();
+                            setShowIosScreenNote(false);
+                          }}
+                          className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.08] text-[11px] font-medium text-white/80 hover:text-white cursor-pointer"
+                        >
+                          Mengerti
+                        </button>
+                      </div>
+                    )}
 
                     {/* Inline Actionable Playback Error Card */}
                     {player.error && (

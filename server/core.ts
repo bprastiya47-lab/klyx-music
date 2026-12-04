@@ -1,8 +1,12 @@
 import express from 'express';
 import type { Express, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { Readable } from 'node:stream';
+import { z } from 'zod';
 import {
-  createRateLimiter,
+  classifyMediaUrl,
+  isSafeAudioUrl,
+  isSafeImageUrl,
   isSafeMediaUrl,
   isSafePlaylistImportUrl,
   isValidRangeHeader,
@@ -11,66 +15,194 @@ import {
   selectAudioStreamByQuality,
   type StreamQuality,
 } from '../src/lib/proxySecurity';
+import {
+  applyMediaProxySecurityHeaders,
+  createByteLimitTransform,
+  evaluateMediaContentType,
+  MAX_AUDIO_BYTES,
+  MAX_IMAGE_BYTES,
+} from './mediaPolicy';
+import {
+  buildSignedProxyPath,
+  isProxySigningConfigured,
+  verifyProxyToken,
+} from './proxyToken';
+import {
+  createRateLimitStore,
+  getTrustedClientIp,
+  isValidAudioMagicBytes,
+  QuotaGuard,
+} from './limits';
 
 interface CacheItem {
   expiresAt: number;
+  staleUntil: number;
   data: unknown;
 }
 
 const serverCache = new Map<string, CacheItem>();
-const SERVER_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const SEARCH_STALE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours stale-if-error
+const NEGATIVE_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
 
-const checkGeneralLimit = createRateLimiter(160, 60_000);
-const checkSuggestLimit = createRateLimiter(120, 60_000);
-const checkRecognizeLimit = createRateLimiter(20, 60_000);
-const checkImportLimit = createRateLimiter(15, 60_000);
-const checkProxyLimit = createRateLimiter(300, 60_000);
+export const serverQuotaGuard = new QuotaGuard();
 
-function getClientIp(req: Request): string {
-  // Prefer platform-set Vercel header over raw spoofable x-forwarded-for
-  const vercelFwd = req.headers['x-vercel-forwarded-for'];
-  if (typeof vercelFwd === 'string' && vercelFwd.trim()) {
-    return vercelFwd.split(',')[0].trim();
-  }
-  const realIp = req.headers['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim();
-  }
-  return req.ip || req.socket.remoteAddress || 'unknown';
-}
+const SearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(120),
+  mode: z.enum(['all', 'official', 'unofficial']).default('all'),
+  provider: z.enum(['all', 'youtube-api', 'yt-page', 'jamendo', 'audius']).default('all'),
+  regionCode: z.string().regex(/^[A-Z]{2}$/).optional().or(z.literal('')),
+  lang: z.string().regex(/^[a-z]{2}$/).optional().or(z.literal('')),
+  pageToken: z.string().max(80).optional().or(z.literal('')),
+  limit: z.coerce.number().int().min(4).max(30).default(16),
+});
+
+const ImportPlaylistBodySchema = z.object({
+  url: z.string().trim().min(8).max(512),
+});
+
+const AcoustIdBodySchema = z.object({
+  fingerprint: z.string().trim().min(16).max(32_768),
+  duration: z.coerce.number().int().min(1).max(7200),
+});
 
 function resolveAllowedCorsOrigin(req: Request): string | null {
   const origin = req.headers.origin;
   if (!origin || typeof origin !== 'string') return null;
-  if (
-    origin === 'https://localhost' ||
-    origin === 'capacitor://localhost' ||
-    origin === 'ionic://localhost' ||
-    origin === 'https://takt-music.vercel.app' ||
-    /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin) ||
-    /^https:\/\/[a-z0-9-]+--takt-music\.vercel\.app$/i.test(origin)
-  ) {
+
+  const exactAllowed = new Set<string>([
+    'https://localhost',
+    'capacitor://localhost',
+    'ionic://localhost',
+    'https://takt-music.vercel.app',
+  ]);
+
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl && /^[a-z0-9.-]+$/i.test(vercelUrl)) {
+    exactAllowed.add(`https://${vercelUrl}`);
+  }
+
+  const extra = process.env.ALLOWED_ORIGINS?.trim();
+  if (extra) {
+    for (const item of extra.split(',')) {
+      const cleaned = item.trim().replace(/\/+$/, '');
+      if (cleaned) exactAllowed.add(cleaned);
+    }
+  }
+
+  if (exactAllowed.has(origin)) {
     return origin;
+  }
+
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) {
+    return origin;
+  }
+
+  return null;
+}
+
+function getCache<T>(key: string, allowStale = false): T | null {
+  const hit = serverCache.get(key);
+  if (!hit) return null;
+  const now = Date.now();
+  if (now <= hit.expiresAt) {
+    return hit.data as T;
+  }
+  if (allowStale && now <= hit.staleUntil) {
+    return hit.data as T;
+  }
+  if (now > hit.staleUntil) {
+    serverCache.delete(key);
   }
   return null;
 }
 
-function getCache<T>(key: string): T | null {
-  const hit = serverCache.get(key);
-  if (!hit) return null;
-  if (Date.now() > hit.expiresAt) {
-    serverCache.delete(key);
-    return null;
-  }
-  return hit.data as T;
-}
-
-function setCache(key: string, data: unknown, ttlMs = SERVER_CACHE_TTL) {
-  if (serverCache.size > 600) {
+function setCache(key: string, data: unknown, ttlMs = DEFAULT_CACHE_TTL_MS, staleMs = SEARCH_STALE_TTL_MS) {
+  if (serverCache.size > 800) {
     const firstKey = serverCache.keys().next().value;
     if (firstKey) serverCache.delete(firstKey);
   }
-  serverCache.set(key, { expiresAt: Date.now() + ttlMs, data });
+  const now = Date.now();
+  serverCache.set(key, {
+    expiresAt: now + ttlMs,
+    staleUntil: now + Math.max(ttlMs, staleMs),
+    data,
+  });
+}
+
+function extractJsonBetweenMarkers(html: string, startMarker: string, endMarker: string): string | null {
+  const startIdx = html.indexOf(startMarker);
+  if (startIdx < 0) return null;
+  const jsonStart = html.indexOf('{', startIdx + startMarker.length);
+  if (jsonStart < 0) return null;
+  const endIdx = html.indexOf(endMarker, jsonStart);
+  if (endIdx < 0 || endIdx <= jsonStart) return null;
+  return html.slice(jsonStart, endIdx);
+}
+
+const PLAYLIST_ALLOWED_ORIGINS: Readonly<Record<'youtube' | 'spotify', string>> = {
+  youtube: 'https://www.youtube.com',
+  spotify: 'https://open.spotify.com',
+};
+
+async function fetchHtmlWithSafeRedirects(
+  provider: 'youtube' | 'spotify',
+  initialRelativePath: string,
+  timeoutMs = 5000,
+  maxBytes = 2 * 1024 * 1024,
+  maxRedirects = 3
+): Promise<string> {
+  const pinnedOrigin = PLAYLIST_ALLOWED_ORIGINS[provider];
+  if (!pinnedOrigin || !initialRelativePath.startsWith('/') || initialRelativePath.startsWith('//')) {
+    throw new Error('Disallowed path');
+  }
+
+  let currentPath = initialRelativePath;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    for (let hop = 0; hop <= maxRedirects; hop++) {
+      // Always construct target from the hardcoded constant origin + validated relative path
+      const parsedCheck = new URL(currentPath, pinnedOrigin);
+      if (parsedCheck.origin !== pinnedOrigin) {
+        throw new Error('Disallowed host');
+      }
+      const safePath = `${parsedCheck.pathname}${parsedCheck.search}`;
+      const res = await fetch(`${pinnedOrigin}${safePath}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0',
+        },
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc) throw new Error('Empty redirect');
+        const nextUrl = new URL(loc, pinnedOrigin);
+        if (nextUrl.origin !== pinnedOrigin) {
+          throw new Error('Disallowed redirect host');
+        }
+        currentPath = `${nextUrl.pathname}${nextUrl.search}`;
+        continue;
+      }
+
+      if (!res.ok) return '';
+      const cl = Number(res.headers.get('content-length') || 0);
+      if (cl > maxBytes) {
+        throw new Error('Response too large');
+      }
+      const text = await res.text();
+      if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+        throw new Error('Response too large');
+      }
+      return text;
+    }
+    throw new Error('Too many redirects');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchJsonWithTimeout<T>(
@@ -194,9 +326,12 @@ async function searchViaYouTubeApi(
   regionCode?: string,
   lang?: string,
   pageToken?: string
-): Promise<{ tracks: NormalizedServerTrack[]; nextPageToken?: string }> {
+): Promise<{ tracks: NormalizedServerTrack[]; nextPageToken?: string; quotaLimited?: boolean }> {
   const apiKey = process.env.YOUTUBE_API_KEY?.trim();
   if (!apiKey) return { tracks: [] };
+  if (!serverQuotaGuard.consume('youtube', 100)) {
+    return { tracks: [], quotaLimited: true };
+  }
 
   try {
     const params = new URLSearchParams({
@@ -399,10 +534,10 @@ async function searchViaYouTubePage(
     );
     if (!res.ok) return [];
     const html = await res.text();
-    const match = html.match(/var ytInitialData\s*=\s*(\{.+?\});<\/script>/s);
-    if (!match) return [];
+    const rawJson = extractJsonBetweenMarkers(html, 'var ytInitialData', ';</script>');
+    if (!rawJson) return [];
 
-    const data = JSON.parse(match[1]) as {
+    const data = JSON.parse(rawJson) as {
       contents?: {
         twoColumnSearchResultsRenderer?: {
           primaryContents?: {
@@ -522,6 +657,7 @@ async function searchViaAudius(query: string, limit: number): Promise<Normalized
 async function searchViaJamendo(query: string, limit: number): Promise<NormalizedServerTrack[]> {
   const clientId = process.env.JAMENDO_CLIENT_ID?.trim();
   if (!clientId) return [];
+  if (!serverQuotaGuard.consume('jamendo', 1)) return [];
 
   try {
     const params = new URLSearchParams({
@@ -827,36 +963,53 @@ async function searchCatalogCombined(
  * Registers all TAKT API routes on the given Express app (shared by server.ts & api/index.ts).
  */
 export function registerApiRoutes(app: Express): void {
+  const rlStore = createRateLimitStore();
+  const checkGeneralLimit = (ip: string) => rlStore.consume(`gen:${ip}`, 160, 60_000);
+  const checkUniqueSearchLimit = (ip: string) => rlStore.consume(`search_uniq:${ip}`, 30, 60_000);
+  const checkSuggestLimit = (ip: string) => rlStore.consume(`sug:${ip}`, 120, 60_000);
+  const checkHealthFreshLimit = (ip: string) => rlStore.consume(`health_fresh:${ip}`, 6, 60_000);
+  const checkRecognizeLimit = (ip: string) => rlStore.consume(`rec:${ip}`, 15, 60_000);
+  const checkRecognizeDailyLimit = (ip: string) => rlStore.consume(`rec_day:${ip}`, 30, 86_400_000);
+  const checkImportLimit = (ip: string) => rlStore.consume(`imp:${ip}`, 15, 60_000);
+  const checkProxyLimit = (ip: string) => rlStore.consume(`prx:${ip}`, 300, 60_000);
+
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     next();
   });
 
   // 1. Multi-Source Global Search (parallel fan-out, pagination, regional support)
   app.get('/api/catalog/search', async (req: Request, res: Response) => {
-    const rl = checkGeneralLimit(getClientIp(req));
+    const clientIp = getTrustedClientIp(req);
+    const rl = await checkGeneralLimit(clientIp);
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ tracks: [], error: 'Terlalu banyak permintaan. Coba lagi sebentar.' });
       return;
     }
 
-    const q = String(req.query.q || '').trim().slice(0, 180);
-    const mode = String(req.query.mode || 'all').slice(0, 24);
-    const provider = String(req.query.provider || 'all').slice(0, 24);
-    const regionCode = String(req.query.regionCode || '').toUpperCase().slice(0, 2);
-    const lang = String(req.query.lang || '').toLowerCase().slice(0, 2);
-    const pageToken = String(req.query.pageToken || '').trim().slice(0, 80);
-    const limit = Math.min(30, Math.max(4, Number(req.query.limit) || 16));
+    const parsedQuery = SearchQuerySchema.safeParse({
+      q: typeof req.query.q === 'string' ? req.query.q : '',
+      mode: typeof req.query.mode === 'string' ? req.query.mode : 'all',
+      provider: typeof req.query.provider === 'string' ? req.query.provider : 'all',
+      regionCode: typeof req.query.regionCode === 'string' ? req.query.regionCode.toUpperCase() : '',
+      lang: typeof req.query.lang === 'string' ? req.query.lang.toLowerCase() : '',
+      pageToken: typeof req.query.pageToken === 'string' ? req.query.pageToken.trim() : '',
+      limit: req.query.limit ?? 16,
+    });
 
-    if (!q) {
-      res.status(400).json({ tracks: [], error: 'Kata kunci wajib diisi.' });
+    if (!parsedQuery.success) {
+      res.status(400).json({ tracks: [], error: 'Parameter pencarian tidak valid (maks. 120 karakter).' });
       return;
     }
 
-    const cacheKey = `fullsearch_v5:${provider}:${mode}:${regionCode}:${lang}:${pageToken}:${limit}:${q.toLowerCase()}`;
+    const { q, mode, provider, regionCode, lang, pageToken, limit } = parsedQuery.data;
+    const normalizedQ = q.toLowerCase().replace(/\s+/g, ' ');
+    const cacheKey = `fullsearch_v6:${provider}:${mode}:${regionCode || ''}:${lang || ''}:${pageToken || ''}:${limit}:${normalizedQ}`;
     const cached = getCache<unknown>(cacheKey);
     if (cached) {
       res.setHeader('X-TAKT-Cache', 'HIT');
@@ -865,6 +1018,17 @@ export function registerApiRoutes(app: Express): void {
       return;
     }
 
+    const uniqRl = await checkUniqueSearchLimit(clientIp);
+    if (!uniqRl.allowed) {
+      res.setHeader('Retry-After', String(uniqRl.retryAfterSec));
+      res.status(429).json({
+        tracks: [],
+        error: 'Batas kueri pencarian unik tercapai (30/menit). Gunakan sumber langsung perangkat.',
+      });
+      return;
+    }
+
+    const ytQuotaOpen = serverQuotaGuard.isCircuitOpen('youtube');
     const payload = await searchCatalogCombined(q, mode, limit, {
       provider,
       regionCode: regionCode || undefined,
@@ -873,25 +1037,43 @@ export function registerApiRoutes(app: Express): void {
     });
 
     if (payload.tracks.length > 0) {
-      setCache(cacheKey, payload);
+      const responseBody = ytQuotaOpen
+        ? { ...payload, quotaNotice: 'Kuota harian YouTube API server hampir habis; memakai sumber langsung & cadangan.' }
+        : payload;
+      setCache(cacheKey, responseBody, SEARCH_CACHE_TTL_MS, SEARCH_STALE_TTL_MS);
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    } else {
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-TAKT-Cache', 'MISS');
+      res.json(responseBody);
+      return;
     }
+
+    const stale = getCache<unknown>(cacheKey, true);
+    if (stale) {
+      res.setHeader('X-TAKT-Cache', 'STALE');
+      res.json(stale);
+      return;
+    }
+
+    setCache(cacheKey, payload, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_TTL_MS);
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-TAKT-Cache', 'MISS');
-    res.json(payload);
+    res.json(
+      ytQuotaOpen
+        ? { ...payload, quotaLimited: true, quotaNotice: 'Kuota harian server habis, memakai sumber langsung.' }
+        : payload
+    );
   });
 
   // 1b. iTunes & Deezer Metadata + 30s Preview Fallback (honestly marked isPreviewOnly: true)
   app.get('/api/catalog/metadata', async (req: Request, res: Response) => {
-    const rl = checkGeneralLimit(getClientIp(req));
+    const rl = await checkGeneralLimit(getTrustedClientIp(req));
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ tracks: [], error: 'Terlalu banyak permintaan.' });
       return;
     }
 
-    const q = String(req.query.q || '').trim().slice(0, 160);
+    const q = String(req.query.q || '').trim().slice(0, 120);
     const limit = Math.min(16, Math.max(4, Number(req.query.limit) || 10));
     if (!q) {
       res.status(400).json({ tracks: [] });
@@ -909,15 +1091,17 @@ export function registerApiRoutes(app: Express): void {
     const tracks = dedupeServerTracks(await searchMetadataCatalog(q, limit));
     const payload = { tracks };
     if (tracks.length > 0) {
-      setCache(cacheKey, payload);
+      setCache(cacheKey, payload, SEARCH_CACHE_TTL_MS);
       res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+    } else {
+      setCache(cacheKey, payload, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_TTL_MS);
     }
     res.json(payload);
   });
 
   // 1c. YouTube Autocomplete Suggestions Proxy
   app.get('/api/suggest', async (req: Request, res: Response) => {
-    const rl = checkSuggestLimit(getClientIp(req));
+    const rl = await checkSuggestLimit(getTrustedClientIp(req));
     if (!rl.allowed) {
       res.status(429).json({ suggestions: [] });
       return;
@@ -958,20 +1142,47 @@ export function registerApiRoutes(app: Express): void {
   });
 
   // 1d. Source Diagnostics Endpoint (/api/health/sources)
+  // NEVER invokes quota-bearing APIs (YouTube Data API, Jamendo, AudD, AcoustID).
+  // fresh=1 only refreshes free HEAD probes and is strictly rate-limited to 6/min/client.
   app.get('/api/health/sources', async (req: Request, res: Response) => {
-    const rl = checkGeneralLimit(getClientIp(req));
-    if (!rl.allowed) {
-      res.status(429).json({ sources: [], error: 'Terlalu banyak permintaan.' });
-      return;
+    const clientIp = getTrustedClientIp(req);
+    const fresh = req.query.fresh === '1';
+
+    if (fresh) {
+      const freshRl = await checkHealthFreshLimit(clientIp);
+      if (!freshRl.allowed) {
+        res.setHeader('Retry-After', String(freshRl.retryAfterSec));
+        res.status(429).json({ sources: [], error: 'Terlalu banyak pemeriksaan segar (maks 6/menit).' });
+        return;
+      }
+    } else {
+      const rl = await checkGeneralLimit(clientIp);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        res.status(429).json({ sources: [], error: 'Terlalu banyak permintaan.' });
+        return;
+      }
     }
 
-    const fresh = req.query.fresh === '1';
-    const cacheKey = 'health_sources_v1';
+    const cacheKey = 'health_sources_v2';
     if (!fresh) {
       const cached = getCache<unknown>(cacheKey);
       if (cached) {
         res.json(cached);
         return;
+      }
+    }
+
+    async function headProbe(url: string, timeoutMs = 2000): Promise<'ok' | 'degraded' | 'down'> {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const resp = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: controller.signal });
+        return resp.status < 500 ? 'ok' : 'degraded';
+      } catch {
+        return 'down';
+      } finally {
+        clearTimeout(timer);
       }
     }
 
@@ -990,113 +1201,95 @@ export function registerApiRoutes(app: Express): void {
       }
     }
 
+    const ytConfigured = Boolean(process.env.YOUTUBE_API_KEY?.trim());
+    const ytQuota = serverQuotaGuard.getStatus('youtube');
+    const jamConfigured = Boolean(process.env.JAMENDO_CLIENT_ID?.trim());
+    const auddConfigured = Boolean(process.env.AUDD_API_TOKEN?.trim());
+    const acoustIdConfigured = Boolean(process.env.ACOUSTID_API_KEY?.trim());
+
     const results = await Promise.all([
       probe(
         'youtube-api',
         'YouTube Data API v3',
-        async () => {
-          if (!process.env.YOUTUBE_API_KEY?.trim()) return 'unconfigured';
-          const out = await searchViaYouTubeApi('music', 1);
-          return out.tracks.length > 0 ? 'ok' : 'degraded';
-        },
-        process.env.YOUTUBE_API_KEY?.trim()
-          ? 'Kunci server aktif'
-          : 'Opsional — isi YOUTUBE_API_KEY di env server'
-      ),
-      probe(
-        'yt-page',
-        'YouTube Katalog Server',
-        async () => {
-          const out = await searchViaYouTubePage('music', 2);
-          return out.length > 0 ? 'ok' : 'down';
-        },
-        'Jalur cadangan halaman katalog'
+        async () => (!ytConfigured ? 'unconfigured' : ytQuota.circuitOpen ? 'degraded' : 'ok'),
+        !ytConfigured
+          ? 'Opsional — isi YOUTUBE_API_KEY di env server'
+          : ytQuota.circuitOpen
+            ? `Kuota harian mencapai batas aman (${ytQuota.used}/${ytQuota.budget} unit)`
+            : `Terkonfigurasi (${ytQuota.used}/${ytQuota.budget} unit terpakai)`
       ),
       probe(
         'piped-server',
         'Piped (Server)',
-        async () => {
-          const out = await searchViaPiped('music', 'all', 2);
-          return out.length > 0 ? 'ok' : 'down';
-        },
-        'Node publik Piped via server'
+        async () => headProbe(PIPED_INSTANCES[0]),
+        'Probe HEAD gratis ke node publik Piped'
       ),
       probe(
         'invidious-server',
         'Invidious (Server)',
-        async () => {
-          const out = await searchViaInvidious('music', 2);
-          return out.length > 0 ? 'ok' : 'down';
-        },
-        'Node publik Invidious via server'
+        async () => headProbe(INVIDIOUS_INSTANCES[0]),
+        'Probe HEAD gratis ke node publik Invidious'
       ),
       probe(
         'audius',
         'Audius Open Catalog',
-        async () => {
-          const out = await searchViaAudius('electronic', 2);
-          return out.length > 0 ? 'ok' : 'down';
-        },
+        async () => headProbe('https://api.audius.co/v1/tracks/trending?limit=1&app_name=TAKT'),
         'MP3 penuh independen & remix'
       ),
       probe(
         'jamendo',
         'Jamendo CC Audio',
-        async () => {
-          if (!process.env.JAMENDO_CLIENT_ID?.trim()) return 'unconfigured';
-          const out = await searchViaJamendo('ambient', 1);
-          return out.length > 0 ? 'ok' : 'degraded';
-        },
-        process.env.JAMENDO_CLIENT_ID?.trim()
-          ? 'Kunci Jamendo aktif'
+        async () => (jamConfigured ? 'ok' : 'unconfigured'),
+        jamConfigured
+          ? 'Terkonfigurasi (tanpa panggilan kuota saat diagnostik)'
           : 'Opsional — isi JAMENDO_CLIENT_ID di env server'
-      ),
-      probe(
-        'metadata',
-        'Deezer / iTunes Metadata',
-        async () => {
-          const out = await searchMetadataCatalog('pop', 2);
-          return out.length > 0 ? 'ok' : 'down';
-        },
-        'Pengaya metadata & pratinjau 30 dtk'
       ),
       probe(
         'lrclib',
         'LRCLIB Lirik Sinkron',
-        async () => {
-          const list = await fetchJsonWithTimeout<unknown[]>(
-            'https://lrclib.net/api/search?q=hello',
-            2500
-          );
-          return Array.isArray(list) ? 'ok' : 'degraded';
-        },
+        async () => headProbe('https://lrclib.net/api/search?q=music'),
         'Pencocokan lirik tersinkron'
+      ),
+      probe(
+        'acoustid',
+        'AcoustID Sidik Jari Gratis',
+        async () => (acoustIdConfigured ? 'ok' : 'unconfigured'),
+        acoustIdConfigured
+          ? 'Kunci AcoustID terkonfigurasi'
+          : 'Opsional — isi ACOUSTID_API_KEY di env server'
       ),
       probe(
         'audd',
         'AudD Sidik Jari Audio',
-        async () => (process.env.AUDD_API_TOKEN?.trim() ? 'ok' : 'unconfigured'),
-        process.env.AUDD_API_TOKEN?.trim()
+        async () => (auddConfigured ? 'ok' : 'unconfigured'),
+        auddConfigured
           ? 'Token AudD terkonfigurasi'
-          : 'Belum dikonfigurasi (AUDD_API_TOKEN kosong)'
+          : 'Opsional — tidak aktif (AUDD_API_TOKEN kosong)'
       ),
     ]);
 
     const payload = { checkedAt: Date.now(), sources: results };
-    setCache(cacheKey, payload, 45_000);
+    setCache(cacheKey, payload, 60_000, 300_000);
     res.setHeader('Cache-Control', 'no-store');
     res.json(payload);
   });
 
-  // 2. TAKT LISTEN Layer 1: Acoustic Fingerprint via AudD (STRICT: no 'test' fallback!)
+  // 2. TAKT LISTEN Layer 3 (Optional): Acoustic Fingerprint via AudD (daily limit + magic bytes)
   app.post(
     '/api/recognize/audio',
     express.json({ limit: '4mb' }),
     async (req: Request, res: Response) => {
-      const rl = checkRecognizeLimit(getClientIp(req));
+      const clientIp = getTrustedClientIp(req);
+      const rl = await checkRecognizeLimit(clientIp);
       if (!rl.allowed) {
         res.setHeader('Retry-After', String(rl.retryAfterSec));
         res.status(429).json({ matched: false, error: 'Batas deteksi audio sementara tercapai.' });
+        return;
+      }
+      const dailyRl = await checkRecognizeDailyLimit(clientIp);
+      if (!dailyRl.allowed) {
+        res.setHeader('Retry-After', String(dailyRl.retryAfterSec));
+        res.status(429).json({ matched: false, error: 'Batas harian deteksi audio untuk perangkat ini tercapai.' });
         return;
       }
 
@@ -1105,21 +1298,40 @@ export function registerApiRoutes(app: Express): void {
         res.status(503).json({
           matched: false,
           notConfigured: true,
-          error:
-            'Deteksi sidik jari akustik belum dikonfigurasi pada server (AUDD_API_TOKEN kosong). Gunakan pencocokan lirik.',
+          error: 'Deteksi AudD tidak aktif pada server ini. Gunakan sidik jari AcoustID atau lirik.',
+        });
+        return;
+      }
+      if (!serverQuotaGuard.consume('audd', 1)) {
+        res.status(503).json({
+          matched: false,
+          quotaLimited: true,
+          error: 'Kuota harian server habis, memakai sumber langsung.',
         });
         return;
       }
 
-      const body = req.body as { audioBase64?: unknown; mimeType?: unknown };
+      const body = req.body as { audioBase64?: unknown; mimeType?: unknown; durationSec?: unknown };
       if (typeof body?.audioBase64 !== 'string' || body.audioBase64.length < 256) {
         res.status(400).json({ matched: false, error: 'Sampel audio terlalu pendek atau tidak valid.' });
+        return;
+      }
+
+      const durationSec = Number(body?.durationSec || 0);
+      if (durationSec > 20) {
+        res.status(400).json({ matched: false, error: 'Durasi sampel audio melebihi batas (maks. 20 detik).' });
         return;
       }
 
       const cleanedB64 = body.audioBase64.replace(/^data:audio\/[a-z0-9.+-]+;base64,/i, '').trim();
       if (cleanedB64.length > 3_600_000 || !/^[A-Za-z0-9+/=]+$/.test(cleanedB64)) {
         res.status(400).json({ matched: false, error: 'Format sampel audio tidak valid.' });
+        return;
+      }
+
+      const audioBuffer = Buffer.from(cleanedB64, 'base64');
+      if (!isValidAudioMagicBytes(audioBuffer)) {
+        res.status(400).json({ matched: false, error: 'Header berkas audio tidak dikenali.' });
         return;
       }
 
@@ -1132,7 +1344,6 @@ export function registerApiRoutes(app: Express): void {
       const timer = setTimeout(() => controller.abort(), 9000);
 
       try {
-        const audioBuffer = Buffer.from(cleanedB64, 'base64');
         const ext = allowedMime.includes('mp4')
           ? 'm4a'
           : allowedMime.includes('ogg')
@@ -1164,12 +1375,11 @@ export function registerApiRoutes(app: Express): void {
 
         if (data.status === 'error') {
           const code = data.error?.error_code;
-          const isQuota =
-            code === 900 || code === 901 || /limit|token|daily/i.test(data.error?.error_message || '');
+          const isQuota = code === 900 || code === 901;
           res.json({
             matched: false,
             quotaLimited: isQuota,
-            reason: isQuota ? 'Kuota AudD sedang padat — beralih ke pencocokan lirik.' : undefined,
+            reason: isQuota ? 'Kuota AudD sedang padat — beralih ke pencocokan lirik.' : 'Deteksi AudD tidak dapat diproses.',
           });
           return;
         }
@@ -1199,9 +1409,91 @@ export function registerApiRoutes(app: Express): void {
     }
   );
 
+  // 2a. TAKT LISTEN Layer 1 (Free): On-device Chromaprint fingerprint -> AcoustID lookup
+  app.post(
+    '/api/recognize/acoustid',
+    express.json({ limit: '64kb' }),
+    async (req: Request, res: Response) => {
+      const clientIp = getTrustedClientIp(req);
+      const rl = await checkRecognizeLimit(clientIp);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        res.status(429).json({ matched: false, error: 'Terlalu banyak permintaan AcoustID.' });
+        return;
+      }
+
+      const apiKey = process.env.ACOUSTID_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(503).json({
+          matched: false,
+          notConfigured: true,
+          error: 'Kunci AcoustID belum dikonfigurasi pada server.',
+        });
+        return;
+      }
+      if (!serverQuotaGuard.consume('acoustid', 1)) {
+        res.status(503).json({
+          matched: false,
+          quotaLimited: true,
+          error: 'Kuota harian AcoustID server habis.',
+        });
+        return;
+      }
+
+      const parsed = AcoustIdBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ matched: false, error: 'Sidik jari atau durasi tidak valid.' });
+        return;
+      }
+
+      try {
+        const params = new URLSearchParams({
+          client: apiKey,
+          meta: 'recordings',
+          duration: String(parsed.data.duration),
+          fingerprint: parsed.data.fingerprint,
+        });
+        const data = await fetchJsonWithTimeout<{
+          status?: string;
+          results?: Array<{
+            score?: number;
+            recordings?: Array<{
+              title?: string;
+              artists?: Array<{ name?: string }>;
+            }>;
+          }>;
+        }>(`https://api.acoustid.org/v2/lookup?${params.toString()}`, 5000);
+
+        const bestRecording = data.results
+          ?.sort((a, b) => (b.score || 0) - (a.score || 0))
+          .flatMap((r) => r.recordings || [])
+          .find((rec) => rec.title);
+
+        if (!bestRecording?.title) {
+          res.json({ matched: false, tracks: [] });
+          return;
+        }
+
+        const title = bestRecording.title.trim();
+        const artist = (bestRecording.artists || []).map((a) => a.name).filter(Boolean).join(', ') || 'Unknown Artist';
+        const catalog = await searchCatalogCombined(`${title} ${artist}`.trim(), 'all', 8);
+        res.json({
+          matched: true,
+          title,
+          artist,
+          method: 'acoustid',
+          confidenceLabel: 'Sidik Jari Akustik (AcoustID)',
+          tracks: catalog.tracks,
+        });
+      } catch {
+        res.status(502).json({ matched: false, error: 'Gagal menghubungi AcoustID.' });
+      }
+    }
+  );
+
   // 2b. TAKT LISTEN Layer 2: Lyric / Hum Phrase Matcher via LRCLIB + TAKT Full Catalog
   app.get('/api/recognize/lyrics', async (req: Request, res: Response) => {
-    const rl = checkRecognizeLimit(getClientIp(req));
+    const rl = await checkRecognizeLimit(getTrustedClientIp(req));
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ matched: false, error: 'Terlalu banyak permintaan.' });
@@ -1306,7 +1598,7 @@ export function registerApiRoutes(app: Express): void {
 
   // 3. Fast Parallel Full-Length Direct Stream Resolver (Promise.any Piped + Invidious -> Audius/Jamendo -> YouTube IFrame)
   app.get('/api/resolve-full-stream', async (req: Request, res: Response) => {
-    const rl = checkGeneralLimit(getClientIp(req));
+    const rl = await checkGeneralLimit(getTrustedClientIp(req));
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ error: 'Terlalu banyak permintaan stream.' });
@@ -1324,7 +1616,21 @@ export function registerApiRoutes(app: Express): void {
       return;
     }
 
-    const cacheKey = `fullstream_v2:${quality}:${videoId || `${title}:${artist}`.toLowerCase()}`;
+    const attachSignedProxy = (
+      payload: { mode: string; streamUrl: string; duration?: number; providerLabel: string },
+      vid: string
+    ) => {
+      const signedProxyUrl = buildSignedProxyPath(payload.streamUrl, {
+        videoId: vid,
+        kind: 'audio',
+        ttlSec: 3600,
+      });
+      return signedProxyUrl
+        ? { ...payload, signedProxyUrl, playableUrl: signedProxyUrl }
+        : payload;
+    };
+
+    const cacheKey = `fullstream_v3:${quality}:${videoId || `${title}:${artist}`.toLowerCase()}`;
     const cached = getCache<unknown>(cacheKey);
     if (cached) {
       res.json(cached);
@@ -1334,14 +1640,17 @@ export function registerApiRoutes(app: Express): void {
     if (videoId) {
       const direct = await resolveDirectAudioForVideo(videoId, quality);
       if (direct) {
-        const result = {
-          mode: 'direct-audio',
-          streamUrl: direct.streamUrl,
-          duration: direct.duration,
-          providerLabel: direct.providerLabel,
-        };
+        const result = attachSignedProxy(
+          {
+            mode: 'direct-audio',
+            streamUrl: direct.streamUrl,
+            duration: direct.duration,
+            providerLabel: direct.providerLabel,
+          },
+          videoId
+        );
         // Short 15m TTL for googlevideo URLs
-        setCache(cacheKey, result, 15 * 60 * 1000);
+        setCache(cacheKey, result, 15 * 60 * 1000, 15 * 60 * 1000);
         res.json(result);
         return;
       }
@@ -1358,13 +1667,16 @@ export function registerApiRoutes(app: Express): void {
         return cand && norm && (cand.includes(norm.slice(0, 10)) || norm.includes(cand.slice(0, 10)));
       });
       if (exactAudius?.streamUrl) {
-        const result = {
-          mode: 'direct-audio',
-          streamUrl: exactAudius.streamUrl,
-          duration: exactAudius.duration,
-          providerLabel: 'Audius Full MP3',
-        };
-        setCache(cacheKey, result, 20 * 60 * 1000);
+        const result = attachSignedProxy(
+          {
+            mode: 'direct-audio',
+            streamUrl: exactAudius.streamUrl,
+            duration: exactAudius.duration,
+            providerLabel: 'Audius Full MP3',
+          },
+          exactAudius.id
+        );
+        setCache(cacheKey, result, 20 * 60 * 1000, 20 * 60 * 1000);
         res.json(result);
         return;
       }
@@ -1374,13 +1686,16 @@ export function registerApiRoutes(app: Express): void {
         return cand && norm && (cand.includes(norm.slice(0, 10)) || norm.includes(cand.slice(0, 10)));
       });
       if (exactJamendo?.streamUrl) {
-        const result = {
-          mode: 'direct-audio',
-          streamUrl: exactJamendo.streamUrl,
-          duration: exactJamendo.duration,
-          providerLabel: 'Jamendo Full MP3',
-        };
-        setCache(cacheKey, result, 20 * 60 * 1000);
+        const result = attachSignedProxy(
+          {
+            mode: 'direct-audio',
+            streamUrl: exactJamendo.streamUrl,
+            duration: exactJamendo.duration,
+            providerLabel: 'Jamendo Full MP3',
+          },
+          exactJamendo.id
+        );
+        setCache(cacheKey, result, 20 * 60 * 1000, 20 * 60 * 1000);
         res.json(result);
         return;
       }
@@ -1400,8 +1715,15 @@ export function registerApiRoutes(app: Express): void {
 
   // 4. LRCLIB Synchronized Lyrics Endpoint
   app.get('/api/lyrics', async (req: Request, res: Response) => {
-    const title = String(req.query.title || '').trim();
-    const artist = String(req.query.artist || '').trim();
+    const rl = await checkGeneralLimit(getTrustedClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ syncedLyrics: null, plainLyrics: null, instrumental: false });
+      return;
+    }
+
+    const title = String(req.query.title || '').trim().slice(0, 140);
+    const artist = String(req.query.artist || '').trim().slice(0, 100);
     const duration = Number(req.query.duration) || 0;
 
     if (!title) {
@@ -1474,19 +1796,20 @@ export function registerApiRoutes(app: Express): void {
     }
   });
 
-  // 5. Public YouTube / Spotify Playlist Link Importer
+  // 5. Public YouTube / Spotify Playlist Link Importer (manual redirect + host & size guard)
   app.post(
     '/api/import-playlist',
     express.json({ limit: '64kb' }),
     async (req: Request, res: Response) => {
-      const rl = checkImportLimit(getClientIp(req));
+      const rl = await checkImportLimit(getTrustedClientIp(req));
       if (!rl.allowed) {
         res.setHeader('Retry-After', String(rl.retryAfterSec));
         res.status(429).json({ error: 'Terlalu banyak permintaan impor playlist.' });
         return;
       }
 
-      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      const parsedBody = ImportPlaylistBodySchema.safeParse(req.body);
+      const rawUrl = parsedBody.success ? parsedBody.data.url : '';
       const parsed = isSafePlaylistImportUrl(rawUrl);
       if (!parsed) {
         res.status(400).json({
@@ -1543,33 +1866,42 @@ export function registerApiRoutes(app: Express): void {
             }
           }
 
-          // Fallback: fetch YouTube playlist HTML
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
-          try {
-            const ytRes = await fetch(
-              `https://www.youtube.com/playlist?list=${encodeURIComponent(parsed.playlistId)}&hl=en`,
-              {
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0' },
-                signal: controller.signal,
-              }
+          // Fallback: fetch YouTube playlist HTML with safe manual redirects & size limit
+          {
+            const html = await fetchHtmlWithSafeRedirects(
+              'youtube',
+              `/playlist?list=${encodeURIComponent(parsed.playlistId)}&hl=en`,
+              5000,
+              2 * 1024 * 1024
             );
-            const html = ytRes.ok ? await ytRes.text() : '';
-            const m = html.match(/var ytInitialData\s*=\s*(\{.+?\});<\/script>/s);
-            if (m) {
-              const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
-              const plName = (titleMatch?.[1] || 'Playlist YouTube').replace(/\s*-\s*YouTube$/i, '').trim();
-              const rawMatches = [...m[1].matchAll(/"playlistVideoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/g)];
+            const rawYtJson = extractJsonBetweenMarkers(html, 'var ytInitialData', ';</script>');
+            if (rawYtJson) {
+              const titleStart = html.indexOf('<title>');
+              const titleEnd = titleStart >= 0 ? html.indexOf('</title>', titleStart + 7) : -1;
+              const rawTitle = titleStart >= 0 && titleEnd > titleStart ? html.slice(titleStart + 7, titleEnd) : '';
+              const plName = (rawTitle || 'Playlist YouTube').replace(/\s*-\s*YouTube$/i, '').trim();
               const seen = new Set<string>();
               const tracks: NormalizedServerTrack[] = [];
-              for (const rm of rawMatches.slice(0, 40)) {
-                const vid = rm[1];
-                if (seen.has(vid)) continue;
+              let cursor = 0;
+              while (tracks.length < 40) {
+                const idx = rawYtJson.indexOf('"playlistVideoRenderer":{"videoId":"', cursor);
+                if (idx < 0) break;
+                const vidStart = idx + '"playlistVideoRenderer":{"videoId":"'.length;
+                const vid = rawYtJson.slice(vidStart, vidStart + 11);
+                cursor = vidStart + 11;
+                if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seen.has(vid)) continue;
+                const titleKey = '"title":{"runs":[{"text":"';
+                const tIdx = rawYtJson.indexOf(titleKey, cursor);
+                if (tIdx < 0 || tIdx - cursor > 1200) continue;
+                const tStart = tIdx + titleKey.length;
+                const tEnd = rawYtJson.indexOf('"', tStart);
+                if (tEnd <= tStart) continue;
+                const trackTitle = rawYtJson.slice(tStart, tEnd).replace(/\\u0026/g, '&').trim();
                 seen.add(vid);
                 tracks.push({
                   id: `yt-${vid}`,
                   videoId: vid,
-                  title: rm[2].replace(/\\u0026/g, '&').trim(),
+                  title: trackTitle || 'YouTube Audio',
                   artist: 'YouTube Audio',
                   genre: 'Impor YouTube',
                   duration: 210,
@@ -1589,8 +1921,6 @@ export function registerApiRoutes(app: Express): void {
                 return;
               }
             }
-          } finally {
-            clearTimeout(timer);
           }
         }
 
@@ -1623,20 +1953,18 @@ export function registerApiRoutes(app: Express): void {
         }
 
         if (parsed.kind === 'spotify' && parsed.spotifyType && parsed.spotifyId) {
-          const embedUrl = `https://open.spotify.com/embed/${parsed.spotifyType}/${parsed.spotifyId}`;
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
           let queries: Array<{ title: string; artist: string }> = [];
           let plName = 'Playlist Spotify';
-          try {
-            const spRes = await fetch(embedUrl, {
-              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0' },
-              signal: controller.signal,
-            });
-            const html = spRes.ok ? await spRes.text() : '';
-            const nextData = html.match(/<script id="__NEXT_DATA__"[^>]*>(\{.+?\})<\/script>/s);
-            if (nextData) {
-              const json = JSON.parse(nextData[1]) as {
+          {
+            const html = await fetchHtmlWithSafeRedirects(
+              'spotify',
+              `/embed/${encodeURIComponent(parsed.spotifyType)}/${encodeURIComponent(parsed.spotifyId)}`,
+              5000,
+              2 * 1024 * 1024
+            );
+            const nextDataJson = extractJsonBetweenMarkers(html, 'id="__NEXT_DATA__"', '</script>');
+            if (nextDataJson) {
+              const json = JSON.parse(nextDataJson) as {
                 props?: {
                   pageProps?: {
                     state?: {
@@ -1671,8 +1999,6 @@ export function registerApiRoutes(app: Express): void {
                 ];
               }
             }
-          } finally {
-            clearTimeout(timer);
           }
 
           if (queries.length === 0) {
@@ -1723,9 +2049,14 @@ export function registerApiRoutes(app: Express): void {
     }
   );
 
-  // 6. Media & Thumbnail Proxy (validates every redirect hop, Range header, and timeout)
-  app.get('/api/media-proxy', async (req: Request, res: Response) => {
-    const rl = checkProxyLimit(getClientIp(req));
+  // 6. Media & Thumbnail Proxy (hardened: signed token for audio, content-type allowlist, CSP sandbox, byte limit)
+  const handleMediaProxy = async (req: Request, res: Response) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(405).json({ error: 'Metode tidak diizinkan.' });
+      return;
+    }
+
+    const rl = await checkProxyLimit(getTrustedClientIp(req));
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ error: 'Terlalu banyak permintaan media.' });
@@ -1733,14 +2064,47 @@ export function registerApiRoutes(app: Express): void {
     }
 
     const rawUrl = String(req.query.url || '').trim();
-    const safeUrl = isSafeMediaUrl(rawUrl);
-    if (!safeUrl) {
+    const classified = classifyMediaUrl(rawUrl);
+    if (!classified) {
       res.status(400).json({ error: 'URL media tidak valid.' });
       return;
     }
 
+    const requestedKind = req.query.kind === 'image' ? 'image' : req.query.kind === 'audio' ? 'audio' : classified.kind;
+    const safeUrl = requestedKind === 'image' ? isSafeImageUrl(rawUrl) : isSafeAudioUrl(rawUrl);
+    if (!safeUrl) {
+      res.status(400).json({ error: 'Host media tidak diizinkan untuk jenis permintaan ini.' });
+      return;
+    }
+
+    // Audio/stream proxying ALWAYS requires a valid HMAC-SHA256 signed token
+    if (requestedKind === 'audio') {
+      if (!isProxySigningConfigured()) {
+        res.status(503).json({ error: 'Proxy audio belum dikonfigurasi pada server produksi.' });
+        return;
+      }
+      const token = typeof req.query.t === 'string' ? req.query.t.trim() : '';
+      const exp = Number(req.query.exp || 0);
+      const vid = typeof req.query.vid === 'string' ? req.query.vid.trim() : '';
+      if (!token) {
+        res.status(401).json({ error: 'Token proxy audio diperlukan.' });
+        return;
+      }
+      const verified = verifyProxyToken(token, {
+        videoId: vid,
+        host: safeUrl.hostname.toLowerCase(),
+        exp,
+        kind: 'audio',
+      });
+      if (!verified.valid) {
+        res.status(403).json({ error: 'Token proxy audio tidak valid atau kedaluwarsa.' });
+        return;
+      }
+    }
+
+    const maxBytes = requestedKind === 'image' ? MAX_IMAGE_BYTES : MAX_AUDIO_BYTES;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20_000);
+    const timeout = setTimeout(() => controller.abort(), requestedKind === 'image' ? 12_000 : 25_000);
     req.on('close', () => {
       clearTimeout(timeout);
       controller.abort();
@@ -1774,45 +2138,80 @@ export function registerApiRoutes(app: Express): void {
         res.status(upstream.status === 403 || upstream.status === 410 ? 502 : upstream.status).json({
           error: 'Aliran media tidak tersedia dari sumber.',
           reason,
-          upstreamStatus: upstream.status,
         });
         return;
       }
 
-      res.status(upstream.status);
-      const copyHeaders = [
-        'content-type',
-        'content-length',
-        'content-range',
-        'accept-ranges',
-        'cache-control',
-      ];
-      for (const h of copyHeaders) {
+      // Enforce strict Content-Type allowlist (blocks HTML, SVG, JS, XML)
+      const ctDecision = evaluateMediaContentType(
+        upstream.headers.get('content-type'),
+        requestedKind,
+        safeUrl.pathname
+      );
+      if (!ctDecision.allowed || !ctDecision.effectiveContentType || !ctDecision.kind) {
+        res.setHeader('X-Takt-Reason', 'UNSUPPORTED_MEDIA_TYPE');
+        res.status(415).json({ error: 'Jenis konten media dari sumber ditolak.' });
+        return;
+      }
+
+      // Pre-check Content-Length against maxBytes
+      const contentLength = Number(upstream.headers.get('content-length') || 0);
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        res.setHeader('X-Takt-Reason', 'MEDIA_TOO_LARGE');
+        res.status(413).json({ error: 'Ukuran media melebihi batas yang diizinkan.' });
+        return;
+      }
+
+      res.status(upstream.status === 206 ? 206 : 200);
+      applyMediaProxySecurityHeaders(res, ctDecision.kind, ctDecision.effectiveContentType);
+
+      const safeCopyHeaders = ['content-length', 'content-range', 'accept-ranges', 'cache-control'];
+      for (const h of safeCopyHeaders) {
         const val = upstream.headers.get(h);
         if (val) res.setHeader(h, val);
       }
+
       const allowedOrigin = resolveAllowedCorsOrigin(req);
       if (allowedOrigin) {
         res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
         res.setHeader('Vary', 'Origin');
       }
 
-      if (!upstream.body) {
+      if (req.method === 'HEAD' || !upstream.body) {
         res.end();
         return;
       }
 
       const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
-      nodeStream.on('error', () => {
+      const limiter = createByteLimitTransform(maxBytes, () => {
+        controller.abort();
+        nodeStream.destroy();
+      });
+
+      const handleStreamError = () => {
         if (!res.headersSent) res.status(502).end();
         else res.end();
-      });
-      nodeStream.pipe(res);
+      };
+      nodeStream.on('error', handleStreamError);
+      limiter.on('error', handleStreamError);
+      nodeStream.pipe(limiter).pipe(res);
     } catch {
       clearTimeout(timeout);
       if (!res.headersSent) {
         res.status(502).json({ error: 'Gagal meneruskan aliran media.' });
       }
     }
+  };
+
+  const mediaProxyRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => getTrustedClientIp(req),
+    message: { error: 'Terlalu banyak permintaan media.' },
   });
+
+  app.get('/api/media-proxy', mediaProxyRateLimit, handleMediaProxy);
+  app.head('/api/media-proxy', mediaProxyRateLimit, handleMediaProxy);
 }

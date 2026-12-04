@@ -23,6 +23,7 @@ const PURE_SOURCES = [
   'PlaybackErrorPolicy.java',
   'AudioStreamSelector.java',
   'RadioFilter.java',
+  'UriSecurityValidator.java',
 ];
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-java-test-'));

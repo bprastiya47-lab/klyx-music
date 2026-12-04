@@ -50,7 +50,7 @@ public final class TaktStreamResolver {
     };
 
     private static volatile boolean initialized = false;
-    private static volatile String apiBaseUrl = "https://takt.ohternyatapedia.my.id";
+    private static volatile String apiBaseUrl = "https://takt-music.vercel.app";
 
     public static final class ResolvedStream {
         public final String url;
@@ -355,6 +355,14 @@ public final class TaktStreamResolver {
                 if (playable.isEmpty()) return null;
                 if (playable.startsWith("/")) {
                     playable = apiBaseUrl + playable;
+                }
+                String apiHost = null;
+                try {
+                    apiHost = java.net.URI.create(apiBaseUrl).getHost();
+                } catch (Throwable ignored) {}
+                if (!UriSecurityValidator.isAllowedHttpsStreamUrl(playable, apiHost)) {
+                    Log.w(TAG, "Rejected disallowed server stream URL for " + videoId);
+                    return null;
                 }
                 long durSec = json.optLong("resolvedDuration", -1L);
                 long durMs = durSec > 0 ? durSec * 1000L : -1L;

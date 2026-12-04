@@ -1,0 +1,220 @@
+import type { Request } from 'express';
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSec: number;
+}
+
+export interface RateLimitStore {
+  consume(key: string, maxRequests: number, windowMs: number): Promise<RateLimitResult>;
+}
+
+/**
+ * Default in-memory fixed-window rate limiter store.
+ */
+export class MemoryRateLimitStore implements RateLimitStore {
+  private hits = new Map<string, { count: number; resetAt: number }>();
+
+  async consume(key: string, maxRequests: number, windowMs: number): Promise<RateLimitResult> {
+    const now = Date.now();
+    if (this.hits.size > 4000) {
+      for (const [k, v] of this.hits.entries()) {
+        if (now > v.resetAt) this.hits.delete(k);
+      }
+    }
+
+    const existing = this.hits.get(key);
+    if (!existing || now > existing.resetAt) {
+      this.hits.set(key, { count: 1, resetAt: now + windowMs });
+      return { allowed: true, remaining: Math.max(0, maxRequests - 1), retryAfterSec: 0 };
+    }
+
+    if (existing.count >= maxRequests) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      };
+    }
+
+    existing.count += 1;
+    return {
+      allowed: true,
+      remaining: Math.max(0, maxRequests - existing.count),
+      retryAfterSec: 0,
+    };
+  }
+}
+
+/**
+ * Upstash Redis REST fixed-window store (activated when UPSTASH_REDIS_REST_URL + TOKEN exist).
+ * Falls back cleanly to memory store on transient network failure without silently disabling limits.
+ */
+export class UpstashRestRateLimitStore implements RateLimitStore {
+  private fallback = new MemoryRateLimitStore();
+
+  constructor(
+    private readonly restUrl: string,
+    private readonly restToken: string
+  ) {}
+
+  async consume(key: string, maxRequests: number, windowMs: number): Promise<RateLimitResult> {
+    const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+    const bucket = Math.floor(Date.now() / windowMs);
+    const redisKey = `takt:rl:${key}:${bucket}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${this.restUrl.replace(/\/+$/, '')}/pipeline`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.restToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([
+          ['INCR', redisKey],
+          ['EXPIRE', redisKey, windowSec],
+        ]),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return this.fallback.consume(key, maxRequests, windowMs);
+      }
+      const data = (await res.json()) as Array<{ result?: number }>;
+      const count = Number(data?.[0]?.result || 1);
+      if (count > maxRequests) {
+        return { allowed: false, remaining: 0, retryAfterSec: windowSec };
+      }
+      return { allowed: true, remaining: Math.max(0, maxRequests - count), retryAfterSec: 0 };
+    } catch {
+      return this.fallback.consume(key, maxRequests, windowMs);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+export function createRateLimitStore(): RateLimitStore {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (url && token) {
+    return new UpstashRestRateLimitStore(url, token);
+  }
+  return new MemoryRateLimitStore();
+}
+
+/**
+ * Extracts trusted client IP:
+ * - On Vercel (process.env.VERCEL): ONLY trusts platform-injected x-vercel-forwarded-for.
+ * - Outside Vercel: uses socket remoteAddress; ignores spoofable x-real-ip / x-forwarded-for
+ *   unless TRUST_PROXY=1 is explicitly enabled by the operator.
+ */
+export function getTrustedClientIp(req: Request): string {
+  if (process.env.VERCEL) {
+    const vercelFwd = req.headers['x-vercel-forwarded-for'];
+    if (typeof vercelFwd === 'string' && vercelFwd.trim()) {
+      return vercelFwd.split(',')[0].trim();
+    }
+  }
+
+  if (process.env.TRUST_PROXY === '1') {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim();
+    }
+  }
+
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+export type QuotaProvider = 'youtube' | 'audd' | 'jamendo' | 'acoustid';
+
+interface QuotaEntry {
+  dayKey: string;
+  used: number;
+}
+
+/**
+ * Daily unit budget tracker with automatic 80% circuit breaker for quota-bearing APIs.
+ */
+export class QuotaGuard {
+  private usage = new Map<QuotaProvider, QuotaEntry>();
+
+  private getTodayKey(): string {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  public getDailyBudget(provider: QuotaProvider): number {
+    if (provider === 'youtube') {
+      const parsed = Number(process.env.YOUTUBE_DAILY_UNIT_BUDGET);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 6000;
+    }
+    if (provider === 'audd') {
+      const parsed = Number(process.env.AUDD_DAILY_UNIT_BUDGET);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 200;
+    }
+    if (provider === 'acoustid') {
+      const parsed = Number(process.env.ACOUSTID_DAILY_UNIT_BUDGET);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 2000;
+    }
+    const parsed = Number(process.env.JAMENDO_DAILY_UNIT_BUDGET);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 3000;
+  }
+
+  public getUsed(provider: QuotaProvider): number {
+    const today = this.getTodayKey();
+    const cur = this.usage.get(provider);
+    if (!cur || cur.dayKey !== today) return 0;
+    return cur.used;
+  }
+
+  public isCircuitOpen(provider: QuotaProvider, priority = false): boolean {
+    const budget = this.getDailyBudget(provider);
+    const used = this.getUsed(provider);
+    const threshold = priority ? budget : Math.floor(budget * 0.8);
+    return used >= threshold;
+  }
+
+  public consume(provider: QuotaProvider, units: number, priority = false): boolean {
+    if (this.isCircuitOpen(provider, priority)) {
+      return false;
+    }
+    const today = this.getTodayKey();
+    const current = this.getUsed(provider);
+    this.usage.set(provider, { dayKey: today, used: current + units });
+    return true;
+  }
+
+  public getStatus(provider: QuotaProvider): { used: number; budget: number; circuitOpen: boolean } {
+    const used = this.getUsed(provider);
+    const budget = this.getDailyBudget(provider);
+    return { used, budget, circuitOpen: used >= Math.floor(budget * 0.8) };
+  }
+
+  public reset(): void {
+    this.usage.clear();
+  }
+}
+
+/**
+ * Validates audio buffer magic bytes for WebM/Matroska, MP4/M4A, MP3/ID3, OGG, or WAV.
+ */
+export function isValidAudioMagicBytes(buf: Buffer): boolean {
+  if (!buf || buf.length < 12) return false;
+  // WebM / EBML: 1A 45 DF A3
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return true;
+  // WAV / RIFF: "RIFF" ... "WAVE"
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') return true;
+  // OGG: "OggS"
+  if (buf.subarray(0, 4).toString('ascii') === 'OggS') return true;
+  // MP3 ID3 or MPEG frame sync (0xFF 0xE0..0xFF)
+  if (buf.subarray(0, 3).toString('ascii') === 'ID3') return true;
+  if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return true;
+  // MP4 / M4A: "ftyp" at offset 4
+  if (buf.subarray(4, 8).toString('ascii') === 'ftyp') return true;
+  // FLAC: "fLaC"
+  if (buf.subarray(0, 4).toString('ascii') === 'fLaC') return true;
+  return false;
+}

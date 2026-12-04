@@ -1,33 +1,113 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isValidVideoId, normalizeStreamQuality, type StreamQuality } from '../src/lib/proxySecurity';
+import {
+  isSafeAudioUrl,
+  isValidVideoId,
+  normalizeStreamQuality,
+  type StreamQuality,
+} from '../src/lib/proxySecurity';
+import { buildSignedProxyPath } from './proxyToken';
 
 export interface YtdlpResolveResult {
   url: string;
+  signedProxyUrl: string | null;
   source: 'yt-dlp';
   quality: StreamQuality;
 }
 
 const YTDLP_TIMEOUT_MS = 8_000;
-const cache = new Map<string, { url: string; expiresAt: number }>();
 const CACHE_TTL_MS = 25 * 60 * 1000;
+const MAX_CONCURRENT = 2;
+const MAX_QUEUE = 8;
 
+const cache = new Map<string, { url: string; expiresAt: number }>();
+let verifiedBinaryCache: { path: string; mtimeMs: number; size: number; valid: boolean } | null = null;
+let activeCount = 0;
+const waitQueue: Array<() => void> = [];
+
+function acquireSlot(): Promise<void> {
+  if (activeCount < MAX_CONCURRENT) {
+    activeCount += 1;
+    return Promise.resolve();
+  }
+  if (waitQueue.length >= MAX_QUEUE) {
+    return Promise.reject(new Error('YTDLP_QUEUE_FULL'));
+  }
+  return new Promise<void>((resolve) => {
+    waitQueue.push(() => {
+      activeCount += 1;
+      resolve();
+    });
+  });
+}
+
+function releaseSlot(): void {
+  activeCount = Math.max(0, activeCount - 1);
+  const next = waitQueue.shift();
+  if (next) next();
+}
+
+/**
+ * Locates ONLY the packaged yt-dlp binary inside Electron's resourcesPath.
+ * NEVER searches process.cwd() or system PATH (prevents binary planting on Windows).
+ */
 export function findYtdlpBinary(): string | null {
   const binName = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || '';
+  if (!resourcesPath) return null;
+
   const candidates = [
-    resourcesPath ? path.join(resourcesPath, 'app.asar.unpacked', 'resources', 'bin', binName) : '',
-    resourcesPath ? path.join(resourcesPath, 'bin', binName) : '',
-    path.resolve(process.cwd(), 'resources', 'bin', binName),
-  ].filter(Boolean);
+    path.join(resourcesPath, 'app.asar.unpacked', 'resources', 'bin', binName),
+    path.join(resourcesPath, 'bin', binName),
+  ];
 
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       return candidate;
     }
   }
-  return binName; // Fallback to PATH if installed on system
+  return null;
+}
+
+export function loadPinnedYtdlpSha256(): string | null {
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || '';
+  const candidates = [
+    resourcesPath ? path.join(resourcesPath, 'app.asar.unpacked', 'build', 'ytdlp.sha256') : '',
+    resourcesPath ? path.join(resourcesPath, 'ytdlp.sha256') : '',
+    path.resolve(process.cwd(), 'build', 'ytdlp.sha256'),
+  ].filter(Boolean);
+
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      const content = fs.readFileSync(file, 'utf8').trim();
+      const match = content.match(/^([a-f0-9]{64})\b/im);
+      if (match) return match[1].toLowerCase();
+    }
+  }
+  return null;
+}
+
+export function verifyBinarySha256(binPath: string, expectedSha256: string): boolean {
+  try {
+    const stat = fs.statSync(binPath);
+    if (
+      verifiedBinaryCache &&
+      verifiedBinaryCache.path === binPath &&
+      verifiedBinaryCache.mtimeMs === stat.mtimeMs &&
+      verifiedBinaryCache.size === stat.size
+    ) {
+      return verifiedBinaryCache.valid;
+    }
+    const buf = fs.readFileSync(binPath);
+    const actual = crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
+    const valid = actual === expectedSha256.toLowerCase();
+    verifiedBinaryCache = { path: binPath, mtimeMs: stat.mtimeMs, size: stat.size, valid };
+    return valid;
+  } catch {
+    return false;
+  }
 }
 
 function formatSelectorForQuality(quality: StreamQuality): string {
@@ -38,6 +118,15 @@ function formatSelectorForQuality(quality: StreamQuality): string {
     return 'bestaudio[ext=m4a]/bestaudio/best';
   }
   return 'bestaudio[abr<=160][ext=m4a]/bestaudio[abr<=160]/bestaudio';
+}
+
+function minimalSafeEnv(): NodeJS.ProcessEnv {
+  return {
+    SystemRoot: process.env.SystemRoot || 'C:\\Windows',
+    TEMP: process.env.TEMP || process.env.TMP || '',
+    TMP: process.env.TMP || process.env.TEMP || '',
+    LANG: 'C.UTF-8',
+  };
 }
 
 export async function resolveWithYtdlp(
@@ -51,53 +140,75 @@ export async function resolveWithYtdlp(
   const key = `${videoId}:${quality}`;
   const hit = cache.get(key);
   if (hit && hit.expiresAt > Date.now()) {
-    return { url: hit.url, source: 'yt-dlp', quality };
+    return {
+      url: hit.url,
+      signedProxyUrl: buildSignedProxyPath(hit.url, { videoId, kind: 'audio', ttlSec: 3600 }),
+      source: 'yt-dlp',
+      quality,
+    };
   }
 
   const bin = findYtdlpBinary();
   if (!bin) {
-    throw new Error('EXTRACTOR_BROKEN: yt-dlp binary not found');
+    throw new Error('EXTRACTOR_BROKEN: packaged yt-dlp binary not found');
   }
 
-  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const args = [
-    '-f',
-    formatSelectorForQuality(quality),
-    '-g',
-    '--no-playlist',
-    '--no-warnings',
-    watchUrl,
-  ];
+  const pinnedHash = loadPinnedYtdlpSha256();
+  if (!pinnedHash || !verifyBinarySha256(bin, pinnedHash)) {
+    throw new Error('EXTRACTOR_BROKEN: yt-dlp checksum verification failed');
+  }
 
-  const stdout = await new Promise<string>((resolve, reject) => {
-    execFile(
-      bin,
-      args,
-      {
-        timeout: YTDLP_TIMEOUT_MS,
-        windowsHide: true,
-        maxBuffer: 512 * 1024,
-      },
-      (error, out, errOut) => {
-        if (error) {
-          const detail = (errOut || error.message || '').trim();
-          reject(new Error(`EXTRACTOR_BROKEN: ${detail}`));
-          return;
+  await acquireSlot();
+  try {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const args = [
+      '--ignore-config',
+      '-f',
+      formatSelectorForQuality(quality),
+      '-g',
+      '--no-playlist',
+      '--no-warnings',
+      watchUrl,
+    ];
+
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(
+        bin,
+        args,
+        {
+          shell: false,
+          env: minimalSafeEnv(),
+          timeout: YTDLP_TIMEOUT_MS,
+          windowsHide: true,
+          maxBuffer: 512 * 1024,
+        },
+        (error, out) => {
+          if (error) {
+            reject(new Error('EXTRACTOR_BROKEN: yt-dlp execution failed'));
+            return;
+          }
+          resolve(out);
         }
-        resolve(out);
-      }
-    );
-  });
+      );
+    });
 
-  const firstUrl = stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => /^https?:\/\//i.test(line));
+    const firstUrl = stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => /^https:\/\//i.test(line));
 
-  if (!firstUrl) {
-    throw new Error('EXTRACTOR_BROKEN: yt-dlp returned no stream URL');
+    if (!firstUrl || !isSafeAudioUrl(firstUrl)) {
+      throw new Error('EXTRACTOR_BROKEN: yt-dlp returned disallowed or empty URL');
+    }
+
+    cache.set(key, { url: firstUrl, expiresAt: Date.now() + CACHE_TTL_MS });
+    return {
+      url: firstUrl,
+      signedProxyUrl: buildSignedProxyPath(firstUrl, { videoId, kind: 'audio', ttlSec: 3600 }),
+      source: 'yt-dlp',
+      quality,
+    };
+  } finally {
+    releaseSlot();
   }
-
-  cache.set(key, { url: firstUrl, expiresAt: Date.now() + CACHE_TTL_MS });
-  return { url: firstUrl, source: 'yt-dlp', quality };
 }

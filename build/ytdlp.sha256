@@ -1,0 +1,4 @@
+# Pinned SHA-256 for official yt-dlp.exe release (Windows x64)
+# TODO-VERIFY: Update with exact SHA-256 from official https://github.com/yt-dlp/yt-dlp/releases/download/<TAG>/SHA2-256SUMS
+# CI verifies downloaded yt-dlp.exe against official SHA2-256SUMS and writes/verifies this pin before packaging.
+# Format: <64-hex-sha256>  yt-dlp.exe

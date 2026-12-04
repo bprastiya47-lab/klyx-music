@@ -3,36 +3,51 @@ import React from 'react';
 interface TaktBeatMarkProps {
   size?: number;
   className?: string;
+  monochrome?: boolean;
 }
 
 /**
- * TAKT "The Beat Mark":
- * Three precision vertical machined bars — no enclosing box, no glow.
- * - Left bar: short vertical bar (Off-White #F4F3EF)
- * - Center bar: tall metronome needle tilted 12deg (Signal Vermilion #FF4D2D)
- * - Right bar: medium vertical bar (Off-White #F4F3EF)
+ * TAKT v4 Spectrum-T Mark:
+ * Letter "T" constructed from precision spectrum & beat bars (takt = beat/measure).
+ * Legible down to 16px and in pure monochrome.
  */
-export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({ size = 26, className = '' }) => {
+export const TaktBeatMark: React.FC<TaktBeatMarkProps> = ({
+  size = 26,
+  className = '',
+  monochrome = false,
+}) => {
+  const accentFill = monochrome ? 'currentColor' : 'var(--takt-accent, #B8E04A)';
+  const subtleFill = monochrome ? 'currentColor' : 'var(--bone, #EDEBE3)';
+
   return (
     <svg
       width={size}
-      height={Math.round((size * 32) / 34)}
-      viewBox="0 0 34 32"
+      height={size}
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      <rect x="3.5" y="16" width="4" height="12" rx="1.5" fill="#FFFFFF" />
+      <rect x="4" y="5" width="6.5" height="4" rx="1.5" style={{ fill: accentFill }} />
+      <rect x="12.75" y="4" width="6.5" height="5" rx="1.5" style={{ fill: accentFill }} />
+      <rect x="21.5" y="5" width="6.5" height="4" rx="1.5" style={{ fill: accentFill }} />
+      <rect x="13.25" y="11" width="5.5" height="17" rx="1.8" style={{ fill: accentFill }} />
       <rect
-        x="14.8"
-        y="4"
+        x="6.5"
+        y="13"
         width="4"
-        height="24"
-        rx="1.5"
-        style={{ fill: 'var(--takt-accent, #C6F432)' }}
-        transform="rotate(12 16.8 16)"
+        height="9"
+        rx="1.4"
+        style={{ fill: subtleFill, opacity: monochrome ? 0.55 : 0.34 }}
       />
-      <rect x="25.2" y="10" width="4" height="18" rx="1.5" fill="#FFFFFF" />
+      <rect
+        x="21.5"
+        y="15"
+        width="4"
+        height="7"
+        rx="1.4"
+        style={{ fill: subtleFill, opacity: monochrome ? 0.55 : 0.34 }}
+      />
     </svg>
   );
 };
@@ -56,7 +71,7 @@ export const TaktLogo: React.FC<TaktLogoProps> = ({ compact = false, size }) => 
     <div className="inline-flex items-center gap-2.5 shrink-0 select-none">
       <TaktBeatMark size={markSize} />
       <span
-        className={`font-display font-bold uppercase tracking-[0.06em] text-white leading-none whitespace-nowrap ${wordmarkClass}`}
+        className={`font-display font-bold uppercase tracking-[0.06em] text-[var(--bone,#EDEBE3)] leading-none whitespace-nowrap ${wordmarkClass}`}
       >
         TAKT
       </span>

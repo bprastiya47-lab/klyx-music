@@ -2,6 +2,7 @@ export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
 export type AppLanguage = 'id' | 'en';
 export type AccentTheme = 'lime' | 'white';
+export type SurfaceTheme = 'warm' | 'amoled' | 'high-contrast' | 'light';
 export type VideoModePreference = 'auto' | 'now-playing' | 'hidden';
 export type RegionCode = 'ID' | 'US' | 'JP' | 'KR' | 'GB' | 'BR' | 'IN' | 'NG' | 'SA' | 'GLOBAL';
 
@@ -111,9 +112,12 @@ export const REGION_OPTIONS: RegionOption[] = [
 export interface AppPreferences {
   listenerName: string;
   audioQuality: AudioQuality;
-  crossfadeSec: number; // 0 to 8 seconds
+  crossfadeSec: number; // 0 to 12 seconds
   language: AppLanguage;
   accentTheme: AccentTheme;
+  surfaceTheme: SurfaceTheme;
+  reduceGlare: boolean;
+  autoNightWarmth: boolean;
   offlineLimitMb: number; // 128 to 2048 MB
   autoMixEnabled: boolean;
   regionCode: RegionCode;
@@ -121,6 +125,8 @@ export interface AppPreferences {
   skipSilenceEnabled: boolean;
   loadTimeoutSec: number; // 10 to 60 seconds, or 0 for unlimited (cancel button only)
   videoMode: VideoModePreference; // 'auto' | 'now-playing' | 'hidden'
+  enableOnDeviceExtractor: boolean;
+  enableYtdlp: boolean;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -132,6 +138,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   crossfadeSec: 0,
   language: 'id',
   accentTheme: 'lime',
+  surfaceTheme: 'warm',
+  reduceGlare: false,
+  autoNightWarmth: false,
   offlineLimitMb: 512,
   autoMixEnabled: true,
   regionCode: 'ID',
@@ -139,6 +148,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   skipSilenceEnabled: false,
   loadTimeoutSec: 30,
   videoMode: 'auto',
+  enableOnDeviceExtractor: true,
+  enableYtdlp: true,
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
@@ -181,10 +192,24 @@ export function loadAppPreferences(): AppPreferences {
           : DEFAULT_PREFERENCES.audioQuality,
       crossfadeSec:
         typeof parsed.crossfadeSec === 'number' && Number.isFinite(parsed.crossfadeSec)
-          ? Math.max(0, Math.min(8, Math.round(parsed.crossfadeSec)))
+          ? Math.max(0, Math.min(12, Math.round(parsed.crossfadeSec)))
           : DEFAULT_PREFERENCES.crossfadeSec,
       language: parsed.language === 'en' ? 'en' : 'id',
       accentTheme: parsed.accentTheme === 'white' ? 'white' : 'lime',
+      surfaceTheme:
+        parsed.surfaceTheme === 'amoled' ||
+        parsed.surfaceTheme === 'high-contrast' ||
+        parsed.surfaceTheme === 'light'
+          ? parsed.surfaceTheme
+          : 'warm',
+      reduceGlare:
+        typeof parsed.reduceGlare === 'boolean'
+          ? parsed.reduceGlare
+          : DEFAULT_PREFERENCES.reduceGlare,
+      autoNightWarmth:
+        typeof parsed.autoNightWarmth === 'boolean'
+          ? parsed.autoNightWarmth
+          : DEFAULT_PREFERENCES.autoNightWarmth,
       offlineLimitMb:
         typeof parsed.offlineLimitMb === 'number' && Number.isFinite(parsed.offlineLimitMb)
           ? Math.max(128, Math.min(4096, Math.round(parsed.offlineLimitMb)))
@@ -217,6 +242,14 @@ export function loadAppPreferences(): AppPreferences {
         parsed.videoMode === 'hidden'
           ? parsed.videoMode
           : DEFAULT_PREFERENCES.videoMode,
+      enableOnDeviceExtractor:
+        typeof parsed.enableOnDeviceExtractor === 'boolean'
+          ? parsed.enableOnDeviceExtractor
+          : DEFAULT_PREFERENCES.enableOnDeviceExtractor,
+      enableYtdlp:
+        typeof parsed.enableYtdlp === 'boolean'
+          ? parsed.enableYtdlp
+          : DEFAULT_PREFERENCES.enableYtdlp,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

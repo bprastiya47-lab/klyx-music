@@ -16,6 +16,14 @@ import {
 import { openAndroidAppSettings } from '../lib/mediaLifecycle';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import { recognizeAudioSample, recognizeByLyrics } from '../services/musicEngine';
+import {
+  formatMicPermissionError,
+  probeListenCapabilities,
+  runThreeLayerListen,
+  validateAudioSample,
+  type ListenCapabilities,
+  type ListenDiagnosticEntry,
+} from '../services/listenEngine';
 import type { DownloadState, RecognitionMatch, Track } from '../types/music';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
@@ -74,6 +82,25 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
   const [matchResult, setMatchResult] = useState<RecognitionMatch | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [micPermanentlyDenied, setMicPermanentlyDenied] = useState(false);
+  const [pauseBeforeListen, setPauseBeforeListen] = useState(true);
+  const [listenDiagnostics, setListenDiagnostics] = useState<ListenDiagnosticEntry[]>([]);
+  const [capabilities, setCapabilities] = useState<ListenCapabilities>({
+    acoustIdServerReady: false,
+    auddServerReady: false,
+    speechRecognitionAvailable: false,
+    chromaprintWasmAvailable: false,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void probeListenCapabilities().then((caps) => {
+      if (active) setCapabilities(caps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const scopeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -241,34 +268,49 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
       if (cancelledRef.current) return;
       setPhase('analyzing');
       drawOscilloscopeFrame(null, true);
-      setStatusDetail('Lapis 1 · Menganalisis sidik jari akustik (AudD)...');
+      setStatusDetail('Menjalankan analisis 3 lapis (AcoustID · Lirik LRCLIB · AudD opsional)...');
 
-      if (audioBlob && audioBlob.size > 1200) {
-        try {
-          const auddRes = await recognizeAudioSample(audioBlob);
-          if (cancelledRef.current) return;
-          if (auddRes.matched && auddRes.title) {
-            setMatchResult({
-              title: auddRes.title,
-              artist: auddRes.artist || 'Unknown Artist',
-              album: auddRes.album,
-              method: 'audd',
-              confidenceLabel: auddRes.confidenceLabel || 'Sidik Jari Akustik · AudD',
-              tracks: auddRes.tracks,
-            });
-            setPhase('matched');
-            return;
-          }
-          if (auddRes.notConfigured) {
-            setStatusDetail(
-              'Sidik jari akustik AudD belum dikonfigurasi pada server · Beralih otomatis ke pencocokan lirik (LRCLIB)...'
-            );
-          } else if (auddRes.quotaLimited) {
-            setStatusDetail('Kuota AudD sedang padat · Beralih ke Lapis 2 (LRCLIB)...');
-          }
-        } catch {
-          // Proceed cleanly to Layer 2
+      const sampleCheck = validateAudioSample(LISTEN_DURATION_SEC, dbReadout);
+      const pipeline = await runThreeLayerListen({
+        transcript: heardLyrics,
+        capabilities,
+        runAudD:
+          capabilities.auddServerReady && audioBlob && audioBlob.size > 1200 && sampleCheck.valid
+            ? async () => {
+                const res = await recognizeAudioSample(audioBlob);
+                return {
+                  matched: Boolean(res.matched),
+                  title: res.title,
+                  artist: res.artist,
+                  tracks: res.tracks,
+                };
+              }
+            : undefined,
+      });
+
+      if (cancelledRef.current) return;
+      setListenDiagnostics(pipeline.diagnostics);
+
+      if (pipeline.matched && pipeline.topCandidates[0]) {
+        const best = pipeline.topCandidates[0];
+        if (pipeline.tracks.length > 0) {
+          setMatchResult({
+            title: best.title,
+            artist: best.artist,
+            album: best.album,
+            method: pipeline.matchedMethod === 'audd' ? 'audd' : 'lrclib',
+            confidenceLabel:
+              pipeline.matchedMethod === 'audd'
+                ? 'Sidik Jari Akustik · AudD'
+                : 'Pencocokan Lirik · LRCLIB',
+            matchedSnippet: best.snippet,
+            tracks: pipeline.tracks,
+          });
+          setPhase('matched');
+          return;
         }
+        const hit = await runLyricFallbackSearch(`${best.title} ${best.artist}`);
+        if (hit || cancelledRef.current) return;
       }
 
       const cleanedTranscript = heardLyrics.trim();
@@ -281,19 +323,23 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
       if (!cancelledRef.current) {
         setPhase('not-found');
         setStatusDetail(
-          cleanedTranscript
-            ? `Belum ditemukan kecocokan presisi untuk "${cleanedTranscript}". Koreksi lirik di bawah atau rekam lebih dekat ke sumber suara.`
-            : 'Sinyal input terlalu rendah atau belum dikenali. Dekatkan ke speaker atau masukkan penggalan lirik di bawah.'
+          !sampleCheck.valid && !cleanedTranscript
+            ? sampleCheck.reason || 'Sinyal input terlalu rendah.'
+            : cleanedTranscript
+              ? `Belum ditemukan kecocokan presisi untuk "${cleanedTranscript}". Koreksi lirik di bawah atau rekam lebih dekat.`
+              : 'Belum dikenali. Dekatkan ke speaker atau masukkan penggalan lirik di bawah.'
         );
       }
     },
-    [drawOscilloscopeFrame, runLyricFallbackSearch]
+    [capabilities, dbReadout, drawOscilloscopeFrame, runLyricFallbackSearch]
   );
 
   const startListening = useCallback(async () => {
     cancelledRef.current = false;
     releaseCaptureResources();
-    onPauseCurrentBeforeListen?.();
+    if (pauseBeforeListen) {
+      onPauseCurrentBeforeListen?.();
+    }
 
     setErrorMsg(null);
     setMicPermanentlyDenied(false);
@@ -851,6 +897,34 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Listen Controls & 3-Layer Diagnostics Panel */}
+              <div className="pt-4 border-t border-white/[0.06] space-y-2.5">
+                <label className="flex items-center justify-between gap-2 text-xs text-[#9EA89F] cursor-pointer">
+                  <span>Jeda musik saat mendengarkan</span>
+                  <input
+                    type="checkbox"
+                    checked={pauseBeforeListen}
+                    onChange={(e) => setPauseBeforeListen(e.target.checked)}
+                    className="accent-[var(--takt-accent)] w-4 h-4 cursor-pointer"
+                  />
+                </label>
+                {listenDiagnostics.length > 0 && (
+                  <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1.5">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
+                      Diagnostik TAKT Listen
+                    </p>
+                    {listenDiagnostics.map((d) => (
+                      <div key={d.layer} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-white/80 truncate">{d.label}</span>
+                        <span className="font-mono text-[10px] text-white/50 shrink-0">
+                          {d.status} · {d.elapsedMs}ms
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* Always-Available Layer 2 Lyric Matcher */}
               <form

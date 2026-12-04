@@ -5,45 +5,134 @@
 
 export type StreamQuality = 'low' | 'normal' | 'high';
 
-export const ALLOWED_PROXY_HOST_PATTERNS: readonly RegExp[] = [
-  /(^|\.)audius\.co$/i,
-  /(^|\.)audiuscontent\.com$/i,
-  /(^|\.)googlevideo\.com$/i,
+export const ALLOWED_IMAGE_HOST_PATTERNS: readonly RegExp[] = [
   /(^|\.)ytimg\.com$/i,
   /(^|\.)ggpht\.com$/i,
-  /(^|\.)youtube-nocookie\.com$/i,
-  /(^|\.)archive\.org$/i,
+  /(^|\.)mzstatic\.com$/i,
+  /(^|\.)dzcdn\.net$/i,
+  /(^|\.)audiuscontent\.com$/i,
+  /(^|\.)audius\.co$/i,
+  /(^|\.)jamendo\.com$/i,
+  /(^|\.)jamen\.do$/i,
+  /^archive\.org$/i,
+  /^[a-z0-9-]+\.archive\.org$/i,
+  /^[a-z0-9-]+\.(theblueprint\.xyz|monophonic\.digital|figment\.io|staked\.cloud|cultur3stake\.com|blockdaemon\.com|creatornode\d*\.audius\.co)$/i,
+];
+
+export const VERIFIED_PIPED_INVIDIOUS_HOSTS: readonly string[] = [
+  'api.piped.private.coffee',
+  'pipedproxy.kavin.rocks',
+  'pipedapi.kavin.rocks',
+  'pipedapi.tokhmi.xyz',
+  'api.piped.projectsegfau.lt',
+  'pipedapi.leptons.xyz',
+  'pipedapi.adminforge.de',
+  'inv.nadeko.net',
+  'invidious.nerdvpn.de',
+  'yewtu.be',
+  'yt.chocolatemoo53.com',
+  'invidious.jing.rocks',
+];
+
+export const ALLOWED_AUDIO_HOST_PATTERNS: readonly RegExp[] = [
+  /(^|\.)googlevideo\.com$/i,
+  /(^|\.)audius\.co$/i,
+  /(^|\.)audiuscontent\.com$/i,
   /(^|\.)jamendo\.com$/i,
   /(^|\.)jamen\.do$/i,
   /(^|\.)dzcdn\.net$/i,
-  /(^|\.)deezer\.com$/i,
   /(^|\.)mzstatic\.com$/i,
-  /(^|\.)itunes\.apple\.com$/i,
-  /(^|\.)kavin\.rocks$/i,
-  /(^|\.)private\.coffee$/i,
-  /(^|\.)tokhmi\.xyz$/i,
-  /(^|\.)projectsegfau\.lt$/i,
-  /(^|\.)leptons\.xyz$/i,
-  /(^|\.)nadeko\.net$/i,
-  /(^|\.)yewtu\.be$/i,
-  /(^|\.)chocolatemoo53\.com$/i,
-  /(^|\.)piped\.video$/i,
-  /(^|\.)adminforge\.de$/i,
-  /(^|\.)smnz\.de$/i,
-  /(^|\.)lunar\.icu$/i,
-  /(^|\.)whatever\.social$/i,
-  /(^|\.)invidious\.io$/i,
-  /(^|\.)nerdvpn\.de$/i,
-  /(^|\.)jing\.rocks$/i,
-  /(^|\.)tux\.pizza$/i,
-  /(^|\.)protokolla\.fi$/i,
-  /(^|\.)puffyan\.us$/i,
-  /(^|\.)ggtyler\.dev$/i,
-  /(^|\.)datura\.network$/i,
-  /(^|\.)perennialte\.ch$/i,
-  // Trusted Audius decentralized content nodes
+  /^audio-ssl\.itunes\.apple\.com$/i,
+  /^archive\.org$/i,
+  /^[a-z0-9-]+\.archive\.org$/i,
   /^[a-z0-9-]+\.(theblueprint\.xyz|monophonic\.digital|figment\.io|staked\.cloud|cultur3stake\.com|blockdaemon\.com|creatornode\d*\.audius\.co)$/i,
 ];
+
+export const ALLOWED_PROXY_HOST_PATTERNS: readonly RegExp[] = [
+  ...ALLOWED_AUDIO_HOST_PATTERNS,
+  ...ALLOWED_IMAGE_HOST_PATTERNS,
+];
+
+function isVerifiedInstanceHost(host: string): boolean {
+  return VERIFIED_PIPED_INVIDIOUS_HOSTS.includes(host);
+}
+
+function parseSafeHttpsUrl(rawUrl: string): URL | null {
+  if (!rawUrl || rawUrl.length > 2048) return null;
+  if (/[\r\n\0]/.test(rawUrl)) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== '443') return null;
+
+    const host = parsed.hostname.toLowerCase();
+    // Reject trailing dots, punycode/IDN lookalikes, IPv6 brackets, or private/loopback hosts
+    if (
+      !host ||
+      host.endsWith('.') ||
+      host.includes('..') ||
+      host.startsWith('[') ||
+      host.includes('xn--') ||
+      isPrivateOrLoopbackHost(host)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function isSafeImageUrl(rawUrl: string): URL | null {
+  const parsed = parseSafeHttpsUrl(rawUrl);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  return ALLOWED_IMAGE_HOST_PATTERNS.some((re) => re.test(host)) ? parsed : null;
+}
+
+export function isSafeAudioUrl(rawUrl: string): URL | null {
+  const parsed = parseSafeHttpsUrl(rawUrl);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (isVerifiedInstanceHost(host) || ALLOWED_AUDIO_HOST_PATTERNS.some((re) => re.test(host))) {
+    return parsed;
+  }
+  return null;
+}
+
+export function classifyMediaUrl(rawUrl: string): { url: URL; kind: 'image' | 'audio' } | null {
+  const parsed = parseSafeHttpsUrl(rawUrl);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  const pathLower = parsed.pathname.toLowerCase();
+
+  // Dedicated image-only CDNs
+  if (/(^|\.)(ytimg\.com|ggpht\.com)$/i.test(host)) {
+    return { url: parsed, kind: 'image' };
+  }
+
+  // Dedicated audio-only stream hosts
+  if (/(^|\.)googlevideo\.com$/i.test(host) || isVerifiedInstanceHost(host)) {
+    return { url: parsed, kind: 'audio' };
+  }
+
+  // Dual-use hosts (Audius, Jamendo, Deezer, iTunes, Archive): classify by path extension
+  const isImageExt = /\.(jpg|jpeg|png|webp|avif|gif)$/i.test(pathLower) || pathLower.includes('/image');
+  if (isImageExt && ALLOWED_IMAGE_HOST_PATTERNS.some((re) => re.test(host))) {
+    return { url: parsed, kind: 'image' };
+  }
+
+  if (ALLOWED_AUDIO_HOST_PATTERNS.some((re) => re.test(host))) {
+    return { url: parsed, kind: 'audio' };
+  }
+
+  if (ALLOWED_IMAGE_HOST_PATTERNS.some((re) => re.test(host))) {
+    return { url: parsed, kind: 'image' };
+  }
+
+  return null;
+}
 
 function isPrivateOrLoopbackHost(host: string): boolean {
   const clean = host.toLowerCase().replace(/^\[|\]$/g, '');
@@ -90,20 +179,8 @@ function isPrivateOrLoopbackHost(host: string): boolean {
 }
 
 export function isSafeMediaUrl(rawUrl: string): URL | null {
-  if (!rawUrl || rawUrl.length > 2048) return null;
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return null;
-    if (parsed.username || parsed.password) return null;
-    if (parsed.port && parsed.port !== '443') return null;
-
-    const host = parsed.hostname.toLowerCase();
-    if (!host || isPrivateOrLoopbackHost(host)) return null;
-
-    return ALLOWED_PROXY_HOST_PATTERNS.some((re) => re.test(host)) ? parsed : null;
-  } catch {
-    return null;
-  }
+  const classified = classifyMediaUrl(rawUrl);
+  return classified ? classified.url : null;
 }
 
 export interface SafePlaylistLink {

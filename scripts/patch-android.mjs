@@ -25,6 +25,7 @@ const JAVA_SOURCES = [
   'AudioStreamSelector.java',
   'RadioFilter.java',
   'RadioExtender.java',
+  'UriSecurityValidator.java',
   'TaktPlaybackStore.java',
   'TaktPlaybackService.java',
   'TaktPlayerPlugin.java',
@@ -176,7 +177,7 @@ export function patchBuildGradleContent(content) {
     }
     next = next.replace(
       versionNameRegex,
-      'versionName = System.getenv("TAKT_VERSION_NAME") ?: "1.0.0"'
+      'versionName = System.getenv("TAKT_VERSION_NAME") ?: "3.0.0"'
     );
   }
 
@@ -197,6 +198,23 @@ export function patchManifestContent(content) {
       .join('\n');
     next = next.replace(appOpenAnchor, `${permLines}\n    ${appOpenAnchor}`);
   }
+
+  // Enforce hardened <application> attributes (allowBackup=false, no cleartext, networkSecurityConfig, dataExtractionRules)
+  const appTagMatch = next.match(/<application\b[^>]*>/);
+  if (!appTagMatch) {
+    throw new Error('Anchor "<application ...>" not found in AndroidManifest.xml');
+  }
+  let appTag = appTagMatch[0];
+  const enforceAttr = (tag, attr, val) => {
+    const re = new RegExp(`${attr}="[^"]*"`);
+    if (re.test(tag)) return tag.replace(re, `${attr}="${val}"`);
+    return tag.replace(/>$/, `\n        ${attr}="${val}">`);
+  };
+  appTag = enforceAttr(appTag, 'android:allowBackup', 'false');
+  appTag = enforceAttr(appTag, 'android:usesCleartextTraffic', 'false');
+  appTag = enforceAttr(appTag, 'android:networkSecurityConfig', '@xml/network_security_config');
+  appTag = enforceAttr(appTag, 'android:dataExtractionRules', '@xml/data_extraction_rules');
+  next = next.replace(appTagMatch[0], appTag);
 
   if (!next.includes(TAKT_SERVICE_MARKER)) {
     const appCloseAnchor = '</application>';
@@ -221,15 +239,25 @@ export function patchManifestContent(content) {
 }
 
 export function patchStringsXmlContent(content) {
-  if (content.includes(TAKT_CHANNEL_STRING_MARKER)) return content;
+  let next = content;
   const closeAnchor = '</resources>';
-  if (!content.includes(closeAnchor)) {
+  if (!next.includes(closeAnchor)) {
     throw new Error(`Anchor "${closeAnchor}" not found in strings.xml`);
   }
-  return content.replace(
-    closeAnchor,
-    `    <string name="takt_channel_name">Pemutar Musik TAKT</string>\n${closeAnchor}`
-  );
+  if (!next.includes(TAKT_CHANNEL_STRING_MARKER)) {
+    next = next.replace(
+      closeAnchor,
+      `    <string name="takt_channel_name">Pemutar Musik TAKT</string>\n${closeAnchor}`
+    );
+  }
+  if (!next.includes('name="takt_api_base"')) {
+    const apiBase = (process.env.TAKT_API_BASE || 'https://takt-music.vercel.app').trim().replace(/\/+$/, '');
+    next = next.replace(
+      closeAnchor,
+      `    <string name="takt_api_base">${apiBase}</string>\n${closeAnchor}`
+    );
+  }
+  return next;
 }
 
 function runCheck() {
@@ -248,6 +276,12 @@ function runCheck() {
   const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml');
   if (!fs.existsSync(iconPath)) {
     fail(`Missing notification small icon: ${iconPath}`);
+  }
+  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml']) {
+    const xp = path.join(NATIVE_DIR, 'res', 'xml', xmlFile);
+    if (!fs.existsSync(xp)) {
+      fail(`Missing Android security XML resource: ${xp}`);
+    }
   }
 
   const sampleRootGradle = `allprojects {\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n`;
@@ -332,13 +366,22 @@ function runPatch() {
     fs.writeFileSync(path.join(testPkgDir, testFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
 
-  // Copy monochrome notification icon
+  // Copy monochrome notification icon & security XML configs
   const drawableDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawableDstDir, { recursive: true });
   fs.copyFileSync(
     path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml'),
     path.join(drawableDstDir, 'ic_stat_takt.xml')
   );
+
+  const xmlDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'xml');
+  fs.mkdirSync(xmlDstDir, { recursive: true });
+  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml']) {
+    fs.copyFileSync(
+      path.join(NATIVE_DIR, 'res', 'xml', xmlFile),
+      path.join(xmlDstDir, xmlFile)
+    );
+  }
 
   fs.copyFileSync(
     path.join(NATIVE_DIR, 'proguard-takt.pro'),
