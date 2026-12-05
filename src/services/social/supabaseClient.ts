@@ -11,6 +11,7 @@ import {
   saveRawVaultEntry,
   type VaultBackendKind,
 } from '../auth/tokenVault';
+import { BRAND } from '../../brand/brand';
 import type { Track } from '../../types/music';
 import { computeStreakTier, sanitizeDmText, type StreakTier } from './dmAndStreak';
 
@@ -666,7 +667,7 @@ export function extractProfileMetaFromSession(session: SupabaseAuthSession): {
 } {
   const meta = session.user.user_metadata || {};
   const email = session.user.email || '';
-  const name = (meta.full_name || meta.name || email.split('@')[0] || 'Pendengar TAKT').slice(0, 80);
+  const name = (meta.full_name || meta.name || email.split('@')[0] || `Pendengar ${BRAND.name}`).slice(0, 80);
   const rawAvatar = meta.avatar_url || meta.picture || null;
   const avatarUrl =
     typeof rawAvatar === 'string' && rawAvatar.startsWith('https://') ? rawAvatar : null;
@@ -1304,7 +1305,7 @@ export async function upsertOwnProfile(
     body: {
       id: userId,
       username: safeUsername,
-      display_name: payload.display_name.slice(0, 40) || 'Pendengar TAKT',
+      display_name: payload.display_name.slice(0, 40) || `Pendengar ${BRAND.name}`,
       avatar_url: payload.avatar_url || null,
       current_track_json: payload.current_track_json ?? null,
       updated_at: new Date().toISOString(),

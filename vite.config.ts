@@ -7,6 +7,16 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 const __viteDir = path.dirname(fileURLToPath(import.meta.url));
+const brandConfig = JSON.parse(
+  fs.readFileSync(path.resolve(__viteDir, 'src/brand/brand.json'), 'utf8')
+) as {
+  name: string;
+  shortName: string;
+  tagline: string;
+  description: string;
+  colors: { background: string };
+};
+const brandTitle = `${brandConfig.name} — Musik Apa Pun, Gratis, di Semua Perangkat`;
 
 export default defineConfig(() => {
   return {
@@ -14,16 +24,43 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'sync-brand-html-meta',
+        transformIndexHtml(html: string) {
+          return html
+            .replace(/<title>[^<]*<\/title>/, `<title>${brandTitle}</title>`)
+            .replace(
+              /(<meta\s+property="og:title"\s+content=")[^"]*(")/,
+              `$1${brandTitle}$2`
+            )
+            .replace(
+              /(<meta\s+name="description"\s+content=")[^"]*(")/,
+              `$1${brandConfig.description}$2`
+            )
+            .replace(
+              /(<meta\s+property="og:description"\s+content=")[^"]*(")/,
+              `$1${brandConfig.description}$2`
+            )
+            .replace(
+              /(<meta\s+name="theme-color"\s+content=")[^"]*(")/,
+              `$1${brandConfig.colors.background}$2`
+            )
+            .replace(
+              /(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/,
+              `$1${brandConfig.shortName}$2`
+            );
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'og-image.png', 'splash-klyx.png'],
         manifest: {
           id: '/',
-          name: 'KLYX — Musik Apa Pun, Gratis, di Semua Perangkat',
-          short_name: 'KLYX',
-          description: 'Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, Equalizer Pro, dan simpan offline lokal.',
-          theme_color: '#0B0F0C',
-          background_color: '#0B0F0C',
+          name: brandTitle,
+          short_name: brandConfig.shortName,
+          description: brandConfig.description,
+          theme_color: brandConfig.colors.background,
+          background_color: brandConfig.colors.background,
           display: 'standalone',
           start_url: './',
           scope: './',

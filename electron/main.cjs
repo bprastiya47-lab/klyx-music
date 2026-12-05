@@ -50,6 +50,30 @@ const SERVER_START_TIMEOUT_MS = 8000;
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const ERROR_PAGE_PATH = path.join(__dirname, 'error.html');
 
+function loadBrandConfig() {
+  const fallback = {
+    name: 'KLYX',
+    fullName: 'KLYX Music',
+    colors: { background: '#0B0F0C' },
+  };
+  try {
+    const brandPath = path.join(__dirname, '..', 'src', 'brand', 'brand.json');
+    if (fs.existsSync(brandPath)) {
+      const parsed = JSON.parse(fs.readFileSync(brandPath, 'utf8'));
+      return {
+        name: parsed?.name || fallback.name,
+        fullName: parsed?.fullName || fallback.fullName,
+        colors: { background: parsed?.colors?.background || fallback.colors.background },
+      };
+    }
+  } catch {
+    // Fall back cleanly if brand.json is unavailable in packaged builds
+  }
+  return fallback;
+}
+
+const BRAND_CONFIG = loadBrandConfig();
+
 let mainWindow = null;
 let tray = null;
 let serverHandle = null;
@@ -226,9 +250,9 @@ function setupTray() {
   try {
     const icon = nativeImage.createFromPath(iconPath);
     tray = new Tray(icon.isEmpty() ? iconPath : icon);
-    tray.setToolTip('KLYX Music');
+    tray.setToolTip(BRAND_CONFIG.fullName);
     const menu = Menu.buildFromTemplate([
-      { label: 'Buka KLYX', click: () => showMainWindow() },
+      { label: `Buka ${BRAND_CONFIG.name}`, click: () => showMainWindow() },
       { type: 'separator' },
       { label: 'Putar / Jeda', click: () => sendMediaCommand('toggle') },
       { label: 'Lagu Berikutnya', click: () => sendMediaCommand('next') },
@@ -295,7 +319,7 @@ async function loadAppOrError() {
     await mainWindow.loadURL(handle.url);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    writeLog('ERROR', `Failed to boot TAKT local server: ${reason}`);
+    writeLog('ERROR', `Failed to boot ${BRAND_CONFIG.name} local server: ${reason}`);
     const errorPage = path.join(__dirname, 'error.html');
     await mainWindow.loadFile(errorPage, { query: { reason } });
   }
@@ -309,9 +333,9 @@ function createWindow() {
     height: 820,
     minWidth: 900,
     minHeight: 640,
-    title: 'KLYX',
+    title: BRAND_CONFIG.name,
     show: false,
-    backgroundColor: '#0B0F0C',
+    backgroundColor: BRAND_CONFIG.colors.background,
     autoHideMenuBar: true,
     icon: resolveIconPath(),
     webPreferences: {

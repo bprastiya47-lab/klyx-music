@@ -13,7 +13,7 @@ import { SearchView } from './components/SearchView';
 import { SplashIntro } from './components/SplashIntro';
 import { EntryGateScreen } from './components/EntryGateScreen';
 import { TrackContextMenu } from './components/TrackContextMenu';
-import { isAcceptedNativeScheme } from './brand/brand';
+import { BRAND, isAcceptedNativeScheme } from './brand/brand';
 import {
   loadLastIntroVersion,
   markIntroVersionSeen,
@@ -154,6 +154,25 @@ const VolumeBoosterModal = lazy(() =>
 const KlyxCamModal = lazy(() =>
   import('./components/KlyxCamModal').then((m) => ({ default: m.KlyxCamModal }))
 );
+
+function ModalSuspenseFallback({ label = 'Memuat...' }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/55 backdrop-blur-sm"
+    >
+      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#141815]/95 px-4 py-3 shadow-2xl">
+        <span
+          className="h-4 w-4 animate-spin rounded-full border-2 border-[#C4F135]/30 border-t-[#C4F135]"
+          aria-hidden="true"
+        />
+        <span className="text-xs font-medium text-white/80">{label}</span>
+      </div>
+    </div>
+  );
+}
 
 const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
 const MAX_CONCURRENT_DOWNLOADS = 2;
@@ -2320,7 +2339,7 @@ export default function App() {
 
       {/* 5-Band Equalizer & Data Saver Modal */}
       {eqOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalSuspenseFallback label="Memuat Equalizer..." />}>
           <EqualizerModal
             open={eqOpen}
             player={player}
@@ -2353,7 +2372,7 @@ export default function App() {
         <Suspense fallback={null}>
           <WrappedStoryModal
             open={wrappedStoryOpen}
-            listenerName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
+            listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
             recentTracks={recentlyPlayed}
             onClose={() => setWrappedStoryOpen(false)}
             onPlayTrack={(t) => {
@@ -2472,11 +2491,11 @@ export default function App() {
 
       {/* TAKT v4.3: TAKT Studio (Kartu Lirik, Poster 1-5 Lagu, Foto Depth Cutout, 15s Video) */}
       {studioOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalSuspenseFallback label={`Memuat ${BRAND.features.studio}...`} />}>
           <TaktStudioModal
             open={studioOpen}
-            trackTitle={player.currentTrack?.title || 'KLYX Audio'}
-            artist={player.currentTrack?.artist || 'Pendengar KLYX'}
+            trackTitle={player.currentTrack?.title || `${BRAND.name} Audio`}
+            artist={player.currentTrack?.artist || `Pendengar ${BRAND.name}`}
             currentTrack={player.currentTrack}
             availableTracks={[
               ...recentlyPlayed,
@@ -2543,7 +2562,7 @@ export default function App() {
 
       {/* KLYX v6 Cam — Vertical HD Camera + 12 Floating Lyric Filters */}
       {camOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalSuspenseFallback label={`Memuat ${BRAND.features.cam}...`} />}>
           <KlyxCamModal
             open={camOpen}
             onClose={() => setCamOpen(false)}
@@ -2603,7 +2622,7 @@ export default function App() {
 
       {/* Settings & Personalization Modal */}
       {settingsOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalSuspenseFallback label="Memuat Pengaturan..." />}>
           <SettingsModal
             open={settingsOpen}
             onClose={() => {

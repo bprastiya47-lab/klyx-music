@@ -1,3 +1,4 @@
+import { BRAND } from '../../../brand/brand';
 import { apiUrl, mediaProxyUrl } from '../../../lib/api';
 import type { StreamQuality } from '../../../lib/proxySecurity';
 import type { Track } from '../../../types/music';
@@ -9,7 +10,7 @@ import type { ResolvedStream, SearchOpts, SearchResult, SourceProvider } from '.
 
 export const serverCatalogProvider: SourceProvider = {
   id: 'server-catalog',
-  label: 'Katalog Server TAKT',
+  label: `Katalog Server ${BRAND.name}`,
   priority: 95,
   isBrowserDirect: false,
 
@@ -97,7 +98,7 @@ export const serverCatalogProvider: SourceProvider = {
           directBrowserUrl: data.streamUrl,
           videoId: track.videoId,
           providerId: 'server-resolve',
-          providerLabel: data.providerLabel || 'Stream Server TAKT',
+          providerLabel: data.providerLabel || `Stream Server ${BRAND.name}`,
           resolvedDuration: data.duration || track.duration,
         };
       }

@@ -374,16 +374,13 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 24 }}
       transition={{ duration: 0.22 }}
-      style={{
-        background: `radial-gradient(ellipse 85% 45% at 50% 0%, rgba(${player.ambientColor}, 0.24) 0%, #090909 64%)`,
-      }}
-      className="fixed inset-0 z-[65] flex flex-col text-[#FFFFFF] pt-safe pb-safe"
+      className="fixed inset-0 z-[65] isolate bg-[#0B0D0C] bg-gradient-to-b from-[#141A17] via-[#0D100F] to-[#080909] opacity-100 flex flex-col text-[#FFFFFF] pt-safe pb-safe overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Lirik Karaoke dan Chord"
     >
       {/* Top Header */}
-      <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-white/[0.07] shrink-0 space-y-3">
+      <div className="px-4 sm:px-6 pt-4 pb-3 bg-[#141A17] border-b border-white/10 shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
           <div className="min-w-0">
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF] truncate">
@@ -669,12 +666,12 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     )}
 
                     <p
-                      className={`font-display leading-snug transition-all duration-300 origin-left ${
+                      className={`font-display leading-relaxed transition-all duration-300 origin-left ${
                         isActive
-                          ? 'text-2xl sm:text-4xl font-extrabold tracking-tight text-[#FFFFFF] scale-[1.02]'
+                          ? 'text-2xl sm:text-4xl font-bold tracking-tight text-[#FFFFFF]'
                           : isPast
-                            ? 'text-lg sm:text-2xl font-semibold text-white/35'
-                            : 'text-lg sm:text-2xl font-semibold text-white/35'
+                            ? 'text-lg sm:text-2xl font-medium text-zinc-500'
+                            : 'text-lg sm:text-2xl font-medium text-zinc-400'
                       }`}
                     >
                       {isActive && line.words.length > 0
@@ -834,7 +831,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       )}
 
       {/* Bottom Transport & Seekbar with Timed Moment Markers */}
-      <div className="px-5 py-4 border-t border-white/[0.07] bg-[#090909]/90 backdrop-blur-xl shrink-0">
+      <div className="px-5 py-4 border-t border-white/10 bg-[#0B0D0C] shrink-0">
         <div className="max-w-2xl mx-auto space-y-3">
           {/* Seekbar with moment diamonds */}
           <div className="space-y-1">

@@ -1,3 +1,4 @@
+import { BRAND } from '../brand/brand';
 import type { Track } from '../types/music';
 
 interface SynthTrackSpec {
@@ -16,7 +17,7 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
   {
     id: 'takt-studio-01',
     title: 'Braun Tape 01 (Rain & Rhodes)',
-    artist: 'TAKT Studio Ensemble',
+    artist: `${BRAND.features.studio} Ensemble`,
     genre: 'Lo-Fi & Study',
     bpm: 78,
     duration: 48,

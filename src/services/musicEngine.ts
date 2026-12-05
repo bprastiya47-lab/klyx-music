@@ -1,4 +1,5 @@
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
+import { BRAND } from '../brand/brand';
 import { getOfflineMeta } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import {
@@ -126,7 +127,7 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
 export function buildStudioBuiltInShelf(): HomeShelf {
   return {
     id: 'studio-builtin',
-    title: 'TAKT Studio (Bawaan)',
+    title: `${BRAND.features.studio} (Bawaan)`,
     subtitle: 'Katalog instrumental sintetis bawaan — selalu siap 0 KB tanpa internet',
     tracks: BUILTIN_STUDIO_TRACKS,
     isStudioShelf: true,
@@ -636,7 +637,7 @@ export async function recognizeByLyrics(query: string): Promise<{
       title: top.title,
       artist: top.artist,
       method: 'catalog',
-      confidenceLabel: 'Pencocokan Katalog TAKT',
+      confidenceLabel: `Pencocokan Katalog ${BRAND.name}`,
       matchedSnippet: clean,
       tracks: catalogRes.tracks,
     };

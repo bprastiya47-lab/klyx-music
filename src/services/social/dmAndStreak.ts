@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand/brand';
 import type { ListenEvent } from '../wrappedStore';
 
 /**
@@ -36,7 +37,7 @@ const ALLOWED_DM_LINK_HOSTS = new Set(['takt-music.vercel.app', 'open.spotify.co
 export function sanitizeDmText(raw: string, maxLen = 600): { ok: boolean; text: string; reason?: string } {
   if (typeof raw !== 'string') return { ok: false, text: '', reason: 'Pesan tidak valid.' };
   if (raw.includes('<') || raw.includes('>')) {
-    return { ok: false, text: '', reason: 'HTML tidak diizinkan dalam TAKT DM (S17).' };
+    return { ok: false, text: '', reason: `HTML tidak diizinkan dalam ${BRAND.name} DM (S17).` };
   }
   if (/javascript:|data:|vbscript:/i.test(raw)) {
     return { ok: false, text: '', reason: 'Skema tautan berbahaya ditolak (S17).' };
@@ -51,7 +52,7 @@ export function sanitizeDmText(raw: string, maxLen = 600): { ok: boolean; text: 
         return {
           ok: false,
           text: '',
-          reason: `Tautan eksternal "${parsed.hostname}" diblokir oleh anti-phishing TAKT DM (S17).`,
+          reason: `Tautan eksternal "${parsed.hostname}" diblokir oleh anti-phishing ${BRAND.name} DM (S17).`,
         };
       }
     } catch {

@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand/brand';
 import { apiUrl, mediaProxyUrl } from '../../lib/api';
 import type { StreamQuality } from '../../lib/proxySecurity';
 import type { SearchFilterMode, Track } from '../../types/music';
@@ -727,7 +728,7 @@ export async function fetchSourceDiagnostics(fresh = true): Promise<{
     .catch((): SourceDiagnosticItem[] => [
       {
         id: 'server-api',
-        label: 'API Server TAKT',
+        label: `API Server ${BRAND.name}`,
         scope: 'server',
         status: 'down',
         latencyMs: 0,

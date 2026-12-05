@@ -7,6 +7,7 @@
  * - Supports `[offset:+/-ms]`, multi-timestamp lines, and 2- or 3-digit fractional seconds
  */
 
+import { BRAND } from '../../brand/brand';
 import type { LyricLine } from './types';
 
 export const MAX_LRC_IMPORT_BYTES = 256 * 1024;
@@ -104,7 +105,7 @@ export function serializeLrc(
   const header: string[] = [];
   if (meta?.title) header.push(`[ti:${sanitizeLyricLineText(meta.title)}]`);
   if (meta?.artist) header.push(`[ar:${sanitizeLyricLineText(meta.artist)}]`);
-  header.push(`[by:TAKT Studio${meta?.originLabel ? ` · ${sanitizeLyricLineText(meta.originLabel)}` : ''}]`);
+  header.push(`[by:${BRAND.features.studio}${meta?.originLabel ? ` · ${sanitizeLyricLineText(meta.originLabel)}` : ''}]`);
 
   const sorted = [...lines]
     .map((l) => ({ ...l, text: sanitizeLyricLineText(l.text) }))
