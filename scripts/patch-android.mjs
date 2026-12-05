@@ -204,6 +204,18 @@ export function patchManifestContent(content) {
     next = next.replace(appOpenAnchor, `${permLines}\n    ${appOpenAnchor}`);
   }
 
+  // Satisfy Android Lint [PermissionImpliesUnsupportedChromeOsHardware]: CAMERA permission must declare optional hardware feature
+  if (!next.includes('android.hardware.camera')) {
+    const appOpenAnchor = '<application';
+    if (!next.includes(appOpenAnchor)) {
+      throw new Error(`Anchor "${appOpenAnchor}" not found in AndroidManifest.xml`);
+    }
+    next = next.replace(
+      appOpenAnchor,
+      `    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    ${appOpenAnchor}`
+    );
+  }
+
   // Enforce hardened <application> attributes (allowBackup=false, no cleartext, networkSecurityConfig, dataExtractionRules)
   const appTagMatch = next.match(/<application\b[^>]*>/);
   if (!appTagMatch) {
@@ -376,6 +388,9 @@ function runCheck() {
   }
   if (!onceManifest.includes('android.permission.CAMERA')) {
     fail('patchManifestContent did not inject CAMERA permission for KLYX Cam');
+  }
+  if (!onceManifest.includes('android:name="android.hardware.camera" android:required="false"')) {
+    fail('patchManifestContent did not inject optional camera uses-feature tag');
   }
 
   const sampleStrings = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">TAKT</string>\n</resources>\n`;
