@@ -89,6 +89,7 @@ interface DynamicIslandPlayerProps {
   onToggleLike?: (track: Track) => void;
   onOpenQueue: () => void;
   onOpenEq: () => void;
+  onOpenBooster?: () => void;
   onOpenContextMenu: (track: Track) => void;
   onFindSimilarByPsychology: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
@@ -166,6 +167,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onToggleLike,
   onOpenQueue,
   onOpenEq,
+  onOpenBooster,
   onOpenContextMenu,
   onFindSimilarByPsychology,
   onShareTrack,
@@ -395,7 +397,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       navigator
         .share({
           title: `${track.title} — ${track.artist}`,
-          text: `Dengarkan "${track.title}" oleh ${track.artist} di TAKT`,
+          text: `Dengarkan "${track.title}" oleh ${track.artist} di KLYX`,
           url: shareUrl,
         })
         .catch(() => {});
@@ -923,6 +925,22 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   />
                 </div>
 
+                {onOpenBooster && (
+                  <button
+                    type="button"
+                    onClick={onOpenBooster}
+                    aria-label={`Buka Volume Booster (${player.boostPercent}%)`}
+                    className={`h-9 px-3 rounded-full border text-[11px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                      player.boostPercent > 100
+                        ? 'border-[#C4F135]/50 text-[#C4F135] bg-[#C4F135]/12 font-bold'
+                        : 'border-white/[0.08] text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <span>{player.boostPercent > 100 ? `${player.boostPercent}%` : '+'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={onOpenEq}
@@ -1411,7 +1429,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         if (onOpenStudio) onOpenStudio();
                         else handleShare();
                       }}
-                      aria-label="TAKT Studio dan Bagikan"
+                      aria-label="KLYX Studio dan Bagikan"
                       className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <Share2 className="w-5 h-5" />
@@ -1425,11 +1443,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         if (onOpenSocial) onOpenSocial();
                         else handleShare();
                       }}
-                      aria-label="Kirim ke TAKT DM"
+                      aria-label="Kirim ke KLYX DM"
                       className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-5 h-5" />
-                      <span className="text-[10px] font-medium">TAKT DM</span>
+                      <span className="text-[10px] font-medium">KLYX DM</span>
                     </button>
                   </div>
                 </div>
@@ -1593,10 +1611,22 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           onOpenEq();
                         },
                       },
+                      ...(onOpenBooster
+                        ? [
+                            {
+                              label: `Volume Booster (${player.boostPercent}%)`,
+                              icon: <Volume2 className="w-4 h-4 text-[#C4F135]" />,
+                              onClick: () => {
+                                setMoreSheetOpen(false);
+                                onOpenBooster();
+                              },
+                            },
+                          ]
+                        : []),
                       ...(onOpenStudio
                         ? [
                             {
-                              label: 'Buat Poster / Story (TAKT Studio)',
+                              label: 'Buat Poster / Story (KLYX Studio)',
                               icon: <Sparkles className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
@@ -1608,7 +1638,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       ...(onOpenSocial
                         ? [
                             {
-                              label: 'Kirim ke TAKT DM',
+                              label: 'Kirim ke KLYX DM',
                               icon: <MessageCircle className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);

@@ -72,7 +72,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               triggerHaptic(10);
               onOpenListen();
             }}
-            aria-label="TAKT Listen — Deteksi Lagu"
+            aria-label="KLYX Listen — Deteksi Lagu"
             className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
           >
             <AudioLines className="w-5 h-5" strokeWidth={2.4} />

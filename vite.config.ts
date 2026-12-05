@@ -16,12 +16,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'og-image.png', 'splash-klyx.png'],
         manifest: {
           id: '/',
-          name: 'TAKT — Precision Hi-Fi Audio & Offline Deck',
-          short_name: 'TAKT',
-          description: 'Pemutar musik berdurasi penuh hemat kuota dengan katalog global, pendeteksi lagu, Equalizer 5-Band, dan simpan offline IndexedDB.',
+          name: 'KLYX — Musik Apa Pun, Gratis, di Semua Perangkat',
+          short_name: 'KLYX',
+          description: 'Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, Equalizer Pro, dan simpan offline lokal.',
           theme_color: '#0B0F0C',
           background_color: '#0B0F0C',
           display: 'standalone',

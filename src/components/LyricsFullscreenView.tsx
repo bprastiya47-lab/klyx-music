@@ -751,7 +751,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                   className="h-9 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Buat Kartu Lirik di TAKT Studio</span>
+                  <span>Buat Kartu Lirik di KLYX Studio</span>
                 </button>
               </div>
             </div>
@@ -811,8 +811,8 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onShareMomentToDm(m)}
-                      aria-label="Bagikan momen ke TAKT DM"
-                      title="Bagikan ke TAKT DM"
+                      aria-label="Bagikan momen ke KLYX DM"
+                      title="Bagikan ke KLYX DM"
                       className="text-white/60 hover:text-[#FFFFFF] cursor-pointer"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />

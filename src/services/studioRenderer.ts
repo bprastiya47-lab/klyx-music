@@ -565,7 +565,7 @@ export function cleanCardTitle(raw: string): string {
     .replace(/\s*\|\s*(official|lyric|audio|mv|video).*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return cleaned || (raw || '').trim() || 'TAKT Audio';
+  return cleaned || (raw || '').trim() || 'KLYX Audio';
 }
 
 export function clampTextLinesWithEllipsis(
@@ -1166,7 +1166,7 @@ function drawMagazineMasthead(
   ctx.font = `900 ${titleSize}px "Plus Jakarta Sans", Georgia, serif`;
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   const topY = isStory ? 68 : 34;
-  ctx.fillText('TAKT', width / 2, topY, width - 72);
+  ctx.fillText('KLYX', width / 2, topY, width - 72);
 
   // Thin editorial sub-header line + EDITION · VOL. 05
   ctx.shadowBlur = 10;
@@ -1266,7 +1266,7 @@ function drawGlassCard(
   ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TAKT', x + pad, y + 28);
+  ctx.fillText('KLYX', x + pad, y + 28);
 
   // Three dots right
   for (let d = 0; d < 3; d++) {
@@ -1307,7 +1307,7 @@ function drawGlassCard(
   const artistY = metaY + (titleLines.length - 1) * titleLineH + 24;
   ctx.fillStyle = 'rgba(255,255,255,0.64)';
   ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
-  const artistLine = clampTextLinesWithEllipsis(ctx, track.artist || 'TAKT Artist', textMaxW, 1)[0] || '';
+  const artistLine = clampTextLinesWithEllipsis(ctx, track.artist || 'KLYX Artist', textMaxW, 1)[0] || '';
   ctx.fillText(artistLine, x + pad, artistY, textMaxW);
 
   // Minimalist Heart icon (♡)
@@ -1506,7 +1506,7 @@ function drawAnalogCassetteCard(
   ctx.fillStyle = '#090909';
   ctx.font = '800 15px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('SIDE A · TAKT C-90', lblX + 14, lblY + 23);
+  ctx.fillText('SIDE A · KLYX C-90', lblX + 14, lblY + 23);
 
   ctx.textAlign = 'right';
   ctx.fillText(formatTrackDur(track.durationSec || 214), lblX + lblW - 14, lblY + 23);
@@ -1610,7 +1610,7 @@ function drawConcertTicketCard(
   ctx.fillStyle = '#090909';
   ctx.textAlign = 'center';
   ctx.font = '900 32px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('TAKT AUDIO RECEIPT', 0, y + 58);
+  ctx.fillText('KLYX AUDIO RECEIPT', 0, y + 58);
 
   ctx.font = '600 18px monospace';
   ctx.fillStyle = 'rgba(9,9,9,0.65)';
@@ -1922,7 +1922,7 @@ function drawPolaroidFrameCard(
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(9,9,9,0.34)';
   ctx.font = '700 13px monospace';
-  ctx.fillText('TAKT · INSTANT', x + w - pad, y + h - 18);
+  ctx.fillText('KLYX · INSTANT', x + w - pad, y + h - 18);
   ctx.restore();
 }
 
@@ -2079,12 +2079,12 @@ function drawEditorialStamps(
     ctx.textBaseline = 'bottom';
     ctx.shadowColor = 'rgba(0,0,0,0.8)';
     ctx.shadowBlur = 10;
-    ctx.fillText('LISTEN ON TAKT', width - 54, height - 34);
+    ctx.fillText('LISTEN ON KLYX', width - 54, height - 34);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(255,255,255,0.52)';
     ctx.font = '700 18px monospace';
-    ctx.fillText('TAKT · STUDIO', 54, height - 34);
+    ctx.fillText('KLYX · STUDIO', 54, height - 34);
   }
 
   ctx.restore();
@@ -2121,8 +2121,8 @@ export function renderStudioPosterToCanvas(
       : [
           {
             id: 'current',
-            title: config.trackTitle || 'TAKT Audio',
-            artist: config.artist || 'Pendengar TAKT',
+            title: config.trackTitle || 'KLYX Audio',
+            artist: config.artist || 'Pendengar KLYX',
             durationSec: 214,
             coverImage: config.coverImage || null,
           },

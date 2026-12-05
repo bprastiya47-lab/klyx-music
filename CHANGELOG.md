@@ -1,5 +1,69 @@
 # Changelog
 
+## [7.0.0] — KLYX v6: Pintu Depan & Mode Tamu, Volume Booster 400%, KLYX Cam (12 Filter Lirik), Rename & Intro Baru (K1–K37)
+
+### Merek Terpusat KLYX, Logo Vektor & Intro 3 Mode (K1–K12)
+- **Panduan Repo & Anti-Lupa**: Menambahkan `AGENTS.md`, `docs/READ_ME_FIRST.md`, `docs/PROGRESS.md`, dan `docs/BRAND.md`.
+- **Modul Merek Terpusat (`src/brand/brand.json`, `src/brand/brand.ts`)**: Seluruh nama tampilan bermigrasi dari TAKT → **KLYX** di UI, HTML/OG/PWA, label Android, Electron, share footer, dan dokumen, sambil mempertahankan 100% identitas internal (`id.my.ohternyatapedia.takt`, paket Android, `takt_*` storage, `takt_playback`, `OAUTH_NATIVE_SCHEME = 'takt'`, `TAKT_API_BASE`, `takt-music.vercel.app`, jalur legacy `%APPDATA%\TAKT`, dan `nsis.guid`).
+- **Dual Scheme (`takt://` + `klyx://`) & Verifikasi Otomatis**: Android Manifest + Electron `main.cjs`/`security.cjs` menerima `takt://auth` dan `klyx://auth`; skrip `scripts/check-brand.mjs` (terpasang di CI) dan `scripts/apply-brand.mjs` memastikan migrasi merek bersih.
+- **Logo KLYX & Generator Aset (`public/brand/*`, `scripts/generate-brand.mjs`, `scripts/generate-ico.mjs`)**: Lambang K spektrum SVG murni (berwarna, monokrom, 16px, wordmark, lockup) + turunan otomatis PWA PNG, OG 1200×630, Splash 1080×1920, Windows `build/icon.ico` (6 ukuran 16–256px), serta Android adaptive icon XML (`foreground`, `background`, `monochrome`, `ic_stat_takt`).
+- **Intro 3 Mode (`src/brand/introState.ts`, `SplashIntro.tsx`)**: Mode **Penuh** (~3,0 dtk pada pemasangan pertama/naik versi), **Singkat** (~1,2 dtk), **Mati** (0 dtk), serta hormat `prefers-reduced-motion` (0,6 dtk), tanpa kedipan putih, senyap default, dan lewati dengan ketukan setelah 0,4 dtk.
+
+### Pintu Depan & Mode Tamu Tanpa Dark Pattern (K13–K18)
+- **Layar Pintu Depan (`EntryGateScreen.tsx`, `src/services/auth/entryGate.ts`)**: Pilihan **Google**, **Spotify**, **Email (Kode OTP 6 digit)**, dan tombol sejajar **Lanjut tanpa akun (Tamu)** dengan target sentuh ≥ 44px, navigasi keyboard, aman 320px, dan tombol Back Android keluar aplikasi dari Pintu Depan.
+- **Mode Tamu & Persistensi**: `entryChoice` tersimpan permanen; saat `authState === 'restoring'` tampil *skeleton* tanpa kedipan ke Pintu Depan; seluruh fitur lokal bekerja penuh di Mode Tamu; fitur Sosial/Sinkron menampilkan kartu kontekstual tanpa modal berulang; saat login pertama dari Tamu ditawarkan dialog opt-in cadangan 1× (default **"Nanti saja"**, tanpa unggah otomatis); tombol **Keluar** kembali ke Pintu Depan.
+
+### Volume Booster 100–400% Lintas Platform (K19–K23)
+- **Web & Electron (`src/player/volumeBooster.ts`, `useAudioPlayer.ts`)**: Rantai audio `MediaElementSource → EQ/DSP → GainNode → DynamicsCompressorNode (-3 dB, rasio 20:1) → AnalyserNode → destination` tanpa bungkus ganda, *gain ramp* halus 150 ms, serta indikator limiter aktif secara langsung.
+- **Android Native (`TaktBoostMapper.java`, `TaktPlaybackService.java`, `TaktPlayerPlugin.java`)**: Pemetaan 100–400% → 0–1200 mB (+12 dB) ke `android.media.audiofx.LoudnessEnhancer`, pembaruan otomatis saat `audioSessionId` berubah, pelepasan aman saat berhenti, dan deteksi `BOOST_UNSUPPORTED`.
+- **Keselamatan & YouTube IFrame (`VolumeBoosterModal.tsx`, `docs/BOOSTER.md`)**: Slider 100–400% langkah 10, preset cepat, konfirmasi tahan-tombol sekali per sesi di atas 200%, reset ke 100% saat buka ulang (kecuali *Ingat level boost* aktif), memori opsional per lagu (IndexedDB), serta nonaktif jujur pada YouTube IFrame lengkap dengan tombol **"Putar sumber yang bisa di-boost"**.
+
+### KLYX Cam — Kamera HD + 12 Filter Lirik Mengambang (K24–K33)
+- **Penangkapan Kamera & Privasi (`src/services/cam/cameraCapture.ts`, `KlyxCamModal.tsx`, `docs/CAM.md`)**: Tangga resolusi otomatis `1080p → 720p → bawaan` dengan label kualitas nyata dari `track.getSettings()`, balik kamera depan/belakang, lampu kilat (torch), grid pratinjau, penghentian trek ketat saat modal ditutup atau tab ke latar, izin kamera/mikrofon origin-ketat di Android (`MainActivity.java`) & Electron (`security.cjs`), serta 100% pemrosesan di perangkat.
+- **Kompositor Terpadu & 12 Filter Lirik Murni (`camCompositor.ts`, `lyricFilters.ts`)**: Satu pipeline deterministik pratinjau = ekspor 9:16 tanpa `ctx.filter`, 12 filter (*Melayang*, *Orbit*, *Neon*, *Gelembung*, *Karaoke Pantul*, *Glitch RGB*, *Tulisan Tangan*, *Kaca*, *Bayangan Panjang*, *Hujan Huruf*, *Dekat Mulut*, *Sorot Satu Kata*) dengan area aman 6%, pembungkus kata Jawa/Sunda ≤ 3 baris, dan penjaga kontras.
+- **Pelacakan Wajah Lokal Opsional (`faceTracker.ts`)**: Berjalan lokal ≤ 15 Hz menggunakan `FaceDetector` perangkat (tanpa unduh/unggah cloud), penghalus jangkar & transisi mulus > 400 ms saat wajah hilang; tanpa pelacakan semua filter tetap bekerja (`Dekat Mulut` nonaktif jujur dengan alasan jelas).
+- **Integrasi Studio Audio (v5) & Lirik (v5.1)**: Klip 15d / 30d / 60d **Dengan lagu** atau **Tanpa lagu** (Strategi A/B/C tanpa fallback bisu diam-diam), opsi mikrofon (default MATI), serta integrasi penuh editor lirik (Transkripsi / Tempel / Ketuk-sinkron).
+
+## [6.2.0] — TAKT v5.1: Lirik Untuk Semua Lagu (Khusus TAKT Studio, R33–R44)
+
+### Pencocokan Berskor, Tangga Penyedia & Caption YouTube (R33–R36)
+- **Pembersih Judul & Pencocokan Berskor (`src/services/lyrics/match.ts`)**: `cleanTitleVariants` (maks 4 variasi deterministik, membersihkan `(Official Video)`, `[Lirik]`, `DJ`, `Remix`, `Slowed`, `feat.`, emoji, kutip) dan `scoreCandidate` / `pickBestLrclibCandidate` (skor kemiripan judul + multi-artis + durasi ±3 dtk + preferensi `syncedLyrics` + ambang minimum + tie-breaker stabil).
+- **Rute Server Baru (`/api/lyrics/v2`, `/api/lyrics/captions/:videoId`) & Upgrade `/api/lyrics`**: Validasi skema `zod`, batas laju, batas ukuran respons (256 KB JSON / 512 KB caption), timeout, `User-Agent` resmi LRCLIB, cache memori sementara 15 menit (tanpa penyimpanan lirik permanen di server), serta validasi host caption ketat.
+- **Tangga Penyedia Terpadu (`src/services/lyrics/providers.ts`)**: LRCLIB → Caption YouTube (manual dulu, lalu otomatis berlabel `Caption YouTube (otomatis)`) → Lyrics.ovh (teks polos berlabel `Tidak tersinkron`) → bendera `enableExperimentalLyricProviders` (default MATI, `TODO-VERIFY`), lengkap dengan anggaran waktu dan laporan diagnostik per penyedia.
+- **Parser Caption VTT/SRT/JSON3 (`src/services/lyrics/captions.ts`)**: Menghapus tag HTML, `[Music]`, `♪`, serta mendeduplikasi overlap *rolling* khas caption otomatis YouTube.
+
+### Transkripsi di Perangkat, Tempel + Selaras, Ketuk-Sinkron, Editor LRC & Cache Lokal (R37–R42)
+- **Transkripsi Whisper di Perangkat (`src/workers/transcribe.worker.ts`, `whisperPreprocess.ts`, `transcribeClient.ts`)**: Memakai `@huggingface/transformers` (Apache 2.0) dengan model ONNX `onnx-community/whisper-{tiny,base}_timestamped` & `small` (MIT), persetujuan unduh eksplisit (ukuran + Wi-Fi + hapus dari Pengaturan), pra-pemrosesan 16 kHz mono hanya pada jendela klip `studioAudioSource` (+ opsi penekanan vokal tengah), penyaring halusinasi, serta klasifikasi galat (`MODEL_DOWNLOAD_DECLINED`, `NO_WEBGPU_USING_WASM`, `OUT_OF_MEMORY`, `AUDIO_UNAVAILABLE`).
+- **Tempel Lirik + Penyelarasan DP (`src/services/lyrics/aligner.ts`)**: Needleman-Wunsch berbasis Levenshtein kata toleran salah-dengar, baris hilang, dan baris ekstra dengan interpolasi waktu monoton.
+- **Ketuk-Sinkron & Editor LRC (`src/services/lyrics/lrcCodec.ts`, `StudioLyricsEditorModal.tsx`)**: Ketuk baris saat klip berputar (kecepatan 0,75×, mundur 3 dtk, ulang baris), sunting `mm:ss.xx`, geser ±0,1 dtk global/baris, pisah/gabung, Undo/Redo, impor/ekspor `.lrc` aman (≤ 256 KB, tanpa HTML).
+- **Cache Lokal IndexedDB (`src/services/lyrics/lyricsStore.ts`)**: Kunci `trackId` + pembulatan durasi; suntingan pengguna **selalu menang** atas sumber otomatis; tombol **Reset ke sumber**.
+- **UI Studio Jujur (R41, R42)**: Label asal tampil di dock Studio saja (tidak ikut terekspor ke video), `resolveClipLyricsWithOrigin` tidak pernah menyembunyikan fallback secara diam-diam, keadaan kosong menampilkan 3 tombol (**Transkripsi otomatis** · **Tempel lirik** · **Ketuk-sinkron**), dan catatan hak cipta lirik ditambahkan di layar Tentang serta `docs/LYRICS.md`.
+- **Pengukuran Ketersediaan & Korpus (R43, R44)**: `scripts/lyrics-corpus.json` (64 lagu nyata lintas 9 kategori) + `scripts/test-lyrics-coverage.mjs` + `docs/LYRICS.md` + `docs/QA_MANUAL.md` (§H).
+
+## [6.1.0] — TAKT v5: Login Semua Device, Sesi Sosial Permanen, Studio 1m & Diagnostik Lagu
+
+### Autentikasi Lintas Perangkat & Sesi Sosial Permanen (R1–R10, R26)
+- **Perbaikan "No API key found in request"**: Normalisasi `VITE_SUPABASE_URL` (menghapus suffix `/rest/v1`, `/auth/v1`, `/realtime/v1`) dan `buildAuthorizeUrl` selalu menyertakan parameter `apikey` serta memvalidasi origin/host Supabase.
+- **Brankas Token Aman per Platform (Invarian S15 — nol token di `localStorage`)**:
+  - **Android**: Plugin native baru `TaktVaultPlugin` (Android Keystore AES-256-GCM) + `TaktVaultValidator` terdaftar di `MainActivity`.
+  - **Windows (Electron)**: `safeStorage` DPAPI dengan fallback otomatis ke WebCrypto + IndexedDB jika `safeStorage` tak tersedia.
+  - **Web / PWA (termasuk iPhone Safari)**: IndexedDB + kunci AES-256-GCM WebCrypto non-extractable + permintaan `navigator.storage.persist()`.
+- **Sesi Permanen & Satu-Penerbang**: Menghapus fallback token Google pada `getAccessToken` (L-C), mutex single-flight `refreshSession()`, simpan token baru sebelum dipakai, jadwal refresh proaktif 60 detik sebelum kedaluwarsa, pemulihan pada `online`/`visibilitychange`, auto-retry REST 401 satu kali, dan reconnect Realtime dengan token baru.
+- **Mesin State Auth Terpadu (`authState.ts`)**: `restoring | signedIn | signedOut` dengan batas tunggu 8 detik dan dukungan sesi tersimpan saat offline; **TAKT Sosial** menampilkan skeleton selama `restoring` dan tidak pernah berkedip ke layar login.
+- **Deep Link, PKCE Persisten & Cadangan iPhone PWA**: Verifier PKCE + `state` tersimpan persisten di vault (TTL 10 menit, sekali pakai); Android Custom Tabs (`@capacitor/browser`) + `getLaunchUrl()` cold start; Electron protokol `takt://auth` + single-instance + tempel tautan manual; cadangan **Masuk dengan Email (Kode OTP 6 digit)** untuk iPhone PWA; panel **Diagnostik Login** tersanitasi di Pengaturan.
+
+### TAKT Studio: Klip 1 Menit, Ekspor Audio Terpisah, Lockscreen & 3D Coding (R11–R19, R30)
+- **Klip 15d / 30d / 1m (60 detik)** dengan clamping akurat untuk lagu pendek (<60 detik) dan penjadwalan lirik tersinkron penuh.
+- **Mode Ekspor Audio Eksplisit**: Pilihan **Dengan lagu** (`-audio`) atau **Tanpa lagu** (`-silent`) yang tersimpan sebagai preferensi + opsi *Dengarkan saat merekam* (default senyap).
+- **Pipeline Audio Terpisah (`studioAudioSource.ts`)**: Strategi A (unduh via URL teresolusi / `mediaProxyUrl` maks 64 MB + `decodeAudioData` + `AudioBufferSourceNode` terikat jam `AudioContext`), Strategi B (tangkapan WebAudio terverifikasi energi `AnalyserNode`), dan Strategi C (tidak pernah diam-diam menjadi video bisu — tampilkan dialog galat terklasifikasi dengan tombol *Lanjut tanpa lagu* / *Coba lagi* / *Batal*).
+- **Stabilitas Ekspor 60 Detik**: Bitrate adaptif (8,5 Mbps untuk 60d, 12–14 Mbps untuk 15–30d, auto-downshift >150 MB), Screen Wake Lock + peringatan fallback, deteksi freeze tab latar (>1,4d), tombol Batal, timeslice 1 detik, serta konfigurasi tunggal preview = ekspor.
+- **Upgrade Template Lockscreen & 3D Coding**: Rasio **4:3** (`1440×1080`), wallpaper swirl gelap, palet warna sampul otomatis dengan jaminan kontras WCAG ≥ 4,5:1, lirik gaya Apple Music (blur & skala bertahap), `elapsed / -remaining`, notifikasi Dynamic Island pill, serta 3D Coding IDE lengkap (tab `*.js` + `koplo.css`, breadcrumbs, ketikan per-karakter monoton, kotak sorot pink, IntelliSense 3 saran + tooltip tipe, diagnostik warna berbasis kata kunci, bokeh + ledakan konfeti pada baris sukses, paginasi blok 60d dengan `…`, dan throttling adaptif preview).
+
+### Resolusi Lagu, DJ/Remix/TikTok & Diagnostik Lagu (R20–R24)
+- Relaksasi ambang durasi minimum dari 45d → **15 detik** (dan maksimum 7200d) pada seluruh pencarian server & browser sehingga klip DJ/TikTok pendek tidak terbuang.
+- Variasi kueri deterministik (maks 4 varian), fallback multi-kandidat hingga **8 kandidat**, cache negatif per-trackId ≤ 60 detik yang tidak memblokir kandidat lain, dan *Putar versi lain* yang mengingat ID gagal sepanjang sesi.
+- Modal **Diagnostik Lagu** ("Detail") tersanitasi pada galat pemutaran + tombol *Salin laporan*, skrip CLI `scripts/diagnose-track.mjs`, serta +22 kueri DJ/Remix/TikTok baru di `scripts/playback-corpus.json` (termasuk `"dj i will be fine"`).
+
 ## [5.0.0] — TAKT v5.0 "SIGNATURE" Flagship Release
 
 ### Sprint 5 — Signature Original TAKT Features

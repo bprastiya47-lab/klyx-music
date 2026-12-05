@@ -36,7 +36,7 @@ export const invidiousProvider: SourceProvider = {
             >(`${base}/api/v1/search?q=${encodeURIComponent(query)}&type=video`, 3000, opts.signal);
 
             const valid = (Array.isArray(list) ? list : [])
-              .filter((v) => v.videoId && v.title && (v.lengthSeconds ?? 0) >= 45 && (v.lengthSeconds ?? 0) <= 5400)
+              .filter((v) => v.videoId && v.title && (v.lengthSeconds ?? 0) >= 15 && (v.lengthSeconds ?? 0) <= 7200)
               .slice(0, limit);
 
             if (valid.length === 0) throw new Error('empty');

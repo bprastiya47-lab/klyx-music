@@ -86,6 +86,8 @@ public class TaktPlaybackService extends MediaSessionService {
     private BassBoost nativeBassBoost;
     private LoudnessEnhancer nativeLoudness;
     private float[] lastEqBandsDb = new float[]{0f, 0f, 0f, 0f, 0f};
+    private volatile int lastBoostPercent = TaktBoostMapper.MIN_PERCENT;
+    private volatile boolean loudnessSupported = true;
 
     private final ExecutorService prefetchExecutor = Executors.newFixedThreadPool(3);
     private final ExecutorService radioExecutor = Executors.newSingleThreadExecutor();
@@ -785,9 +787,12 @@ public class TaktPlaybackService extends MediaSessionService {
         }
         try {
             nativeLoudness = new LoudnessEnhancer(audioSessionId);
-            nativeLoudness.setEnabled(false);
+            loudnessSupported = true;
+            applyBoostPercentInternal(lastBoostPercent);
         } catch (Throwable t) {
+            Log.w(TAG, "Native LoudnessEnhancer unavailable on this device", t);
             nativeLoudness = null;
+            loudnessSupported = false;
         }
     }
 
@@ -853,6 +858,41 @@ public class TaktPlaybackService extends MediaSessionService {
         } catch (Throwable t) {
             Log.w(TAG, "Failed applying EQ bands", t);
         }
+    }
+
+    public synchronized boolean applyBoostPercent(int percent) {
+        int clamped = TaktBoostMapper.clampPercent(percent);
+        lastBoostPercent = clamped;
+        return applyBoostPercentInternal(clamped);
+    }
+
+    private boolean applyBoostPercentInternal(int clampedPercent) {
+        if (nativeLoudness == null) {
+            return clampedPercent <= TaktBoostMapper.MIN_PERCENT && loudnessSupported;
+        }
+        try {
+            int mb = TaktBoostMapper.percentToMillibels(clampedPercent);
+            if (mb <= 0) {
+                nativeLoudness.setTargetGain(0);
+                nativeLoudness.setEnabled(false);
+            } else {
+                nativeLoudness.setTargetGain(mb);
+                nativeLoudness.setEnabled(true);
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed applying LoudnessEnhancer gain", t);
+            loudnessSupported = false;
+            return false;
+        }
+    }
+
+    public boolean isBoostSupported() {
+        return loudnessSupported;
+    }
+
+    public int getLastBoostPercent() {
+        return lastBoostPercent;
     }
 
     public boolean isCurrentlyPlaying() {

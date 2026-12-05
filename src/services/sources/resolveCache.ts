@@ -125,6 +125,52 @@ export async function invalidateCachedResolvedStream(trackId: string): Promise<v
   }
 }
 
+// --- Negative Resolve Cache (<= 60s TTL, strictly per-trackId, NEVER blocks sibling candidates) ---
+
+export const NEGATIVE_RESOLVE_TTL_MS = 60_000;
+
+interface NegativeResolveEntry {
+  reason: string;
+  expiresAt: number;
+}
+
+const negativeResolveCache = new Map<string, NegativeResolveEntry>();
+
+export function markTrackResolveFailed(
+  trackId: string,
+  reason: string,
+  ttlMs = NEGATIVE_RESOLVE_TTL_MS
+): void {
+  if (!trackId) return;
+  const boundedTtl = Math.max(1000, Math.min(NEGATIVE_RESOLVE_TTL_MS, ttlMs));
+  negativeResolveCache.set(trackId, {
+    reason: reason || 'UNKNOWN',
+    expiresAt: Date.now() + boundedTtl,
+  });
+}
+
+export function getNegativeResolveFailure(
+  trackId: string,
+  nowMs = Date.now()
+): NegativeResolveEntry | null {
+  if (!trackId) return null;
+  const hit = negativeResolveCache.get(trackId);
+  if (!hit) return null;
+  if (hit.expiresAt <= nowMs) {
+    negativeResolveCache.delete(trackId);
+    return null;
+  }
+  return hit;
+}
+
+export function clearNegativeResolveCache(trackId?: string): void {
+  if (trackId) {
+    negativeResolveCache.delete(trackId);
+  } else {
+    negativeResolveCache.clear();
+  }
+}
+
 // --- Smart Audio Cache Storage (LRU 150MB, caches audio after 30s playback) ---
 
 interface AudioCacheLruEntry {

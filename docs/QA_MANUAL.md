@@ -57,3 +57,70 @@ Lingkungan CI/agen tidak memiliki perangkat fisik Android, iPhone, atau desktop 
 42. Akses `/api/media-proxy` dengan token `t` dimodifikasi atau `exp` kedaluwarsa — harus ditolak `403`.
 43. Kirim permintaan ke server desktop lokal dengan header `Host: evil.example` — harus ditolak `403`.
 44. Kirim 8 permintaan berturut-turut ke `/api/health/sources?fresh=1` dengan `X-Real-IP` berbeda-beda di luar Vercel — harus terkena `429` pada permintaan ke-7.
+
+---
+
+## G. Uji Manual TAKT v5 (6.1.0) — Login Semua Device, Studio 60d, & Resolusi Lagu DJ (16 Langkah)
+
+### G.1 Login Semua Device & Sesi Sosial Permanen (R1–R10)
+45. **Android APK (Cold Start Deep Link)**: Login Google & Spotify melalui Custom Tabs; paksa tutup aplikasi di tengah alur OAuth lalu selesaikan di browser — pastikan redirect `takt://auth` membangunkan APK (`getLaunchUrl`), PKCE persisten sukses, dan tidak muncul `"No API key found in request"`.
+46. **Android APK (Sesi Permanen & TAKT Sosial)**: Setelah masuk, tutup penuh aplikasi (*force swipe*) dan restart perangkat → buka kembali TAKT dan tab **TAKT Sosial** — harus tampil *skeleton* singkat lalu langsung masuk ke akun yang sama tanpa layar login ulang.
+47. **Android APK (Brankas Keystore)**: Buka **Pengaturan → Diagnostik Login** — pastikan brankas tercatat `android-keystore` dan tidak ada token OAuth di `localStorage`.
+48. **Windows Electron (Protokol `takt://auth` + Single Instance)**: Login Google & Spotify; pastikan browser mengembalikan fokus ke jendela TAKT yang sudah terbuka (bukan membuka dua jendela), tombol **Tempel URL callback manual** berfungsi bila protokol OS terblokir, lalu restart `TAKT.exe` dan verifikasi sesi tetap aktif (`electron-safe-storage`).
+49. **iPhone PWA / Safari Standalone**: Tambahkan TAKT ke Layar Utama, uji **Masuk Email (Kode OTP 6 Digit)** langsung di dalam PWA tanpa meninggalkan aplikasi. Tutup PWA dan buka kembali setelah >1 jam / keesokan hari — sesi tetap aktif dari IndexedDB WebCrypto (`web-idb-crypto`).
+50. **Keluar (Sign Out) & Refresh Token Revoked**: Klik **Keluar** — pastikan seluruh brankas lokal bersih, tab Sosial kembali ke status keluar, dan tidak ada data sesi tersisa di `localStorage` / `IndexedDB`.
+
+### G.2 TAKT Studio — Klip 60 Detik, Audio Independen, Lockscreen & 3D Coding (R11–R19)
+51. **Ekspor Dengan Lagu vs Tanpa Lagu (15d / 30d / 1m)**: Pilih klip **1m (60 detik)** dan aktifkan mode **Dengan lagu** → ekspor video dan putar berkas `.webm`/`.mp4` hasil di pemutar eksternal (VLC/Photos) — pastikan audio lagu hadir sinkron sepanjang 60 detik (bukan bisu) dan nama berkas sesuai. Ulangi dengan **Tanpa lagu** — pastikan video 100% hening dan mulus.
+52. **Uji Fallback Audio Strategi C (Safari / Sumber CORS Terblokir)**: Uji ekspor **Dengan lagu** pada lagu YouTube IFrame atau Safari yang tidak mengizinkan `decodeAudioData` — pastikan muncul dialog pilihan eksplisit (**Ekspor Tanpa Lagu** / **Unduh dulu ke Offline Deck** / **Batal**), BUKAN diam-diam mengekspor video bisu.
+53. **Stabilitas Ekspor 60 Detik & Tombol Batal**: Mulai ekspor 60 detik pada perangkat seluler/laptop, pastikan Wake Lock aktif (layar tidak meredup), indikator progres/estimasi ukuran tampil, dan tombol **Batal** menghentikan perekaman dengan bersih tanpa kebocoran audio.
+54. **Template Lockscreen (4:3, 9:16, 16:9, 1:1)**: Bandingkan pratinjau dan hasil ekspor Lockscreen 4:3 — periksa wallpaper swirl gelap, gradien sampul kontras WCAG ≥ 4.5:1, jam & tanggal kustom, Dynamic Island pill, transisi lirik bergaya Apple Music (baris aktif terang/tajam, baris lain kabur/kecil), dan mode *Kurangi Gerakan*. *(Bandingkan langsung dengan video referensi 4:3 Anda karena berkas video tidak ikut terlampir di sesi agen).*
+55. **Template 3D Coding IDE (9:16)**: Bandingkan pratinjau dan hasil ekspor 3D Coding 9:16 — periksa seluruh 7 elemen (latar IDE gelap, nomor baris, pengetikan karakter-demi-karakter, kotak pink token aktif, popup IntelliSense + tooltip tipe, diagnostik kata kunci, bokeh + ledakan confetti pada baris sukses, serta paginasi `…` untuk klip 60 detik). *(Bandingkan langsung dengan video referensi 9:16 Anda).*
+56. **Keselarasan Pratinjau vs Ekspor**: Pastikan rasio aspek, potongan lirik, warna latar, dan posisi elemen antara pratinjau kanvas dan berkas ekspor 100% identik di keempat rasio (`9:16`, `4:3`, `16:9`, `1:1`).
+
+### G.3 Resolusi Lagu DJ / Remix / TikTok & Diagnostik Lagu (R20–R24)
+57. **Uji Live `"DJ I Will Be Fine"`**: Cari `"dj i will be fine"` di TAKT pada koneksi jaringan live → putar hasil — pastikan lagu DJ pendek (15–44 dtk) maupun versi full dapat ditemukan dan diputar otomatis lewat multi-kandidat tanpa tersaring ambang 45 detik lama.
+58. **Uji Tombol "Putar versi lain"**: Saat memutar atau saat satu versi gagal, ketuk **"Putar versi lain"** berkali-kali — pastikan tidak pernah mengulang ID yang sudah gagal di sesi tersebut.
+59. **Uji Modal "Diagnostik Lagu"**: Simulasikan sumber gagal (mis. mode offline / ID dihapus) → pastikan muncul tombol **"Detail"** yang membuka modal **Diagnostik Lagu** dengan daftar kandidat, alasan per sumber, tombol **Salin**, dan tanpa token/kunci rahasia.
+60. **Uji CLI Korpus & Diagnostik**: Jalankan `node scripts/diagnose-track.mjs "dj i will be fine"` dan `npm run test:corpus` di mesin dengan akses internet — verifikasi keterputaran korpus 124 kueri (termasuk 22 kueri `dj-remix-tiktok`) ≥ 95%.
+
+---
+
+## H. Uji Manual TAKT v5.1 (6.2.0) — Lirik Untuk Semua Lagu di TAKT Studio (7 Langkah)
+
+61. **Lagu dengan LRCLIB Tersinkron**: Buka Studio pada lagu pop umum (mis. *Komang — Raim Laode*) → pastikan label dock menampilkan **`LRCLIB · tersinkron`** (dan tidak muncul di video ekspor) serta lirik mengikuti bagian klip yang dipilih (`startSec–endSec`).
+62. **Lagu Tanpa LRCLIB tetapi Punya Caption YouTube**: Pilih video musik/cover yang tidak ada di LRCLIB tetapi memiliki subtitle YouTube → pastikan Studio mengambil caption dan memberi label **`Caption YouTube`** (manual) atau **`Caption YouTube (otomatis)`** tanpa tag HTML atau `[Music]`.
+63. **Lagu Daerah / DJ Tanpa Keduanya → Transkripsi Whisper → Editor → Ekspor**: Pilih lagu daerah/remix tanpa LRCLIB & tanpa caption → verifikasi tampil **3 tombol** (**Transkripsi otomatis** · **Tempel lirik** · **Ketuk-sinkron**) → klik **Transkripsi otomatis** → pastikan dialog persetujuan unduh model (ukuran + Wi-Fi) muncul terlebih dahulu → setelah selesai, periksa peringatan *"Transkripsi otomatis — perkiraan"*, rapikan 1–2 baris di Editor, simpan, lalu ekspor video dan verifikasi lirik di video sinkron pada jendela klip terpilih.
+64. **Tempel Lirik + Selaraskan Otomatis (DP)**: Tempel teks lirik lagu pada tab **Tempel lirik** → klik **Selaraskan Otomatis (DP)** → pastikan setiap baris mendapatkan timestamp monoton dan baris yang kurang cocok diberi penanda untuk diperiksa.
+65. **Ketuk-Sinkron (Tanpa Model)**: Pada tab **Ketuk-sinkron**, uji tombol **Putar Klip**, **Kecepatan 0,75×**, **Mundur 3 dtk**, **Ulang baris**, dan tombol besar **Baris berikutnya** → pastikan hasil tersimpan sebagai **`Manual`**.
+66. **Editor LRC, Impor/Ekspor `.lrc`, Prioritas Cache & Reset**: Uji geser global ±0,1 dtk, pisah/gabung baris, Undo/Redo, ekspor `.lrc`, lalu impor kembali `.lrc`. Tutup dan buka ulang Studio — pastikan suntingan pengguna menang atas sumber otomatis; klik **Reset ke sumber** dan pastikan kembali ke sumber otomatis.
+67. **Pengaturan Cache & Ukur Ketersediaan Live**: Uji tombol **Hapus Model Transkripsi (Whisper)** di Pengaturan, periksa catatan hak cipta lirik di layar Tentang, lalu jalankan `node scripts/test-lyrics-coverage.mjs` di jaringan live dan catat hasil nyatanya ke `docs/LYRICS.md`.
+
+---
+
+## I. Uji Manual KLYX v6 (7.0.0) — Merek & Intro, Pintu Depan, Volume Booster, & KLYX Cam (16 Langkah)
+
+### I.1 Merek KLYX, Pembaruan Pengguna Lama & Intro 3 Mode (K2–K12)
+68. **Pembaruan Tanpa Kehilangan Data (Android & Windows)**: Instal KLYX 7.0.0 di atas TAKT 6.x — pastikan paket Android (`id.my.ohternyatapedia.takt`) dan installer Windows (`nsis.guid` + folder `%APPDATA%\TAKT`) menimpa versi lama dengan mulus serta mempertahankan playlist, riwayat dengar, preferensi, dan sesi login.
+69. **Logo & Ikon Lintas OS**: Periksa ikon KLYX baru pada Home Screen Android (termasuk *themed icon* Android 13+ monokrom), notifikasi pemutar (`ic_stat_takt`), taskbar Windows 16px/24px/48px (`build/icon.ico`), PWA iPhone, serta tab browser — tajam dan tidak pecah.
+70. **Intro 3 Mode & Nol Kedipan Putih**: Buka KLYX pertama kali pada 7.0.0 — pastikan latar gelap `#0B0F0C` tampil langsung tanpa kedipan putih, mode **Penuh** (~3,0 dtk) berputar mulus dan senyap default, ketukan setelah >0,4 dtk langsung melompati intro, buka ulang aplikasi → mode **Singkat** (~1,2 dtk), ubah ke **Mati** di Pengaturan → langsung masuk tanpa intro, dan uji `prefers-reduced-motion: reduce` → fade statis 0,6 dtk.
+71. **Dual Scheme OAuth (`takt://auth` & `klyx://auth`)**: Uji login Google/Spotify di Android APK & Windows Electron (default `takt://auth`) dan uji tautan uji `klyx://auth?test=1` — pastikan keduanya membuka KLYX tanpa galat.
+
+### I.2 Pintu Depan & Mode Tamu (K13–K18)
+72. **Pintu Depan Pertama Kali & Aksesibilitas**: Bersihkan data aplikasi → buka KLYX — pastikan muncul **Layar Pintu Depan** bergaya Spotify dengan tombol Google, Spotify, Email OTP 6 digit, dan tombol sejajar **Lanjut tanpa akun (Tamu)**. Uji lebar 320px (tanpa terpotong), navigasi keyboard (`Tab`/`Enter`), target sentuh ≥ 44px, serta tombol **Back** hardware Android di Pintu Depan (harus keluar aplikasi).
+73. **Mode Tamu Penuh & Tanpa Modal Berulang**: Pilih **Lanjut tanpa akun (Tamu)** → pastikan pemutar, pencarian, offline, EQ, Volume Booster, Studio, dan KLYX Cam berfungsi penuh; buka tab **Sosial** → pastikan hanya tampil kartu ajakan masuk kontekstual yang tenang (bukan modal pop-up berulang); tutup dan buka ulang aplikasi → langsung masuk ke pemutar (tidak kembali ke Pintu Depan).
+74. **Pemulihan Sesi Tanpa Kedipan (`restoring`)**: Setelah login, tutup penuh aplikasi dan buka kembali — pastikan tampil *skeleton* singkat lalu langsung masuk akun tanpa berkedip ke Pintu Depan.
+75. **Cadangan Opt-In Tamu → Akun & Keluar**: Buat 1 playlist lokal di Mode Tamu → masuk akun lewat Pengaturan/Sosial → pastikan dialog cadangan opt-in muncul **1 kali** dengan pilihan default **"Nanti saja"** (tidak mengunggah otomatis). Lalu klik **Keluar** di Pengaturan → pastikan kembali ke Pintu Depan dengan brankas sesi bersih.
+
+### I.3 Volume Booster 100–400% (K19–K23)
+76. **Booster Web / Windows Electron & Limiter**: Putar lagu dari sumber Audio/Proxy (Audius/Jamendo/Archive/Offline) → buka **Booster** dari pemutar → geser 100% → 150% → 200% — pastikan transisi suara mulus (ramp 150 ms, tanpa bunyi *klik*) dan lencana **Limiter aktif** menyala pada puncak audio tanpa distorsi pecah.
+77. **Gerbang Keselamatan >200% & Reset Startup**: Geser slider melewati 200% (mis. 300%) — pastikan muncul panel **Tahan tombol untuk konfirmasi** (1× per sesi). Tutup dan buka ulang aplikasi — pastikan level otomatis reset ke **100%** kecuali opsi *Ingat level boost* diaktifkan. Uji pula toggle **Simpan per lagu** dan berpindah ke lagu lain.
+78. **Android Native `LoudnessEnhancer` (`TODO-VERIFY` OEM)**: Putar lagu di APK Android → naikkan Booster hingga 250%–400% → pastikan suara bertambah kencang (dibatasi aman +12 dB = 1200 mB), tetap konsisten saat berpindah lagu (`audioSessionId`), dan catat perilaku *limiter* OEM (Samsung/Xiaomi/Oppo) di atas +6 dB.
+79. **YouTube IFrame Jujur**: Putar lagu yang jatuh ke pemutar YouTube IFrame → buka **Booster** — pastikan kontrol nonaktif dengan penjelasan jujur dan tombol **"Putar sumber yang bisa di-boost"** langsung mencari/memutar sumber audio yang dapat di-boost.
+
+### I.4 KLYX Cam — Kamera HD + 12 Filter Lirik Mengambang (K24–K33)
+80. **Izin Kamera, Kualitas Nyata & Penghentian Trek**: Buka **KLYX Cam** → verifikasi teks alasan izin → setujui kamera — pastikan label kualitas menampilkan resolusi & fps NYATA dari `track.getSettings()` (bukan label palsu "HD"), uji balik kamera depan/belakang, grid 3×3, dan lampu kilat (jika didukung perangkat). Pindah ke tab/aplikasi lain atau tutup KLYX Cam → pastikan lampu indikator kamera OS langsung mati.
+81. **12 Filter Lirik & Pelacakan Wajah Lokal Opsional**: Uji seluruh 12 filter (*Melayang*, *Orbit*, *Neon*, *Gelembung*, *Karaoke Pantul*, *Glitch RGB*, *Tulisan Tangan*, *Kaca*, *Bayangan Panjang*, *Hujan Huruf*, *Dekat Mulut*, *Sorot Satu Kata*) pada lagu berlirik panjang (mis. Jawa/Sunda) — pastikan teks berada dalam area aman 6%, maksimal 3 baris, terbaca jelas, dan *Dekat Mulut* memberi alasan jelas jika pelacakan wajah belum aktif/tersedia.
+82. **Rekam & Ekspor 15d / 30d / 60d (Dengan & Tanpa Lagu)**: Rekam klip 15 detik **Dengan lagu** (mikrofon mati default) → unduh berkas dan putar di pemutar eksternal (VLC/Galeri) — pastikan audio lagu hadir sinkron, pratinjau identik dengan hasil ekspor, dan lencana asal lirik tidak ikut terbakar ke video. Ulangi dengan **Tanpa lagu** dan dengan **Mikrofon aktif**.
+83. **iPhone PWA Standalone (`TODO-VERIFY`)**: Buka KLYX Cam di iPhone Safari PWA (`Add to Home Screen`) — uji dialog izin `getUserMedia`, perekaman `MediaRecorder` (`video/mp4` / `video/webm`), dan fallback Strategi C bila audio lagu tidak bisa didekode di Safari.
+

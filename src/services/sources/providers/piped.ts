@@ -41,7 +41,7 @@ export const pipedProvider: SourceProvider = {
             );
 
             const valid = (data.items || [])
-              .filter((it) => it.url && it.title && (it.duration ?? 0) >= 45 && (it.duration ?? 0) <= 5400)
+              .filter((it) => it.url && it.title && (it.duration ?? 0) >= 15 && (it.duration ?? 0) <= 7200)
               .slice(0, limit);
 
             if (valid.length === 0) throw new Error('empty');

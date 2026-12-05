@@ -260,7 +260,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
   const runLyricFallbackSearch = useCallback(async (phrase: string) => {
     const clean = phrase.trim();
     if (clean.length < 3) return false;
-    setStatusDetail('Mencocokkan potongan lirik melalui LRCLIB & katalog TAKT...');
+    setStatusDetail('Mencocokkan potongan lirik melalui LRCLIB & katalog KLYX...');
     try {
       const lrcRes = await recognizeByLyrics(clean);
       if (cancelledRef.current) return false;
@@ -620,7 +620,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
           onClick={onClose}
           role="dialog"
           aria-modal="true"
-          aria-label="TAKT Listen — Pendeteksi Lagu"
+          aria-label="KLYX Listen — Pendeteksi Lagu"
           className="fixed inset-0 z-[74] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4"
         >
           <motion.div
@@ -640,7 +640,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
             <div className="px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-[#FFFFFF]">
-                  TAKT Listen
+                  KLYX Listen
                 </h2>
                 <p className="font-mono text-[11px] text-[#A1A1AA] mt-0.5">
                   Osiloskop Input · AudD &amp; LRCLIB
@@ -959,7 +959,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                 {listenHistory.length > 0 && (
                   <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                      Riwayat TAKT Listen ({listenHistory.length})
+                      Riwayat KLYX Listen ({listenHistory.length})
                     </p>
                     {listenHistory.slice(0, 3).map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
@@ -972,7 +972,7 @@ export const TaktListenModal: React.FC<TaktListenModalProps> = ({
                 {listenDiagnostics.length > 0 && (
                   <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1.5">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                      Diagnostik TAKT Listen
+                      Diagnostik KLYX Listen
                     </p>
                     {listenDiagnostics.map((d) => (
                       <div key={d.layer} className="flex items-center justify-between gap-2 text-[11px]">

@@ -4,44 +4,44 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-obsidian: #090909;
-  --color-obsidian-soft: #111111;
-  --color-surface: #141414;
-  --color-surface-elevated: #1D1D1D;
-  --color-well: #050505;
-  --color-lime-accent: #FFFFFF;
-  --color-lime-hover: #E4E4E7;
-  --color-ash: #A1A1AA;
-  --color-ash-muted: #71717A;
-  --color-ivory: #FFFFFF;
+  --color-obsidian: #0B0F0C;
+  --color-obsidian-soft: #111612;
+  --color-surface: #151B16;
+  --color-surface-elevated: #1E2620;
+  --color-well: #060907;
+  --color-lime-accent: #C4F135;
+  --color-lime-hover: #D4FA5E;
+  --color-ash: #A1A8A3;
+  --color-ash-muted: #717A74;
+  --color-ivory: #F4F7F4;
 }
 
 :root {
-  /* TAKT v5.3 Pure Monochrome Hi-Fi (Dark & White) */
-  --ink: #090909;
-  --panel: #141414;
-  --panel-elevated: #1D1D1D;
-  --bone: #FFFFFF;
-  --lime: #FFFFFF;
-  --amber: #E4E4E7;
+  /* KLYX v6 Warm Obsidian-Green & Muted Lime Hi-Fi */
+  --ink: #0B0F0C;
+  --panel: #151B16;
+  --panel-elevated: #1E2620;
+  --bone: #F4F7F4;
+  --lime: #C4F135;
+  --amber: #E8F5B3;
   --danger: #EF4444;
-  --ok: #FFFFFF;
-  --line: rgba(255, 255, 255, 0.08);
+  --ok: #C4F135;
+  --line: rgba(244, 247, 244, 0.09);
 
-  --takt-bg: #090909;
-  --takt-bg-grad: #090909;
-  --takt-surface: #141414;
-  --takt-surface-elevated: #1D1D1D;
-  --takt-well: #050505;
-  --takt-border: rgba(255, 255, 255, 0.08);
-  --takt-accent: #FFFFFF;
-  --takt-accent-hover: #E4E4E7;
-  --takt-accent-fg: #090909;
-  --takt-accent-glow: none;
-  --takt-accent-rgb: 255, 255, 255;
-  --takt-text: #FFFFFF;
-  --takt-text-muted: #A1A1AA;
-  --takt-text-dim: #71717A;
+  --takt-bg: #0B0F0C;
+  --takt-bg-grad: #0B0F0C;
+  --takt-surface: #151B16;
+  --takt-surface-elevated: #1E2620;
+  --takt-well: #060907;
+  --takt-border: rgba(244, 247, 244, 0.09);
+  --takt-accent: #C4F135;
+  --takt-accent-hover: #D4FA5E;
+  --takt-accent-fg: #0B0F0C;
+  --takt-accent-glow: 0 0 18px rgba(196, 241, 53, 0.22);
+  --takt-accent-rgb: 196, 241, 53;
+  --takt-text: #F4F7F4;
+  --takt-text-muted: #A1A8A3;
+  --takt-text-dim: #717A74;
 }
 
 :root[data-theme="amoled"] {

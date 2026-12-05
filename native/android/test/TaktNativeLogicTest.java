@@ -195,4 +195,46 @@ public class TaktNativeLogicTest {
         assertTrue(UriSecurityValidator.isSafeOwnFileProviderUri("content://" + ownAuthority + "/offline/a.audio", ownAuthority));
         assertFalse(UriSecurityValidator.isSafeOwnFileProviderUri("content://com.android.contacts/contacts", ownAuthority));
     }
+
+    @Test
+    public void testTaktVaultValidator() {
+        assertTrue(TaktVaultValidator.isAllowedProvider("supabase"));
+        assertTrue(TaktVaultValidator.isAllowedProvider("google"));
+        assertTrue(TaktVaultValidator.isAllowedProvider("spotify"));
+        assertTrue(TaktVaultValidator.isAllowedProvider("pkce_pending"));
+        assertFalse(TaktVaultValidator.isAllowedProvider(null));
+        assertFalse(TaktVaultValidator.isAllowedProvider(""));
+        assertFalse(TaktVaultValidator.isAllowedProvider("../evil"));
+        assertFalse(TaktVaultValidator.isAllowedProvider("admin"));
+
+        assertTrue(TaktVaultValidator.isValidJsonPayload("{\"accessToken\":\"abc\"}"));
+        assertFalse(TaktVaultValidator.isValidJsonPayload(null));
+        assertFalse(TaktVaultValidator.isValidJsonPayload(""));
+        StringBuilder oversized = new StringBuilder();
+        for (int i = 0; i <= TaktVaultValidator.MAX_JSON_LENGTH; i++) {
+            oversized.append('a');
+        }
+        assertFalse(TaktVaultValidator.isValidJsonPayload(oversized.toString()));
+    }
+
+    @Test
+    public void testTaktBoostMapperAndOriginGuard() {
+        assertEquals(100, TaktBoostMapper.clampPercent(50));
+        assertEquals(100, TaktBoostMapper.clampPercent(100));
+        assertEquals(250, TaktBoostMapper.clampPercent(250));
+        assertEquals(400, TaktBoostMapper.clampPercent(600));
+
+        assertEquals(0, TaktBoostMapper.percentToMillibels(100));
+        assertEquals(602, TaktBoostMapper.percentToMillibels(200));
+        assertEquals(954, TaktBoostMapper.percentToMillibels(300));
+        assertEquals(1200, TaktBoostMapper.percentToMillibels(400));
+        assertEquals(1200, TaktBoostMapper.percentToMillibels(500));
+
+        assertTrue(TaktBoostMapper.isAllowedCapacitorOrigin("https://localhost"));
+        assertTrue(TaktBoostMapper.isAllowedCapacitorOrigin("https://localhost/"));
+        assertTrue(TaktBoostMapper.isAllowedCapacitorOrigin("capacitor://localhost"));
+        assertFalse(TaktBoostMapper.isAllowedCapacitorOrigin("https://localhost.evil.com"));
+        assertFalse(TaktBoostMapper.isAllowedCapacitorOrigin("https://example.com"));
+        assertFalse(TaktBoostMapper.isAllowedCapacitorOrigin(null));
+    }
 }

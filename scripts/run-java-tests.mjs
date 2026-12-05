@@ -24,6 +24,8 @@ const PURE_SOURCES = [
   'AudioStreamSelector.java',
   'RadioFilter.java',
   'UriSecurityValidator.java',
+  'TaktVaultValidator.java',
+  'TaktBoostMapper.java',
 ];
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-java-test-'));

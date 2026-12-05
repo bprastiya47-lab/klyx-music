@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { getOfflineBlob } from '../db/offlineStore';
 import { apiUrl } from '../lib/api';
@@ -15,6 +15,20 @@ import {
   isNativeAndroidPlayerAvailable,
   NativeAndroidPlayerEngine,
 } from '../player/engine/nativeAndroid';
+import {
+  applyBoosterGainRamp,
+  attachBoosterChain,
+  clampBoostPercent,
+  clearTrackBoostPercent,
+  getTrackBoostPercent,
+  isLimiterActivelyReducing,
+  loadLastSavedBoostPercent,
+  resolveStartupBoostPercent,
+  saveLastBoostPercent,
+  saveTrackBoostPercent,
+  type BoosterCompressorNodeLike,
+  type BoosterGainNodeLike,
+} from '../player/volumeBooster';
 import type {
   ItemFailedEvent,
   QueueItem,
@@ -46,7 +60,13 @@ import {
   cachePlayedAudioInBackground,
   getCachedAudioBlobUrl,
   invalidateCachedResolvedStream,
+  markTrackResolveFailed,
 } from '../services/sources/resolveCache';
+import {
+  MAX_MULTI_CANDIDATE_ATTEMPTS,
+  type TrackDiagnosticReport,
+  type TrackDiagnosticStep,
+} from '../services/sources/registry';
 import {
   computeAdaptiveTimeouts,
   isInIframePreview,
@@ -232,6 +252,7 @@ export interface AudioPlayerController {
   lyrics: LyricsData | null;
   lyricsLoading: boolean;
   error: string | null;
+  lastTrackDiagnostic: TrackDiagnosticReport | null;
   // EQ & DSP Pro (10-Band + FX + Karaoke + A-B Loop)
   eqEnabled: boolean;
   eqPreset: EqPresetId;
@@ -245,6 +266,8 @@ export interface AudioPlayerController {
   getAnalyserNode: () => AnalyserNode | null;
   getPlaybackTime: () => number;
   getAudioCaptureStream: () => MediaStream | null;
+  getActiveAudioUrl: () => string | null;
+  getActiveChannel: () => 'dsp' | 'direct' | 'youtube' | 'native';
   // Transport
   playTrack: (track: Track, contextList?: Track[]) => Promise<void>;
   togglePlayPause: () => Promise<void>;
@@ -305,6 +328,14 @@ export interface AudioPlayerController {
   batteryOptimizationBannerVisible: boolean;
   requestBatteryExemptionFromBanner: () => Promise<void>;
   dismissBatteryBanner: () => void;
+  // Volume Booster (KLYX v6: K19-K22)
+  boostPercent: number;
+  boostLimiterActive: boolean;
+  boostUnsupportedReason: string | null;
+  perTrackBoostPercent: number | null;
+  setBoostPercent: (percent: number) => void;
+  toggleSavePerTrackBoost: (save: boolean) => Promise<void>;
+  switchToBoostableSource: () => Promise<void>;
 }
 
 interface UseAudioPlayerOptions {
@@ -313,6 +344,8 @@ interface UseAudioPlayerOptions {
   crossfadeSec?: number;
   skipSilenceEnabled?: boolean;
   loadTimeoutSec?: number;
+  boostRemember?: boolean;
+  preferBoostableSource?: boolean;
   onTrackStarted?: (track: Track) => void;
   onQueueEnded?: (lastTrack: Track) => Promise<Track[]>;
 }
@@ -324,10 +357,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     crossfadeSec = 0,
     skipSilenceEnabled = false,
     loadTimeoutSec = 30,
+    boostRemember = false,
+    preferBoostableSource = false,
     onTrackStarted,
     onQueueEnded,
   } = options;
   const initialEq = loadStoredEq();
+  const initialBoostPercent = resolveStartupBoostPercent(
+    loadLastSavedBoostPercent(),
+    boostRemember
+  );
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -351,6 +390,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastTrackDiagnostic, setLastTrackDiagnostic] = useState<TrackDiagnosticReport | null>(null);
   const [playbackStatusText, setPlaybackStatusText] = useState<string>('');
   const [loadingRemainingSec, setLoadingRemainingSec] = useState<number | null>(null);
   const [loadingTimedOut, setLoadingTimedOut] = useState<boolean>(false);
@@ -372,6 +412,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<SleepTimerMinutes>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+
+  // KLYX v6 Volume Booster state (K19-K22)
+  const [boostPercent, setBoostPercentState] = useState<number>(initialBoostPercent);
+  const [boostLimiterActive, setBoostLimiterActive] = useState<boolean>(false);
+  const [nativeBoostUnsupported, setNativeBoostUnsupported] = useState<boolean>(false);
+  const [perTrackBoostPercent, setPerTrackBoostPercent] = useState<number | null>(null);
+  const boostPercentRef = useRef<number>(initialBoostPercent);
+  boostPercentRef.current = boostPercent;
+  const preferBoostableSourceRef = useRef<boolean>(preferBoostableSource);
+  preferBoostableSourceRef.current = preferBoostableSource;
+  const boostGainNodeRef = useRef<BoosterGainNodeLike | null>(null);
+  const boostLimiterNodeRef = useRef<BoosterCompressorNodeLike | null>(null);
 
   const [failedTracks, setFailedTracks] = useState<Record<string, { kind: string; message: string }>>({});
   const [queueParityInSync, setQueueParityInSync] = useState<boolean>(true);
@@ -665,11 +717,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         lfo.start();
       }
 
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.82;
-
-      // Wire chain: source -> 10-band EQ -> bassBoost -> lofiFilter -> vocalNotch -> karaoke matrix -> dry/wet reverb -> 8D panner -> analyser -> destination
+      // Wire chain: source -> 10-band EQ -> bassBoost -> lofiFilter -> vocalNotch -> karaoke matrix -> dry/wet reverb -> 8D panner -> GainNode (boost) -> DynamicsCompressorNode (limiter) -> AnalyserNode -> destination
       let prevNode: AudioNode = source;
       for (const f of filters) {
         prevNode.connect(f);
@@ -680,10 +728,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       lofiFilter.connect(vocalNotch);
 
       vocalNotch.connect(splitter);
-      // Direct stereo pass
       splitter.connect(merger, 0, 0);
       splitter.connect(merger, 1, 1);
-      // Phase-inverted cross-feed (cancels center-panned vocals when cross gain < 0)
       splitter.connect(crossL, 1);
       crossL.connect(merger, 0, 0);
       splitter.connect(crossR, 0);
@@ -695,13 +741,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       convolver.connect(wetGain);
       wetGain.connect(reverbSum);
 
-      if (panner) {
-        reverbSum.connect(panner);
-        panner.connect(analyser);
-      } else {
-        reverbSum.connect(analyser);
-      }
-      analyser.connect(ctx.destination);
+      const tailInput: AudioNode = panner ? (reverbSum.connect(panner), panner) : reverbSum;
+      const boosterChain = attachBoosterChain(
+        ctx,
+        tailInput,
+        ctx.destination,
+        boostPercentRef.current
+      );
+      boostGainNodeRef.current = boosterChain.gainNode;
+      boostLimiterNodeRef.current = boosterChain.limiterNode;
+      const meterAnalyser = boosterChain.meterAnalyser as unknown as AnalyserNode;
 
       audioCtxRef.current = ctx;
       sourceNodeRef.current = source;
@@ -716,7 +765,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       reverbWetGainRef.current = wetGain;
       eightDPannerRef.current = panner;
       eightDLfoDepthRef.current = lfoDepth;
-      analyserRef.current = analyser;
+      analyserRef.current = meterAnalyser;
 
       syncDspProNodes(dspProRef.current);
     }
@@ -2094,22 +2143,79 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           return;
         }
 
-        // Case C: Auto-try alternate version once if non-YouTube source failed
+        // Case C: Auto-try alternate candidates (up to 8 candidates before giving up — R21)
+        const diagSteps: TrackDiagnosticStep[] = [
+          {
+            candidateIndex: 0,
+            candidateId: track.id,
+            title: track.title,
+            provider: track.providerId || track.source,
+            status: 'fail',
+            reason: 'Sumber utama tidak menghasilkan aliran audio penuh',
+            durationMs: 0,
+          },
+        ];
+        markTrackResolveFailed(track.id, 'PRIMARY_UNPLAYABLE');
+        if (!triedVideoIdsRef.current.includes(track.id)) {
+          triedVideoIdsRef.current.push(track.id);
+        }
+        if (track.videoId && !triedVideoIdsRef.current.includes(track.videoId)) {
+          triedVideoIdsRef.current.push(track.videoId);
+        }
+
         if (!isAlternateAttempt) {
-          setPlaybackStatusText('Mencari sumber alternatif...');
+          setPlaybackStatusText('Mencari sumber alternatif (hingga 8 kandidat)...');
           const alts = await findAlternateVersions(
             track,
             triedVideoIdsRef.current,
             abortController.signal
           );
           if (reqId !== playRequestIdRef.current) return;
-          if (alts.length > 0) {
-            await loadAndPlayInternal(alts[0], true);
-            return;
+          const boundedAlts = alts.slice(0, MAX_MULTI_CANDIDATE_ATTEMPTS - 1);
+          for (let ai = 0; ai < boundedAlts.length; ai++) {
+            const alt = boundedAlts[ai];
+            if (reqId !== playRequestIdRef.current) return;
+            if (
+              triedVideoIdsRef.current.includes(alt.id) ||
+              (alt.videoId && triedVideoIdsRef.current.includes(alt.videoId))
+            ) {
+              continue;
+            }
+            const altStart = Date.now();
+            try {
+              setPlaybackStatusText(`Mencoba kandidat ${ai + 2}/${boundedAlts.length + 1}...`);
+              await loadAndPlayInternal(alt, true);
+              return;
+            } catch (altErr) {
+              const reason = altErr instanceof Error ? altErr.message : 'CANDIDATE_FAILED';
+              markTrackResolveFailed(alt.id, reason);
+              triedVideoIdsRef.current.push(alt.id);
+              if (alt.videoId) triedVideoIdsRef.current.push(alt.videoId);
+              diagSteps.push({
+                candidateIndex: ai + 1,
+                candidateId: alt.id,
+                title: alt.title,
+                provider: alt.providerId || alt.source,
+                status: 'fail',
+                reason,
+                durationMs: Date.now() - altStart,
+              });
+            }
           }
         }
 
-        throw new Error('Tidak dapat memulai audio penuh untuk trek ini.');
+        setLastTrackDiagnostic({
+          query: `${track.title} ${track.artist}`.trim(),
+          primaryTrackId: track.id,
+          createdAt: new Date().toISOString(),
+          totalMs: 0,
+          succeeded: false,
+          winningCandidateId: null,
+          winningProvider: null,
+          steps: diagSteps,
+        });
+
+        throw new Error('Tidak dapat memulai audio penuh untuk trek ini. Ketuk "Detail" untuk diagnostik.');
       } catch (err) {
         if (reqId !== playRequestIdRef.current) return;
         clearWatchdog();
@@ -2118,11 +2224,36 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         setIsPlaying(false);
         setPlaybackStatusText('');
         setMediaSessionPlaybackState('paused');
-        setError(
+        const message =
           err instanceof Error
             ? err.message
-            : 'Audio tidak dapat diputar saat ini. Coba lagi atau putar versi lain.'
+            : 'Audio tidak dapat diputar saat ini. Coba lagi atau putar versi lain.';
+        markTrackResolveFailed(track.id, message);
+        setLastTrackDiagnostic((prev) =>
+          prev && prev.primaryTrackId === track.id
+            ? prev
+            : {
+                query: `${track.title} ${track.artist}`.trim(),
+                primaryTrackId: track.id,
+                createdAt: new Date().toISOString(),
+                totalMs: 0,
+                succeeded: false,
+                winningCandidateId: null,
+                winningProvider: null,
+                steps: [
+                  {
+                    candidateIndex: 0,
+                    candidateId: track.id,
+                    title: track.title,
+                    provider: track.providerId || track.source,
+                    status: 'fail',
+                    reason: message,
+                    durationMs: 0,
+                  },
+                ],
+              }
         );
+        setError(message);
       }
     },
     [
@@ -2203,16 +2334,31 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       title: coreWords || track.title,
     };
 
+    // Record failed current ID & videoId so "Putar versi lain" NEVER repeats failed candidates in session
+    if (!triedVideoIdsRef.current.includes(track.id)) {
+      triedVideoIdsRef.current.push(track.id);
+    }
+    if (track.videoId && !triedVideoIdsRef.current.includes(track.videoId)) {
+      triedVideoIdsRef.current.push(track.videoId);
+    }
+    markTrackResolveFailed(track.id, 'USER_REQUESTED_ALTERNATE');
+
     try {
       const alts = await withTimeout(
         findAlternateVersions(cleanedTrack, triedVideoIdsRef.current),
         altBudget.alternateSearchMs,
         'find-alternate'
       );
-      if (alts.length > 0) {
-        const chosen = alts[0];
+      const fresh = alts.filter(
+        (t) =>
+          !triedVideoIdsRef.current.includes(t.id) &&
+          (!t.videoId || !triedVideoIdsRef.current.includes(t.videoId))
+      );
+      if (fresh.length > 0) {
+        const chosen = fresh[0];
+        triedVideoIdsRef.current.push(chosen.id);
+        if (chosen.videoId) triedVideoIdsRef.current.push(chosen.videoId);
         youtubeLockedTrackIdRef.current = null;
-        // Update current queue slot with working alternate version
         setQueue((prev) =>
           prev.map((item, idx) => (idx === queueIndexRef.current ? chosen : item))
         );
@@ -2221,7 +2367,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       }
       setIsLoading(false);
       setPlaybackStatusText('');
-      setError('Versi alternatif tidak ditemukan. Coba cari judul lain di menu Eksplorasi.');
+      setError('Versi alternatif baru tidak ditemukan. Coba cari judul lain di menu Eksplorasi.');
     } catch {
       setIsLoading(false);
       setPlaybackStatusText('');
@@ -3019,6 +3165,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return captureDestRef.current.stream;
   }, []);
 
+  /** Returns the currently loaded direct/proxied audio URL when available for Studio offline decode. */
+  const getActiveAudioUrl = useCallback((): string | null => {
+    const html = getActiveHtmlAudio();
+    const src = html?.currentSrc || html?.src || '';
+    if (src && !src.startsWith('about:')) return src;
+    const trackStream = activeTrackRef.current?.streamUrl;
+    if (trackStream && /^https?:\/\//i.test(trackStream)) return trackStream;
+    return null;
+  }, [getActiveHtmlAudio]);
+
+  const getActiveChannel = useCallback(() => activeChannelRef.current, []);
+
   // Poll YouTube Full-Length Engine time & duration cleanly while playing and sync to native/MediaSession
   useEffect(() => {
     if (!isPlaying || activeChannelRef.current !== 'youtube') return;
@@ -3586,6 +3744,102 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
   }, []);
 
+  const setBoostPercent = useCallback(
+    (rawPercent: number) => {
+      const clamped = clampBoostPercent(rawPercent);
+      setBoostPercentState(clamped);
+      boostPercentRef.current = clamped;
+      saveLastBoostPercent(clamped);
+
+      if (nativeEngineRef.current) {
+        void nativeEngineRef.current
+          .setBoostPercent(clamped)
+          .then((res) => {
+            if (!res.supported && clamped > 100) {
+              setNativeBoostUnsupported(true);
+            } else {
+              setNativeBoostUnsupported(false);
+            }
+          })
+          .catch(() => {
+            if (clamped > 100) {
+              setNativeBoostUnsupported(true);
+            }
+          });
+        return;
+      }
+
+      if (activeChannelRef.current === 'youtube') {
+        return;
+      }
+      if (!audioCtxRef.current && dspAudioRef.current) {
+        ensureWebAudioGraph();
+      }
+      if (boostGainNodeRef.current && audioCtxRef.current) {
+        applyBoosterGainRamp(boostGainNodeRef.current, audioCtxRef.current.currentTime, clamped);
+      }
+    },
+    [ensureWebAudioGraph]
+  );
+
+  // Monitor WebAudio DynamicsCompressorNode limiter activity while playing boosted audio
+  useEffect(() => {
+    if (!isPlaying || boostPercent <= 100 || activeChannelRef.current !== 'dsp') {
+      setBoostLimiterActive(false);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setBoostLimiterActive(isLimiterActivelyReducing(boostLimiterNodeRef.current));
+    }, 220);
+    return () => window.clearInterval(timer);
+  }, [boostPercent, isPlaying]);
+
+  // Load optional per-track boost memory from IndexedDB on track change (K22)
+  useEffect(() => {
+    const trackId = currentTrack?.id;
+    if (!trackId) {
+      setPerTrackBoostPercent(null);
+      return;
+    }
+    let cancelled = false;
+    void getTrackBoostPercent(trackId).then((saved) => {
+      if (cancelled) return;
+      setPerTrackBoostPercent(saved);
+      if (saved !== null) {
+        setBoostPercent(saved);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.id, setBoostPercent]);
+
+  const toggleSavePerTrackBoost = useCallback(
+    async (save: boolean) => {
+      const trackId = currentTrack?.id;
+      if (!trackId) return;
+      if (save) {
+        await saveTrackBoostPercent(trackId, boostPercentRef.current);
+        setPerTrackBoostPercent(boostPercentRef.current);
+      } else {
+        await clearTrackBoostPercent(trackId);
+        setPerTrackBoostPercent(null);
+      }
+    },
+    [currentTrack?.id]
+  );
+
+  const switchToBoostableSource = useCallback(async () => {
+    youtubeLockedTrackIdRef.current = null;
+    await playAlternateVersion();
+  }, [playAlternateVersion]);
+
+  const boostUnsupportedReason = youtubeVideoActive
+    ? 'Sumber YouTube IFrame dibatasi keamanan browser sehingga Volume Booster tidak bisa memproses audionya.'
+    : nativeBoostUnsupported
+      ? 'Perangkat Android ini tidak mendukung efek LoudnessEnhancer (BOOST_UNSUPPORTED).'
+      : null;
+
   return {
     currentTrack,
     queue,
@@ -3606,6 +3860,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     lyrics,
     lyricsLoading,
     error,
+    lastTrackDiagnostic,
     eqEnabled,
     eqPreset,
     eqGains,
@@ -3615,8 +3870,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     sleepTimerMinutes,
     sleepRemainingSec,
     getAnalyserNode,
-  getPlaybackTime,
-  getAudioCaptureStream,
+    getPlaybackTime,
+    getAudioCaptureStream,
+    getActiveAudioUrl,
+    getActiveChannel,
     playTrack,
     togglePlayPause,
     nextTrack,
@@ -3671,5 +3928,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     batteryOptimizationBannerVisible,
     requestBatteryExemptionFromBanner,
     dismissBatteryBanner,
+    boostPercent,
+    boostLimiterActive,
+    boostUnsupportedReason,
+    perTrackBoostPercent,
+    setBoostPercent,
+    toggleSavePerTrackBoost,
+    switchToBoostableSource,
   };
 }

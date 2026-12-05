@@ -36,6 +36,7 @@ import {
   updateUserAvatarFromGallery,
   type UserAuthProfile,
 } from '../services/auth/oauthManager';
+import { useAuthState } from '../services/auth/authState';
 import { scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import {
   buildMusicCalendar,
@@ -146,12 +147,17 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   onUserProfileChange,
   onOpenWrappedStory,
 }) => {
+  const authState = useAuthState();
   const [subTab, setSubTab] = useState<'dm' | 'lingkar' | 'mutual' | 'quiz' | 'calendar'>('dm');
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
 
-  // Real Supabase Session & Social State (ZERO fake @nadia.takt data!)
-  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  // Authoritative Supabase Session & Social State (ZERO fake @nadia.takt data!)
+  const sessionUserId = authState.status === 'signedIn' ? authState.userId : null;
   const [profiles, setProfiles] = useState<SocialProfile[]>([]);
   const [followingIds, setFollowingIds] = useState<string[]>([]);
   const [mutualIds, setMutualIds] = useState<string[]>([]);
@@ -231,42 +237,32 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }
   }, [initialMomentText, onClearInitialMoment]);
 
-  // Reactively listen to Supabase auth state changes (real-time login/logout sync)
+  // Clear social lists cleanly on sign-out
   useEffect(() => {
-    if (!supabaseReady) return;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || !session?.user?.id) {
-        setSessionUserId(null);
-        setProfiles([]);
-        setFollowingIds([]);
-        setMutualIds([]);
-        setNotes([]);
-        setStreaks([]);
-      } else {
-        setSessionUserId(session.user.id);
-      }
-    });
-    return () => {
-      data.subscription.unsubscribe();
-    };
-  }, [supabaseReady]);
+    if (authState.status === 'signedOut') {
+      setProfiles([]);
+      setFollowingIds([]);
+      setMutualIds([]);
+      setNotes([]);
+      setStreaks([]);
+    }
+  }, [authState.status]);
 
-  // Bootstrap real Supabase session & data when logged in
+  // Bootstrap real Supabase social data when signed in and online
   useEffect(() => {
-    if (!userProfile || !supabaseReady) {
-      setSessionUserId(null);
+    if (authState.status !== 'signedIn' || !sessionUserId || !supabaseReady) {
+      return;
+    }
+    if (authState.offlineWithStoredSession) {
       return;
     }
     let cancelled = false;
     void (async () => {
-      const session = await getSupabaseSession();
-      if (cancelled || !session) return;
-      setSessionUserId(session.id);
-
-      await upsertOwnProfile(session.id, {
+      const displayName = userProfile?.name || authState.session?.user?.email?.split('@')[0] || 'Pendengar KLYX';
+      await upsertOwnProfile(sessionUserId, {
         username: selfUsername,
-        display_name: userProfile.name,
-        avatar_url: userProfile.avatarUrl,
+        display_name: displayName,
+        avatar_url: userProfile?.avatarUrl || null,
         current_track_json: player.currentTrack
           ? {
               id: player.currentTrack.id,
@@ -280,12 +276,12 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
       const [foundProfiles, follows, activeNotes, userStreaks] = await Promise.all([
         searchProfiles(''),
-        listFollows(session.id),
+        listFollows(sessionUserId),
         listActiveMusicNotes(),
-        listUserStreaks(session.id),
+        listUserStreaks(sessionUserId),
       ]);
       if (cancelled) return;
-      setProfiles(foundProfiles.filter((p) => p.id !== session.id));
+      setProfiles(foundProfiles.filter((p) => p.id !== sessionUserId));
       setFollowingIds(follows.followingIds);
       setMutualIds(follows.mutualIds);
       setNotes(activeNotes);
@@ -294,7 +290,15 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selfUsername, sessionUserId, supabaseReady, userProfile]);
+  }, [
+    authState.offlineWithStoredSession,
+    authState.session,
+    authState.status,
+    selfUsername,
+    sessionUserId,
+    supabaseReady,
+    userProfile,
+  ]);
 
   // Keep live listening presence updated in Supabase
   useEffect(() => {
@@ -347,6 +351,36 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     setAuthLoading(false);
     if (!res.started && res.message) {
       setAuthNotice(res.message);
+    }
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthNotice(null);
+    const res = await supabase.auth.signInWithOtp(otpEmail);
+    setAuthLoading(false);
+    if (res.ok) {
+      setOtpSent(true);
+      setAuthNotice('Kode 6 digit telah dikirim ke email kamu. Periksa kotak masuk atau spam.');
+    } else {
+      setAuthNotice(res.error || 'Gagal mengirim kode OTP.');
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthNotice(null);
+    const res = await supabase.auth.verifyOtp(otpEmail, otpCode);
+    setAuthLoading(false);
+    if (res.data.session) {
+      setOtpOpen(false);
+      setOtpSent(false);
+      setOtpCode('');
+      setAuthNotice(null);
+    } else {
+      setAuthNotice(res.error || 'Kode OTP tidak cocok.');
     }
   };
 
@@ -554,7 +588,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     e.target.value = '';
     if (!file) return;
     triggerHaptic(6);
-    const res = await updateUserAvatarFromGallery(file, userProfile, userProfile?.name || 'Pendengar TAKT');
+    const res = await updateUserAvatarFromGallery(file, userProfile, userProfile?.name || 'Pendengar KLYX');
     if (res.ok && res.profile) {
       onUserProfileChange?.(res.profile);
       setAuthNotice('Foto profil diperbarui.');
@@ -563,7 +597,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }
   };
 
-  const isLoggedInSocial = Boolean(userProfile && sessionUserId);
+  const isRestoringAuth = authState.status === 'restoring';
+  const isLoggedInSocial = authState.status === 'signedIn';
   const highestStreak = streaks.reduce((max, s) => Math.max(max, s.current_count), 0);
 
   return (
@@ -604,7 +639,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FFFFFF]">
-                TAKT Sosial
+                KLYX Sosial
               </h1>
               {highestStreak > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1">
@@ -638,7 +673,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             ['dm', 'Pesan (DM)', MessageCircle],
             ['lingkar', 'Lingkar', Radio],
             ['mutual', 'Mutualan', Users],
-            ['quiz', 'TAKT Quiz', Gamepad2],
+            ['quiz', 'KLYX Quiz', Gamepad2],
             ['calendar', 'Kalender Musik', Calendar],
           ] as const
         ).map(([id, label, Icon]) => {
@@ -665,17 +700,51 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         })}
       </div>
 
+      {/* Offline Stored Session Banner (R4) */}
+      {isLoggedInSocial && authState.offlineWithStoredSession && (
+        <div className="rounded-2xl bg-[#141414] border border-white/20 px-4 py-3 text-xs text-white/80 flex items-center justify-between gap-3">
+          <span>
+            Mode offline — sesi tersimpan. Data sosial memakai cache hingga koneksi kembali aktif.
+          </span>
+        </div>
+      )}
+
       {/* =====================================================================
-          LOGIN GATE FOR SOCIAL / DM / LINGKAR / MUTUALAN (NO FAKE DATA!)
+          RESTORING SKELETON (R4: NEVER FLASH LOGIN SCREEN WHILE RESTORING!)
          ===================================================================== */}
-      {!isLoggedInSocial && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
+      {isRestoringAuth && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
+        <div
+          className="rounded-3xl bg-[#141414] border border-white/[0.08] p-6 sm:p-8 space-y-5 animate-pulse"
+          aria-busy="true"
+          aria-label="Memulihkan sesi KLYX Sosial"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-white/10" />
+            <div className="space-y-2 flex-1">
+              <div className="h-4 w-40 rounded bg-white/10" />
+              <div className="h-3 w-64 rounded bg-white/[0.06]" />
+            </div>
+          </div>
+          <div className="space-y-2.5">
+            <div className="h-14 rounded-2xl bg-white/[0.06]" />
+            <div className="h-14 rounded-2xl bg-white/[0.06]" />
+            <div className="h-14 rounded-2xl bg-white/[0.06]" />
+          </div>
+          <p className="text-xs text-white/55 text-center">Memulihkan sesi tersimpan...</p>
+        </div>
+      )}
+
+      {/* =====================================================================
+          LOGIN GATE FOR SOCIAL / DM / LINGKAR / MUTUALAN (ONLY WHEN SIGNED OUT!)
+         ===================================================================== */}
+      {!isRestoringAuth && !isLoggedInSocial && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
         <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-8 sm:p-10 text-center max-w-xl mx-auto space-y-5">
           <div className="w-16 h-16 rounded-3xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 flex items-center justify-center text-[#FFFFFF] mx-auto">
             <Flame className="w-8 h-8" />
           </div>
           <div className="space-y-2">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FFFFFF]">
-              Aktifkan TAKT Sosial &amp; Dengar Bersama
+              Aktifkan KLYX Sosial &amp; Dengar Bersama
             </h2>
             <p className="text-sm text-white/65 leading-relaxed">
               Kirim lagu ke teman, bangun Streak Api harian, bagikan Music Notes 24 jam, dan buat ruang Dengar Bersama secara langsung.
@@ -687,7 +756,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               disabled={authLoading}
               aria-label="Masuk dengan Google"
               onClick={() => void handleLoginWithProvider('google')}
-              className="h-12 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+              className="h-12 min-h-[44px] px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
             >
               <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
                 <path
@@ -714,7 +783,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               disabled={authLoading}
               aria-label="Masuk dengan Spotify"
               onClick={() => void handleLoginWithProvider('spotify')}
-              className="h-12 px-4 rounded-2xl bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+              className="h-12 min-h-[44px] px-4 rounded-2xl bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
             >
               <svg viewBox="0 0 24 24" className="w-[19px] h-[19px] shrink-0" aria-hidden="true">
                 <path
@@ -725,15 +794,63 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               <span>{authLoading ? '...' : 'Spotify'}</span>
             </button>
           </div>
-          {authNotice && <p className="text-xs text-white/75">{authNotice}</p>}
+
+          {/* Email OTP Fallback (R8 — reliable on iPhone PWA standalone) */}
+          <div className="max-w-sm mx-auto space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setOtpOpen((v) => !v)}
+              className="w-full h-11 min-h-[44px] px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer"
+            >
+              {otpOpen ? 'Tutup Masuk Email' : 'Masuk dengan Email (Kode 6 Digit)'}
+            </button>
+            {otpOpen && (
+              <form
+                onSubmit={(e) => void (otpSent ? handleVerifyOtp(e) : handleSendOtp(e))}
+                className="space-y-2 text-left rounded-2xl bg-[#090909] border border-white/10 p-3.5"
+              >
+                <input
+                  type="email"
+                  required
+                  value={otpEmail}
+                  onChange={(e) => setOtpEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="w-full h-11 px-3 rounded-xl bg-[#141414] border border-white/15 text-xs text-white focus:outline-none focus:border-white"
+                />
+                {otpSent && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="Masukkan kode 6 digit"
+                    className="w-full h-11 px-3 rounded-xl bg-[#141414] border border-white/15 text-xs font-mono tracking-widest text-white focus:outline-none focus:border-white"
+                  />
+                )}
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full h-11 min-h-[44px] rounded-xl bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
+                >
+                  {authLoading ? 'Memproses...' : otpSent ? 'Verifikasi Kode' : 'Kirim Kode ke Email'}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {(authNotice || authState.reason) && (
+            <p className="text-xs text-amber-200">{authNotice || authState.reason}</p>
+          )}
           <p className="text-xs text-white/45">
-            Tanpa masuk, kamu tetap bisa bermain <strong>TAKT Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
+            Tanpa masuk, kamu tetap bisa bermain <strong>KLYX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
           </p>
         </div>
       )}
 
       {/* =====================================================================
-          TAB 1: TAKT DM FULL-SCREEN ALA TIKTOK & INSTAGRAM
+          TAB 1: KLYX DM FULL-SCREEN ALA TIKTOK & INSTAGRAM
          ===================================================================== */}
       {isLoggedInSocial && subTab === 'dm' && !activePeer && (
         <div className="space-y-6">
@@ -1304,7 +1421,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 4: TAKT QUIZ (TEBAK LAGU CUPLIKAN 5 DETIK NYATA)
+          TAB 4: KLYX QUIZ (TEBAK LAGU CUPLIKAN 5 DETIK NYATA)
          ===================================================================== */}
       {subTab === 'quiz' && (
         <div className="max-w-2xl mx-auto space-y-4">
@@ -1312,7 +1429,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             <div>
               <h2 className="font-display text-lg font-bold text-[#FFFFFF] inline-flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-[#FFFFFF]" />
-                <span>TAKT Quiz — Tebak Cuplikan 5 Detik</span>
+                <span>KLYX Quiz — Tebak Cuplikan 5 Detik</span>
               </h2>
               <p className="text-xs text-white/55">
                 Putar cuplikan 5 detik dan tebak judul lagu yang tepat dari katalogmu.
@@ -1379,7 +1496,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               )}
             </div>
           ) : (
-            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai TAKT Quiz.</p>
+            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai KLYX Quiz.</p>
           )}
         </div>
       )}

@@ -221,3 +221,50 @@ export function buildUnofficialQueryVariants(rawQuery: string, mode: SearchFilte
 
   return [];
 }
+
+/**
+ * Generates up to 4 deterministic fallback query variations for DJ / remix / TikTok / noisy titles
+ * without any single-title hardcoding (R21).
+ */
+export function buildFallbackQueryVariations(rawQuery: string): string[] {
+  const original = (rawQuery || '').trim();
+  if (!original) return [];
+
+  const seen = new Set<string>([original.toLowerCase()]);
+  const out: string[] = [];
+  const push = (q: string) => {
+    const clean = q.replace(/\s+/g, ' ').trim();
+    const key = clean.toLowerCase();
+    if (!clean || clean.length < 2 || seen.has(key) || out.length >= 4) return;
+    seen.add(key);
+    out.push(clean);
+  };
+
+  // 1. Strip bracketed tags, punctuation, and stray years/digits
+  const depunct = original
+    .replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, ' ')
+    .replace(/\b20\d{2}\b/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  push(depunct);
+
+  // 2. Strip leading/standalone "DJ" / viral noise words to recover the base melody title
+  const strippedDj = depunct
+    .replace(/\b(dj|remix|full\s*bass|jedag\s*jedug|slowed|reverb|viral|tiktok|tik\s*tok|sound|terbaru|fyp|jj)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (strippedDj.length >= 2) {
+    push(strippedDj);
+    // 3. Explicit remix variant on clean base
+    push(`${strippedDj} dj remix`);
+    // 4. Slowed / TikTok sound variant on clean base
+    push(`${strippedDj} slowed sound`);
+  } else {
+    push(`${depunct} remix`);
+    push(`${depunct} slowed`);
+  }
+
+  return out.slice(0, 4);
+}
+

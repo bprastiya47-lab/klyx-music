@@ -109,7 +109,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     // Header
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('TAKT WRAPPED', 84, 128);
+    ctx.fillText('KLYX WRAPPED', 84, 128);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 72px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -168,7 +168,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
     ctx.fillStyle = 'rgba(237,235,227,0.55)';
     ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('TAKT v5.0 · Diproses 100% di Perangkatmu', 84, 1810);
+    ctx.fillText('KLYX v5.0 · Diproses 100% di Perangkatmu', 84, 1810);
 
     return canvas;
   };
@@ -184,8 +184,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       };
       if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
         await nav.share({
-          title: `TAKT Wrapped — ${listenerName}`,
-          text: `Sonic Aura-ku di TAKT: ${aura.label} (${aura.avgBpm} BPM)`,
+          title: `KLYX Wrapped — ${listenerName}`,
+          text: `Sonic Aura-ku di KLYX: ${aura.label} (${aura.avgBpm} BPM)`,
           files: [file],
         });
         setExportMsg('Story Wrapped berhasil dibagikan!');
@@ -209,7 +209,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="TAKT Wrapped Story"
+      aria-label="KLYX Wrapped Story"
       onClick={onClose}
       className="fixed inset-0 z-[94] bg-black/88 backdrop-blur-xl flex items-center justify-center p-3 sm:p-4"
     >
@@ -242,7 +242,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-widest text-[#FFFFFF]">
-              TAKT Wrapped · {slide + 1}/{TOTAL_SLIDES}
+              KLYX Wrapped · {slide + 1}/{TOTAL_SLIDES}
             </span>
             <button
               type="button"
@@ -346,7 +346,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 <div className="flex items-center gap-3">
                   <SonicAuraAvatar aura={aura} initials={listenerName} size={56} />
                   <div className="min-w-0">
-                    <p className="text-xs text-[#FFFFFF] font-bold">Ringkasan TAKT Wrapped</p>
+                    <p className="text-xs text-[#FFFFFF] font-bold">Ringkasan KLYX Wrapped</p>
                     <h3 className="font-display text-lg font-bold text-[#FFFFFF] truncate">
                       {listenerName} · {aura.label}
                     </h3>
@@ -401,7 +401,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </button>
           <span className="text-[11px] text-white/45 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-[#FFFFFF]" />
-            <span>TAKT v5.0</span>
+            <span>KLYX v5.0</span>
           </span>
           <button
             type="button"

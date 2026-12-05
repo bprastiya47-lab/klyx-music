@@ -30,6 +30,9 @@ const JAVA_SOURCES = [
   'TaktPlaybackService.java',
   'TaktPlayerPlugin.java',
   'TaktStreamResolver.java',
+  'TaktVaultValidator.java',
+  'TaktVaultPlugin.java',
+  'TaktBoostMapper.java',
 ];
 
 const JAVA_UNIT_TESTS = [
@@ -38,6 +41,7 @@ const JAVA_UNIT_TESTS = [
 
 const REQUIRED_PERMISSIONS = [
   'android.permission.INTERNET',
+  'android.permission.CAMERA',
   'android.permission.RECORD_AUDIO',
   'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.FOREGROUND_SERVICE',
@@ -236,16 +240,22 @@ export function patchManifestContent(content) {
     next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
   }
 
-  // Inject custom scheme deep-link `takt://auth` into MainActivity for seamless OAuth return
+  // Inject custom scheme deep-links `takt://auth` (default) & `klyx://auth` (additional, K5) into MainActivity
   if (!next.includes('android:scheme="takt"') && next.includes('</activity>')) {
     const deepLinkFilter = `            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="takt" android:host="auth" />
+                <data android:scheme="klyx" android:host="auth" />
             </intent-filter>
         </activity>`;
     next = next.replace('</activity>', deepLinkFilter);
+  } else if (next.includes('android:scheme="takt"') && !next.includes('android:scheme="klyx"')) {
+    next = next.replace(
+      '<data android:scheme="takt" android:host="auth" />',
+      '<data android:scheme="takt" android:host="auth" />\n                <data android:scheme="klyx" android:host="auth" />'
+    );
   }
 
   return next;
@@ -257,10 +267,24 @@ export function patchStringsXmlContent(content) {
   if (!next.includes(closeAnchor)) {
     throw new Error(`Anchor "${closeAnchor}" not found in strings.xml`);
   }
+  // K3: Update display app_name & title_activity_main to KLYX (internal packageName stays intact)
+  next = next.replace(
+    /<string name="app_name">[^<]*<\/string>/g,
+    '<string name="app_name">KLYX</string>'
+  );
+  next = next.replace(
+    /<string name="title_activity_main">[^<]*<\/string>/g,
+    '<string name="title_activity_main">KLYX</string>'
+  );
   if (!next.includes(TAKT_CHANNEL_STRING_MARKER)) {
     next = next.replace(
       closeAnchor,
-      `    <string name="takt_channel_name">Pemutar Musik TAKT</string>\n${closeAnchor}`
+      `    <string name="takt_channel_name">Pemutar Musik KLYX</string>\n${closeAnchor}`
+    );
+  } else {
+    next = next.replace(
+      /<string name="takt_channel_name">[^<]*<\/string>/g,
+      '<string name="takt_channel_name">Pemutar Musik KLYX</string>'
     );
   }
   if (!next.includes('name="takt_api_base"')) {
@@ -282,12 +306,12 @@ export function patchStylesXmlContent(content) {
   if (!next.includes('android:windowBackground')) {
     next = next.replace(
       closeStyle,
-      `        <item name="android:windowBackground">#090909</item>\n        <item name="android:statusBarColor">#090909</item>\n        <item name="android:navigationBarColor">#090909</item>\n    ${closeStyle}`
+      `        <item name="android:windowBackground">#0B0F0C</item>\n        <item name="android:statusBarColor">#0B0F0C</item>\n        <item name="android:navigationBarColor">#0B0F0C</item>\n    ${closeStyle}`
     );
   } else {
     next = next.replace(
       /<item name="android:windowBackground">[^<]*<\/item>/g,
-      '<item name="android:windowBackground">#090909</item>'
+      '<item name="android:windowBackground">#0B0F0C</item>'
     );
   }
   return next;
@@ -300,15 +324,26 @@ function runCheck() {
       fail(`Missing native source file: ${p}`);
     }
   }
+  const mainActivitySource = fs.readFileSync(path.join(NATIVE_DIR, 'MainActivity.java'), 'utf8');
+  if (!mainActivitySource.includes('registerPlugin(TaktVaultPlugin.class)')) {
+    fail('MainActivity.java does not register TaktVaultPlugin');
+  }
   for (const tf of JAVA_UNIT_TESTS) {
     const p = path.join(NATIVE_DIR, 'test', tf);
     if (!fs.existsSync(p)) {
       fail(`Missing native unit test file: ${p}`);
     }
   }
-  const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml');
-  if (!fs.existsSync(iconPath)) {
-    fail(`Missing notification small icon: ${iconPath}`);
+  for (const drawableFile of [
+    'ic_stat_takt.xml',
+    'ic_launcher_foreground.xml',
+    'ic_launcher_background.xml',
+    'ic_launcher_monochrome.xml',
+  ]) {
+    const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', drawableFile);
+    if (!fs.existsSync(iconPath)) {
+      fail(`Missing Android drawable resource: ${iconPath}`);
+    }
   }
   for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml']) {
     const xp = path.join(NATIVE_DIR, 'res', 'xml', xmlFile);
@@ -336,14 +371,20 @@ function runCheck() {
   if (onceManifest !== patchManifestContent(onceManifest)) {
     fail('patchManifestContent is not idempotent');
   }
-  if (!onceManifest.includes('android:scheme="takt"')) {
-    fail('patchManifestContent did not inject takt://auth deep link intent-filter');
+  if (!onceManifest.includes('android:scheme="takt"') || !onceManifest.includes('android:scheme="klyx"')) {
+    fail('patchManifestContent did not inject both takt://auth and klyx://auth deep link intent-filters');
+  }
+  if (!onceManifest.includes('android.permission.CAMERA')) {
+    fail('patchManifestContent did not inject CAMERA permission for KLYX Cam');
   }
 
   const sampleStrings = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">TAKT</string>\n</resources>\n`;
   const onceStrings = patchStringsXmlContent(sampleStrings);
   if (onceStrings !== patchStringsXmlContent(onceStrings)) {
     fail('patchStringsXmlContent is not idempotent');
+  }
+  if (!onceStrings.includes('<string name="app_name">KLYX</string>')) {
+    fail('patchStringsXmlContent did not update app_name to KLYX');
   }
 
   const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">\n    </style>\n</resources>\n`;
@@ -409,13 +450,20 @@ function runPatch() {
     fs.writeFileSync(path.join(testPkgDir, testFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
 
-  // Copy monochrome notification icon & security XML configs
+  // Copy monochrome notification icon & KLYX adaptive launcher XMLs
   const drawableDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawableDstDir, { recursive: true });
-  fs.copyFileSync(
-    path.join(NATIVE_DIR, 'res', 'drawable', 'ic_stat_takt.xml'),
-    path.join(drawableDstDir, 'ic_stat_takt.xml')
-  );
+  for (const drawableFile of [
+    'ic_stat_takt.xml',
+    'ic_launcher_foreground.xml',
+    'ic_launcher_background.xml',
+    'ic_launcher_monochrome.xml',
+  ]) {
+    fs.copyFileSync(
+      path.join(NATIVE_DIR, 'res', 'drawable', drawableFile),
+      path.join(drawableDstDir, drawableFile)
+    );
+  }
 
   const xmlDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'xml');
   fs.mkdirSync(xmlDstDir, { recursive: true });

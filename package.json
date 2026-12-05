@@ -1,8 +1,8 @@
 {
   "name": "takt-music",
   "private": true,
-  "version": "6.0.0",
-  "description": "TAKT - Precision Audio Streaming & Offline Deck",
+  "version": "7.0.0",
+  "description": "KLYX — Musik Apa Pun, Gratis, di Semua Perangkat",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -10,7 +10,10 @@
     "start": "tsx server.ts",
     "build": "vite build",
     "build:server": "esbuild server/desktop.ts --bundle --platform=node --format=cjs --external:vite --outfile=electron/server.cjs",
+    "build:brand": "node scripts/generate-brand.mjs && node scripts/generate-ico.mjs",
     "build:ico": "node scripts/generate-ico.mjs",
+    "apply:brand": "node scripts/apply-brand.mjs",
+    "check:brand": "node scripts/check-brand.mjs",
     "android:prepare": "node scripts/patch-android.mjs",
     "android:check": "node scripts/patch-android.mjs --check",
     "preview": "vite preview",
@@ -19,12 +22,13 @@
     "test": "vitest run",
     "test:java": "node scripts/run-java-tests.mjs",
     "test:corpus": "node scripts/test-corpus.mjs",
+    "test:lyrics-coverage": "node scripts/test-lyrics-coverage.mjs",
     "security:smoke": "tsx scripts/security-smoke.mjs",
-    "electron:build": "npm run build:ico && npm run build && npm run build:server && electron-builder --win nsis zip --publish never"
+    "electron:build": "npm run build:brand && npm run build && npm run build:server && electron-builder --win nsis zip --publish never"
   },
   "build": {
     "appId": "id.my.ohternyatapedia.takt",
-    "productName": "TAKT",
+    "productName": "KLYX",
     "copyright": "Copyright © 2026 OHTERNYATAPEDIA",
     "extraMetadata": {
       "author": "OHTERNYATAPEDIA"
@@ -57,23 +61,27 @@
         }
       ],
       "icon": "build/icon.ico",
-      "legalTrademarks": "TAKT Music"
+      "legalTrademarks": "KLYX Music"
     },
     "nsis": {
+      "guid": "b8c4e7a1-6d3f-4c8b-9f21-7a5c8d0e3f42",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "TAKT-Setup-${version}.${ext}"
+      "artifactName": "KLYX-Setup-${version}.${ext}"
     }
   },
   "dependencies": {
     "@capacitor/app": "6.0.2",
+    "@capacitor/browser": "^6.0.0",
     "@capacitor/core": "6.2.0",
+    "@huggingface/transformers": "^4.3.2",
     "dotenv": "^17.2.3",
     "express": "5.3.0",
     "express-rate-limit": "^8.7.5",
+    "fake-indexeddb": "^6.2.9",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",

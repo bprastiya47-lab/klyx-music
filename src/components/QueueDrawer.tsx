@@ -58,7 +58,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
       className="fixed inset-0 z-[72] flex items-end md:items-stretch md:justify-end bg-black/75 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="Antrean Putar TAKT"
+      aria-label="Antrean Putar KLYX"
       onClick={onClose}
     >
       <div

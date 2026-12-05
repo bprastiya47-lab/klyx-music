@@ -1,9 +1,12 @@
+import { BRAND } from '../brand/brand';
+
 export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
 export type AppLanguage = 'id' | 'en';
 export type AccentTheme = 'lime' | 'white';
 export type SurfaceTheme = 'warm' | 'amoled' | 'high-contrast' | 'light';
 export type VideoModePreference = 'auto' | 'now-playing' | 'hidden';
+export type IntroMode = 'full' | 'short' | 'off';
 export type RegionCode = 'ID' | 'US' | 'JP' | 'KR' | 'GB' | 'BR' | 'IN' | 'NG' | 'SA' | 'GLOBAL';
 
 export interface RegionOption {
@@ -129,6 +132,9 @@ export interface AppPreferences {
   enableYtdlp: boolean;
   discordRpcEnabled?: boolean;
   safeListeningEnabled?: boolean;
+  introMode: IntroMode;
+  boostRemember: boolean;
+  boostPreferBoostableSource: boolean;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -154,6 +160,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   enableYtdlp: true,
   discordRpcEnabled: true,
   safeListeningEnabled: true,
+  introMode: 'full',
+  boostRemember: false,
+  boostPreferBoostableSource: false,
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
@@ -254,6 +263,18 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.enableYtdlp === 'boolean'
           ? parsed.enableYtdlp
           : DEFAULT_PREFERENCES.enableYtdlp,
+      introMode:
+        parsed.introMode === 'full' || parsed.introMode === 'short' || parsed.introMode === 'off'
+          ? parsed.introMode
+          : DEFAULT_PREFERENCES.introMode,
+      boostRemember:
+        typeof parsed.boostRemember === 'boolean'
+          ? parsed.boostRemember
+          : DEFAULT_PREFERENCES.boostRemember,
+      boostPreferBoostableSource:
+        typeof parsed.boostPreferBoostableSource === 'boolean'
+          ? parsed.boostPreferBoostableSource
+          : DEFAULT_PREFERENCES.boostPreferBoostableSource,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -349,8 +370,8 @@ export const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     navSocial: 'Sosial',
     lyricsTitle: 'Lirik & Chord',
     queueTitle: 'Antrean Putar',
-    studioTitle: 'TAKT Studio',
-    socialTitle: 'TAKT Sosial',
+    studioTitle: BRAND.features.studio,
+    socialTitle: BRAND.features.social,
     equalizerTitle: 'Equalizer Pro',
     signInGoogle: 'Masuk dengan Google',
     signOut: 'Keluar',
@@ -377,8 +398,8 @@ export const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     navSocial: 'Social',
     lyricsTitle: 'Lyrics & Chords',
     queueTitle: 'Play Queue',
-    studioTitle: 'TAKT Studio',
-    socialTitle: 'TAKT Social',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} Social`,
     equalizerTitle: 'Equalizer Pro',
     signInGoogle: 'Sign in with Google',
     signOut: 'Sign Out',

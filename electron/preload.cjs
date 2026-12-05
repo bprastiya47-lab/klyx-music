@@ -14,8 +14,21 @@ contextBridge.exposeInMainWorld('taktDesktop', {
   vaultSet: (provider, jsonValue) => ipcRenderer.invoke('takt:vault-set', String(provider), String(jsonValue)),
   vaultGet: (provider) => ipcRenderer.invoke('takt:vault-get', String(provider)),
   vaultDelete: (provider) => ipcRenderer.invoke('takt:vault-delete', String(provider)),
+  vaultClearAll: () => ipcRenderer.invoke('takt:vault-clear-all'),
+  openAuthUrl: (url) => ipcRenderer.invoke('takt:open-auth-url', String(url)),
   setDiscordPresence: (payload) => ipcRenderer.invoke('takt:discord-rpc-set', payload),
   clearDiscordPresence: () => ipcRenderer.invoke('takt:discord-rpc-clear'),
+  onAuthCallback: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, rawUrl) => {
+      const urlStr = String(rawUrl || '');
+      if (urlStr.length > 4096 || !urlStr.startsWith('takt://auth')) return;
+      callback(urlStr);
+    };
+    ipcRenderer.on('takt:auth-callback', handler);
+    ipcRenderer.send('takt:auth-listener-ready');
+    return () => ipcRenderer.removeListener('takt:auth-callback', handler);
+  },
   onMediaCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, cmd) => {

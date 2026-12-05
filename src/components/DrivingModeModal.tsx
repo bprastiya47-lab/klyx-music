@@ -41,7 +41,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Mode Berkendara TAKT"
+      aria-label="Mode Berkendara KLYX"
       className="fixed inset-0 z-[95] bg-[#000000] text-[#FFFFFF] flex flex-col justify-between p-6 sm:p-10 select-none"
     >
       <div className="flex items-center justify-between">
@@ -65,7 +65,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           {track?.title || 'Belum ada lagu diputar'}
         </h2>
         <p className="text-xl sm:text-2xl text-white/70 truncate">
-          {track?.artist || 'Pilih lagu dari TAKT'}
+          {track?.artist || 'Pilih lagu dari KLYX'}
         </p>
 
         <div className="pt-4 space-y-2">

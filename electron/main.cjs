@@ -19,7 +19,22 @@ const {
   isSafeExternalHttpsUrl,
   isValidIpcSender,
   isAllowedMediaCommand,
+  isValidTaktAuthCallbackUrl,
+  extractTaktAuthUrlFromArgv,
+  resolveLegacyUserDataPath,
+  isAllowedMediaPermission,
 } = require('./security.cjs');
+
+// K6: Preserve legacy TAKT userData folder before ready so renaming productName to KLYX
+// keeps existing playlists, preferences, and DPAPI token vault intact.
+try {
+  const legacyUserData = resolveLegacyUserDataPath(app.getPath('appData'), 'TAKT');
+  if (legacyUserData) {
+    app.setPath('userData', legacyUserData);
+  }
+} catch {
+  // Fall back to Electron default path if appData cannot be queried
+}
 
 // Enforce OS-level Chromium sandbox globally
 app.enableSandbox();
@@ -43,6 +58,33 @@ let desktopToken = '';
 let isQuitting = false;
 let trayOnClose = true;
 let webRequestHookInstalled = false;
+let pendingAuthCallbackUrl = extractTaktAuthUrlFromArgv(process.argv);
+let rendererAuthReady = false;
+
+function dispatchAuthCallback(rawUrl) {
+  if (!isValidTaktAuthCallbackUrl(rawUrl)) return;
+  showMainWindow();
+  if (mainWindow && !mainWindow.isDestroyed() && rendererAuthReady) {
+    mainWindow.webContents.send('takt:auth-callback', rawUrl);
+    pendingAuthCallbackUrl = null;
+  } else {
+    pendingAuthCallbackUrl = rawUrl;
+  }
+}
+
+function registerAuthProtocolClients() {
+  for (const scheme of ['takt', 'klyx']) {
+    try {
+      if (process.defaultApp && process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient(scheme, process.execPath, [path.resolve(process.argv[1])]);
+      } else {
+        app.setAsDefaultProtocolClient(scheme);
+      }
+    } catch (err) {
+      writeLog('WARN', `Failed to register ${scheme}:// protocol client: ${err.message}`);
+    }
+  }
+}
 
 function getLogsDir() {
   const dir = path.join(app.getPath('userData'), 'logs');
@@ -184,9 +226,9 @@ function setupTray() {
   try {
     const icon = nativeImage.createFromPath(iconPath);
     tray = new Tray(icon.isEmpty() ? iconPath : icon);
-    tray.setToolTip('TAKT Music');
+    tray.setToolTip('KLYX Music');
     const menu = Menu.buildFromTemplate([
-      { label: 'Buka TAKT', click: () => showMainWindow() },
+      { label: 'Buka KLYX', click: () => showMainWindow() },
       { type: 'separator' },
       { label: 'Putar / Jeda', click: () => sendMediaCommand('toggle') },
       { label: 'Lagu Berikutnya', click: () => sendMediaCommand('next') },
@@ -267,8 +309,9 @@ function createWindow() {
     height: 820,
     minWidth: 900,
     minHeight: 640,
-    title: 'TAKT',
-    backgroundColor: '#090909',
+    title: 'KLYX',
+    show: false,
+    backgroundColor: '#0B0F0C',
     autoHideMenuBar: true,
     icon: resolveIconPath(),
     webPreferences: {
@@ -282,21 +325,22 @@ function createWindow() {
     },
   });
 
-  // Restrict permissions strictly to microphone on our own local origin
+  // K12: Prevent white flash by showing the dark window only once first paint is ready
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    }
+  });
+
+  // K30: Restrict camera/microphone permissions strictly to exact own local origin
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents.getURL();
-    if (permission === 'media' && isSameOrigin(url, serverOrigin)) {
-      return callback(true);
-    }
-    callback(false);
+    callback(isAllowedMediaPermission(permission, url, serverOrigin));
   });
 
   session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
     const originToCheck = requestingOrigin || (webContents ? webContents.getURL() : '');
-    if (permission === 'media' && isSameOrigin(originToCheck, serverOrigin)) {
-      return true;
-    }
-    return false;
+    return isAllowedMediaPermission(permission, originToCheck, serverOrigin);
   });
 
   // Open safe external https:// links in default OS browser; never allow popups
@@ -364,8 +408,40 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, commandLine) => {
     showMainWindow();
+    const callbackUrl = extractTaktAuthUrlFromArgv(commandLine);
+    if (callbackUrl) {
+      dispatchAuthCallback(callbackUrl);
+    }
+  });
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (isValidTaktAuthCallbackUrl(url)) {
+      dispatchAuthCallback(url);
+    }
+  });
+
+  ipcMain.on('takt:auth-listener-ready', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) return;
+    rendererAuthReady = true;
+    if (pendingAuthCallbackUrl && isValidTaktAuthCallbackUrl(pendingAuthCallbackUrl)) {
+      const toSend = pendingAuthCallbackUrl;
+      pendingAuthCallbackUrl = null;
+      event.sender.send('takt:auth-callback', toSend);
+    }
+  });
+
+  ipcMain.handle('takt:open-auth-url', async (event, rawUrl) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!isSafeExternalHttpsUrl(rawUrl)) {
+      throw new Error('Invalid external auth URL');
+    }
+    await shell.openExternal(rawUrl);
+    return true;
   });
 
   ipcMain.on('takt:open-logs', (event) => {
@@ -409,7 +485,14 @@ if (!gotLock) {
   });
 
   // S15: Windows DPAPI encrypted OAuth token vault via electron.safeStorage
-  const VAULT_PROVIDERS = new Set(['google', 'spotify', 'youtube_music', 'supabase', 'lastfm']);
+  const VAULT_PROVIDERS = new Set([
+    'google',
+    'spotify',
+    'youtube_music',
+    'supabase',
+    'lastfm',
+    'pkce_pending',
+  ]);
   const getVaultFile = () => path.join(app.getPath('userData'), 'takt-vault.bin.json');
   const readVaultMap = () => {
     const out = Object.create(null);
@@ -461,6 +544,19 @@ if (!gotLock) {
     const map = readVaultMap();
     delete map[provider];
     fs.writeFileSync(getVaultFile(), JSON.stringify(map), 'utf8');
+    return true;
+  });
+
+  ipcMain.handle('takt:vault-clear-all', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    try {
+      const f = getVaultFile();
+      if (fs.existsSync(f)) fs.unlinkSync(f);
+    } catch {
+      // Ignore cleanup error
+    }
     return true;
   });
 
@@ -529,10 +625,10 @@ if (!gotLock) {
           args: {
             pid: process.pid,
             activity: {
-              details: title || 'Mendengarkan TAKT',
-              state: artist ? `oleh ${artist}` : 'TAKT Music',
+              details: title || 'Mendengarkan KLYX',
+              state: artist ? `oleh ${artist}` : 'KLYX Music',
               timestamps: remainingSec > 0 ? { start: nowSec, end: nowSec + Math.round(remainingSec) } : { start: nowSec },
-              assets: { large_text: 'TAKT Music' },
+              assets: { large_text: 'KLYX Music' },
             },
           },
           nonce: `takt-${Date.now()}`,
@@ -565,7 +661,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     loadPrefs();
-    writeLog('INFO', `TAKT Desktop v${app.getVersion()} starting`);
+    writeLog('INFO', `KLYX Desktop v${app.getVersion()} starting`);
     if (process.argv.includes('--smoke-test')) {
       try {
         const handle = await startInProcessServer();
@@ -580,6 +676,7 @@ if (!gotLock) {
       }
       return;
     }
+    registerAuthProtocolClients();
     setupTray();
     registerMediaShortcuts();
     createWindow();

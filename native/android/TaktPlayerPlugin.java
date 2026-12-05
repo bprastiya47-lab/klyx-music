@@ -1333,6 +1333,43 @@ public class TaktPlayerPlugin extends Plugin {
         call.resolve(out);
     }
 
+    @PluginMethod
+    public void setBoostPercent(PluginCall call) {
+        int rawPercent = call.getInt("percent", TaktBoostMapper.MIN_PERCENT);
+        int clamped = TaktBoostMapper.clampPercent(rawPercent);
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc == null) {
+            JSObject out = new JSObject();
+            out.put("supported", true);
+            out.put("percent", clamped);
+            out.put("millibels", TaktBoostMapper.percentToMillibels(clamped));
+            out.put("deferred", true);
+            call.resolve(out);
+            return;
+        }
+        boolean applied = svc.applyBoostPercent(clamped);
+        if (!applied && clamped > TaktBoostMapper.MIN_PERCENT) {
+            call.reject("BOOST_UNSUPPORTED", "Perangkat Android ini tidak mendukung efek LoudnessEnhancer.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("supported", svc.isBoostSupported());
+        out.put("percent", clamped);
+        out.put("millibels", TaktBoostMapper.percentToMillibels(clamped));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void getBoostSupport(PluginCall call) {
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        JSObject out = new JSObject();
+        out.put("supported", svc == null || svc.isBoostSupported());
+        out.put("maxPercent", TaktBoostMapper.MAX_PERCENT);
+        out.put("maxMillibels", TaktBoostMapper.MAX_GAIN_MILLIBELS);
+        out.put("currentPercent", svc != null ? svc.getLastBoostPercent() : TaktBoostMapper.MIN_PERCENT);
+        call.resolve(out);
+    }
+
     @Override
     protected void handleOnDestroy() {
         if (activeInstance == this) {

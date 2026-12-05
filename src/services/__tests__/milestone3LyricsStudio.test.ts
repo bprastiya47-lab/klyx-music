@@ -257,7 +257,7 @@ describe('Milestone 3: Next-Gen Karaoke Lyrics, Chords & TAKT Studio Pro Max v5.
       // Layer 1 photo + Layer 3 cutout canvas both drawn
       expect(calls.filter((c) => c === 'drawImage').length).toBeGreaterThanOrEqual(2);
       expect(calls.some((c) => c === 'text:EDITION · VOL. 05')).toBe(true);
-      expect(calls.some((c) => c === 'text:LISTEN ON TAKT')).toBe(true);
+      expect(calls.some((c) => c === 'text:LISTEN ON KLYX')).toBe(true);
     }
   });
 });

@@ -70,6 +70,18 @@ interface TaktPlayerCapacitorPlugin {
   setRate(opts: { rate: number }): Promise<void>;
   setVolume(opts: { volume: number }): Promise<void>;
   setEq(opts: { bands: number[] }): Promise<void>;
+  setBoostPercent?(opts: { percent: number }): Promise<{
+    supported: boolean;
+    percent: number;
+    millibels: number;
+    deferred?: boolean;
+  }>;
+  getBoostSupport?(): Promise<{
+    supported: boolean;
+    maxPercent: number;
+    maxMillibels: number;
+    currentPercent: number;
+  }>;
   setForegroundActive?(opts: { active: boolean }): Promise<void>;
   getSnapshot(): Promise<EngineSnapshot>;
   resolveOnly?(opts: { videoId: string; quality?: string }): Promise<{ url: string; durationMs?: number }>;
@@ -149,6 +161,8 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     setRate: (opts) => invoke('setRate', opts),
     setVolume: (opts) => invoke('setVolume', opts),
     setEq: (opts) => invoke('setEq', opts),
+    setBoostPercent: (opts) => invoke('setBoostPercent', opts),
+    getBoostSupport: () => invoke('getBoostSupport'),
     setForegroundActive: (opts) => invoke('setForegroundActive', opts),
     getSnapshot: () => invoke<EngineSnapshot>('getSnapshot'),
     resolveOnly: (opts) => invoke('resolveOnly', opts),
@@ -569,6 +583,27 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
 
   applyEq(bands: number[]): void {
     void this.plugin.setEq({ bands });
+  }
+
+  async setBoostPercent(
+    percent: number
+  ): Promise<{ supported: boolean; percent: number; millibels: number }> {
+    if (!this.plugin.setBoostPercent) {
+      return { supported: false, percent: 100, millibels: 0 };
+    }
+    return this.plugin.setBoostPercent({ percent });
+  }
+
+  async getBoostSupport(): Promise<{
+    supported: boolean;
+    maxPercent: number;
+    maxMillibels: number;
+    currentPercent: number;
+  }> {
+    if (!this.plugin.getBoostSupport) {
+      return { supported: false, maxPercent: 400, maxMillibels: 1200, currentPercent: 100 };
+    }
+    return this.plugin.getBoostSupport();
   }
 
   setForegroundActive(active: boolean): void {

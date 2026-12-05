@@ -303,7 +303,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       </h3>
                     </div>
                     <p className="text-[12px] text-[#A1A1AA] line-clamp-1 mt-0.5">
-                      {pl.description || 'Koleksi kustom TAKT'}
+                      {pl.description || 'Koleksi kustom KLYX'}
                     </p>
                     <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-white/55">
                       <span>{pl.tracks.length} lagu</span>
@@ -395,7 +395,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               )}
 
               <p className="text-[13px] text-[#A1A1AA] mt-1">
-                {selectedPlaylist.description || 'Koleksi kustom TAKT'}
+                {selectedPlaylist.description || 'Koleksi kustom KLYX'}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">

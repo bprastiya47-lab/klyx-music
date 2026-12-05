@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AudioLines,
+  Camera,
   Car,
   Command,
   Compass,
@@ -40,6 +41,7 @@ interface FloatingTopBarProps {
   onOpenCommandPalette?: () => void;
   onOpenSocial?: () => void;
   onOpenStudio?: () => void;
+  onOpenCam?: () => void;
   onOpenDriving?: () => void;
   onReplayIntro: () => void;
 }
@@ -68,6 +70,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   onOpenCommandPalette,
   onOpenSocial,
   onOpenStudio,
+  onOpenCam,
   onOpenDriving,
   onReplayIntro,
 }) => {
@@ -92,7 +95,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            aria-label="Kembali ke Beranda TAKT"
+            aria-label="Kembali ke Beranda KLYX"
             className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--takt-accent)] rounded-full"
           >
             <TaktLogo compact />
@@ -103,7 +106,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenSocial}
-                aria-label="Buka TAKT Sosial & DM"
+                aria-label="Buka KLYX Sosial & DM"
                 className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-[#FFFFFF] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Flame className="w-4 h-4" />
@@ -113,7 +116,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
-                aria-label="Buka TAKT Hub"
+                aria-label="Buka KLYX Hub"
                 className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Command className="w-4 h-4" />
@@ -148,7 +151,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
 
       {/* DESKTOP STUDIO RAIL (Fixed 236px left rail) */}
       <aside
-        aria-label="Studio Rail TAKT"
+        aria-label="Studio Rail KLYX"
         className="hidden md:flex fixed inset-y-0 left-0 z-30 w-[236px] bg-[#0E0E0E] border-r border-white/[0.06] flex-col justify-between select-none"
       >
         <div className="flex flex-col min-h-0">
@@ -157,7 +160,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('home')}
-              aria-label="Kembali ke Beranda TAKT"
+              aria-label="Kembali ke Beranda KLYX"
               className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--takt-accent)] rounded-full"
             >
               <TaktLogo compact />
@@ -168,7 +171,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onReplayIntro}
                 title="Putar ulang animasi intro"
-                aria-label="Putar ulang animasi intro TAKT"
+                aria-label="Putar ulang animasi intro KLYX"
                 className="w-8 h-8 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -257,7 +260,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             >
               <span className="inline-flex items-center gap-3">
                 <AudioLines className="w-4 h-4 text-[var(--takt-accent)]" />
-                <span>TAKT Listen</span>
+                <span>KLYX Listen</span>
               </span>
               <span className="font-mono text-[10px] text-white/45">MIC</span>
             </button>
@@ -270,7 +273,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               >
                 <span className="inline-flex items-center gap-3">
                   <Flame className="w-4 h-4 text-[var(--takt-accent)]" />
-                  <span>TAKT Sosial &amp; DM</span>
+                  <span>KLYX Sosial &amp; DM</span>
                 </span>
                 <span className="font-mono text-[10px] text-[var(--takt-accent)]">🔥</span>
               </button>
@@ -284,9 +287,23 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               >
                 <span className="inline-flex items-center gap-3">
                   <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
-                  <span>TAKT Studio</span>
+                  <span>KLYX Studio</span>
                 </span>
                 <span className="font-mono text-[10px] text-white/45">9:16</span>
+              </button>
+            )}
+
+            {onOpenCam && (
+              <button
+                type="button"
+                onClick={onOpenCam}
+                className="w-full h-10 px-3.5 rounded-full text-[13px] font-medium text-white/85 hover:text-white hover:bg-white/[0.05] flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Camera className="w-4 h-4 text-[var(--takt-accent)]" />
+                  <span>KLYX Cam</span>
+                </span>
+                <span className="font-mono text-[10px] text-[var(--takt-accent)]">HD</span>
               </button>
             )}
 
@@ -298,7 +315,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               >
                 <span className="inline-flex items-center gap-3">
                   <Command className="w-4 h-4 text-white/60" />
-                  <span>TAKT Hub</span>
+                  <span>KLYX Hub</span>
                 </span>
                 <span className="font-mono text-[10px] text-white/40">Ctrl+K</span>
               </button>

@@ -11,7 +11,25 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SearchView } from './components/SearchView';
 import { SplashIntro } from './components/SplashIntro';
+import { EntryGateScreen } from './components/EntryGateScreen';
 import { TrackContextMenu } from './components/TrackContextMenu';
+import { isAcceptedNativeScheme } from './brand/brand';
+import {
+  loadLastIntroVersion,
+  markIntroVersionSeen,
+  resolveStartupIntroMode,
+  type ResolvedIntroMode,
+} from './brand/introState';
+import {
+  clearEntryChoice,
+  hasHandledGuestBackupPrompt,
+  loadEntryChoice,
+  markGuestBackupPromptHandled,
+  resolveEntryView,
+  saveEntryChoice,
+  shouldOfferGuestBackup,
+  type EntryChoice,
+} from './services/auth/entryGate';
 import {
   clearAllOfflineTracks,
   deleteOfflineTrack,
@@ -69,6 +87,7 @@ import {
 import { QueueEditorController } from './player/queueEditor';
 import { shouldAutoPopulateSmartQueue } from './player/queueController';
 import { CURATED_RADIO_STATIONS } from './services/sources/providers/radioAndPodcast';
+import { formatSanitizedTrackDiagnostic } from './services/sources/registry';
 import { recordWrappedEvent } from './services/wrappedStore';
 import {
   handleOAuthCallback,
@@ -76,6 +95,7 @@ import {
   saveUserAuthProfile,
   type UserAuthProfile,
 } from './services/auth/oauthManager';
+import { useAuthState } from './services/auth/authState';
 import {
   extractProfileMetaFromSession,
   supabase,
@@ -126,6 +146,12 @@ const TaktListenModal = lazy(() =>
 const TaktStudioModal = lazy(() =>
   import('./components/TaktStudioModal').then((m) => ({ default: m.TaktStudioModal }))
 );
+const VolumeBoosterModal = lazy(() =>
+  import('./components/VolumeBoosterModal').then((m) => ({ default: m.VolumeBoosterModal }))
+);
+const KlyxCamModal = lazy(() =>
+  import('./components/KlyxCamModal').then((m) => ({ default: m.KlyxCamModal }))
+);
 
 const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
 const MAX_CONCURRENT_DOWNLOADS = 2;
@@ -175,9 +201,26 @@ export default function App() {
     });
   }, []);
 
-  // Curved-path <=1.15s skippable Splash Intro
-  const [showSplash, setShowSplash] = useState(true);
+  // KLYX v6 3-mode Intro (full 3s / short 1.2s / reduced 0.6s / off 0s)
+  const [introModeResolved, setIntroModeResolved] = useState<ResolvedIntroMode>(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return resolveStartupIntroMode({
+      preference: loadAppPreferences().introMode ?? 'short',
+      lastSeenVersion: loadLastIntroVersion(),
+      currentVersion: '7.0.0',
+      reducedMotion: prefersReduced,
+    });
+  });
+  const [showSplash, setShowSplash] = useState<boolean>(() => introModeResolved !== 'off');
   const [splashKey, setSplashKey] = useState(0);
+
+  // KLYX v6 Front Door + Guest Mode persistent state (K13-K18)
+  const [entryChoice, setEntryChoice] = useState<EntryChoice>(() => loadEntryChoice());
+  const prevEntryChoiceRef = useRef<EntryChoice>(entryChoice);
+  const [guestBackupDialogOpen, setGuestBackupDialogOpen] = useState(false);
 
   // Primary 4-tab navigation: Home, Search, Playlists, Offline Deck
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
@@ -188,6 +231,9 @@ export default function App() {
   const [islandExpanded, setIslandExpanded] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [eqOpen, setEqOpen] = useState(false);
+  const [boosterOpen, setBoosterOpen] = useState(false);
+  const [highBoostConfirmed, setHighBoostConfirmed] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const [listenOpen, setListenOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -268,8 +314,9 @@ export default function App() {
   const activeDownloadsCountRef = useRef<number>(0);
   const [isSavingStarter, setIsSavingStarter] = useState(false);
 
-  // Toast feedback & Service Worker auto-update prompt
+  // Toast feedback, Track Diagnostic modal & Service Worker auto-update prompt
   const [toast, setToast] = useState<string | null>(null);
+  const [trackDiagOpen, setTrackDiagOpen] = useState(false);
   const [swUpdateReload, setSwUpdateReload] = useState<(() => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -291,7 +338,9 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // Handle real OAuth redirects (root `/`, `/auth/callback`, and native `takt://auth` deep link)
+  const authState = useAuthState();
+
+  // Handle real OAuth redirects (root `/`, `/auth/callback`, native Android `takt://auth` + cold start, Electron `takt://auth`)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const processOAuthUrl = (urlStr: string, cleanHistory: boolean) => {
@@ -318,10 +367,47 @@ export default function App() {
 
     processOAuthUrl(window.location.href, true);
 
-    if (!Capacitor.isNativePlatform()) return;
+    // Electron Desktop custom protocol `takt://auth` or `klyx://auth` callback listener (K5)
+    const desktopBridge = (
+      window as unknown as {
+        taktDesktop?: { onAuthCallback?: (cb: (url: string) => void) => () => void };
+      }
+    ).taktDesktop;
+    const isNativeAuthUrl = (u: string): boolean => {
+      try {
+        const parsed = new URL(u);
+        return isAcceptedNativeScheme(parsed.protocol) && parsed.hostname === 'auth';
+      } catch {
+        return false;
+      }
+    };
+    const unsubDesktopAuth = desktopBridge?.onAuthCallback
+      ? desktopBridge.onAuthCallback((url) => {
+          if (url && isNativeAuthUrl(url)) {
+            processOAuthUrl(url, false);
+          }
+        })
+      : null;
+
+    if (!Capacitor.isNativePlatform()) {
+      return () => {
+        unsubDesktopAuth?.();
+      };
+    }
+
+    // Android APK cold-start deep-link recovery (`getLaunchUrl`)
+    void CapApp.getLaunchUrl()
+      .then((launch) => {
+        const url = launch?.url;
+        if (url && (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token='))) {
+          processOAuthUrl(url, false);
+        }
+      })
+      .catch(() => {});
+
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appUrlOpen', ({ url }) => {
-      if (url && (url.startsWith('takt://auth') || url.includes('code=') || url.includes('access_token='))) {
+      if (url && (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token='))) {
         processOAuthUrl(url, false);
       }
     }).then((handle) => {
@@ -329,55 +415,64 @@ export default function App() {
     });
 
     return () => {
+      unsubDesktopAuth?.();
       void listenerHandle?.remove();
     };
   }, [handleUpdatePreferences, showToast]);
 
-  // Keep Header, Settings, and TAKT Sosial reactively synced with Supabase Auth state
+  // Keep Header, Settings, KLYX Sosial, and EntryGate reactively synced with authoritative authState
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') && session) {
-        const meta = extractProfileMetaFromSession(session);
-        const existing = loadUserAuthProfile();
-        const nextProfile: UserAuthProfile = {
-          name: meta.name,
-          email: meta.email,
-          avatarUrl: meta.avatarUrl,
-          providers: { ...(existing?.providers || {}), [meta.provider]: true },
-          syncedAt: Date.now(),
-        };
-        saveUserAuthProfile(nextProfile);
-        setUserProfile(nextProfile);
-        if (meta.name) {
-          handleUpdatePreferences({ listenerName: meta.name });
-        }
-      } else if (event === 'SIGNED_OUT') {
-        saveUserAuthProfile(null);
-        setUserProfile(null);
+    if (authState.status === 'signedIn' && authState.session) {
+      const meta = extractProfileMetaFromSession(authState.session);
+      const existing = loadUserAuthProfile();
+      const nextProfile: UserAuthProfile = {
+        name: meta.name,
+        email: meta.email,
+        avatarUrl: meta.avatarUrl,
+        providers: { ...(existing?.providers || {}), [meta.provider]: true },
+        syncedAt: Date.now(),
+      };
+      saveUserAuthProfile(nextProfile);
+      setUserProfile(nextProfile);
+      if (meta.name) {
+        handleUpdatePreferences({ listenerName: meta.name });
       }
-    });
-
-    // Hydrate existing active session on mount if tokens exist in vault
-    void supabase.auth.getSession().then(({ data: sessionData }) => {
-      if (sessionData.session) {
-        const meta = extractProfileMetaFromSession(sessionData.session);
-        const existing = loadUserAuthProfile();
-        const nextProfile: UserAuthProfile = {
-          name: meta.name,
-          email: meta.email,
-          avatarUrl: meta.avatarUrl,
-          providers: { ...(existing?.providers || {}), [meta.provider]: true },
-          syncedAt: Date.now(),
-        };
-        saveUserAuthProfile(nextProfile);
-        setUserProfile(nextProfile);
+      if (
+        shouldOfferGuestBackup(
+          prevEntryChoiceRef.current,
+          'signedIn',
+          hasHandledGuestBackupPrompt()
+        )
+      ) {
+        setGuestBackupDialogOpen(true);
       }
-    });
+      saveEntryChoice('account');
+      setEntryChoice('account');
+      prevEntryChoiceRef.current = 'account';
+    } else if (authState.status === 'signedOut') {
+      if (authState.reason) {
+        showToast(authState.reason);
+      }
+      saveUserAuthProfile(null);
+      setUserProfile(null);
+    }
+  }, [authState.reason, authState.session, authState.status, handleUpdatePreferences, showToast]);
 
+  const entryView = resolveEntryView(authState.status, entryChoice);
+
+  // Android hardware Back button exits cleanly when user is on the Front Door (K18)
+  useEffect(() => {
+    if (entryView !== 'front_door' || !Capacitor.isNativePlatform()) return;
+    let backHandle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('backButton', () => {
+      void CapApp.exitApp();
+    }).then((h) => {
+      backHandle = h;
+    });
     return () => {
-      data.subscription.unsubscribe();
+      void backHandle?.remove();
     };
-  }, [handleUpdatePreferences]);
+  }, [entryView]);
 
   const handleTrackStarted = useCallback((track: Track) => {
     setRecentlyPlayed(pushRecentlyPlayed(track));
@@ -447,6 +542,8 @@ export default function App() {
     crossfadeSec: preferences.crossfadeSec,
     skipSilenceEnabled: preferences.skipSilenceEnabled,
     loadTimeoutSec: preferences.loadTimeoutSec,
+    boostRemember: preferences.boostRemember ?? false,
+    preferBoostableSource: preferences.boostPreferBoostableSource ?? false,
     onTrackStarted: handleTrackStarted,
     onQueueEnded: handleQueueEnded,
   });
@@ -583,7 +680,7 @@ export default function App() {
         id: `yt-${sharedVideoId}`,
         videoId: sharedVideoId,
         title: 'Memuat lagu dari tautan...',
-        artist: 'TAKT Global',
+        artist: 'KLYX Global',
         genre: 'Full Audio',
         duration: 210,
         artworkUrl: `https://i.ytimg.com/vi/${sharedVideoId}/hqdefault.jpg`,
@@ -629,7 +726,7 @@ export default function App() {
   useEffect(() => {
     if (prevOnlineRef.current && !isOnline) {
       setActiveTab('offline');
-      showToast('Koneksi terputus — TAKT otomatis beralih ke Offline Deck.');
+      showToast('Koneksi terputus — KLYX otomatis beralih ke Offline Deck.');
     } else if (!prevOnlineRef.current && isOnline) {
       showToast('Koneksi aktif kembali — katalog global penuh siap.');
     }
@@ -873,11 +970,13 @@ export default function App() {
   }, [showToast]);
 
   const handleReplayIntro = useCallback(() => {
+    setIntroModeResolved('full');
     setSplashKey((k) => k + 1);
     setShowSplash(true);
   }, []);
 
   const handleSplashComplete = useCallback(() => {
+    markIntroVersionSeen('7.0.0');
     setShowSplash(false);
   }, []);
 
@@ -934,11 +1033,11 @@ export default function App() {
       const shareUrl = track.videoId
         ? `${window.location.origin}${window.location.pathname}?v=${encodeURIComponent(track.videoId)}`
         : `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(`${track.title} ${track.artist}`)}`;
-      const shareText = `Dengarkan "${track.title}" oleh ${track.artist} di TAKT`;
+      const shareText = `Dengarkan "${track.title}" oleh ${track.artist} di KLYX`;
       try {
         if (navigator.share) {
           await navigator.share({
-            title: `${track.title} — TAKT`,
+            title: `${track.title} — KLYX`,
             text: shareText,
             url: shareUrl,
           });
@@ -1392,7 +1491,7 @@ export default function App() {
         await saveTrackOffline(track, wavBlob, null);
       }
       await refreshOfflineVault();
-      showToast('3 trek TAKT Studio tersimpan di Offline Deck (0 KB internet).');
+      showToast('3 trek KLYX Studio tersimpan di Offline Deck (0 KB internet).');
     } catch {
       showToast('Gagal menyimpan paket starter offline.');
     } finally {
@@ -1424,7 +1523,7 @@ export default function App() {
     return [
       {
         id: 'hub-wrapped-story',
-        label: 'TAKT Wrapped Story (5 Slide)',
+        label: 'KLYX Wrapped Story (5 Slide)',
         subtitle: 'Lihat kilas balik musikmu, Lagu #1, Sonic Aura & ekspor Story 9:16',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -1432,7 +1531,7 @@ export default function App() {
       },
       {
         id: 'hub-mood-compass',
-        label: 'TAKT Mood Compass & Flow Session',
+        label: 'KLYX Mood Compass & Flow Session',
         subtitle: 'Kompas perasaan 2D interaktif + Flow Fokus 25m, Olahraga 45m & Tidur 30m',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -1440,7 +1539,7 @@ export default function App() {
       },
       {
         id: 'hub-time-capsule',
-        label: 'TAKT Time Capsule (Kapsul Waktu Musik)',
+        label: 'KLYX Time Capsule (Kapsul Waktu Musik)',
         subtitle: 'Kunci 1 lagu & catatan kenangan hingga tanggal spesial di masa depan',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
@@ -1448,7 +1547,7 @@ export default function App() {
       },
       {
         id: 'hub-soundcheck',
-        label: 'TAKT Soundcheck & Ear-Safety Lab',
+        label: 'KLYX Soundcheck & Ear-Safety Lab',
         subtitle: 'Uji stereo Kiri/Kanan, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz & pengaman telinga',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
@@ -1463,16 +1562,32 @@ export default function App() {
         onSelect: () => setEqOpen(true),
       },
       {
+        id: 'hub-booster',
+        label: 'Volume Booster (100% – 400%)',
+        subtitle: 'Penguat volume dengan limiter anti-distorsi & pengaman telinga',
+        category: 'Pemutar & Audio',
+        icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
+        onSelect: () => setBoosterOpen(true),
+      },
+      {
         id: 'hub-studio',
-        label: 'TAKT Studio — Poster Lirik & Video Klip',
+        label: 'KLYX Studio — Poster Lirik & Video Klip',
         subtitle: 'Buat Story 9:16, 1:1 & Video WebM langsung di perangkat Anda',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
         onSelect: () => setStudioOpen(true),
       },
       {
+        id: 'hub-cam',
+        label: 'KLYX Cam — Kamera HD + 12 Filter Lirik',
+        subtitle: 'Rekam video 9:16 dengan lirik mengambang 100% di perangkat',
+        category: 'Studio & Lirik',
+        icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
+        onSelect: () => setCamOpen(true),
+      },
+      {
         id: 'hub-social',
-        label: 'TAKT Sosial, DM, Streak Api & Lingkar',
+        label: 'KLYX Sosial, DM, Streak Api & Lingkar',
         subtitle: 'Music Notes 24 jam, Pesan Aman, Dengar Bersama, Quiz & Kalender Musik',
         category: 'Sosial & Lingkar',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
@@ -1488,7 +1603,7 @@ export default function App() {
       },
       {
         id: 'hub-listen',
-        label: 'TAKT Listen — Deteksi Lagu',
+        label: 'KLYX Listen — Deteksi Lagu',
         subtitle: 'Kenali lagu lewat mikrofon atau potongan lirik',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Mic className="w-4 h-4" />,
@@ -1537,8 +1652,60 @@ export default function App() {
     ];
   }, [player, showToast]);
 
+  // K14: Never flash Front Door while session is restoring; show dark obsidian splash/skeleton
+  if (entryView === 'splash_skeleton') {
+    return (
+      <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
+        {showSplash ? (
+          <SplashIntro
+            key={splashKey}
+            visible={showSplash}
+            mode={introModeResolved}
+            onComplete={handleSplashComplete}
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-8 h-8 rounded-full border-2 border-[#C4F135]/30 border-t-[#C4F135] animate-spin" />
+            <p className="text-xs font-mono text-white/55">Memulihkan sesi KLYX...</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // K13 / K14: First-launch or signed-out Front Door with prominent Guest Mode option
+  if (entryView === 'front_door') {
+    return (
+      <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4]">
+        {showSplash && (
+          <SplashIntro
+            key={splashKey}
+            visible={showSplash}
+            mode={introModeResolved}
+            onComplete={handleSplashComplete}
+          />
+        )}
+        <EntryGateScreen
+          authReason={authState.reason}
+          onContinueGuest={() => {
+            saveEntryChoice('guest');
+            prevEntryChoiceRef.current = 'guest';
+            setEntryChoice('guest');
+            showToast('Masuk sebagai Tamu — semua fitur lokal siap dipakai.');
+          }}
+          onAuthenticated={(profile) => {
+            if (profile) setUserProfile(profile);
+            saveEntryChoice('account');
+            prevEntryChoiceRef.current = 'account';
+            setEntryChoice('account');
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="relative min-h-screen bg-[#090909] text-[#FFFFFF] flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-x-hidden">
       {/* Subtle Ambient Dark-Green Radial Atmosphere */}
       <div
         aria-hidden="true"
@@ -1548,11 +1715,12 @@ export default function App() {
         }}
       />
 
-      {/* Skippable <=1.15s Intro Splash Screen */}
+      {/* KLYX v6 3-mode Skippable Intro Splash Screen */}
       {showSplash && (
         <SplashIntro
           key={splashKey}
           visible={showSplash}
+          mode={introModeResolved}
           onComplete={handleSplashComplete}
         />
       )}
@@ -1582,6 +1750,7 @@ export default function App() {
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onOpenSocial={() => setActiveTab('social')}
         onOpenStudio={() => setStudioOpen(true)}
+        onOpenCam={() => setCamOpen(true)}
         onOpenDriving={() => setDrivingOpen(true)}
         onReplayIntro={handleReplayIntro}
       />
@@ -1637,14 +1806,88 @@ export default function App() {
                 <Radio className="w-3 h-3 text-[var(--takt-accent)]" />
                 <span>Putar versi lain</span>
               </button>
+              {player.lastTrackDiagnostic && (
+                <button
+                  type="button"
+                  onClick={() => setTrackDiagOpen(true)}
+                  className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white/90 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Detail</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={player.clearError}
+                onClick={() => {
+                  setTrackDiagOpen(false);
+                  player.clearError();
+                }}
                 aria-label="Tutup pesan kesalahan"
                 className="text-[#A1A1AA] hover:text-[#FFFFFF] cursor-pointer ml-1"
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAKT v5: Sanitized Track Diagnostic Modal ("Diagnostik Lagu" — R22) */}
+        {trackDiagOpen && player.lastTrackDiagnostic && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Diagnostik Lagu"
+            className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setTrackDiagOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl bg-[#111111] border border-white/[0.14] p-4 sm:p-5 space-y-3 text-left shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-white">Diagnostik Lagu</h2>
+                  <p className="text-[11px] text-white/55">
+                    Ringkasan tangga sumber yang dicoba (tanpa token/URL rahasia)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTrackDiagOpen(false)}
+                  aria-label="Tutup Diagnostik Lagu"
+                  className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <pre className="max-h-64 overflow-auto rounded-xl bg-[#090909] border border-white/[0.08] p-3 text-[11px] leading-relaxed font-mono text-white/85 whitespace-pre-wrap break-words">
+                {formatSanitizedTrackDiagnostic(player.lastTrackDiagnostic)}
+              </pre>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = formatSanitizedTrackDiagnostic(player.lastTrackDiagnostic!);
+                    if (navigator.clipboard?.writeText) {
+                      void navigator.clipboard.writeText(text).then(() => {
+                        showToast('Laporan diagnostik lagu disalin.');
+                      });
+                    }
+                  }}
+                  className="h-9 px-3.5 rounded-full bg-white text-[#090909] text-xs font-extrabold cursor-pointer"
+                >
+                  Salin laporan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackDiagOpen(false);
+                    void player.playAlternateVersion();
+                  }}
+                  className="h-9 px-3.5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-white text-xs font-bold cursor-pointer"
+                >
+                  Putar versi lain
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1883,6 +2126,7 @@ export default function App() {
         onToggleLike={handleToggleLike}
         onOpenQueue={() => setQueueOpen(true)}
         onOpenEq={() => setEqOpen(true)}
+        onOpenBooster={() => setBoosterOpen(true)}
         onOpenContextMenu={setContextTrack}
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
         onShareTrack={handleShareTrack}
@@ -1996,7 +2240,7 @@ export default function App() {
         <Suspense fallback={null}>
           <WrappedStoryModal
             open={wrappedStoryOpen}
-            listenerName={userProfile?.name || preferences.listenerName || 'Pendengar TAKT'}
+            listenerName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
             recentTracks={recentlyPlayed}
             onClose={() => setWrappedStoryOpen(false)}
             onPlayTrack={(t) => {
@@ -2118,8 +2362,8 @@ export default function App() {
         <Suspense fallback={null}>
           <TaktStudioModal
             open={studioOpen}
-            trackTitle={player.currentTrack?.title || 'TAKT Audio'}
-            artist={player.currentTrack?.artist || 'Pendengar TAKT'}
+            trackTitle={player.currentTrack?.title || 'KLYX Audio'}
+            artist={player.currentTrack?.artist || 'Pendengar KLYX'}
             currentTrack={player.currentTrack}
             availableTracks={[
               ...recentlyPlayed,
@@ -2129,7 +2373,7 @@ export default function App() {
               studioCustomLyrics ||
               player.lyrics?.synced?.slice(0, 4).map((l) => l.text) || [
                 'Dengarkan musik tanpa batas',
-                'Dengan ruang gelap hangat TAKT',
+                'Dengan ruang gelap hangat KLYX',
               ]
             }
             playback={{
@@ -2141,13 +2385,105 @@ export default function App() {
               togglePlayPause: player.togglePlayPause,
               getAnalyserNode: player.getAnalyserNode,
               getAudioCaptureStream: player.getAudioCaptureStream,
+              getActiveAudioUrl: player.getActiveAudioUrl,
+              getActiveChannel: player.getActiveChannel,
             }}
+            onOpenCam={() => setCamOpen(true)}
             onClose={() => {
               setStudioOpen(false);
               setStudioCustomLyrics(null);
             }}
           />
         </Suspense>
+      )}
+
+      {/* KLYX v6 Volume Booster Modal (100% - 400% + Limiter + Safety Gate) */}
+      {boosterOpen && (
+        <Suspense fallback={null}>
+          <VolumeBoosterModal
+            open={boosterOpen}
+            onClose={() => setBoosterOpen(false)}
+            boostPercent={player.boostPercent}
+            onChangeBoostPercent={player.setBoostPercent}
+            limiterActive={player.boostLimiterActive}
+            unsupportedReason={player.boostUnsupportedReason}
+            onSwitchToBoostableSource={() => void player.switchToBoostableSource()}
+            currentTrackId={player.currentTrack?.id ?? null}
+            currentTrackTitle={player.currentTrack?.title ?? null}
+            perTrackSavedPercent={player.perTrackBoostPercent}
+            onToggleSavePerTrack={(save) => void player.toggleSavePerTrackBoost(save)}
+            boostRemember={preferences.boostRemember ?? false}
+            onToggleBoostRemember={() =>
+              handleUpdatePreferences({ boostRemember: !(preferences.boostRemember ?? false) })
+            }
+            preferBoostableSource={preferences.boostPreferBoostableSource ?? false}
+            onTogglePreferBoostableSource={() =>
+              handleUpdatePreferences({
+                boostPreferBoostableSource: !(preferences.boostPreferBoostableSource ?? false),
+              })
+            }
+            highBoostConfirmed={highBoostConfirmed}
+            onConfirmHighBoost={() => setHighBoostConfirmed(true)}
+          />
+        </Suspense>
+      )}
+
+      {/* KLYX v6 Cam — Vertical HD Camera + 12 Floating Lyric Filters */}
+      {camOpen && (
+        <Suspense fallback={null}>
+          <KlyxCamModal
+            open={camOpen}
+            onClose={() => setCamOpen(false)}
+            player={player}
+            fallbackTrack={recentlyPlayed[0] || BUILTIN_STUDIO_TRACKS[0] || null}
+          />
+        </Suspense>
+      )}
+
+      {/* K16: One-time opt-in Guest -> Account local backup dialog (default "Nanti", never auto-uploads) */}
+      {guestBackupDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="klyx-guest-backup-title"
+          className="fixed inset-0 z-[92] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-[#151B16] border border-[#C4F135]/30 p-5 space-y-4">
+            <h3 id="klyx-guest-backup-title" className="font-display text-base font-bold text-white">
+              Cadangkan data lokal ke akun?
+            </h3>
+            <p className="text-xs text-white/70 leading-relaxed">
+              Kamu sebelumnya memakai Mode Tamu. Jika ingin, playlist lokal, lagu disukai, dan
+              riwayat dengar dapat dicadangkan ke akun barumu. Tidak ada data yang diunggah otomatis
+              tanpa persetujuanmu.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  markGuestBackupPromptHandled();
+                  setGuestBackupDialogOpen(false);
+                  showToast('Data lokal tetap tersimpan di perangkat ini.');
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+              >
+                Nanti saja
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  markGuestBackupPromptHandled();
+                  setGuestBackupDialogOpen(false);
+                  setSettingsOpen(true);
+                  showToast('Buka Pengaturan > Sinkronkan Sekarang untuk mencadangkan.');
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold cursor-pointer"
+              >
+                Cadangkan
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* TAKT Sosial & DM is now a full-screen primary page (activeTab === 'social') */}
@@ -2171,6 +2507,20 @@ export default function App() {
             onClearSearchHistory={handleClearSearchHistory}
             onReplayIntro={handleReplayIntro}
             onOpenEq={() => setEqOpen(true)}
+            onOpenBooster={() => setBoosterOpen(true)}
+            boostPercent={player.boostPercent}
+            isGuestMode={authState.status !== 'signedIn' && entryChoice === 'guest'}
+            onOpenFrontDoor={() => {
+              clearEntryChoice();
+              prevEntryChoiceRef.current = 'unset';
+              setEntryChoice('unset');
+            }}
+            onSignOutComplete={() => {
+              setSettingsOpen(false);
+              clearEntryChoice();
+              prevEntryChoiceRef.current = 'unset';
+              setEntryChoice('unset');
+            }}
             userProfile={userProfile}
             onUserProfileChange={setUserProfile}
             initialFocusSection={settingsFocusSection}
@@ -2235,7 +2585,7 @@ export default function App() {
           }`}
         >
           <span className="leading-snug">
-            Izinkan TAKT berjalan di latar belakang agar lagu tidak berhenti saat layar mati.
+            Izinkan KLYX berjalan di latar belakang agar lagu tidak berhenti saat layar mati.
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button

@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Camera,
   Check,
   Download,
   Eraser,
+  FileText,
   Film,
   Image as ImageIcon,
   Layers,
   ListMusic,
-  Loader2,
+  Mic,
   Paintbrush,
   Pause,
   Play,
@@ -16,10 +19,40 @@ import {
   Shuffle,
   SlidersHorizontal,
   Trash2,
+  Volume2,
+  VolumeX,
   Wand2,
   X,
 } from 'lucide-react';
 import { mediaProxyUrl } from '../lib/api';
+import {
+  getEffectiveTrackLyrics,
+  resetTrackLyricsToSource,
+  saveAutoTrackLyrics,
+  saveUserTrackLyrics,
+} from '../services/lyrics/lyricsStore';
+import { resolveLyrics } from '../services/lyrics/providers';
+import {
+  formatLyricOriginLabel,
+  isApproximateOrigin,
+  type LyricLine,
+  type LyricOrigin,
+} from '../services/lyrics/types';
+import {
+  StudioLyricsEditorModal,
+  type StudioLyricsEditorMode,
+} from './StudioLyricsEditorModal';
+import {
+  buildExportFileName,
+  estimateExportSizeMb,
+  loadExportAudioPreference,
+  prepareStudioExportAudio,
+  saveExportAudioPreference,
+  selectAdaptiveBitrate,
+  type PreparedStudioAudio,
+  type StudioAudioErrorCode,
+  type StudioAudioExportMode,
+} from '../services/studioAudioSource';
 import {
   applyCardTransformDelta,
   computeSmartSnap,
@@ -54,6 +87,7 @@ import {
   extractClipLyrics,
   formatClipTime,
   getLyricPreviewAt,
+  getVideoCanvasDimensions,
   REELS_TEMPLATES,
   renderReelsVideoFrame,
   SCENE_TRANSITIONS,
@@ -82,6 +116,8 @@ export interface StudioPlaybackBridge {
   togglePlayPause: () => Promise<void>;
   getAnalyserNode: () => AnalyserNode | null;
   getAudioCaptureStream: () => MediaStream | null;
+  getActiveAudioUrl?: () => string | null;
+  getActiveChannel?: () => 'dsp' | 'direct' | 'youtube' | 'native';
 }
 
 interface TaktStudioModalProps {
@@ -93,6 +129,7 @@ interface TaktStudioModalProps {
   defaultLyrics?: string[];
   streakDays?: number;
   playback?: StudioPlaybackBridge;
+  onOpenCam?: () => void;
   onClose: () => void;
 }
 
@@ -163,9 +200,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   artist,
   currentTrack,
   availableTracks = [],
-  defaultLyrics = ['Dengarkan musik tanpa batas', 'Dalam ruang monokrom TAKT'],
+  defaultLyrics = ['Dengarkan musik tanpa batas', 'Dalam ruang monokrom KLYX'],
   streakDays = 7,
   playback,
+  onOpenCam,
   onClose,
 }) => {
   const [dockTab, setDockTab] = useState<StudioDockTab>('media');
@@ -182,6 +220,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const [customNotifs, setCustomNotifs] = useState<CustomNotificationItem[]>(
     DEFAULT_LOCKSCREEN_NOTIFICATIONS
   );
+  const [customClockText, setCustomClockText] = useState('');
+  const [customDateLabel, setCustomDateLabel] = useState('');
+  const [lockscreenIntroSec, setLockscreenIntroSec] = useState<2.5 | 4>(4);
   const [extraScenes, setExtraScenes] = useState<ReelsSceneItem[]>([]);
 
   // Layer 1: Photo / Video + 6 Analog Film LUTs + Blur/Vignette/Grain
@@ -233,14 +274,33 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     streakDays,
   }));
 
-  // Export & Interaction Refs
+  // Export & Interaction State (TAKT v5)
   const [recordingVideo, setRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [exportProgress, setExportProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [exportAudioMode, setExportAudioMode] = useState<StudioAudioExportMode>(() =>
+    loadExportAudioPreference()
+  );
+  const [monitorDuringExport, setMonitorDuringExport] = useState(false);
+  const [wakeLockWarning, setWakeLockWarning] = useState(false);
+  const [audioExportError, setAudioExportError] = useState<{
+    code: StudioAudioErrorCode;
+    message: string;
+    details: string;
+  } | null>(null);
+  const [lowPowerPreview, setLowPowerPreview] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const activeRecorderRef = useRef<MediaRecorder | null>(null);
+  const exportCancelledRef = useRef(false);
 
-  // Chorus clip window ("Ambil Part Enak / Reff")
-  const [clipLength, setClipLength] = useState<15 | 30>(15);
+  const reducedMotion = useMemo(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
+
+  // Chorus clip window ("Ambil Part Enak / Reff") — supports 15s, 30s, 60s (1m)
+  const [clipLength, setClipLength] = useState<15 | 30 | 60>(15);
   const [clipStartSec, setClipStartSec] = useState(0);
   const [partMode, setPartMode] = useState(false);
   const playheadRef = useRef<HTMLDivElement | null>(null);
@@ -250,7 +310,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const initClipKeyRef = useRef<string | null>(null);
 
   const songDuration = Math.max(
-    30,
+    10,
     playback?.duration || currentTrack?.duration || 210
   );
   const clipWindow = useMemo(
@@ -259,7 +319,130 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   );
   const startSec = clipWindow.startSec;
   const endSec = clipWindow.endSec;
-  const syncedLyrics = playback?.syncedLyrics;
+
+  // TAKT v5.1: Per-track resolved + cached + user-editable lyrics with explicit origin (R40, R41, R42)
+  const [studioLyricsLines, setStudioLyricsLines] = useState<LyricLine[]>([]);
+  const [studioLyricsOrigin, setStudioLyricsOrigin] = useState<LyricOrigin>('fallback-unsynced');
+  const [studioLyricsUserEdited, setStudioLyricsUserEdited] = useState(false);
+  const [studioLyricsHasAuto, setStudioLyricsHasAuto] = useState(false);
+  const [studioLyricsResolving, setStudioLyricsResolving] = useState(false);
+  const [lyricsEditorOpen, setLyricsEditorOpen] = useState(false);
+  const [lyricsEditorMode, setLyricsEditorMode] = useState<StudioLyricsEditorMode>('editor');
+
+  const activeTrackId = currentTrack?.id || `${trackTitle}::${artist}`;
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const ctrl = new AbortController();
+
+    const loadLyrics = async () => {
+      setStudioLyricsResolving(true);
+      try {
+        // 1) Check IndexedDB local cache first (user edits ALWAYS win over all automatic sources)
+        const cached = await getEffectiveTrackLyrics(activeTrackId, songDuration);
+        if (cancelled) return;
+        if (cached && (cached.snapshot.lines.length > 0 || cached.snapshot.plainText)) {
+          setStudioLyricsLines(cached.snapshot.lines);
+          setStudioLyricsOrigin(cached.snapshot.origin);
+          setStudioLyricsUserEdited(cached.isUserEdited);
+          setStudioLyricsHasAuto(cached.hasAutoSource);
+          if (cached.snapshot.plainText) {
+            setLyricsText(cached.snapshot.plainText.split('\n').slice(0, 6).join('\n'));
+          }
+          setStudioLyricsResolving(false);
+          return;
+        }
+
+        // 2) Use player's already-synced LRCLIB lines if present
+        if (playback?.syncedLyrics && playback.syncedLyrics.length > 0) {
+          const mapped: LyricLine[] = playback.syncedLyrics.map((l) => ({
+            time: l.time,
+            text: l.text,
+          }));
+          setStudioLyricsLines(mapped);
+          setStudioLyricsOrigin('lrclib-synced');
+          setStudioLyricsUserEdited(false);
+          setStudioLyricsHasAuto(true);
+          void saveAutoTrackLyrics(activeTrackId, songDuration, {
+            lines: mapped,
+            plainText: mapped.map((l) => l.text).join('\n'),
+            syncedRaw: null,
+            origin: 'lrclib-synced',
+            originLabel: formatLyricOriginLabel('lrclib-synced'),
+            confidence: 'high',
+            isSynced: true,
+            isApproximate: false,
+          });
+          setStudioLyricsResolving(false);
+          return;
+        }
+
+        // 3) Run multi-provider lyrics ladder (LRCLIB scored -> YouTube Captions -> Lyrics.ovh)
+        const { result } = await resolveLyrics(
+          {
+            trackId: activeTrackId,
+            title: currentTrack?.title || trackTitle,
+            artist: currentTrack?.artist || artist,
+            album: currentTrack?.album,
+            durationSec: songDuration,
+            videoId: currentTrack?.videoId,
+          },
+          { signal: ctrl.signal }
+        );
+        if (cancelled) return;
+
+        if (result) {
+          setStudioLyricsLines(result.lines);
+          setStudioLyricsOrigin(result.origin);
+          setStudioLyricsUserEdited(false);
+          setStudioLyricsHasAuto(true);
+          if (result.plainText) {
+            setLyricsText(result.plainText.split('\n').slice(0, 6).join('\n'));
+          }
+          void saveAutoTrackLyrics(activeTrackId, songDuration, {
+            lines: result.lines,
+            plainText: result.plainText,
+            syncedRaw: result.syncedRaw,
+            origin: result.origin,
+            originLabel: result.originLabel,
+            confidence: result.confidence,
+            isSynced: result.isSynced,
+            isApproximate: result.isApproximate,
+          });
+        } else {
+          setStudioLyricsLines([]);
+          setStudioLyricsOrigin('fallback-unsynced');
+          setStudioLyricsUserEdited(false);
+          setStudioLyricsHasAuto(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setStudioLyricsLines([]);
+          setStudioLyricsOrigin('fallback-unsynced');
+        }
+      } finally {
+        if (!cancelled) setStudioLyricsResolving(false);
+      }
+    };
+
+    void loadLyrics();
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
+  }, [open, activeTrackId, songDuration, currentTrack?.title, currentTrack?.artist, currentTrack?.album, currentTrack?.videoId, trackTitle, artist, playback?.syncedLyrics]);
+
+  const effectiveSyncedLyrics: SyncedLyricLine[] = useMemo(() => {
+    if (studioLyricsLines.length > 0) {
+      return studioLyricsLines.map((l) => ({ time: l.time, text: l.text }));
+    }
+    return playback?.syncedLyrics ?? [];
+  }, [studioLyricsLines, playback?.syncedLyrics]);
+
+  const syncedLyrics = effectiveSyncedLyrics;
+  const hasTimestampedLyrics = effectiveSyncedLyrics.length > 0;
+
   const clipLines = useMemo(
     () => extractClipLyrics(syncedLyrics, startSec, endSec),
     [endSec, startSec, syncedLyrics]
@@ -272,6 +455,46 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     () => buildPseudoWaveform(currentTrack?.id || trackTitle, 96, syncedLyrics, songDuration),
     [currentTrack?.id, songDuration, syncedLyrics, trackTitle]
   );
+
+  const handleApplyEditorLyrics = useCallback(
+    (nextLines: LyricLine[], nextOrigin: LyricOrigin, nextPlain?: string | null) => {
+      setStudioLyricsLines(nextLines);
+      setStudioLyricsOrigin(nextOrigin);
+      setStudioLyricsUserEdited(true);
+      if (nextPlain) {
+        setLyricsText(nextPlain.split('\n').slice(0, 6).join('\n'));
+      }
+      void saveUserTrackLyrics(activeTrackId, songDuration, {
+        lines: nextLines,
+        plainText: nextPlain ?? nextLines.map((l) => l.text).join('\n'),
+        syncedRaw: null,
+        origin: nextOrigin,
+        originLabel: formatLyricOriginLabel(nextOrigin),
+        confidence: nextOrigin === 'manual' ? 'high' : 'medium',
+        isSynced: nextLines.length > 0,
+        isApproximate: isApproximateOrigin(nextOrigin),
+      });
+      setStatusMessage(
+        `Lirik diterapkan (${formatLyricOriginLabel(nextOrigin)} · ${nextLines.length} baris).`
+      );
+    },
+    [activeTrackId, songDuration]
+  );
+
+  const handleResetLyricsToSource = useCallback(async () => {
+    const restored = await resetTrackLyricsToSource(activeTrackId, songDuration);
+    if (restored) {
+      setStudioLyricsLines(restored.lines);
+      setStudioLyricsOrigin(restored.origin);
+      setStudioLyricsUserEdited(false);
+      setStatusMessage(`Lirik dikembalikan ke sumber (${restored.originLabel}).`);
+    } else {
+      setStudioLyricsLines([]);
+      setStudioLyricsOrigin('fallback-unsynced');
+      setStudioLyricsUserEdited(false);
+      setStatusMessage('Suntingan lokal dihapus.');
+    }
+  }, [activeTrackId, songDuration]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -353,8 +576,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       return [
         {
           id: currentTrack?.id || 'current',
-          title: trackTitle || 'TAKT Audio',
-          artist: artist || 'Pendengar TAKT',
+          title: trackTitle || 'KLYX Audio',
+          artist: artist || 'Pendengar KLYX',
           durationSec: currentTrack?.duration || 214,
           coverImage: currentTrack ? loadedCovers[currentTrack.id] || null : null,
         },
@@ -385,43 +608,62 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     [currentTrack]
   );
 
-  // Build Viral Reels config helper
+  const actualClipLenSec = Math.max(1, endSec - startSec);
+  const hasSyncedLyrics = Boolean(syncedLyrics && syncedLyrics.length > 0 && clipLines.length > 0);
+
+  // Build Viral Reels config helper — single source of truth for preview AND export (R18)
   const buildReelsConfig = useCallback(
-    () => ({
+    (forExport = false) => ({
       template: reelsTemplate,
       aspect: videoAspect,
-      trackTitle: trackTitle || 'TAKT Audio',
-      artist: artist || 'Pendengar TAKT',
+      trackTitle: trackTitle || 'KLYX Audio',
+      artist: artist || 'Pendengar KLYX',
       bpm: trackBpm,
       lyricLines: parsedLines,
       coverImage: activeCoverImg,
       backgroundMedia: videoReady && videoElRef.current ? videoElRef.current : photoImg,
       scenes: extraScenes,
       notifications: customNotifs,
+      clockText: customClockText.trim() || undefined,
+      dateLabel: customDateLabel.trim() || undefined,
+      lockscreenTiming: {
+        clipDurationSec: actualClipLenSec,
+        lockscreenEndMs: lockscreenIntroSec * 1000,
+        morphDurationMs: lockscreenIntroSec >= 4 ? 2000 : 800,
+      },
+      hasSyncedLyrics,
       particleStyle,
       beatEffect,
       beatIntensity,
       transition: sceneTransition,
       bodyMotionFilter,
       startSec,
-      clipDurationSec: endSec - startSec,
+      clipDurationSec: actualClipLenSec,
       songDurationSec: songDuration,
       clipLines,
       beatTimeOffsetMs: startSec * 1000,
+      reducedMotion: forExport ? false : reducedMotion,
+      lowPowerPreview: forExport ? false : lowPowerPreview,
     }),
     [
       activeCoverImg,
+      actualClipLenSec,
       artist,
       beatEffect,
       beatIntensity,
       bodyMotionFilter,
       clipLines,
+      customClockText,
+      customDateLabel,
       customNotifs,
-      endSec,
       extraScenes,
+      hasSyncedLyrics,
+      lockscreenIntroSec,
+      lowPowerPreview,
       parsedLines,
       particleStyle,
       photoImg,
+      reducedMotion,
       reelsTemplate,
       sceneTransition,
       songDuration,
@@ -463,8 +705,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const buildRenderConfig = useCallback(
     (forExport = false): StudioPosterConfig => ({
       aspect,
-      trackTitle: trackTitle || 'TAKT Audio',
-      artist: artist || 'Pendengar TAKT',
+      trackTitle: trackTitle || 'KLYX Audio',
+      artist: artist || 'Pendengar KLYX',
       lyricLines: parsedLines,
       tracks: selectedStudioTracks,
       coverImage: activeCoverImg,
@@ -519,7 +761,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     buildRenderConfig,
     playback,
     startSec,
-    clipLength,
+    actualClipLenSec,
     partMode,
     reelsTemplate,
     videoReady,
@@ -531,7 +773,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       buildRenderConfig,
       playback,
       startSec,
-      clipLength,
+      actualClipLenSec,
       partMode,
       reelsTemplate,
       videoReady,
@@ -539,16 +781,30 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     };
   });
 
-  // LIVE 60FPS PREVIEW: real audio clock when the part is playing, simulated clock otherwise
+  // LIVE PREVIEW: real audio clock when playing, simulated clock otherwise + adaptive >=30fps throttling
   useEffect(() => {
     if (!open || recordingVideo) return;
     let rafId = 0;
-    simBaseRef.current = performance.now();
+    let lastFrameMs = performance.now();
+    let slowFrames = 0;
+    simBaseRef.current = lastFrameMs;
     const loop = () => {
       const canvas = canvasRef.current;
       const L = liveRef.current;
       const nowMs = performance.now();
-      const len = L.clipLength;
+      const frameDelta = nowMs - lastFrameMs;
+      lastFrameMs = nowMs;
+      if (frameDelta > 38 && frameDelta < 500) {
+        slowFrames += 1;
+        if (slowFrames >= 24) {
+          setLowPowerPreview(true);
+          slowFrames = 0;
+        }
+      } else {
+        slowFrames = Math.max(0, slowFrames - 1);
+      }
+
+      const len = Math.max(1, L.actualClipLenSec);
       const pb = L.playback;
       let elapsedSec = ((nowMs - simBaseRef.current) / 1000) % len;
       let live = false;
@@ -560,7 +816,6 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           elapsedSec = Math.max(0, t - L.startSec);
           live = true;
         } else if (L.partMode && nowMs - lastSeekRef.current > 900) {
-          // Auto-loop the chosen part
           lastSeekRef.current = nowMs;
           pb.seekTo(L.startSec);
         }
@@ -577,7 +832,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         if (L.reelsTemplate !== 'poster-3d') {
           renderReelsVideoFrame(
             canvas,
-            { ...L.buildReelsConfig(), analyserNode: live ? pb?.getAnalyserNode() ?? null : null },
+            { ...L.buildReelsConfig(false), analyserNode: live ? pb?.getAnalyserNode() ?? null : null },
             elapsedSec * 1000
           );
         } else if (live || L.videoReady) {
@@ -842,7 +1097,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
         await nav.share({
           title: `${trackTitle} — ${artist}`,
-          text: `LISTEN ON TAKT · ${trackTitle}`,
+          text: `LISTEN ON KLYX · ${trackTitle}`,
           files: [file],
         });
         setStatusMessage('Berhasil dibagikan ke Story / Status!');
@@ -904,49 +1159,130 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }
   };
 
-  const handleExportVideoStory = async () => {
+  const handleCancelExport = () => {
+    exportCancelledRef.current = true;
+    try {
+      exportAbortRef.current?.abort();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (activeRecorderRef.current && activeRecorderRef.current.state !== 'inactive') {
+        activeRecorderRef.current.stop();
+      }
+    } catch {
+      /* ignore */
+    }
+    setStatusMessage('Ekspor video dibatalkan.');
+  };
+
+  const handleExportVideoStory = async (overrideMode?: StudioAudioExportMode) => {
     const canvas = canvasRef.current;
     if (!canvas || typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
       setStatusMessage('Perangkat tidak mendukung rekam video; gunakan Simpan PNG HD.');
       return;
     }
 
-    const lenSec = clipLength;
+    const mode: StudioAudioExportMode = overrideMode ?? exportAudioMode;
+    const includeAudio = mode === 'with-audio';
+    const lenSec = Math.max(1, actualClipLenSec);
     const VIDEO_DURATION_MS = lenSec * 1000;
     const pb = playback;
     const wasPlaying = Boolean(pb?.isPlaying);
+    const abortCtrl = new AbortController();
+    exportAbortRef.current = abortCtrl;
+    exportCancelledRef.current = false;
+    setAudioExportError(null);
     setRecordingVideo(true);
-    setRecordingSeconds(lenSec);
+    setRecordingSeconds(Math.ceil(lenSec));
     setExportProgress(0);
     setBrushMode('off');
     setPartMode(false);
-    setStatusMessage(`Menyiapkan ekspor ${lenSec} detik (${formatClipTime(startSec)} – ${formatClipTime(endSec)})...`);
+    setStatusMessage(
+      `Menyiapkan ekspor ${Math.round(lenSec)} detik (${includeAudio ? 'Dengan lagu' : 'Tanpa lagu'})...`
+    );
 
-    let audioStarted = false;
+    let preparedAudio: PreparedStudioAudio | null = null;
+    let pausedMainPlayer = false;
+    let wakeLock: { release?: () => Promise<void> } | null = null;
+
     try {
-      // Enforce full HD 1080p canvas resolution before capturing stream
-      const dims = getStudioDimensions(aspect);
+      // Acquire Screen Wake Lock during long exports (R17)
+      const navWithWake = navigator as Navigator & {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release?: () => Promise<void> }> };
+      };
+      if (navWithWake.wakeLock?.request) {
+        try {
+          wakeLock = await navWithWake.wakeLock.request('screen');
+          setWakeLockWarning(false);
+        } catch {
+          setWakeLockWarning(true);
+        }
+      } else {
+        setWakeLockWarning(true);
+      }
+
+      // Unified resolution matching preview template exactly (R18)
+      const dims =
+        reelsTemplate !== 'poster-3d'
+          ? getVideoCanvasDimensions(videoAspect)
+          : getStudioDimensions(aspect);
       canvas.width = dims.width;
       canvas.height = dims.height;
 
-      // Start the song exactly at startSec
-      if (pb) {
-        pb.seekTo(startSec);
-        if (!pb.isPlaying) {
+      // Prepare audio source ONLY when "Dengan lagu" is selected (R14, R15, R16)
+      if (includeAudio) {
+        // Pause main player if we decode independently to avoid double playback
+        const activeUrl = pb?.getActiveAudioUrl?.() ?? null;
+        if (pb?.isPlaying && activeUrl) {
           await pb.togglePlayPause();
-          audioStarted = true;
+          pausedMainPlayer = true;
         }
-        await new Promise((r) => window.setTimeout(r, 450));
+
+        const audioRes = await prepareStudioExportAudio({
+          startSec,
+          lenSec,
+          audioUrl: activeUrl,
+          activeChannel: pb?.getActiveChannel?.(),
+          videoId: currentTrack?.videoId ?? null,
+          monitorAudio: monitorDuringExport,
+          signal: abortCtrl.signal,
+          getLiveCaptureStream: pb?.getAudioCaptureStream,
+          getLiveAnalyserNode: pb?.getAnalyserNode,
+          getLivePlaybackTime: pb?.getPlaybackTime,
+          onStatus: (m) => setStatusMessage(m),
+        });
+
+        if (!audioRes.ok) {
+          if (audioRes.code === 'ABORTED' || exportCancelledRef.current) {
+            setStatusMessage('Ekspor video dibatalkan.');
+            return;
+          }
+          // Strategy C: NEVER silently export without audio — prompt user with explicit options
+          setAudioExportError({
+            code: audioRes.code,
+            message: audioRes.message,
+            details: audioRes.details,
+          });
+          setStatusMessage(`Audio gagal disiapkan (${audioRes.code}). Pilih tindakan di bawah.`);
+          return;
+        }
+        preparedAudio = audioRes;
       }
 
-      const videoStream = canvas.captureStream(60);
-      const audioStream = pb?.getAudioCaptureStream() ?? null;
-      const audioTracks = audioStream ? audioStream.getAudioTracks() : [];
+      if (exportCancelledRef.current || abortCtrl.signal.aborted) {
+        return;
+      }
+
+      const targetFps = lenSec >= 45 ? 30 : 60;
+      const videoStream = canvas.captureStream(targetFps);
+      const audioTracks =
+        includeAudio && preparedAudio ? preparedAudio.stream.getAudioTracks() : [];
       const stream =
-        audioTracks.length > 0
+        includeAudio && audioTracks.length > 0
           ? new MediaStream([...videoStream.getVideoTracks(), ...audioTracks])
           : videoStream;
-      const hasAudio = audioTracks.length > 0;
+      const hasAudio = includeAudio && audioTracks.length > 0;
 
       const codecPriority = hasAudio
         ? [
@@ -965,34 +1301,52 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           ];
       const mimeType = codecPriority.find((t) => MediaRecorder.isTypeSupported(t)) || 'video/webm';
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const bitratePlan = selectAdaptiveBitrate(lenSec, 0);
+
       let recorder: MediaRecorder;
       try {
         recorder = new MediaRecorder(stream, {
           mimeType,
-          videoBitsPerSecond: 14_000_000,
-          ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
+          videoBitsPerSecond: bitratePlan.videoBitsPerSecond,
+          ...(hasAudio ? { audioBitsPerSecond: bitratePlan.audioBitsPerSecond } : {}),
         });
       } catch {
         recorder = new MediaRecorder(stream, { mimeType });
       }
+      activeRecorderRef.current = recorder;
+
       const chunks: BlobPart[] = [];
+      let totalChunkBytes = 0;
       recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
+        if (exportCancelledRef.current) return;
+        if (ev.data.size > 0) {
+          chunks.push(ev.data);
+          totalChunkBytes += ev.data.size;
+        }
       };
 
-      const fileName = `takt-story-${lenSec}s-1080p60-${Date.now()}.${ext}`;
+      const fileName = buildExportFileName(trackTitle, lenSec, hasAudio, ext);
+      let stalledError: string | null = null;
+
       const done = new Promise<void>((resolve) => {
         recorder.onstop = () => {
           void (async () => {
+            if (exportCancelledRef.current || stalledError) {
+              chunks.length = 0;
+              resolve();
+              return;
+            }
             const blob = new Blob(chunks, { type: mimeType });
             const file = new File([blob], fileName, { type: mimeType });
-            const nav = navigator as Navigator & { canShare?: (data: { files?: File[] }) => boolean };
+            const nav = navigator as Navigator & {
+              canShare?: (data: { files?: File[] }) => boolean;
+            };
             let shared = false;
             if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
               try {
                 await nav.share({
                   title: `${trackTitle} — ${artist}`,
-                  text: `LISTEN ON TAKT · ${trackTitle}`,
+                  text: `LISTEN ON KLYX · ${trackTitle}`,
                   files: [file],
                 });
                 shared = true;
@@ -1014,34 +1368,56 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       });
 
       const reelsExportConfig = {
-        ...buildReelsConfig(),
-        analyserNode: hasAudio ? pb?.getAnalyserNode() ?? null : null,
+        ...buildReelsConfig(true),
+        analyserNode: hasAudio ? preparedAudio?.analyser ?? null : null,
       };
       const exportConfig = buildRenderConfig(true);
+
       setStatusMessage(
         hasAudio
-          ? `Merekam Full HD 1080p 60FPS + audio · ${lenSec} detik...`
-          : `Merekam Full HD 1080p 60FPS (video saja — audio sumber ini tidak bisa ditangkap) · ${lenSec} detik...`
+          ? `Merekam ${dims.width}×${dims.height} ${targetFps}FPS + audio · ${Math.round(lenSec)} detik...`
+          : `Merekam ${dims.width}×${dims.height} ${targetFps}FPS (tanpa lagu) · ${Math.round(lenSec)} detik...`
       );
 
-      recorder.start(250);
+      // 1-second timeslice keeps memory bounded on 60s exports (R17)
+      recorder.start(1000);
+      preparedAudio?.start();
+
       const startMs = performance.now();
+      let lastTickMs = startMs;
 
       const animateFrame = () => {
-        const wall = performance.now() - startMs;
-        // Prefer the audio clock so lyrics stay locked to the song
-        let elapsed = wall;
-        if (pb && hasAudio) {
-          const t = pb.getPlaybackTime();
-          if (t >= startSec - 0.2 && t <= endSec + 0.5) elapsed = Math.max(0, (t - startSec) * 1000);
-        }
-        const pct = Math.min(100, Math.round((wall / VIDEO_DURATION_MS) * 100));
-        setExportProgress(pct);
-        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - wall) / 1000)));
-        if (wall >= VIDEO_DURATION_MS) {
-          recorder.stop();
+        if (exportCancelledRef.current || abortCtrl.signal.aborted) {
+          if (recorder.state !== 'inactive') recorder.stop();
           return;
         }
+        const now = performance.now();
+        const gap = now - lastTickMs;
+        lastTickMs = now;
+        // Detect tab backgrounding / severe stall (> 1.4s frame freeze)
+        if (gap > 1400) {
+          stalledError =
+            'Ekspor terhenti karena tab berpindah ke latar belakang. Tetap buka halaman ini saat merekam lalu coba lagi.';
+          if (recorder.state !== 'inactive') recorder.stop();
+          return;
+        }
+
+        const wall = now - startMs;
+        // Anchor video timeline to the audio clock when recording with audio (R15)
+        const elapsed =
+          hasAudio && preparedAudio && preparedAudio.strategy === 'fetch-decode'
+            ? preparedAudio.getElapsedMs()
+            : wall;
+
+        const pct = Math.min(100, Math.round((Math.max(wall, elapsed) / VIDEO_DURATION_MS) * 100));
+        setExportProgress(pct);
+        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - Math.max(wall, elapsed)) / 1000)));
+
+        if (wall >= VIDEO_DURATION_MS || elapsed >= VIDEO_DURATION_MS) {
+          if (recorder.state !== 'inactive') recorder.stop();
+          return;
+        }
+
         if (reelsTemplate !== 'poster-3d') {
           renderReelsVideoFrame(canvas, reelsExportConfig, elapsed);
         } else {
@@ -1051,14 +1427,33 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       };
       window.requestAnimationFrame(animateFrame);
       await done;
+
+      if (stalledError) {
+        setStatusMessage(stalledError);
+        return;
+      }
+      if (exportCancelledRef.current) {
+        setStatusMessage('Ekspor dibatalkan; berkas sementara telah dibersihkan.');
+        return;
+      }
+
+      const finalMb = (totalChunkBytes / (1024 * 1024)).toFixed(1);
       setExportProgress(100);
       setStatusMessage(
-        `Video Full HD 1080p 60FPS (${ext.toUpperCase()}${hasAudio ? ' + audio' : ''}) siap dibagikan!`
+        `Selesai! ${fileName} (${finalMb} MB · ${hasAudio ? 'Dengan lagu' : 'Tanpa lagu'}) siap dibagikan.`
       );
-    } catch {
-      setStatusMessage('Gagal merekam video di perangkat ini.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Galat tidak diketahui';
+      setStatusMessage(`Gagal merekam video: ${msg}`);
     } finally {
-      if (pb && audioStarted && !wasPlaying) {
+      activeRecorderRef.current = null;
+      exportAbortRef.current = null;
+      preparedAudio?.dispose();
+      if (wakeLock?.release) {
+        void wakeLock.release().catch(() => {});
+      }
+      setWakeLockWarning(false);
+      if (pb && pausedMainPlayer && wasPlaying && !pb.isPlaying) {
         try {
           await pb.togglePlayPause();
         } catch {
@@ -1075,7 +1470,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="TAKT Studio Pro Max"
+      aria-label="KLYX Studio Pro Max"
       className="fixed inset-0 z-[92] bg-[#090909] text-[#FFFFFF] flex flex-col pt-safe pb-safe overflow-hidden select-none"
     >
       {/* Hidden looping video source for Video Story backgrounds */}
@@ -1101,19 +1496,33 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup TAKT Studio"
+            aria-label="Tutup KLYX Studio"
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
           <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90">
-            TAKT STUDIO
+            KLYX STUDIO
           </span>
+          {onOpenCam && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                onClose();
+                onOpenCam();
+              }}
+              className="h-7 px-2.5 rounded-full bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Kamera</span>
+            </button>
+          )}
         </div>
 
-        {/* Aspect Ratio Toggle (9:16 · 1:1 · 16:9) */}
+        {/* Aspect Ratio Toggle (9:16 · 4:3 · 1:1 · 16:9) */}
         <div className="flex items-center rounded-full bg-white/[0.07] p-0.5 border border-white/[0.08]">
-          {(['9:16', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
+          {(['9:16', '4:3', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
             <button
               key={r}
               type="button"
@@ -1189,21 +1598,26 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
               <span className="text-[10px] text-white/45 truncate">Pilih part enak / reff</span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              {([15, 30] as const).map((len) => (
+              {([
+                [15, '15d'],
+                [30, '30d'],
+                [60, '1m'],
+              ] as const).map(([len, label]) => (
                 <button
                   key={len}
                   type="button"
+                  disabled={recordingVideo}
                   onClick={() => {
                     triggerHaptic(4);
                     setClipLength(len);
                   }}
-                  className={`h-6 px-2 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                  className={`h-6 px-2 rounded-full text-[10.5px] font-bold border cursor-pointer disabled:opacity-45 ${
                     clipLength === len
                       ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
                       : 'bg-[#090909] text-white/70 border-white/[0.12]'
                   }`}
                 >
-                  {len}d
+                  {label}
                 </button>
               ))}
               <button
@@ -1265,13 +1679,90 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             />
           </div>
 
-          <p className="text-[10.5px] text-white/65 truncate">
-            <span className="font-mono text-white/40 mr-1.5">♪ {formatClipTime(startSec)}</span>
-            {previewLyric ||
-              (syncedLyrics && syncedLyrics.length > 0
-                ? '…'
-                : 'Lirik tersinkron belum tersedia untuk lagu ini')}
-          </p>
+          {/* R41 & R42: Origin Label (dock-only, never exported to video) + 3-button empty state */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <p className="text-white/70 truncate min-w-0 flex-1">
+                <span className="font-mono text-white/40 mr-1.5">♪ {formatClipTime(startSec)}</span>
+                {previewLyric ||
+                  (studioLyricsResolving
+                    ? 'Mencari lirik bertimestamp...'
+                    : hasTimestampedLyrics
+                      ? '…'
+                      : 'Belum ada lirik bertimestamp untuk lagu ini')}
+              </p>
+              <div className="flex items-center gap-2 shrink-0 text-[10.5px] text-white/60">
+                <span>
+                  {studioLyricsResolving
+                    ? 'Memeriksa sumber…'
+                    : hasTimestampedLyrics
+                      ? formatLyricOriginLabel(studioLyricsOrigin)
+                      : 'Tidak tersinkron'}
+                </span>
+                {studioLyricsUserEdited && studioLyricsHasAuto && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleResetLyricsToSource()}
+                      className="text-white/75 hover:text-white underline underline-offset-2 cursor-pointer"
+                    >
+                      Reset ke sumber
+                    </button>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLyricsEditorMode(hasTimestampedLyrics ? 'editor' : 'paste');
+                    setLyricsEditorOpen(true);
+                  }}
+                  className="font-semibold text-white hover:underline underline-offset-2 cursor-pointer"
+                >
+                  Edit lirik
+                </button>
+              </div>
+            </div>
+
+            {!studioLyricsResolving && !hasTimestampedLyrics && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLyricsEditorMode('transcribe');
+                    setLyricsEditorOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Transkripsi otomatis</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLyricsEditorMode('paste');
+                    setLyricsEditorOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Tempel lirik</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLyricsEditorMode('tap');
+                    setLyricsEditorOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Ketuk-sinkron</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 5-Tab Navigation Bar */}
@@ -1346,29 +1837,54 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
               {/* Viral Reels Template-Specific Controls */}
               {reelsTemplate === 'lockscreen-lyrics' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
-                  <input
-                    type="text"
-                    value={customNotifs[0]?.sender || ''}
-                    onChange={(e) =>
-                      setCustomNotifs((prev) =>
-                        prev.map((n, i) => (i === 0 ? { ...n, sender: e.target.value } : n))
-                      )
-                    }
-                    placeholder="Pengirim notifikasi..."
-                    className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
-                  />
-                  <input
-                    type="text"
-                    value={customNotifs[0]?.message || ''}
-                    onChange={(e) =>
-                      setCustomNotifs((prev) =>
-                        prev.map((n, i) => (i === 0 ? { ...n, message: e.target.value } : n))
-                      )
-                    }
-                    placeholder="Isi notifikasi custom..."
-                    className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
-                  />
+                <div className="space-y-2 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={customNotifs[0]?.sender || ''}
+                      onChange={(e) =>
+                        setCustomNotifs((prev) =>
+                          prev.map((n, i) => (i === 0 ? { ...n, sender: e.target.value } : n))
+                        )
+                      }
+                      placeholder="Pengirim notifikasi..."
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                    />
+                    <input
+                      type="text"
+                      value={customNotifs[0]?.message || ''}
+                      onChange={(e) =>
+                        setCustomNotifs((prev) =>
+                          prev.map((n, i) => (i === 0 ? { ...n, message: e.target.value } : n))
+                        )
+                      }
+                      placeholder="Isi notifikasi custom..."
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={customClockText}
+                      onChange={(e) => setCustomClockText(e.target.value)}
+                      placeholder="Jam (mis. 22:30)"
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                    />
+                    <input
+                      type="text"
+                      value={customDateLabel}
+                      onChange={(e) => setCustomDateLabel(e.target.value)}
+                      placeholder="Tanggal custom..."
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setLockscreenIntroSec((v) => (v === 4 ? 2.5 : 4))}
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.14] px-2 text-[11px] font-bold text-white/85 cursor-pointer"
+                    >
+                      Intro: {lockscreenIntroSec}d
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1847,7 +2363,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     ['showMoodBpm', 'Mood & BPM'],
                     ['showLocation', 'Lokasi'],
                     ['showStreak', `Streak 🔥 ${stamps.streakDays ?? 7}`],
-                    ['showListenTag', 'LISTEN ON TAKT'],
+                    ['showListenTag', 'LISTEN ON KLYX'],
                   ] as const
                 ).map(([key, label]) => {
                   const active = Boolean(stamps[key]);
@@ -1900,48 +2416,197 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 5: EKSPOR & BAGIKAN */}
+          {/* TAB 5: EKSPOR & BAGIKAN (TAKT v5 — Dengan/Tanpa Lagu + Klip hingga 1m) */}
           {dockTab === 'export' && (
             <div className="max-w-2xl mx-auto space-y-2.5">
+              {/* Explicit Audio Mode Toggle (R14) */}
+              <div className="rounded-xl bg-[#090909] border border-white/[0.10] p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-white/85">Isi audio</span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Mode audio ekspor video"
+                    className="inline-flex rounded-full bg-white/[0.06] p-0.5 border border-white/[0.10]"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={exportAudioMode === 'with-audio'}
+                      disabled={recordingVideo}
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setExportAudioMode('with-audio');
+                        saveExportAudioPreference('with-audio');
+                        setAudioExportError(null);
+                      }}
+                      className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        exportAudioMode === 'with-audio'
+                          ? 'bg-[#FFFFFF] text-[#090909]'
+                          : 'text-white/70 hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Dengan lagu</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={exportAudioMode === 'silent'}
+                      disabled={recordingVideo}
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setExportAudioMode('silent');
+                        saveExportAudioPreference('silent');
+                        setAudioExportError(null);
+                      }}
+                      className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        exportAudioMode === 'silent'
+                          ? 'bg-[#FFFFFF] text-[#090909]'
+                          : 'text-white/70 hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>Tanpa lagu</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-white/55">
+                  <span>
+                    {exportAudioMode === 'with-audio'
+                      ? 'Audio lagu ditanamkan langsung ke berkas video (sinkron dari dekoder terpisah).'
+                      : 'Video murni tanpa trek audio — siap diisi ulang audio di TikTok / Reels.'}
+                  </span>
+                  <span className="font-mono text-white/75 shrink-0">
+                    ~
+                    {estimateExportSizeMb(
+                      actualClipLenSec,
+                      selectAdaptiveBitrate(actualClipLenSec).videoBitsPerSecond,
+                      exportAudioMode === 'with-audio'
+                    )}{' '}
+                    MB · {Math.round(actualClipLenSec)}d
+                  </span>
+                </div>
+
+                {exportAudioMode === 'with-audio' && (
+                  <label className="inline-flex items-center gap-2 text-[11px] text-white/75 cursor-pointer pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={monitorDuringExport}
+                      disabled={recordingVideo}
+                      onChange={(e) => setMonitorDuringExport(e.target.checked)}
+                      className="accent-[#FFFFFF]"
+                    />
+                    <span>Dengarkan audio saat merekam (default senyap)</span>
+                  </label>
+                )}
+              </div>
+
+              {/* Strategy C: Explicit Classified Audio Failure Dialog (NEVER silent fallback!) */}
+              {audioExportError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-[#1A1113] border border-rose-400/40 p-3 space-y-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-rose-100">
+                        Audio tidak dapat diekspor ({audioExportError.code})
+                      </p>
+                      <p className="text-[11px] text-rose-200/80 mt-0.5">
+                        {audioExportError.message}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAudioExportError(null);
+                        void handleExportVideoStory('silent');
+                      }}
+                      className="h-9 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-extrabold cursor-pointer"
+                    >
+                      Lanjut tanpa lagu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAudioExportError(null);
+                        void handleExportVideoStory('with-audio');
+                      }}
+                      className="h-9 px-3 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[#FFFFFF] text-[11px] font-bold cursor-pointer"
+                    >
+                      Coba lagi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAudioExportError(null)}
+                      className="h-9 px-3 rounded-full bg-white/[0.06] text-white/75 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={handleExportPng}
-                  className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Simpan PNG HD</span>
                 </button>
+                {recordingVideo ? (
+                  <button
+                    type="button"
+                    onClick={handleCancelExport}
+                    className="h-11 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Batal ({recordingSeconds}d · {exportProgress}%)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleExportVideoStory()}
+                    className="h-11 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Film className="w-4 h-4 text-[#FFFFFF]" />
+                    <span>
+                      Ekspor {Math.round(actualClipLenSec)}d (
+                      {exportAudioMode === 'with-audio' ? 'Audio' : 'Senyap'})
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={recordingVideo}
-                  onClick={() => void handleExportVideoStory()}
-                  className="h-10 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-55 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {recordingVideo ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#FFFFFF]" />
-                  ) : (
-                    <Film className="w-4 h-4 text-[#FFFFFF]" />
-                  )}
-                  <span>
-                    {recordingVideo
-                      ? `Merekam ${recordingSeconds}d · ${exportProgress}%`
-                      : `Ekspor Video ${clipLength} dtk`}
-                  </span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => void handleSharePoster()}
-                  className="h-10 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-45 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Share2 className="w-4 h-4 text-[#FFFFFF]" />
                   <span>Bagikan IG / TikTok / WA</span>
                 </button>
               </div>
+
+              {recordingVideo && wakeLockWarning && (
+                <p className="text-[10.5px] text-amber-200/90 text-center">
+                  Jangan matikan layar atau pindah tab selama perekaman berlangsung.
+                </p>
+              )}
+
               {(recordingVideo || exportProgress > 0) && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10.5px] text-white/65">
-                    <span>{exportProgress >= 100 ? 'Selesai' : 'Mengekspor video + audio'}</span>
+                    <span>
+                      {exportProgress >= 100
+                        ? 'Selesai'
+                        : `Mengekspor video ${exportAudioMode === 'with-audio' ? '+ audio' : '(tanpa lagu)'}`}
+                    </span>
                     <span className="font-mono text-[#FFFFFF]">{exportProgress}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-white/[0.12] overflow-hidden">
@@ -1963,6 +2628,22 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           )}
         </div>
       </div>
+      <StudioLyricsEditorModal
+        open={lyricsEditorOpen}
+        initialMode={lyricsEditorMode}
+        trackTitle={currentTrack?.title || trackTitle}
+        artist={currentTrack?.artist || artist}
+        clipStartSec={startSec}
+        clipEndSec={endSec}
+        lines={studioLyricsLines}
+        origin={studioLyricsOrigin}
+        isUserEdited={studioLyricsUserEdited}
+        hasAutoSource={studioLyricsHasAuto}
+        playback={playback}
+        onApply={handleApplyEditorLyrics}
+        onResetToSource={() => void handleResetLyricsToSource()}
+        onClose={() => setLyricsEditorOpen(false)}
+      />
     </div>
   );
 };

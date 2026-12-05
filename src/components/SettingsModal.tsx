@@ -47,15 +47,28 @@ import { exportDiagReport } from '../lib/diag';
 import { isDesktopElectronRuntime } from '../lib/api';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import {
+  completeManualOAuthCallback,
   getAuthProviderStatus,
   signOutUser,
   startOAuthLogin,
   updateUserAvatarFromGallery,
   type UserAuthProfile,
 } from '../services/auth/oauthManager';
+import { useAuthState } from '../services/auth/authState';
+import {
+  getAuthDiagnostics,
+  supabase,
+  type AuthDiagnosticsSnapshot,
+} from '../services/social/supabaseClient';
 import { mergeCloudSnapshots } from '../services/cloudSync';
 import { exportEncryptedBackup } from '../services/secureBackup';
 import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
+import { clearAllCachedLyrics } from '../services/lyrics/lyricsStore';
+import {
+  isExperimentalLyricProvidersEnabled,
+  setExperimentalLyricProvidersEnabled,
+} from '../services/lyrics/providers';
+import { clearWhisperModelCache } from '../services/lyrics/transcribeClient';
 import { loadKidsModeConfig } from '../services/kidsMode';
 import { loadPrivateSourceConfig } from '../services/privateSource';
 import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
@@ -74,6 +87,11 @@ interface SettingsModalProps {
   onClearSearchHistory: () => void;
   onReplayIntro: () => void;
   onOpenEq?: () => void;
+  onOpenBooster?: () => void;
+  boostPercent?: number;
+  isGuestMode?: boolean;
+  onOpenFrontDoor?: () => void;
+  onSignOutComplete?: () => void;
   userProfile?: UserAuthProfile | null;
   onUserProfileChange?: (profile: UserAuthProfile | null) => void;
   initialFocusSection?: 'diagnostics' | null;
@@ -101,8 +119,14 @@ const THEME_OPTIONS: Array<{ id: NonNullable<AppPreferences['surfaceTheme']>; la
 ];
 
 const ACCENT_OPTIONS: Array<{ id: AccentTheme; label: string; dot: string }> = [
-  { id: 'lime', label: 'Neon Lime', dot: '#FFFFFF' },
+  { id: 'lime', label: 'KLYX Lime', dot: '#C4F135' },
   { id: 'white', label: 'Bone White', dot: '#FFFFFF' },
+];
+
+const INTRO_MODE_OPTIONS: Array<{ id: NonNullable<AppPreferences['introMode']>; label: string }> = [
+  { id: 'full', label: 'Penuh (3d)' },
+  { id: 'short', label: 'Singkat (1,2d)' },
+  { id: 'off', label: 'Mati' },
 ];
 
 const ToggleSwitch: React.FC<{
@@ -144,6 +168,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearSearchHistory,
   onReplayIntro,
   onOpenEq,
+  onOpenBooster,
+  boostPercent = 100,
+  isGuestMode = false,
+  onOpenFrontDoor,
+  onSignOutComplete,
   userProfile = null,
   onUserProfileChange,
   initialFocusSection = null,
@@ -152,10 +181,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
   const offlineUsagePct = Math.min(100, Math.round((offlineUsedBytes / Math.max(1, limitBytes)) * 100));
 
+  const authState = useAuthState();
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagItems, setDiagItems] = useState<SourceDiagnosticItem[]>([]);
   const [diagCopied, setDiagCopied] = useState(false);
+  const [authDiag, setAuthDiag] = useState<AuthDiagnosticsSnapshot | null>(null);
+  const [authDiagCopied, setAuthDiagCopied] = useState(false);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [manualCallbackOpen, setManualCallbackOpen] = useState(false);
+  const [manualCallbackInput, setManualCallbackInput] = useState('');
   const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
@@ -165,6 +203,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const authCaps = getAuthProviderStatus();
   const wrappedSummary = computeWrappedSummary(loadWrappedEvents(), 'all');
   const privateSrc = loadPrivateSourceConfig();
+  const [expLyricsEnabled, setExpLyricsEnabled] = useState<boolean>(() =>
+    isExperimentalLyricProvidersEnabled()
+  );
   const isDesktop = isDesktopElectronRuntime();
   const isNativeAndroid = isNativeAndroidPlayerAvailable();
 
@@ -173,10 +214,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (initialFocusSection === 'diagnostics') {
       setDiagOpen(true);
     }
+    void getAuthDiagnostics().then(setAuthDiag);
     if (isNativeAndroid) {
       void isIgnoringAndroidBatteryOptimizations().then(setIgnoringBatteryOpt);
     }
-  }, [initialFocusSection, isNativeAndroid, open]);
+  }, [authState.status, initialFocusSection, isNativeAndroid, open]);
 
   const handleRunDiagnostics = async () => {
     setDiagLoading(true);
@@ -192,9 +234,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     triggerHaptic(8);
     setAuthNotice(null);
     const res = await startOAuthLogin(provider);
+    void getAuthDiagnostics().then(setAuthDiag);
     if (!res.started && res.message) {
       setAuthNotice(res.message);
     }
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthNotice('Mengirim kode 6 digit...');
+    const res = await supabase.auth.signInWithOtp(otpEmail);
+    void getAuthDiagnostics().then(setAuthDiag);
+    if (res.ok) {
+      setOtpSent(true);
+      setAuthNotice('Kode 6 digit terkirim ke email Anda.');
+    } else {
+      setAuthNotice(res.error || 'Gagal mengirim kode OTP.');
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthNotice('Memverifikasi kode...');
+    const res = await supabase.auth.verifyOtp(otpEmail, otpCode);
+    void getAuthDiagnostics().then(setAuthDiag);
+    if (res.data.session) {
+      setOtpOpen(false);
+      setOtpSent(false);
+      setOtpCode('');
+      setAuthNotice('Berhasil masuk melalui kode OTP email.');
+    } else {
+      setAuthNotice(res.error || 'Kode OTP tidak valid.');
+    }
+  };
+
+  const handleManualCallbackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await completeManualOAuthCallback(manualCallbackInput);
+    void getAuthDiagnostics().then(setAuthDiag);
+    if (res.profile) {
+      onUserProfileChange?.(res.profile);
+      setManualCallbackOpen(false);
+      setManualCallbackInput('');
+    }
+    if (res.message) setAuthNotice(res.message);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -216,7 +299,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     triggerHaptic(8);
     await signOutUser();
     onUserProfileChange?.(null);
-    setAuthNotice('Anda telah keluar. Mode lokal tetap aktif sepenuhnya.');
+    setAuthNotice('Anda telah keluar. Data lokal Anda tetap aman di perangkat ini.');
+    onSignOutComplete?.();
   };
 
   const handleSyncNow = () => {
@@ -284,7 +368,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           className="fixed inset-0 z-[85] bg-[#090909] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Pengaturan TAKT"
+          aria-label="Pengaturan KLYX"
         >
           {/* Sticky Clean Top Header */}
           <header
@@ -408,13 +492,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                       </label>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-base font-bold text-[#FFFFFF]">
-                          Masuk ke TAKT
-                        </h3>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-display text-base font-bold text-[#FFFFFF]">
+                            {isGuestMode ? 'Mode Tamu (Lokal)' : 'Masuk ke KLYX'}
+                          </h3>
+                          {isGuestMode && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 text-[#C4F135] text-[10px] font-bold">
+                              Tamu
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-white/60 leading-snug">
-                          Sinkronkan playlist, riwayat dengar, dan TAKT Sosial lintas perangkat.
+                          Sinkronkan playlist, riwayat dengar, dan KLYX Sosial lintas perangkat.
                         </p>
                       </div>
+                      {onOpenFrontDoor && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenFrontDoor();
+                          }}
+                          className="h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white shrink-0 cursor-pointer"
+                        >
+                          Pintu Depan
+                        </button>
+                      )}
                     </div>
 
                     <div className="space-y-2.5">
@@ -462,29 +565,117 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </button>
                       </div>
 
-                      {/* Incremental Google Scopes (never combined in one request) */}
-                      <div className="grid grid-cols-2 gap-2 pt-1">
+                      {/* Email OTP Fallback + Desktop Manual Callback */}
+                      <div className="space-y-2 pt-1">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void startOAuthLogin('google', { googleExtraScope: 'locker' })}
+                            className="h-11 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
+                          >
+                            Aktifkan Cloud Locker
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void startOAuthLogin('google', { googleExtraScope: 'youtube' })}
+                            className="h-11 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
+                          >
+                            Sync YouTube Music
+                          </button>
+                        </div>
+
                         <button
                           type="button"
-                          onClick={() => void startOAuthLogin('google', { googleExtraScope: 'locker' })}
-                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
+                          onClick={() => setOtpOpen((v) => !v)}
+                          className="w-full h-11 min-h-[44px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer"
                         >
-                          Aktifkan Cloud Locker
+                          {otpOpen ? 'Tutup Masuk Email OTP' : 'Masuk dengan Email (Kode 6 Digit)'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void startOAuthLogin('google', { googleExtraScope: 'youtube' })}
-                          className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
-                        >
-                          Sync YouTube Music
-                        </button>
+
+                        {otpOpen && (
+                          <form
+                            onSubmit={(e) => void (otpSent ? handleVerifyOtp(e) : handleSendOtp(e))}
+                            className="space-y-2 rounded-xl bg-[#090909] border border-white/10 p-3"
+                          >
+                            <input
+                              type="email"
+                              required
+                              value={otpEmail}
+                              onChange={(e) => setOtpEmail(e.target.value)}
+                              placeholder="nama@email.com"
+                              className="w-full h-11 px-3 rounded-lg bg-[#141414] border border-white/15 text-xs text-white focus:outline-none focus:border-white"
+                            />
+                            {otpSent && (
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={8}
+                                required
+                                value={otpCode}
+                                onChange={(e) => setOtpCode(e.target.value)}
+                                placeholder="Kode 6 digit dari email"
+                                className="w-full h-11 px-3 rounded-lg bg-[#141414] border border-white/15 text-xs font-mono tracking-widest text-white focus:outline-none focus:border-white"
+                              />
+                            )}
+                            <button
+                              type="submit"
+                              className="w-full h-11 min-h-[44px] rounded-lg bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
+                            >
+                              {otpSent ? 'Verifikasi Kode' : 'Kirim Kode OTP'}
+                            </button>
+                          </form>
+                        )}
+
+                        {isDesktop && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => setManualCallbackOpen((v) => !v)}
+                              className="text-[11px] text-white/55 hover:text-white underline cursor-pointer"
+                            >
+                              {manualCallbackOpen
+                                ? 'Sembunyikan tempel tautan manual'
+                                : 'Browser tidak kembali otomatis? Tempel tautan/kode callback'}
+                            </button>
+                            {manualCallbackOpen && (
+                              <form
+                                onSubmit={(e) => void handleManualCallbackSubmit(e)}
+                                className="mt-2 flex gap-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={manualCallbackInput}
+                                  onChange={(e) => setManualCallbackInput(e.target.value)}
+                                  placeholder="takt://auth?code=... atau kode"
+                                  className="flex-1 h-11 px-3 rounded-lg bg-[#090909] border border-white/15 text-xs text-white"
+                                />
+                                <button
+                                  type="submit"
+                                  className="h-11 min-h-[44px] px-3.5 rounded-lg bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
+                                >
+                                  Selesaikan
+                                </button>
+                              </form>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </>
                 )}
 
-                {authNotice && (
-                  <p className="text-xs text-[#FFFFFF] leading-snug">{authNotice}</p>
+                {authState.status === 'restoring' && (
+                  <p className="text-xs text-white/65">Memulihkan sesi tersimpan...</p>
+                )}
+
+                {authState.vaultWarning && (
+                  <p className="text-xs text-amber-300 leading-snug">{authState.vaultWarning}</p>
+                )}
+
+                {(authNotice || authState.reason) && (
+                  <p className="text-xs text-[#FFFFFF] leading-snug">
+                    {authNotice || authState.reason}
+                  </p>
                 )}
 
                 {/* Display Name (local listener name) */}
@@ -586,6 +777,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                       </div>
                       <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
+                    </button>
+                  )}
+
+                  {/* Volume Booster 100-400% (K22) */}
+                  {onOpenBooster && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenBooster();
+                      }}
+                      className="w-full p-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Volume2 className="w-4 h-4 text-[#C4F135] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#FFFFFF]">
+                            Volume Booster (100% – 400%)
+                          </p>
+                          <p className="text-xs text-white/50 truncate">
+                            Aktif: {boostPercent}% · Limiter anti-distorsi &amp; proteksi pendengaran
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-xs font-bold text-[#C4F135]">
+                          {boostPercent}%
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-white/40" />
+                      </div>
                     </button>
                   )}
 
@@ -727,6 +948,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
+                  {/* Intro Animation 3-Mode Selector (K12) */}
+                  <div className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <Sparkles className="w-4 h-4 text-[#C4F135] shrink-0" />
+                        <div>
+                          <p className="text-sm font-medium text-[#FFFFFF]">Animasi Intro KLYX</p>
+                          <p className="text-xs text-white/50">
+                            Pilih durasi animasi pembuka atau putar ulang
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onReplayIntro();
+                        }}
+                        className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white cursor-pointer shrink-0"
+                      >
+                        Putar Ulang
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {INTRO_MODE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdatePreferences({ introMode: opt.id })}
+                          className={`h-8 rounded-full text-xs font-semibold cursor-pointer ${
+                            (preferences.introMode || 'short') === opt.id
+                              ? 'bg-[#C4F135] text-[#0B0F0C]'
+                              : 'bg-white/[0.05] text-white/70 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <Globe className="w-4 h-4 text-white/60 shrink-0" />
@@ -829,15 +1091,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => {
                       onClearApiCache();
                       onClearSearchHistory();
+                      void clearAllCachedLyrics();
                     }}
                     className="w-full p-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <Trash2 className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#FFFFFF]">Bersihkan Cache</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Bersihkan Cache &amp; Lirik Lokal</p>
                         <p className="text-xs text-white/50">
-                          Hapus cache katalog sementara &amp; riwayat pencarian
+                          Hapus cache katalog, riwayat pencarian &amp; cache lirik perangkat
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-white/40" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void clearWhisperModelCache().then(({ deletedCaches }) => {
+                        setBackupStatus(
+                          deletedCaches > 0
+                            ? `Model transkripsi Whisper dihapus (${deletedCaches} cache dibersihkan).`
+                            : 'Tidak ada model transkripsi Whisper tersimpan di perangkat.'
+                        );
+                      });
+                    }}
+                    className="w-full p-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Trash2 className="w-4 h-4 text-white/65" />
+                      <div>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Hapus Model Transkripsi (Whisper)</p>
+                        <p className="text-xs text-white/50">
+                          Bersihkan berkas model ONNX yang diunduh untuk KLYX Studio
                         </p>
                       </div>
                     </div>
@@ -911,13 +1199,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <Info className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#FFFFFF]">Versi TAKT</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Versi KLYX</p>
                         <p className="text-xs text-white/50">
-                          TAKT v4.2 {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
+                          KLYX v6.2 {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs text-white/45">4.2.0</span>
+                    <span className="font-mono text-xs text-white/45">6.2.0</span>
+                  </div>
+
+                  <div className="p-4 space-y-1">
+                    <p className="text-xs font-semibold text-white/85">Hak Cipta &amp; Penyimpanan Lirik</p>
+                    <p className="text-xs text-white/50 leading-relaxed">
+                      KLYX tidak membundel lirik di dalam aplikasi maupun menyimpannya secara permanen di server.
+                      Lirik diambil saat runtime dari penyedia publik (LRCLIB, Caption YouTube, Lyrics.ovh) dan hanya di-cache secara lokal di perangkat Anda.
+                    </p>
                   </div>
 
                   <button
@@ -931,14 +1227,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <RotateCcw className="w-4 h-4 text-white/65" />
                       <div>
-                        <p className="text-sm font-medium text-[#FFFFFF]">Putar Ulang Intro TAKT</p>
+                        <p className="text-sm font-medium text-[#FFFFFF]">Putar Ulang Intro KLYX</p>
                         <p className="text-xs text-white/50">Tampilkan animasi pembuka kembali</p>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-white/40" />
                   </button>
 
-                  {/* Submenu Lipat: Diagnostik Lanjutan (semua info teknis hanya di sini!) */}
+                  {/* Submenu Lipat: Diagnostik Lanjutan (+ Diagnostik Login R10) */}
                   <div>
                     <button
                       type="button"
@@ -948,9 +1244,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center gap-3">
                         <Activity className="w-4 h-4 text-white/55" />
                         <div>
-                          <p className="text-sm font-medium text-[#FFFFFF]">Diagnostik Lanjutan</p>
+                          <p className="text-sm font-medium text-[#FFFFFF]">Diagnostik Lanjutan &amp; Login</p>
                           <p className="text-xs text-white/50">
-                            Cek kesehatan sumber katalog &amp; log teknis
+                            Cek kesehatan sumber katalog, status brankas login &amp; log teknis
                           </p>
                         </div>
                       </div>
@@ -963,12 +1259,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     {diagOpen && (
                       <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/[0.05] bg-black/20">
-                        <div className="flex flex-wrap items-center gap-2 pt-2">
+                        {/* R10: Panel Diagnostik Login (tanpa token/kunci) */}
+                        {authDiag && (
+                          <div className="rounded-xl bg-[#090909] border border-white/[0.08] p-3 space-y-2 mt-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-white">Diagnostik Login</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard
+                                    ?.writeText(JSON.stringify(authDiag, null, 2))
+                                    .catch(() => {});
+                                  setAuthDiagCopied(true);
+                                  window.setTimeout(() => setAuthDiagCopied(false), 1800);
+                                }}
+                                className="h-8 px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[11px] font-semibold text-white cursor-pointer"
+                              >
+                                {authDiagCopied ? 'Disalin' : 'Salin Diagnostik Login'}
+                              </button>
+                            </div>
+                            <div className="text-[11px] font-mono text-white/65 space-y-0.5 break-all">
+                              <p>Platform: {authDiag.platform} · Vault: {authDiag.vaultBackend} ({authDiag.vaultPersistent ? 'persisten' : 'memori'})</p>
+                              <p>Supabase Host: {authDiag.supabaseHost || 'belum-dikonfigurasi'} (norm: {authDiag.supabasePathNormalized ? 'ya' : 'tidak'})</p>
+                              <p>Tipe Kunci: {authDiag.keyType} · apikey di authorize: {authDiag.apikeyIncludedInAuthorize ? 'ya' : 'tidak'}</p>
+                              <p>Sesi: {authDiag.sessionStatus} · Status UI: {authState.status}</p>
+                              {authDiag.expiresAtIso && <p>Kedaluwarsa: {authDiag.expiresAtIso}</p>}
+                              {authDiag.lastErrorCode && (
+                                <p className="text-amber-300">
+                                  Galat: [{authDiag.lastFailedStep}] {authDiag.lastErrorCode} — {authDiag.lastErrorMessage}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="rounded-xl bg-[#090909] border border-white/[0.08] p-3 flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-semibold text-white">
+                              Penyedia Lirik Eksperimental (TODO-VERIFY)
+                            </p>
+                            <p className="text-[11px] text-white/50">
+                              Bawaan nonaktif — hanya untuk penyedia tambahan yang belum diverifikasi resmi
+                            </p>
+                          </div>
+                          <ToggleSwitch
+                            checked={expLyricsEnabled}
+                            onChange={() => {
+                              const next = !expLyricsEnabled;
+                              setExperimentalLyricProvidersEnabled(next);
+                              setExpLyricsEnabled(next);
+                              setBackupStatus(
+                                next
+                                  ? 'Penyedia lirik eksperimental diaktifkan (saat ini belum ada endpoint aktif).'
+                                  : 'Penyedia lirik eksperimental dinonaktifkan.'
+                              );
+                            }}
+                            label="Penyedia Lirik Eksperimental"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => void handleRunDiagnostics()}
                             disabled={diagLoading}
-                            className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="h-10 min-h-[44px] px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${diagLoading ? 'animate-spin' : ''}`} />
                             <span>{diagLoading ? 'Memeriksa...' : 'Periksa Sumber'}</span>
@@ -979,7 +1334,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               navigator.clipboard
                                 ?.writeText(
                                   exportDiagReport({
-                                    appVersion: '4.2.0',
+                                    appVersion: '6.2.0',
                                     engineKind: playbackDiagnostics?.activeEngineKind || 'web',
                                     platform: isDesktop ? 'desktop' : isNativeAndroid ? 'android' : 'web',
                                   })
@@ -988,7 +1343,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               setDiagCopied(true);
                               window.setTimeout(() => setDiagCopied(false), 1800);
                             }}
-                            className="h-8 px-3.5 rounded-full bg-white/[0.08] text-xs text-white/80 cursor-pointer"
+                            className="h-10 min-h-[44px] px-3.5 rounded-full bg-white/[0.08] text-xs text-white/80 cursor-pointer"
                           >
                             {diagCopied ? 'Laporan Disalin' : 'Salin Laporan'}
                           </button>

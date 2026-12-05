@@ -408,7 +408,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
-              TAKT EXPLORE · MULTI-SUMBER
+              KLYX EXPLORE · MULTI-SUMBER
             </p>
             <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
               {language === 'en' ? 'All Songs Worldwide' : 'Semua Lagu Dunia'}
@@ -784,8 +784,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   triggerHaptic(8);
                   onOpenListen();
                 }}
-                aria-label="Cari lewat suara TAKT Listen"
-                title="TAKT Listen — Deteksi Lagu"
+                aria-label="Cari lewat suara KLYX Listen"
+                title="KLYX Listen — Deteksi Lagu"
                 className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
               >
                 <AudioLines className="w-5 h-5" />

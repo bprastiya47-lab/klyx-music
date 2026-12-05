@@ -1,0 +1,37 @@
+{
+  "name": "KLYX",
+  "shortName": "KLYX",
+  "fullName": "KLYX Music",
+  "tagline": "Musik apa pun, gratis, di semua perangkat.",
+  "heroHeadline": "Musik tanpa batas. Bebas iklan.",
+  "description": "Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, Equalizer Pro, dan simpan offline lokal.",
+  "features": {
+    "social": "KLYX Sosial",
+    "studio": "KLYX Studio",
+    "listen": "KLYX Listen",
+    "cam": "KLYX Cam",
+    "hub": "KLYX Hub",
+    "lingkar": "Lingkar",
+    "wrapped": "Wrapped"
+  },
+  "colors": {
+    "accent": "#C4F135",
+    "accentHover": "#D5F766",
+    "background": "#0B0F0C",
+    "surface": "#141815",
+    "ink": "#090909",
+    "foreground": "#F5F7F2"
+  },
+  "schemes": {
+    "defaultOAuthScheme": "takt",
+    "acceptedSchemes": ["takt", "klyx"]
+  },
+  "internal": {
+    "appId": "id.my.ohternyatapedia.takt",
+    "legacyProductName": "TAKT",
+    "nsisGuid": "b8c4e7a1-6d3f-4c8b-9f21-7a5c8d0e3f42",
+    "notificationChannelId": "takt_playback",
+    "storagePrefix": "takt_",
+    "productionOrigin": "https://takt-music.vercel.app"
+  }
+}

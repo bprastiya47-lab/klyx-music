@@ -1,20 +1,26 @@
 import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
 import {
+  consumePendingPkce,
   extractProfileMetaFromSession,
   getSupabaseSession,
   hasPendingSupabasePkce,
   isSupabaseConfigured,
+  savePendingPkce,
   supabase,
   upsertOwnProfile,
 } from '../social/supabaseClient';
 import { scanImageFileMagicBytes } from '../security/mediaFileGuard';
-import { deleteOAuthToken, saveOAuthToken } from './tokenVault';
+import { clearAllVaultTokens, saveOAuthToken } from './tokenVault';
+import { BRAND, isAcceptedNativeScheme, OAUTH_NATIVE_SCHEME } from '../../brand/brand';
 
 /**
- * Milestone 4.1 & Sprint 1 (v4.2): OAuth 2.0 PKCE Manager for Google (Drive + YT Music),
- * Spotify & Supabase. Guest / local-first mode remains 100% functional even without keys.
- * S15 Invariant: OAuth tokens are NEVER stored in localStorage — ONLY in tokenVault.
+ * TAKT v5 Cross-Platform OAuth 2.0 PKCE Manager:
+ * - Android APK: Custom Tabs via @capacitor/browser + takt://auth deep link + cold-start recovery.
+ * - Windows Electron: OS browser via takt:open-auth-url + takt://auth protocol + single-instance.
+ * - Web / PWA / iOS: PKCE persisted in encrypted tokenVault (survives WebView termination) + Email OTP fallback.
+ * - S15 Invariant: OAuth tokens & PKCE verifiers are NEVER stored in localStorage or sessionStorage.
  */
 
 export interface PkcePair {
@@ -41,15 +47,6 @@ export interface UserAuthProfile {
 }
 
 const PROFILE_STORAGE_KEY = 'takt_user_profile_v1';
-const PENDING_PKCE_KEY = 'takt_oauth_pending_v1';
-
-interface PendingOAuthSession {
-  provider: 'google' | 'spotify';
-  verifier: string;
-  state: string;
-  redirectUri: string;
-  createdAt: number;
-}
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -72,9 +69,9 @@ export function getAuthProviderStatus(env?: Record<string, string | undefined>):
   const src =
     env ||
     (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
-  const supabaseConfigured = Boolean(src.VITE_SUPABASE_URL?.trim() && src.VITE_SUPABASE_ANON_KEY?.trim());
+  const supabaseConfigured = isSupabaseConfigured(src);
   return {
-    googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim() || src.VITE_SUPABASE_URL?.trim()),
+    googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim() || supabaseConfigured),
     spotifyConfigured: Boolean(src.VITE_SPOTIFY_CLIENT_ID?.trim() || supabaseConfigured),
     supabaseConfigured,
   };
@@ -90,8 +87,6 @@ export function buildGoogleOAuthUrl(options: {
   loginHint?: string;
 }): string {
   const scopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.appdata'];
-  // Google rejects drive.file + youtube.readonly together (Error 400: invalid_request).
-  // Enforce incremental authorization: at most ONE optional extra scope per request!
   const requestedExtra =
     options.extraScope ||
     (options.includeLockerScope ? 'locker' : options.includeYouTubeScope ? 'youtube' : undefined);
@@ -168,10 +163,6 @@ export function loadUserAuthProfile(): UserAuthProfile | null {
   }
 }
 
-/**
- * Validates (S16 magic bytes), center-crops to 256x256 square, and compresses
- * a user-selected gallery image to a lightweight <80KB WebP/JPEG data URL.
- */
 export async function processGalleryAvatarFile(
   file: File
 ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
@@ -211,7 +202,6 @@ export async function processGalleryAvatarFile(
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
 
-    // Try WebP first, fall back to JPEG, ensuring < 80 KB payload
     let dataUrl = canvas.toDataURL('image/webp', 0.82);
     if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 105_000) {
       dataUrl = canvas.toDataURL('image/jpeg', 0.8);
@@ -230,7 +220,7 @@ export async function processGalleryAvatarFile(
 export async function updateUserAvatarFromGallery(
   file: File,
   existingProfile: UserAuthProfile | null,
-  fallbackName = 'Pendengar TAKT'
+  fallbackName = `Pendengar ${BRAND.name}`
 ): Promise<{ ok: boolean; profile?: UserAuthProfile; error?: string }> {
   const processed = await processGalleryAvatarFile(file);
   if (!processed.ok || !processed.dataUrl) {
@@ -246,7 +236,6 @@ export async function updateUserAvatarFromGallery(
   };
   saveUserAuthProfile(nextProfile);
 
-  // Sync to Supabase profiles.avatar_url when logged in
   if (isSupabaseConfigured()) {
     try {
       const session = await getSupabaseSession();
@@ -283,27 +272,60 @@ export function saveUserAuthProfile(profile: UserAuthProfile | null): void {
 }
 
 export async function signOutUser(): Promise<void> {
-  await Promise.allSettled([
-    supabase.auth.signOut(),
-    deleteOAuthToken('supabase'),
-    deleteOAuthToken('google'),
-    deleteOAuthToken('spotify'),
-  ]);
+  await Promise.allSettled([supabase.auth.signOut(), clearAllVaultTokens()]);
   saveUserAuthProfile(null);
 }
 
+function isElectronDesktop(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { taktDesktop?: unknown }).taktDesktop)
+  );
+}
+
+export function isVercelPreviewOrigin(): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  const host = window.location.hostname.toLowerCase();
+  return host.endsWith('.vercel.app') && host !== 'takt-music.vercel.app';
+}
+
 /**
- * Returns the OAuth redirect URI.
- * IMPORTANT: Vite uses `base: './'`, so redirecting to `/auth/callback` causes relative
- * `./assets/*.js` requests to 404 (black screen). We MUST redirect to the root URL `/`
- * on web and the custom scheme `takt://auth` on Capacitor native Android.
+ * Returns the OAuth redirect URI per platform:
+ * - Android APK & Electron Desktop: `takt://auth` (registered in AndroidManifest & Electron protocol client)
+ * - Web / PWA: `${window.location.origin}/` (never `/auth/callback` because Vite uses `base: './'`)
  */
-export function getOAuthRedirectUri(isNative = Capacitor.isNativePlatform()): string {
-  if (isNative) return 'takt://auth';
+export function getOAuthRedirectUri(
+  isNative = Capacitor.isNativePlatform(),
+  isElectron = isElectronDesktop()
+): string {
+  if (isNative || isElectron) return `${OAUTH_NATIVE_SCHEME}://auth`;
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/`;
   }
-  return 'https://takt-music.vercel.app/';
+  return `${BRAND.internal.productionOrigin}/`;
+}
+
+async function openExternalOAuthUrl(url: string, isNative: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window === 'undefined') return { ok: true };
+  if (isNative) {
+    try {
+      await Browser.open({ url, presentationStyle: 'popover' });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Gagal membuka browser sistem (Custom Tabs).' };
+    }
+  }
+  const desktop = (window as unknown as { taktDesktop?: { openAuthUrl?: (u: string) => Promise<boolean> } }).taktDesktop;
+  if (desktop?.openAuthUrl) {
+    try {
+      await desktop.openAuthUrl(url);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Gagal membuka browser sistem pada desktop.' };
+    }
+  }
+  window.location.assign(url);
+  return { ok: true };
 }
 
 export async function startOAuthLogin(
@@ -313,13 +335,22 @@ export async function startOAuthLogin(
   const env =
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
   const isNative = Capacitor.isNativePlatform();
-  const redirectUri = getOAuthRedirectUri(isNative);
+  const isElectron = isElectronDesktop();
+
+  if (!isNative && !isElectron && isVercelPreviewOrigin()) {
+    return {
+      started: false,
+      message:
+        'Login OAuth tidak tersedia pada URL Preview Vercel. Gunakan domain produksi takt-music.vercel.app atau masuk dengan Email OTP.',
+    };
+  }
+
+  const redirectUri = getOAuthRedirectUri(isNative, isElectron);
 
   if (provider === 'google') {
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
     const supabaseReady = isSupabaseConfigured(env);
 
-    // On native Android, offer the native Google Account Picker first to pre-fill login_hint
     let loginHint: string | undefined;
     if (isNative) {
       const picked = await pickNativeGoogleAccount();
@@ -328,8 +359,6 @@ export async function startOAuthLogin(
       }
     }
 
-    // PRIMARY PATH: Unify Google Login through Supabase Auth whenever Supabase is configured
-    // so TAKT Sosial, DM, Lingkar, Profiles & Google Drive Sync activate immediately!
     if (supabaseReady) {
       const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
       if (options?.googleExtraScope === 'locker') {
@@ -360,25 +389,19 @@ export async function startOAuthLogin(
     if (!googleClientId) {
       return {
         started: false,
-        message: 'Akun Google belum dikonfigurasi pada build ini. Anda tetap dapat menikmati TAKT secara penuh tanpa masuk.',
+        message: `Akun Google belum dikonfigurasi pada build ini. Anda tetap dapat menikmati ${BRAND.name} secara penuh tanpa masuk.`,
       };
     }
 
     const pkce = await generatePkcePair();
-    try {
-      sessionStorage.setItem(
-        PENDING_PKCE_KEY,
-        JSON.stringify({
-          provider: 'google',
-          verifier: pkce.verifier,
-          state: pkce.state,
-          redirectUri,
-          createdAt: Date.now(),
-        } satisfies PendingOAuthSession)
-      );
-    } catch {
-      // Ignore sessionStorage restrictions
-    }
+    await savePendingPkce({
+      provider: 'google',
+      verifier: pkce.verifier,
+      state: pkce.state,
+      redirectTo: redirectUri,
+      createdAt: Date.now(),
+      kind: 'standalone',
+    });
 
     const url = buildGoogleOAuthUrl({
       clientId: googleClientId,
@@ -387,12 +410,10 @@ export async function startOAuthLogin(
       extraScope: options?.googleExtraScope,
       loginHint,
     });
-    if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
-    else window.location.assign(url);
-    return { started: true };
+    const opened = await openExternalOAuthUrl(url, isNative);
+    return opened.ok ? { started: true } : { started: false, message: opened.error };
   }
 
-  // Spotify Login: PRIMARY PATH via Supabase Auth when configured (unlocks TAKT Sosial + provider_token for playlist sync)
   if (isSupabaseConfigured(env)) {
     const res = await supabase.auth.signInWithOAuth({
       provider: 'spotify',
@@ -416,34 +437,29 @@ export async function startOAuthLogin(
   }
 
   const pkce = await generatePkcePair();
-  try {
-    sessionStorage.setItem(
-      PENDING_PKCE_KEY,
-      JSON.stringify({
-        provider: 'spotify',
-        verifier: pkce.verifier,
-        state: pkce.state,
-        redirectUri,
-        createdAt: Date.now(),
-      } satisfies PendingOAuthSession)
-    );
-  } catch {
-    // Ignore
-  }
+  await savePendingPkce({
+    provider: 'spotify',
+    verifier: pkce.verifier,
+    state: pkce.state,
+    redirectTo: redirectUri,
+    createdAt: Date.now(),
+    kind: 'standalone',
+  });
 
   const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
-  if (isNative) window.open(url, '_blank', 'noopener,noreferrer');
-  else window.location.assign(url);
-  return { started: true };
+  const opened = await openExternalOAuthUrl(url, isNative);
+  return opened.ok ? { started: true } : { started: false, message: opened.error };
 }
 
 /**
- * Handles /auth/callback redirect from Google OAuth, Supabase Auth, or Spotify PKCE.
- * Stores tokens strictly in tokenVault (S15) and returns updated display profile.
+ * Handles OAuth redirects from root `/`, `/auth/callback`, Android Custom Tabs `takt://auth`,
+ * and Electron custom protocol `takt://auth`.
+ * Enforces PKCE verifier & state checks (R7, R8, R26).
  */
 export async function handleOAuthCallback(
-  urlStr: string
-): Promise<{ handled: boolean; profile?: UserAuthProfile; message?: string }> {
+  urlStr: string,
+  envOverride?: Record<string, string | undefined>
+): Promise<{ handled: boolean; profile?: UserAuthProfile; message?: string; error?: boolean }> {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(urlStr);
@@ -452,23 +468,27 @@ export async function handleOAuthCallback(
   }
 
   const isCallbackPath =
-    parsedUrl.pathname.endsWith('/auth/callback') || parsedUrl.protocol === 'takt:';
+    parsedUrl.pathname.endsWith('/auth/callback') || isAcceptedNativeScheme(parsedUrl.protocol);
   const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
   const queryParams = parsedUrl.searchParams;
 
   const accessTokenFromHash = hashParams.get('access_token');
   const code = queryParams.get('code');
-  const state = queryParams.get('state');
+  const state = queryParams.get('state') || hashParams.get('state');
   const oauthError = queryParams.get('error') || hashParams.get('error');
 
   if (oauthError) {
+    if (Capacitor.isNativePlatform()) {
+      void Browser.close().catch(() => {});
+    }
     const desc =
       queryParams.get('error_description') ||
       hashParams.get('error_description') ||
       oauthError;
     return {
       handled: true,
-      message: `Login dibatalkan atau gagal (${desc.slice(0, 80)}).`,
+      error: true,
+      message: `Login dibatalkan atau gagal (${desc.slice(0, 100)}).`,
     };
   }
 
@@ -476,14 +496,19 @@ export async function handleOAuthCallback(
     return { handled: false };
   }
 
+  if (Capacitor.isNativePlatform()) {
+    void Browser.close().catch(() => {});
+  }
+
   const env =
-    typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
+    envOverride ||
+    (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
   const existingProfile = loadUserAuthProfile();
 
   // Case 1: Supabase / Implicit hash access_token (#access_token=...)
   if (accessTokenFromHash) {
     if (isSupabaseConfigured(env)) {
-      const { data, error } = await supabase.auth.setSessionFromHash(hashParams);
+      const { data, error } = await supabase.auth.setSessionFromHash(hashParams, env);
       if (data.session) {
         const meta = extractProfileMetaFromSession(data.session);
         const nextProfile: UserAuthProfile = {
@@ -496,9 +521,11 @@ export async function handleOAuthCallback(
         saveUserAuthProfile(nextProfile);
         return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${meta.name}.` };
       }
-      if (error) {
-        return { handled: true, message: `Gagal memverifikasi sesi login (${error}).` };
-      }
+      return {
+        handled: true,
+        error: true,
+        message: `Gagal memverifikasi sesi login (${error || 'token tidak valid'}).`,
+      };
     }
 
     const expiresIn = Number(hashParams.get('expires_in') || 3600);
@@ -507,7 +534,7 @@ export async function handleOAuthCallback(
       expiresAtMs: Date.now() + expiresIn * 1000,
     });
     const nextProfile: UserAuthProfile = {
-      name: existingProfile?.name || 'Pendengar TAKT',
+      name: existingProfile?.name || `Pendengar ${BRAND.name}`,
       email: existingProfile?.email || '',
       avatarUrl: existingProfile?.avatarUrl || null,
       providers: { ...(existingProfile?.providers || {}), google: true },
@@ -517,19 +544,12 @@ export async function handleOAuthCallback(
     return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${nextProfile.name}.` };
   }
 
-  // Case 2: PKCE Authorization Code (?code=...) — Supabase PKCE first, then Spotify / standalone Google
+  // Case 2: PKCE Authorization Code (?code=...&state=...)
   if (code) {
-    let pending: PendingOAuthSession | null = null;
-    try {
-      const raw = sessionStorage.getItem(PENDING_PKCE_KEY);
-      if (raw) pending = JSON.parse(raw) as PendingOAuthSession;
-    } catch {
-      pending = null;
-    }
+    const supabasePending = await hasPendingSupabasePkce();
 
-    const isSpotifyCallback = pending?.provider === 'spotify';
-    if (!isSpotifyCallback && isSupabaseConfigured(env) && (hasPendingSupabasePkce() || !pending)) {
-      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (isSupabaseConfigured(env) && supabasePending) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code, state, env);
       if (data.session) {
         const meta = extractProfileMetaFromSession(data.session);
         const nextProfile: UserAuthProfile = {
@@ -542,24 +562,33 @@ export async function handleOAuthCallback(
         saveUserAuthProfile(nextProfile);
         return { handled: true, profile: nextProfile, message: `Berhasil masuk sebagai ${meta.name}.` };
       }
-      if (error) {
-        return { handled: true, message: `Gagal menukar kode login (${error}).` };
-      }
+      return {
+        handled: true,
+        error: true,
+        message: error || 'Gagal menukar kode login.',
+      };
     }
 
-    try {
-      sessionStorage.removeItem(PENDING_PKCE_KEY);
-    } catch {
-      // Ignore
+    const pending = await consumePendingPkce();
+    if (!pending) {
+      return {
+        handled: true,
+        error: true,
+        message: 'Kode verifikasi PKCE tidak ditemukan atau sudah dipakai. Silakan mulai login ulang.',
+      };
     }
 
-    if (!pending || (state && pending.state !== state)) {
-      return { handled: true, message: 'Sesi otorisasi tidak cocok atau kedaluwarsa. Silakan coba masuk lagi.' };
+    if (state && pending.state !== state) {
+      return {
+        handled: true,
+        error: true,
+        message: 'Parameter state OAuth tidak cocok. Permintaan ditolak demi keamanan.',
+      };
     }
 
     if (pending.provider === 'spotify') {
       const clientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
-      if (!clientId) return { handled: true, message: 'Client ID Spotify tidak tersedia.' };
+      if (!clientId) return { handled: true, error: true, message: 'Client ID Spotify tidak tersedia.' };
       try {
         const tokenRes = await fetch('https://accounts.spotify.com/api/token', {
           method: 'POST',
@@ -568,56 +597,60 @@ export async function handleOAuthCallback(
             client_id: clientId,
             grant_type: 'authorization_code',
             code,
-            redirect_uri: pending.redirectUri,
+            redirect_uri: pending.redirectTo,
             code_verifier: pending.verifier,
           }),
         });
-        if (tokenRes.ok) {
-          const tok = (await tokenRes.json()) as {
-            access_token: string;
-            refresh_token?: string;
-            expires_in?: number;
+        if (!tokenRes.ok) {
+          return {
+            handled: true,
+            error: true,
+            message: `Gagal menukar kode Spotify (HTTP ${tokenRes.status}).`,
           };
-          await saveOAuthToken('spotify', {
-            accessToken: tok.access_token,
-            refreshToken: tok.refresh_token,
-            expiresAtMs: Date.now() + (tok.expires_in || 3600) * 1000,
-          });
-          let name = existingProfile?.name || 'Pengguna Spotify';
-          let email = existingProfile?.email || '';
-          let avatarUrl = existingProfile?.avatarUrl || null;
-          const meRes = await fetch('https://api.spotify.com/v1/me', {
-            headers: { Authorization: `Bearer ${tok.access_token}` },
-          });
-          if (meRes.ok) {
-            const me = (await meRes.json()) as {
-              display_name?: string;
-              email?: string;
-              images?: Array<{ url?: string }>;
-            };
-            name = me.display_name || name;
-            email = me.email || email;
-            const pic = me.images?.[0]?.url;
-            if (pic?.startsWith('https://')) avatarUrl = pic;
-          }
-          const nextProfile: UserAuthProfile = {
-            name,
-            email,
-            avatarUrl,
-            providers: { ...(existingProfile?.providers || {}), spotify: true },
-            syncedAt: Date.now(),
-          };
-          saveUserAuthProfile(nextProfile);
-          return { handled: true, profile: nextProfile, message: 'Spotify berhasil dihubungkan.' };
         }
+        const tok = (await tokenRes.json()) as {
+          access_token: string;
+          refresh_token?: string;
+          expires_in?: number;
+        };
+        await saveOAuthToken('spotify', {
+          accessToken: tok.access_token,
+          refreshToken: tok.refresh_token,
+          expiresAtMs: Date.now() + (tok.expires_in || 3600) * 1000,
+        });
+        let name = existingProfile?.name || 'Pengguna Spotify';
+        let email = existingProfile?.email || '';
+        let avatarUrl = existingProfile?.avatarUrl || null;
+        const meRes = await fetch('https://api.spotify.com/v1/me', {
+          headers: { Authorization: `Bearer ${tok.access_token}` },
+        });
+        if (meRes.ok) {
+          const me = (await meRes.json()) as {
+            display_name?: string;
+            email?: string;
+            images?: Array<{ url?: string }>;
+          };
+          name = me.display_name || name;
+          email = me.email || email;
+          const pic = me.images?.[0]?.url;
+          if (pic?.startsWith('https://')) avatarUrl = pic;
+        }
+        const nextProfile: UserAuthProfile = {
+          name,
+          email,
+          avatarUrl,
+          providers: { ...(existingProfile?.providers || {}), spotify: true },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        return { handled: true, profile: nextProfile, message: 'Spotify berhasil dihubungkan.' };
       } catch {
-        return { handled: true, message: 'Gagal menyelesaikan otorisasi Spotify.' };
+        return { handled: true, error: true, message: 'Gagal menyelesaikan otorisasi Spotify.' };
       }
     }
 
-    // Google PKCE code received
     const nextProfile: UserAuthProfile = {
-      name: existingProfile?.name || 'Akun Google TAKT',
+      name: existingProfile?.name || `Akun Google ${BRAND.name}`,
       email: existingProfile?.email || 'Terhubung via Google',
       avatarUrl: existingProfile?.avatarUrl || null,
       providers: { ...(existingProfile?.providers || {}), google: true },
@@ -628,4 +661,25 @@ export async function handleOAuthCallback(
   }
 
   return { handled: false };
+}
+
+/**
+ * Manual fallback for Electron dev mode when OS `takt://` / `klyx://` protocol is not registered:
+ * accepts either a full `takt://auth?...` / `klyx://auth?...` URL or a raw authorization code.
+ */
+export async function completeManualOAuthCallback(
+  rawInput: string
+): Promise<{ handled: boolean; profile?: UserAuthProfile; message?: string; error?: boolean }> {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { handled: true, error: true, message: 'Tempel tautan callback atau kode otorisasi terlebih dahulu.' };
+  }
+  const urlStr =
+    trimmed.startsWith('takt://') ||
+    trimmed.startsWith('klyx://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+      ? trimmed
+      : `${OAUTH_NATIVE_SCHEME}://auth?code=${encodeURIComponent(trimmed)}`;
+  return handleOAuthCallback(urlStr);
 }

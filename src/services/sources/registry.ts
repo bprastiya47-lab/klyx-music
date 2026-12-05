@@ -3,6 +3,7 @@ import type { StreamQuality } from '../../lib/proxySecurity';
 import type { SearchFilterMode, Track } from '../../types/music';
 import { getRankedInvidiousInstances, getRankedPipedInstances, triggerInstanceDiscovery } from './instanceHealth';
 import {
+  buildFallbackQueryVariations,
   buildUnofficialQueryVariants,
   dedupeAndMergeTracks,
   filterTracksByMode,
@@ -14,6 +15,8 @@ import { pipedProvider } from './providers/piped';
 import { metadataEnrichmentProvider, serverCatalogProvider } from './providers/serverCatalog';
 import {
   getCachedResolvedStream,
+  getNegativeResolveFailure,
+  markTrackResolveFailed,
   setCachedResolvedStream,
 } from './resolveCache';
 import { fetchJsonWithTimeout, isInIframePreview, withTimeout } from './timeout';
@@ -358,6 +361,7 @@ export async function fetchSearchSuggestions(
 
 /**
  * Finds alternate versions of the same song ("Putar versi lain" button or automatic fallback).
+ * Strictly skips all previously failed IDs/videoIds and expands with deterministic DJ/remix variations.
  */
 export async function findAlternateVersions(
   track: Track,
@@ -370,19 +374,232 @@ export async function findAlternateVersions(
   const cleanTitle = track.title
     .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')
     .trim();
-  const query = `${cleanTitle} ${track.artist}`.trim();
-  const outcome = await searchAllSources(query, {
-    limit: 10,
-    expandUnofficial: false,
+  const baseQuery = `${cleanTitle} ${track.artist}`.trim();
+  const outcome = await searchAllSources(baseQuery, {
+    limit: 12,
+    expandUnofficial: true,
     signal,
   });
 
-  return outcome.tracks.filter(
+  const collected: Track[][] = [outcome.tracks];
+  const initialFiltered = outcome.tracks.filter(
+    (t) => !excluded.has(t.id) && (!t.videoId || !excluded.has(t.videoId)) && !t.isPreviewOnly
+  );
+
+  // If primary query yields fewer than 4 fresh candidates, expand via deterministic fallback variations
+  if (initialFiltered.length < 4 && !signal?.aborted) {
+    const variations = buildFallbackQueryVariations(cleanTitle || track.title).slice(0, 3);
+    const extraOutcomes = await Promise.allSettled(
+      variations.map((q) =>
+        searchAllSources(q, {
+          limit: 8,
+          expandUnofficial: false,
+          signal,
+        })
+      )
+    );
+    for (const res of extraOutcomes) {
+      if (res.status === 'fulfilled' && res.value.tracks.length > 0) {
+        collected.push(res.value.tracks);
+      }
+    }
+  }
+
+  return dedupeAndMergeTracks(collected).filter(
     (t) =>
       !excluded.has(t.id) &&
       (!t.videoId || !excluded.has(t.videoId)) &&
       !t.isPreviewOnly
   );
+}
+
+// =============================================================================
+// MULTI-CANDIDATE FALLBACK & SANITIZED TRACK DIAGNOSTICS (TAKT v5 — R21, R22)
+// =============================================================================
+
+export const MAX_MULTI_CANDIDATE_ATTEMPTS = 8;
+
+export interface TrackDiagnosticStep {
+  candidateIndex: number;
+  candidateId: string;
+  title: string;
+  provider: string;
+  status: 'ok' | 'fail' | 'skipped-negative-cache' | 'skipped-excluded';
+  reason: string;
+  durationMs: number;
+}
+
+export interface TrackDiagnosticReport {
+  query: string;
+  primaryTrackId: string;
+  createdAt: string;
+  totalMs: number;
+  succeeded: boolean;
+  winningCandidateId: string | null;
+  winningProvider: string | null;
+  steps: TrackDiagnosticStep[];
+}
+
+function sanitizeDiagnosticText(input: string): string {
+  return String(input || '')
+    .replace(/(token|sig|signature|apikey|api_key|key|auth|access_token|refresh_token)=[^&\s]+/gi, '$1=[REDACTED]')
+    .replace(/https?:\/\/[^\s]+/gi, '[URL_REDACTED]')
+    .slice(0, 180);
+}
+
+export function formatSanitizedTrackDiagnostic(report: TrackDiagnosticReport): string {
+  const lines = [
+    `TAKT Diagnostik Lagu`,
+    `Waktu   : ${report.createdAt}`,
+    `Kueri   : ${sanitizeDiagnosticText(report.query)}`,
+    `Status  : ${report.succeeded ? `BERHASIL (${report.winningProvider || 'unknown'})` : 'GAGAL'} · ${report.totalMs} ms`,
+    `Langkah :`,
+  ];
+  for (const s of report.steps) {
+    lines.push(
+      `  #${s.candidateIndex + 1} [${s.status.toUpperCase()}] ${sanitizeDiagnosticText(s.title)} (${s.provider}) — ${sanitizeDiagnosticText(s.reason)} (${s.durationMs} ms)`
+    );
+  }
+  return lines.join('\n');
+}
+
+export interface MultiCandidateFallbackResult {
+  track: Track | null;
+  stream: ResolvedStream | null;
+  diagnostic: TrackDiagnosticReport;
+}
+
+/**
+ * Resolves a track across up to 8 candidates before giving up (R21).
+ * - Respects per-ladder timeout budget (4–6s).
+ * - Honors 60s negative cache per individual trackId without ever blocking sibling candidates.
+ * - Produces a sanitized TrackDiagnosticReport suitable for UI display and copy-to-clipboard (R22).
+ */
+export async function resolveWithMultiCandidateFallback(
+  candidates: Track[],
+  opts: {
+    query?: string;
+    quality?: StreamQuality;
+    excludeIds?: Iterable<string>;
+    signal?: AbortSignal;
+    perCandidateTimeoutMs?: number;
+    maxCandidates?: number;
+    resolver?: (track: Track, quality: StreamQuality, signal?: AbortSignal) => Promise<ResolvedStream>;
+  } = {}
+): Promise<MultiCandidateFallbackResult> {
+  const startedAll = Date.now();
+  const quality = opts.quality ?? 'normal';
+  const maxTry = Math.max(1, Math.min(MAX_MULTI_CANDIDATE_ATTEMPTS, opts.maxCandidates ?? MAX_MULTI_CANDIDATE_ATTEMPTS));
+  const perTimeoutMs = Math.max(4000, Math.min(6000, opts.perCandidateTimeoutMs ?? 5000));
+  const excluded = new Set<string>(opts.excludeIds ?? []);
+  const resolveFn = opts.resolver ?? ((tr, q, sig) => resolveBestStream(tr, q, sig, { providerMs: Math.min(3500, perTimeoutMs), raceMs: perTimeoutMs }));
+
+  const steps: TrackDiagnosticStep[] = [];
+  const primary = candidates[0];
+
+  // Put non-negatively-cached candidates first so sibling candidates are never blocked by one failed ID
+  const ordered = [...candidates].sort((a, b) => {
+    const aNeg = getNegativeResolveFailure(a.id) ? 1 : 0;
+    const bNeg = getNegativeResolveFailure(b.id) ? 1 : 0;
+    return aNeg - bNeg;
+  });
+
+  let tried = 0;
+  for (let i = 0; i < ordered.length && tried < maxTry; i++) {
+    if (opts.signal?.aborted) break;
+    const cand = ordered[i];
+    if (excluded.has(cand.id) || (cand.videoId && excluded.has(cand.videoId))) {
+      steps.push({
+        candidateIndex: i,
+        candidateId: cand.id,
+        title: cand.title,
+        provider: cand.providerId || cand.source,
+        status: 'skipped-excluded',
+        reason: 'Sudah dicoba di sesi ini',
+        durationMs: 0,
+      });
+      continue;
+    }
+
+    const neg = getNegativeResolveFailure(cand.id);
+    const hasUncachedRemaining = ordered
+      .slice(i + 1)
+      .some((x) => !excluded.has(x.id) && !getNegativeResolveFailure(x.id));
+    if (neg && hasUncachedRemaining) {
+      steps.push({
+        candidateIndex: i,
+        candidateId: cand.id,
+        title: cand.title,
+        provider: cand.providerId || cand.source,
+        status: 'skipped-negative-cache',
+        reason: `Cache gagal <=60d (${neg.reason})`,
+        durationMs: 0,
+      });
+      continue;
+    }
+
+    tried += 1;
+    const stepStart = Date.now();
+    try {
+      const stream = await withTimeout(
+        resolveFn(cand, quality, opts.signal),
+        perTimeoutMs,
+        `cand-${cand.id}`
+      );
+      steps.push({
+        candidateIndex: i,
+        candidateId: cand.id,
+        title: cand.title,
+        provider: stream.providerId || cand.providerId || cand.source,
+        status: 'ok',
+        reason: stream.providerLabel || 'Resolved',
+        durationMs: Date.now() - stepStart,
+      });
+      return {
+        track: cand,
+        stream,
+        diagnostic: {
+          query: opts.query || primary?.title || '',
+          primaryTrackId: primary?.id || cand.id,
+          createdAt: new Date().toISOString(),
+          totalMs: Date.now() - startedAll,
+          succeeded: true,
+          winningCandidateId: cand.id,
+          winningProvider: stream.providerId || cand.providerId || cand.source,
+          steps,
+        },
+      };
+    } catch (err) {
+      const reason = sanitizeDiagnosticText(err instanceof Error ? err.message : String(err || 'UNKNOWN'));
+      markTrackResolveFailed(cand.id, reason);
+      excluded.add(cand.id);
+      if (cand.videoId) excluded.add(cand.videoId);
+      steps.push({
+        candidateIndex: i,
+        candidateId: cand.id,
+        title: cand.title,
+        provider: cand.providerId || cand.source,
+        status: 'fail',
+        reason,
+        durationMs: Date.now() - stepStart,
+      });
+    }
+  }
+
+  return {
+    track: null,
+    stream: null,
+    diagnostic: {
+      query: opts.query || primary?.title || '',
+      primaryTrackId: primary?.id || 'none',
+      createdAt: new Date().toISOString(),
+      totalMs: Date.now() - startedAll,
+      succeeded: false,
+      winningCandidateId: null,
+      winningProvider: null,
+      steps,
+    },
+  };
 }
 
 /**

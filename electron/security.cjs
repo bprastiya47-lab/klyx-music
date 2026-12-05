@@ -96,11 +96,65 @@ function isAllowedMediaCommand(cmd) {
   return typeof cmd === 'string' && ALLOWED_MEDIA_COMMANDS.has(cmd);
 }
 
+const ACCEPTED_AUTH_PROTOCOLS = new Set(['takt:', 'klyx:']);
+
+/**
+ * Validates custom protocol callback URLs (only takt://auth... or klyx://auth... up to 4096 chars, no userinfo).
+ */
+function isValidTaktAuthCallbackUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string' || rawUrl.length > 4096) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!ACCEPTED_AUTH_PROTOCOLS.has(parsed.protocol)) return false;
+    if (parsed.hostname.toLowerCase() !== 'auth') return false;
+    if (parsed.username || parsed.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractTaktAuthUrlFromArgv(argv) {
+  if (!Array.isArray(argv)) return null;
+  for (const arg of argv) {
+    if (typeof arg === 'string' && isValidTaktAuthCallbackUrl(arg)) {
+      return arg;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the legacy Electron userData directory so renaming productName (TAKT -> KLYX)
+ * keeps existing playlists, preferences, and DPAPI token vault intact (K6).
+ */
+function resolveLegacyUserDataPath(appDataDir, legacyProductName = 'TAKT') {
+  const path = require('node:path');
+  const cleanDir = String(appDataDir || '').trim();
+  const cleanName = String(legacyProductName || 'TAKT').replace(/[^a-zA-Z0-9._-]/g, '') || 'TAKT';
+  if (!cleanDir) return cleanName;
+  return path.join(cleanDir, cleanName);
+}
+
+/**
+ * Strict media permission guard for Electron (K30): grants 'media' ONLY for exact own origin.
+ */
+function isAllowedMediaPermission(permission, requestingUrl, serverOrigin) {
+  if (permission !== 'media') return false;
+  return isSameOrigin(requestingUrl, serverOrigin);
+}
+
 module.exports = {
   ALLOWED_MEDIA_COMMANDS,
+  ACCEPTED_AUTH_PROTOCOLS,
   isSameOrigin,
   isExactErrorPageUrl,
   isSafeExternalHttpsUrl,
   isValidIpcSender,
   isAllowedMediaCommand,
+  isValidTaktAuthCallbackUrl,
+  isValidAuthCallbackUrl: isValidTaktAuthCallbackUrl,
+  extractTaktAuthUrlFromArgv,
+  resolveLegacyUserDataPath,
+  isAllowedMediaPermission,
 };

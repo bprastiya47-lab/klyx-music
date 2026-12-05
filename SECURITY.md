@@ -1,11 +1,12 @@
-# Kebijakan Keamanan TAKT (Security Policy)
+# Kebijakan Keamanan KLYX (Security Policy)
 
 ## Versi yang Didukung
 
 | Versi | Didukung Pembaruan Keamanan |
 |---|---|
-| `3.0.x` (v4) | ✅ Ya |
-| `< 3.0.0` | ❌ Tidak (segera perbarui ke 3.0.x) |
+| `7.0.x` (v6 KLYX) | ✅ Ya |
+| `6.x` | ⚠️ Disarankan perbarui ke `7.0.x` |
+| `< 6.0.0` | ❌ Tidak |
 
 ## Melaporkan Kerentanan secara Privat
 
@@ -15,7 +16,7 @@ Silakan laporkan secara privat melalui **GitHub Security Advisories**:
 1. Buka repositori `bprastiya47-lab/takt-music`.
 2. Pilih tab **Security** → **Advisories** → **Report a vulnerability**.
 3. Sertakan informasi berikut:
-   - Komponen terdampak (Web API, Electron Desktop, Android APK, P2P Lingkar, atau CI).
+   - Komponen terdampak (Web API, Electron Desktop, Android APK, KLYX Cam/izin media, P2P Lingkar, atau CI).
    - Langkah reproduksi yang jelas (minimal PoC di lingkungan lokal/loopback).
    - Dampak potensial dan saran mitigasi (bila ada).
 
@@ -29,4 +30,4 @@ Silakan laporkan secara privat melalui **GitHub Security Advisories**:
 
 ## Lingkup Pengujian Etis
 
-Pengujian keamanan hanya diperbolehkan terhadap kode sumber repositori ini dan instance lokal (loopback). Dilarang keras memindai, membebani, atau menyerang deployment produksi maupun layanan pihak ketiga (YouTube, Piped, Invidious, Audius, Jamendo, LRCLIB, AudD, AcoustID).
+Pengujian keamanan hanya diperbolehkan terhadap kode sumber repositori ini dan instance lokal (loopback). Dilarang keras memindai, membebani, atau menyerang deployment produksi maupun layanan pihak ketiga (YouTube, Piped, Invidious, Audius, Jamendo, LRCLIB, Lyrics.ovh, AudD, AcoustID).

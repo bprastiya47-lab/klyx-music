@@ -19,13 +19,15 @@ import com.getcapacitor.BridgeWebChromeClient;
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "TAKT";
     public static final int REQ_POST_NOTIFICATIONS = 101;
-    private static final int REQ_RECORD_AUDIO = 102;
+    private static final int REQ_MEDIA_CAPTURE = 102;
     private PermissionRequest pendingWebPermissionRequest = null;
+    private String[] pendingWebResources = null;
     private boolean askedStartupNotificationPerm = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TaktPlayerPlugin.class);
+        registerPlugin(TaktVaultPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Request Android 13+ notification permission directly inside the app on launch
@@ -74,25 +76,60 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     if (request == null) return;
+                    String originStr = request.getOrigin() != null ? request.getOrigin().toString() : "";
+                    if (!TaktBoostMapper.isAllowedCapacitorOrigin(originStr)) {
+                        Log.w(TAG, "Denied WebView media permission for untrusted origin: " + originStr);
+                        try {
+                            request.deny();
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Failed denying untrusted permission request", t);
+                        }
+                        return;
+                    }
+
                     boolean wantsAudio = false;
+                    boolean wantsVideo = false;
                     String[] resources = request.getResources();
                     if (resources != null) {
                         for (String r : resources) {
                             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
                                 wantsAudio = true;
-                                break;
+                            } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                                wantsVideo = true;
                             }
                         }
                     }
-                    if (wantsAudio) {
+
+                    if (wantsAudio || wantsVideo) {
+                        final boolean reqAudio = wantsAudio;
+                        final boolean reqVideo = wantsVideo;
                         runOnUiThread(() -> {
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-                                || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                                    == PackageManager.PERMISSION_GRANTED) {
+                            java.util.List<String> grantedRes = new java.util.ArrayList<>();
+                            java.util.List<String> missingAndroidPerms = new java.util.ArrayList<>();
+
+                            if (reqAudio) {
+                                grantedRes.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                                        != PackageManager.PERMISSION_GRANTED) {
+                                    missingAndroidPerms.add(Manifest.permission.RECORD_AUDIO);
+                                }
+                            }
+                            if (reqVideo) {
+                                grantedRes.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                                    && checkSelfPermission(Manifest.permission.CAMERA)
+                                        != PackageManager.PERMISSION_GRANTED) {
+                                    missingAndroidPerms.add(Manifest.permission.CAMERA);
+                                }
+                            }
+
+                            String[] resArr = grantedRes.toArray(new String[0]);
+                            if (missingAndroidPerms.isEmpty()) {
                                 try {
-                                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                                    request.grant(resArr);
                                 } catch (Throwable t) {
-                                    Log.w(TAG, "Failed to grant audio capture permission", t);
+                                    Log.w(TAG, "Failed to grant media capture permission", t);
                                 }
                             } else {
                                 if (pendingWebPermissionRequest != null) {
@@ -103,9 +140,10 @@ public class MainActivity extends BridgeActivity {
                                     }
                                 }
                                 pendingWebPermissionRequest = request;
+                                pendingWebResources = resArr;
                                 requestPermissions(
-                                    new String[]{Manifest.permission.RECORD_AUDIO},
-                                    REQ_RECORD_AUDIO
+                                    missingAndroidPerms.toArray(new String[0]),
+                                    REQ_MEDIA_CAPTURE
                                 );
                             }
                         });
@@ -141,13 +179,19 @@ public class MainActivity extends BridgeActivity {
             return;
         }
 
-        if (requestCode == REQ_RECORD_AUDIO && pendingWebPermissionRequest != null) {
-            boolean granted = grantResults != null
-                && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQ_MEDIA_CAPTURE && pendingWebPermissionRequest != null) {
+            boolean allGranted = grantResults != null && grantResults.length > 0;
+            if (allGranted) {
+                for (int r : grantResults) {
+                    if (r != PackageManager.PERMISSION_GRANTED) {
+                        allGranted = false;
+                        break;
+                    }
+                }
+            }
             try {
-                if (granted) {
-                    pendingWebPermissionRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                if (allGranted && pendingWebResources != null && pendingWebResources.length > 0) {
+                    pendingWebPermissionRequest.grant(pendingWebResources);
                 } else {
                     pendingWebPermissionRequest.deny();
                 }
@@ -155,6 +199,7 @@ public class MainActivity extends BridgeActivity {
                 Log.w(TAG, "Failed to resolve pending web permission request", t);
             }
             pendingWebPermissionRequest = null;
+            pendingWebResources = null;
         }
     }
 

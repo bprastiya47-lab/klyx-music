@@ -1,0 +1,92 @@
+# KLYX Progress Register (v4 → v5 → v5.1 → v6 / 7.0.0)
+
+> Diperbarui di awal dan akhir setiap tahap. Status `DONE` HANYA diberikan jika ada bukti tes otomatis atau verifikasi langsung di kode; item yang membutuhkan perangkat fisik, JDK (`javac`), kamera nyata, atau jaringan live ditandai secara jujur **`BELUM TERBUKTI`** atau **`BLOCKED`** bersama langkah uji manualnya di `docs/QA_MANUAL.md`.
+
+---
+
+## A. Riwayat Paket Sebelumnya
+
+| Paket | Versi | Status Jujur | Ringkasan Bukti & Catatan |
+|---|---|---|---|
+| **v4 (Keamanan, Media3, Desktop, DSP)** | `6.0.0` | **DONE** *(otomatis)* · **BELUM TERBUKTI** *(APK/EXE fisik & `test:java`)* | Kebijakan keamanan S1–S14, Media3 + NewPipeExtractor, Electron sandbox/Fuses, DSP Pro 10-band, Listen 3 lapis, Lingkar, Wrapped, Mode Anak, backup terenkripsi. Teruji oleh 138 tes awal + `security:smoke` 7/7 + `android:check`. |
+| **v5 (Login Lintas Device, Sesi Permanen, Studio 3D/Lockscreen, 60d, Fallback)** | `6.1.0` | **DONE** *(logika/unit/stub)* · **BELUM TERBUKTI** *(E2E fisik Android/Windows/iOS, `test:java`, live corpus)* | Lihat rincian R1–R32 di `docs/V5_PROGRESS.md`. Teruji tambahan 31 tes (`v5AuthAndSocial`, `v5Studio`, `v5CatalogFallback`). |
+| **v5.1 (Lirik Untuk Semua Lagu di Studio)** | `6.2.0` | **DONE** *(logika/parser/editor/store/UI)* · **BELUM TERBUKTI** *(unduh/inferensi Whisper ONNX fisik R37 & live coverage 64 lagu R43)* | Lihat rincian R33–R44 di `docs/V5_PROGRESS.md`. Teruji oleh `v51LyricsAllSongs.test.ts` (8 tes) + `test-lyrics-coverage.mjs --dry-run` (64 lagu). |
+| **v6 (Merek & Logo KLYX, Intro 3 Mode, Pintu Depan & Mode Tamu, Volume Booster 400%, KLYX Cam 12 Filter)** | `7.0.0` | **DONE** *(kode, aset, 197/197 tes, gerbang build/lint/brand/security/android)* · **BELUM TERBUKTI** *(perangkat fisik, JDK `test:java`, git lokal)* | Lihat rincian K1–K37 di Bagian B di bawah. Seluruh gerbang otomatis hijau. |
+
+---
+
+## B. Register Aktif KLYX v6 (K1–K37, Versi `7.0.0`)
+
+> **Catatan Git:** Container AI Studio tidak memiliki direktori `.git`; seluruh kolom Commit ditandai `Lokal (non-git)` dan commit/push per tahap pada cabang `feat/klyx-v6` dikerjakan pemilik di mesin lokal.
+
+| ID | Item | Status | Commit | Bukti (Tes Otomatis atau Langkah Uji Manual) |
+|---|---|---|---|---|
+| **K1** | Panduan AI (`docs/READ_ME_FIRST.md`, `docs/PROGRESS.md`, `AGENTS.md`) diverifikasi terhadap kode | **DONE** | Lokal (non-git) | `AGENTS.md`, `docs/READ_ME_FIRST.md`, `docs/PROGRESS.md` ditulis & diperbarui langsung dari kode sumber `7.0.0`. |
+| **K2** | Modul merek terpusat `src/brand/brand.ts` + `src/brand/brand.json` | **DONE** | Lokal (non-git) | `v6BrandAndIntro.test.ts` (`exposes centralized KLYX display brand...`). |
+| **K3** | Semua teks TAMPILAN berubah TAKT → KLYX (UI, HTML, PWA, Android label, Electron, share, docs) | **DONE** | Lokal (non-git) | `npm run check:brand` PASS (`Zero display "TAKT" strings outside internal/historical allowlist`); `milestone3LyricsStudio.test.ts` (`text:LISTEN ON KLYX`). |
+| **K4** | Identitas INTERNAL tetap (`appId`, paket Android, `takt://`, kunci penyimpanan, ID kanal, Vercel, `TAKT_API_BASE`) | **DONE** | Lokal (non-git) | `v6BrandAndIntro.test.ts` (`OAUTH_NATIVE_SCHEME === 'takt'`, `resolveLegacyUserDataPath`); `npm run android:check` PASS (`id.my.ohternyatapedia.takt`, `takt_playback`). |
+| **K5** | Tambah skema `klyx://` (Android + Electron); `OAUTH_NATIVE_SCHEME` default `'takt'` | **DONE** *(otomatis)* · **BELUM TERBUKTI** *(deep link OS fisik)* | Lokal (non-git) | `v6BrandAndIntro.test.ts` (`isAcceptedNativeScheme`, `electronSecurity.isValidAuthCallbackUrl` menerima `takt://auth` & `klyx://auth`); `npm run android:check` PASS. Uji OS fisik: `QA_MANUAL.md` #71. |
+| **K6** | Migrasi Electron `userData` (jalur lama `%APPDATA%\TAKT` dipertahankan sebelum `ready`) + `nsis.guid` tetap | **DONE** *(otomatis)* · **BELUM TERBUKTI** *(installer Windows fisik)* | Lokal (non-git) | `electron/main.cjs`, `electron/security.cjs` (`resolveLegacyUserDataPath`), `v6BrandAndIntro.test.ts`, `package.json` `nsis.guid` utuh. Uji Windows fisik: `QA_MANUAL.md` #68. |
+| **K7** | `scripts/check-brand.mjs` + tes + langkah CI + `scripts/apply-brand.mjs` | **DONE** | Lokal (non-git) | `npm run check:brand` PASS, `scripts/apply-brand.mjs` tersedia, langkah `check:brand` terpasang di `.github/workflows/build-installers.yml`. |
+| **K8** | `docs/BRAND.md` (keputusan, temuan nama non-bebas, daftar internal, prosedur ganti nama 1 langkah) | **DONE** | Lokal (non-git) | `docs/BRAND.md` lengkap termasuk catatan risiko merek dagang jujur & prosedur 1 langkah. |
+| **K9** | Logo KLYX baru (lambang K spektrum + wordmark SVG murni, berwarna/mono/16px) | **DONE** | Lokal (non-git) | `public/brand/{mark,mark-mono,mark-16,wordmark,lockup}.svg`, `src/components/TaktLogo.tsx`, diverifikasi di `v6BrandAndIntro.test.ts`. |
+| **K10** | Turunan aset otomatis (`generate-brand.mjs` + `generate-ico.mjs`: adaptif Android, `ic_stat`, PWA, ICO 16–256, favicon, OG, splash) | **DONE** | Lokal (non-git) | `npm run build:brand` exit 0; `v6BrandAndIntro.test.ts` memverifikasi 15 aset + header biner `build/icon.ico` (6 ukuran: 16/32/48/64/128/256 px) + 4 XML Android; `npm run android:check` PASS. |
+| **K11** | Intro baru tiga mode (Penuh ~3,0 dtk · Singkat ~1,2 dtk · Mati) di semua platform | **DONE** *(logika/UI)* · **BELUM TERBUKTI** *(visual OS fisik)* | Lokal (non-git) | `src/brand/introState.ts`, `SplashIntro.tsx`, `SettingsModal.tsx`, `v6BrandAndIntro.test.ts` (`resolves startup mode cleanly...`, `computeIntroPhase`). Uji fisik: `QA_MANUAL.md` #70. |
+| **K12** | Tanpa kedipan putih, hormati `prefers-reduced-motion`, lewati dengan ketukan >0,4 dtk | **DONE** *(logika/CSS)* · **BELUM TERBUKTI** *(rendering OS fisik)* | Lokal (non-git) | `index.html` & `src/index.css` latar `#0B0F0C`, `v6BrandAndIntro.test.ts` (`reduced`, `canSkipIntro(400)`). Uji fisik: `QA_MANUAL.md` #70. |
+| **K13** | Layar Pintu Depan bergaya Spotify (Google · Spotify · Email OTP · Lanjut tanpa akun/Tamu) | **DONE** | Lokal (non-git) | `src/components/EntryGateScreen.tsx`, `src/services/auth/entryGate.ts`, `v6EntryAndBooster.test.ts` (`validateOtpCode`, `resolveEntryView`). |
+| **K14** | Mode Tamu: semua fitur lokal berjalan penuh; fitur butuh akun ditandai jelas tanpa memblokir | **DONE** | Lokal (non-git) | `EntryGateScreen.tsx` tombol sejajar Tamu, `App.tsx`, `SocialHubView.tsx`, `v6EntryAndBooster.test.ts`. |
+| **K15** | `entryChoice` diingat; `restoring` tampil splash/skeleton tanpa kedipan pintu depan | **DONE** | Lokal (non-git) | `src/services/auth/entryGate.ts` (`loadEntryChoice`/`saveEntryChoice`), `App.tsx` skeleton selama `restoring`, `v6EntryAndBooster.test.ts` (`never flashes front door while auth is restoring`). |
+| **K16** | Ajakan masuk kontekstual (kartu di Sosial/Sinkron), tanpa modal berulang | **DONE** | Lokal (non-git) | `SocialHubView.tsx` & `SettingsModal.tsx` menampilkan kartu kontekstual tenang tanpa modal pop-up berulang. |
+| **K17** | Keluar → pintu depan; Pengaturan punya Masuk/Ganti ke Tamu/Keluar; data tamu tetap lokal (cadangan opt-in 1× saat login) | **DONE** | Lokal (non-git) | `App.tsx` dialog opt-in default `"Nanti saja"`, `SettingsModal.tsx`, `v6EntryAndBooster.test.ts` (`shouldOfferGuestBackup`, `clearEntryChoice`). |
+| **K18** | Aksesibilitas pintu depan (back Android, keyboard desktop, fokus, VoiceOver/TalkBack, target ≥44px, aman 320px) | **DONE** *(kode)* · **BELUM TERBUKTI** *(TalkBack/VoiceOver & hardware Back fisik)* | Lokal (non-git) | `EntryGateScreen.tsx` (`min-h-[44px]`, aria-labels, responsive 320px), `App.tsx` Capacitor `backButton` keluar di Pintu Depan. Uji fisik: `QA_MANUAL.md` #72. |
+| **K19** | Volume Booster Web/Electron (`MediaElementSource → EQ/DSP → GainNode → DynamicsCompressor → Analyser → destination`, tanpa bungkus ganda) | **DONE** | Lokal (non-git) | `src/player/volumeBooster.ts` (`attachBoosterChain`, `applyBoosterGainRamp` 150ms, limiter -3dB/20:1), `useAudioPlayer.ts`, `v6EntryAndBooster.test.ts` (`wires WebAudio chain...`). |
+| **K20** | Volume Booster Android (`LoudnessEnhancer`, persen→mB ≤1200, ganti `audioSessionId`, rilis aman, `BOOST_UNSUPPORTED`, plugin + JUnit) | **DONE** *(kode & `--check`)* · **BELUM TERBUKTI** *(`test:java` butuh JDK & uji APK fisik)* | Lokal (non-git) | `TaktBoostMapper.java`, `TaktPlaybackService.java`, `TaktPlayerPlugin.java`, `TaktNativeLogicTest.java` (`testTaktBoostMapperAndOriginGuard`), `npm run android:check` PASS. Uji fisik: `QA_MANUAL.md` #78. |
+| **K21** | Pemutar YouTube IFrame: booster nonaktif + penjelasan + tombol sumber bisa di-boost | **DONE** | Lokal (non-git) | `useAudioPlayer.ts` (`boostUnsupportedReason`, `switchToBoostableSource`), `VolumeBoosterModal.tsx` tombol **"Putar sumber yang bisa di-boost"**. |
+| **K22** | UI Volume Booster (100–400% langkah 10, preset, indikator pembatas, memori per-lagu, konfirmasi tahan >200%, ramp 150ms, reset saat boot) | **DONE** | Lokal (non-git) | `VolumeBoosterModal.tsx`, `volumeBooster.ts` (IDB per-lagu, `requiresHighBoostConfirmation`, `resolveStartupBoostPercent`), terpasang di `DynamicIslandPlayer` & `SettingsModal`, diuji di `v6EntryAndBooster.test.ts`. |
+| **K23** | Tes Volume Booster (konversi, limiter, keselamatan, persistensi, tes Java pemetaan) | **DONE** *(Vitest)* · **BLOCKED (ENV)** *(`test:java` tanpa JDK)* | Lokal (non-git) | `v6EntryAndBooster.test.ts` (6/6 PASS); `TaktNativeLogicTest.java` siap dijalankan di mesin ber-JDK (`npm run test:java`). |
+| **K24** | KLYX Cam penangkapan kamera tangga 1080p → 720p → bawaan + label kualitas NYATA dari `track.getSettings()` | **DONE** *(unit/stub)* · **BELUM TERBUKTI** *(kamera fisik)* | Lokal (non-git) | `src/services/cam/cameraCapture.ts`, `v6KlyxCam.test.ts` (`openCameraWithLadder`, `formatRealCameraQuality`). Uji fisik: `QA_MANUAL.md` #80. |
+| **K25** | Kompositor terpadu pratinjau & ekspor (tanpa `ctx.filter`), deterministik terhadap waktu | **DONE** | Lokal (non-git) | `src/services/cam/camCompositor.ts` (`renderCamFrame`), `v6KlyxCam.test.ts` (`produces identical deterministic frames without ctx.filter`). |
+| **K26** | 12 filter lirik mengambang murni, area aman 6%, pembungkus kata Jawa/Sunda, kontras, ≤3 baris, font OFL + fallback lokal | **DONE** | Lokal (non-git) | `src/services/cam/lyricFilters.ts` (12 filter), `v6KlyxCam.test.ts` (`all 12 filters are pure, deterministic, safe-area compliant...`). |
+| **K27** | Pelacakan wajah lokal opsional (≤15 Hz + penghalus + transisi hilang wajah >400 ms); tanpa wajah semua filter tetap jalan | **DONE** *(logika/unit)* · **BELUM TERBUKTI** *(kamera fisik)* | Lokal (non-git) | `src/services/cam/faceTracker.ts` (`FaceAnchorSmoother`, `mapFaceLandmarkToCanvas`, native `FaceDetector` tanpa CDN), `v6KlyxCam.test.ts`. Uji fisik: `QA_MANUAL.md` #81. |
+| **K28** | Integrasi KLYX Cam dengan `resolveLyrics` (v5.1) + `studioAudioSource` (v5) sebagai jam utama | **DONE** | Lokal (non-git) | `src/components/KlyxCamModal.tsx` memuat `getEffectiveTrackLyrics` / `resolveLyrics`, editor 3 tombol, dan `prepareStudioExportAudio` (Strategi A/B/C, tanpa fallback bisu diam-diam). |
+| **K29** | Alur rekam Cam (`idle→ready→countdown→recording→preview→retake/export`), Dengan/Tanpa lagu, opsi mikrofon (default OFF), balik kamera, grid | **DONE** *(FSM/UI)* · **BELUM TERBUKTI** *(rekam perangkat fisik)* | Lokal (non-git) | `KlyxCamModal.tsx`, `cameraCapture.ts` (`camRecordReducer`), `v6KlyxCam.test.ts`. Uji fisik: `QA_MANUAL.md` #82. |
+| **K30** | Izin kamera/mikrofon Android (`CAMERA` + `WebChromeClient` origin ketat), Electron (per-origin ketat), iPhone PWA + klasifikasi galat | **DONE** *(kode/unit)* · **BELUM TERBUKTI** *(Android/Electron/iOS PWA fisik)* | Lokal (non-git) | `native/android/MainActivity.java`, `TaktBoostMapper.java`, `electron/security.cjs` (`isAllowedMediaPermission`), `cameraCapture.ts` (`classifyCameraError`), `v6BrandAndIntro.test.ts`, `v6KlyxCam.test.ts`, `npm run android:check` PASS. Uji fisik: `QA_MANUAL.md` #80, #83. |
+| **K31** | Performa Cam: tangga degradasi otomatis, pelacakan ≤15 Hz, peringatan penurunan fps / panas | **DONE** | Lokal (non-git) | `cameraCapture.ts` (`evaluateCamPerformance`), `faceTracker.ts` (`FACE_TRACKER_MIN_INTERVAL_MS = 67ms`), `v6KlyxCam.test.ts`. |
+| **K32** | Privasi Cam: 100% di perangkat, hentikan trek saat ditutup/ke latar (`visibilitychange`), tanpa unggahan, teks alasan izin | **DONE** | Lokal (non-git) | `KlyxCamModal.tsx` (`stopMediaStream` saat close/unmount/`visibilitychange`, tanpa fetch/upload kamera/wajah), `docs/CAM.md`. |
+| **K33** | Tes KLYX Cam (12 filter murni, penyeleksi lirik, constraints, klasifikasi izin, FSM rekam, crop 9:16, penghalus wajah, performa) | **DONE** | Lokal (non-git) | `src/services/__tests__/v6KlyxCam.test.ts` (8/8 tes PASS). |
+| **K34** | Dokumen lengkap (`FEATURES.md`, `QA_MANUAL.md`, `BRAND.md`, `CAM.md`, `BOOSTER.md`, `LICENSES.md`, `CHANGELOG.md` 7.0.0, `package.json` 7.0.0) | **DONE** | Lokal (non-git) | Seluruh 8 berkas diperbarui & diverifikasi pada versi `7.0.0`. |
+| **K35** | Seluruh gerbang hijau; seluruh tes lama utuh | **DONE** *(otomatis)* · **BLOCKED (ENV)** *(`test:java` tanpa JDK)* | Lokal (non-git) | `npm run lint` PASS · `npx vitest run` **34/34 berkas, 197/197 tes PASS** (177 lama + 20 v6) · `npm run check:brand` PASS · `npm run security:smoke` 7/7 PASS · `npm run android:check` PASS · `npm run build` PASS · `npm run build:server` PASS. |
+| **K36** | `docs/PROGRESS.md` & `docs/READ_ME_FIRST.md` mutakhir di akhir pekerjaan | **DONE** | Lokal (non-git) | Kedua berkas diperbarui di akhir tahap 8 sesuai realitas kode & hasil verifikasi `7.0.0`. |
+| **K37** | Laporan akhir sesuai `<format_laporan>` | **DONE** | Lokal (non-git) | Disajikan ringkas, jujur, dan lengkap dengan keluaran gerbang & daftar uji manual fisik. |
+
+---
+
+## C. Hal yang Tidak Bisa Diuji di Lingkungan Kerja (AI Studio Container)
+
+- **Git (`git status` / branch `feat/klyx-v6` / commit / push):** Direktori kerja bukan repositori git (`.git` tidak tersedia); commit dan push dikerjakan pemilik di mesin lokal.
+- **Kompilasi & Tes Java (`npm run test:java`) serta Android SDK/Emulator:** `javac`/`java` dan Android SDK tidak terpasang di container.
+- **Perangkat Fisik & GUI:** Android APK (Media3 `LoudnessEnhancer`, WebView izin `CAMERA`, tombol Back hardware, notifikasi, pembaruan APK), Windows Electron (migrasi `%APPDATA%\TAKT`, NSIS upgrade `nsis.guid`, `setPermissionRequestHandler` kamera nyata, `klyx://` & `takt://`), iPhone PWA standalone (`getUserMedia`, `MediaRecorder`, Safari `decodeAudioData`, Email OTP).
+- **Jaringan Eksternal Produksi:** Unduh model Whisper ONNX nyata, eksekusi live `test:corpus` / `test:lyrics-coverage`, dan login OAuth Supabase live.
+
+---
+
+## D. TODO-VERIFY
+
+- `enableExperimentalLyricProviders` (v5.1): tetap **MATI** (`TODO-VERIFY`).
+- Perilaku pembatas internal `android.media.audiofx.LoudnessEnhancer` pada berbagai OEM Android (Samsung/Xiaomi/Oppo) di atas +6 dB: ditandai `TODO-VERIFY` di `docs/BOOSTER.md` & `docs/QA_MANUAL.md` #78.
+- Perilaku `getUserMedia` + `MediaRecorder` pada iOS Safari PWA mode `standalone`: ditandai `TODO-VERIFY` di `docs/CAM.md` & `docs/QA_MANUAL.md` #83.
+- Pemeriksaan ulang merek dagang **KLYX** dan aplikasi iOS bernama `"klyx"` sebelum promosi skala besar: dicatat di `docs/BRAND.md`.
+
+---
+
+## E. Ringkasan Gerbang Akhir (Versi `7.0.0` — 2026-12-05)
+
+- `npm run check:brand`: **PASS** (nol string tampilan `"TAKT"` di luar daftar putih internal/riwayat)
+- `npm run build:brand`: **PASS** (19 aset merek + `build/icon.ico` 6 ukuran 16–256px + 4 XML Android)
+- `npx vitest run`: **PASS** (**34 berkas, 197 tes lulus**, termasuk seluruh 177 tes sebelumnya + 20 tes baru v6: `v6BrandAndIntro` 6, `v6EntryAndBooster` 6, `v6KlyxCam` 8)
+- `npm run security:smoke`: **PASS** (7/7 pemeriksaan keamanan server lulus)
+- `npm run android:check`: **PASS** (sumber Media3/NewPipeExtractor/`TaktBoostMapper`/adaptive icons/dual schemes/`CAMERA` lengkap & idempoten)
+- `npm run lint` (`tsc --noEmit`): **PASS**
+- `npm run build`: **PASS** (Vite + PWA produksi)
+- `npm run build:server`: **PASS** (`electron/server.cjs`, 2.1 MB)
+- `npm run test:java`: **BLOCKED (ENV)** (`javac` tidak terpasang di container; jalankan di mesin lokal ber-JDK)

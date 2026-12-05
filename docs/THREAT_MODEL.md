@@ -75,4 +75,27 @@ Dokumen ini memetakan aset, pelaku ancaman, batas kepercayaan (*trust boundaries
 | **S11** *(Baru)* | Rendah–Sedang | `native/android/TaktPlayerPlugin.java` (L1037) | Varian S7: rute unduh/caching native masih menerima skema `http://` cleartext selain `https://`. | Terbuka (Target: Tahap 3) |
 | **S12** *(Baru)* | Rendah | `electron/main.cjs` (L273) | Pengecekan halaman error memakai `url.startsWith('file://') && url.endsWith('error.html')` yang bisa dilewati berkas lokal lain bernama `error.html`. | Terbuka (Target: Tahap 2) |
 | **S13** *(Baru)* | Rendah–Sedang | `server/core.ts` (L1550, L1632) | `/api/import-playlist` memanggil `fetch` tanpa `redirect: 'manual'`, tanpa validasi ulang host redirect, dan tanpa batas ukuran respons HTML. | Terbuka (Target: Tahap 1) |
-| **S14** *(Baru)* | Rendah | `dev-dist/` terlacak di git | Artefak service worker dev (`dev-dist/sw.js`, `dev-dist/workbox-*.js`) terlacak di git meski ada di `.gitignore`. | Terbuka (Target: Tahap 3) |
+| **S14** *(Baru)* | Rendah | `dev-dist/` terlacak di git | Artefak service worker dev (`dev-dist/sw.js`, `dev-dist/workbox-*.js`) terlacak di git meski ada di `.gitignore`. | Ditutup (v4) |
+| **S15** *(v5 / 6.1.0)* | Sedang–Tinggi | `src/services/auth/*`, `native/android/TaktVaultPlugin.java`, `electron/main.cjs`, `electron/security.cjs` | Invarian penyimpanan token & autentikasi lintas platform: tidak ada token OAuth/Supabase di `localStorage`/`sessionStorage`; brankas terenkripsi per platform; PKCE persisten satu-pakai; validasi protokol `takt://auth`; diagnostik tersanitasi. | **Diterapkan (v5 / 6.1.0)** |
+
+---
+
+## 6. Penguatan Keamanan S15 — Autentikasi & Brankas Token (TAKT v5 / 6.1.0)
+
+1. **Invarian Nol-Token di `localStorage` / `sessionStorage`**:
+   - Seluruh `access_token`, `refresh_token`, `provider_token`, dan verifier PKCE dilarang disimpan di `localStorage` maupun `sessionStorage` (untuk mencegah pencurian instan lewat skrip sinkron dan memisahkan rahasia dari state UI biasa).
+   - `TokenVault` (`src/services/auth/tokenVault.ts`) secara otomatis memigrasikan/menghapus kunci sesi lama dari `localStorage` bila masih ditemukan dari versi sebelumnya.
+2. **Brankas Terenkripsi Per Platform**:
+   - **Android APK (`TaktVaultPlugin.java` + `TaktVaultValidator.java`)**: Menyimpan pasangan kunci/nilai di `SharedPreferences` privat dengan enkripsi **AES-256-GCM** menggunakan kunci simetris di **Android Keystore** (`AndroidKeyStore`, `KEY_ALGORITHM_AES`, `BLOCK_MODE_GCM`, `ENCRYPTION_PADDING_NONE`). Kunci dan nilai divalidasi ketat (panjang maksimum, alfabet kunci aman, tanpa traversal).
+   - **Windows Desktop / Electron (`electron/main.cjs` + `electron/security.cjs`)**: Menggunakan `safeStorage.encryptString` (Windows DPAPI) bila tersedia, dengan cadangan terenkripsi perangkat (AES-256-GCM) hanya bila DPAPI tidak tersedia di lingkungan terbatas, disimpan di direktori `userData` lokal dan hanya diakses melalui saluran IPC yang lolos `validateIpcSender`.
+   - **Web Desktop & iPhone PWA (`src/services/auth/tokenVault.ts`)**: Menyimpan ciphertext di **IndexedDB** (`takt-auth-vault`) yang dienkripsi memakai kunci **WebCrypto AES-256-GCM `extractable: false`** sehingga kunci mentah tidak dapat diekspor oleh JS.
+3. **PKCE Persisten & Anti-Replay**:
+   - `code_verifier` dan `state` OAuth disimpan dalam `TokenVault` dengan **TTL 10 menit** dan langsung dihapus setelah ditukar (*single-use*). Tahan terhadap pematian aplikasi saat berpindah ke Custom Tabs / browser eksternal.
+4. **Validasi Deep Link & Protokol `takt://auth`**:
+   - `electron/security.cjs` (`isValidTaktAuthCallbackUrl`) dan `oauthManager.ts` hanya menerima skema `takt://auth` (atau origin HTTPS aplikasi) dan menolak parameter berbahaya / protokol arbitrer.
+   - Electron memakai `app.requestSingleInstanceLock()` agar callback protokol selalu diteruskan ke jendela utama yang sah, bukan membuka proses baru yang tidak terverifikasi.
+5. **Single-Flight Refresh & Pembersihan Sesi**:
+   - `supabaseClient.ts` memastikan hanya ada satu panggilan `refresh_token` aktif pada satu waktu (*single-flight mutex*) dan menyimpan token rotasi baru ke brankas **sebelum** mengembalikannya ke pemanggil.
+   - Galat `refresh_token_already_used` atau `invalid_grant` langsung membersihkan brankas lokal secara tuntas dan memicu status `signedOut` dengan pesan jelas tanpa loop tak berujung.
+6. **Diagnostik Tersanitasi (`sanitizeDiagnosticText`)**:
+   - Panel **Diagnostik Login** dan **Diagnostik Lagu** menyaring pola JWT (`eyJ...`), Bearer token, parameter `access_token`/`refresh_token`/`apikey`, dan hanya menampilkan host/status HTTP/kode galat agar aman disalin pengguna saat melapor masalah.

@@ -75,7 +75,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, a
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="TAKT Hub & Command Palette"
+      aria-label="KLYX Hub & Command Palette"
       className="fixed inset-0 z-[90] flex items-start justify-center pt-[12vh] px-4 bg-black/70 backdrop-blur-md"
       onClick={onClose}
     >
@@ -90,7 +90,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, a
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari fitur TAKT (EQ 10-Band, TAKT Studio, DM, Driving Mode, Quiz)..."
+            placeholder="Cari fitur KLYX (EQ 10-Band, KLYX Studio, DM, Driving Mode, Quiz)..."
             className="flex-1 bg-transparent text-sm text-[var(--bone,#FFFFFF)] placeholder:text-white/40 focus:outline-none"
           />
           <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.06] font-mono text-[10px] text-white/50">
@@ -99,7 +99,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, a
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup TAKT Hub"
+            aria-label="Tutup KLYX Hub"
             className="w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] cursor-pointer"
           >
             <X className="w-4 h-4" />

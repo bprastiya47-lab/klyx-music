@@ -1,12 +1,19 @@
-# Fitur Unggulan TAKT v5.0 "SIGNATURE"
+# Fitur Unggulan KLYX (v7.0.0)
 
-TAKT v5.0 menggabungkan kekuatan **lokal-pertama** (*local-first*) dengan fitur flagship eksklusif, studio kreatif on-device, DSP 10-band profesional, ekosistem sosial real-time Supabase, dan keamanan S1–S20.
+**KLYX** (sebelumnya TAKT) menggabungkan kekuatan **lokal-pertama** (*local-first*, gratis tanpa wajib akun) dengan Pintu Depan & Mode Tamu, Volume Booster 400%, KLYX Cam (12 Filter Lirik Mengambang), KLYX Studio 1 menit + Lirik Untuk Semua Lagu, DSP 10-band profesional, ekosistem sosial real-time Supabase, serta keamanan S1–S20.
 
-## Fitur Eksklusif TAKT v5.0 "SIGNATURE"
-- **TAKT Sonic Aura** (`src/services/sonicAura.ts`, `src/components/SonicAuraAvatar.tsx`): Cincin spektrum organik generatif berbasis data Wrapped & Psikologi Musik, termasuk *Blend Aura* untuk playlist mutual.
-- **TAKT Mood Compass** (`src/components/MoodCompassModal.tsx`): Navigasi kompas 2D (*Tenang ↔ Energik* × *Melankolis ↔ Bahagia*) dan **Flow Sessions** (*Fokus 25m*, *Olahraga 45m*, *Tidur 30m*).
-- **TAKT Time Capsule** (`src/services/timeCapsule.ts`, `src/components/TimeCapsuleModal.tsx`): Kunci lagu + pesan hingga tanggal buka di masa depan dengan hitung mundur & selebrasi.
-- **TAKT Soundcheck & Ear-Safety Lab** (`src/components/SoundcheckModal.tsx`): Pengujian headphone/TWS bawaan (L/C/R, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz) + *Safe Listening Guard*.
+## Fitur Baru KLYX v6 / 7.0.0
+- **Merek Terpusat KLYX, Logo Baru & Intro 3 Mode (`src/brand/`, `SplashIntro.tsx`)**: Identitas visual obsidian-hijau (`#0B0F0C`) & aksen lime kalem (`#C4F135`), lambang K spektrum SVG murni, dan intro tiga mode (*Penuh* 3,0 dtk · *Singkat* 1,2 dtk · *Mati*, hormat `prefers-reduced-motion`, tanpa kedipan putih). Lihat `docs/BRAND.md`.
+- **Pintu Depan & Mode Tamu (`EntryGateScreen.tsx`, `src/services/auth/entryGate.ts`)**: Masuk lewat Google, Spotify, Email OTP 6 digit, atau langsung **Lanjut tanpa akun (Tamu)** secara sejajar. Semua fitur pemutar/offline/DSP/Studio/Cam berjalan penuh di Mode Tamu; ajakan masuk tampil kontekstual tanpa modal berulang; cadangan data tamu saat login bersifat opt-in satu kali.
+- **Volume Booster 100–400% (`VolumeBoosterModal.tsx`, `src/player/volumeBooster.ts`, `TaktBoostMapper.java`)**: Penguat volume dengan limiter pelindung *clipping* (`DynamicsCompressorNode -3 dB / 20:1` di Web/Electron, `LoudnessEnhancer` ≤ +12 dB di Android), ramp 150 ms, gerbang keselamatan tahan-tombol di atas 200%, reset aman ke 100% saat buka ulang, memori per lagu opsional, serta penjelasan jujur + tombol ganti sumber saat memutar YouTube IFrame. Lihat `docs/BOOSTER.md`.
+- **KLYX Cam — Kamera HD + 12 Filter Lirik Mengambang (`KlyxCamModal.tsx`, `src/services/cam/*`)**: Rekam video vertikal 9:16 langsung di perangkat (tangga resolusi 1080p→720p→bawaan + label kualitas nyata), 12 filter lirik deterministik (*Melayang*, *Orbit*, *Neon*, *Gelembung*, *Karaoke Pantul*, *Glitch RGB*, *Tulisan Tangan*, *Kaca*, *Bayangan Panjang*, *Hujan Huruf*, *Dekat Mulut*, *Sorot Satu Kata*), pelacakan wajah lokal opsional ≤ 15 Hz, serta ekspor 15d/30d/60d **Dengan lagu** atau **Tanpa lagu** terintegrasi mesin lirik v5.1. Lihat `docs/CAM.md`.
+
+## Fitur Unggulan KLYX Studio, Lirik & Signature (v5–v5.1)
+- **KLYX Studio 1 Menit & Lirik Untuk Semua Lagu (`TaktStudioModal.tsx`, `StudioLyricsEditorModal.tsx`, `src/services/lyrics/*`)**: Template Lockscreen 4:3 & 3D Coding IDE 9:16, ekspor Dengan/Tanpa lagu, tangga lirik LRCLIB → Caption YouTube → Lyrics.ovh → Transkripsi Whisper di perangkat → Tempel+Selaras DP → Ketuk-sinkron. Lihat `docs/LYRICS.md`.
+- **KLYX Sonic Aura** (`src/services/sonicAura.ts`, `src/components/SonicAuraAvatar.tsx`): Cincin spektrum organik generatif berbasis data Wrapped & Psikologi Musik, termasuk *Blend Aura* untuk playlist mutual.
+- **KLYX Mood Compass** (`src/components/MoodCompassModal.tsx`): Navigasi kompas 2D (*Tenang ↔ Energik* × *Melankolis ↔ Bahagia*) dan **Flow Sessions** (*Fokus 25m*, *Olahraga 45m*, *Tidur 30m*).
+- **KLYX Time Capsule** (`src/services/timeCapsule.ts`, `src/components/TimeCapsuleModal.tsx`): Kunci lagu + pesan hingga tanggal buka di masa depan dengan hitung mundur & selebrasi.
+- **KLYX Soundcheck & Ear-Safety Lab** (`src/components/SoundcheckModal.tsx`): Pengujian headphone/TWS bawaan (L/C/R, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz) + *Safe Listening Guard*.
 
 ## Fondasi Lokal-Pertama (v3–v4)
 

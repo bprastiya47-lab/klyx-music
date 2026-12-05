@@ -900,8 +900,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
               <p className="text-xs text-amber-100/80 mt-0.5 leading-relaxed">
                 {isOnline
-                  ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik untuk melihat status tiap sumber. Katalog TAKT Studio (Bawaan) tetap tersedia di bawah.'
-                  : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan TAKT Studio di bawah.'}
+                  ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik untuk melihat status tiap sumber. Katalog KLYX Studio (Bawaan) tetap tersedia di bawah.'
+                  : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan KLYX Studio di bawah.'}
               </p>
             </div>
           </div>
