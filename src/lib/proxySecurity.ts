@@ -6,6 +6,7 @@
 export type StreamQuality = 'low' | 'normal' | 'high';
 
 export const ALLOWED_IMAGE_HOST_PATTERNS: readonly RegExp[] = [
+  /(^|\.)scdn\.co$/i,
   /(^|\.)ytimg\.com$/i,
   /(^|\.)ggpht\.com$/i,
   /(^|\.)mzstatic\.com$/i,
@@ -108,7 +109,7 @@ export function classifyMediaUrl(rawUrl: string): { url: URL; kind: 'image' | 'a
   const pathLower = parsed.pathname.toLowerCase();
 
   // Dedicated image-only CDNs
-  if (/(^|\.)(ytimg\.com|ggpht\.com)$/i.test(host)) {
+  if (/(^|\.)(scdn\.co|ytimg\.com|ggpht\.com)$/i.test(host)) {
     return { url: parsed, kind: 'image' };
   }
 

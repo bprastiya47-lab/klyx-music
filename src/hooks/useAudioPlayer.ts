@@ -2384,7 +2384,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         (contextList.length === queueRef.current.length &&
           contextList.every((t, i) => t.id === queueRef.current[i]?.id));
 
-      if (contextList && contextList.length > 0) {
+      if (contextList && contextList.length > 1) {
         isPlaylistContextRef.current = true;
         setIsPlaylistContext(true);
         const idx = contextList.findIndex((t) => t.id === track.id);

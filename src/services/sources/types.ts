@@ -8,6 +8,7 @@ export interface SearchOpts {
   regionCode?: string;
   language?: string;
   expandUnofficial?: boolean;
+  excludeArchive?: boolean;
   signal?: AbortSignal;
 }
 

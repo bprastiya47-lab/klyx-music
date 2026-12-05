@@ -4,6 +4,7 @@ const NOISE_WORDS_RE =
   /\b(official|music|video|audio|lyric|lyrics|lirik|mv|hd|4k|full|topic|vevo|visualizer|clip|hq|version|ver|song|lagu|terbaru)\b/gi;
 
 const PROVIDER_PRIORITY_MAP: Record<string, number> = {
+  spotify: 105,
   'youtube-api': 100,
   'invidious-browser': 92,
   'piped-browser': 90,
@@ -22,6 +23,7 @@ export function getProviderPriority(providerId?: string, source?: Track['source'
   if (providerId && PROVIDER_PRIORITY_MAP[providerId] !== undefined) {
     return PROVIDER_PRIORITY_MAP[providerId];
   }
+  if (source === 'spotify') return 105;
   if (source === 'youtube') return 82;
   if (source === 'audius') return 72;
   if (source === 'jamendo') return 68;
@@ -136,9 +138,21 @@ export function dedupeAndMergeTracks(lists: Track[][]): Track[] {
 
     if (normKey.length > 6 && byNormKey.has(normKey)) {
       const existing = byNormKey.get(normKey)!;
-      // Enrich cover art / album from metadata providers like Deezer/iTunes without replacing playable track
+      // If existing is a Spotify catalog entry, attach playable videoId/streamUrl from full-length match
+      // so playback starts instantaneously while keeping Spotify's official title, artist, album, and square cover art!
+      if (existing.source === 'spotify' && !track.isPreviewOnly) {
+        if (!existing.videoId && track.videoId) {
+          existing.videoId = track.videoId;
+          byVideoId.set(track.videoId, existing);
+        }
+        if (!existing.streamUrl && track.streamUrl) {
+          existing.streamUrl = track.streamUrl;
+        }
+      }
+      // Enrich cover art / album from Spotify/Deezer/iTunes without replacing playable track
       const isSquareMetadataArt =
-        (track.source === 'deezer' || track.source === 'itunes') && Boolean(track.artworkUrl);
+        (track.source === 'spotify' || track.source === 'deezer' || track.source === 'itunes') &&
+        Boolean(track.artworkUrl);
       const existingIsYtThumb = Boolean(
         existing.artworkUrl && /ytimg\.com|ggpht\.com/i.test(existing.artworkUrl)
       );

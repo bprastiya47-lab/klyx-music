@@ -69,6 +69,58 @@ const SearchQuerySchema = z.object({
   limit: z.coerce.number().int().min(4).max(30).default(16),
 });
 
+const SpotifyCatalogQuerySchema = z.object({
+  q: z.string().trim().min(1).max(120),
+  limit: z.coerce.number().int().min(1).max(25).default(15),
+  market: z.string().regex(/^[A-Z]{2}$/).optional().or(z.literal('')),
+});
+
+let spotifyAppTokenCache: { token: string; expiresAt: number } | null = null;
+
+function isServerSpotifyCatalogConfigured(): boolean {
+  return Boolean(process.env.SPOTIFY_CLIENT_ID?.trim() && process.env.SPOTIFY_CLIENT_SECRET?.trim());
+}
+
+async function getServerSpotifyAppToken(): Promise<string | null> {
+  const clientId = process.env.SPOTIFY_CLIENT_ID?.trim();
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+
+  if (spotifyAppTokenCache && Date.now() < spotifyAppTokenCache.expiresAt - 60_000) {
+    return spotifyAppTokenCache.token;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const basicAuth = Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64');
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: 'grant_type=client_credentials',
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!data.access_token || typeof data.access_token !== 'string') return null;
+    const ttlSec = Math.max(120, Math.min(3600, Number(data.expires_in) || 3600));
+    spotifyAppTokenCache = {
+      token: data.access_token,
+      expiresAt: Date.now() + ttlSec * 1000,
+    };
+    return data.access_token;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const ImportPlaylistBodySchema = z.object({
   url: z.string().trim().min(8).max(512),
 });
@@ -1179,6 +1231,183 @@ export function registerApiRoutes(app: Express): void {
       setCache(cacheKey, payload, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_TTL_MS);
     }
     res.json(payload);
+  });
+
+  // 1b-ii. Spotify Web API Catalog Status (never exposes secrets)
+  app.get('/api/catalog/spotify/status', async (req: Request, res: Response) => {
+    const rl = await checkGeneralLimit(getTrustedClientIp(req));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ configured: false });
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({ configured: isServerSpotifyCatalogConfigured() });
+  });
+
+  // 1b-iii. Spotify Web API Official Catalog Search (server Client Credentials)
+  app.get('/api/catalog/spotify', async (req: Request, res: Response) => {
+    const clientIp = getTrustedClientIp(req);
+    const rl = await checkGeneralLimit(clientIp);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ configured: isServerSpotifyCatalogConfigured(), tracks: [], source: 'spotify' });
+      return;
+    }
+
+    const parsed = SpotifyCatalogQuerySchema.safeParse({
+      q: typeof req.query.q === 'string' ? req.query.q : '',
+      limit: req.query.limit ?? 15,
+      market: typeof req.query.market === 'string' ? req.query.market.toUpperCase() : '',
+    });
+
+    if (!parsed.success) {
+      res.status(400).json({
+        configured: isServerSpotifyCatalogConfigured(),
+        tracks: [],
+        error: 'Parameter pencarian Spotify tidak valid.',
+      });
+      return;
+    }
+
+    if (!isServerSpotifyCatalogConfigured()) {
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({ configured: false, tracks: [], source: 'spotify' });
+      return;
+    }
+
+    const { q, limit, market } = parsed.data;
+    const cacheKey = `spotify_cat_v1:${market || 'GLOBAL'}:${limit}:${q.toLowerCase().replace(/\s+/g, ' ')}`;
+    const cached = getCache<{ configured: boolean; tracks: unknown[]; source: string }>(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      res.setHeader('X-TAKT-Cache', 'HIT');
+      res.json(cached);
+      return;
+    }
+
+    const uniqRl = await checkUniqueSearchLimit(clientIp);
+    if (!uniqRl.allowed) {
+      res.setHeader('Retry-After', String(uniqRl.retryAfterSec));
+      res.status(429).json({ configured: true, tracks: [], source: 'spotify' });
+      return;
+    }
+
+    const token = await getServerSpotifyAppToken();
+    if (!token) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ configured: true, tracks: [], source: 'spotify' });
+      return;
+    }
+
+    try {
+      const spParams = new URLSearchParams({
+        q,
+        type: 'track',
+        limit: String(limit),
+      });
+      if (market) spParams.set('market', market);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4200);
+      let spRes: globalThis.Response;
+      try {
+        spRes = await fetch(`https://api.spotify.com/v1/search?${spParams.toString()}`, {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (spRes.status === 401) {
+        spotifyAppTokenCache = null;
+      }
+      if (!spRes.ok) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ configured: true, tracks: [], source: 'spotify' });
+        return;
+      }
+
+      const raw = (await spRes.json()) as {
+        tracks?: {
+          items?: Array<{
+            id?: string;
+            name?: string;
+            uri?: string;
+            duration_ms?: number;
+            external_ids?: { isrc?: string };
+            artists?: Array<{ name?: string }>;
+            album?: {
+              name?: string;
+              images?: Array<{ url?: string; width?: number; height?: number }>;
+            };
+          }>;
+        };
+      };
+
+      const items = Array.isArray(raw.tracks?.items) ? raw.tracks!.items : [];
+      const tracks = items
+        .map((item) => {
+          const spId = item?.id?.trim();
+          const title = item?.name?.trim();
+          if (!spId || !title) return null;
+          const artist =
+            (item.artists || [])
+              .map((a) => a?.name?.trim())
+              .filter(Boolean)
+              .join(', ') || 'Unknown Artist';
+          const imgs = (item.album?.images || [])
+            .filter((im) => typeof im?.url === 'string' && im.url.startsWith('https://'))
+            .sort((a, b) => (b.width || 0) - (a.width || 0));
+          const artworkHdUrl = imgs[0]?.url || null;
+          const artworkUrl =
+            imgs.find((im) => (im.width || 0) >= 240 && (im.width || 0) <= 400)?.url ||
+            imgs[Math.min(1, imgs.length - 1)]?.url ||
+            artworkHdUrl;
+          return {
+            id: `sp-${spId}`,
+            title,
+            artist,
+            album: item.album?.name?.trim() || undefined,
+            genre: 'Spotify',
+            duration: Math.max(15, Math.round((item.duration_ms || 0) / 1000) || 180),
+            artworkUrl,
+            artworkHdUrl,
+            streamUrl: null,
+            source: 'spotify',
+            badge: 'resmi',
+            isPreviewOnly: false,
+            providerId: 'spotify',
+            importMeta: {
+              status: 'ready',
+              originLabel: 'Spotify Catalog',
+              isrc: item.external_ids?.isrc,
+              externalUri: item.uri,
+              matchedBy: 'direct',
+            },
+          };
+        })
+        .filter(Boolean);
+
+      const payload = { configured: true, tracks, source: 'spotify' };
+      if (tracks.length > 0) {
+        setCache(cacheKey, payload, SEARCH_CACHE_TTL_MS, SEARCH_STALE_TTL_MS);
+        res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      } else {
+        setCache(cacheKey, payload, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_TTL_MS);
+        res.setHeader('Cache-Control', 'no-store');
+      }
+      res.setHeader('X-TAKT-Cache', 'MISS');
+      res.json(payload);
+    } catch {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ configured: true, tracks: [], source: 'spotify' });
+    }
   });
 
   // 1c. YouTube Autocomplete Suggestions Proxy

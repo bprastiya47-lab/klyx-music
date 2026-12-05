@@ -14,6 +14,7 @@ export type SearchFilterMode =
 export type TrackBadge = 'resmi' | 'cover' | 'remix' | 'live' | 'lirik' | 'fans';
 
 export type TrackSource =
+  | 'spotify'
   | 'youtube'
   | 'audius'
   | 'jamendo'
@@ -48,7 +49,7 @@ export const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
     id: 'cover',
     label: 'Cover',
     querySuffix: 'cover',
-    defaultQuery: 'popular acoustic vocal cover song',
+    defaultQuery: 'popular vocal cover song',
   },
   {
     id: 'remix',
@@ -63,12 +64,6 @@ export const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
     defaultQuery: 'live concert session performance music',
   },
   {
-    id: 'acoustic',
-    label: 'Akustik',
-    querySuffix: 'acoustic unplugged',
-    defaultQuery: 'acoustic unplugged guitar vocal session',
-  },
-  {
     id: 'lyrics',
     label: 'Lirik',
     querySuffix: 'lirik lyrics',
@@ -77,8 +72,8 @@ export const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
   {
     id: 'instrumental',
     label: 'Instrumental',
-    querySuffix: 'instrumental karaoke lofi',
-    defaultQuery: 'lofi beats deep focus instrumental karaoke',
+    querySuffix: 'instrumental karaoke',
+    defaultQuery: 'instrumental karaoke popular hits',
   },
 ];
 
@@ -270,23 +265,23 @@ export const EXPLORE_MOODS: CuratedPromptCard[] = [
     visualStyle: 'ambient',
   },
   {
-    id: 'mood-acoustic-unplugged',
+    id: 'mood-rnb-soul',
     indexCode: '05',
-    label: 'Acoustic & Unplugged',
-    subtitle: 'Rekaman intim, vokal murni, dan sesi live',
-    query: 'acoustic unplugged live studio session',
-    mode: 'acoustic',
-    bpmRange: '74–102 BPM',
-    visualStyle: 'acoustic',
+    label: 'Hip-Hop & R&B',
+    subtitle: 'Groove modern, rap global, dan R&B populer',
+    query: 'hip hop rnb top hits official audio',
+    mode: 'official',
+    bpmRange: '84–110 BPM',
+    visualStyle: 'indie',
   },
   {
     id: 'mood-deep-focus',
     indexCode: '06',
-    label: 'Deep Focus & Beats',
-    subtitle: 'Instrumental presisi, Lo-Fi, dan ritme kerja',
-    query: 'deep focus lofi chill beats instrumental',
-    mode: 'instrumental',
-    bpmRange: '70–92 BPM',
+    label: 'Pop & Viral',
+    subtitle: 'Hits pop terbaru yang sedang ramai diputar',
+    query: 'pop hits viral global official audio',
+    mode: 'official',
+    bpmRange: '96–124 BPM',
     visualStyle: 'focus',
   },
 ];

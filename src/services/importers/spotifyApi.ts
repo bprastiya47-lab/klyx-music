@@ -149,7 +149,7 @@ export function classifySpotifyHttpError(
   };
 }
 
-async function resolveSpotifyAccessToken(overrideToken?: string): Promise<string | null> {
+export async function resolveSpotifyAccessToken(overrideToken?: string): Promise<string | null> {
   if (overrideToken && overrideToken.trim()) return overrideToken.trim();
   const tok = await getOAuthToken('spotify');
   if (!tok?.accessToken) return null;

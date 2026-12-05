@@ -23,7 +23,53 @@ export type StrictVibeProfile =
   | 'phonk'
   | 'kpop'
   | 'jpop'
-  | 'lofi';
+  | 'lofi'
+  | 'bollywood'
+  | 'arabic'
+  | 'latin'
+  | 'afrobeats'
+  | 'jazz-classical';
+
+export function getVibeDisplayLabel(vibe: StrictVibeProfile): string {
+  switch (vibe) {
+    case 'indo-sad':
+      return 'Pop Galau Indonesia';
+    case 'indo-pop':
+      return 'Pop Indonesia';
+    case 'en-sad':
+      return 'Sad Ballad & Melankolis';
+    case 'en-pop':
+      return 'Pop Global';
+    case 'en-rock':
+      return 'Rock & Alternative';
+    case 'en-hiphop':
+      return 'Hip-Hop & R&B';
+    case 'dangdut':
+      return 'Dangdut & Koplo';
+    case 'dj-jawa':
+      return 'DJ Slow Jawa';
+    case 'dj-remix':
+      return 'DJ & Remix';
+    case 'phonk':
+      return 'Phonk & Drift';
+    case 'kpop':
+      return 'K-Pop';
+    case 'jpop':
+      return 'J-Pop & City Pop';
+    case 'lofi':
+      return 'Lo-Fi & Chill';
+    case 'bollywood':
+      return 'Bollywood & Hindi';
+    case 'arabic':
+      return 'Arab & Khaleeji';
+    case 'latin':
+      return 'Latin & Reggaeton';
+    case 'afrobeats':
+      return 'Afrobeats & Amapiano';
+    case 'jazz-classical':
+      return 'Jazz & Klasik';
+  }
+}
 
 export interface NormalizedTrackIdentity {
   cleanTitle: string;
@@ -178,26 +224,42 @@ const JAWA_TERMS_REGEX =
   /\b(jawa|negoro|angin|tresno|ati|kangen|loro|klebus|rungkad|rasah|ambyar|ngawi|kartonyono|bojo|wes|kowe|cidro|mendung|udan|sewu|lintang|cundamani|kalih\s*welasku|dumes|nemen|sanes|wong|opo|ora|iso)\b/i;
 
 const DANGDUT_REGEX =
-  /(dangdut|koplo|orkes|campursari|denny\s*caknan|happy\s*asmara|yeni\s*inka|guyon\s*waton|om\s*adella|pallapa|ndarboy|aftershine|gilga|niken\s*salindry|difarina)/i;
+  /(dangdut|koplo|orkes|campursari|tarling|kendang|banyuwangi|saweran|organ\s*tunggal|denny\s*caknan|happy\s*asmara|yeni\s*inka|guyon\s*waton|om\s*adella|pallapa|ndarboy|aftershine|gilga|gildcoustic|niken\s*salindry|difarina|sandrina|goyang\s*2\s*jari|goyang\s*dumang|via\s*vallen|nella\s*kharisma|ayu\s*ting\s*ting|cita\s*citata|siti\s*badriah|inul\s*daratista|rhoma\s*irama|evie\s*tamala|mansyur\s*s|meggy\s*z|cak\s*sodik|monata|ageng\s*music|sani\s*music|sasya\s*arkhisna|lala\s*widy|jihan\s*audy|vita\s*alvia|syahiba\s*saufa|masdddho|ngatmombilung|ndx\s*a\.?k\.?a\.?|ndxaka|muara\s*bintang|bintang\s*fortuna|siska\s*amanda)/i;
 
 const INDO_SAD_ARTISTS_REGEX =
-  /(lyodra|bernadya|mahalini|fabio\s*asher|nadin\s*amizah|tulus|tiara\s*andini|keisya\s*levronka|hindia|feast|sal\s*priadi|juicy\s*luicy|ziva\s*magnolya|anggi\s*marito|andmesh|virgoun|budi\s*doremi|fiersa\s*besari|mario\s*g\.?\s*klau|nyoman\s*paul|rony\s*parulian|nabila\s*taqiyyah|raisa|rossa|judika|cakra\s*khan)/i;
+  /(lyodra|bernadya|mahalini|fabio\s*asher|nadin\s*amizah|tulus|tiara\s*andini|keisya\s*levronka|hindia|feast|sal\s*priadi|juicy\s*luicy|ziva\s*magnolya|anggi\s*marito|andmesh|virgoun|budi\s*doremi|fiersa\s*besari|mario\s*g\.?\s*klau|nyoman\s*paul|rony\s*parulian|nabila\s*taqiyyah|raisa|rossa|judika|cakra\s*khan|idgitaf|feby\s*putri|nadhif\s*basalamah|ghea\s*indrawari|anggis\s*devaki|awdella|fadhilah\s*intan|for\s*revenge|last\s*child|d'?masiv|kerispatih|samsons|geisha|naff|seventeen|repvblik|ada\s*band|padi|glenn\s*fredly|yura\s*yunita|pamungkas|ardhito\s*pramono|maudy\s*ayunda|isyana|vierra|vierratale)/i;
 
 const INDO_SAD_KEYWORDS_REGEX =
-  /(ballad|galau|sedih|patah\s*hati|luka|terakhir|pergi|rindu|sial|menyesal|tak\s*segampang|bertaut|evaluasi|hati-hati\s*di\s*jalan|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|hilang|kenangan|sendiri)/i;
+  /(ballad|galau|sedih|patah\s*hati|luka|terluka|terakhir|pergi|rindu|sial|sialan|menyesal|sesal|tak\s*segampang|bertaut|evaluasi|hati-hati\s*di\s*jalan|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|hilang|kenangan|sendiri|kesepian|menangis|air\s*mata|berpisah|perpisahan|meninggalkan|tinggalkan|pilu|pedih|perih|sakit\s*hati|terlanjur|tanpamu|kehilangan|rapuh|kandas|pupus|sendu|resah|tak\s*mungkin|tak\s*mampu|tak\s*sanggup|tak\s*lagi|tak\s*ingin\s*usai|relakan|ikhlaskan|melepasmu|selamat\s*tinggal|akhir\s*cerita|serana|duka|penjaga\s*hati|jiwa\s*yang\s*bersedih|mesin\s*waktu|semata\s*karenamu|tertawan\s*hati|rumah\s*singgah|bawa\s*dia\s*kembali|kisah\s*sempurna|cinta\s*tak\s*harus\s*memiliki)/i;
 
 const INDO_GENERAL_REGEX =
-  /(indonesia|pop\s*indo|lagu\s*indo|sheila\s*on\s*7|dewa\s*19|noah|peterpan|maliq|rizky\s*febian|pamungkas|ungu|armada|st12|kangen\s*band|fourtwnty|payung\s*teduh|reality\s*club|afgan|salma\s*salsabil|yovie|arsy\s*widianto|cinta|hatiku|kekasih|senja|malam\s*ini|pulang|bahagia|sempurna)/i;
+  /(indonesia|pop\s*indo|lagu\s*indo|sheila\s*on\s*7|dewa\s*19|noah|peterpan|maliq|rizky\s*febian|ungu|armada|st12|kangen\s*band|fourtwnty|payung\s*teduh|reality\s*club|afgan|salma\s*salsabil|yovie|arsy\s*widianto|lomba\s*sihir|perunggu|nidji|cinta|hatiku|kekasih|senja|malam\s*ini|pulang|bahagia|sempurna)/i;
 
 const EN_SAD_ARTISTS_REGEX =
-  /(billie\s*eilish|joji|adele|olivia\s*rodrigo|sam\s*smith|conan\s*gray|cigarettes\s*after\s*sex|lord\s*huron|lana\s*del\s*rey|mitski|phoebe\s*bridgers|lewis\s*capaldi|sasha\s*alex\s*sloan|gracie\s*abrams|laufey|frank\s*ocean|d4vd|wave\s*to\s*earth)/i;
+  /(billie\s*eilish|joji|adele|olivia\s*rodrigo|sam\s*smith|conan\s*gray|cigarettes\s*after\s*sex|lord\s*huron|lana\s*del\s*rey|mitski|phoebe\s*bridgers|lewis\s*capaldi|sasha\s*alex\s*sloan|sasha\s*sloan|gracie\s*abrams|laufey|frank\s*ocean|d4vd|wave\s*to\s*earth|kodaline|james\s*arthur|dean\s*lewis|calum\s*scott|alec\s*benjamin|keshi|niki\b|clairo|beabadoobee|bon\s*iver|beach\s*house|stephen\s*sanchez)/i;
 
 const EN_SAD_KEYWORDS_REGEX =
-  /(sad|heartbreak|lonely|cry|glimpse\s*of\s*us|birds\s*of\s*a\s*feather|acoustic\s*ballad|broken|tears|miss\s*you|hurt|depressed|melancholy|ballad|slow\s*dance|all\s*too\s*well|drivers\s*license|vampire|someone\s*like\s*you)/i;
+  /(sad|heartbreak|lonely|cry|crying|glimpse\s*of\s*us|birds\s*of\s*a\s*feather|acoustic\s*ballad|broken|tears|miss\s*you|missing\s*you|hurt|depressed|melancholy|ballad|slow\s*dance|all\s*too\s*well|drivers\s*license|vampire|someone\s*like\s*you|someone\s*you\s*loved|when\s*i\s*was\s*your\s*man|let\s*her\s*go|fix\s*you|the\s*night\s*we\s*met|space\s*song|until\s*i\s*found\s*you|here\s*with\s*me|romantic\s*homicide|goodbye|without\s*you|let\s*you\s*go|all\s*i\s*want|die\s*with\s*a\s*smile)/i;
+
+const BOLLYWOOD_REGEX =
+  /([\u0900-\u097f]|bollywood|hindi|punjabi|t-?series|arijit\s*singh|pritam|atif\s*aslam|neha\s*kakkar|shreya\s*ghoshal|a\.?r\.?\s*rahman|badshah|diljit\s*dosanjh|ap\s*dhillon|sadi\s*gali|patola)/i;
+
+const ARABIC_REGEX =
+  /([\u0600-\u06ff]|arabic|khaleeji|amr\s*diab|nancy\s*ajram|elissa|sherine|habibi|nari\s*nari|aman\s*aman|oud\s*music)/i;
+
+const LATIN_REGEX =
+  /(reggaeton|latin\s*pop|musica\s*latina|bad\s*bunny|karol\s*g|shakira|maluma|j\s*balvin|feid|peso\s*pluma|rauw\s*alejandro|daddy\s*yankee|bachata|salsa\s*music)/i;
+
+const AFROBEATS_REGEX =
+  /(afrobeats|amapiano|burna\s*boy|wizkid|davido|rema\b|tems\b|asake|ayra\s*starr|ckay|tyla\b)/i;
+
+const JAZZ_CLASSICAL_REGEX =
+  /(smooth\s*jazz|classical\s*music|symphony|orchestra|piano\s*sonata|chopin|mozart|beethoven|debussy|vivaldi|saxophone\s*jazz|bossa\s*nova|jazz\s*quartet)/i;
 
 /**
- * Strict Vibe + Language + Sub-Genre Classifier (v6.0 Hotfix Final).
- * Locks every song to its exact vibe so Auto-Radio never mixes incompatible genres/languages.
+ * Strict Vibe + Language + Sub-Genre Classifier (Spotify Radio-grade).
+ * Locks every song to its exact vibe so Auto-Radio never mixes incompatible genres/languages
+ * (e.g., never plays Dangdut right after a Sad ballad).
  */
 export function detectStrictVibeProfile(track: Track): StrictVibeProfile {
   const hay = `${track.title} ${track.artist} ${track.genre || ''} ${track.album || ''}`.toLowerCase();
@@ -217,12 +279,32 @@ export function detectStrictVibeProfile(track: Track): StrictVibeProfile {
   if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(hay) || /(j-?pop|city\s*pop|anime|yoasobi|ado\b|fujii\s*kaze|vaundy|kenshi\s*yonezu|radwimps|aimyon|official\s*hige\s*dandism)/.test(hay)) {
     return 'jpop';
   }
+  if (BOLLYWOOD_REGEX.test(hay)) {
+    return 'bollywood';
+  }
+  if (ARABIC_REGEX.test(hay)) {
+    return 'arabic';
+  }
+  if (LATIN_REGEX.test(hay)) {
+    return 'latin';
+  }
+  if (AFROBEATS_REGEX.test(hay)) {
+    return 'afrobeats';
+  }
   if (/(lofi|lo-fi|chillhop|study\s*beats|deep\s*focus|ambient\s*sleep|piano\s*relaxing|instrumental\s*beats)/.test(hay)) {
     return 'lofi';
   }
+  if (JAZZ_CLASSICAL_REGEX.test(hay)) {
+    return 'jazz-classical';
+  }
   if (INDO_SAD_ARTISTS_REGEX.test(hay) || (INDO_GENERAL_REGEX.test(hay) && INDO_SAD_KEYWORDS_REGEX.test(hay)) || INDO_SAD_KEYWORDS_REGEX.test(hay)) {
     // Disambiguate English "ballad" keyword when no Indonesian signal exists
-    const hasIndoSignal = INDO_SAD_ARTISTS_REGEX.test(hay) || INDO_GENERAL_REGEX.test(hay) || /(galau|sedih|patah\s*hati|luka|terakhir|pergi|rindu|sial|menyesal|tak\s*segampang|bertaut|evaluasi|hati-hati|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|kenangan|sendiri)/i.test(hay);
+    const hasIndoSignal =
+      INDO_SAD_ARTISTS_REGEX.test(hay) ||
+      INDO_GENERAL_REGEX.test(hay) ||
+      /(galau|sedih|patah\s*hati|luka|terluka|terakhir|pergi|rindu|sial|sialan|menyesal|sesal|tak\s*segampang|bertaut|evaluasi|hati-hati|komang|usai|sisa\s*rasa|melawan\s*restu|satu\s*bulan|untungnya|sepihak|bertahan|bukan\s*untukku|aku\s*yang\s*salah|hampa|kecewa|kenangan|sendiri|kesepian|menangis|air\s*mata|berpisah|perpisahan|meninggalkan|pilu|pedih|perih|sakit\s*hati|terlanjur|tanpamu|kehilangan|rapuh|kandas|pupus|sendu|resah|tak\s*mungkin|tak\s*mampu|tak\s*sanggup|tak\s*lagi|relakan|ikhlaskan|melepasmu|selamat\s*tinggal|akhir\s*cerita|serana|duka|penjaga\s*hati|jiwa\s*yang\s*bersedih|mesin\s*waktu|semata\s*karenamu|tertawan\s*hati|rumah\s*singgah|bawa\s*dia\s*kembali|kisah\s*sempurna|cinta\s*tak\s*harus\s*memiliki)/i.test(
+        hay
+      );
     if (hasIndoSignal) return 'indo-sad';
   }
   if (INDO_GENERAL_REGEX.test(hay) || JAWA_TERMS_REGEX.test(hay)) {
@@ -258,7 +340,10 @@ export function detectTrackLanguageProfile(track: Track): TrackLanguageProfile {
   if (vibe === 'kpop') return 'kpop';
   if (vibe === 'jpop') return 'jpop';
   if (vibe === 'phonk') return 'phonk';
-  if (vibe === 'lofi') return 'lofi';
+  if (vibe === 'lofi' || vibe === 'jazz-classical') return 'lofi';
+  if (vibe === 'bollywood' || vibe === 'arabic' || vibe === 'latin' || vibe === 'afrobeats') {
+    return 'global';
+  }
   if (vibe === 'indo-sad' || vibe === 'indo-pop' || vibe === 'dj-jawa' || vibe === 'dj-remix') {
     return 'id';
   }

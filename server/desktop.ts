@@ -74,7 +74,7 @@ export async function startDesktopServer(
         "default-src 'self'",
         "script-src 'self' https://www.youtube.com https://s.ytimg.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "img-src 'self' data: blob: https://i.ytimg.com https://lh3.googleusercontent.com https://is1-ssl.mzstatic.com https://e-cdns-images.dzcdn.net https://api.audius.co https://archive.org https://*.archive.org https://*.jamendo.com",
+        "img-src 'self' data: blob: https://i.scdn.co https://*.scdn.co https://i.ytimg.com https://*.ytimg.com https://img.youtube.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://*.mzstatic.com https://*.dzcdn.net https://api.audius.co https://*.audius.co https://*.audiuscontent.com https://i1.sndcdn.com https://archive.org https://*.archive.org https://*.jamendo.com",
         "media-src 'self' blob: data: https://*.googlevideo.com https://api.audius.co https://*.audiuscontent.com https://*.jamendo.com https://archive.org https://*.archive.org",
         "connect-src 'self' http://127.0.0.1:* https://*.googlevideo.com https://*.supabase.co wss://*.supabase.co https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com https://accounts.spotify.com https://api.spotify.com https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://lrclib.net https://api.lyrics.ovh https://archive.org https://de1.api.radio-browser.info https://huggingface.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co wss:",
         "worker-src 'self' blob:",

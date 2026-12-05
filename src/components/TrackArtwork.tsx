@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getOfflineBlob } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import type { Track } from '../types/music';
@@ -16,6 +16,7 @@ interface TrackArtworkProps {
 }
 
 const DIRECT_PUBLIC_THUMB_HOSTS = new Set([
+  'i.scdn.co',
   'i.ytimg.com',
   'img.youtube.com',
   'lh3.googleusercontent.com',
@@ -26,6 +27,7 @@ const DIRECT_PUBLIC_THUMB_HOSTS = new Set([
   'is5-ssl.mzstatic.com',
   'e-cdns-images.dzcdn.net',
   'cdns-images.dzcdn.net',
+  'cdn-images.dzcdn.net',
   'i1.sndcdn.com',
 ]);
 
@@ -35,13 +37,94 @@ function isDirectSafePublicThumbnail(urlStr: string | null | undefined): boolean
     const host = new URL(urlStr).hostname.toLowerCase();
     return (
       DIRECT_PUBLIC_THUMB_HOSTS.has(host) ||
+      host.endsWith('.scdn.co') ||
       host.endsWith('.ytimg.com') ||
       host.endsWith('.mzstatic.com') ||
-      host.endsWith('.googleusercontent.com')
+      host.endsWith('.dzcdn.net') ||
+      host.endsWith('.googleusercontent.com') ||
+      host.endsWith('.audius.co') ||
+      host.endsWith('.audiuscontent.com')
     );
   } catch {
     return false;
   }
+}
+
+function imageProxyUrl(targetUrl: string): string {
+  const proxied = mediaProxyUrl(targetUrl);
+  if (proxied.includes('/api/media-proxy') && !proxied.includes('kind=')) {
+    return `${proxied}${proxied.includes('?') ? '&' : '?'}kind=image`;
+  }
+  return proxied;
+}
+
+/**
+ * Builds an ordered list of real cover-photo URLs for a track so that if an enriched
+ * metadata URL fails or is blocked, YouTube's direct `i.ytimg.com` thumbnail still rescues
+ * the cover art cleanly before ever falling back to a generated cover.
+ */
+export function buildTrackArtworkCandidates(
+  track: Pick<Track, 'id' | 'videoId' | 'artworkUrl' | 'artworkHdUrl' | 'source'>,
+  preferHd = false
+): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (u?: string | null) => {
+    if (!u) return;
+    const trimmed = u.trim();
+    if (!trimmed || candidates.includes(trimmed)) return;
+    candidates.push(trimmed);
+  };
+
+  const primary = preferHd
+    ? track.artworkHdUrl || track.artworkUrl
+    : track.artworkUrl || track.artworkHdUrl;
+  const secondary = preferHd ? track.artworkUrl : track.artworkHdUrl;
+
+  const addRemoteWithOrder = (url?: string | null) => {
+    if (!url) return;
+    if (url.startsWith('/api/')) {
+      pushUnique(apiUrl(url));
+      return;
+    }
+    if (url.startsWith('data:image/') || url.startsWith('blob:')) {
+      pushUnique(url);
+      return;
+    }
+    if (isDirectSafePublicThumbnail(url)) {
+      pushUnique(url);
+    } else {
+      pushUnique(imageProxyUrl(url));
+      pushUnique(url);
+    }
+  };
+
+  addRemoteWithOrder(primary);
+  if (secondary && secondary !== primary) {
+    addRemoteWithOrder(secondary);
+  }
+
+  // Always include direct YouTube thumbnail fallbacks when videoId is available.
+  // Prefer maxresdefault/mqdefault (clean 16:9 without baked-in black bars) before hqdefault (4:3 letterboxed).
+  const vid =
+    track.videoId ||
+    (track.id?.startsWith('yt-') && track.id.length === 14 ? track.id.slice(3) : undefined);
+  if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+    if (preferHd) {
+      pushUnique(`https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`);
+      pushUnique(`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`);
+      pushUnique(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+    } else {
+      pushUnique(`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`);
+      pushUnique(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+    }
+  }
+
+  // Last-resort proxy attempt for primary direct CDN URL
+  if (primary && isDirectSafePublicThumbnail(primary)) {
+    pushUnique(imageProxyUrl(primary));
+  }
+
+  return candidates;
 }
 
 export const TrackArtwork: React.FC<TrackArtworkProps> = ({
@@ -53,39 +136,28 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   size = 'sm',
   className = 'w-12 h-12 rounded-sm',
 }) => {
-  // ALL React Hooks MUST stay unconditionally at the top (Rules of Hooks — fixes React Error #300)
-  // Stage 0 = primary (direct for public CDN thumbnails, proxied otherwise), Stage 1 = alternate, Stage 2 = SVG fallback
-  const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
+  const [candidateIdx, setCandidateIdx] = useState(0);
   const [localArtUrl, setLocalArtUrl] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const remoteUrl = preferHd
-    ? track.artworkHdUrl || track.artworkUrl
-    : track.artworkUrl || track.artworkHdUrl;
+  const remoteCandidates = useMemo(
+    () => buildTrackArtworkCandidates(track, preferHd),
+    [track.id, track.videoId, track.artworkUrl, track.artworkHdUrl, track.source, preferHd]
+  );
 
-  const preferDirectFirst = isDirectSafePublicThumbnail(remoteUrl);
-
-  let src: string | null = null;
-  if (!extraDataSaver && fallbackStage < 2) {
-    if (localArtUrl) {
-      src = localArtUrl;
-    } else if (remoteUrl) {
-      if (remoteUrl.startsWith('/api/')) {
-        src = apiUrl(remoteUrl);
-      } else if (remoteUrl.startsWith('data:image/') || remoteUrl.startsWith('blob:')) {
-        src = remoteUrl;
-      } else if (preferDirectFirst) {
-        src = fallbackStage === 0 ? remoteUrl : mediaProxyUrl(remoteUrl);
-      } else {
-        src = fallbackStage === 0 ? mediaProxyUrl(remoteUrl) : remoteUrl;
-      }
+  const src: string | null = useMemo(() => {
+    if (extraDataSaver) return null;
+    if (localArtUrl) return localArtUrl;
+    if (candidateIdx < remoteCandidates.length) {
+      return remoteCandidates[candidateIdx];
     }
-  }
+    return null;
+  }, [extraDataSaver, localArtUrl, candidateIdx, remoteCandidates]);
 
   useEffect(() => {
-    setFallbackStage(0);
-  }, [track.id, remoteUrl]);
+    setCandidateIdx(0);
+  }, [track.id, track.artworkUrl, track.artworkHdUrl, track.videoId, preferHd]);
 
   // Prioritize local IndexedDB thumbnail when saved offline (0 KB network!)
   useEffect(() => {
@@ -110,7 +182,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     };
   }, [extraDataSaver, isOfflineSaved, track.id]);
 
-  // Immediately recognize browser-cached images so thumbnails never get stuck invisible
+  // Immediately recognize browser-cached images so thumbnails never stay in loading shimmer
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
@@ -125,6 +197,8 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
       <GeometricCover
         seed={track.id}
         label={track.title}
+        artist={track.artist}
+        accentColor={track.dominantColor}
         size={size}
         isActive={isActive}
         className={className}
@@ -135,15 +209,12 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   return (
     <div
       className={`relative overflow-hidden shrink-0 ${className}`}
-      style={{ backgroundColor: track.dominantColor || '#141414' }}
+      style={{ backgroundColor: track.dominantColor || '#18181B' }}
     >
       {!imgLoaded && (
-        <GeometricCover
-          seed={track.id}
-          label={track.title}
-          size={size}
-          isActive={isActive}
-          className="absolute inset-0 w-full h-full rounded-none"
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[#1B1B1F] animate-pulse"
         />
       )}
       <img
@@ -155,25 +226,20 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
         referrerPolicy="no-referrer"
         onLoad={() => {
           setImgLoaded(true);
-          if (!localArtUrl && remoteUrl) {
-            dataTracker.addArtworkLoad(remoteUrl, preferHd ? 24000 : 12000);
+          if (!localArtUrl) {
+            dataTracker.addArtworkLoad(src, preferHd ? 24000 : 12000);
           }
         }}
         onError={() => {
-          if (
-            !localArtUrl &&
-            fallbackStage === 0 &&
-            remoteUrl &&
-            !remoteUrl.startsWith('/api/') &&
-            !remoteUrl.startsWith('data:') &&
-            !remoteUrl.startsWith('blob:')
-          ) {
-            setFallbackStage(1);
+          if (localArtUrl) {
+            setLocalArtUrl(null);
           } else {
-            setFallbackStage(2);
+            setCandidateIdx((prev) => prev + 1);
           }
         }}
-        className="relative z-10 w-full h-full object-cover block opacity-100"
+        className={`relative z-10 w-full h-full object-cover block transition-opacity duration-200 ${
+          imgLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
     </div>
   );

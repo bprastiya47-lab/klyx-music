@@ -43,6 +43,7 @@ import {
   fetchAutoRadioTracks,
   fetchHomeShelves,
   importPublicPlaylist,
+  rankSmartQueueCandidates,
   searchFullCatalog,
 } from './services/musicEngine';
 import {
@@ -68,7 +69,8 @@ import {
   loadExtraDataSaver,
   saveExtraDataSaver,
 } from './utils/dataTracker';
-import { analyzeTrackPsychology, rankTracksByPsychology } from './utils/musicPsychology';
+import { analyzeTrackPsychology } from './utils/musicPsychology';
+import { dedupeHomeTracks } from './utils/homeCuration';
 import {
   clearSearchHistory,
   exportPlaylistsToJson,
@@ -553,13 +555,11 @@ export default function App() {
         }
       }
       if (prefs.autoMixEnabled) {
-        const pool = [...shelvesRef.current.flatMap((s) => s.tracks), ...recentlyPlayedRef.current];
-        const excludeSet = new Set(excludeIds);
-        const candidates = pool.filter((t) => !excludeSet.has(t.id));
-        return rankTracksByPsychology(candidates, [lastTrack, ...recentlyPlayedRef.current]).slice(
-          0,
-          4
-        );
+        const pool = dedupeHomeTracks([
+          ...shelvesRef.current.flatMap((s) => s.tracks),
+          ...recentlyPlayedRef.current,
+        ]);
+        return rankSmartQueueCandidates(lastTrack, pool, excludeIds, excludeTitles, 6);
       }
       return [];
     },
@@ -763,22 +763,23 @@ export default function App() {
     prevOnlineRef.current = isOnline;
   }, [isOnline, showToast]);
 
-  // Smart Auto-Mix Psychology: when playing the final song in queue, seamlessly queue 3 mood-aligned tracks
+  // Smart Auto-Mix Psychology: ONLY appends strictly vibe-compatible tracks at end of queue (never jumps Sad -> Dangdut)
   const autoMixLastTrackIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!preferences.autoMixEnabled || !player.currentTrack || !player.isPlaying) return;
+    if (player.isPlaylistContext) return;
     if (player.queue.length === 0 || player.queueIndex < player.queue.length - 1) return;
     if (autoMixLastTrackIdRef.current === player.currentTrack.id) return;
 
-    const pool = [...shelves.flatMap((s) => s.tracks), ...recentlyPlayed];
-    const existingIds = new Set(player.queue.map((t) => t.id));
-    const candidates = pool.filter((t) => !existingIds.has(t.id));
-    if (candidates.length === 0) return;
+    const seed = player.currentTrack;
+    const pool = dedupeHomeTracks([...shelves.flatMap((s) => s.tracks), ...recentlyPlayed]);
+    const existingIds = Array.from(new Set([...player.queue.map((t) => t.id), seed.id]));
+    const existingTitles = player.queue.map((t) => t.title);
+    const strictMatches = rankSmartQueueCandidates(seed, pool, existingIds, existingTitles, 4);
 
-    const ranked = rankTracksByPsychology(candidates, [player.currentTrack, ...recentlyPlayed]).slice(0, 3);
-    if (ranked.length > 0) {
-      autoMixLastTrackIdRef.current = player.currentTrack.id;
-      for (const rec of ranked) {
+    if (strictMatches.length > 0) {
+      autoMixLastTrackIdRef.current = seed.id;
+      for (const rec of strictMatches) {
         player.addToQueue(rec);
       }
     }
@@ -2339,6 +2340,7 @@ export default function App() {
         open={queueOpen}
         player={player}
         offlineIds={offlineIds}
+        extraDataSaver={extraDataSaver}
         seedTrackTitle={smartQueueSeedTitle}
         refreshingSmartQueue={refreshingSmartQueue}
         onRefreshSmartQueue={() => void handleRefreshSmartQueue()}

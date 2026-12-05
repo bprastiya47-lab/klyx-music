@@ -1,0 +1,341 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HomeShelf, Track } from '../../types/music';
+import {
+  areTracksSameSong,
+  buildHomeCuratedSections,
+  dedupeHomeTracks,
+  isCleanHomeTrack,
+  isNonMusicBroadcastOrJunk,
+} from '../../utils/homeCuration';
+import { isCompilationOrSpamTrack } from '../musicEngine';
+import { archiveProvider } from '../sources/providers/archive';
+
+function makeTrack(overrides: Partial<Track> & { id: string; title: string; artist: string }): Track {
+  return {
+    genre: 'Pop',
+    duration: 230,
+    artworkUrl: 'https://i.ytimg.com/vi/clean123456/mqdefault.jpg',
+    streamUrl: null,
+    source: 'youtube',
+    ...overrides,
+  };
+}
+
+describe('Home Curation Quality & Non-Music Broadcast Filtering', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('rejects VOA radio broadcasts, political interviews, Archive waveform rips, and spam MP3 aggregators', () => {
+    const pollutedTracks: Track[] = [
+      makeTrack({
+        id: 'archive-voa-1',
+        title: 'VOA1 [Voice of America] - The Hits : May 2017',
+        artist: 'Internet Archive',
+        source: 'archive',
+        artworkUrl: 'https://archive.org/services/img/voa-1',
+      }),
+      makeTrack({
+        id: 'archive-voa-2',
+        title: 'VOA [Voice of America] Africa : June 01, 2017 11:00AM-12:00PM EDT',
+        artist: 'Internet Archive',
+        source: 'archive',
+        artworkUrl: 'https://archive.org/services/img/voa-2',
+      }),
+      makeTrack({
+        id: 'yt-news-1',
+        title: 'Africa Is More Than Coups, Wars and Famines',
+        artist: 'The Africa Report',
+        source: 'youtube',
+      }),
+      makeTrack({
+        id: 'archive-rip-1',
+        title: 'Sandrina Goyang 2 Jari Original Musikan.net',
+        artist: 'Internet Archive',
+        source: 'archive',
+        artworkUrl: 'https://archive.org/services/img/sandrina-musikan',
+      }),
+      makeTrack({
+        id: 'yt-interview-1',
+        title: 'Exclusive Interview with Policy Minister on Global Economy',
+        artist: 'World News Channel',
+        source: 'youtube',
+      }),
+    ];
+
+    for (const tr of pollutedTracks) {
+      expect(isCleanHomeTrack(tr)).toBe(false);
+      expect(isCompilationOrSpamTrack(tr)).toBe(true);
+    }
+
+    expect(
+      isNonMusicBroadcastOrJunk({
+        title: 'VOA [Voice of America] Africa : June 01, 2017 11:00AM-12:00PM EDT',
+        artist: 'Voice of America',
+      })
+    ).toBe(true);
+    expect(
+      isNonMusicBroadcastOrJunk({
+        title: 'Sandrina Goyang 2 Jari Original Musikan.net',
+        artist: 'Uploader',
+      })
+    ).toBe(true);
+  });
+
+  it('preserves legitimate Pop, Dangdut/Koplo, EDM, and DJ/Remix/TikTok music tracks', () => {
+    const cleanSongs: Track[] = [
+      makeTrack({
+        id: 'yt-ndx',
+        title: 'NDX AKA - Tresno Tekan Mati New Version ( Official Lyric Video )',
+        artist: 'NDXAKA',
+        duration: 266,
+      }),
+      makeTrack({
+        id: 'yt-siska',
+        title: 'SISKA AMANDA - CINTA TAK HARUS MEMILIKI | Feat. BINTANG FORTUNA (Official Music Video)',
+        artist: 'MUARA BINTANG',
+        duration: 280,
+      }),
+      makeTrack({
+        id: 'yt-sandrina',
+        title: 'Sandrina - Goyang 2 Jari (Official Music Video)',
+        artist: 'Sani Music Indonesia Official',
+        duration: 215,
+      }),
+      makeTrack({
+        id: 'yt-alok',
+        title: 'Alok & Alan Walker - Headlights (feat. KIDDO)',
+        artist: "Spinnin' Records",
+        duration: 162,
+      }),
+      makeTrack({
+        id: 'yt-tesla',
+        title: 'Tesla Electro Mix | (Super Slowed - TikTok Version)',
+        artist: 'Bloodmoon',
+        duration: 145,
+        badge: 'remix',
+      }),
+      makeTrack({
+        id: 'yt-dj-fine',
+        title: 'DJ I Will Be Fine Slowed Viral TikTok',
+        artist: 'DJ Remix Viral',
+        duration: 32,
+        badge: 'remix',
+      }),
+    ];
+
+    for (const song of cleanSongs) {
+      expect(isCleanHomeTrack(song)).toBe(true);
+      expect(isCompilationOrSpamTrack(song)).toBe(false);
+    }
+  });
+
+  it('deduplicates same songs across providers/uploads and keeps Direkomendasikan fresh vs Baru Diputar', () => {
+    const sandrinaOfficial = makeTrack({
+      id: 'yt-sandrina-official',
+      videoId: 'sand1111111',
+      title: 'Sandrina - Goyang 2 Jari (Official Music Video)',
+      artist: 'Sani Music Indonesia Official',
+      badge: 'resmi',
+    });
+    const sandrinaDuplicate = makeTrack({
+      id: 'yt-sandrina-dup',
+      videoId: 'sand2222222',
+      title: 'Sandrina - Goyang 2 Jari (Lirik Video)',
+      artist: 'Lirik Channel',
+      artworkUrl: null,
+    });
+    const sandrinaArchive = makeTrack({
+      id: 'archive-sandrina',
+      title: 'Sandrina Goyang 2 Jari Original Musikan.net',
+      artist: 'Internet Archive',
+      source: 'archive',
+      artworkUrl: 'https://archive.org/services/img/sandrina',
+    });
+    const voaPolluted = makeTrack({
+      id: 'archive-voa-1',
+      title: 'VOA1 [Voice of America] - The Hits',
+      artist: 'Internet Archive',
+      source: 'archive',
+      artworkUrl: 'https://archive.org/services/img/voa1',
+    });
+    const africaReport = makeTrack({
+      id: 'yt-africa',
+      title: 'Africa Is More Than Coups, Wars and Famines',
+      artist: 'The Africa Report',
+    });
+    const ndxTrack = makeTrack({
+      id: 'yt-ndx',
+      videoId: 'ndx11111111',
+      title: 'NDX AKA - Tresno Tekan Mati New Version ( Official Lyric Video )',
+      artist: 'NDXAKA',
+    });
+
+    expect(areTracksSameSong(sandrinaOfficial, sandrinaDuplicate)).toBe(true);
+    expect(dedupeHomeTracks([sandrinaDuplicate, sandrinaOfficial, sandrinaArchive])).toEqual([
+      sandrinaOfficial,
+    ]);
+
+    const freshCatalog: Track[] = [
+      sandrinaOfficial, // already in recentlyPlayed -> must NOT repeat in Direkomendasikan!
+      sandrinaDuplicate, // duplicate of recentlyPlayed -> must NOT repeat in Direkomendasikan!
+      voaPolluted, // archive junk -> must be stripped
+      makeTrack({ id: 'cat-1', title: 'Alok & Alan Walker - Headlights', artist: 'Alok' }),
+      makeTrack({ id: 'cat-2', title: 'Inna - Hot (Slowed + Reverb)', artist: 'Inna' }),
+      makeTrack({ id: 'cat-3', title: 'Mahalini - Sial', artist: 'Mahalini' }),
+      makeTrack({ id: 'cat-4', title: 'Lyodra - Pesan Terakhir', artist: 'Lyodra' }),
+      makeTrack({ id: 'cat-5', title: 'Tulus - Hati-Hati di Jalan', artist: 'Tulus' }),
+      makeTrack({ id: 'cat-6', title: 'Denny Caknan - Cundamani', artist: 'Denny Caknan' }),
+    ];
+
+    const shelves: HomeShelf[] = [
+      {
+        id: 'trending-id',
+        title: 'Trending di Indonesia',
+        subtitle: 'Hits Indonesia',
+        tracks: freshCatalog,
+      },
+    ];
+
+    const recentlyPlayed: Track[] = [
+      ndxTrack,
+      africaReport,
+      voaPolluted,
+      sandrinaOfficial,
+      sandrinaArchive,
+    ];
+
+    const curated = buildHomeCuratedSections(shelves, recentlyPlayed);
+
+    // Baru Diputar only shows clean, deduplicated music
+    expect(curated.cleanRecent.map((t) => t.id)).toEqual(['yt-ndx', 'yt-sandrina-official']);
+
+    // Circumplex label counts only clean recent tracks (2), never polluted history (5)
+    expect(curated.psychState.adaptationLabel).toContain('2 trek');
+
+    // Putar Cepat has 6 unique clean songs, zero Archive/VOA/news/duplicates
+    expect(curated.quickPicks).toHaveLength(6);
+    expect(curated.quickPicks.every((t) => t.source !== 'archive')).toBe(true);
+    expect(curated.quickPicks.some((t) => t.id === 'yt-africa')).toBe(false);
+
+    // Direkomendasikan contains ONLY fresh songs not already in Baru Diputar
+    const recentIds = new Set(curated.cleanRecent.map((t) => t.id));
+    expect(curated.recommendedTracks.length).toBeGreaterThanOrEqual(6);
+    for (const rec of curated.recommendedTracks) {
+      expect(recentIds.has(rec.id)).toBe(false);
+      expect(curated.cleanRecent.some((r) => areTracksSameSong(r, rec))).toBe(false);
+      expect(rec.source).not.toBe('archive');
+    }
+  });
+
+  it('archiveProvider filters out VOA/news collections and >10min broadcasts while keeping clean music', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          response: {
+            docs: [
+              {
+                identifier: 'voa-africa-2017',
+                title: 'VOA [Voice of America] Africa : June 01, 2017 11:00AM-12:00PM EDT',
+                creator: 'Voice of America',
+                collection: ['voiceofamerica', 'radio'],
+                length: '3600',
+              },
+              {
+                identifier: 'long-podcast-1',
+                title: 'Late Night Radio Show',
+                creator: 'Broadcast Net',
+                collection: ['podcasts'],
+                length: '42:10',
+              },
+              {
+                identifier: 'musikan-rip',
+                title: 'Sandrina Goyang 2 Jari Original Musikan.net',
+                creator: 'Uploader',
+                collection: ['opensource_audio'],
+                length: '215',
+              },
+              {
+                identifier: 'clean-jazz-1',
+                title: 'Blue Midnight Quartet',
+                creator: 'Public Domain Jazz Ensemble',
+                collection: ['netlabels'],
+                length: '03:45',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const res = await archiveProvider.search('jazz', { limit: 6 });
+    expect(res.tracks).toHaveLength(1);
+    expect(res.tracks[0].id).toBe('archive-clean-jazz-1');
+    expect(res.tracks[0].duration).toBe(225);
+  });
+
+  it('locks Spotify-style Song Radio strictly to seed mood/genre (Sad song NEVER queues Dangdut, Bollywood, or Arabic)', async () => {
+    const { rankSmartQueueCandidates } = await import('../musicEngine');
+    const { detectStrictVibeProfile, getVibeDisplayLabel } = await import('../../utils/musicPsychology');
+
+    const sadSeed = makeTrack({
+      id: 'yt-bernadya-1',
+      title: 'Bernadya - Satu Bulan (Official Music Video)',
+      artist: 'Bernadya',
+    });
+    expect(detectStrictVibeProfile(sadSeed)).toBe('indo-sad');
+    expect(getVibeDisplayLabel('indo-sad')).toBe('Pop Galau Indonesia');
+
+    const mixedPool: Track[] = [
+      makeTrack({ id: 'dangdut-1', title: 'Sandrina - Goyang 2 Jari', artist: 'Sani Music Indonesia' }),
+      makeTrack({ id: 'dangdut-2', title: 'NDX AKA - Tresno Tekan Mati', artist: 'NDXAKA' }),
+      makeTrack({ id: 'dangdut-3', title: 'Denny Caknan - Cundamani', artist: 'Denny Caknan' }),
+      makeTrack({ id: 'bolly-1', title: 'Patola Video Song | Blackmail', artist: 'T-Series' }),
+      makeTrack({ id: 'arab-1', title: 'Kamro - Aman Aman (Arabic Music)', artist: 'Kamro' }),
+      makeTrack({ id: 'dj-1', title: 'DJ Slow Bass Viral TikTok', artist: 'DJ Remix' }),
+      makeTrack({ id: 'sad-ok-1', title: 'Mahalini - Sisa Rasa', artist: 'Mahalini' }),
+      makeTrack({ id: 'sad-ok-2', title: 'For Revenge - Serana', artist: 'For Revenge' }),
+      makeTrack({ id: 'sad-ok-3', title: 'Idgitaf - Satu-Satu', artist: 'Idgitaf' }),
+    ];
+
+    expect(detectStrictVibeProfile(mixedPool[0])).toBe('dangdut');
+    expect(detectStrictVibeProfile(mixedPool[1])).toBe('dangdut');
+    expect(detectStrictVibeProfile(mixedPool[3])).toBe('bollywood');
+    expect(detectStrictVibeProfile(mixedPool[4])).toBe('arabic');
+
+    const queued = rankSmartQueueCandidates(sadSeed, mixedPool, [], [], 10);
+    const queuedIds = queued.map((t) => t.id);
+
+    expect(queuedIds).toEqual(expect.arrayContaining(['sad-ok-1', 'sad-ok-2', 'sad-ok-3']));
+    expect(queuedIds).not.toContain('dangdut-1');
+    expect(queuedIds).not.toContain('dangdut-2');
+    expect(queuedIds).not.toContain('dangdut-3');
+    expect(queuedIds).not.toContain('bolly-1');
+    expect(queuedIds).not.toContain('arab-1');
+    expect(queuedIds).not.toContain('dj-1');
+  });
+
+  it('builds real YouTube thumbnail fallback candidates even when primary artwork is missing or from metadata CDN', async () => {
+    const { buildTrackArtworkCandidates } = await import('../../components/TrackArtwork');
+
+    const missingArt = buildTrackArtworkCandidates({
+      id: 'yt-abc12345678',
+      videoId: 'abc12345678',
+      artworkUrl: null,
+      source: 'youtube',
+    });
+    expect(missingArt).toContain('https://i.ytimg.com/vi/abc12345678/mqdefault.jpg');
+    expect(missingArt).toContain('https://i.ytimg.com/vi/abc12345678/hqdefault.jpg');
+
+    const itunesEnriched = buildTrackArtworkCandidates({
+      id: 'yt-xyz98765432',
+      videoId: 'xyz98765432',
+      artworkUrl: 'https://is2-ssl.mzstatic.com/image/thumb/cover.jpg',
+      source: 'youtube',
+    });
+    expect(itunesEnriched[0]).toBe('https://is2-ssl.mzstatic.com/image/thumb/cover.jpg');
+    expect(itunesEnriched).toContain('https://i.ytimg.com/vi/xyz98765432/mqdefault.jpg');
+    expect(itunesEnriched.some((u) => u.includes('/api/media-proxy') && u.includes('kind=image'))).toBe(true);
+  });
+});

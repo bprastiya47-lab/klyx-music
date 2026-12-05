@@ -368,7 +368,7 @@ export const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     navPlaylists: 'Playlist',
     navOffline: 'Offline',
     navSocial: 'Sosial',
-    lyricsTitle: 'Lirik & Chord',
+    lyricsTitle: 'Lirik',
     queueTitle: 'Antrean Putar',
     studioTitle: BRAND.features.studio,
     socialTitle: BRAND.features.social,

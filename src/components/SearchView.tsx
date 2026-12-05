@@ -99,10 +99,10 @@ const TRENDING_SEARCH_CHIPS = [
   'Bernadya Satu Bulan',
   'YOASOBI Idol',
   'Die With A Smile',
-  'Acoustic Guitar Cover',
-  'Slowed Reverb Midnight',
-  'Dangdut Koplo Live',
-  'Lo-Fi Beats Focus',
+  'The Weeknd Blinding Lights',
+  'Billie Eilish Birds Of A Feather',
+  'SZA Kill Bill',
+  'Bruno Mars',
 ];
 
 const EXPLORE_CURATIONS: {
@@ -114,45 +114,45 @@ const EXPLORE_CURATIONS: {
 }[] = [
   {
     title: 'Pop Global & Viral',
-    subtitle: 'Lagu paling banyak diputar dari seluruh dunia, resmi maupun versi fans',
+    subtitle: 'Lagu paling banyak diputar dari seluruh dunia',
     query: 'global pop hits music 2025',
     mode: 'all',
     tag: 'GLOBAL',
   },
   {
-    title: 'Cover Akustik & Unplugged',
-    subtitle: 'Versi cover gitar, piano, dan sesi akustik intim dari musisi dunia',
-    query: 'popular song acoustic guitar cover',
-    mode: 'cover',
-    tag: 'COVER',
+    title: 'Hip-Hop & R&B Global',
+    subtitle: 'Hits rap internasional, R&B kontemporer, dan kolaborasi populer',
+    query: 'hip hop rnb top hits',
+    mode: 'official',
+    tag: 'R&B',
   },
   {
-    title: 'Remix, Slowed & Nightcore',
-    subtitle: 'Club edit, slowed + reverb, mashup, dan elektronik penuh energi',
-    query: 'electronic remix slowed reverb mashup',
+    title: 'Remix, Slowed & Electronic',
+    subtitle: 'Club edit, slowed + reverb, dan musik elektronik penuh energi',
+    query: 'electronic dance remix hits',
     mode: 'remix',
     tag: 'REMIX',
   },
   {
-    title: 'Live Concert & Studio Session',
-    subtitle: 'Rekaman panggung langsung, konser akustik, dan sesi live',
-    query: 'live performance concert studio session music',
+    title: 'Live Concert & Stage',
+    subtitle: 'Rekaman konser langsung dan penampilan panggung populer',
+    query: 'live concert performance music',
     mode: 'live',
     tag: 'LIVE',
   },
   {
     title: 'Lirik & Sing-Along',
-    subtitle: 'Video lirik populer lintas bahasa untuk bernyanyi bersama',
-    query: 'lagu populer lirik lyrics video',
+    subtitle: 'Lagu populer lengkap dengan lirik untuk bernyanyi bersama',
+    query: 'lagu populer lirik lyrics',
     mode: 'lyrics',
     tag: 'LIRIK',
   },
   {
-    title: 'Deep Focus, Lo-Fi & Karaoke',
-    subtitle: 'Instrumental jernih untuk kerja, belajar, dan karaoke tanpa vokal',
-    query: 'lofi hip hop instrumental study focus karaoke',
-    mode: 'instrumental',
-    tag: 'FOCUS',
+    title: 'Indie & Alternative',
+    subtitle: 'Musik independen, dream pop, dan alternative lintas negara',
+    query: 'indie pop alternative hits',
+    mode: 'all',
+    tag: 'INDIE',
   },
 ];
 
@@ -1028,7 +1028,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     }
                     triggerHaptic(6);
                     if (isActive) onTogglePlayPause();
-                    else onPlayTrack(track, [track]);
+                    else onPlayTrack(track);
                   }}
                   className={`group rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                     isActive

@@ -46,11 +46,12 @@ import {
   type RegionCode,
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
-  analyzeTrackPsychology,
-  computeListenerCircumplexState,
-  rankTracksByPsychology,
-} from '../utils/musicPsychology';
+  buildHomeCuratedSections,
+  dedupeHomeTracks,
+  isCleanHomeTrack,
+} from '../utils/homeCuration';
 import {
   fetchLazyHomeShelf,
   LAZY_GLOBAL_SHELF_SPECS,
@@ -61,19 +62,7 @@ import { cancelPrefetch } from '../services/sources/registry';
 import { CURATED_RADIO_STATIONS } from '../services/sources/providers/radioAndPodcast';
 import { TrackArtwork } from './TrackArtwork';
 
-const COMPILATION_TITLE_RE =
-  /full\s*album|no\s*iklan|tanpa\s*iklan|\b\d+\s*jam\b|non\s*stop|nonstop|kompilasi|megamix/i;
-
-/**
- * Filter Anti-Kompilasi YouTube untuk Beranda TAKT:
- * Menyingkirkan video kompilasi > 15 menit (900 detik) atau berjudul "full album / no iklan / 1 jam / nonstop".
- */
-export function isCleanHomeTrack(track: Track): boolean {
-  if (track.source === 'radio' || track.source === 'studio') return true;
-  if (typeof track.duration === 'number' && track.duration > 900) return false;
-  if (COMPILATION_TITLE_RE.test(track.title || '')) return false;
-  return true;
-}
+export { isCleanHomeTrack };
 
 export interface SavedSessionResume {
   track: Track;
@@ -122,13 +111,13 @@ interface HomeViewProps {
 }
 
 const MOOD_ACTIVITIES: { id: string; label: string; query: string; mode: SearchFilterMode }[] = [
-  { id: 'focus', label: 'Fokus', query: 'deep focus lofi study instrumental beats', mode: 'instrumental' },
+  { id: 'focus', label: 'Fokus', query: 'chill pop rnb instrumental focus', mode: 'all' },
   { id: 'workout', label: 'Olahraga', query: 'workout gym high energy electronic hip hop mix', mode: 'remix' },
-  { id: 'chill', label: 'Santai', query: 'chill acoustic indie afternoon coffee vibes', mode: 'acoustic' },
+  { id: 'chill', label: 'Santai', query: 'chill pop indie rnb vibes', mode: 'all' },
   { id: 'drive', label: 'Perjalanan', query: 'road trip night drive synthwave pop hits', mode: 'all' },
-  { id: 'sleep', label: 'Tidur', query: 'ambient soft piano sleep rain relaxing music', mode: 'instrumental' },
+  { id: 'sleep', label: 'Tidur', query: 'soft calm pop ballad relaxing night music', mode: 'all' },
   { id: 'party', label: 'Pesta', query: 'dance club party remix hits 2025', mode: 'remix' },
-  { id: 'galau', label: 'Galau', query: 'lagu galau sedih akustik ballad populer', mode: 'all' },
+  { id: 'galau', label: 'Galau', query: 'lagu galau sedih pop indonesia populer', mode: 'all' },
 ];
 
 function getCategoryIcon(mode: SearchFilterMode): React.ReactNode {
@@ -224,7 +213,7 @@ function useLongPressHandlers(onLongPress: () => void) {
 
 const ShelfTrackCard: React.FC<{
   track: Track;
-  contextList: Track[];
+  contextList?: Track[];
   extraDataSaver: boolean;
   audioQuality: AudioQuality;
   isCurrent: boolean;
@@ -489,7 +478,7 @@ const ShelfRow: React.FC<{
           <ShelfTrackCard
             key={`${id}-${track.id}`}
             track={track}
-            contextList={tracks}
+            contextList={isStudioShelf || id === 'curated-radio' ? tracks : undefined}
             extraDataSaver={extraDataSaver}
             audioQuality={audioQuality}
             isCurrent={currentTrack?.id === track.id}
@@ -578,7 +567,7 @@ const LazyGlobalShelfRow: React.FC<{
 
   if (!shelf) return null;
 
-  const cleanTracks = shelf.tracks.filter(isCleanHomeTrack);
+  const cleanTracks = dedupeHomeTracks(shelf.tracks);
   if (cleanTracks.length === 0) return null;
 
   return (
@@ -645,49 +634,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [homeFilter, setHomeFilter] = useState<'all' | 'music' | 'podcast' | 'radio'>('all');
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
 
-  const psychState = useMemo(
-    () => computeListenerCircumplexState(recentlyPlayed),
-    [recentlyPlayed]
+  const {
+    cleanRecent,
+    psychState,
+    onlineShelves,
+    studioShelves,
+    quickPicks,
+    recommendedTracks,
+  } = useMemo(
+    () => buildHomeCuratedSections(shelves, recentlyPlayed),
+    [shelves, recentlyPlayed]
   );
-
-  // Separate real online shelves (anti-compilation filtered!) from explicit TAKT Studio shelf
-  const { onlineShelves, studioShelves } = useMemo(() => {
-    const online: HomeShelf[] = [];
-    const studio: HomeShelf[] = [];
-    for (const sh of shelves) {
-      if (sh.isStudioShelf || sh.id === 'studio-builtin') {
-        studio.push(sh);
-      } else {
-        const cleanTracks = sh.tracks.filter(isCleanHomeTrack);
-        if (cleanTracks.length > 0) {
-          online.push({ ...sh, tracks: cleanTracks });
-        }
-      }
-    }
-    return { onlineShelves: online, studioShelves: studio };
-  }, [shelves]);
-
-  // Spotify-style 2-column Quick Picks (6 compact horizontal cards) + Recommendations
-  const { quickPicks, recommendedTracks } = useMemo(() => {
-    const sourceShelves = onlineShelves.length > 0 ? onlineShelves : studioShelves;
-    const pool: Track[] = [];
-    const seen = new Set<string>();
-    const pushUnique = (tr: Track) => {
-      if (!seen.has(tr.id) && isCleanHomeTrack(tr)) {
-        seen.add(tr.id);
-        pool.push(tr);
-      }
-    };
-    for (const tr of recentlyPlayed) pushUnique(tr);
-    for (const shelf of sourceShelves) {
-      for (const tr of shelf.tracks) pushUnique(tr);
-    }
-    const ranked = rankTracksByPsychology(pool, recentlyPlayed);
-    return {
-      quickPicks: pool.slice(0, 6),
-      recommendedTracks: ranked.slice(0, 10),
-    };
-  }, [onlineShelves, studioShelves, recentlyPlayed]);
 
   const radioTracks = useMemo<Track[]>(
     () =>
@@ -939,7 +896,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={() => {
                   triggerHaptic(8);
                   if (active) onTogglePlayPause();
-                  else onPlayTrack(track, quickPicks);
+                  else onPlayTrack(track);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -1024,12 +981,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* RECENTLY PLAYED SHELF */}
-      {recentlyPlayed.length > 0 && (
+      {cleanRecent.length > 0 && (
         <ShelfRow
           id="recently-played"
           title={t.recentlyPlayedTitle}
           subtitle="Riwayat pemutaran terbaru yang menyesuaikan profil ritme Anda"
-          tracks={recentlyPlayed}
+          tracks={cleanRecent}
           extraDataSaver={extraDataSaver}
           audioQuality={audioQuality}
           currentTrack={currentTrack}

@@ -52,11 +52,9 @@ import { formatDuration } from '../utils/dataTracker';
 import { ensureAccessibleColor } from '../utils/contrastGuard';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
-  computeCapoFret,
   getTrackTimedMoments,
   parseEnhancedLrc,
   saveTimedMoment,
-  transposeChord,
   type TimedMoment,
 } from '../services/lyricsAndChords';
 import { LyricsFullscreenView } from './LyricsFullscreenView';
@@ -181,7 +179,6 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
   const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'vinyl' | 'cinema'>('modern');
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
-  const [chordTranspose, setChordTranspose] = useState(0);
   const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
   const [momentsVersion, setMomentsVersion] = useState(0);
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
@@ -988,7 +985,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             style={{
-              background: `linear-gradient(180deg, rgba(${player.ambientColor}, 0.42) 0%, #090909 54%, #090909 100%)`,
+              backgroundColor: '#090909',
+              backgroundImage: `linear-gradient(180deg, rgba(${player.ambientColor}, 0.34) 0%, rgba(9, 9, 9, 0.96) 54%, #090909 100%)`,
             }}
             className="fixed inset-0 z-50 bg-[#090909] flex flex-col overflow-hidden"
             role="dialog"
@@ -1452,52 +1450,31 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   </div>
                 </div>
 
-                {/* 7. SPOTIFY-STYLE LYRICS & CHORD PREVIEW CARD */}
+                {/* 7. SPOTIFY-STYLE LYRICS PREVIEW CARD */}
                 <div className="lg:col-span-6">
                   <div
                     style={{
-                      background: `linear-gradient(155deg, rgba(${player.ambientColor}, 0.28) 0%, #141414 100%)`,
+                      backgroundColor: '#141414',
+                      backgroundImage: `linear-gradient(155deg, rgba(${player.ambientColor}, 0.24) 0%, rgba(20, 20, 20, 0.96) 100%)`,
                     }}
                     className="rounded-2xl border border-white/[0.08] p-5 space-y-4"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-white/85">
-                        Lirik &amp; Chord
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold tracking-wide text-white/85">
+                        Lirik
                         {enhancedSampleLineCount > 0 ? ' · Karaoke' : ''}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/30 text-[10.5px] font-mono text-white/80">
-                          <span>{transposeChord('C', chordTranspose)}</span>
-                          <button
-                            type="button"
-                            onClick={() => setChordTranspose((v) => v - 1)}
-                            className="px-1 hover:text-[#FFFFFF] cursor-pointer"
-                            aria-label="Turunkan chord"
-                          >
-                            −
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setChordTranspose((v) => v + 1)}
-                            className="px-1 hover:text-[#FFFFFF] cursor-pointer"
-                            aria-label="Naikkan chord"
-                          >
-                            +
-                          </button>
-                          <span className="text-white/50">Capo {computeCapoFret(chordTranspose)}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(6);
-                            setLyricsFullscreen(true);
-                          }}
-                          aria-label="Perluas lirik layar penuh"
-                          className="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center cursor-pointer"
-                        >
-                          <Maximize2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setLyricsFullscreen(true);
+                        }}
+                        aria-label="Perluas lirik layar penuh"
+                        className="w-8 h-8 rounded-full bg-black/35 hover:bg-black/55 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
                     <div
@@ -1811,7 +1788,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
           <LyricsFullscreenView
             open={lyricsFullscreen}
             player={player}
-            initialTranspose={chordTranspose}
+            initialTranspose={0}
             onClose={() => setLyricsFullscreen(false)}
             onCreateLyricCard={(lines) => {
               setLyricsFullscreen(false);

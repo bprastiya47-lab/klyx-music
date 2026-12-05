@@ -13,6 +13,7 @@ import { audiusProvider } from './providers/audius';
 import { invidiousProvider } from './providers/invidious';
 import { pipedProvider } from './providers/piped';
 import { metadataEnrichmentProvider, serverCatalogProvider } from './providers/serverCatalog';
+import { spotifyCatalogProvider } from './providers/spotify';
 import {
   getCachedResolvedStream,
   getNegativeResolveFailure,
@@ -29,11 +30,11 @@ import type {
 } from './types';
 
 export const PRIMARY_SEARCH_PROVIDERS: readonly SourceProvider[] = [
+  spotifyCatalogProvider,
   serverCatalogProvider,
   invidiousProvider,
   pipedProvider,
   audiusProvider,
-  archiveProvider,
 ];
 
 export interface MultiSourceSearchOutcome {
@@ -150,7 +151,27 @@ export async function searchAllSources(
 
   await Promise.allSettled(primaryTasks);
 
-  const finalTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode).slice(0, limit);
+  let mergedTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+
+  // Use Internet Archive strictly as a fallback when primary music providers return fewer than 4 tracks
+  if (!opts.excludeArchive && !opts.signal?.aborted && mergedTracks.length < 4) {
+    try {
+      const arcRes = await withTimeout(
+        archiveProvider.search(clean, { ...opts, limit: Math.min(6, limit) }),
+        3500,
+        'archive-fallback'
+      );
+      if (!opts.signal?.aborted && arcRes.tracks.length > 0) {
+        collectedByProvider.push(arcRes.tracks);
+        providersSucceeded.push(arcRes.providerId || archiveProvider.id);
+        mergedTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const finalTracks = mergedTracks.slice(0, limit);
   return {
     tracks: finalTracks,
     nextPageToken,
@@ -198,6 +219,53 @@ export async function resolveBestStream(
     if (arc) {
       void setCachedResolvedStream(track.id, quality, arc);
       return arc;
+    }
+  }
+
+  // 1b. Spotify catalog track without pre-attached playable videoId/streamUrl:
+  // Match full-length audio across KLYX playback providers while preserving Spotify metadata & cover art!
+  if (track.source === 'spotify' && !track.videoId && !track.streamUrl) {
+    const cleanQuery = `${track.title} ${track.artist} official audio`.trim();
+    const audioProviders: SourceProvider[] = [
+      serverCatalogProvider,
+      invidiousProvider,
+      pipedProvider,
+      audiusProvider,
+    ];
+    const settled = await Promise.allSettled(
+      audioProviders.map((prov) =>
+        withTimeout(
+          prov.search(cleanQuery, { limit: 6, mode: 'official', expandUnofficial: false, excludeArchive: true, signal }),
+          3800,
+          `sp-audio-${prov.id}`
+        )
+      )
+    );
+    const candidates: Track[] = [];
+    for (const s of settled) {
+      if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
+        candidates.push(...s.value.tracks);
+      }
+    }
+    const mergedPlayable = dedupeAndMergeTracks([candidates]).filter(
+      (t) =>
+        t.source !== 'spotify' &&
+        t.source !== 'archive' &&
+        !t.isPreviewOnly &&
+        (Boolean(t.videoId) || Boolean(t.streamUrl))
+    );
+    if (mergedPlayable.length > 0) {
+      // Pick closest duration match to official Spotify track length
+      const targetDur = track.duration || 180;
+      mergedPlayable.sort((a, b) => {
+        const diffA = Math.abs((a.duration || targetDur) - targetDur);
+        const diffB = Math.abs((b.duration || targetDur) - targetDur);
+        return diffA - diffB;
+      });
+      const bestMatch = mergedPlayable[0];
+      const resolved = await resolveBestStream(bestMatch, quality, signal, timeoutBudget);
+      void setCachedResolvedStream(track.id, quality, resolved);
+      return resolved;
     }
   }
 

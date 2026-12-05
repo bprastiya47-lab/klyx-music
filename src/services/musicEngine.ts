@@ -35,6 +35,11 @@ import {
   getCachedApiResponse,
   setCachedApiResponse,
 } from '../utils/dataTracker';
+import {
+  dedupeHomeTracks,
+  isArchiveWaveformArtwork,
+  isNonMusicBroadcastOrJunk,
+} from '../utils/homeCuration';
 import { audiusProvider } from './sources/providers/audius';
 import {
   findAlternateVersions,
@@ -91,7 +96,7 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
   {
     id: 'arabic-khaleeji',
     title: 'Arab & Khaleeji',
-    subtitle: 'Pop Timur Tengah, Arab modern, dan oud akustik',
+    subtitle: 'Pop Timur Tengah dan musik Arab modern populer',
     query: 'arabic pop music hits',
     mode: 'all',
   },
@@ -150,7 +155,7 @@ export async function fetchHomeShelves(
   regionCode: RegionCode = 'ID',
   onBackgroundRefresh?: (fresh: HomeShelvesResult) => void
 ): Promise<HomeShelvesResult> {
-  const cacheKey = `takt_global_shelves_v5:${regionCode}`;
+  const cacheKey = `takt_global_shelves_v7:${regionCode}`;
   const studioShelf = buildStudioBuiltInShelf();
 
   const cached = getCachedApiResponse<{ shelves: HomeShelf[]; updatedAt: number }>(cacheKey);
@@ -158,7 +163,7 @@ export async function fetchHomeShelves(
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     if (cached && cached.data.shelves.length > 0) {
       return {
-        shelves: [...cached.data.shelves, studioShelf],
+        shelves: cached.data.shelves,
         fromCache: true,
         updatedAt: cached.data.updatedAt,
         onlineFailed: false,
@@ -185,7 +190,7 @@ export async function fetchHomeShelves(
       {
         id: `trending-${regionCode.toLowerCase()}`,
         title: regionCode === 'GLOBAL' ? 'Trending Global' : `Trending di ${reg.label}`,
-        subtitle: `Lagu paling banyak diputar dan dicari saat ini (${reg.label})`,
+        subtitle: `Lagu paling banyak diputar saat ini (${reg.label})`,
         query: reg.trendingQuery,
         mode: 'all',
       },
@@ -204,25 +209,25 @@ export async function fetchHomeShelves(
         mode: 'all',
       },
       {
-        id: 'cover-acoustic-live',
-        title: 'Cover Akustik & Live Session',
-        subtitle: 'Cover populer, vokal akustik intim, dan rekaman panggung live',
-        query: 'acoustic cover live session music',
-        mode: 'cover',
+        id: 'hiphop-rnb-global',
+        title: 'Hip-Hop & R&B Global',
+        subtitle: 'Hits rap internasional, R&B modern, dan kolaborasi populer',
+        query: 'hip hop rnb top hits',
+        mode: 'all',
       },
       {
         id: 'remix-electronic',
-        title: 'Remix Viral & Electronic',
-        subtitle: 'Remix, slowed reverb, house, dan edit klub lintas negara',
-        query: 'remix slowed reverb electronic house music',
+        title: 'Electronic & Dance Hits',
+        subtitle: 'EDM, house, dance pop, dan remix populer lintas negara',
+        query: 'electronic dance pop remix hits',
         mode: 'remix',
       },
       {
-        id: 'lofi-chill-focus',
-        title: 'Lo-Fi, Chill & Deep Focus',
-        subtitle: 'Atmosfer tenang, beats fokus kerja, dan instrumental malam',
-        query: 'lofi chill beats ambient focus instrumental',
-        mode: 'instrumental',
+        id: 'indie-alternative',
+        title: 'Indie & Alternative',
+        subtitle: 'Lagu indie pop, alternative, dan favorit pendengar masa kini',
+        query: 'indie pop alternative hits',
+        mode: 'all',
       },
     ];
 
@@ -234,6 +239,7 @@ export async function fetchHomeShelves(
           regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
           language: reg.lang,
           expandUnofficial: false,
+          excludeArchive: true,
         });
         return { spec, outcome };
       })
@@ -241,12 +247,13 @@ export async function fetchHomeShelves(
 
     const onlineShelves: HomeShelf[] = [];
     for (const { spec, outcome } of results) {
-      if (outcome.tracks.length > 0) {
+      const cleanTracks = dedupeHomeTracks(outcome.tracks);
+      if (cleanTracks.length > 0) {
         onlineShelves.push({
           id: spec.id,
           title: spec.title,
           subtitle: spec.subtitle,
-          tracks: outcome.tracks,
+          tracks: cleanTracks,
           query: spec.query,
           mode: spec.mode,
           regionCode,
@@ -258,7 +265,7 @@ export async function fetchHomeShelves(
     if (onlineShelves.length > 0) {
       setCachedApiResponse(cacheKey, { shelves: onlineShelves, updatedAt });
       return {
-        shelves: [...onlineShelves, studioShelf],
+        shelves: onlineShelves,
         fromCache: false,
         updatedAt,
         onlineFailed: false,
@@ -284,7 +291,7 @@ export async function fetchHomeShelves(
       });
     }
     return {
-      shelves: [...cached.data.shelves, studioShelf],
+      shelves: cached.data.shelves,
       fromCache: true,
       updatedAt: cached.data.updatedAt,
       onlineFailed: false,
@@ -301,10 +308,10 @@ export async function fetchLazyHomeShelf(
   spec: LazyShelfSpec,
   regionCode: RegionCode = 'ID'
 ): Promise<HomeShelf | null> {
-  const cacheKey = `takt_lazy_shelf_v1:${spec.id}`;
+  const cacheKey = `takt_lazy_shelf_v3:${spec.id}`;
   const cached = getCachedApiResponse<HomeShelf>(cacheKey);
   if (cached && cached.data.tracks.length > 0) {
-    return { ...cached.data, lazyLoaded: true };
+    return { ...cached.data, tracks: dedupeHomeTracks(cached.data.tracks), lazyLoaded: true };
   }
 
   const outcome = await searchAllSources(spec.query, {
@@ -312,15 +319,17 @@ export async function fetchLazyHomeShelf(
     limit: 12,
     regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
     expandUnofficial: false,
+    excludeArchive: true,
   });
 
-  if (outcome.tracks.length === 0) return null;
+  const cleanTracks = dedupeHomeTracks(outcome.tracks);
+  if (cleanTracks.length === 0) return null;
 
   const shelf: HomeShelf = {
     id: spec.id,
     title: spec.title,
     subtitle: spec.subtitle,
-    tracks: outcome.tracks,
+    tracks: cleanTracks,
     query: spec.query,
     mode: spec.mode,
     lazyLoaded: true,
@@ -662,9 +671,11 @@ const UNOFFICIAL_VERSION_REGEX =
  */
 export function isCompilationOrSpamTrack(track: Track): boolean {
   if (track.isPreviewOnly) return true;
+  if (track.source === 'archive' || isArchiveWaveformArtwork(track.artworkUrl)) return true;
   if (typeof track.duration === 'number' && track.duration > 600) return true;
   const hay = `${track.title} ${track.album || ''}`;
   if (COMPILATION_SPAM_REGEX.test(hay)) return true;
+  if (isNonMusicBroadcastOrJunk(track)) return true;
   return false;
 }
 
@@ -843,8 +854,8 @@ function buildSmartRadioQueries(
       ];
     case 'indo-sad':
       return [
-        cleanArtist ? `${cleanArtist} lagu galau indonesia` : 'lagu galau indonesia populer',
-        'pop indonesia galau sedih ballad mahalini bernadya lyodra tulus',
+        cleanArtist ? `${cleanArtist} lagu galau sedih` : 'lagu galau indonesia sedih ballad',
+        'lagu galau sedih pop indonesia bernadya mahalini lyodra tiara andini nadin amizah',
       ];
     case 'indo-pop':
       return [
@@ -853,8 +864,8 @@ function buildSmartRadioQueries(
       ];
     case 'en-sad':
       return [
-        cleanArtist ? `${cleanArtist} sad songs` : 'english sad ballad songs',
-        'billie eilish joji conan gray sad emotional ballad',
+        cleanArtist ? `${cleanArtist} sad emotional songs` : 'english sad heartbreak ballad songs',
+        'sad emotional songs billie eilish joji conan gray adele lewis capaldi keshi',
       ];
     case 'en-rock':
       return [
@@ -881,6 +892,31 @@ function buildSmartRadioQueries(
         cleanArtist ? `${cleanArtist} jpop songs` : 'jpop top hits',
         'japanese pop anime ost city pop hits',
       ];
+    case 'bollywood':
+      return [
+        cleanArtist ? `${cleanArtist} bollywood songs` : 'bollywood hindi romantic top songs',
+        'arijit singh bollywood hindi punjabi hits official audio',
+      ];
+    case 'arabic':
+      return [
+        cleanArtist ? `${cleanArtist} arabic song` : 'arabic pop khaleeji top songs',
+        'arabic modern pop music hits official audio',
+      ];
+    case 'latin':
+      return [
+        cleanArtist ? `${cleanArtist} latin reggaeton` : 'latin pop reggaeton top hits',
+        'reggaeton latin pop hits official audio',
+      ];
+    case 'afrobeats':
+      return [
+        cleanArtist ? `${cleanArtist} afrobeats` : 'afrobeats amapiano top songs',
+        'afrobeats amapiano chill groove hits official audio',
+      ];
+    case 'jazz-classical':
+      return [
+        cleanArtist ? `${cleanArtist} jazz piano` : 'smooth jazz piano relaxing instrumental',
+        'smooth jazz saxophone classical piano instrumental',
+      ];
     case 'phonk':
       return [
         cleanArtist ? `${cleanArtist} phonk` : 'drift phonk bass hits',
@@ -894,7 +930,7 @@ function buildSmartRadioQueries(
     case 'en-pop':
     default:
       return [
-        cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'YouTube Audio'
+        cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'KLYX Studio' && cleanArtist !== 'YouTube Audio'
           ? `${cleanArtist} pop songs`
           : 'english pop hits official audio',
         'top english pop hits global official audio',
@@ -920,11 +956,13 @@ export async function fetchAutoRadioTracks(
       limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
       expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
+      excludeArchive: true,
     }).catch(() => ({ tracks: [] as Track[] })),
     searchAllSources(queryB, {
       limit: 14,
       regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
       expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
+      excludeArchive: true,
     }).catch(() => ({ tracks: [] as Track[] })),
   ]);
 
