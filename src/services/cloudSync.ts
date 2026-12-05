@@ -342,27 +342,21 @@ export async function fetchYouTubeMusicPlaylists(): Promise<SyncPlaylist[]> {
   }
 }
 
-export async function fetchSpotifyUserPlaylists(): Promise<SyncPlaylist[]> {
-  const tok = await getOAuthToken('spotify');
-  if (!tok?.accessToken) return [];
-  try {
-    const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=25', {
-      headers: { Authorization: `Bearer ${tok.accessToken}` },
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      items?: Array<{ id?: string; name?: string }>;
-    };
-    return (data.items || [])
-      .filter((i) => i.id && i.name)
-      .map((i) => ({
-        id: `sp-${i.id}`,
-        name: sanitizeMetadataText(i.name!, 80),
-        updatedAt: Date.now(),
-        trackIds: [],
-        origin: 'spotify',
-      }));
-  } catch {
-    return [];
-  }
+export async function fetchSpotifyUserPlaylists(): Promise<
+  Array<SyncPlaylist & { contentImported: boolean; unavailableReason?: string }>
+> {
+  const { listUserOwnedSpotifyPlaylists } = await import('./importers/spotifyApi');
+  const res = await listUserOwnedSpotifyPlaylists();
+  if (!res.ok) return [];
+  return res.playlists
+    .filter((pl) => pl.ownedOrCollaborative)
+    .map((pl) => ({
+      id: `sp-${pl.id}`,
+      name: sanitizeMetadataText(pl.name, 80),
+      updatedAt: Date.now(),
+      trackIds: [],
+      origin: 'spotify' as const,
+      contentImported: false,
+      unavailableReason: pl.unavailableReason,
+    }));
 }

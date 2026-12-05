@@ -82,6 +82,32 @@ export const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
   },
 ];
 
+export type TrackImportStatus = 'pending' | 'ready' | 'review' | 'unmatched';
+
+export interface TrackImportReviewCandidate {
+  id: string;
+  videoId?: string;
+  title: string;
+  artist: string;
+  duration: number;
+  artworkUrl: string | null;
+  artworkHdUrl?: string | null;
+  streamUrl: string | null;
+  source: TrackSource;
+  providerId?: string;
+  score: number;
+}
+
+export interface TrackImportMeta {
+  status: TrackImportStatus;
+  originLabel?: string;
+  isrc?: string;
+  externalUri?: string;
+  matchScore?: number;
+  matchedBy?: 'client' | 'server' | 'manual' | 'direct';
+  reviewCandidates?: TrackImportReviewCandidate[];
+}
+
 export interface Track {
   id: string;
   videoId?: string;
@@ -102,6 +128,7 @@ export interface Track {
   bpm?: number;
   offlineSizeBytes?: number;
   savedAt?: number;
+  importMeta?: TrackImportMeta;
 }
 
 export interface OfflineTrackMeta {
@@ -160,6 +187,8 @@ export interface CustomPlaylist {
   createdAt: number;
   updatedAt: number;
   isSystemLiked?: boolean;
+  importOrigin?: string;
+  importNote?: string;
 }
 
 export interface HomeShelf {

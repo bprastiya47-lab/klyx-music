@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -8,7 +9,7 @@ import {
   FileDown,
   FileUp,
   Heart,
-  Link2,
+  HelpCircle,
   ListMusic,
   Loader2,
   Lock,
@@ -17,9 +18,12 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   Sparkles,
+  Square,
   Trash2,
   Unlock,
+  Upload,
   X,
 } from 'lucide-react';
 import { generateSmartPlaylists } from '../services/metadataEnricher';
@@ -31,10 +35,27 @@ import {
   verifyPlaylistPin,
 } from '../services/security/playlistVault';
 import { loadWrappedEvents } from '../services/wrappedStore';
-import type { CustomPlaylist, DownloadState, Track } from '../types/music';
+import {
+  applyResolvedCandidateToTrack,
+  computePlaylistImportSummary,
+  formatImportSummaryText,
+  isTrackLazyPending,
+} from '../services/importers/matcher';
+import {
+  LazyMatchScheduler,
+  resolveSingleImportedTrack,
+  type MatchJobProgress,
+} from '../services/importers/matchScheduler';
+import type { ParsedPlaylistBundle } from '../services/importers/types';
+import { searchAllSources } from '../services/sources/registry';
+import type { CustomPlaylist, DownloadState, Track, TrackImportReviewCandidate } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { PlaylistCollage } from './PlaylistCollage';
+import {
+  PlaylistImportHubModal,
+  type PublicLinkImportFeedback,
+} from './PlaylistImportHubModal';
 import { TrackArtwork } from './TrackArtwork';
 
 interface PlaylistsViewProps {
@@ -52,9 +73,11 @@ interface PlaylistsViewProps {
   onDeletePlaylist: (playlistId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   onReorderPlaylistTrack?: (playlistId: string, fromIdx: number, toIdx: number) => void;
+  onUpdatePlaylistTrack?: (playlistId: string, trackId: string, updated: Track) => void;
   onExportPlaylists?: () => void;
   onImportPlaylistsJson?: (rawJson: string) => void;
-  onImportPublicUrl?: (url: string) => Promise<{ ok: boolean; message: string }>;
+  onImportBundles?: (bundles: ParsedPlaylistBundle[]) => void;
+  onImportPublicUrl?: (url: string) => Promise<PublicLinkImportFeedback>;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
   onDownloadTrack: (track: Track) => void;
@@ -79,8 +102,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onDeletePlaylist,
   onRemoveTrackFromPlaylist,
   onReorderPlaylistTrack,
+  onUpdatePlaylistTrack,
   onExportPlaylists,
   onImportPlaylistsJson,
+  onImportBundles,
   onImportPublicUrl,
   onPlayTrack,
   onTogglePlayPause,
@@ -94,10 +119,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [newDesc, setNewDesc] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [showImportLinkModal, setShowImportLinkModal] = useState(false);
-  const [importLinkUrl, setImportLinkUrl] = useState('');
-  const [importLinkLoading, setImportLinkLoading] = useState(false);
-  const [importLinkError, setImportLinkError] = useState<string | null>(null);
+  const [showImportHub, setShowImportHub] = useState(false);
   const [pinModalPlaylistId, setPinModalPlaylistId] = useState<string | null>(null);
   const [pinModalMode, setPinModalMode] = useState<'lock' | 'unlock' | 'remove'>('lock');
   const [pinInput, setPinInput] = useState('');
@@ -105,9 +127,25 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [unlockedSessionIds, setUnlockedSessionIds] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Lazy Matching Scheduler & Review / Manual Search UI (I8–I11)
+  const schedulerRef = useRef<LazyMatchScheduler | null>(null);
+  const [matchJob, setMatchJob] = useState<MatchJobProgress | null>(null);
+  const [resolvingTrackId, setResolvingTrackId] = useState<string | null>(null);
+  const [reviewTrack, setReviewTrack] = useState<Track | null>(null);
+  const [manualSearchTrack, setManualSearchTrack] = useState<Track | null>(null);
+  const [manualQuery, setManualQuery] = useState('');
+  const [manualResults, setManualResults] = useState<Track[]>([]);
+  const [manualLoading, setManualLoading] = useState(false);
+
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
   const allLibraryTracks = playlists.flatMap((p) => p.tracks);
   const smartPlaylists = generateSmartPlaylists(loadWrappedEvents(), allLibraryTracks);
+
+  useEffect(() => {
+    return () => {
+      schedulerRef.current?.cancel();
+    };
+  }, []);
 
   const triggerDownloadText = (content: string, filename: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -152,25 +190,80 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
     }
   };
 
-  const handleImportLinkSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onImportPublicUrl || !importLinkUrl.trim() || importLinkLoading) return;
-    setImportLinkLoading(true);
-    setImportLinkError(null);
+  const handleStartBatchMatch = (pl: CustomPlaylist) => {
+    triggerHaptic(8);
+    schedulerRef.current?.cancel();
+    const scheduler = new LazyMatchScheduler({
+      playlistId: pl.id,
+      tracks: pl.tracks,
+      onTrackResolved: (trackId, updated) => {
+        onUpdatePlaylistTrack?.(pl.id, trackId, updated);
+      },
+      onProgress: (prog) => {
+        setMatchJob(prog);
+      },
+    });
+    schedulerRef.current = scheduler;
+    void scheduler.start();
+  };
+
+  const handlePlayMaybeLazyTrack = async (track: Track, pl: CustomPlaylist) => {
+    if (!isTrackLazyPending(track)) {
+      onPlayTrack(track, pl.tracks);
+      return;
+    }
+    if (track.importMeta?.status === 'review' && track.importMeta.reviewCandidates?.length) {
+      setReviewTrack(track);
+      return;
+    }
+    if (resolvingTrackId) return;
+    setResolvingTrackId(track.id);
     try {
-      const res = await onImportPublicUrl(importLinkUrl.trim());
-      if (res.ok) {
-        setImportLinkUrl('');
-        setShowImportLinkModal(false);
+      const { updatedTrack } = await resolveSingleImportedTrack(track);
+      onUpdatePlaylistTrack?.(pl.id, track.id, updatedTrack);
+      if (updatedTrack.importMeta?.status === 'ready') {
+        const nextList = pl.tracks.map((t) => (t.id === track.id ? updatedTrack : t));
+        onPlayTrack(updatedTrack, nextList);
+      } else if (updatedTrack.importMeta?.status === 'review') {
+        setReviewTrack(updatedTrack);
       } else {
-        setImportLinkError(res.message);
+        setManualSearchTrack(updatedTrack);
+        setManualQuery(`${updatedTrack.title} ${updatedTrack.artist}`.trim());
+        setManualResults([]);
       }
-    } catch (err) {
-      setImportLinkError(
-        err instanceof Error ? err.message : 'Gagal mengimpor tautan playlist publik.'
-      );
     } finally {
-      setImportLinkLoading(false);
+      setResolvingTrackId(null);
+    }
+  };
+
+  const handlePickReviewCandidate = (
+    plId: string,
+    target: Track,
+    candidate: TrackImportReviewCandidate | Track
+  ) => {
+    const score = 'score' in candidate ? candidate.score : 1;
+    const upgraded = applyResolvedCandidateToTrack(target, candidate, score, 'manual');
+    onUpdatePlaylistTrack?.(plId, target.id, upgraded);
+    setReviewTrack(null);
+    setManualSearchTrack(null);
+    if (selectedPlaylist) {
+      const nextList = selectedPlaylist.tracks.map((t) => (t.id === target.id ? upgraded : t));
+      onPlayTrack(upgraded, nextList);
+    }
+  };
+
+  const handleRunManualSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualQuery.trim() || manualLoading) return;
+    setManualLoading(true);
+    try {
+      const res = await searchAllSources(manualQuery.trim(), {
+        limit: 8,
+        expandUnofficial: false,
+      });
+      setManualResults(res.tracks);
+    } finally {
+      setManualLoading(false);
     }
   };
 
@@ -220,30 +313,27 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {onImportPublicUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    setImportLinkError(null);
-                    setShowImportLinkModal(true);
-                  }}
-                  title="Impor Tautan YouTube / Spotify"
-                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-[var(--takt-accent)]/35 hover:border-[var(--takt-accent)]/70 text-[12px] text-[var(--takt-accent)] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>Impor Tautan</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  setShowImportHub(true);
+                }}
+                title="Hub Impor Playlist (CSV, JSON, M3U, Teks, Tautan, Spotify)"
+                className="h-10 px-3.5 rounded-full bg-[#141414] border border-[var(--takt-accent)]/45 hover:border-[var(--takt-accent)]/80 text-[12px] text-[var(--takt-accent)] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Impor Playlist</span>
+              </button>
               {onImportPlaylistsJson && (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Impor JSON Playlist"
+                  title="Impor Cadangan JSON KLYX"
                   className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileUp className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">JSON</span>
+                  <span className="hidden sm:inline">Cadangan JSON</span>
                 </button>
               )}
               {onExportPlaylists && (
@@ -398,6 +488,119 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 {selectedPlaylist.description || 'Koleksi kustom KLYX'}
               </p>
 
+              {selectedPlaylist.importOrigin && (
+                <p className="text-[11px] font-mono text-[#C4F135]/90 mt-1">
+                  {selectedPlaylist.importOrigin}
+                </p>
+              )}
+
+              {selectedPlaylist.importNote && (
+                <p className="text-[11.5px] text-amber-200/85 mt-1">
+                  {selectedPlaylist.importNote}
+                </p>
+              )}
+
+              {(() => {
+                const summary = computePlaylistImportSummary(selectedPlaylist.tracks);
+                const hasLazy =
+                  Boolean(selectedPlaylist.importOrigin) ||
+                  summary.pending > 0 ||
+                  summary.review > 0 ||
+                  summary.unmatched > 0;
+                const activeJob =
+                  matchJob && matchJob.playlistId === selectedPlaylist.id ? matchJob : null;
+                return hasLazy ? (
+                  <div className="mt-3 rounded-2xl bg-black/30 border border-white/[0.08] p-3 space-y-2 text-left">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] text-white/80">
+                        {formatImportSummaryText(summary)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {(!activeJob ||
+                          activeJob.status === 'idle' ||
+                          activeJob.status === 'completed' ||
+                          activeJob.status === 'cancelled') &&
+                          summary.pending + summary.unmatched > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartBatchMatch(selectedPlaylist)}
+                              className="h-8 px-3 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              <span>Siapkan semua</span>
+                            </button>
+                          )}
+                        {activeJob?.status === 'running' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => schedulerRef.current?.pause()}
+                              className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pause className="w-3 h-3" />
+                              <span>Jeda</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => schedulerRef.current?.cancel()}
+                              className="h-8 px-3 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-[11px] font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Square className="w-3 h-3" />
+                              <span>Batal</span>
+                            </button>
+                          </>
+                        )}
+                        {activeJob?.status === 'paused' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => schedulerRef.current?.resume()}
+                              className="h-8 px-3 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Lanjutkan</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => schedulerRef.current?.cancel()}
+                              className="h-8 px-3 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-[11px] font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Square className="w-3 h-3" />
+                              <span>Batal</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {activeJob &&
+                      (activeJob.status === 'running' || activeJob.status === 'paused') && (
+                        <div className="space-y-1">
+                          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#C4F135] transition-all"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.round(
+                                    (activeJob.processed / Math.max(1, activeJob.total)) * 100
+                                  )
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="text-[10.5px] text-white/55">
+                            {activeJob.status === 'paused' ? 'Dijeda · ' : 'Mencocokkan · '}
+                            {activeJob.processed}/{activeJob.total} lagu
+                            {activeJob.serverQuotaPaused
+                              ? ' · Kuota server penuh, melanjutkan sumber klien saja.'
+                              : ''}
+                          </p>
+                        </div>
+                      )}
+                  </div>
+                ) : null;
+              })()}
+
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <button
                   type="button"
@@ -405,7 +608,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   onClick={() => {
                     if (selectedPlaylist.tracks[0]) {
                       triggerHaptic(8);
-                      onPlayTrack(selectedPlaylist.tracks[0], selectedPlaylist.tracks);
+                      void handlePlayMaybeLazyTrack(selectedPlaylist.tracks[0], selectedPlaylist);
                     }
                   }}
                   className="h-11 px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[13px] inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
@@ -472,6 +675,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 const isActive = currentTrack?.id === track.id;
                 const isSaved = offlineIds.has(track.id);
                 const isDownloading = downloads[track.id]?.status === 'downloading';
+                const importStatus = track.importMeta?.status;
+                const isResolvingThis = resolvingTrackId === track.id;
 
                 return (
                   <div
@@ -479,7 +684,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     onClick={() => {
                       triggerHaptic(6);
                       if (isActive) onTogglePlayPause();
-                      else onPlayTrack(track, selectedPlaylist.tracks);
+                      else void handlePlayMaybeLazyTrack(track, selectedPlaylist);
                     }}
                     className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                       isActive
@@ -504,11 +709,48 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                         {track.title}
                       </p>
                       <p className="text-[12px] text-[#A1A1AA] truncate">
-                        {track.artist} · {formatDuration(track.duration)}
+                        {track.artist}
+                        {track.duration > 0 ? ` · ${formatDuration(track.duration)}` : ''}
+                        {isResolvingThis
+                          ? ' · Mencocokkan sumber...'
+                          : importStatus === 'pending'
+                            ? ' · Ketuk untuk cocokan'
+                            : importStatus === 'review'
+                              ? ' · Perlu tinjau'
+                              : importStatus === 'unmatched'
+                                ? ' · Tidak ditemukan'
+                                : ''}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      {importStatus === 'review' && (
+                        <button
+                          type="button"
+                          onClick={() => setReviewTrack(track)}
+                          className="h-8 px-2.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[11px] font-semibold text-amber-200 inline-flex items-center gap-1 cursor-pointer mr-1"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                          <span>Tinjau</span>
+                        </button>
+                      )}
+                      {importStatus === 'unmatched' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualSearchTrack(track);
+                            setManualQuery(`${track.title} ${track.artist}`.trim());
+                            setManualResults([]);
+                          }}
+                          className="h-8 px-2.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-[11px] font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer mr-1"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span>Cari Manual</span>
+                        </button>
+                      )}
+                      {isResolvingThis && (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#C4F135] mr-1" />
+                      )}
                       {onReorderPlaylistTrack && (
                         <>
                           <button
@@ -771,68 +1013,157 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
         </div>
       )}
 
-      {/* Import Public YouTube / Spotify Playlist Modal (K8) */}
-      {showImportLinkModal && (
-        <div className="fixed inset-0 z-[72] flex items-end md:items-center justify-center md:p-6">
+      {/* 4-Card Playlist Import Hub (I1, I6, I7, I12, I18–I20) */}
+      <PlaylistImportHubModal
+        open={showImportHub}
+        onClose={() => setShowImportHub(false)}
+        onImportBundles={(bundles) => onImportBundles?.(bundles)}
+        onImportPublicUrl={onImportPublicUrl}
+      />
+
+      {/* Review Modal: "Apakah ini lagunya?" for 0.60–0.85 confidence matches (I9) */}
+      {reviewTrack && selectedPlaylist && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tinjau kecocokan lagu"
+          onClick={() => setReviewTrack(null)}
+          className="fixed inset-0 z-[84] bg-black/75 backdrop-blur-md flex items-end md:items-center justify-center md:p-6"
+        >
           <div
-            onClick={() => !importLinkLoading && setShowImportLinkModal(false)}
-            className="absolute inset-0 bg-black/75 backdrop-blur-md"
-          />
-          <form
-            onSubmit={handleImportLinkSubmit}
-            className="relative w-full md:max-w-[460px] rounded-t-[28px] md:rounded-[28px] bg-[#121212] border border-white/[0.10] p-6 space-y-4 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] bg-[#121212] border border-white/10 p-5 space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-[20px] font-bold text-[#FFFFFF]">
-                  Impor Playlist Publik
-                </h3>
-                <p className="text-[12px] text-[#A1A1AA] mt-0.5">
-                  Tempel tautan playlist YouTube atau Spotify yang bersifat publik.
+                <p className="text-[10.5px] font-mono uppercase tracking-wider text-amber-300">
+                  APAKAH INI LAGUNYA?
                 </p>
+                <h3 className="font-display text-lg font-bold text-white">
+                  {reviewTrack.title}
+                </h3>
+                <p className="text-xs text-white/55">{reviewTrack.artist}</p>
               </div>
               <button
                 type="button"
-                disabled={importLinkLoading}
-                onClick={() => setShowImportLinkModal(false)}
-                className="w-9 h-9 rounded-full bg-white/[0.06] flex items-center justify-center text-white/70 cursor-pointer"
+                onClick={() => setReviewTrack(null)}
+                className="w-9 h-9 rounded-full bg-white/[0.06] text-white/75 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2.5">
-              <input
-                type="url"
-                required
-                value={importLinkUrl}
-                onChange={(e) => setImportLinkUrl(e.target.value)}
-                placeholder="https://www.youtube.com/playlist?list=... atau https://open.spotify.com/playlist/..."
-                className="w-full h-11 px-4 rounded-full bg-[#141414] border border-white/[0.1] focus:border-[var(--takt-accent)]/60 focus:outline-none text-[13.5px] text-[#FFFFFF]"
-              />
-              {importLinkError && (
-                <p className="text-[12px] text-amber-300 px-1">{importLinkError}</p>
-              )}
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {(reviewTrack.importMeta?.reviewCandidates || []).map((cand) => (
+                <button
+                  key={cand.id}
+                  type="button"
+                  onClick={() =>
+                    handlePickReviewCandidate(selectedPlaylist.id, reviewTrack, cand)
+                  }
+                  className="w-full rounded-2xl bg-[#191919] hover:bg-[#222222] border border-white/[0.08] p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">{cand.title}</p>
+                    <p className="text-[11px] text-white/55 truncate">
+                      {cand.artist} · {formatDuration(cand.duration)}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#C4F135] shrink-0">
+                    {Math.round(cand.score * 100)}% · Pilih
+                  </span>
+                </button>
+              ))}
             </div>
 
             <button
-              type="submit"
-              disabled={importLinkLoading || !importLinkUrl.trim()}
-              className="w-full h-12 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[14px]  disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+              type="button"
+              onClick={() => {
+                const t = reviewTrack;
+                setReviewTrack(null);
+                setManualSearchTrack(t);
+                setManualQuery(`${t.title} ${t.artist}`.trim());
+                setManualResults([]);
+              }}
+              className="w-full h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              {importLinkLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Memuat daftar lagu...</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="w-4 h-4" />
-                  <span>Impor Sekarang</span>
-                </>
-              )}
+              <Search className="w-3.5 h-3.5" />
+              <span>Bukan yang ini — Cari Manual</span>
             </button>
-          </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Search Modal for unmatched (< 0.60) tracks (I9) */}
+      {manualSearchTrack && selectedPlaylist && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cari lagu secara manual"
+          onClick={() => setManualSearchTrack(null)}
+          className="fixed inset-0 z-[84] bg-black/75 backdrop-blur-md flex items-end md:items-center justify-center md:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] bg-[#121212] border border-white/10 p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10.5px] font-mono uppercase tracking-wider text-[#C4F135]">
+                  CARI MANUAL
+                </p>
+                <h3 className="font-display text-lg font-bold text-white">
+                  {manualSearchTrack.title}
+                </h3>
+                <p className="text-xs text-white/55">{manualSearchTrack.artist}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualSearchTrack(null)}
+                className="w-9 h-9 rounded-full bg-white/[0.06] text-white/75 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleRunManualSearch(e)} className="flex gap-2">
+              <input
+                type="text"
+                value={manualQuery}
+                onChange={(e) => setManualQuery(e.target.value)}
+                placeholder="Ketik judul atau artis..."
+                className="flex-1 h-11 px-3.5 rounded-xl bg-[#191919] border border-white/12 text-xs text-white focus:outline-none focus:border-[#C4F135]"
+              />
+              <button
+                type="submit"
+                disabled={manualLoading || !manualQuery.trim()}
+                className="h-11 px-4 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+              >
+                {manualLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Cari'}
+              </button>
+            </form>
+
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {manualResults.map((cand) => (
+                <button
+                  key={cand.id}
+                  type="button"
+                  onClick={() =>
+                    handlePickReviewCandidate(selectedPlaylist.id, manualSearchTrack, cand)
+                  }
+                  className="w-full rounded-2xl bg-[#191919] hover:bg-[#222222] border border-white/[0.08] p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">{cand.title}</p>
+                    <p className="text-[11px] text-white/55 truncate">
+                      {cand.artist} · {formatDuration(cand.duration)}
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-[#C4F135] shrink-0">Pilih</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

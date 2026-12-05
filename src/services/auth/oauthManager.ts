@@ -13,6 +13,7 @@ import {
 } from '../social/supabaseClient';
 import { scanImageFileMagicBytes } from '../security/mediaFileGuard';
 import { clearAllVaultTokens, saveOAuthToken } from './tokenVault';
+import { notifyAuthProviderLinked } from './authState';
 import { BRAND, isAcceptedNativeScheme, OAUTH_NATIVE_SCHEME } from '../../brand/brand';
 
 /**
@@ -122,7 +123,7 @@ export function buildSpotifyOAuthUrl(options: {
     client_id: options.clientId,
     redirect_uri: options.redirectUri,
     response_type: 'code',
-    scope: 'playlist-read-private playlist-read-collaborative user-library-read',
+    scope: 'playlist-read-private playlist-read-collaborative',
     code_challenge: options.pkce.challenge,
     code_challenge_method: 'S256',
     state: options.pkce.state,
@@ -419,7 +420,7 @@ export async function startOAuthLogin(
       provider: 'spotify',
       options: {
         redirectTo: redirectUri,
-        scopes: 'playlist-read-private playlist-read-collaborative user-library-read user-read-email',
+        scopes: 'playlist-read-private playlist-read-collaborative',
       },
     });
     if (res.error) {
@@ -449,6 +450,42 @@ export async function startOAuthLogin(
   const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
   const opened = await openExternalOAuthUrl(url, isNative);
   return opened.ok ? { started: true } : { started: false, message: opened.error };
+}
+
+/**
+ * Links Spotify or Google to an already signed-in session (I20 — PROVIDER_LINK_NEEDED).
+ * Prefers direct PKCE when VITE_SPOTIFY_CLIENT_ID is set so linking Spotify for private
+ * playlist reading never overwrites an existing Google/Email KLYX account session.
+ */
+export async function startLinkProvider(
+  provider: 'spotify' | 'google',
+  options?: { googleExtraScope?: 'locker' | 'youtube' }
+): Promise<{ started: boolean; message?: string }> {
+  const env =
+    typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
+  const isNative = Capacitor.isNativePlatform();
+  const isElectron = isElectronDesktop();
+  const redirectUri = getOAuthRedirectUri(isNative, isElectron);
+
+  if (provider === 'spotify') {
+    const spotifyClientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
+    if (spotifyClientId) {
+      const pkce = await generatePkcePair();
+      await savePendingPkce({
+        provider: 'spotify',
+        verifier: pkce.verifier,
+        state: pkce.state,
+        redirectTo: redirectUri,
+        createdAt: Date.now(),
+        kind: 'standalone',
+      });
+      const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
+      const opened = await openExternalOAuthUrl(url, isNative);
+      return opened.ok ? { started: true } : { started: false, message: opened.error };
+    }
+  }
+
+  return startOAuthLogin(provider, options);
 }
 
 /**
@@ -533,6 +570,7 @@ export async function handleOAuthCallback(
       accessToken: accessTokenFromHash,
       expiresAtMs: Date.now() + expiresIn * 1000,
     });
+    notifyAuthProviderLinked('google', { standalone: !isSupabaseConfigured(env) });
     const nextProfile: UserAuthProfile = {
       name: existingProfile?.name || `Pendengar ${BRAND.name}`,
       email: existingProfile?.email || '',
@@ -643,6 +681,7 @@ export async function handleOAuthCallback(
           syncedAt: Date.now(),
         };
         saveUserAuthProfile(nextProfile);
+        notifyAuthProviderLinked('spotify', { standalone: !isSupabaseConfigured(env) });
         return { handled: true, profile: nextProfile, message: 'Spotify berhasil dihubungkan.' };
       } catch {
         return { handled: true, error: true, message: 'Gagal menyelesaikan otorisasi Spotify.' };
@@ -657,6 +696,7 @@ export async function handleOAuthCallback(
       syncedAt: Date.now(),
     };
     saveUserAuthProfile(nextProfile);
+    notifyAuthProviderLinked('google', { standalone: !isSupabaseConfigured(env) });
     return { handled: true, profile: nextProfile, message: 'Akun Google berhasil dihubungkan.' };
   }
 

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { AudioLines, Flame, LogIn, Sparkles, X } from 'lucide-react';
-import { startOAuthLogin } from '../services/auth/oauthManager';
+import { AudioLines, Flame, Sparkles, X } from 'lucide-react';
+import { useAuthState } from '../services/auth/authState';
 import { triggerHaptic } from '../utils/appPreferences';
+import { AuthPrompt } from './AuthPrompt';
 
 const ONBOARDING_KEY = 'takt_onboarding_v5_done';
 
@@ -52,23 +53,17 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
   onDismiss,
 }) => {
   const [step, setStep] = useState(0);
+  const authState = useAuthState();
 
   if (!open) return null;
 
   const current = STEPS[step];
   const Icon = current.icon;
 
-  const finishGuest = () => {
+  const finishOnboarding = () => {
     triggerHaptic(6);
     markOnboardingDone();
     onDismiss();
-  };
-
-  const finishGoogle = async () => {
-    triggerHaptic(8);
-    markOnboardingDone();
-    onDismiss();
-    await startOAuthLogin('google');
   };
 
   return (
@@ -92,7 +87,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={finishGuest}
+            onClick={finishOnboarding}
             aria-label="Lewati panduan"
             className="text-xs text-white/55 hover:text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
           >
@@ -120,19 +115,29 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
           >
             Lanjut ({step + 1}/{STEPS.length})
           </button>
+        ) : authState.status === 'signedIn' ? (
+          <button
+            type="button"
+            onClick={finishOnboarding}
+            className="w-full h-11 rounded-full bg-[#C4F135] hover:bg-[#D2F754] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+          >
+            Mulai Mendengarkan
+          </button>
         ) : (
           <div className="space-y-2.5">
+            <AuthPrompt
+              feature="onboarding"
+              compact
+              showSpotifyButton={false}
+              showEmailButton={false}
+              onBeforeStartOAuth={() => {
+                markOnboardingDone();
+                onDismiss();
+              }}
+            />
             <button
               type="button"
-              onClick={() => void finishGoogle()}
-              className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Masuk dengan Google</span>
-            </button>
-            <button
-              type="button"
-              onClick={finishGuest}
+              onClick={finishOnboarding}
               className="w-full h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
             >
               Lanjut Mode Tamu

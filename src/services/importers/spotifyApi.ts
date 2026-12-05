@@ -1,0 +1,507 @@
+import { getOAuthToken } from '../auth/tokenVault';
+import { sanitizeImportField, sanitizeIsrc } from './parsers';
+import { MAX_IMPORT_LINES, type ImportedTrackEntry, type ParsedPlaylistBundle } from './types';
+
+/**
+ * Spotify Web API 2026 Compliant Client (I7, I20).
+ *
+ * Verified against Spotify Web API Feb/Jul 2026 changes:
+ * - Uses `GET /v1/me/playlists` (paginated via `next`) — NEVER deprecated `/users/{id}/playlists`.
+ * - Uses `GET /v1/playlists/{id}/items` (paginated via `next`) — NEVER removed `/tracks`.
+ * - Minimum scope: `playlist-read-private playlist-read-collaborative`.
+ * - Reads token strictly from `tokenVault` (`getOAuthToken('spotify')`), never `localStorage`.
+ * - Honors Development Mode limits honestly: app owner must have active Spotify Premium,
+ *   and max 5 allowlisted test users (HTTP 403 -> `NOT_REGISTERED_USER` / `OWNER_NOT_PREMIUM`).
+ * - Handles HTTP 429 (`QUOTA_EXCEEDED`) and parses `Retry-After`.
+ * - Handles non-owned playlists where Spotify omits `items` -> clear reason.
+ */
+
+export const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
+export const SPOTIFY_REQUIRED_SCOPES = 'playlist-read-private playlist-read-collaborative';
+
+export type SpotifyApiErrorCode =
+  | 'NO_TOKEN'
+  | 'TOKEN_EXPIRED'
+  | 'NOT_REGISTERED_USER'
+  | 'OWNER_NOT_PREMIUM'
+  | 'QUOTA_EXCEEDED'
+  | 'ITEMS_UNAVAILABLE'
+  | 'NETWORK'
+  | 'API_ERROR';
+
+export interface SpotifyApiError {
+  code: SpotifyApiErrorCode;
+  status?: number;
+  retryAfterSec?: number;
+  message: string;
+}
+
+export interface SpotifyPlaylistSummary {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  collaborative: boolean;
+  ownedOrCollaborative: boolean;
+  totalItems: number;
+  imageUrl?: string;
+  unavailableReason?: string;
+}
+
+export interface SpotifyListPlaylistsResult {
+  ok: boolean;
+  userId?: string;
+  playlists: SpotifyPlaylistSummary[];
+  error?: SpotifyApiError;
+}
+
+export interface SpotifyPlaylistItemsResult {
+  ok: boolean;
+  bundle?: ParsedPlaylistBundle;
+  totalReported: number;
+  fetchedCount: number;
+  skippedEpisodes: number;
+  skippedLocal: number;
+  error?: SpotifyApiError;
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+const MAX_PLAYLIST_PAGES = 20;
+const MAX_ITEM_PAGES = 50;
+
+function isAllowedSpotifyApiUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && parsed.hostname === 'api.spotify.com';
+  } catch {
+    return false;
+  }
+}
+
+export function classifySpotifyHttpError(
+  status: number,
+  bodyText: string,
+  retryAfterHeader?: string | null
+): SpotifyApiError {
+  let messageFromBody = '';
+  let reasonFromBody = '';
+  try {
+    const parsed = JSON.parse(bodyText) as {
+      error?: { message?: string; reason?: string } | string;
+    };
+    if (typeof parsed.error === 'string') {
+      messageFromBody = parsed.error;
+    } else if (parsed.error && typeof parsed.error === 'object') {
+      messageFromBody = parsed.error.message || '';
+      reasonFromBody = parsed.error.reason || '';
+    }
+  } catch {
+    messageFromBody = bodyText.slice(0, 200);
+  }
+
+  const lower = `${messageFromBody} ${reasonFromBody}`.toLowerCase();
+
+  if (status === 401) {
+    return {
+      code: 'TOKEN_EXPIRED',
+      status,
+      message:
+        'Token Spotify sudah kedaluwarsa atau dicabut. Tekan "Hubungkan Spotify" untuk menyegarkan izin tanpa keluar dari akunmu.',
+    };
+  }
+
+  if (status === 429) {
+    const retrySec = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : NaN;
+    const retryAfterSec = Number.isFinite(retrySec) && retrySec > 0 ? retrySec : undefined;
+    return {
+      code: 'QUOTA_EXCEEDED',
+      status,
+      retryAfterSec,
+      message: retryAfterSec
+        ? `Kuota Spotify API sementara penuh (QUOTA_EXCEEDED). Coba lagi dalam ${retryAfterSec} detik, atau gunakan impor Berkas (CSV/JSON).`
+        : 'Kuota Spotify API sementara penuh (QUOTA_EXCEEDED). Coba lagi nanti atau gunakan impor Berkas (CSV/JSON).',
+    };
+  }
+
+  if (status === 403) {
+    if (/premium/i.test(lower)) {
+      return {
+        code: 'OWNER_NOT_PREMIUM',
+        status,
+        message:
+          'Pemilik aplikasi Spotify harus memiliki langganan Spotify Premium aktif sesuai kebijakan Spotify API 2026. Gunakan impor Berkas (CSV/JSON) sebagai gantinya.',
+      };
+    }
+    return {
+      code: 'NOT_REGISTERED_USER',
+      status,
+      message:
+        'Akun Spotify ini belum terdaftar dalam daftar uji aplikasi (kebijakan Spotify 2026 membatasi Development Mode maksimal 5 pengguna). Gunakan impor Berkas (CSV/JSON) atau Tempel Teks.',
+    };
+  }
+
+  return {
+    code: 'API_ERROR',
+    status,
+    message: 'Spotify API menolak permintaan saat ini. Coba lagi nanti atau gunakan impor Berkas (CSV/JSON).',
+  };
+}
+
+async function resolveSpotifyAccessToken(overrideToken?: string): Promise<string | null> {
+  if (overrideToken && overrideToken.trim()) return overrideToken.trim();
+  const tok = await getOAuthToken('spotify');
+  if (!tok?.accessToken) return null;
+  return tok.accessToken;
+}
+
+/**
+ * Lists the signed-in user's Spotify playlists using `GET /v1/me/playlists` (paginated).
+ * Marks non-owned / non-collaborative playlists honestly per Feb 2026 Spotify policy.
+ */
+export async function listUserOwnedSpotifyPlaylists(options?: {
+  accessToken?: string;
+  fetchFn?: FetchLike;
+}): Promise<SpotifyListPlaylistsResult> {
+  const token = await resolveSpotifyAccessToken(options?.accessToken);
+  if (!token) {
+    return {
+      ok: false,
+      playlists: [],
+      error: {
+        code: 'NO_TOKEN',
+        message: 'Token Spotify belum tersedia. Hubungkan akun Spotify terlebih dahulu.',
+      },
+    };
+  }
+
+  const doFetch: FetchLike = options?.fetchFn ?? ((url, init) => fetch(url, init));
+  const headers = { Authorization: `Bearer ${token}` };
+
+  // 1. Fetch /me to reliably determine playlist ownership
+  let currentUserId = '';
+  try {
+    const meRes = await doFetch(`${SPOTIFY_API_BASE}/me`, { headers });
+    if (!meRes.ok) {
+      const body = await meRes.text().catch(() => '');
+      return {
+        ok: false,
+        playlists: [],
+        error: classifySpotifyHttpError(meRes.status, body, meRes.headers.get('Retry-After')),
+      };
+    }
+    const meJson = (await meRes.json()) as { id?: string };
+    currentUserId = sanitizeImportField(meJson.id, 120);
+  } catch {
+    return {
+      ok: false,
+      playlists: [],
+      error: {
+        code: 'NETWORK',
+        message: 'Gagal terhubung ke Spotify API. Periksa koneksi internetmu.',
+      },
+    };
+  }
+
+  // 2. Paginate GET /v1/me/playlists?limit=50
+  const playlists: SpotifyPlaylistSummary[] = [];
+  let nextUrl: string | null = `${SPOTIFY_API_BASE}/me/playlists?limit=50`;
+  let pages = 0;
+
+  while (nextUrl && pages < MAX_PLAYLIST_PAGES) {
+    if (!isAllowedSpotifyApiUrl(nextUrl)) break;
+    pages++;
+
+    let res: Response;
+    try {
+      res = await doFetch(nextUrl, { headers });
+    } catch {
+      return {
+        ok: false,
+        userId: currentUserId || undefined,
+        playlists,
+        error: {
+          code: 'NETWORK',
+          message: 'Koneksi terputus saat memuat daftar playlist Spotify.',
+        },
+      };
+    }
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      return {
+        ok: false,
+        userId: currentUserId || undefined,
+        playlists,
+        error: classifySpotifyHttpError(res.status, body, res.headers.get('Retry-After')),
+      };
+    }
+
+    const data = (await res.json()) as {
+      items?: Array<{
+        id?: string;
+        name?: string;
+        description?: string | null;
+        collaborative?: boolean;
+        owner?: { id?: string; display_name?: string };
+        items?: { total?: number } | null;
+        tracks?: { total?: number } | null;
+        images?: Array<{ url?: string }>;
+      }>;
+      next?: string | null;
+    };
+
+    for (const raw of data.items || []) {
+      if (!raw?.id || !raw?.name) continue;
+      const ownerId = sanitizeImportField(raw.owner?.id, 120);
+      const ownerName = sanitizeImportField(raw.owner?.display_name || ownerId, 120);
+      const collaborative = Boolean(raw.collaborative);
+      const ownedOrCollaborative =
+        collaborative || (Boolean(currentUserId) && ownerId === currentUserId);
+      const hasItemsField = raw.items !== undefined && raw.items !== null;
+      const totalItems =
+        typeof raw.items?.total === 'number'
+          ? raw.items.total
+          : typeof raw.tracks?.total === 'number'
+            ? raw.tracks.total
+            : 0;
+
+      const unavailableReason = !ownedOrCollaborative
+        ? 'Isi tidak tersedia (bukan milikmu atau bukan playlist kolaborasi)'
+        : !hasItemsField && raw.tracks === undefined
+          ? 'Isi tidak tersedia dari Spotify API'
+          : undefined;
+
+      playlists.push({
+        id: sanitizeImportField(raw.id, 120),
+        name: sanitizeImportField(raw.name, 90) || 'Playlist Spotify',
+        description: sanitizeImportField(raw.description || '', 200),
+        ownerId,
+        ownerName,
+        collaborative,
+        ownedOrCollaborative,
+        totalItems,
+        imageUrl: raw.images?.[0]?.url,
+        unavailableReason,
+      });
+    }
+
+    nextUrl = typeof data.next === 'string' && data.next.length > 0 ? data.next : null;
+  }
+
+  return {
+    ok: true,
+    userId: currentUserId || undefined,
+    playlists,
+  };
+}
+
+/**
+ * Fetches tracks from a single owned/collaborative Spotify playlist via the
+ * Feb 2026 endpoint `GET /v1/playlists/{playlist_id}/items` (paginated via `next`).
+ * NEVER calls removed `/tracks`.
+ */
+export async function fetchSpotifyPlaylistItems(
+  playlistId: string,
+  playlistName: string,
+  options?: {
+    accessToken?: string;
+    fetchFn?: FetchLike;
+  }
+): Promise<SpotifyPlaylistItemsResult> {
+  const cleanId = sanitizeImportField(playlistId, 120).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) {
+    return {
+      ok: false,
+      totalReported: 0,
+      fetchedCount: 0,
+      skippedEpisodes: 0,
+      skippedLocal: 0,
+      error: {
+        code: 'API_ERROR',
+        message: 'ID playlist Spotify tidak valid.',
+      },
+    };
+  }
+
+  const token = await resolveSpotifyAccessToken(options?.accessToken);
+  if (!token) {
+    return {
+      ok: false,
+      totalReported: 0,
+      fetchedCount: 0,
+      skippedEpisodes: 0,
+      skippedLocal: 0,
+      error: {
+        code: 'NO_TOKEN',
+        message: 'Token Spotify belum tersedia. Hubungkan akun Spotify terlebih dahulu.',
+      },
+    };
+  }
+
+  const doFetch: FetchLike = options?.fetchFn ?? ((url, init) => fetch(url, init));
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const entries: ImportedTrackEntry[] = [];
+  const warnings: string[] = [];
+  let totalReported = 0;
+  let skippedEpisodes = 0;
+  let skippedLocal = 0;
+  let truncatedByLimit = false;
+  let pages = 0;
+
+  // Strictly use 2026 `/items` endpoint (NOT `/tracks`)
+  let nextUrl: string | null = `${SPOTIFY_API_BASE}/playlists/${encodeURIComponent(cleanId)}/items?limit=100`;
+
+  while (nextUrl && pages < MAX_ITEM_PAGES) {
+    if (!isAllowedSpotifyApiUrl(nextUrl)) break;
+    pages++;
+
+    let res: Response;
+    try {
+      res = await doFetch(nextUrl, { headers });
+    } catch {
+      return {
+        ok: false,
+        totalReported,
+        fetchedCount: entries.length,
+        skippedEpisodes,
+        skippedLocal,
+        error: {
+          code: 'NETWORK',
+          message: 'Koneksi terputus saat mengambil isi playlist Spotify.',
+        },
+      };
+    }
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      return {
+        ok: false,
+        totalReported,
+        fetchedCount: entries.length,
+        skippedEpisodes,
+        skippedLocal,
+        error: classifySpotifyHttpError(res.status, body, res.headers.get('Retry-After')),
+      };
+    }
+
+    const data = (await res.json()) as {
+      total?: number;
+      next?: string | null;
+      items?: Array<{
+        is_local?: boolean;
+        item?: Record<string, unknown> | null;
+        track?: Record<string, unknown> | null;
+      }> | null;
+    };
+
+    if (!Array.isArray(data.items)) {
+      return {
+        ok: false,
+        totalReported: 0,
+        fetchedCount: 0,
+        skippedEpisodes: 0,
+        skippedLocal: 0,
+        error: {
+          code: 'ITEMS_UNAVAILABLE',
+          message:
+            'Isi playlist tidak tersedia (bukan milikmu atau bukan playlist kolaborasi sesuai kebijakan Spotify API 2026).',
+        },
+      };
+    }
+
+    if (typeof data.total === 'number' && data.total > totalReported) {
+      totalReported = data.total;
+    }
+
+    for (const row of data.items) {
+      if (entries.length >= MAX_IMPORT_LINES) {
+        truncatedByLimit = true;
+        warnings.push(`Batas aman ${MAX_IMPORT_LINES} lagu per playlist tercapai.`);
+        break;
+      }
+      if (row?.is_local) {
+        skippedLocal++;
+        continue;
+      }
+      // 2026 schema uses `row.item`; tolerate `row.track` during transition
+      const media = (row?.item ?? row?.track) as Record<string, unknown> | null | undefined;
+      if (!media || typeof media !== 'object') {
+        continue;
+      }
+      if (media.type === 'episode') {
+        skippedEpisodes++;
+        continue;
+      }
+
+      const title = sanitizeImportField(media.name);
+      if (!title) continue;
+
+      const artists = Array.isArray(media.artists)
+        ? media.artists
+            .map((a) =>
+              a && typeof a === 'object'
+                ? sanitizeImportField((a as Record<string, unknown>).name, 120)
+                : ''
+            )
+            .filter(Boolean)
+            .join(', ')
+        : '';
+
+      const albumObj =
+        media.album && typeof media.album === 'object'
+          ? (media.album as Record<string, unknown>)
+          : null;
+      const album = albumObj ? sanitizeImportField(albumObj.name) || undefined : undefined;
+      const durationMs = typeof media.duration_ms === 'number' ? media.duration_ms : undefined;
+      const durationSec =
+        typeof durationMs === 'number' && durationMs > 0 ? Math.round(durationMs / 1000) : undefined;
+      const extIds =
+        media.external_ids && typeof media.external_ids === 'object'
+          ? (media.external_ids as Record<string, unknown>)
+          : null;
+      const isrc = sanitizeIsrc(extIds?.isrc);
+      const externalUri = sanitizeImportField(media.uri, 160) || undefined;
+
+      entries.push({
+        title,
+        artist: artists || 'Unknown Artist',
+        album,
+        durationSec,
+        isrc,
+        externalUri,
+        sourceIndex: entries.length,
+      });
+    }
+
+    if (truncatedByLimit) break;
+    nextUrl = typeof data.next === 'string' && data.next.length > 0 ? data.next : null;
+  }
+
+  if (skippedEpisodes > 0) {
+    warnings.push(`${skippedEpisodes} episode podcast dilewati.`);
+  }
+  if (skippedLocal > 0) {
+    warnings.push(`${skippedLocal} berkas lokal Spotify dilewati.`);
+  }
+
+  return {
+    ok: true,
+    totalReported: Math.max(totalReported, entries.length),
+    fetchedCount: entries.length,
+    skippedEpisodes,
+    skippedLocal,
+    bundle: {
+      name: sanitizeImportField(playlistName, 90) || 'Playlist Spotify',
+      sourceKind: 'spotify_api',
+      originLabel: 'Diimpor dari Spotify (Mode Pribadi)',
+      entries,
+      warnings,
+      skippedCount: skippedEpisodes + skippedLocal,
+      totalRowsSeen: Math.max(totalReported, entries.length),
+      truncatedByLimit,
+    },
+  };
+}

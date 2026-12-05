@@ -47,19 +47,19 @@ import { exportDiagReport } from '../lib/diag';
 import { isDesktopElectronRuntime } from '../lib/api';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import {
-  completeManualOAuthCallback,
-  getAuthProviderStatus,
   signOutUser,
-  startOAuthLogin,
+  startLinkProvider,
   updateUserAvatarFromGallery,
   type UserAuthProfile,
 } from '../services/auth/oauthManager';
 import { useAuthState } from '../services/auth/authState';
+import { evaluateAllFeatureAccess } from '../services/auth/featureAccess';
 import {
+  extractProfileMetaFromSession,
   getAuthDiagnostics,
-  supabase,
   type AuthDiagnosticsSnapshot,
 } from '../services/social/supabaseClient';
+import { AuthPrompt } from './AuthPrompt';
 import { mergeCloudSnapshots } from '../services/cloudSync';
 import { exportEncryptedBackup } from '../services/secureBackup';
 import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
@@ -188,19 +188,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [diagCopied, setDiagCopied] = useState(false);
   const [authDiag, setAuthDiag] = useState<AuthDiagnosticsSnapshot | null>(null);
   const [authDiagCopied, setAuthDiagCopied] = useState(false);
-  const [otpOpen, setOtpOpen] = useState(false);
-  const [otpEmail, setOtpEmail] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [manualCallbackOpen, setManualCallbackOpen] = useState(false);
-  const [manualCallbackInput, setManualCallbackInput] = useState('');
   const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [kidsEnabled, setKidsEnabled] = useState(() => loadKidsModeConfig().enabled);
   const [syncing, setSyncing] = useState(false);
 
-  const authCaps = getAuthProviderStatus();
   const wrappedSummary = computeWrappedSummary(loadWrappedEvents(), 'all');
   const privateSrc = loadPrivateSourceConfig();
   const [expLyricsEnabled, setExpLyricsEnabled] = useState<boolean>(() =>
@@ -228,56 +221,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } finally {
       setDiagLoading(false);
     }
-  };
-
-  const handleStartOAuth = async (provider: 'google' | 'spotify') => {
-    triggerHaptic(8);
-    setAuthNotice(null);
-    const res = await startOAuthLogin(provider);
-    void getAuthDiagnostics().then(setAuthDiag);
-    if (!res.started && res.message) {
-      setAuthNotice(res.message);
-    }
-  };
-
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthNotice('Mengirim kode 6 digit...');
-    const res = await supabase.auth.signInWithOtp(otpEmail);
-    void getAuthDiagnostics().then(setAuthDiag);
-    if (res.ok) {
-      setOtpSent(true);
-      setAuthNotice('Kode 6 digit terkirim ke email Anda.');
-    } else {
-      setAuthNotice(res.error || 'Gagal mengirim kode OTP.');
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthNotice('Memverifikasi kode...');
-    const res = await supabase.auth.verifyOtp(otpEmail, otpCode);
-    void getAuthDiagnostics().then(setAuthDiag);
-    if (res.data.session) {
-      setOtpOpen(false);
-      setOtpSent(false);
-      setOtpCode('');
-      setAuthNotice('Berhasil masuk melalui kode OTP email.');
-    } else {
-      setAuthNotice(res.error || 'Kode OTP tidak valid.');
-    }
-  };
-
-  const handleManualCallbackSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await completeManualOAuthCallback(manualCallbackInput);
-    void getAuthDiagnostics().then(setAuthDiag);
-    if (res.profile) {
-      onUserProfileChange?.(res.profile);
-      setManualCallbackOpen(false);
-      setManualCallbackInput('');
-    }
-    if (res.message) setAuthNotice(res.message);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -392,46 +335,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Main Scrollable Settings List */}
           <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-5 pb-16">
             <div className="max-w-2xl mx-auto space-y-7">
-              {/* 1. KARTU PROFIL & AKUN */}
+              {/* 1. KARTU PROFIL & AKUN (I15–I18: single authState + AuthPrompt) */}
               <section className="rounded-2xl bg-[#141414] border border-white/[0.07] p-5 space-y-4">
-                {userProfile ? (
-                  <>
+                {authState.status === 'restoring' ? (
+                  <div className="space-y-3 animate-pulse" aria-busy="true" aria-label="Memulihkan sesi akun">
                     <div className="flex items-center gap-3.5">
-                      <label
-                        title="Ubah foto profil dari galeri"
-                        className="relative w-14 h-14 rounded-full bg-[#1C1C1C] border border-white/30 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#FFFFFF] cursor-pointer group"
-                      >
-                        {userProfile.avatarUrl ? (
-                          <img
-                            src={userProfile.avatarUrl}
-                            alt={userProfile.name}
-                            className="w-full h-full object-cover"
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : (
-                          userProfile.name.slice(0, 2).toUpperCase()
-                        )}
-                        <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <Camera className="w-4 h-4 text-[#FFFFFF]" />
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(e) => void handleAvatarUpload(e)}
-                          className="hidden"
-                        />
-                      </label>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-display text-base font-bold text-[#FFFFFF] truncate">
-                          {userProfile.name}
-                        </p>
-                        {userProfile.email && (
-                          <p className="text-xs text-white/55 truncate">{userProfile.email}</p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[10.5px] font-semibold cursor-pointer">
-                            <Camera className="w-3 h-3" />
-                            <span>Ubah Foto</span>
+                      <div className="w-14 h-14 rounded-full bg-white/10" />
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 w-36 rounded bg-white/10" />
+                        <div className="h-3 w-48 rounded bg-white/[0.06]" />
+                      </div>
+                    </div>
+                    <p className="text-xs text-white/60">Memulihkan sesi tersimpan...</p>
+                  </div>
+                ) : authState.status === 'signedIn' ? (
+                  (() => {
+                    const sessionMeta = authState.session
+                      ? extractProfileMetaFromSession(authState.session)
+                      : null;
+                    const displayName =
+                      userProfile?.name || sessionMeta?.name || preferences.listenerName || 'Pendengar KLYX';
+                    const displayEmail = userProfile?.email || sessionMeta?.email || '';
+                    const displayAvatar = userProfile?.avatarUrl || sessionMeta?.avatarUrl || null;
+                    const hasGoogle = authState.providers.google || Boolean(userProfile?.providers.google);
+                    const hasSpotify = authState.providers.spotify || Boolean(userProfile?.providers.spotify);
+                    const hasEmail = authState.providers.email;
+                    return (
+                      <>
+                        <div className="flex items-center gap-3.5">
+                          <label
+                            title="Ubah foto profil dari galeri"
+                            className="relative w-14 h-14 rounded-full bg-[#1C1C1C] border border-white/30 overflow-hidden flex items-center justify-center shrink-0 text-base font-display font-bold text-[#FFFFFF] cursor-pointer group"
+                          >
+                            {displayAvatar ? (
+                              <img
+                                src={displayAvatar}
+                                alt={displayName}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              displayName.slice(0, 2).toUpperCase()
+                            )}
+                            <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <Camera className="w-4 h-4 text-[#FFFFFF]" />
+                            </span>
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/webp"
@@ -439,40 +387,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               className="hidden"
                             />
                           </label>
-                          {userProfile.providers.google && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[10.5px] font-semibold">
-                              <Check className="w-3 h-3" /> Google
-                            </span>
-                          )}
-                          {userProfile.providers.spotify && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.12] text-[#FFFFFF] text-[10.5px] font-semibold">
-                              <Check className="w-3 h-3" /> Spotify
-                            </span>
-                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display text-base font-bold text-[#FFFFFF] truncate">
+                              {displayName}
+                            </p>
+                            {displayEmail && (
+                              <p className="text-xs text-white/55 truncate">{displayEmail}</p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                              <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[10.5px] font-semibold cursor-pointer">
+                                <Camera className="w-3 h-3" />
+                                <span>Ubah Foto</span>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  onChange={(e) => void handleAvatarUpload(e)}
+                                  className="hidden"
+                                />
+                              </label>
+                              {hasGoogle && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[10.5px] font-semibold">
+                                  <Check className="w-3 h-3" /> Google
+                                </span>
+                              )}
+                              {hasSpotify && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.12] text-[#C4F135] text-[10.5px] font-semibold">
+                                  <Check className="w-3 h-3" /> Spotify
+                                </span>
+                              )}
+                              {hasEmail && !hasGoogle && !hasSpotify && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.12] text-white/85 text-[10.5px] font-semibold">
+                                  <Check className="w-3 h-3" /> Email
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleSyncNow}
-                        disabled={syncing}
-                        className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                        <span>{syncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSignOut()}
-                        className="h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-white/85 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>Keluar</span>
-                      </button>
-                    </div>
-                  </>
+                        <div className="grid grid-cols-2 gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleSyncNow}
+                            disabled={syncing}
+                            className="h-10 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                            <span>{syncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSignOut()}
+                            className="h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-white/85 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <LogOut className="w-3.5 h-3.5" />
+                            <span>Keluar</span>
+                          </button>
+                        </div>
+
+                        {/* Secondary provider linking (not re-login — I20) */}
+                        <div className="grid grid-cols-2 gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => void startLinkProvider('google', { googleExtraScope: 'locker' })}
+                            className="h-10 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
+                          >
+                            {hasGoogle ? 'Aktifkan Cloud Locker' : 'Tautkan Google Drive'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void startLinkProvider('spotify')}
+                            className="h-10 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
+                          >
+                            {hasSpotify ? 'Spotify Terhubung' : 'Hubungkan Spotify (Privat)'}
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()
                 ) : (
                   <>
                     <div className="flex items-center gap-3">
@@ -520,147 +511,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       )}
                     </div>
 
-                    <div className="space-y-2.5">
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          aria-label="Masuk dengan Google"
-                          onClick={() => void handleStartOAuth('google')}
-                          className="w-full h-11 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                        >
-                          <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-                            <path
-                              fill="currentColor"
-                              d="M21.805 10.023h-9.79v3.954h5.616c-.242 1.298-.978 2.398-2.082 3.137v2.606h3.368c1.97-1.814 3.105-4.487 3.105-7.66 0-.707-.063-1.387-.217-2.037z"
-                            />
-                            <path
-                              fill="currentColor"
-                              d="M12.015 22c2.796 0 5.14-.927 6.854-2.512l-3.368-2.606c-.933.626-2.126.996-3.486.996-2.681 0-4.951-1.81-5.763-4.244H2.77v2.69C4.476 19.713 7.972 22 12.015 22z"
-                            />
-                            <path
-                              fill="currentColor"
-                              d="M6.252 13.634a6.06 6.06 0 0 1-.315-1.91c0-.664.114-1.309.315-1.91V7.124H2.77A10.005 10.005 0 0 0 1.75 11.724c0 1.613.386 3.14 1.02 4.6l3.482-2.69z"
-                            />
-                            <path
-                              fill="currentColor"
-                              d="M12.015 5.57c1.52 0 2.885.523 3.96 1.549l2.97-2.97C17.15 2.48 14.806 1.45 12.015 1.45 7.972 1.45 4.476 3.736 2.77 7.124l3.482 2.69c.812-2.434 3.082-4.244 5.763-4.244z"
-                            />
-                          </svg>
-                          <span>Google</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="Masuk dengan Spotify"
-                          onClick={() => void handleStartOAuth('spotify')}
-                          className="w-full h-11 px-4 rounded-2xl bg-[#141414] hover:bg-[#1F1F1F] border border-white/25 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                        >
-                          <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
-                            <path
-                              fill="currentColor"
-                              d="M12 1.5C6.201 1.5 1.5 6.201 1.5 12S6.201 22.5 12 22.5 22.5 17.799 22.5 12 17.799 1.5 12 1.5zm4.815 15.146a.748.748 0 0 1-1.028.248c-2.815-1.72-6.36-2.108-10.535-1.155a.748.748 0 1 1-.334-1.458c4.568-1.044 8.487-.595 11.649 1.337a.748.748 0 0 1 .248 1.028zm1.466-3.26a.936.936 0 0 1-1.287.308c-3.223-1.981-8.136-2.555-11.948-1.398a.937.937 0 0 1-.544-1.792c4.355-1.322 9.768-.681 13.471 1.595a.936.936 0 0 1 .308 1.287zm.126-3.395C14.542 7.697 8.165 7.486 4.476 8.606a1.123 1.123 0 1 1-.651-2.15c4.234-1.285 11.278-1.037 15.729 1.605a1.123 1.123 0 0 1-1.147 1.93z"
-                            />
-                          </svg>
-                          <span>Spotify</span>
-                        </button>
-                      </div>
-
-                      {/* Email OTP Fallback + Desktop Manual Callback */}
-                      <div className="space-y-2 pt-1">
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void startOAuthLogin('google', { googleExtraScope: 'locker' })}
-                            className="h-11 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
-                          >
-                            Aktifkan Cloud Locker
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void startOAuthLogin('google', { googleExtraScope: 'youtube' })}
-                            className="h-11 min-h-[44px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-[#FFFFFF] cursor-pointer"
-                          >
-                            Sync YouTube Music
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setOtpOpen((v) => !v)}
-                          className="w-full h-11 min-h-[44px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer"
-                        >
-                          {otpOpen ? 'Tutup Masuk Email OTP' : 'Masuk dengan Email (Kode 6 Digit)'}
-                        </button>
-
-                        {otpOpen && (
-                          <form
-                            onSubmit={(e) => void (otpSent ? handleVerifyOtp(e) : handleSendOtp(e))}
-                            className="space-y-2 rounded-xl bg-[#090909] border border-white/10 p-3"
-                          >
-                            <input
-                              type="email"
-                              required
-                              value={otpEmail}
-                              onChange={(e) => setOtpEmail(e.target.value)}
-                              placeholder="nama@email.com"
-                              className="w-full h-11 px-3 rounded-lg bg-[#141414] border border-white/15 text-xs text-white focus:outline-none focus:border-white"
-                            />
-                            {otpSent && (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={8}
-                                required
-                                value={otpCode}
-                                onChange={(e) => setOtpCode(e.target.value)}
-                                placeholder="Kode 6 digit dari email"
-                                className="w-full h-11 px-3 rounded-lg bg-[#141414] border border-white/15 text-xs font-mono tracking-widest text-white focus:outline-none focus:border-white"
-                              />
-                            )}
-                            <button
-                              type="submit"
-                              className="w-full h-11 min-h-[44px] rounded-lg bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
-                            >
-                              {otpSent ? 'Verifikasi Kode' : 'Kirim Kode OTP'}
-                            </button>
-                          </form>
-                        )}
-
-                        {isDesktop && (
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => setManualCallbackOpen((v) => !v)}
-                              className="text-[11px] text-white/55 hover:text-white underline cursor-pointer"
-                            >
-                              {manualCallbackOpen
-                                ? 'Sembunyikan tempel tautan manual'
-                                : 'Browser tidak kembali otomatis? Tempel tautan/kode callback'}
-                            </button>
-                            {manualCallbackOpen && (
-                              <form
-                                onSubmit={(e) => void handleManualCallbackSubmit(e)}
-                                className="mt-2 flex gap-2"
-                              >
-                                <input
-                                  type="text"
-                                  value={manualCallbackInput}
-                                  onChange={(e) => setManualCallbackInput(e.target.value)}
-                                  placeholder="takt://auth?code=... atau kode"
-                                  className="flex-1 h-11 px-3 rounded-lg bg-[#090909] border border-white/15 text-xs text-white"
-                                />
-                                <button
-                                  type="submit"
-                                  className="h-11 min-h-[44px] px-3.5 rounded-lg bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
-                                >
-                                  Selesaikan
-                                </button>
-                              </form>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                    <AuthPrompt
+                      feature="settings"
+                      compact
+                      authReason={authNotice}
+                      onAuthenticated={(prof) => {
+                        if (prof) onUserProfileChange?.(prof);
+                        void getAuthDiagnostics().then(setAuthDiag);
+                      }}
+                    />
                   </>
                 )}
 
@@ -1216,6 +1075,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                   </div>
 
+                  <div className="p-4 space-y-1">
+                    <p className="text-xs font-semibold text-white/85">Impor Playlist, Hak Cipta &amp; Privasi</p>
+                    <p className="text-xs text-white/50 leading-relaxed">
+                      Hub Impor Playlist hanya membaca metadata (judul, artis, album, durasi, ISRC) dan tidak pernah mengunduh atau menyimpan audio Spotify. Berkas CSV/JSON/M3U/TXT diproses 100% di perangkat Anda; hanya kueri pencarian yang diperlukan dikirim saat mencocokkan lagu.
+                    </p>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1259,39 +1125,68 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     {diagOpen && (
                       <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/[0.05] bg-black/20">
-                        {/* R10: Panel Diagnostik Login (tanpa token/kunci) */}
-                        {authDiag && (
-                          <div className="rounded-xl bg-[#090909] border border-white/[0.08] p-3 space-y-2 mt-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-bold text-white">Diagnostik Login</p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard
-                                    ?.writeText(JSON.stringify(authDiag, null, 2))
-                                    .catch(() => {});
-                                  setAuthDiagCopied(true);
-                                  window.setTimeout(() => setAuthDiagCopied(false), 1800);
-                                }}
-                                className="h-8 px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[11px] font-semibold text-white cursor-pointer"
-                              >
-                                {authDiagCopied ? 'Disalin' : 'Salin Diagnostik Login'}
-                              </button>
-                            </div>
-                            <div className="text-[11px] font-mono text-white/65 space-y-0.5 break-all">
-                              <p>Platform: {authDiag.platform} · Vault: {authDiag.vaultBackend} ({authDiag.vaultPersistent ? 'persisten' : 'memori'})</p>
-                              <p>Supabase Host: {authDiag.supabaseHost || 'belum-dikonfigurasi'} (norm: {authDiag.supabasePathNormalized ? 'ya' : 'tidak'})</p>
-                              <p>Tipe Kunci: {authDiag.keyType} · apikey di authorize: {authDiag.apikeyIncludedInAuthorize ? 'ya' : 'tidak'}</p>
-                              <p>Sesi: {authDiag.sessionStatus} · Status UI: {authState.status}</p>
-                              {authDiag.expiresAtIso && <p>Kedaluwarsa: {authDiag.expiresAtIso}</p>}
-                              {authDiag.lastErrorCode && (
-                                <p className="text-amber-300">
-                                  Galat: [{authDiag.lastFailedStep}] {authDiag.lastErrorCode} — {authDiag.lastErrorMessage}
+                        {/* R10 + I22: Panel Diagnostik Login (per-screen gate reason, tanpa token/kunci) */}
+                        {authDiag && (() => {
+                          const gateMap = evaluateAllFeatureAccess(authState);
+                          const diagPayload = {
+                            ...authDiag,
+                            uiAuthStatus: authState.status,
+                            providers: authState.providers,
+                            featureGates: Object.fromEntries(
+                              Object.entries(gateMap).map(([k, v]) => [
+                                k,
+                                { allowed: v.allowed, reason: v.reason, showAuthPrompt: v.showAuthPrompt },
+                              ])
+                            ),
+                          };
+                          return (
+                            <div className="rounded-xl bg-[#090909] border border-white/[0.08] p-3 space-y-2 mt-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-bold text-white">Diagnostik Login &amp; Gerbang Fitur</p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard
+                                      ?.writeText(JSON.stringify(diagPayload, null, 2))
+                                      .catch(() => {});
+                                    setAuthDiagCopied(true);
+                                    window.setTimeout(() => setAuthDiagCopied(false), 1800);
+                                  }}
+                                  className="h-8 px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  {authDiagCopied ? 'Disalin' : 'Salin Diagnostik Login'}
+                                </button>
+                              </div>
+                              <div className="text-[11px] font-mono text-white/65 space-y-0.5 break-all">
+                                <p>Platform: {authDiag.platform} · Vault: {authDiag.vaultBackend} ({authDiag.vaultPersistent ? 'persisten' : 'memori'})</p>
+                                <p>Supabase Host: {authDiag.supabaseHost || 'belum-dikonfigurasi'} (norm: {authDiag.supabasePathNormalized ? 'ya' : 'tidak'})</p>
+                                <p>Tipe Kunci: {authDiag.keyType} · apikey di authorize: {authDiag.apikeyIncludedInAuthorize ? 'ya' : 'tidak'}</p>
+                                <p>Sesi: {authDiag.sessionStatus} · Status UI: {authState.status}</p>
+                                <p>
+                                  Penyedia aktif:{' '}
+                                  {Object.entries(authState.providers)
+                                    .filter(([, on]) => on)
+                                    .map(([k]) => k)
+                                    .join(', ') || 'tidak ada'}
                                 </p>
-                              )}
+                                <div className="pt-1 border-t border-white/[0.06] space-y-0.5">
+                                  <p className="text-white/80 font-semibold">Keputusan Gerbang Layar:</p>
+                                  {Object.values(gateMap).map((gate) => (
+                                    <p key={gate.feature}>
+                                      • {gate.feature}: {gate.reason} (izin={gate.allowed ? 'ya' : 'tidak'}, kartuMasuk={gate.showAuthPrompt ? 'ya' : 'tidak'})
+                                    </p>
+                                  ))}
+                                </div>
+                                {authDiag.expiresAtIso && <p>Kedaluwarsa: {authDiag.expiresAtIso}</p>}
+                                {authDiag.lastErrorCode && (
+                                  <p className="text-amber-300">
+                                    Galat: [{authDiag.lastFailedStep}] {authDiag.lastErrorCode} — {authDiag.lastErrorMessage}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         <div className="rounded-xl bg-[#090909] border border-white/[0.08] p-3 flex items-center justify-between gap-3">
                           <div>
@@ -1334,7 +1229,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               navigator.clipboard
                                 ?.writeText(
                                   exportDiagReport({
-                                    appVersion: '6.2.0',
+                                    appVersion: '7.0.0',
                                     engineKind: playbackDiagnostics?.activeEngineKind || 'web',
                                     platform: isDesktop ? 'desktop' : isNativeAndroid ? 'android' : 'web',
                                   })

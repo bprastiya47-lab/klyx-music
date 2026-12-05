@@ -2252,6 +2252,13 @@ export function registerApiRoutes(app: Express): void {
                   name: plName.slice(0, 80),
                   description: `Diimpor dari YouTube (${tracks.length} trek)`,
                   tracks,
+                  totalAvailable: tracks.length,
+                  fetchedCount: tracks.length,
+                  truncated: tracks.length >= 40,
+                  sourceNote:
+                    tracks.length >= 40
+                      ? `${tracks.length} lagu pertama terambil dari halaman publik YouTube. Untuk daftar penuh, gunakan impor Berkas (CSV/M3U) atau Tempel Teks.`
+                      : `${tracks.length} dari ${tracks.length} lagu terambil dari tautan publik YouTube.`,
                 });
                 return;
               }
@@ -2283,13 +2290,24 @@ export function registerApiRoutes(app: Express): void {
             name: track.title.slice(0, 80),
             description: 'Diimpor dari tautan YouTube',
             tracks: [track],
+            totalAvailable: 1,
+            fetchedCount: 1,
+            truncated: false,
+            sourceNote: '1 dari 1 lagu terambil dari tautan YouTube.',
           });
           return;
         }
 
         if (parsed.kind === 'spotify' && parsed.spotifyType && parsed.spotifyId) {
-          let queries: Array<{ title: string; artist: string }> = [];
+          let rawEntries: Array<{
+            title: string;
+            artist: string;
+            durationSec?: number;
+            externalUri?: string;
+          }> = [];
           let plName = 'Playlist Spotify';
+          let totalAvailable = 0;
+
           {
             const html = await fetchHtmlWithSafeRedirects(
               'spotify',
@@ -2307,8 +2325,15 @@ export function registerApiRoutes(app: Express): void {
                         entity?: {
                           name?: string;
                           title?: string;
+                          totalCount?: number;
+                          tracks?: { total?: number };
                           artists?: Array<{ name?: string }>;
-                          trackList?: Array<{ title?: string; subtitle?: string }>;
+                          trackList?: Array<{
+                            title?: string;
+                            subtitle?: string;
+                            duration?: number;
+                            uri?: string;
+                          }>;
                         };
                       };
                     };
@@ -2318,67 +2343,89 @@ export function registerApiRoutes(app: Express): void {
               const entity = json?.props?.pageProps?.state?.data?.entity;
               plName = entity?.name || entity?.title || plName;
               if (Array.isArray(entity?.trackList) && entity.trackList.length > 0) {
-                queries = entity.trackList
-                  .filter((t) => t.title)
-                  .slice(0, 15)
-                  .map((t) => ({
-                    title: String(t.title).trim(),
-                    artist: String(t.subtitle || '').trim(),
-                  }));
+                const validRows = entity.trackList.filter((t) => Boolean(t.title));
+                const reportedTotal =
+                  typeof entity.totalCount === 'number' && entity.totalCount >= validRows.length
+                    ? entity.totalCount
+                    : typeof entity.tracks?.total === 'number' && entity.tracks.total >= validRows.length
+                      ? entity.tracks.total
+                      : validRows.length;
+                totalAvailable = reportedTotal;
+                // I6: Never silently slice at 15! Return all embed items up to safe 500-item bound.
+                rawEntries = validRows.slice(0, 500).map((t) => ({
+                  title: String(t.title).trim().slice(0, 200),
+                  artist: String(t.subtitle || '').trim().slice(0, 200) || 'Unknown Artist',
+                  durationSec:
+                    typeof t.duration === 'number' && t.duration > 0
+                      ? Math.round(t.duration > 3600 ? t.duration / 1000 : t.duration)
+                      : undefined,
+                  externalUri: typeof t.uri === 'string' ? t.uri.slice(0, 120) : undefined,
+                }));
               } else if (entity?.title || entity?.name) {
-                queries = [
+                totalAvailable = 1;
+                rawEntries = [
                   {
-                    title: String(entity.title || entity.name).trim(),
-                    artist: (entity.artists || []).map((a) => a.name).filter(Boolean).join(', '),
+                    title: String(entity.title || entity.name).trim().slice(0, 200),
+                    artist:
+                      (entity.artists || [])
+                        .map((a) => a.name)
+                        .filter(Boolean)
+                        .join(', ')
+                        .slice(0, 200) || 'Unknown Artist',
                   },
                 ];
               }
             }
           }
 
-          if (queries.length === 0) {
-            // Fallback to Spotify oEmbed title
+          if (rawEntries.length === 0) {
+            // Fallback to Spotify oEmbed title (single-item metadata only)
             const oe = await fetchJsonWithTimeout<{ title?: string }>(
               `https://open.spotify.com/oembed?url=${encodeURIComponent(parsed.url.toString())}`,
               3000
             );
             if (oe.title) {
               plName = oe.title;
-              queries = [{ title: oe.title, artist: '' }];
+              totalAvailable = 1;
+              rawEntries = [{ title: oe.title.slice(0, 200), artist: 'Unknown Artist' }];
             }
           }
 
-          // Match up to 12 Spotify items in parallel batches of 4
-          const matched: NormalizedServerTrack[] = [];
-          for (let i = 0; i < Math.min(12, queries.length); i += 4) {
-            const batch = queries.slice(i, i + 4);
-            const found = await Promise.all(
-              batch.map(async (item) => {
-                const resSearch = await searchCatalogCombined(`${item.title} ${item.artist}`.trim(), 'all', 2);
-                return resSearch.tracks[0] || null;
-              })
-            );
-            for (const f of found) {
-              if (f) matched.push(f);
-            }
-          }
+          if (rawEntries.length > 0) {
+            const fetchedCount = rawEntries.length;
+            const reportedTotal = Math.max(totalAvailable, fetchedCount);
+            const embedCapped =
+              parsed.spotifyType === 'playlist' &&
+              (reportedTotal > fetchedCount || fetchedCount >= 100);
+            const sourceNote =
+              reportedTotal > fetchedCount
+                ? `${fetchedCount} dari ${reportedTotal} lagu terambil dari pratinjau tautan publik Spotify. Untuk impor lengkap tanpa batas, gunakan Berkas (CSV/JSON).`
+                : embedCapped
+                  ? `${fetchedCount} lagu terambil (halaman embed publik Spotify dapat membatasi hingga ~100 lagu). Untuk impor lengkap, gunakan Berkas (CSV/JSON).`
+                  : `${fetchedCount} dari ${reportedTotal} lagu terambil dari tautan publik Spotify.`;
 
-          if (matched.length > 0) {
             res.json({
               name: plName.slice(0, 80),
-              description: `Dicocokkan dari Spotify (${matched.length} trek)`,
-              tracks: dedupeServerTracks(matched),
+              description: `Diimpor dari Spotify (tautan publik · ${fetchedCount} lagu)`,
+              tracks: [],
+              rawEntries,
+              totalAvailable: reportedTotal,
+              fetchedCount,
+              truncated: embedCapped,
+              sourceNote,
             });
             return;
           }
         }
 
         res.status(404).json({
-          error: 'Playlist tidak ditemukan atau bersifat privat. Pastikan playlist terbuka untuk publik.',
+          error:
+            'Playlist tidak ditemukan, bersifat privat, atau halaman publik tidak menyediakan daftar lagu. Gunakan impor Berkas (CSV/JSON) atau Tempel Teks.',
         });
       } catch {
         res.status(502).json({
-          error: 'Gagal membaca tautan playlist saat ini. Coba lagi atau gunakan impor JSON.',
+          error:
+            'Gagal membaca tautan playlist publik saat ini. Coba lagi nanti atau gunakan impor Berkas (CSV/JSON).',
         });
       }
     }

@@ -9,7 +9,6 @@ import {
   Gamepad2,
   Headphones,
   Heart,
-  LogIn,
   MessageCircle,
   Mic,
   Music2,
@@ -32,11 +31,12 @@ import {
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import {
-  startOAuthLogin,
   updateUserAvatarFromGallery,
   type UserAuthProfile,
 } from '../services/auth/oauthManager';
 import { useAuthState } from '../services/auth/authState';
+import { useFeatureAccess } from '../services/auth/featureAccess';
+import { AuthPrompt } from './AuthPrompt';
 import { scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
 import {
   buildMusicCalendar,
@@ -50,7 +50,6 @@ import {
   connectSupabaseRealtimeChannel,
   followUser,
   getOrCreateDirectThread,
-  getSupabaseSession,
   isSupabaseConfigured,
   listActiveMusicNotes,
   listFollows,
@@ -148,13 +147,10 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   onOpenWrappedStory,
 }) => {
   const authState = useAuthState();
+  const socialAccess = useFeatureAccess('social');
   const [subTab, setSubTab] = useState<'dm' | 'lingkar' | 'mutual' | 'quiz' | 'calendar'>('dm');
-  const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [otpOpen, setOtpOpen] = useState(false);
-  const [otpEmail, setOtpEmail] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
+  const [refreshingSession, setRefreshingSession] = useState(false);
 
   // Authoritative Supabase Session & Social State (ZERO fake @nadia.takt data!)
   const sessionUserId = authState.status === 'signedIn' ? authState.userId : null;
@@ -344,43 +340,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     };
   }, []);
 
-  const handleLoginWithProvider = async (provider: 'google' | 'spotify') => {
-    setAuthLoading(true);
+  const handleRefreshSession = async () => {
+    setRefreshingSession(true);
     setAuthNotice(null);
-    const res = await startOAuthLogin(provider);
-    setAuthLoading(false);
-    if (!res.started && res.message) {
-      setAuthNotice(res.message);
-    }
-  };
-
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthLoading(true);
-    setAuthNotice(null);
-    const res = await supabase.auth.signInWithOtp(otpEmail);
-    setAuthLoading(false);
-    if (res.ok) {
-      setOtpSent(true);
-      setAuthNotice('Kode 6 digit telah dikirim ke email kamu. Periksa kotak masuk atau spam.');
-    } else {
-      setAuthNotice(res.error || 'Gagal mengirim kode OTP.');
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthLoading(true);
-    setAuthNotice(null);
-    const res = await supabase.auth.verifyOtp(otpEmail, otpCode);
-    setAuthLoading(false);
-    if (res.data.session) {
-      setOtpOpen(false);
-      setOtpSent(false);
-      setOtpCode('');
-      setAuthNotice(null);
-    } else {
-      setAuthNotice(res.error || 'Kode OTP tidak cocok.');
+    const res = await supabase.auth.refreshSession();
+    setRefreshingSession(false);
+    if (res.error) {
+      setAuthNotice(res.error);
     }
   };
 
@@ -597,8 +563,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }
   };
 
-  const isRestoringAuth = authState.status === 'restoring';
-  const isLoggedInSocial = authState.status === 'signedIn';
+  const isRestoringAuth = socialAccess.showSkeleton;
+  const isLoggedInSocial = socialAccess.allowed;
   const highestStreak = streaks.reduce((max, s) => Math.max(max, s.current_count), 0);
 
   return (
@@ -735,118 +701,42 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       )}
 
       {/* =====================================================================
-          LOGIN GATE FOR SOCIAL / DM / LINGKAR / MUTUALAN (ONLY WHEN SIGNED OUT!)
+          UNIFIED ACCESS GATE FOR SOCIAL / DM / LINGKAR / MUTUALAN (I15–I19)
+          - GUEST -> shared AuthPrompt (ONLY for signedOut / Guest!)
+          - NOT_CONFIGURED / TOKEN_REFRESHING -> clear explanation, NEVER login prompt!
          ===================================================================== */}
       {!isRestoringAuth && !isLoggedInSocial && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
-        <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-8 sm:p-10 text-center max-w-xl mx-auto space-y-5">
-          <div className="w-16 h-16 rounded-3xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 flex items-center justify-center text-[#FFFFFF] mx-auto">
-            <Flame className="w-8 h-8" />
-          </div>
-          <div className="space-y-2">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FFFFFF]">
-              Aktifkan KLYX Sosial &amp; Dengar Bersama
+        socialAccess.showAuthPrompt ? (
+          <AuthPrompt feature="social" authReason={authNotice || authState.reason} />
+        ) : (
+          <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-7 sm:p-9 text-center max-w-xl mx-auto space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-[#C4F135] mx-auto">
+              <Flame className="w-7 h-7" />
+            </div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF]">
+              {socialAccess.reason === 'TOKEN_REFRESHING'
+                ? 'Menyegarkan Sesi KLYX Sosial'
+                : 'Layanan Sosial Belum Aktif di Build Ini'}
             </h2>
-            <p className="text-sm text-white/65 leading-relaxed">
-              Kirim lagu ke teman, bangun Streak Api harian, bagikan Music Notes 24 jam, dan buat ruang Dengar Bersama secara langsung.
+            <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
+              {socialAccess.explanation}
+            </p>
+            {socialAccess.reason === 'TOKEN_REFRESHING' && (
+              <button
+                type="button"
+                disabled={refreshingSession}
+                onClick={() => void handleRefreshSession()}
+                className="min-h-[44px] px-5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {refreshingSession ? 'Menyegarkan...' : 'Segarkan Sesi Sekarang'}
+              </button>
+            )}
+            {authNotice && <p className="text-xs text-amber-200">{authNotice}</p>}
+            <p className="text-xs text-white/45">
+              Kamu tetap bisa bermain <strong>KLYX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 max-w-sm mx-auto">
-            <button
-              type="button"
-              disabled={authLoading}
-              aria-label="Masuk dengan Google"
-              onClick={() => void handleLoginWithProvider('google')}
-              className="h-12 min-h-[44px] px-4 rounded-2xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
-            >
-              <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M21.805 10.023h-9.79v3.954h5.616c-.242 1.298-.978 2.398-2.082 3.137v2.606h3.368c1.97-1.814 3.105-4.487 3.105-7.66 0-.707-.063-1.387-.217-2.037z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M12.015 22c2.796 0 5.14-.927 6.854-2.512l-3.368-2.606c-.933.626-2.126.996-3.486.996-2.681 0-4.951-1.81-5.763-4.244H2.77v2.69C4.476 19.713 7.972 22 12.015 22z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M6.252 13.634a6.06 6.06 0 0 1-.315-1.91c0-.664.114-1.309.315-1.91V7.124H2.77A10.005 10.005 0 0 0 1.75 11.724c0 1.613.386 3.14 1.02 4.6l3.482-2.69z"
-                />
-                <path
-                  fill="currentColor"
-                  d="M12.015 5.57c1.52 0 2.885.523 3.96 1.549l2.97-2.97C17.15 2.48 14.806 1.45 12.015 1.45 7.972 1.45 4.476 3.736 2.77 7.124l3.482 2.69c.812-2.434 3.082-4.244 5.763-4.244z"
-                />
-              </svg>
-              <span>{authLoading ? '...' : 'Google'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={authLoading}
-              aria-label="Masuk dengan Spotify"
-              onClick={() => void handleLoginWithProvider('spotify')}
-              className="h-12 min-h-[44px] px-4 rounded-2xl bg-[#141414] hover:bg-[#1F1F1F] disabled:opacity-60 border border-white/25 text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
-            >
-              <svg viewBox="0 0 24 24" className="w-[19px] h-[19px] shrink-0" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M12 1.5C6.201 1.5 1.5 6.201 1.5 12S6.201 22.5 12 22.5 22.5 17.799 22.5 12 17.799 1.5 12 1.5zm4.815 15.146a.748.748 0 0 1-1.028.248c-2.815-1.72-6.36-2.108-10.535-1.155a.748.748 0 1 1-.334-1.458c4.568-1.044 8.487-.595 11.649 1.337a.748.748 0 0 1 .248 1.028zm1.466-3.26a.936.936 0 0 1-1.287.308c-3.223-1.981-8.136-2.555-11.948-1.398a.937.937 0 0 1-.544-1.792c4.355-1.322 9.768-.681 13.471 1.595a.936.936 0 0 1 .308 1.287zm.126-3.395C14.542 7.697 8.165 7.486 4.476 8.606a1.123 1.123 0 1 1-.651-2.15c4.234-1.285 11.278-1.037 15.729 1.605a1.123 1.123 0 0 1-1.147 1.93z"
-                />
-              </svg>
-              <span>{authLoading ? '...' : 'Spotify'}</span>
-            </button>
-          </div>
-
-          {/* Email OTP Fallback (R8 — reliable on iPhone PWA standalone) */}
-          <div className="max-w-sm mx-auto space-y-2.5">
-            <button
-              type="button"
-              onClick={() => setOtpOpen((v) => !v)}
-              className="w-full h-11 min-h-[44px] px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer"
-            >
-              {otpOpen ? 'Tutup Masuk Email' : 'Masuk dengan Email (Kode 6 Digit)'}
-            </button>
-            {otpOpen && (
-              <form
-                onSubmit={(e) => void (otpSent ? handleVerifyOtp(e) : handleSendOtp(e))}
-                className="space-y-2 text-left rounded-2xl bg-[#090909] border border-white/10 p-3.5"
-              >
-                <input
-                  type="email"
-                  required
-                  value={otpEmail}
-                  onChange={(e) => setOtpEmail(e.target.value)}
-                  placeholder="nama@email.com"
-                  className="w-full h-11 px-3 rounded-xl bg-[#141414] border border-white/15 text-xs text-white focus:outline-none focus:border-white"
-                />
-                {otpSent && (
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    required
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="Masukkan kode 6 digit"
-                    className="w-full h-11 px-3 rounded-xl bg-[#141414] border border-white/15 text-xs font-mono tracking-widest text-white focus:outline-none focus:border-white"
-                  />
-                )}
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full h-11 min-h-[44px] rounded-xl bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
-                >
-                  {authLoading ? 'Memproses...' : otpSent ? 'Verifikasi Kode' : 'Kirim Kode ke Email'}
-                </button>
-              </form>
-            )}
-          </div>
-
-          {(authNotice || authState.reason) && (
-            <p className="text-xs text-amber-200">{authNotice || authState.reason}</p>
-          )}
-          <p className="text-xs text-white/45">
-            Tanpa masuk, kamu tetap bisa bermain <strong>KLYX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
-          </p>
-        </div>
+        )
       )}
 
       {/* =====================================================================

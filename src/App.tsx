@@ -422,20 +422,41 @@ export default function App() {
 
   // Keep Header, Settings, KLYX Sosial, and EntryGate reactively synced with authoritative authState
   useEffect(() => {
-    if (authState.status === 'signedIn' && authState.session) {
-      const meta = extractProfileMetaFromSession(authState.session);
-      const existing = loadUserAuthProfile();
-      const nextProfile: UserAuthProfile = {
-        name: meta.name,
-        email: meta.email,
-        avatarUrl: meta.avatarUrl,
-        providers: { ...(existing?.providers || {}), [meta.provider]: true },
-        syncedAt: Date.now(),
-      };
-      saveUserAuthProfile(nextProfile);
-      setUserProfile(nextProfile);
-      if (meta.name) {
-        handleUpdatePreferences({ listenerName: meta.name });
+    if (authState.status === 'signedIn') {
+      if (authState.session) {
+        const meta = extractProfileMetaFromSession(authState.session);
+        const existing = loadUserAuthProfile();
+        const nextProfile: UserAuthProfile = {
+          name: meta.name,
+          email: meta.email,
+          avatarUrl: meta.avatarUrl,
+          providers: {
+            ...(existing?.providers || {}),
+            ...(authState.providers.google ? { google: true } : {}),
+            ...(authState.providers.spotify ? { spotify: true } : {}),
+            [meta.provider]: true,
+          },
+          syncedAt: Date.now(),
+        };
+        saveUserAuthProfile(nextProfile);
+        setUserProfile(nextProfile);
+        if (meta.name) {
+          handleUpdatePreferences({ listenerName: meta.name });
+        }
+      } else if (authState.standaloneSignedIn) {
+        const existing = loadUserAuthProfile();
+        if (existing) {
+          const nextProfile: UserAuthProfile = {
+            ...existing,
+            providers: {
+              ...existing.providers,
+              ...(authState.providers.google ? { google: true } : {}),
+              ...(authState.providers.spotify ? { spotify: true } : {}),
+            },
+          };
+          saveUserAuthProfile(nextProfile);
+          setUserProfile(nextProfile);
+        }
       }
       if (
         shouldOfferGuestBackup(
@@ -456,7 +477,16 @@ export default function App() {
       saveUserAuthProfile(null);
       setUserProfile(null);
     }
-  }, [authState.reason, authState.session, authState.status, handleUpdatePreferences, showToast]);
+  }, [
+    authState.providers.google,
+    authState.providers.spotify,
+    authState.reason,
+    authState.session,
+    authState.standaloneSignedIn,
+    authState.status,
+    handleUpdatePreferences,
+    showToast,
+  ]);
 
   const entryView = resolveEntryView(authState.status, entryChoice);
 
@@ -1428,26 +1458,105 @@ export default function App() {
     [showToast, updatePlaylists]
   );
 
+  const handleImportBundles = useCallback(
+    async (bundles: import('./services/importers/types').ParsedPlaylistBundle[]) => {
+      if (bundles.length === 0) return;
+      const { buildLazyPlaylistTracks, mergeImportedPlaylistIntoLibrary } = await import(
+        './services/importers/matcher'
+      );
+      let lastTargetId: string | null = null;
+      let totalAdded = 0;
+      let mergedCount = 0;
+
+      updatePlaylists((prev) => {
+        let next = [...prev];
+        for (const bundle of bundles) {
+          const lazyTracks = buildLazyPlaylistTracks(bundle.entries, bundle.originLabel);
+          const merged = mergeImportedPlaylistIntoLibrary(next, {
+            name: bundle.name,
+            description: bundle.description || bundle.originLabel,
+            tracks: lazyTracks,
+            importOrigin: bundle.originLabel,
+            importNote: bundle.warnings.length > 0 ? bundle.warnings.join(' ') : undefined,
+          });
+          next = merged.playlists;
+          lastTargetId = merged.targetPlaylist.id;
+          totalAdded += merged.addedCount;
+          if (merged.mergedExisting) mergedCount++;
+        }
+        return next;
+      });
+
+      if (lastTargetId) {
+        setSelectedPlaylistId(lastTargetId);
+      }
+      setActiveTab('playlists');
+      showToast(
+        mergedCount > 0
+          ? `${bundles.length} playlist diperbarui (${totalAdded} lagu baru, tanpa duplikat).`
+          : `${bundles.length} playlist (${totalAdded} lagu) siap — dicocokkan saat diputar atau tekan "Siapkan semua".`
+      );
+    },
+    [showToast, updatePlaylists]
+  );
+
+  const handleUpdatePlaylistTrack = useCallback(
+    (playlistId: string, trackId: string, updated: Track) => {
+      updatePlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id !== playlistId
+            ? pl
+            : {
+                ...pl,
+                updatedAt: Date.now(),
+                tracks: pl.tracks.map((t) => (t.id === trackId ? updated : t)),
+              }
+        )
+      );
+    },
+    [updatePlaylists]
+  );
+
   const handleImportPublicUrl = useCallback(
-    async (url: string): Promise<{ ok: boolean; message: string }> => {
+    async (
+      url: string
+    ): Promise<{
+      ok: boolean;
+      message: string;
+      fetchedCount?: number;
+      totalAvailable?: number;
+      truncated?: boolean;
+      sourceNote?: string;
+    }> => {
       try {
         const imported = await importPublicPlaylist(url);
-        const now = Date.now();
-        const newPl: CustomPlaylist = {
-          id: `pl-url-${now}-${Math.random().toString(36).slice(2, 6)}`,
-          name: imported.name,
-          description: imported.description,
-          tracks: imported.tracks,
-          createdAt: now,
-          updatedAt: now,
-        };
-        updatePlaylists((prev) => [prev[0], newPl, ...prev.slice(1)].filter(Boolean));
-        setSelectedPlaylistId(newPl.id);
+        const { mergeImportedPlaylistIntoLibrary } = await import('./services/importers/matcher');
+        let targetId = '';
+        updatePlaylists((prev) => {
+          const merged = mergeImportedPlaylistIntoLibrary(prev, {
+            name: imported.name,
+            description: imported.description,
+            tracks: imported.tracks,
+            importOrigin: imported.originLabel,
+            importNote: imported.sourceNote,
+          });
+          targetId = merged.targetPlaylist.id;
+          return merged.playlists;
+        });
+        if (targetId) setSelectedPlaylistId(targetId);
         setActiveTab('playlists');
         showToast(
-          `Playlist "${imported.name}" (${imported.tracks.length} lagu) berhasil diimpor.`
+          imported.sourceNote ||
+            `Playlist "${imported.name}" (${imported.fetchedCount} dari ${imported.totalAvailable} lagu) berhasil diimpor.`
         );
-        return { ok: true, message: 'Berhasil diimpor.' };
+        return {
+          ok: true,
+          message: imported.sourceNote || 'Berhasil diimpor.',
+          fetchedCount: imported.fetchedCount,
+          totalAvailable: imported.totalAvailable,
+          truncated: imported.truncated,
+          sourceNote: imported.sourceNote,
+        };
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Gagal mengimpor tautan playlist publik.';
@@ -2033,8 +2142,10 @@ export default function App() {
                     onDeletePlaylist={handleDeletePlaylist}
                     onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                     onReorderPlaylistTrack={handleReorderPlaylistTrack}
+                    onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
                     onExportPlaylists={handleExportPlaylists}
                     onImportPlaylistsJson={handleImportPlaylistsJson}
+                    onImportBundles={handleImportBundles}
                     onImportPublicUrl={handleImportPublicUrl}
                     onPlayTrack={player.playTrack}
                     onTogglePlayPause={player.togglePlayPause}

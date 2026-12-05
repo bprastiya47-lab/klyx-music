@@ -90,3 +90,49 @@
 - `npm run build`: **PASS** (Vite + PWA produksi)
 - `npm run build:server`: **PASS** (`electron/server.cjs`, 2.1 MB)
 - `npm run test:java`: **BLOCKED (ENV)** (`javac` tidak terpasang di container; jalankan di mesin lokal ber-JDK)
+
+---
+
+## F. Register Aktif — Satu Pintu Satu Sesi & Hub Impor Playlist (I1–I22)
+
+### Inventaris Tahap 0.1 (Sebelum Perbaikan)
+
+| Komponen / Modul | Syarat Tampil Kartu / Tombol Masuk | Status yang Dibaca | Temuan (H1–H4) |
+|---|---|---|---|
+| `src/components/EntryGateScreen.tsx` | `entryView === 'front_door'` di `App.tsx` | `authState.status` + `entryChoice` | Pintu Depan sendiri merender tombol "Masuk dengan ..." duplikat (H4). |
+| `src/components/SocialHubView.tsx` | `!isRestoringAuth && !isLoggedInSocial` | `authState.status === 'signedIn'` | Salinan kartu masuk penuh (H4); saat `!isSupabaseConfigured()` tetap menampilkan kartu "Masuk" alih-alih `NOT_CONFIGURED` (H2/I19); tidak mengenali login standalone tanpa Supabase (H2). |
+| `src/components/SettingsModal.tsx` | `!userProfile` (cache `localStorage`) | `userProfile` (`loadUserAuthProfile`) — BUKAN `authState`! | H1 + H4: saat `restoring` jika `userProfile` null tetap menampilkan tombol "Masuk dengan Google/Spotify/Email"! |
+| `src/components/OnboardingMiniModal.tsx` | Langkah terakhir (`step === 2`) | Tidak membaca `authState` sama sekali | H4: merender tombol "Masuk dengan Google" meski pengguna sudah `signedIn`! |
+| `src/services/auth/authState.ts` | Sumber status global | Hanya cek token `'supabase'` | H2: bila Supabase tidak dikonfigurasi tetapi token `'google'`/`'spotify'` ada di `tokenVault`, tetap mengembalikan `signedOut`; belum melacak `providers`, `supabaseConfigured`, `tokenRefreshing`. |
+| `src/components/PlaylistsView.tsx` | Modal "Impor Tautan" | Tidak membaca `authState` | Belum punya Hub 4 jalur & gerbang `useFeatureAccess('spotifyImport')`. |
+
+### Tabel Register I1–I22
+
+| ID | Item | Status | Commit | Bukti (Tes Otomatis atau Langkah Uji Manual) |
+|---|---|---|---|---|
+| **I15** | Satu sumber kebenaran status masuk (`useAuthState()` / `authState`) di semua layar bergerbang | **DONE** | Lokal (non-git) | `src/services/auth/authState.ts`, `featureAccess.ts`; tes `v7SingleSessionAuth.test.ts` (9/9 lulus) |
+| **I16** | Pengguna sudah masuk di pintu depan TIDAK PERNAH melihat kartu/tombol "Masuk" lagi di dalam aplikasi | **DONE** | Lokal (non-git) | `AuthPrompt.tsx` hard guard + `SocialHubView`/`SettingsModal`/`OnboardingMiniModal`; tes `v7SingleSessionAuth.test.ts` (`I16 & I19`, `I16 & I21`) + QA §J #84 |
+| **I17** | Saat status `restoring`: skeleton, bukan kartu masuk | **DONE** | Lokal (non-git) | `AuthPrompt.tsx`, `SocialHubView.tsx`, `SettingsModal.tsx`; tes `v7SingleSessionAuth.test.ts` (`I17`) + QA §J #85 |
+| **I18** | Kartu masuk di dalam aplikasi hanya muncul untuk Tamu/`signedOut` lewat SATU komponen `AuthPrompt` | **DONE** | Lokal (non-git) | Tes statis `v7SingleSessionAuth.test.ts` (`I18 & I21 Static Guard`: nol komponen `.tsx` lain merender `"Masuk dengan Google/Spotify/Email"`) |
+| **I19** | Kasus "masuk tetapi fitur belum bisa" dijelaskan terang (`NOT_CONFIGURED`, `OFFLINE`, `TOKEN_REFRESHING`, `PROVIDER_LINK_NEEDED`), BUKAN disuruh masuk lagi | **DONE** | Lokal (non-git) | `featureAccess.ts`, `SocialHubView.tsx`, `PlaylistImportHubModal.tsx`; tes `v7SingleSessionAuth.test.ts` (`I16 & I19`, `I19`) |
+| **I20** | Spotify: masuk via Spotify → impor pakai token itu tanpa login lagi; masuk via Google/Email → tombol "Hubungkan Spotify" 1 ketukan (penautan akun, khusus playlist privat) | **DONE** | Lokal (non-git) | `oauthManager.ts` (`startLinkProvider`), `authState.ts`, `featureAccess.ts`, `PlaylistImportHubModal.tsx`; tes `v7SingleSessionAuth.test.ts` (`I20`, `I15 & I20`) |
+| **I21** | Tes matriks keputusan lengkap + tes regresi "tidak ada kartu masuk saat signedIn" + tes statis hanya `AuthPrompt` yang merender tombol "Masuk dengan" | **DONE** | Lokal (non-git) | `src/services/__tests__/v7SingleSessionAuth.test.ts` (9 tes lulus) |
+| **I22** | Panel Diagnostik Login menampilkan `reason` keputusan per layar bergerbang tanpa token/kunci | **DONE** | Lokal (non-git) | `SettingsModal.tsx` (`evaluateAllFeatureAccess`); tes `v7SingleSessionAuth.test.ts` (`I22` nol kebocoran token/rahasia) |
+| **I1** | Hub "Impor Playlist" di layar Playlist: Berkas · Tempel teks · Tautan publik · Masuk Spotify (mode pribadi) | **DONE** | Lokal (non-git) | `PlaylistImportHubModal.tsx` (4 kartu) + `PlaylistsView.tsx` + `App.tsx`; QA §J #88–91 |
+| **I2** | Parser CSV (gaya Exportify) aman & teruji | **DONE** | Lokal (non-git) | `src/services/importers/parsers.ts` (`parseExportifyCsv`); tes `v7PlaylistImporters.test.ts` (BOM, kutip bertingkat, koma/newline, `;`/`\t`, ISRC, ms) |
+| **I3** | Parser JSON "Download your data" Spotify aman & teruji | **DONE** | Lokal (non-git) | `src/services/importers/parsers.ts` (`parseSpotifyDataJson`); tes `v7PlaylistImporters.test.ts` (multi-playlist, skip podcast/localTrack, anti-prototype-pollution) |
+| **I4** | Parser M3U/M3U8 & TXT bebas aman & teruji | **DONE** | Lokal (non-git) | `src/services/importers/parsers.ts` (`parseM3uPlaylist`, `parseFreeTextPlaylist`); tes `v7PlaylistImporters.test.ts` (termasuk aksara Jawa, Arab, Jepang) |
+| **I5** | Batas & kebersihan input: ≤ 5 MB, ≤ 5.000 baris, baris ≤ 400 karakter, tanpa HTML/kontrol, parse aman | **DONE** | Lokal (non-git) | `src/services/importers/parsers.ts`; tes `v7PlaylistImporters.test.ts` (`I5` 5 MB, 5.000 baris, 400 char, strip `<script>` & kontrol) |
+| **I6** | Tautan publik: hapus pemotongan senyap 15 lagu, lapor "N dari M lagu" + saran impor berkas | **DONE** | Lokal (non-git) | `server/core.ts` (`/api/import-playlist`: hapus `.slice(0, 15)`, lapor `totalAvailable`/`fetchedCount`/`truncated`/`sourceNote`) + `musicEngine.ts` + `PlaylistImportHubModal.tsx`; QA §J #90 (`TODO-VERIFY` live embed) |
+| **I7** | Klien Spotify 2026 (`/me/playlists`, `/playlists/{id}/items`), hanya milik/kolaborasi, galat terklasifikasi, batas jujur | **DONE** | Lokal (non-git) | `src/services/importers/spotifyApi.ts` + `cloudSync.ts`; tes `v7PlaylistImporters.test.ts` (stub `/me/playlists` + `/items`, NEVER `/tracks`, 403/429/Retry-After/401/missing `items`) + QA §J #91 (`TODO-VERIFY` akun live) |
+| **I8** | Pencocokan MALAS (lazy): playlist tampil instan; resolusi saat diputar atau "Siapkan semua" | **DONE** | Lokal (non-git) | `matcher.ts` (`buildLazyPlaylistTracks`), `PlaylistsView.tsx` (`handlePlayMaybeLazyTrack`); tes `v7LazyMatcher.test.ts` (500 lagu instan < 100 ms, 0 panggilan jaringan) |
+| **I9** | Skor kemiripan + layar tinjau (ambang 0,85 / 0,60) + ISRC | **DONE** | Lokal (non-git) | `matcher.ts` (`scoreImportCandidate`, reuse `lyrics/match.ts`) + modal Tinjau & Cari Manual di `PlaylistsView.tsx`; tes `v7LazyMatcher.test.ts` (`I9`) |
+| **I10** | Anggaran kuota: konkurensi ≤ 3, jeda, berhenti saat QuotaGuard aktif, jeda/batal/lanjut, kemajuan tersimpan di IndexedDB | **DONE** | Lokal (non-git) | `matchScheduler.ts` (`LazyMatchScheduler`, IDB `klyx_import_match_jobs_v1`); tes `v7LazyMatcher.test.ts` (`I10` konkurensi ≤ 3, QuotaGuard backoff, cancel & resume checkpoint) |
+| **I11** | Hasil: playlist lokal, dedupe, urutan asli, label asal, impor ulang tidak menggandakan | **DONE** | Lokal (non-git) | `matcher.ts` (`dedupeImportedEntries`, `mergeImportedPlaylistIntoLibrary`, `formatImportSummaryText`) + `App.tsx`; tes `v7LazyMatcher.test.ts` (`I11`) |
+| **I12** | Hak cipta & privasi: hanya metadata, tanpa audio Spotify, diproses di perangkat, dicatat di dokumen & Tentang | **DONE** | Lokal (non-git) | `SettingsModal.tsx` (Tentang), `PlaylistImportHubModal.tsx` (footer), `docs/IMPORT.md` |
+| **I13** | Tes lengkap (parser, skor, penjadwal malas, klien Spotify stub, 500 lagu instan) + semua gerbang hijau | **DONE** | Lokal (non-git) | `v7SingleSessionAuth.test.ts` (9) + `v7PlaylistImporters.test.ts` (8) + `v7LazyMatcher.test.ts` (5) = **37 berkas / 219 tes lulus** + semua gerbang hijau |
+| **I14** | Dokumen: `docs/IMPORT.md`, `docs/QA_MANUAL.md`, `docs/FEATURES.md`, `CHANGELOG.md` | **DONE** | Lokal (non-git) | `docs/IMPORT.md`, `docs/QA_MANUAL.md` (§J #84–93), `docs/FEATURES.md`, `CHANGELOG.md`, `docs/PROGRESS.md` |
+
+> **Catatan Lingkungan**: Repositori pada lingkungan kerja ini tidak memiliki direktori `.git` (pemilik melakukan `git branch` / `commit` / `push` di mesin lokal) dan tidak memiliki JDK (`javac`), sehingga `npm run test:java` tetap berstatus **BLOCKED (ENV)** di container. Pengujian live Spotify OAuth 2026 & embed publik live ditandai `TODO-VERIFY` pada `docs/QA_MANUAL.md` §J (#90–91).
+
+

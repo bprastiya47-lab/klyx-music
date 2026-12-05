@@ -1,5 +1,20 @@
 # Changelog
 
+## [7.1.0] — Satu Pintu Satu Sesi & Hub Impor Playlist (Spotify 2026 & Berkas Lokal, I1–I22)
+
+### Satu Pintu, Satu Sesi — Tidak Pernah Minta Login Lagi (I15–I22)
+- **Satu Sumber Kebenaran & Mesin Keputusan (`src/services/auth/authState.ts`, `src/services/auth/featureAccess.ts`)**: Melacak `providers` (`google`, `spotify`, `email`), `supabaseConfigured`, `tokenRefreshing`, serta `standaloneSignedIn` dari brankas token. `useFeatureAccess(...)` menentukan akses seragam untuk Sosial, Sinkron, Impor Spotify, dan Pengaturan Akun.
+- **Satu Komponen Masuk Tunggal (`src/components/AuthPrompt.tsx`)**: Seluruh tombol *"Masuk dengan Google/Spotify/Email"* disatukan di `AuthPrompt.tsx` (terkunci oleh tes statis CI). Saat `restoring` tampil *skeleton*; saat `signedIn` komponen otomatis mengembalikan `null` untuk semua fitur dalam aplikasi.
+- **Penjelasan Jujur & Penautan 1 Ketukan**: Keadaan "sudah masuk tetapi fitur belum siap" menampilkan alasan eksplisit (`NOT_CONFIGURED`, `OFFLINE`, `TOKEN_REFRESHING` + tombol *Segarkan Sesi*, `PROVIDER_LINK_NEEDED` + tombol 1 ketukan **Hubungkan Spotify** — bukan login ulang). Panel **Diagnostik Login** di Pengaturan kini menampilkan `reason` keputusan per layar bergerbang tanpa token/rahasia.
+
+### Hub Impor Playlist & Pencocokan Malas Hemat Kuota (I1–I14)
+- **Hub 4 Jalur (`PlaylistImportHubModal.tsx`, `PlaylistsView.tsx`)**: **Berkas (CSV Exportify / JSON `Playlist1.json` / M3U / M3U8 / TXT)** 100% di perangkat · **Tempel Teks** · **Tautan Publik** · **Spotify Mode Pribadi**.
+- **Parser Aman (`src/services/importers/parsers.ts`)**: Mendukung BOM, tanda kutip bertingkat, koma/baris baru dalam sel, auto-deteksi `,`/`;`/`\t`, melewati podcast/localTrack pada JSON Spotify, anti *prototype pollution*, penghapusan HTML/karakter kontrol, dan batas aman ≤ 5 MB / ≤ 5.000 baris / ≤ 400 karakter.
+- **Tautan Publik Jujur (`/api/import-playlist`)**: Menghapus pemotongan senyap 15 lagu, melapor `fetchedCount` vs `totalAvailable` + tombol **Impor lengkap lewat berkas (CSV/JSON)**.
+- **Klien Spotify Web API 2026 (`src/services/importers/spotifyApi.ts`)**: Memakai `GET /me/playlists` & `GET /playlists/{id}/items` (endpoint 2026), scope minimum `playlist-read-private playlist-read-collaborative`, token dari `tokenVault`, penandaan jujur playlist non-milik, dan galat terklasifikasi (`NOT_REGISTERED_USER`, `OWNER_NOT_PREMIUM`, `QUOTA_EXCEEDED` + `Retry-After`, `TOKEN_EXPIRED`, `NETWORK`).
+- **Pencocokan Malas, Tinjau & Anggaran Kuota (`matcher.ts`, `matchScheduler.ts`)**: Playlist 500 lagu tampil instan (0 panggilan jaringan saat impor), resolusi saat diputar atau lewat **"Siapkan semua"** (klien dulu → server, konkurensi ≤ 3, pacing, backoff otomatis saat QuotaGuard aktif, Jeda/Lanjut/Batal, persistensi IndexedDB), skor kemiripan + ISRC (ambang `0,85` otomatis / `0,60` layar **Tinjau** / `< 0,60` **Cari Manual**), deduplikasi urutan asli, dan impor ulang menggabung tanpa menggandakan.
+- **Hak Cipta, Privasi & Dokumen**: Hanya metadata (nol audio/DRM Spotify), dicatat di `docs/IMPORT.md`, `docs/QA_MANUAL.md` (§J), `docs/FEATURES.md`, dan *Pengaturan → Tentang*.
+
 ## [7.0.0] — KLYX v6: Pintu Depan & Mode Tamu, Volume Booster 400%, KLYX Cam (12 Filter Lirik), Rename & Intro Baru (K1–K37)
 
 ### Merek Terpusat KLYX, Logo Vektor & Intro 3 Mode (K1–K12)

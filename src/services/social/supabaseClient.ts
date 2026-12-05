@@ -470,7 +470,7 @@ async function persistSessionTokens(
       expiresAtMs,
       scope:
         provider === 'spotify'
-          ? 'playlist-read-private playlist-read-collaborative user-library-read user-read-email'
+          ? 'playlist-read-private playlist-read-collaborative'
           : 'https://www.googleapis.com/auth/drive.appdata',
     });
   }

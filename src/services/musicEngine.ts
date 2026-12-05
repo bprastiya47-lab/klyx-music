@@ -938,12 +938,19 @@ export async function fetchAutoRadioTracks(
 }
 
 /**
- * Imports a public YouTube or Spotify playlist link via /api/import-playlist.
+ * Imports a public YouTube or Spotify playlist link via /api/import-playlist (I6, I8).
+ * Reports honest `fetchedCount` vs `totalAvailable` and converts Spotify metadata into
+ * instant lazy tracks (resolved on demand or via "Siapkan semua").
  */
 export async function importPublicPlaylist(url: string): Promise<{
   name: string;
   description: string;
   tracks: Track[];
+  totalAvailable: number;
+  fetchedCount: number;
+  truncated: boolean;
+  sourceNote?: string;
+  originLabel: string;
 }> {
   const res = await fetch(apiUrl('/api/import-playlist'), {
     method: 'POST',
@@ -955,20 +962,71 @@ export async function importPublicPlaylist(url: string): Promise<{
     name?: string;
     description?: string;
     tracks?: Track[];
+    rawEntries?: Array<{
+      title: string;
+      artist: string;
+      durationSec?: number;
+      externalUri?: string;
+    }>;
+    totalAvailable?: number;
+    fetchedCount?: number;
+    truncated?: boolean;
+    sourceNote?: string;
     error?: string;
   };
 
-  if (!res.ok || !Array.isArray(data.tracks) || data.tracks.length === 0) {
+  const hasTracks = Array.isArray(data.tracks) && data.tracks.length > 0;
+  const hasRawEntries = Array.isArray(data.rawEntries) && data.rawEntries.length > 0;
+
+  if (!res.ok || (!hasTracks && !hasRawEntries)) {
     throw new Error(data.error || 'Gagal mengimpor tautan playlist.');
   }
 
-  return {
-    name: data.name || 'Playlist Impor',
-    description: data.description || 'Diimpor dari tautan publik',
-    tracks: data.tracks.map((t) => ({
+  const isSpotifyLink = /spotify\.com/i.test(url);
+  const originLabel = isSpotifyLink
+    ? 'Diimpor dari Spotify (tautan publik)'
+    : 'Diimpor dari YouTube (tautan publik)';
+
+  let finalTracks: Track[] = [];
+  if (hasTracks) {
+    finalTracks = data.tracks!.map((t) => ({
       ...t,
       dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
-    })),
+      importMeta: t.importMeta || {
+        status: 'ready',
+        originLabel,
+        matchedBy: 'direct',
+      },
+    }));
+  } else if (hasRawEntries) {
+    const { buildLazyPlaylistTracks } = await import('./importers/matcher');
+    finalTracks = buildLazyPlaylistTracks(
+      data.rawEntries!.map((e, idx) => ({
+        title: e.title,
+        artist: e.artist || 'Unknown Artist',
+        durationSec: e.durationSec,
+        externalUri: e.externalUri,
+        sourceIndex: idx,
+      })),
+      originLabel
+    ).map((t) => ({
+      ...t,
+      dominantColor: t.dominantColor || getTrackFallbackColor(t.id),
+    }));
+  }
+
+  const fetchedCount = data.fetchedCount ?? finalTracks.length;
+  const totalAvailable = Math.max(data.totalAvailable ?? fetchedCount, fetchedCount);
+
+  return {
+    name: data.name || 'Playlist Impor',
+    description: data.description || originLabel,
+    tracks: finalTracks,
+    totalAvailable,
+    fetchedCount,
+    truncated: Boolean(data.truncated || totalAvailable > fetchedCount),
+    sourceNote: data.sourceNote,
+    originLabel,
   };
 }
 
