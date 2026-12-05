@@ -2,9 +2,11 @@ package __TAKT_PACKAGE__;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -31,6 +33,7 @@ public class TaktVaultPlugin extends Plugin {
     private static final int GCM_IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
 
+    @RequiresApi(Build.VERSION_CODES.M)
     private synchronized SecretKey getOrCreateSecretKey() throws Exception {
         KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
         ks.load(null);
@@ -73,6 +76,10 @@ public class TaktVaultPlugin extends Plugin {
             call.reject("Invalid vault payload size");
             return;
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            call.reject("Android Keystore AES requires API 23+");
+            return;
+        }
         try {
             SecretKey key = getOrCreateSecretKey();
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
@@ -97,6 +104,10 @@ public class TaktVaultPlugin extends Plugin {
         String provider = call.getString("provider");
         if (!TaktVaultValidator.isAllowedProvider(provider)) {
             call.reject("Invalid vault provider");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            call.reject("Android Keystore AES requires API 23+");
             return;
         }
         try {

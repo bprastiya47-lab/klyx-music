@@ -175,7 +175,11 @@ jobs:
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
           cd android
           chmod +x gradlew
-          ./gradlew testDebugUnitTest lintRelease assembleRelease
+          ./gradlew testDebugUnitTest lintRelease assembleRelease || {
+            echo "=== Android Lint Report ==="
+            cat app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt 2>/dev/null || true
+            exit 1
+          }
           APK_OUT="../KLYX-v7.0.${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
           rm -f /tmp/takt-release.jks

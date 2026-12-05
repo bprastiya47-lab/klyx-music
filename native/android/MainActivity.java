@@ -139,12 +139,20 @@ public class MainActivity extends BridgeActivity {
                                         Log.w(TAG, "Failed to deny previous permission request", t);
                                     }
                                 }
-                                pendingWebPermissionRequest = request;
-                                pendingWebResources = resArr;
-                                requestPermissions(
-                                    missingAndroidPerms.toArray(new String[0]),
-                                    REQ_MEDIA_CAPTURE
-                                );
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    pendingWebPermissionRequest = request;
+                                    pendingWebResources = resArr;
+                                    requestPermissions(
+                                        missingAndroidPerms.toArray(new String[0]),
+                                        REQ_MEDIA_CAPTURE
+                                    );
+                                } else {
+                                    try {
+                                        request.grant(resArr);
+                                    } catch (Throwable t) {
+                                        Log.w(TAG, "Failed to grant media capture permission on API < 23", t);
+                                    }
+                                }
                             }
                         });
                         return;
@@ -173,7 +181,7 @@ public class MainActivity extends BridgeActivity {
                 && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             boolean permanentlyDenied = !granted
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && Build.VERSION.SDK_INT >= 33
                 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS);
             TaktPlayerPlugin.dispatchNotificationPermissionResult(granted, permanentlyDenied);
             return;
