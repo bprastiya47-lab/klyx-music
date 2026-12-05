@@ -1,6 +1,7 @@
 node_modules/
 build/*
 !build/ytdlp.sha256
+!build/icon.ico
 dist/
 dev-dist/
 coverage/

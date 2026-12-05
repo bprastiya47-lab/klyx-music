@@ -34,6 +34,7 @@ describe('Sprint 3 — Supabase Social, TAKT DM, Streak Api & Lingkar 2.0', () =
     const ch = connectSupabaseRealtimeChannel({
       topic: 'lingkar:test',
       presenceKey: 'u1',
+      env: {},
       onStatusChange: (s) => {
         lastStatus = s;
       },

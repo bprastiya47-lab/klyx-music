@@ -1617,8 +1617,9 @@ export function connectSupabaseRealtimeChannel(options: {
   onBroadcast?: (event: string, payload: Record<string, unknown>) => void;
   onPresenceSync?: (members: Array<Record<string, unknown>>) => void;
   onStatusChange?: (status: 'connecting' | 'connected' | 'offline') => void;
+  env?: Record<string, string | undefined>;
 }): RealtimeChannelHandle {
-  const cfg = getSupabaseConfig();
+  const cfg = getSupabaseConfig(options.env);
   if (!cfg || typeof WebSocket === 'undefined') {
     options.onStatusChange?.('offline');
     return {

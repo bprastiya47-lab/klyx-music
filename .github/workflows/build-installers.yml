@@ -31,9 +31,10 @@ jobs:
       - name: Install Electron desktop packaging toolchain
         run: npm install --no-save -D electron@35.2.0 electron-builder@26.18.0 @electron/fuses@2.1.3 --legacy-peer-deps
 
-      - name: Security audit, brand check, typecheck, unit tests & smoke test
+      - name: Security audit, icon gen, brand check, typecheck, unit tests & smoke test
         run: |
           npm audit --omit=dev --audit-level=high
+          npm run build:ico
           npm run check:brand
           npm run lint
           npm test
@@ -133,23 +134,26 @@ jobs:
             exit 1
           fi
 
-      - name: Install dependencies, audit, lint, test & build Web
-        env:
-          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
-          VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          TAKT_API_BASE: https://takt-music.vercel.app
+      - name: Install dependencies, audit, lint, test & verify Android scripts
         run: |
           npm ci --legacy-peer-deps
           npm audit --omit=dev --audit-level=high
+          npm run build:ico
           npm run check:brand
           npm run lint
           npm test
           npm run security:smoke
           npm run test:java
           npm run android:check
-          npm run build
+
+      - name: Build Web bundle
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          TAKT_API_BASE: https://takt-music.vercel.app
+        run: npm run build
 
       - name: Prepare Capacitor Android project
         run: |
