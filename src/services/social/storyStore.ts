@@ -40,7 +40,7 @@ export interface KlyxStoryItem {
   replies: StoryReplyItem[];
 }
 
-const STORIES_STORAGE_KEY = 'takt_klyx_stories_v1';
+const STORIES_LOCAL_STORAGE_ID = 'takt_klyx_stories_v1';
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 let memoryFallbackStories: KlyxStoryItem[] = [];
 
@@ -134,7 +134,7 @@ function readUserStories(): KlyxStoryItem[] {
     if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
       return memoryFallbackStories.filter((s) => s && s.id && s.track && s.expiresAt > now);
     }
-    const raw = localStorage.getItem(STORIES_STORAGE_KEY);
+    const raw = localStorage.getItem(STORIES_LOCAL_STORAGE_ID);
     if (!raw) {
       return memoryFallbackStories.filter((s) => s && s.id && s.track && s.expiresAt > now);
     }
@@ -153,7 +153,7 @@ function writeUserStories(stories: KlyxStoryItem[]): void {
     if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') {
       return;
     }
-    localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(trimmed));
+    localStorage.setItem(STORIES_LOCAL_STORAGE_ID, JSON.stringify(trimmed));
   } catch {
     // ignore storage quota errors; memoryFallbackStories keeps session state intact
   }
