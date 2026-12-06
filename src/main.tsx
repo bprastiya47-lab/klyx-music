@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { purgeStaleWorkboxCaches } from './services/autoUpdater';
+import {
+  cleanupLegacyCachesOnStartup,
+  purgeStaleWorkboxCaches,
+} from './services/autoUpdater';
 import './index.css';
 
 const isNativeCapacitor = Capacitor.isNativePlatform();
@@ -20,19 +23,12 @@ if (isNativeCapacitor || isElectronDesktop) {
       .then((regs) => Promise.all(regs.map((r) => r.unregister())))
       .catch(() => {});
   }
-  if (typeof window !== 'undefined' && 'caches' in window) {
-    window.caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => /workbox|precache|takt-/i.test(k))
-            .map((k) => window.caches.delete(k))
-        )
-      )
-      .catch(() => {});
-  }
+  void purgeStaleWorkboxCaches();
 } else {
+  // Asynchronously purge legacy `takt` caches and outdated workbox precache buckets on web startup
+  // without blocking initial render, interrupting active playback, or triggering a jarring reload.
+  void cleanupLegacyCachesOnStartup();
+
   const canRegisterSw =
     typeof window !== 'undefined' &&
     (window.location.protocol === 'https:' ||
@@ -51,10 +47,9 @@ if (isNativeCapacitor || isElectronDesktop) {
         }, 15 * 60 * 1000);
       },
       onNeedRefresh() {
-        // Purge stale workbox caches BEFORE activating updated SW so old/new chunks never clash
-        void purgeStaleWorkboxCaches()
-          .then(() => updateSW(true))
-          .catch(() => {});
+        // Purge stale workbox caches in the background and let the user opt in to reload
+        // instead of forcing an automatic reload that interrupts playback or flashes black.
+        void cleanupLegacyCachesOnStartup();
         window.dispatchEvent(
           new CustomEvent('takt:sw-update-available', {
             detail: {
