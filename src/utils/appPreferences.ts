@@ -1,4 +1,5 @@
 import { BRAND } from '../brand/brand';
+import type { FestivalPreviewMode } from './festivalThemes';
 
 export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
@@ -141,6 +142,9 @@ export interface AppPreferences {
   introSoundEnabled?: boolean;
   boostRemember: boolean;
   boostPreferBoostableSource: boolean;
+  birthDate?: string; // Optional ISO YYYY-MM-DD
+  autoFestivalTheme?: boolean;
+  festivalThemePreview?: FestivalPreviewMode;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -173,6 +177,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   introSoundEnabled: true,
   boostRemember: false,
   boostPreferBoostableSource: false,
+  birthDate: '',
+  autoFestivalTheme: true,
+  festivalThemePreview: 'auto',
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
@@ -302,6 +309,26 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.boostPreferBoostableSource === 'boolean'
           ? parsed.boostPreferBoostableSource
           : DEFAULT_PREFERENCES.boostPreferBoostableSource,
+      birthDate:
+        typeof parsed.birthDate === 'string' && /^(?:\d{4}-)?\d{2}-\d{2}$/.test(parsed.birthDate.trim())
+          ? parsed.birthDate.trim()
+          : '',
+      autoFestivalTheme:
+        typeof parsed.autoFestivalTheme === 'boolean'
+          ? parsed.autoFestivalTheme
+          : DEFAULT_PREFERENCES.autoFestivalTheme,
+      festivalThemePreview:
+        parsed.festivalThemePreview === 'auto' ||
+        parsed.festivalThemePreview === 'none' ||
+        parsed.festivalThemePreview === 'birthday' ||
+        parsed.festivalThemePreview === 'new-year' ||
+        parsed.festivalThemePreview === 'imlek' ||
+        parsed.festivalThemePreview === 'islamic' ||
+        parsed.festivalThemePreview === 'christmas' ||
+        parsed.festivalThemePreview === 'nyepi-waisak' ||
+        parsed.festivalThemePreview === 'independence-id'
+          ? parsed.festivalThemePreview
+          : 'auto',
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

@@ -86,6 +86,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -151,6 +153,29 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'emit-version-json',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__viteDir, 'dist');
+          if (!fs.existsSync(distDir)) return;
+          const pkg = JSON.parse(
+            fs.readFileSync(path.resolve(__viteDir, 'package.json'), 'utf8')
+          ) as { version?: string };
+          const buildTime = new Date().toISOString();
+          const payload = {
+            version: pkg.version || '7.2.0',
+            buildTime,
+            buildId: `${pkg.version || '7.2.0'}-${Date.now().toString(36)}`,
+          };
+          fs.writeFileSync(
+            path.join(distDir, 'version.json'),
+            JSON.stringify(payload, null, 2),
+            'utf8'
+          );
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -171,6 +196,7 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__viteDir, '.'),
       },

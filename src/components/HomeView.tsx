@@ -49,10 +49,12 @@ import {
 import { formatDuration } from '../utils/dataTracker';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
+  buildFestivalShelfSpec,
   buildHomeCuratedSections,
   dedupeHomeTracks,
   isCleanHomeTrack,
 } from '../utils/homeCuration';
+import type { FestivalThemeSpec } from '../utils/festivalThemes';
 import {
   fetchLazyHomeShelf,
   LAZY_GLOBAL_SHELF_SPECS,
@@ -111,6 +113,8 @@ interface HomeViewProps {
   onOpenEq?: () => void;
   onOpenProfile?: () => void;
   onOpenSettings?: (focus?: 'diagnostics' | null) => void;
+  activeFestival?: FestivalThemeSpec | null;
+  onOpenBirthdayCard?: () => void;
 }
 
 const MOOD_ACTIVITIES: { id: string; label: string; query: string; mode: SearchFilterMode }[] = [
@@ -633,10 +637,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenEq: _onOpenEq,
   onOpenProfile,
   onOpenSettings,
+  activeFestival = null,
+  onOpenBirthdayCard,
 }) => {
   const t = getTranslations(language);
   const [homeFilter, setHomeFilter] = useState<'all' | 'music' | 'podcast' | 'radio'>('all');
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
+  const [dismissedFestivalId, setDismissedFestivalId] = useState<string | null>(null);
+
+  const festivalShelfSpec = useMemo<LazyShelfSpec | null>(
+    () => (activeFestival ? buildFestivalShelfSpec(activeFestival) : null),
+    [activeFestival]
+  );
 
   const {
     cleanRecent,
@@ -822,6 +834,92 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* Session Resume Banner (F9) */}
+      {activeFestival && dismissedFestivalId !== activeFestival.id && (
+        <div
+          style={{
+            background: activeFestival.bannerGradient,
+            borderColor: `${activeFestival.accentHex}55`,
+          }}
+          className="relative rounded-[24px] border p-4 sm:p-5 overflow-hidden shadow-lg"
+        >
+          {/* Subtle seasonal particle shimmer */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {[10, 26, 44, 62, 78, 91].map((leftPct, i) => (
+              <span
+                key={i}
+                className="klyx-festival-particle absolute top-0 rounded-full"
+                style={{
+                  left: `${leftPct}%`,
+                  width: i % 2 === 0 ? '5px' : '4px',
+                  height: i % 2 === 0 ? '5px' : '4px',
+                  backgroundColor: i % 2 === 0 ? activeFestival.accentHex : activeFestival.secondaryHex,
+                  ['--fp-delay' as string]: `${i * 0.6}s`,
+                  ['--fp-dur' as string]: `${3.8 + (i % 3) * 0.8}s`,
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="relative z-10 flex items-start justify-between gap-3">
+            <div className="space-y-1.5 min-w-0">
+              <span
+                style={{
+                  backgroundColor: `${activeFestival.accentHex}22`,
+                  color: activeFestival.accentHex,
+                  borderColor: `${activeFestival.accentHex}44`,
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-widest"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{activeFestival.badgeLabel}</span>
+              </span>
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white leading-snug">
+                {activeFestival.greeting}
+              </h2>
+              <p className="text-xs text-white/75 leading-relaxed max-w-xl">
+                {activeFestival.subtitle}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {activeFestival.id === 'birthday' && onOpenBirthdayCard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onOpenBirthdayCard();
+                    }}
+                    className="h-8 px-3.5 rounded-full bg-[#B8F21D] text-[#060606] text-xs font-extrabold cursor-pointer"
+                  >
+                    Buka Kartu &amp; Soundtrack Ulang Tahun
+                  </button>
+                )}
+                {onSelectMoodActivity && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onSelectMoodActivity(activeFestival.shelfSeeds[0] || activeFestival.shelfTitle, 'all');
+                    }}
+                    className="h-8 px-3.5 rounded-full bg-white/10 hover:bg-white/16 border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Jelajahi {activeFestival.shelfTitle}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDismissedFestivalId(activeFestival.id)}
+              aria-label="Tutup banner perayaan"
+              className="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-white/75 hover:text-white shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {savedSession && !currentTrack && onResumeSavedSession && (
         <div className="rounded-[22px] bg-[#141414] border border-[var(--takt-accent)]/30 p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -1011,6 +1109,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
           isPlaying={isPlaying}
           offlineIds={offlineIds}
           likedIds={likedIds}
+          onPlayTrack={onPlayTrack}
+          onTogglePlayPause={onTogglePlayPause}
+          onToggleLike={onToggleLike}
+          onOpenContextMenu={onOpenContextMenu}
+        />
+      )}
+
+      {/* CURATED SEASONAL / BIRTHDAY SHELF (Injected automatically on active celebration dates) */}
+      {isOnline && festivalShelfSpec && (
+        <LazyGlobalShelfRow
+          key={festivalShelfSpec.id}
+          spec={festivalShelfSpec}
+          regionCode={regionCode}
+          isOnline={isOnline}
+          extraDataSaver={extraDataSaver}
+          audioQuality={audioQuality}
+          currentTrack={currentTrack}
+          isPlaying={isPlaying}
+          offlineIds={offlineIds}
+          likedIds={likedIds}
+          onSeeAll={(q, m) => onSelectMoodActivity?.(q, m)}
           onPlayTrack={onPlayTrack}
           onTogglePlayPause={onTogglePlayPause}
           onToggleLike={onToggleLike}

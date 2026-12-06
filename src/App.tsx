@@ -15,6 +15,13 @@ import { EntryGateScreen } from './components/EntryGateScreen';
 import { XKilatLoader } from './components/XKilatLoader';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { BRAND, isAcceptedNativeScheme } from './brand/brand';
+import { startVersionAutoCheck } from './services/autoUpdater';
+import {
+  hasBirthdayCelebratedThisYear,
+  isBirthdayToday,
+  markBirthdayCelebratedThisYear,
+  resolveActiveFestivalTheme,
+} from './utils/festivalThemes';
 import {
   loadLastIntroVersion,
   markIntroVersionSeen,
@@ -120,6 +127,11 @@ const SoundcheckModal = lazy(() =>
 );
 const WrappedStoryModal = lazy(() =>
   import('./components/WrappedStoryModal').then((m) => ({ default: m.WrappedStoryModal }))
+);
+const BirthdayCelebrationModal = lazy(() =>
+  import('./components/BirthdayCelebrationModal').then((m) => ({
+    default: m.BirthdayCelebrationModal,
+  }))
 );
 import { OnboardingMiniModal, shouldShowOnboarding } from './components/OnboardingMiniModal';
 const CommandPalette = lazy(() =>
@@ -269,9 +281,39 @@ export default function App() {
   const [timeCapsuleOpen, setTimeCapsuleOpen] = useState(false);
   const [soundcheckOpen, setSoundcheckOpen] = useState(false);
   const [wrappedStoryOpen, setWrappedStoryOpen] = useState(false);
+  const [birthdayOpen, setBirthdayOpen] = useState(false);
+  const [simulateBirthdayActive, setSimulateBirthdayActive] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => shouldShowOnboarding());
   const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
+
+  const activeFestival = useMemo(
+    () =>
+      resolveActiveFestivalTheme({
+        autoEnabled: preferences.autoFestivalTheme !== false,
+        previewMode: preferences.festivalThemePreview || 'auto',
+        birthDate: preferences.birthDate,
+        simulateBirthday: simulateBirthdayActive,
+        listenerName: userProfile?.name || preferences.listenerName || 'Pendengar',
+      }),
+    [
+      preferences.autoFestivalTheme,
+      preferences.birthDate,
+      preferences.festivalThemePreview,
+      preferences.listenerName,
+      simulateBirthdayActive,
+      userProfile?.name,
+    ]
+  );
+
+  // Automatic once-per-year birthday celebration trigger
+  useEffect(() => {
+    if (showSplash) return;
+    if (isBirthdayToday(preferences.birthDate) && !hasBirthdayCelebratedThisYear()) {
+      markBirthdayCelebratedThisYear();
+      setBirthdayOpen(true);
+    }
+  }, [preferences.birthDate, showSplash]);
 
   // Global Ctrl+K / Cmd+K shortcut for TAKT Hub Command Palette
   useEffect(() => {
@@ -843,34 +885,71 @@ export default function App() {
     shelves,
   ]);
 
-  // Fetch Curated Global Home Shelves with Stale-While-Revalidate + Region support
+  // Fetch Curated Global Home Shelves with Stale-While-Revalidate + 15-min Background Auto-Refresh
   useEffect(() => {
     let mounted = true;
-    setHomeLoading(true);
-    fetchHomeShelves(homeRefreshNonce > 0, preferences.regionCode, (fresh) => {
+    let lastBgRefresh = Date.now();
+    if (shelves.length === 0) setHomeLoading(true);
+
+    const applyFresh = (fresh: {
+      shelves: HomeShelf[];
+      fromCache: boolean;
+      updatedAt: number;
+      onlineFailed: boolean;
+    }) => {
       if (!mounted) return;
       setShelves(fresh.shelves);
       setHomeFromCache(fresh.fromCache);
       setHomeUpdatedAt(fresh.updatedAt);
       setHomeOnlineFailed(fresh.onlineFailed);
-    })
+    };
+
+    fetchHomeShelves(homeRefreshNonce > 0, preferences.regionCode, applyFresh)
       .then((res) => {
-        if (!mounted) return;
-        setShelves(res.shelves);
-        setHomeFromCache(res.fromCache);
-        setHomeUpdatedAt(res.updatedAt);
-        setHomeOnlineFailed(res.onlineFailed);
-        setHomeLoading(false);
+        applyFresh(res);
+        if (mounted) setHomeLoading(false);
       })
       .catch(() => {
         if (!mounted) return;
         setHomeOnlineFailed(true);
         setHomeLoading(false);
       });
+
+    // Silent periodic background catalog hydration (every 15 minutes + on reconnect/focus)
+    const silentBgRefresh = (minGapMs: number) => {
+      if (!mounted || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+      const now = Date.now();
+      if (now - lastBgRefresh < minGapMs) return;
+      lastBgRefresh = now;
+      void fetchHomeShelves(true, preferences.regionCode, applyFresh)
+        .then((res) => {
+          if (res.shelves.length > 0) applyFresh(res);
+        })
+        .catch(() => {});
+    };
+
+    const intervalId = window.setInterval(() => silentBgRefresh(14 * 60 * 1000), 15 * 60 * 1000);
+    const onOnline = () => silentBgRefresh(60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') silentBgRefresh(10 * 60 * 1000);
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+
     return () => {
       mounted = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [homeRefreshNonce, preferences.regionCode]);
+
+  // Cross-platform version.json poller (Web, Capacitor, Electron)
+  useEffect(() => {
+    return startVersionAutoCheck((manifest) => {
+      showToast(`KLYX diperbarui ke versi terbaru (v${manifest.version})`);
+    });
+  }, [showToast]);
 
   // 420ms debounced search (snappier perception; autocomplete fires at 180ms inside SearchView)
   useEffect(() => {
@@ -2198,6 +2277,8 @@ export default function App() {
                     setSettingsFocusSection(focus ?? null);
                     setSettingsOpen(true);
                   }}
+                  activeFestival={activeFestival}
+                  onOpenBirthdayCard={() => setBirthdayOpen(true)}
                 />
               )}
 
@@ -2475,7 +2556,7 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* TAKT v5.0: Wrapped Story 5-Slide Showcase & First-Run Onboarding Mini */}
+      {/* KLYX Wrapped 6-Slide Story Showcase & Birthday Celebration */}
       {wrappedStoryOpen && (
         <Suspense fallback={null}>
           <WrappedStoryModal
@@ -2484,7 +2565,27 @@ export default function App() {
             recentTracks={recentlyPlayed}
             onClose={() => setWrappedStoryOpen(false)}
             onPlayTrack={(t) => {
+              void player.playTrack(t);
+            }}
+            onShareToSocial={(payload) => {
+              setPendingDmMomentText(`${payload.title}: ${payload.subtitle}`);
               setWrappedStoryOpen(false);
+              setActiveTab('social');
+              showToast('Kartu KLYX Wrapped siap dibagikan di KLYX Sosial & DM!');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {birthdayOpen && (
+        <Suspense fallback={null}>
+          <BirthdayCelebrationModal
+            open={birthdayOpen}
+            listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
+            birthDate={preferences.birthDate}
+            recentTracks={recentlyPlayed}
+            onClose={() => setBirthdayOpen(false)}
+            onPlayTrack={(t) => {
               void player.playTrack(t);
             }}
           />
@@ -2765,6 +2866,10 @@ export default function App() {
             onOpenWrappedStory={() => setWrappedStoryOpen(true)}
             onOpenTimeCapsule={() => setTimeCapsuleOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
+            onSimulateBirthday={() => {
+              setSimulateBirthdayActive(true);
+              setBirthdayOpen(true);
+            }}
           />
         </Suspense>
       )}
@@ -2790,6 +2895,10 @@ export default function App() {
             onOpenEq={() => setEqOpen(true)}
             onOpenBooster={() => setBoosterOpen(true)}
             onOpenProfile={() => setProfileOpen(true)}
+            onSimulateBirthday={() => {
+              setSimulateBirthdayActive(true);
+              setBirthdayOpen(true);
+            }}
             boostPercent={player.boostPercent}
             initialFocusSection={settingsFocusSection}
             playbackDiagnostics={{

@@ -432,12 +432,10 @@ describe('Home Curation Quality & Non-Music Broadcast Filtering', () => {
       ],
       []
     );
-    expect(curated.onlineShelves[0].tracks[0].id).toBe('shared-1');
-    expect(curated.onlineShelves[0].tracks.length).toBeGreaterThanOrEqual(8);
-    expect(curated.onlineShelves[1].tracks[0].id).toBe('u2');
-    expect(curated.onlineShelves[1].tracks.some((t) => t.id === 'shared-1')).toBe(false);
-    const shelf1Ids = new Set(curated.onlineShelves[0].tracks.map((t) => t.id));
-    expect(curated.onlineShelves[1].tracks.every((t) => !shelf1Ids.has(t.id))).toBe(true);
+    // Cross-shelf dedupe keeps each song in only one shelf and NEVER injects synthetic studio filler while online
+    expect(curated.onlineShelves[0].tracks.map((t) => t.id)).toEqual(['shared-1']);
+    expect(curated.onlineShelves[1].tracks.map((t) => t.id)).toEqual(['u2']);
+    expect(curated.onlineShelves.flatMap((s) => s.tracks).every((t) => t.source !== 'studio')).toBe(true);
 
     // Pre-resolve next queued track in the final 15 seconds of playback
     expect(

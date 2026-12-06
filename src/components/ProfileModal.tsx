@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Cake,
   Camera,
   Check,
   ChevronRight,
@@ -63,6 +64,7 @@ export interface ProfileModalProps {
   onOpenWrappedStory?: () => void;
   onOpenTimeCapsule?: () => void;
   onOpenSettings?: () => void;
+  onSimulateBirthday?: () => void;
 }
 
 const VISIBILITY_OPTIONS: Array<{
@@ -105,6 +107,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onOpenWrappedStory,
   onOpenTimeCapsule,
   onOpenSettings,
+  onSimulateBirthday,
 }) => {
   const authState = useAuthState();
   const [spotifyStatus, setSpotifyStatus] = useState<SpotifyCatalogStatus | null>(null);
@@ -115,6 +118,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [editOpen, setEditOpen] = useState(false);
   const [draftName, setDraftName] = useState(userProfile?.name || preferences.listenerName);
   const [draftBio, setDraftBio] = useState(preferences.listenerBio || '');
+  const [draftBirthDate, setDraftBirthDate] = useState(preferences.birthDate || '');
   const [draftAura, setDraftAura] = useState<AuraPreset>(preferences.auraPreset || 'auto');
   const [draftVisibility, setDraftVisibility] = useState<ProfileVisibility>(
     preferences.profileVisibility || 'friends'
@@ -125,6 +129,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (!open) return;
     setDraftName(userProfile?.name || preferences.listenerName || 'Pendengar');
     setDraftBio(preferences.listenerBio || '');
+    setDraftBirthDate(preferences.birthDate || '');
     setDraftAura(preferences.auraPreset || 'auto');
     setDraftVisibility(preferences.profileVisibility || 'friends');
     setProfileSavedMsg(null);
@@ -132,6 +137,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   }, [
     open,
     preferences.auraPreset,
+    preferences.birthDate,
     preferences.listenerBio,
     preferences.listenerName,
     preferences.profileVisibility,
@@ -233,6 +239,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     onUpdatePreferences({
       listenerName: cleanName,
       listenerBio: cleanBio,
+      birthDate: draftBirthDate.trim(),
       auraPreset: draftAura,
       profileVisibility: draftVisibility,
     });
@@ -417,6 +424,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           value={draftBio}
                           onChange={(e) => setDraftBio(e.target.value.slice(0, 120))}
                           placeholder="Lagi suka dengerin indie malam..."
+                          className="w-full h-10 px-3 rounded-xl bg-[#121212] border border-white/12 text-xs text-white focus:outline-none focus:border-[var(--takt-accent)]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <label
+                          htmlFor="klyx-profile-birthdate"
+                          className="text-xs font-medium text-white/80 flex items-center justify-between"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Cake className="w-3.5 h-3.5 text-[#B8F21D]" />
+                            <span>Tanggal Lahir (Opsional · DD/MM/YYYY)</span>
+                          </span>
+                          {onSimulateBirthday && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(8);
+                                onClose();
+                                onSimulateBirthday();
+                              }}
+                              className="text-[11px] font-semibold text-[#B8F21D] hover:underline cursor-pointer"
+                            >
+                              Simulasikan Ulang Tahun Hari Ini
+                            </button>
+                          )}
+                        </label>
+                        <input
+                          id="klyx-profile-birthdate"
+                          type="date"
+                          value={draftBirthDate}
+                          onChange={(e) => setDraftBirthDate(e.target.value)}
                           className="w-full h-10 px-3 rounded-xl bg-[#121212] border border-white/12 text-xs text-white focus:outline-none focus:border-[var(--takt-accent)]"
                         />
                       </div>

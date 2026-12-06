@@ -438,10 +438,12 @@ export function buildHomeCuratedSections(
     }
   }
 
-  // Backfill from BUILTIN_STUDIO_TRACKS when online catalog is sparse so every shelf fills grid columns cleanly (8–12 tracks)
+  // NEVER backfill synthetic studio placeholder tracks into online Home shelves!
+  // Only fall back to offline builtin tracks when truly offline (`navigator.onLine === false`).
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   for (let i = 0; i < onlineShelves.length; i++) {
     const sh = onlineShelves[i];
-    if (sh.tracks.length >= 8) {
+    if (!isOffline || sh.tracks.length >= 8) {
       onlineShelves[i] = { ...sh, tracks: sh.tracks.slice(0, 12) };
       continue;
     }
@@ -514,5 +516,30 @@ export function buildHomeCuratedSections(
     studioShelves,
     quickPicks,
     recommendedTracks: diversifiedRecommended,
+  };
+}
+
+export interface FestivalShelfDescriptor {
+  id: string;
+  title: string;
+  subtitle: string;
+  query: string;
+  seeds: string[];
+  mode: 'all';
+}
+
+export function buildFestivalShelfSpec(festival: {
+  shelfId: string;
+  shelfTitle: string;
+  shelfSubtitle: string;
+  shelfSeeds: string[];
+}): FestivalShelfDescriptor {
+  return {
+    id: festival.shelfId,
+    title: festival.shelfTitle,
+    subtitle: festival.shelfSubtitle,
+    query: festival.shelfSeeds[0] || festival.shelfTitle,
+    seeds: festival.shelfSeeds,
+    mode: 'all',
   };
 }

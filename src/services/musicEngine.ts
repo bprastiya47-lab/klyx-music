@@ -186,6 +186,7 @@ export async function fetchHomeShelves(
       title: string;
       subtitle: string;
       query: string;
+      seedQueries: readonly string[];
       mode: SearchFilterMode;
     }> = [
       {
@@ -193,13 +194,14 @@ export async function fetchHomeShelves(
         title: regionCode === 'GLOBAL' ? 'Trending Global' : `Trending di ${reg.label}`,
         subtitle: `Lagu paling banyak diputar saat ini (${reg.label})`,
         query: reg.trendingQuery,
-        mode: 'all',
-      },
-      {
-        id: 'pop-world',
-        title: 'Pop Dunia & Viral',
-        subtitle: 'Hits pop internasional, rilisan baru, dan lagu viral global',
-        query: 'global pop hits music 2025',
+        seedQueries: [
+          'Tulus - Hati-Hati di Jalan',
+          'Bernadya - Satu Bulan',
+          'Mahalini - Sial',
+          'Hindia - Evaluasi',
+          'Juicy Luicy - Lantas',
+          'Sal Priadi - Gala Bunga Matahari',
+        ],
         mode: 'all',
       },
       {
@@ -207,27 +209,99 @@ export async function fetchHomeShelves(
         title: reg.localShelfTitle,
         subtitle: reg.localShelfSubtitle,
         query: reg.localShelfQuery,
+        seedQueries: [
+          'Happy Asmara - Rungkad Koplo',
+          'Denny Caknan - Bojo Loro',
+          'Gilga Sahid - Nemeni',
+          'Didi Kempot - Pamer Bojo',
+          'Near - Kar Na Su Sayang',
+          'Fauzana - Ciinan Bana',
+        ],
+        mode: 'all',
+      },
+      {
+        id: 'pop-world',
+        title: 'Pop Dunia & Viral',
+        subtitle: 'Hits pop internasional, rilisan baru, dan lagu viral global',
+        query: 'global pop hits music',
+        seedQueries: [
+          'The Weeknd - Blinding Lights',
+          'Bruno Mars - Die With A Smile',
+          'Billie Eilish - Birds of a Feather',
+          'Taylor Swift - Cruel Summer',
+          'Dua Lipa - Levitating',
+          'Sabrina Carpenter - Espresso',
+        ],
+        mode: 'all',
+      },
+      {
+        id: 'kpop-korean-hits',
+        title: 'K-Pop & Korean Hits',
+        subtitle: 'Chart Korea Selatan, K-Pop populer, dan rilisan terbaru',
+        query: 'kpop hits korea music',
+        seedQueries: [
+          'BTS - Dynamite',
+          'BLACKPINK - How You Like That',
+          'NewJeans - Super Shy',
+          'ROSÉ & Bruno Mars - APT.',
+          'IU - Lilac',
+          'aespa - Supernova',
+        ],
         mode: 'all',
       },
       {
         id: 'hiphop-rnb-global',
         title: 'Hip-Hop & R&B Global',
         subtitle: 'Hits rap internasional, R&B modern, dan kolaborasi populer',
-        query: 'hip hop rnb top hits',
+        query: 'hip hop rnb hits',
+        seedQueries: [
+          'SZA - Kill Bill',
+          'Frank Ocean - Pink + White',
+          'Daniel Caesar - Best Part',
+          'NIKI - lowkey',
+          'Kendrick Lamar - HUMBLE.',
+          'Travis Scott - SICKO MODE',
+        ],
         mode: 'all',
       },
       {
-        id: 'remix-electronic',
-        title: 'Electronic & Dance Hits',
-        subtitle: 'EDM, house, dance pop, dan remix populer lintas negara',
-        query: 'electronic dance pop remix hits',
-        mode: 'remix',
+        id: 'afrobeats-amapiano',
+        title: 'Afrobeats & Amapiano',
+        subtitle: 'Ritme Afrika modern, Afrobeats, dan Amapiano populer',
+        query: 'afrobeats amapiano hits',
+        seedQueries: [
+          'Burna Boy - Last Last',
+          'Wizkid - Essence',
+          'Rema - Calm Down',
+          'Tems - Free Mind',
+          'Asake - Lonely At The Top',
+        ],
+        mode: 'all',
       },
       {
-        id: 'indie-alternative',
-        title: 'Indie & Alternative',
-        subtitle: 'Lagu indie pop, alternative, dan favorit pendengar masa kini',
-        query: 'indie pop alternative hits',
+        id: 'bollywood-indipop',
+        title: 'Bollywood & Indi-Pop',
+        subtitle: 'Hits Hindi, Punjabi, dan musik film India populer',
+        query: 'bollywood hindi hits',
+        seedQueries: [
+          'Arijit Singh - Kesariya',
+          'Arijit Singh - Tum Hi Ho',
+          'AP Dhillon - Excuses',
+          'Dil Se - Chaiyya Chaiyya',
+        ],
+        mode: 'all',
+      },
+      {
+        id: 'arab-khaleeji',
+        title: 'Arab & Khaleeji',
+        subtitle: 'Pop Arab modern, Khaleeji, dan melodi Timur Tengah',
+        query: 'arabic pop music hits',
+        seedQueries: [
+          'Amr Diab - Tamally Maak',
+          'Nancy Ajram - Ah W Noss',
+          'Maher Zain - Rahmatun Lil Alameen',
+          'Fairuz - Kifik Inta',
+        ],
         mode: 'all',
       },
     ];
@@ -242,19 +316,43 @@ export async function fetchHomeShelves(
           expandUnofficial: false,
           excludeArchive: true,
         });
-        return { spec, outcome };
+        let collected = dedupeHomeTracks(outcome.tracks);
+
+        // If primary query returned fewer than 8 real tracks, concurrently hydrate from concrete Artist - Track seeds
+        if (collected.length < 8 && spec.seedQueries.length > 0) {
+          const seedSettled = await Promise.allSettled(
+            spec.seedQueries.slice(0, 6).map((sq) =>
+              searchAllSources(sq, {
+                mode: spec.mode,
+                limit: 3,
+                regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+                language: reg.lang,
+                expandUnofficial: false,
+                excludeArchive: true,
+              })
+            )
+          );
+          const extra: Track[] = [];
+          for (const s of seedSettled) {
+            if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
+              extra.push(...s.value.tracks);
+            }
+          }
+          collected = dedupeHomeTracks([...collected, ...extra]);
+        }
+
+        return { spec, tracks: collected.slice(0, 12) };
       })
     );
 
     const onlineShelves: HomeShelf[] = [];
-    for (const { spec, outcome } of results) {
-      const cleanTracks = dedupeHomeTracks(outcome.tracks);
-      if (cleanTracks.length > 0) {
+    for (const { spec, tracks } of results) {
+      if (tracks.length > 0) {
         onlineShelves.push({
           id: spec.id,
           title: spec.title,
           subtitle: spec.subtitle,
-          tracks: cleanTracks,
+          tracks,
           query: spec.query,
           mode: spec.mode,
           regionCode,

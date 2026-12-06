@@ -699,7 +699,7 @@ if (!gotLock) {
   function setupAutoUpdater() {
     if (!autoUpdater || !app.isPackaged) return;
     try {
-      autoUpdater.autoDownload = false;
+      autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
       autoUpdater.allowPrerelease = false;
 
@@ -725,11 +725,18 @@ if (!gotLock) {
         sendUpdaterEvent({ status: 'error' });
       });
 
-      setTimeout(() => {
-        autoUpdater.checkForUpdates().catch((err) => {
+      const runBgCheck = () => {
+        const checkPromise =
+          typeof autoUpdater.checkForUpdatesAndNotify === 'function'
+            ? autoUpdater.checkForUpdatesAndNotify()
+            : autoUpdater.checkForUpdates();
+        Promise.resolve(checkPromise).catch((err) => {
           writeLog('WARN', `Update check skipped: ${err instanceof Error ? err.message : String(err)}`);
         });
-      }, 6000);
+      };
+
+      setTimeout(runBgCheck, 6000);
+      setInterval(runBgCheck, 30 * 60 * 1000);
     } catch (err) {
       writeLog('WARN', `Failed to initialize auto-updater: ${err.message}`);
     }

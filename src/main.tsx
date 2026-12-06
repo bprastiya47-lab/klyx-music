@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { purgeStaleWorkboxCaches } from './services/autoUpdater';
 import './index.css';
 
 const isNativeCapacitor = Capacitor.isNativePlatform();
@@ -40,10 +41,29 @@ if (isNativeCapacitor || isElectronDesktop) {
   if (canRegisterSw) {
     const updateSW = registerSW({
       immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        // Silently check for updated PWA builds every 15 minutes
+        window.setInterval(() => {
+          if (navigator.onLine) {
+            registration.update().catch(() => {});
+          }
+        }, 15 * 60 * 1000);
+      },
       onNeedRefresh() {
+        // Purge stale workbox caches BEFORE activating updated SW so old/new chunks never clash
+        void purgeStaleWorkboxCaches()
+          .then(() => updateSW(true))
+          .catch(() => {});
         window.dispatchEvent(
           new CustomEvent('takt:sw-update-available', {
-            detail: { reload: () => updateSW(true) },
+            detail: {
+              reload: () => {
+                void purgeStaleWorkboxCaches().finally(() => {
+                  void updateSW(true);
+                });
+              },
+            },
           })
         );
       },

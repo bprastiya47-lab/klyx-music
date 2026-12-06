@@ -70,6 +70,10 @@ import { loadKidsModeConfig } from '../services/kidsMode';
 import { loadPrivateSourceConfig } from '../services/privateSource';
 import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  FESTIVAL_PREVIEW_OPTIONS,
+  type FestivalPreviewMode,
+} from '../utils/festivalThemes';
 
 interface SettingsModalProps {
   open: boolean;
@@ -86,6 +90,7 @@ interface SettingsModalProps {
   onOpenEq?: () => void;
   onOpenBooster?: () => void;
   onOpenProfile?: () => void;
+  onSimulateBirthday?: () => void;
   boostPercent?: number;
   initialFocusSection?: 'diagnostics' | null;
   playbackDiagnostics?: {
@@ -169,6 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenEq,
   onOpenBooster,
   onOpenProfile,
+  onSimulateBirthday,
   boostPercent = 100,
   initialFocusSection = null,
   playbackDiagnostics,
@@ -795,6 +801,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           style={{ backgroundColor: ac.dot }}
                         />
                       ))}
+                    </div>
+                  </div>
+
+                  {/* Tema Perayaan Otomatis & Preview */}
+                  <div className="px-5 py-4 space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Tema Perayaan Otomatis</p>
+                        <p className="text-xs text-white/50">
+                          Tampilkan aksen, sapaan &amp; rak musik otomatis saat hari raya dan ulang tahunmu
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={preferences.autoFestivalTheme !== false}
+                        onChange={() =>
+                          onUpdatePreferences({
+                            autoFestivalTheme: !(preferences.autoFestivalTheme !== false),
+                          })
+                        }
+                        label="Tema Perayaan Otomatis"
+                      />
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                      <label
+                        htmlFor="klyx-festival-preview"
+                        className="text-xs font-medium text-white/75"
+                      >
+                        Preview Tema Perayaan
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <select
+                          id="klyx-festival-preview"
+                          value={preferences.festivalThemePreview || 'auto'}
+                          onChange={(e) => {
+                            const val = e.target.value as FestivalPreviewMode;
+                            onUpdatePreferences({ festivalThemePreview: val });
+                            if (val === 'birthday' && onSimulateBirthday) {
+                              onClose();
+                              onSimulateBirthday();
+                            }
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#121212] border border-white/15 text-xs text-white focus:outline-none focus:border-[#B8F21D]"
+                        >
+                          {FESTIVAL_PREVIEW_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id} className="bg-[#121212] text-white">
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </div>
 

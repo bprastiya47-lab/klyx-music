@@ -625,19 +625,41 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }));
   }, [artist, currentTrack, loadedCovers, selectedTrackIds, trackPool, trackTitle]);
 
+  const primaryStudioTrack = useMemo(
+    () =>
+      pickedStudioTracks[0] ||
+      trackPool.find((t) => t.id === selectedTrackIds[0]) ||
+      currentTrack ||
+      trackPool[0] ||
+      null,
+    [currentTrack, pickedStudioTracks, selectedTrackIds, trackPool]
+  );
+
+  const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'KLYX Audio';
+  const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar KLYX';
+
   const parsedLines = useMemo(() => {
     const lines = lyricsText
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
       .slice(0, 4);
-    return lines.length > 0 ? lines : ['Dengarkan musik tanpa batas'];
-  }, [lyricsText]);
+    if (lines.length > 0) return lines;
+    return [activeStudioTitle, activeStudioArtist].filter(Boolean);
+  }, [activeStudioArtist, activeStudioTitle, lyricsText]);
 
-  const activeCoverImg = currentTrack ? loadedCovers[currentTrack.id] || null : null;
+  const activeCoverImg =
+    (primaryStudioTrack && loadedCovers[primaryStudioTrack.id]) ||
+    (currentTrack && loadedCovers[currentTrack.id]) ||
+    null;
   const trackBpm = useMemo(
-    () => (currentTrack ? analyzeTrackPsychology(currentTrack).estimatedBpm : 116),
-    [currentTrack]
+    () =>
+      primaryStudioTrack
+        ? analyzeTrackPsychology(primaryStudioTrack).estimatedBpm
+        : currentTrack
+          ? analyzeTrackPsychology(currentTrack).estimatedBpm
+          : 116,
+    [currentTrack, primaryStudioTrack]
   );
 
   const actualClipLenSec = Math.max(1, endSec - startSec);
@@ -648,8 +670,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     (forExport = false) => ({
       template: reelsTemplate,
       aspect: videoAspect,
-      trackTitle: trackTitle || 'KLYX Audio',
-      artist: artist || 'Pendengar KLYX',
+      trackTitle: activeStudioTitle,
+      artist: activeStudioArtist,
       bpm: trackBpm,
       lyricLines: parsedLines,
       coverImage: activeCoverImg,
@@ -679,8 +701,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     }),
     [
       activeCoverImg,
+      activeStudioArtist,
+      activeStudioTitle,
       actualClipLenSec,
-      artist,
       beatEffect,
       beatIntensity,
       bodyMotionFilter,
@@ -701,7 +724,6 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       songDuration,
       startSec,
       trackBpm,
-      trackTitle,
       videoAspect,
       videoReady,
     ]
@@ -1661,8 +1683,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </div>
       )}
 
-      {/* CENTER INTERACTIVE PREVIEW STAGE (~65%) */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 bg-[#090909] overflow-hidden">
+      {/* CENTER INTERACTIVE PREVIEW STAGE (Large 52vh / max-h-[460px] crisp canvas) */}
+      <div className="relative flex-1 min-h-[48vh] h-[52vh] flex items-center justify-center p-2.5 sm:p-4 bg-[#060606] overflow-hidden">
         {/* Brush Mode Floating Pill */}
         {brushMode !== 'off' && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
@@ -1683,73 +1705,46 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           onPointerMove={handleCanvasPointerMove}
           onPointerUp={handleCanvasPointerUp}
           onPointerCancel={handleCanvasPointerUp}
-          className={`max-h-full max-w-full w-auto h-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+          className={`h-full max-h-[460px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
             brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
           }`}
         />
       </div>
 
-      {/* CLEAN BOTTOM DOCK (~35%): 5 ICON TABS */}
-      <div className="shrink-0 max-h-[46vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
-        {/* AUDIO CLIP TRIMMER — Song Section Chopper (Intro/Verse/Chorus/Bridge/Outro) + Viral Motion Quick Presets */}
+      {/* CLEAN BOTTOM DOCK: 5 ICON TABS */}
+      <div className="shrink-0 max-h-[40vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
+        {/* AUDIO CLIP TRIMMER — Song Section Chopper (Intro/Verse/Chorus/Bridge/Outro) */}
         <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.07] shrink-0 space-y-1.5">
-          <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-            <div className="flex items-center gap-1 shrink-0">
-              {(
-                [
-                  ['intro', 'Intro', 0.0],
-                  ['verse', 'Verse', 0.18],
-                  ['chorus', 'Chorus', 0.38],
-                  ['bridge', 'Bridge', 0.62],
-                  ['outro', 'Outro', 0.8],
-                ] as const
-              ).map(([segId, segLabel, ratio]) => (
-                <button
-                  key={segId}
-                  type="button"
-                  disabled={recordingVideo}
-                  onClick={() => {
-                    triggerHaptic(4);
-                    setActiveSegment(segId);
-                    const targetSec = Math.max(0, Math.min(Math.max(0, songDuration - clipLength), Math.round(songDuration * ratio)));
-                    setClipStartSec(targetSec);
-                    playback?.seekTo(targetSec);
-                  }}
-                  className={`h-6 px-2.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
-                    activeSegment === segId
-                      ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
-                      : 'bg-[#090909] text-white/70 border-white/[0.12] hover:text-white'
-                  }`}
-                >
-                  {segLabel}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              {(
-                [
-                  ['poster-3d', 'Poster 3D'],
-                  ['lockscreen-lyrics', 'iOS Lockscreen & Dynamic Island'],
-                  ['coding-lyrics-3d', '3D Tilted IDE Code Lyric'],
-                ] as const
-              ).map(([tplId, tplLabel]) => (
-                <button
-                  key={tplId}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(5);
-                    setReelsTemplate(tplId);
-                  }}
-                  className={`h-6 px-2.5 rounded-full text-[10px] font-bold border whitespace-nowrap cursor-pointer transition-colors ${
-                    reelsTemplate === tplId
-                      ? 'bg-[#B8F21D]/20 text-[#B8F21D] border-[#B8F21D]/60'
-                      : 'bg-white/[0.04] text-white/65 border-white/10 hover:text-white'
-                  }`}
-                >
-                  {tplLabel}
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {(
+              [
+                ['intro', 'Intro', 0.0],
+                ['verse', 'Verse', 0.18],
+                ['chorus', 'Chorus', 0.38],
+                ['bridge', 'Bridge', 0.62],
+                ['outro', 'Outro', 0.8],
+              ] as const
+            ).map(([segId, segLabel, ratio]) => (
+              <button
+                key={segId}
+                type="button"
+                disabled={recordingVideo}
+                onClick={() => {
+                  triggerHaptic(4);
+                  setActiveSegment(segId);
+                  const targetSec = Math.max(0, Math.min(Math.max(0, songDuration - clipLength), Math.round(songDuration * ratio)));
+                  setClipStartSec(targetSec);
+                  playback?.seekTo(targetSec);
+                }}
+                className={`h-6 px-2.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer shrink-0 ${
+                  activeSegment === segId
+                    ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                    : 'bg-[#090909] text-white/70 border-white/[0.12] hover:text-white'
+                }`}
+              >
+                {segLabel}
+              </button>
+            ))}
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">

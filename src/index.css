@@ -457,3 +457,70 @@ button,
 button:active:not(:disabled) {
   transform: scale(0.975);
 }
+
+/* ============================================================================
+   KLYX Wrapped Story, Birthday Confetti, & Seasonal Festival Micro-Animations
+   ============================================================================ */
+@keyframes klyx-eq-bounce {
+  0%, 100% { transform: scaleY(0.26); }
+  50% { transform: scaleY(1); }
+}
+
+.klyx-eq-bar {
+  transform-origin: bottom;
+  animation: klyx-eq-bounce 0.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes klyx-aura-breathe {
+  0%, 100% { transform: scale(0.95) rotate(0deg); opacity: 0.85; }
+  50% { transform: scale(1.07) rotate(12deg); opacity: 1; }
+}
+
+.klyx-aura-orb {
+  animation: klyx-aura-breathe 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes klyx-star-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+.klyx-star {
+  animation: klyx-star-twinkle 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes klyx-confetti-fall {
+  0% { transform: translate3d(0, -16px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  90% { opacity: 0.9; }
+  100% { transform: translate3d(var(--confetti-dx, 24px), 108vh, 0) rotate(540deg); opacity: 0; }
+}
+
+.klyx-confetti-piece {
+  animation: klyx-confetti-fall var(--confetti-dur, 4.2s) cubic-bezier(0.2, 0.7, 0.35, 1) var(--confetti-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes klyx-snow-drift {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+  20% { opacity: 0.85; }
+  100% { transform: translate3d(18px, 120px, 0); opacity: 0; }
+}
+
+.klyx-festival-particle {
+  animation: klyx-snow-drift var(--fp-dur, 4.5s) linear var(--fp-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .klyx-eq-bar,
+  .klyx-aura-orb,
+  .klyx-star,
+  .klyx-confetti-piece,
+  .klyx-festival-particle {
+    animation: none !important;
+  }
+}

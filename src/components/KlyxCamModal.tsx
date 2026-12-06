@@ -854,8 +854,6 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     a.remove();
   };
 
-  if (!open) return null;
-
   const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
     triggerHaptic(10);
     poseBurstRef.current = { kind, triggeredAt: performance.now() };
@@ -886,6 +884,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       setSongSearching(false);
     }
   }, []);
+
+  if (!open) return null;
 
   const currentAspectMeta =
     CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
@@ -1247,41 +1247,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               {LYRIC_FILTERS.map((f) => {
                 const selected = activeFilter === f.id;
                 const avail = getFilterAvailability(f.id, faceAnchor, faceTrackingEnabled);
-                const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
-    triggerHaptic(10);
-    poseBurstRef.current = { kind, triggeredAt: performance.now() };
-    if (kind === 'palm') {
-      setViralIphoneFilter(true);
-      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
-    } else {
-      setPoseLineOffset((v) => v + 1);
-      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
-    }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
-
-  const handleCamSongSearch = useCallback(async (q: string) => {
-    setSongSearchQuery(q);
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setSongSearchResults([]);
-      return;
-    }
-    setSongSearching(true);
-    try {
-      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
-      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } catch {
-      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } finally {
-      setSongSearching(false);
-    }
-  }, []);
-
-  const currentAspectMeta =
-    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
-
-  return (
+                return (
                   <button
                     key={f.id}
                     type="button"
