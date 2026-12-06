@@ -32,6 +32,7 @@ export interface PkcePair {
 
 export interface AuthProviderStatus {
   googleConfigured: boolean;
+  discordConfigured: boolean;
   spotifyConfigured: boolean;
   supabaseConfigured: boolean;
 }
@@ -42,6 +43,7 @@ export interface UserAuthProfile {
   avatarUrl: string | null;
   providers: {
     google?: boolean;
+    discord?: boolean;
     spotify?: boolean;
   };
   syncedAt?: number;
@@ -73,6 +75,7 @@ export function getAuthProviderStatus(env?: Record<string, string | undefined>):
   const supabaseConfigured = isSupabaseConfigured(src);
   return {
     googleConfigured: Boolean(src.VITE_GOOGLE_CLIENT_ID?.trim() || supabaseConfigured),
+    discordConfigured: supabaseConfigured,
     spotifyConfigured: Boolean(src.VITE_SPOTIFY_CLIENT_ID?.trim() || supabaseConfigured),
     supabaseConfigured,
   };
@@ -378,7 +381,7 @@ async function openExternalOAuthUrl(url: string, isNative: boolean): Promise<{ o
 }
 
 export async function startOAuthLogin(
-  provider: 'google' | 'spotify',
+  provider: 'google' | 'discord' | 'spotify',
   options?: { googleExtraScope?: 'locker' | 'youtube' }
 ): Promise<{ started: boolean; message?: string }> {
   const env =
@@ -464,6 +467,26 @@ export async function startOAuthLogin(
     return opened.ok ? { started: true } : { started: false, message: opened.error };
   }
 
+  if (provider === 'discord') {
+    if (!isSupabaseConfigured(env)) {
+      return {
+        started: false,
+        message: 'Login Discord membutuhkan konfigurasi Supabase pada build ini. Gunakan Google atau Email OTP.',
+      };
+    }
+    const res = await supabase.auth.signInWithOAuth({
+      provider: 'discord',
+      options: {
+        redirectTo: redirectUri,
+        scopes: 'identify email',
+      },
+    });
+    if (res.error) {
+      return { started: false, message: res.error };
+    }
+    return { started: true };
+  }
+
   if (isSupabaseConfigured(env)) {
     const res = await supabase.auth.signInWithOAuth({
       provider: 'spotify',
@@ -511,7 +534,7 @@ export async function startOAuthLogin(
  * playlist reading never overwrites an existing Google/Email KLYX account session.
  */
 export async function startLinkProvider(
-  provider: 'spotify' | 'google',
+  provider: 'spotify' | 'google' | 'discord',
   options?: { googleExtraScope?: 'locker' | 'youtube' }
 ): Promise<{ started: boolean; message?: string }> {
   const env =
@@ -579,6 +602,24 @@ export async function handleOAuthCallback(
       queryParams.get('error_description') ||
       hashParams.get('error_description') ||
       oauthError;
+    const isLegacySpotifyDisabled =
+      /spotify/i.test(desc) ||
+      (/provider is not enabled/i.test(desc) && !/google|discord/i.test(desc));
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        window.history.replaceState({}, document.title, '/');
+      } catch {
+        // ignore
+      }
+    }
+    if (isLegacySpotifyDisabled) {
+      return {
+        handled: true,
+        error: true,
+        message:
+          'Login Spotify sudah digantikan oleh Discord & Google. Untuk playlist Spotify, tempel tautan publik langsung di tab Playlist tanpa login.',
+      };
+    }
     return {
       handled: true,
       error: true,

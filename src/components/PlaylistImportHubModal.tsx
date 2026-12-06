@@ -50,10 +50,15 @@ const HUB_CARDS: Array<{
   badge?: string;
 }> = [
   {
+    id: 'link',
+    title: 'Tempel Link Playlist Spotify (Tanpa Login)',
+    subtitle: 'Impor instan playlist/album publik Spotify atau YouTube + tombol Sinkronkan Ulang 1-klik.',
+    badge: 'Tercepat · Tanpa Login',
+  },
+  {
     id: 'file',
     title: 'Berkas (CSV / JSON / M3U / TXT)',
-    subtitle: 'Exportify, unduhan data Spotify, atau berkas playlist lokal — 100% di perangkat.',
-    badge: 'Direkomendasikan',
+    subtitle: 'Exportify, unduhan data Spotify (>100 lagu), atau berkas playlist lokal — 100% di perangkat.',
   },
   {
     id: 'text',
@@ -61,14 +66,9 @@ const HUB_CARDS: Array<{
     subtitle: 'Tempel daftar lagu "Artis - Judul" satu baris per lagu.',
   },
   {
-    id: 'link',
-    title: 'Tautan Publik',
-    subtitle: 'URL playlist publik YouTube atau Spotify (jujur jika dibatasi embed).',
-  },
-  {
     id: 'spotify',
     title: 'Spotify (Mode Pribadi)',
-    subtitle: 'Pemilik & maks. 5 akun uji terdaftar (kebijakan Spotify 2026).',
+    subtitle: 'Opsional: khusus akun pengembang/uji terdaftar (kebijakan Spotify 2026).',
   },
 ];
 
@@ -78,7 +78,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
   onImportBundles,
   onImportPublicUrl,
 }) => {
-  const [activeTab, setActiveTab] = useState<ImportHubTab>('file');
+  const [activeTab, setActiveTab] = useState<ImportHubTab>('link');
 
   // File import state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -482,18 +482,32 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
             </form>
           )}
 
-          {/* 3. TAUTAN PUBLIK */}
+          {/* 1. TEMPEL LINK PLAYLIST SPOTIFY (TANPA LOGIN) */}
           {activeTab === 'link' && (
-            <form onSubmit={(e) => void handleLinkSubmit(e)} className="space-y-3">
-              <p className="text-xs text-white/65 leading-relaxed">
-                Tempel tautan playlist <strong className="text-white/90">publik</strong> dari YouTube atau Spotify. Halaman embed publik Spotify dapat membatasi jumlah lagu yang terlihat — jika terpotong, KLYX akan melaporkannya secara jujur.
-              </p>
+            <form onSubmit={(e) => void handleLinkSubmit(e)} className="space-y-3.5">
+              <div className="rounded-2xl bg-[#B8F21D]/[0.07] border border-[#B8F21D]/25 p-3.5 space-y-2">
+                <p className="text-xs font-bold text-[#B8F21D] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Impor Instan Playlist / Album Publik Spotify (Tanpa Login)</span>
+                </p>
+                <ol className="text-[11.5px] text-white/80 space-y-1 list-decimal list-inside leading-relaxed">
+                  <li>
+                    Buka playlist di Spotify → ubah ke <strong className="text-white">Publik</strong>
+                  </li>
+                  <li>
+                    Ketuk <strong className="text-white">Bagikan → Salin Link</strong> (<code>open.spotify.com/playlist/...</code> atau <code>/album/...</code>)
+                  </li>
+                  <li>
+                    <strong className="text-white">Tempel di bawah</strong> — tautan tersimpan untuk tombol <strong className="text-[#B8F21D]">Sinkronkan Ulang</strong> 1-klik kapan saja!
+                  </li>
+                </ol>
+              </div>
               <input
                 type="url"
                 required
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
-                placeholder="https://open.spotify.com/playlist/... atau https://www.youtube.com/playlist?list=..."
+                placeholder="https://open.spotify.com/playlist/... atau https://open.spotify.com/album/..."
                 className="w-full h-11 px-4 rounded-xl bg-[#161917] border border-white/12 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
               />
 

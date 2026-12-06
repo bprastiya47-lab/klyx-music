@@ -222,12 +222,14 @@ export function isSafePlaylistImportUrl(rawUrl: string): SafePlaylistLink | null
     }
 
     if (host === 'open.spotify.com') {
-      const m = parsed.pathname.match(/^\/(playlist|track|album)\/([A-Za-z0-9]{10,40})/);
+      const m = parsed.pathname.match(
+        /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/|embed\/)?(playlist|track|album)\/([A-Za-z0-9]{10,40})/i
+      );
       if (!m) return null;
       return {
         kind: 'spotify',
         url: parsed,
-        spotifyType: m[1] as 'playlist' | 'track' | 'album',
+        spotifyType: m[1].toLowerCase() as 'playlist' | 'track' | 'album',
         spotifyId: m[2],
       };
     }

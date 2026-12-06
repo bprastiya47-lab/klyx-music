@@ -186,6 +186,8 @@ export interface CustomPlaylist {
   isSystemLiked?: boolean;
   importOrigin?: string;
   importNote?: string;
+  sourceUrl?: string;
+  lastSyncedAt?: number;
 }
 
 export interface HomeShelf {

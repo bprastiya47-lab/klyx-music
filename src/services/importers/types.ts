@@ -26,6 +26,8 @@ export interface ImportedTrackEntry {
   isrc?: string;
   /** Original URI/ID for deduplication/debugging (metadata only) */
   externalUri?: string;
+  /** Optional cover art URL from public metadata */
+  artworkUrl?: string;
   /** Original 0-based order index */
   sourceIndex: number;
 }

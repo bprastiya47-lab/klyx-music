@@ -18,6 +18,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Square,
@@ -78,6 +79,9 @@ interface PlaylistsViewProps {
   onImportPlaylistsJson?: (rawJson: string) => void;
   onImportBundles?: (bundles: ParsedPlaylistBundle[]) => void;
   onImportPublicUrl?: (url: string) => Promise<PublicLinkImportFeedback>;
+  onResyncPlaylist?: (
+    playlist: CustomPlaylist
+  ) => Promise<{ ok: boolean; addedCount: number; message: string }>;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
   onDownloadTrack: (track: Track) => void;
@@ -107,6 +111,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onImportPlaylistsJson,
   onImportBundles,
   onImportPublicUrl,
+  onResyncPlaylist,
   onPlayTrack,
   onTogglePlayPause,
   onDownloadTrack,
@@ -118,6 +123,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [resyncingId, setResyncingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showImportHub, setShowImportHub] = useState(false);
   const [pinModalPlaylistId, setPinModalPlaylistId] = useState<string | null>(null);
@@ -491,6 +497,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               {selectedPlaylist.importOrigin && (
                 <p className="text-[11px] font-mono text-[#C4F135]/90 mt-1">
                   {selectedPlaylist.importOrigin}
+                  {selectedPlaylist.lastSyncedAt
+                    ? ` · Sinkron terakhir ${new Date(selectedPlaylist.lastSyncedAt).toLocaleString('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}`
+                    : ''}
                 </p>
               )}
 
@@ -602,6 +616,28 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               })()}
 
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                {selectedPlaylist.sourceUrl && onResyncPlaylist && (
+                  <button
+                    type="button"
+                    disabled={resyncingId === selectedPlaylist.id}
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setResyncingId(selectedPlaylist.id);
+                      void onResyncPlaylist(selectedPlaylist).finally(() => {
+                        setResyncingId((cur) => (cur === selectedPlaylist.id ? null : cur));
+                      });
+                    }}
+                    className="h-11 px-4 rounded-full bg-[#B8F21D]/15 hover:bg-[#B8F21D]/25 border border-[#B8F21D]/40 text-[#B8F21D] font-semibold text-[12.5px] inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${resyncingId === selectedPlaylist.id ? 'animate-spin' : ''}`}
+                    />
+                    <span>
+                      {resyncingId === selectedPlaylist.id ? 'Menyinkronkan...' : 'Sinkronkan Ulang'}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={selectedPlaylist.tracks.length === 0}

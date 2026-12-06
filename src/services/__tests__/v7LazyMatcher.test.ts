@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { isSafePlaylistImportUrl } from '../../lib/proxySecurity';
 import {
   MATCH_AUTO_THRESHOLD,
   MATCH_REVIEW_THRESHOLD,
@@ -325,5 +326,66 @@ describe('Lazy Import Matcher, Quota Budget & Re-Import Merge (I8–I11)', () =>
     expect(formatImportSummaryText(summary)).toBe(
       '1 siap · 1 perlu tinjau · 1 tidak ditemukan'
     );
+  });
+
+  it('supports public Spotify playlist/album URLs (including /intl-id/) and 1-click re-sync via sourceUrl', () => {
+    const plParsed = isSafePlaylistImportUrl(
+      'https://open.spotify.com/intl-id/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc123'
+    );
+    expect(plParsed?.kind).toBe('spotify');
+    expect(plParsed?.spotifyType).toBe('playlist');
+    expect(plParsed?.spotifyId).toBe('37i9dQZF1DXcBWIGoYBM5M');
+
+    const albumParsed = isSafePlaylistImportUrl(
+      'https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj'
+    );
+    expect(albumParsed?.kind).toBe('spotify');
+    expect(albumParsed?.spotifyType).toBe('album');
+
+    const sourceUrl = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+    const batch1 = buildLazyPlaylistTracks(
+      [
+        {
+          title: 'Die With A Smile',
+          artist: 'Lady Gaga & Bruno Mars',
+          artworkUrl: 'https://i.scdn.co/image/cover1',
+          sourceIndex: 0,
+        },
+      ],
+      'Diimpor dari Spotify (tautan publik)'
+    );
+    expect(batch1[0].artworkUrl).toBe('https://i.scdn.co/image/cover1');
+
+    const first = mergeImportedPlaylistIntoLibrary([], {
+      name: 'Today Top Hits',
+      tracks: batch1,
+      importOrigin: 'Diimpor dari Spotify (tautan publik)',
+      sourceUrl,
+      lastSyncedAt: 1_700_000_000_000,
+    });
+    expect(first.targetPlaylist.sourceUrl).toBe(sourceUrl);
+    expect(first.targetPlaylist.lastSyncedAt).toBe(1_700_000_000_000);
+
+    // Even if user renames the playlist locally, re-sync matches by sourceUrl & appends only new tracks
+    const renamed = [{ ...first.targetPlaylist, name: 'Favoritku' }];
+    const batch2 = buildLazyPlaylistTracks(
+      [
+        { title: 'Die With A Smile', artist: 'Lady Gaga & Bruno Mars', sourceIndex: 0 },
+        { title: 'BIRDS OF A FEATHER', artist: 'Billie Eilish', sourceIndex: 1 },
+      ],
+      'Diimpor dari Spotify (tautan publik)'
+    );
+    const resynced = mergeImportedPlaylistIntoLibrary(renamed, {
+      name: 'Today Top Hits',
+      tracks: batch2,
+      importOrigin: 'Diimpor dari Spotify (tautan publik)',
+      sourceUrl,
+      lastSyncedAt: 1_700_000_999_000,
+    });
+    expect(resynced.mergedExisting).toBe(true);
+    expect(resynced.addedCount).toBe(1);
+    expect(resynced.targetPlaylist.name).toBe('Favoritku');
+    expect(resynced.targetPlaylist.lastSyncedAt).toBe(1_700_000_999_000);
+    expect(resynced.targetPlaylist.tracks).toHaveLength(2);
   });
 });

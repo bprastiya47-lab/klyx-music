@@ -276,8 +276,8 @@ export function buildLazyPlaylistTracks(
       album: entry.album,
       genre: 'Impor Playlist',
       duration: entry.durationSec || 0,
-      artworkUrl: null,
-      artworkHdUrl: null,
+      artworkUrl: entry.artworkUrl || null,
+      artworkHdUrl: entry.artworkUrl || null,
       streamUrl: null,
       source: 'youtube',
       providerId: 'lazy-import',
@@ -397,6 +397,8 @@ export function mergeImportedPlaylistIntoLibrary(
     tracks: Track[];
     importOrigin: string;
     importNote?: string;
+    sourceUrl?: string;
+    lastSyncedAt?: number;
   }
 ): {
   playlists: CustomPlaylist[];
@@ -406,11 +408,17 @@ export function mergeImportedPlaylistIntoLibrary(
   skippedDuplicates: number;
 } {
   const normIncomingName = normalizeTextForMatch(incoming.name) || incoming.name.trim().toLowerCase();
-  const matchIdx = existingPlaylists.findIndex(
-    (p) =>
-      !p.isSystemLiked &&
-      (normalizeTextForMatch(p.name) || p.name.trim().toLowerCase()) === normIncomingName
-  );
+  const cleanSourceUrl = incoming.sourceUrl?.trim();
+  let matchIdx = cleanSourceUrl
+    ? existingPlaylists.findIndex((p) => !p.isSystemLiked && p.sourceUrl === cleanSourceUrl)
+    : -1;
+  if (matchIdx < 0) {
+    matchIdx = existingPlaylists.findIndex(
+      (p) =>
+        !p.isSystemLiked &&
+        (normalizeTextForMatch(p.name) || p.name.trim().toLowerCase()) === normIncomingName
+    );
+  }
 
   // Dedupe incoming tracks internally first
   const seenIncoming = new Set<string>();
@@ -453,6 +461,8 @@ export function mergeImportedPlaylistIntoLibrary(
       updatedAt: now,
       importOrigin: incoming.importOrigin || existing.importOrigin,
       importNote: incoming.importNote ?? existing.importNote,
+      sourceUrl: cleanSourceUrl || existing.sourceUrl,
+      lastSyncedAt: incoming.lastSyncedAt ?? (cleanSourceUrl ? now : existing.lastSyncedAt),
     };
 
     const next = existingPlaylists.map((p, i) => (i === matchIdx ? updated : p));
@@ -474,6 +484,8 @@ export function mergeImportedPlaylistIntoLibrary(
     updatedAt: now,
     importOrigin: incoming.importOrigin,
     importNote: incoming.importNote,
+    sourceUrl: cleanSourceUrl,
+    lastSyncedAt: incoming.lastSyncedAt ?? (cleanSourceUrl ? now : undefined),
   };
 
   return {

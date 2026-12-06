@@ -1641,8 +1641,10 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
             artist: string;
             durationSec?: number;
             externalUri?: string;
+            artworkUrl?: string;
           }> = [];
-          let plName = 'Playlist Spotify';
+          let plName = parsed.spotifyType === 'album' ? 'Album Spotify' : 'Playlist Spotify';
+          let coverUrl: string | undefined;
           let totalAvailable = 0;
 
           {
@@ -1664,12 +1666,15 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
                           title?: string;
                           totalCount?: number;
                           tracks?: { total?: number };
+                          coverArt?: { sources?: Array<{ url?: string }> };
+                          visualIdentity?: { image?: Array<{ url?: string }> };
                           artists?: Array<{ name?: string }>;
                           trackList?: Array<{
                             title?: string;
                             subtitle?: string;
                             duration?: number;
                             uri?: string;
+                            imageUrl?: string;
                           }>;
                         };
                       };
@@ -1679,6 +1684,10 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
               };
               const entity = json?.props?.pageProps?.state?.data?.entity;
               plName = entity?.name || entity?.title || plName;
+              coverUrl =
+                entity?.coverArt?.sources?.[0]?.url ||
+                entity?.visualIdentity?.image?.[0]?.url ||
+                undefined;
               if (Array.isArray(entity?.trackList) && entity.trackList.length > 0) {
                 const validRows = entity.trackList.filter((t) => Boolean(t.title));
                 const reportedTotal =
@@ -1688,14 +1697,24 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
                       ? entity.tracks.total
                       : validRows.length;
                 totalAvailable = reportedTotal;
+                const albumArtistFallback =
+                  (entity.artists || [])
+                    .map((a) => a.name)
+                    .filter(Boolean)
+                    .join(', ')
+                    .slice(0, 200) || 'Unknown Artist';
                 rawEntries = validRows.slice(0, 500).map((t) => ({
                   title: String(t.title).trim().slice(0, 200),
-                  artist: String(t.subtitle || '').trim().slice(0, 200) || 'Unknown Artist',
+                  artist: String(t.subtitle || '').trim().slice(0, 200) || albumArtistFallback,
                   durationSec:
                     typeof t.duration === 'number' && t.duration > 0
                       ? Math.round(t.duration > 3600 ? t.duration / 1000 : t.duration)
                       : undefined,
                   externalUri: typeof t.uri === 'string' ? t.uri.slice(0, 120) : undefined,
+                  artworkUrl:
+                    typeof t.imageUrl === 'string' && t.imageUrl.startsWith('https://')
+                      ? t.imageUrl
+                      : coverUrl,
                 }));
               } else if (entity?.title || entity?.name) {
                 totalAvailable = 1;
@@ -1708,6 +1727,7 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
                         .filter(Boolean)
                         .join(', ')
                         .slice(0, 200) || 'Unknown Artist',
+                    artworkUrl: coverUrl,
                   },
                 ];
               }
@@ -1715,14 +1735,21 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
           }
 
           if (rawEntries.length === 0) {
-            const oe = await fetchJsonWithTimeout<{ title?: string }>(
+            const oe = await fetchJsonWithTimeout<{ title?: string; thumbnail_url?: string }>(
               `https://open.spotify.com/oembed?url=${encodeURIComponent(parsed.url.toString())}`,
               3000
             );
             if (oe.title) {
               plName = oe.title;
+              coverUrl = coverUrl || oe.thumbnail_url;
               totalAvailable = 1;
-              rawEntries = [{ title: oe.title.slice(0, 200), artist: 'Unknown Artist' }];
+              rawEntries = [
+                {
+                  title: oe.title.slice(0, 200),
+                  artist: 'Unknown Artist',
+                  artworkUrl: coverUrl,
+                },
+              ];
             }
           }
 
@@ -1734,14 +1761,15 @@ export function registerCatalogRoutes(app: Express, ctx: ServerRouteContext): vo
               (reportedTotal > fetchedCount || fetchedCount >= 100);
             const sourceNote =
               reportedTotal > fetchedCount
-                ? `${fetchedCount} dari ${reportedTotal} lagu terambil dari pratinjau tautan publik Spotify. Untuk impor lengkap tanpa batas, gunakan Berkas (CSV/JSON).`
+                ? `${fetchedCount} dari ${reportedTotal} lagu terambil dari tautan publik Spotify. Untuk impor lengkap >100 lagu, gunakan Berkas (CSV/JSON).`
                 : embedCapped
-                  ? `${fetchedCount} lagu terambil (halaman embed publik Spotify dapat membatasi hingga ~100 lagu). Untuk impor lengkap, gunakan Berkas (CSV/JSON).`
+                  ? `${fetchedCount} lagu terambil (halaman embed publik Spotify membatasi hingga ~100 lagu). Untuk daftar penuh, gunakan Berkas (CSV/JSON).`
                   : `${fetchedCount} dari ${reportedTotal} lagu terambil dari tautan publik Spotify.`;
 
             res.json({
               name: plName.slice(0, 80),
               description: `Diimpor dari Spotify (tautan publik · ${fetchedCount} lagu)`,
+              coverUrl,
               tracks: [],
               rawEntries,
               totalAvailable: reportedTotal,

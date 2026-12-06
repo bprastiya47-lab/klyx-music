@@ -163,7 +163,7 @@ export interface SupabaseAuthSession {
 export interface PendingPkceRecord {
   verifier: string;
   state: string;
-  provider: 'google' | 'spotify';
+  provider: 'google' | 'discord' | 'spotify';
   redirectTo: string;
   createdAt: number;
   kind: 'supabase' | 'standalone';
@@ -337,7 +337,7 @@ export function isSupabaseConfigured(env?: Record<string, string | undefined>): 
 export function buildAuthorizeUrl(
   cfg: SupabaseEnvConfig,
   params: {
-    provider: 'google' | 'spotify';
+    provider: 'google' | 'discord' | 'spotify';
     redirectTo: string;
     codeChallenge: string;
     state?: string;
@@ -441,9 +441,10 @@ export async function hasPendingSupabasePkce(): Promise<boolean> {
 
 function resolveSessionProvider(
   session: SupabaseAuthSession,
-  fallbackProvider?: 'google' | 'spotify'
-): 'google' | 'spotify' {
+  fallbackProvider?: 'google' | 'discord' | 'spotify'
+): 'google' | 'discord' | 'spotify' {
   const appProv = session.user.app_metadata?.provider?.toLowerCase();
+  if (appProv === 'discord') return 'discord';
   if (appProv === 'spotify') return 'spotify';
   if (appProv === 'google') return 'google';
   return fallbackProvider || 'google';
@@ -451,7 +452,7 @@ function resolveSessionProvider(
 
 async function persistSessionTokens(
   session: SupabaseAuthSession,
-  fallbackProvider?: 'google' | 'spotify'
+  fallbackProvider?: 'google' | 'discord' | 'spotify'
 ): Promise<void> {
   const expiresAtMs = session.expires_at
     ? session.expires_at * 1000
@@ -470,9 +471,11 @@ async function persistSessionTokens(
       refreshToken: session.provider_refresh_token || undefined,
       expiresAtMs,
       scope:
-        provider === 'spotify'
-          ? 'playlist-read-private playlist-read-collaborative'
-          : 'https://www.googleapis.com/auth/drive.appdata',
+        provider === 'discord'
+          ? 'identify email'
+          : provider === 'spotify'
+            ? 'playlist-read-private playlist-read-collaborative'
+            : 'https://www.googleapis.com/auth/drive.appdata',
     });
   }
 }
@@ -663,7 +666,7 @@ export function extractProfileMetaFromSession(session: SupabaseAuthSession): {
   email: string;
   avatarUrl: string | null;
   username: string;
-  provider: 'google' | 'spotify';
+  provider: 'google' | 'discord' | 'spotify';
 } {
   const meta = session.user.user_metadata || {};
   const email = session.user.email || '';
@@ -755,7 +758,7 @@ export function resetSupabaseMemoryStateForTests(): void {
 export const supabase = {
   auth: {
     async signInWithOAuth(params: {
-      provider: 'google' | 'spotify';
+      provider: 'google' | 'discord' | 'spotify';
       options?: {
         redirectTo?: string;
         scopes?: string;

@@ -11,6 +11,7 @@ import { checkAndRequestPersistentStorage } from '../storagePersistence';
 
 export type TokenProvider =
   | 'google'
+  | 'discord'
   | 'spotify'
   | 'youtube_music'
   | 'supabase'

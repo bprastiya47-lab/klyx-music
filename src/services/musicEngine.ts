@@ -1642,7 +1642,9 @@ export async function importPublicPlaylist(url: string): Promise<{
       artist: string;
       durationSec?: number;
       externalUri?: string;
+      artworkUrl?: string;
     }>;
+    coverUrl?: string;
     totalAvailable?: number;
     fetchedCount?: number;
     truncated?: boolean;
@@ -1681,6 +1683,7 @@ export async function importPublicPlaylist(url: string): Promise<{
         artist: e.artist || 'Unknown Artist',
         durationSec: e.durationSec,
         externalUri: e.externalUri,
+        artworkUrl: e.artworkUrl || data.coverUrl,
         sourceIndex: idx,
       })),
       originLabel

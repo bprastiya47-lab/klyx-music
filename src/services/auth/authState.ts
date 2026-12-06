@@ -26,6 +26,7 @@ export type AuthStatus = 'restoring' | 'signedIn' | 'signedOut';
 
 export interface ActiveAuthProviders {
   google: boolean;
+  discord?: boolean;
   spotify: boolean;
   email: boolean;
 }
@@ -49,7 +50,7 @@ const RESTORE_TIMEOUT_MS = 8_000;
 const listeners = new Set<Listener>();
 
 function emptyProviders(): ActiveAuthProviders {
-  return { google: false, spotify: false, email: false };
+  return { google: false, discord: false, spotify: false, email: false };
 }
 
 let state: AuthStateSnapshot = {
@@ -83,13 +84,15 @@ async function detectVaultProviders(
   session: SupabaseAuthSession | null,
   previous?: ActiveAuthProviders
 ): Promise<ActiveAuthProviders> {
-  const [googleTok, spotifyTok] = await Promise.all([
+  const [googleTok, discordTok, spotifyTok] = await Promise.all([
     getOAuthToken('google').catch(() => null),
+    getOAuthToken('discord').catch(() => null),
     getOAuthToken('spotify').catch(() => null),
   ]);
 
   const providers: ActiveAuthProviders = {
     google: Boolean(previous?.google || googleTok?.accessToken),
+    discord: Boolean(previous?.discord || discordTok?.accessToken),
     spotify: Boolean(previous?.spotify || spotifyTok?.accessToken),
     email: Boolean(previous?.email),
   };
@@ -97,6 +100,7 @@ async function detectVaultProviders(
   if (session) {
     const meta = extractProfileMetaFromSession(session);
     if (meta.provider === 'google') providers.google = true;
+    else if (meta.provider === 'discord') providers.discord = true;
     else if (meta.provider === 'spotify') providers.spotify = true;
     else providers.email = true;
 
@@ -104,6 +108,7 @@ async function detectVaultProviders(
     if (Array.isArray(appProviders)) {
       for (const p of appProviders) {
         if (p === 'google') providers.google = true;
+        if (p === 'discord') providers.discord = true;
         if (p === 'spotify') providers.spotify = true;
         if (p === 'email') providers.email = true;
       }
@@ -131,7 +136,7 @@ export function subscribeAuthState(listener: Listener): () => void {
  * Google/Email session) so every screen immediately reflects the linked provider.
  */
 export function notifyAuthProviderLinked(
-  provider: 'google' | 'spotify',
+  provider: 'google' | 'discord' | 'spotify',
   options?: { standalone?: boolean; userId?: string }
 ): void {
   const vaultDiag = getVaultDiagnostics();

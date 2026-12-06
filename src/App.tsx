@@ -1786,6 +1786,8 @@ export default function App() {
             tracks: imported.tracks,
             importOrigin: imported.originLabel,
             importNote: imported.sourceNote,
+            sourceUrl: url.trim(),
+            lastSyncedAt: Date.now(),
           });
           targetId = merged.targetPlaylist.id;
           return merged.playlists;
@@ -1808,6 +1810,48 @@ export default function App() {
         const msg =
           err instanceof Error ? err.message : 'Gagal mengimpor tautan playlist publik.';
         return { ok: false, message: msg };
+      }
+    },
+    [showToast, updatePlaylists]
+  );
+
+  const handleResyncPlaylist = useCallback(
+    async (
+      playlist: CustomPlaylist
+    ): Promise<{ ok: boolean; addedCount: number; message: string }> => {
+      if (!playlist.sourceUrl) {
+        return { ok: false, addedCount: 0, message: 'Playlist ini tidak memiliki tautan sumber.' };
+      }
+      try {
+        const imported = await importPublicPlaylist(playlist.sourceUrl);
+        const { mergeImportedPlaylistIntoLibrary } = await import('./services/importers/matcher');
+        let addedCount = 0;
+        const syncedAt = Date.now();
+        updatePlaylists((prev) => {
+          const merged = mergeImportedPlaylistIntoLibrary(prev, {
+            name: playlist.name,
+            description: imported.description,
+            tracks: imported.tracks,
+            importOrigin: imported.originLabel,
+            importNote: imported.sourceNote,
+            sourceUrl: playlist.sourceUrl,
+            lastSyncedAt: syncedAt,
+          });
+          addedCount = merged.addedCount;
+          return merged.playlists;
+        });
+        const providerName = /spotify\.com/i.test(playlist.sourceUrl) ? 'Spotify' : 'YouTube';
+        const message =
+          addedCount > 0
+            ? `+${addedCount} lagu baru disinkronkan dari ${providerName}`
+            : `Sudah sinkron dengan ${providerName} — tidak ada lagu baru.`;
+        showToast(message);
+        return { ok: true, addedCount, message };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal menyinkronkan ulang playlist dari sumber.';
+        showToast(msg);
+        return { ok: false, addedCount: 0, message: msg };
       }
     },
     [showToast, updatePlaylists]
@@ -2469,6 +2513,7 @@ export default function App() {
                     onImportPlaylistsJson={handleImportPlaylistsJson}
                     onImportBundles={handleImportBundles}
                     onImportPublicUrl={handleImportPublicUrl}
+                    onResyncPlaylist={handleResyncPlaylist}
                     onPlayTrack={player.playTrack}
                     onTogglePlayPause={player.togglePlayPause}
                     onDownloadTrack={(t) => handleDownloadTrack(t)}
