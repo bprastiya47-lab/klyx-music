@@ -1,7 +1,50 @@
 import type { SearchFilterMode, Track, TrackBadge } from '../../types/music';
 
 const NOISE_WORDS_RE =
-  /\b(official|music|video|audio|lyric|lyrics|lirik|mv|hd|4k|full|topic|vevo|visualizer|clip|hq|version|ver|song|lagu|terbaru)\b/gi;
+  /\b(official|music|video|audio|lyric|lyrics|lirik|mv|hd|4k|full|topic|vevo|visualizer|clip|hq|version|ver|song|lagu|terbaru|vietsub|engsub|indosub|sub\s*indo|bass|jedag|jedug|slowed|reverb|fyp|viral|tiktok|remastered)\b/gi;
+
+const VERSION_TAG_EXTRACT_RE = /\b(remix|koplo|acoustic|akustik|live)\b/gi;
+
+const BRACKET_NOISE_RE = /[\(\[\{]([^\)\]\}]*)[\)\]\}]/g;
+
+const INLINE_NOISE_PHRASES_RE =
+  /\b(official\s+music\s+video|official\s+lyric\s+video|official\s+video|official\s+audio|lyric\s+video|lyrics?\s*\+\s*vietsub|vietsub|full\s+bass|jedag\s+jedug|slowed\s*[\+&]?\s*reverb|sped\s*up|hd\s+audio|4k\s+uhd)\b/gi;
+
+/**
+ * Strips noisy YouTube/TikTok suffixes (`[Official Video]`, `(Full Bass)`, `Jedag Jedug`,
+ * `Slowed + Reverb`, `Lyrics + Vietsub`) while preserving meaningful version tags
+ * (`Remix`, `Koplo`, `Acoustic`, `Live`) and all Unicode scripts (Hangul, Kanji, Arabic, Cyrillic).
+ */
+export function stripNoiseSuffixes(rawTitle: string): string {
+  const normalized = (rawTitle || '').normalize('NFC');
+  const preservedTags = new Set<string>();
+
+  const withoutBrackets = normalized.replace(BRACKET_NOISE_RE, (_match, inner: string) => {
+    const tagMatches = inner.match(VERSION_TAG_EXTRACT_RE);
+    if (tagMatches) {
+      for (const tag of tagMatches) {
+        const lower = tag.toLowerCase();
+        preservedTags.add(lower === 'akustik' ? 'acoustic' : lower);
+      }
+    }
+    return ' ';
+  });
+
+  let cleaned = withoutBrackets
+    .replace(INLINE_NOISE_PHRASES_RE, ' ')
+    .replace(/[\u300c\u300d\u300e\u300f]/g, ' ')
+    .replace(/\s*[-–—|]+\s*$/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  for (const tag of preservedTags) {
+    if (!new RegExp(`\\b${tag}\\b`, 'i').test(cleaned)) {
+      cleaned = `${cleaned} ${tag}`.trim();
+    }
+  }
+
+  return cleaned;
+}
 
 const PROVIDER_PRIORITY_MAP: Record<string, number> = {
   spotify: 105,
@@ -35,27 +78,41 @@ export function getProviderPriority(providerId?: string, source?: Track['source'
 
 /**
  * Normalizes title + artist into a unicode-safe deduplication key
- * (supports Latin, CJK, Hangul, Arabic, Devanagari, Cyrillic, etc.).
+ * (preserves Latin, CJK/Kanji/Kana, Hangul, Arabic, Devanagari, Cyrillic, combining marks).
  */
 export function normalizeTrackKey(title: string, artist: string): string {
-  const cleanTitle = (title || '')
+  const strippedTitle = stripNoiseSuffixes(title || '');
+  const cleanTitle = strippedTitle
+    .normalize('NFC')
     .toLowerCase()
-    .replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, ' ')
     .replace(NOISE_WORDS_RE, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 
   const cleanArtist = (artist || '')
+    .normalize('NFC')
     .toLowerCase()
     .replace(/\s*-\s*topic$/i, '')
     .replace(NOISE_WORDS_RE, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .split(/\s+/)
     .slice(0, 3)
     .join(' ');
 
-  return `${cleanTitle}::${cleanArtist}`.slice(0, 72);
+  // Fallback to raw unicode letters if aggressive noise stripping emptied the title
+  const safeTitle =
+    cleanTitle ||
+    (title || '')
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  return `${safeTitle}::${cleanArtist}`.slice(0, 80);
 }
 
 /**
@@ -136,7 +193,7 @@ export function dedupeAndMergeTracks(lists: Track[][]): Track[] {
         : 'base';
     const normKey = `${normalizeTrackKey(track.title, track.artist)}::${flavor}`;
 
-    if (normKey.length > 6 && byNormKey.has(normKey)) {
+    if (normKey.length >= 4 && byNormKey.has(normKey)) {
       const existing = byNormKey.get(normKey)!;
       // If existing is a Spotify catalog entry, attach playable videoId/streamUrl from full-length match
       // so playback starts instantaneously while keeping Spotify's official title, artist, album, and square cover art!
@@ -170,7 +227,7 @@ export function dedupeAndMergeTracks(lists: Track[][]): Track[] {
     }
 
     if (track.videoId) byVideoId.set(track.videoId, track);
-    if (normKey.length > 6) byNormKey.set(normKey, track);
+    if (normKey.length >= 4) byNormKey.set(normKey, track);
     result.push(track);
   }
 

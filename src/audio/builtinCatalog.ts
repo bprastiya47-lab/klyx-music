@@ -1,11 +1,14 @@
 import { BRAND } from '../brand/brand';
 import type { Track } from '../types/music';
+import type { HomeCurationCategoryId } from '../utils/homeCuration';
 
 interface SynthTrackSpec {
   id: string;
   title: string;
   artist: string;
   genre: string;
+  category: HomeCurationCategoryId;
+  mood: string;
   bpm: number;
   duration: number;
   chords: number[][]; // MIDI note arrays per bar
@@ -19,6 +22,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Braun Tape 01 (Rain & Rhodes)',
     artist: `${BRAND.features.studio} Ensemble`,
     genre: 'Lo-Fi & Study',
+    category: 'lofi',
+    mood: 'Calm & Focus',
     bpm: 78,
     duration: 48,
     chords: [
@@ -34,7 +39,9 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     id: 'takt-studio-02',
     title: 'Dieter Pulse 124',
     artist: 'Kronberg Modular',
-    genre: 'Electronic',
+    genre: 'EDM & Electronic',
+    category: 'edm-electronic',
+    mood: 'Energetic Drive',
     bpm: 122,
     duration: 48,
     chords: [
@@ -51,6 +58,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Midnight Study Desk',
     artist: 'Koto & Tape',
     genre: 'Lo-Fi & Study',
+    category: 'lofi',
+    mood: 'Late Night Chill',
     bpm: 72,
     duration: 52,
     chords: [
@@ -67,6 +76,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Zurich Espresso Quartet',
     artist: 'Senn Acoustic Trio',
     genre: 'Jazz & Acoustic',
+    category: 'rnb-soul',
+    mood: 'Warm Lounge',
     bpm: 94,
     duration: 46,
     chords: [
@@ -83,6 +94,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Concrete Boom Bap 90',
     artist: 'MPC Signal Unit',
     genre: 'Hip-Hop',
+    category: 'rnb-soul',
+    mood: 'Headnod Groove',
     bpm: 90,
     duration: 44,
     chords: [
@@ -99,6 +112,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Monolith Horizon Drift',
     artist: 'Aether Field Lab',
     genre: 'Ambient',
+    category: 'lofi',
+    mood: 'Deep Focus',
     bpm: 60,
     duration: 56,
     chords: [
@@ -114,7 +129,9 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     id: 'takt-studio-07',
     title: 'Glass Corridor Pop',
     artist: 'Nordic Stereo',
-    genre: 'Pop & Indie',
+    genre: 'Pop Global',
+    category: 'global-pop',
+    mood: 'Uplifting Bright',
     bpm: 112,
     duration: 45,
     chords: [
@@ -130,7 +147,9 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     id: 'takt-studio-08',
     title: 'Sub-Zero Dub Chords',
     artist: 'Taktgeber Berlin',
-    genre: 'Electronic',
+    genre: 'EDM & Electronic',
+    category: 'edm-electronic',
+    mood: 'Nocturnal Club',
     bpm: 118,
     duration: 48,
     chords: [
@@ -147,6 +166,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Analog Blue Note',
     artist: 'Helvetia Vinyl Club',
     genre: 'Jazz & Acoustic',
+    category: 'rnb-soul',
+    mood: 'Velvet Midnight',
     bpm: 86,
     duration: 50,
     chords: [
@@ -162,7 +183,9 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     id: 'takt-studio-10',
     title: 'Dusty Cassette 84',
     artist: 'Sore Senja Collective',
-    genre: 'Hip-Hop',
+    genre: 'Pop Indonesia',
+    category: 'indo-pop',
+    mood: 'Nostalgic Senja',
     bpm: 84,
     duration: 46,
     chords: [
@@ -178,7 +201,9 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     id: 'takt-studio-11',
     title: 'Sunlight Over Concrete',
     artist: 'Atelier Indie',
-    genre: 'Pop & Indie',
+    genre: 'Pop Indonesia',
+    category: 'indo-pop',
+    mood: 'Sunny Indie',
     bpm: 108,
     duration: 45,
     chords: [
@@ -195,6 +220,8 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     title: 'Deep Focus Sine Field',
     artist: 'Oscillator 04',
     genre: 'Ambient',
+    category: 'lofi',
+    mood: 'Meditative Calm',
     bpm: 64,
     duration: 54,
     chords: [
@@ -206,12 +233,88 @@ const STUDIO_SPECS: SynthTrackSpec[] = [
     bassNotes: [38, 34, 36, 33],
     style: 'ambient',
   },
+  {
+    id: 'takt-studio-13',
+    title: 'Velvet Jakarta Soul',
+    artist: `${BRAND.features.studio} R&B Unit`,
+    genre: 'R&B & Soul',
+    category: 'rnb-soul',
+    mood: 'Smooth Late Night',
+    bpm: 88,
+    duration: 48,
+    chords: [
+      [54, 57, 61, 64, 68],
+      [52, 56, 59, 63, 66],
+      [49, 52, 56, 59, 63],
+      [51, 54, 58, 61, 64],
+    ],
+    bassNotes: [42, 40, 37, 39],
+    style: 'jazz',
+  },
+  {
+    id: 'takt-studio-14',
+    title: 'Shibuya Arcade Overdrive',
+    artist: 'KLYX OST Lab',
+    genre: 'Anime & Game OST',
+    category: 'anime-game-ost',
+    mood: 'Heroic Synth',
+    bpm: 128,
+    duration: 46,
+    chords: [
+      [57, 60, 64, 69],
+      [53, 57, 60, 65],
+      [55, 59, 62, 67],
+      [52, 55, 59, 64],
+    ],
+    bassNotes: [45, 41, 43, 40],
+    style: 'electronic',
+  },
+  {
+    id: 'takt-studio-15',
+    title: 'Pantai Timur Skank 96',
+    artist: 'Nusantara Dub Club',
+    genre: 'Reggae & Ska',
+    category: 'reggae-ska',
+    mood: 'Island Chill',
+    bpm: 96,
+    duration: 48,
+    chords: [
+      [55, 59, 62, 67],
+      [50, 54, 57, 62],
+      [52, 55, 59, 64],
+      [48, 52, 55, 60],
+    ],
+    bassNotes: [43, 38, 40, 36],
+    style: 'pop',
+  },
+  {
+    id: 'takt-studio-16',
+    title: 'Senja Pantura Acoustic',
+    artist: 'KLYX Nusantara Session',
+    genre: 'Jawa & Sunda',
+    category: 'jawa-sunda',
+    mood: 'Warm Regional',
+    bpm: 92,
+    duration: 46,
+    chords: [
+      [50, 53, 57, 62],
+      [48, 52, 55, 60],
+      [46, 50, 53, 58],
+      [45, 49, 52, 57],
+    ],
+    bassNotes: [38, 36, 34, 33],
+    style: 'lofi',
+  },
 ];
+
+export const BUILTIN_STUDIO_CATEGORY_MAP: Record<string, HomeCurationCategoryId> =
+  Object.fromEntries(STUDIO_SPECS.map((s) => [s.id, s.category]));
 
 export const BUILTIN_STUDIO_TRACKS: Track[] = STUDIO_SPECS.map((s) => ({
   id: s.id,
   title: s.title,
   artist: s.artist,
+  album: `${BRAND.features.studio} · ${s.mood}`,
   genre: s.genre,
   duration: s.duration,
   artworkUrl: null,
@@ -221,6 +324,10 @@ export const BUILTIN_STUDIO_TRACKS: Track[] = STUDIO_SPECS.map((s) => ({
   source: 'studio',
   bpm: s.bpm,
 }));
+
+export function getBuiltinTracksByCategory(category: HomeCurationCategoryId): Track[] {
+  return BUILTIN_STUDIO_TRACKS.filter((t) => BUILTIN_STUDIO_CATEGORY_MAP[t.id] === category);
+}
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);

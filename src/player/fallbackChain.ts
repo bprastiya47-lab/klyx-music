@@ -7,18 +7,55 @@ import {
 
 export const PLAYBACK_BUDGETS = {
   TIER_TIMEOUT_MS: 4_000,
+  LONG_MIX_TIER_TIMEOUT_MS: 6_500,
   INSTANCE_TIMEOUT_MS: 2_500,
   START_TO_SOUND_MS: 8_000,
   OFFER_RETRY_MS: 12_000,
   ABSOLUTE_WATCHDOG_MS: 25_000,
   PROOF_OF_SOUND_DELTA_SEC: 0.5,
+  STANDARD_MAX_DURATION_SEC: 900, // 15 minutes
+  EXTENDED_MAX_DURATION_SEC: 14_400, // 4 hours for long-mix-nonstop / podcast-music
 } as const;
+
+const EXTENDED_DURATION_HINT_RE =
+  /\b(long-mix-nonstop|podcast-music|nonstop|non\s*stop|full\s*album|\d+\s*jam|\d+\s*hours?|dj\s*set|boiler\s*room|tiny\s*desk|podcast|24\/7|radio\s*beats)\b/i;
+
+export function isExtendedDurationCategoryOrQuery(categoryOrQuery?: string): boolean {
+  if (!categoryOrQuery) return false;
+  return EXTENDED_DURATION_HINT_RE.test(categoryOrQuery);
+}
+
+/**
+ * Returns maximum allowed track duration in seconds:
+ * - Standard tracks: 900s (15 min)
+ * - `long-mix-nonstop` & `podcast-music` (1–2h mixes / full albums / podcasts): 14,400s (4 hours)
+ */
+export function getMaxAllowedDurationSec(categoryOrQuery?: string): number {
+  return isExtendedDurationCategoryOrQuery(categoryOrQuery)
+    ? PLAYBACK_BUDGETS.EXTENDED_MAX_DURATION_SEC
+    : PLAYBACK_BUDGETS.STANDARD_MAX_DURATION_SEC;
+}
+
+export function isDurationWithinGuard(
+  durationSec: number | undefined | null,
+  categoryOrQuery?: string
+): boolean {
+  if (durationSec === undefined || durationSec === null || !Number.isFinite(durationSec)) {
+    return true;
+  }
+  if (durationSec === 0 && isExtendedDurationCategoryOrQuery(categoryOrQuery)) {
+    // 24/7 live radio / lofi streams often report duration 0
+    return true;
+  }
+  return durationSec <= getMaxAllowedDurationSec(categoryOrQuery);
+}
 
 export interface ResolveTier {
   id: string;
   label: string;
   endpointUrl?: string;
   timeoutMs?: number;
+  extendedDuration?: boolean;
   resolve: (signal: AbortSignal) => Promise<string | null>;
 }
 
@@ -138,7 +175,10 @@ export async function runTieredFallbackChain(
     }
 
     const tierController = new AbortController();
-    const timeoutMs = tier.timeoutMs ?? PLAYBACK_BUDGETS.TIER_TIMEOUT_MS;
+    const defaultBudget = tier.extendedDuration
+      ? PLAYBACK_BUDGETS.LONG_MIX_TIER_TIMEOUT_MS
+      : PLAYBACK_BUDGETS.TIER_TIMEOUT_MS;
+    const timeoutMs = tier.timeoutMs ?? defaultBudget;
     const onExternalAbort = () => tierController.abort();
     externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
     const timer = setTimeout(() => tierController.abort(), timeoutMs);

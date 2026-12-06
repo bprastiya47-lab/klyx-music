@@ -38,6 +38,36 @@ export const PRIMARY_SEARCH_PROVIDERS: readonly SourceProvider[] = [
   audiusProvider,
 ];
 
+export const REGIONAL_REMIX_SEARCH_PROVIDERS: readonly SourceProvider[] = [
+  serverCatalogProvider,
+  invidiousProvider,
+  pipedProvider,
+  audiusProvider,
+  spotifyCatalogProvider,
+];
+
+const REGIONAL_OR_REMIX_QUERY_RE =
+  /\b(dj\b|koplo|dangdut|remix|jedag\s*jedug|slowed|reverb|sped\s*up|nightcore|campursari|sunda|jawa|bajidor|musik\s*timur|cover|akustik|acoustic|kar\s*na\s*su\s*sayang|bale\s*pulang|pica\s*pica|runtah|stasiun\s*balapan|happy\s*asmara|denny\s*caknan|gilga\s*sahid|guyon\s*waton|niken\s*salindry|masdddho|didi\s*kempot|ndarboy|doel\s*sumbang|darso|yayan\s*jatnika|toton\s*caribo|justy\s*aldrin|fresly\s*nikijuluw|juan\s*reza)\b/i;
+
+/**
+ * Routes `dj-remix-tiktok`, `dangdut-koplo-dj`, `musik-timur`, `jawa-sunda`, and `cover-unofficial`
+ * queries to prioritize high-coverage regional/remix providers before strict studio catalogs.
+ */
+export function selectOrderedSearchProviders(
+  rawQuery: string,
+  opts: Pick<SearchOpts, 'mode'> = {}
+): readonly SourceProvider[] {
+  if (
+    opts.mode === 'remix' ||
+    opts.mode === 'cover' ||
+    opts.mode === 'acoustic' ||
+    REGIONAL_OR_REMIX_QUERY_RE.test(rawQuery || '')
+  ) {
+    return REGIONAL_REMIX_SEARCH_PROVIDERS;
+  }
+  return PRIMARY_SEARCH_PROVIDERS;
+}
+
 export interface MultiSourceSearchOutcome {
   tracks: Track[];
   nextPageToken?: string;
@@ -77,8 +107,9 @@ export async function searchAllSources(
     }
   };
 
-  // Build primary query tasks (all in parallel!)
-  const primaryTasks: Promise<void>[] = PRIMARY_SEARCH_PROVIDERS.map(async (provider) => {
+  // Build primary query tasks (ordered by query type: regional/remix vs studio catalog)
+  const orderedProviders = selectOrderedSearchProviders(clean, opts);
+  const primaryTasks: Promise<void>[] = orderedProviders.map(async (provider) => {
     try {
       const res = await withTimeout(
         provider.search(clean, { ...opts, limit: Math.min(20, limit) }),

@@ -127,6 +127,266 @@ export function dedupeHomeTracks(tracks: Track[]): Track[] {
   return result;
 }
 
+export type HomeCurationCategoryId =
+  | 'indo-pop'
+  | 'indo-rock-2000s'
+  | 'dangdut-koplo-dj'
+  | 'jawa-sunda'
+  | 'musik-timur'
+  | 'pop-melayu-minang'
+  | 'religi-sholawat'
+  | 'rnb-soul'
+  | 'edm-electronic'
+  | 'anime-game-ost'
+  | 'lofi'
+  | 'global-pop'
+  | 'kpop'
+  | 'jpop'
+  | 'reggae-ska';
+
+export interface HomeDiscoverySeed {
+  category: HomeCurationCategoryId;
+  label: string;
+  query: string;
+  regionWeightId: number;
+  regionWeightGlobal: number;
+}
+
+/**
+ * Curated discovery seed pools mirrored from `scripts/playback-corpus.json`,
+ * supporting region-aware weighting for Indonesia (`ID`) and balanced global diversity.
+ */
+export const HOME_CURATION_CATEGORY_SEEDS: Record<
+  HomeCurationCategoryId,
+  { label: string; regionWeightId: number; regionWeightGlobal: number; queries: readonly string[] }
+> = {
+  'indo-pop': {
+    label: 'Pop Indonesia',
+    regionWeightId: 1.0,
+    regionWeightGlobal: 0.4,
+    queries: [
+      'tulus hati hati di jalan',
+      'bernadya satu bulan',
+      'hindia evaluasi',
+      'feby putri runtuh',
+      'perunggu 33x',
+    ],
+  },
+  'dangdut-koplo-dj': {
+    label: 'Dangdut & Koplo',
+    regionWeightId: 0.96,
+    regionWeightGlobal: 0.25,
+    queries: [
+      'rungkad happy asmara koplo',
+      'nemeni gilga sahid',
+      'denny caknan wirang',
+      'masdddho kisinan 2',
+      'rhoma irama begadang',
+    ],
+  },
+  'jawa-sunda': {
+    label: 'Jawa & Sunda',
+    regionWeightId: 0.92,
+    regionWeightGlobal: 0.2,
+    queries: [
+      'didi kempot pamer bojo',
+      'ndarboy genk mendung tanpo udan',
+      'doel sumbang runtah sunda',
+      'darso kabogoh jauh sunda',
+      'yayan jatnika mawar bodas',
+    ],
+  },
+  'musik-timur': {
+    label: 'Musik Timur',
+    regionWeightId: 0.9,
+    regionWeightGlobal: 0.2,
+    queries: [
+      'near kar na su sayang',
+      'toton caribo bale pulang 2',
+      'justy aldrin rumah par ale',
+      'fresly nikijuluw tamang pung kisah',
+      'juan reza pica pica',
+    ],
+  },
+  'pop-melayu-minang': {
+    label: 'Pop Melayu & Minang',
+    regionWeightId: 0.88,
+    regionWeightGlobal: 0.22,
+    queries: [
+      'fauzana ciinan bana',
+      'ipank apakah itu cinta',
+      'thomas arya bunga',
+      'st12 puspa',
+      'kangen band yolanda',
+    ],
+  },
+  'indo-rock-2000s': {
+    label: 'Rock & Band 2000an',
+    regionWeightId: 0.84,
+    regionWeightGlobal: 0.25,
+    queries: [
+      'peterpan ada apa denganmu',
+      'ungu demi waktu',
+      'nidji laskar pelangi',
+      'letto ruang rindu',
+      'padi sobat',
+    ],
+  },
+  'religi-sholawat': {
+    label: 'Religi & Sholawat',
+    regionWeightId: 0.72,
+    regionWeightGlobal: 0.25,
+    queries: [
+      'maher zain insha allah',
+      'ai khodijah ya tarim',
+      'nissa sabyan deen assalam',
+      'opick tombo ati',
+    ],
+  },
+  'rnb-soul': {
+    label: 'R&B & Soul',
+    regionWeightId: 0.78,
+    regionWeightGlobal: 0.92,
+    queries: [
+      'sza kill bill',
+      'frank ocean pink white',
+      'daniel caesar best part',
+      'niki lowkey',
+    ],
+  },
+  'anime-game-ost': {
+    label: 'Anime & Game OST',
+    regionWeightId: 0.75,
+    regionWeightGlobal: 0.86,
+    queries: [
+      'naruto shippuden blue bird ikimono gakari',
+      'demon slayer gurenge lisa',
+      'jujutsu kaisen kaikai kitan eve',
+      'valorant die for you grabbitz',
+    ],
+  },
+  lofi: {
+    label: 'Lo-Fi & Fokus',
+    regionWeightId: 0.74,
+    regionWeightGlobal: 0.88,
+    queries: [
+      'lofi hip hop chill study beats',
+      'nujabes aruarian dance',
+      'synthwave night drive chill',
+    ],
+  },
+  'global-pop': {
+    label: 'Pop Global',
+    regionWeightId: 0.8,
+    regionWeightGlobal: 1.0,
+    queries: [
+      'the weeknd blinding lights',
+      'bruno mars die with a smile',
+      'billie eilish birds of a feather',
+    ],
+  },
+  kpop: {
+    label: 'K-Pop',
+    regionWeightId: 0.78,
+    regionWeightGlobal: 0.9,
+    queries: ['newjeans super shy', 'rose apt bruno mars', 'iu lilac'],
+  },
+  jpop: {
+    label: 'J-Pop',
+    regionWeightId: 0.72,
+    regionWeightGlobal: 0.84,
+    queries: ['yoasobi idol', 'fujii kaze shinunoga e wa', 'kenshi yonezu lemon'],
+  },
+  'edm-electronic': {
+    label: 'EDM & Electronic',
+    regionWeightId: 0.7,
+    regionWeightGlobal: 0.9,
+    queries: ['alan walker faded', 'avicii wake me up', 'fred again delilah pull me out of this'],
+  },
+  'reggae-ska': {
+    label: 'Reggae & Ska',
+    regionWeightId: 0.7,
+    regionWeightGlobal: 0.65,
+    queries: [
+      'steven and coconuttreez welcome to my paradise',
+      'tony q rastafara tertanam',
+      'bob marley three little birds',
+    ],
+  },
+};
+
+/**
+ * Builds a deduplicated, category-diverse list of discovery seeds weighted by region.
+ * For `ID`, Indonesian regional & pop categories lead the feed while still interleaving
+ * R&B/Soul, Anime/Game OST, Lo-Fi, and Global Pop without repetitive clustering.
+ */
+export function buildRegionDiscoverySeeds(
+  regionCode = 'ID',
+  maxSeeds = 15
+): HomeDiscoverySeed[] {
+  const isIndo = regionCode.toUpperCase() === 'ID';
+  const orderedCategories = (
+    Object.entries(HOME_CURATION_CATEGORY_SEEDS) as Array<
+      [HomeCurationCategoryId, (typeof HOME_CURATION_CATEGORY_SEEDS)[HomeCurationCategoryId]]
+    >
+  ).sort((a, b) => {
+    const wa = isIndo ? a[1].regionWeightId : a[1].regionWeightGlobal;
+    const wb = isIndo ? b[1].regionWeightId : b[1].regionWeightGlobal;
+    return wb - wa;
+  });
+
+  const seeds: HomeDiscoverySeed[] = [];
+  const seenQueries = new Set<string>();
+  let round = 0;
+
+  while (seeds.length < maxSeeds && round < 5) {
+    let addedInRound = 0;
+    for (const [category, cfg] of orderedCategories) {
+      if (seeds.length >= maxSeeds) break;
+      const query = cfg.queries[round];
+      if (!query) continue;
+      const key = query.toLowerCase().trim();
+      if (seenQueries.has(key)) continue;
+      seenQueries.add(key);
+      seeds.push({
+        category,
+        label: cfg.label,
+        query,
+        regionWeightId: cfg.regionWeightId,
+        regionWeightGlobal: cfg.regionWeightGlobal,
+      });
+      addedInRound++;
+    }
+    if (addedInRound === 0) break;
+    round++;
+  }
+
+  return seeds;
+}
+
+/**
+ * Prevents repetitive back-to-back artist clustering in a curated track list
+ * without dropping any tracks or altering uniqueness.
+ */
+function spreadArtistClusters(tracks: Track[]): Track[] {
+  if (tracks.length <= 2) return tracks;
+  const remaining = [...tracks];
+  const arranged: Track[] = [];
+
+  const artistKeyOf = (tr: Track) =>
+    (normalizeTrackMetadata(tr.title, tr.artist).cleanArtist || tr.artist || 'unknown')
+      .toLowerCase()
+      .trim();
+
+  while (remaining.length > 0) {
+    const prevArtist = arranged.length > 0 ? artistKeyOf(arranged[arranged.length - 1]) : null;
+    const pickIdx = remaining.findIndex((tr) => artistKeyOf(tr) !== prevArtist);
+    const chosen = remaining.splice(pickIdx === -1 ? 0 : pickIdx, 1)[0];
+    arranged.push(chosen);
+  }
+  return arranged;
+}
+
 export interface CuratedHomeSections {
   cleanRecent: Track[];
   psychState: ReturnType<typeof computeListenerCircumplexState>;
@@ -213,12 +473,14 @@ export function buildHomeCuratedSections(
     for (const tr of fallbackRanked) pushRecommended(tr, false);
   }
 
+  const diversifiedRecommended = spreadArtistClusters(recommendedTracks);
+
   return {
     cleanRecent,
     psychState,
     onlineShelves,
     studioShelves,
     quickPicks,
-    recommendedTracks,
+    recommendedTracks: diversifiedRecommended,
   };
 }

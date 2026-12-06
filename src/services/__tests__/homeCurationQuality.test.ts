@@ -3,7 +3,9 @@ import type { HomeShelf, Track } from '../../types/music';
 import {
   areTracksSameSong,
   buildHomeCuratedSections,
+  buildRegionDiscoverySeeds,
   dedupeHomeTracks,
+  HOME_CURATION_CATEGORY_SEEDS,
   isCleanHomeTrack,
   isNonMusicBroadcastOrJunk,
 } from '../../utils/homeCuration';
@@ -337,5 +339,69 @@ describe('Home Curation Quality & Non-Music Broadcast Filtering', () => {
     expect(itunesEnriched[0]).toBe('https://is2-ssl.mzstatic.com/image/thumb/cover.jpg');
     expect(itunesEnriched).toContain('https://i.ytimg.com/vi/xyz98765432/mqdefault.jpg');
     expect(itunesEnriched.some((u) => u.includes('/api/media-proxy') && u.includes('kind=image'))).toBe(true);
+  });
+
+  it('builds region-weighted discovery seeds covering expanded Indonesian & global categories with zero duplicates', () => {
+    const idSeeds = buildRegionDiscoverySeeds('ID', 15);
+    expect(idSeeds).toHaveLength(15);
+
+    const uniqueQueries = new Set(idSeeds.map((s) => s.query.toLowerCase()));
+    expect(uniqueQueries.size).toBe(idSeeds.length);
+
+    const categories = new Set(idSeeds.map((s) => s.category));
+    const requiredCategories = [
+      'musik-timur',
+      'pop-melayu-minang',
+      'jawa-sunda',
+      'dangdut-koplo-dj',
+      'indo-pop',
+      'rnb-soul',
+      'anime-game-ost',
+      'lofi',
+    ] as const;
+    for (const cat of requiredCategories) {
+      expect(HOME_CURATION_CATEGORY_SEEDS[cat]).toBeDefined();
+      expect(categories.has(cat)).toBe(true);
+    }
+
+    // Top-weighted ID seeds prioritize Indonesian regional/pop categories first
+    expect(idSeeds[0].category).toBe('indo-pop');
+    expect(idSeeds.slice(0, 5).every((s) => s.regionWeightId >= 0.85)).toBe(true);
+
+    // Global region shifts weighting toward global categories
+    const globalSeeds = buildRegionDiscoverySeeds('US', 10);
+    expect(globalSeeds[0].category).toBe('global-pop');
+  });
+
+  it('prevents repetitive back-to-back artist clustering and duplicate recommendations on Home', () => {
+    const clusteredCatalog: Track[] = [
+      makeTrack({ id: 'a1', title: 'Tulus - Monokrom', artist: 'Tulus', genre: 'Pop Indonesia' }),
+      makeTrack({ id: 'a2', title: 'Tulus - Ruang Sendiri', artist: 'Tulus', genre: 'Pop Indonesia' }),
+      makeTrack({ id: 'a3', title: 'Tulus - Pamit', artist: 'Tulus', genre: 'Pop Indonesia' }),
+      makeTrack({ id: 'b1', title: 'Fauzana - Ciinan Bana', artist: 'Fauzana', genre: 'Pop Melayu & Minang' }),
+      makeTrack({ id: 'c1', title: 'Near - Kar Na Su Sayang', artist: 'Near', genre: 'Musik Timur' }),
+      makeTrack({ id: 'd1', title: 'Didi Kempot - Pamer Bojo', artist: 'Didi Kempot', genre: 'Jawa & Sunda' }),
+      makeTrack({ id: 'e1', title: 'SZA - Kill Bill', artist: 'SZA', genre: 'R&B & Soul' }),
+      makeTrack({ id: 'f1', title: 'LiSA - Gurenge', artist: 'LiSA', genre: 'Anime & Game OST' }),
+      makeTrack({ id: 'g1', title: 'Nujabes - Aruarian Dance', artist: 'Nujabes', genre: 'Lo-Fi & Fokus' }),
+    ];
+
+    const shelves: HomeShelf[] = [
+      { id: 'mixed-home', title: 'Eksplorasi', subtitle: 'Lintas Genre', tracks: clusteredCatalog },
+    ];
+
+    const curated = buildHomeCuratedSections(shelves, []);
+    const recIds = curated.recommendedTracks.map((t) => t.id);
+
+    // Zero duplicates
+    expect(new Set(recIds).size).toBe(recIds.length);
+    // Max 2 tracks per artist (3rd Tulus track excluded)
+    expect(curated.recommendedTracks.filter((t) => t.artist === 'Tulus').length).toBeLessThanOrEqual(2);
+    // Diverse genres represented
+    expect(new Set(curated.recommendedTracks.map((t) => t.genre)).size).toBeGreaterThanOrEqual(5);
+    // No consecutive tracks from the same artist
+    for (let i = 1; i < curated.recommendedTracks.length; i++) {
+      expect(curated.recommendedTracks[i].artist).not.toBe(curated.recommendedTracks[i - 1].artist);
+    }
   });
 });

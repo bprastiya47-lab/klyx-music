@@ -20,8 +20,17 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const corpusPath = path.join(__dirname, 'lyrics-corpus.json');
 const corpus = JSON.parse(fs.readFileSync(corpusPath, 'utf8'));
-const tracks = corpus.tracks || [];
+const allTracks = corpus.tracks || [];
 const isDryRun = process.argv.includes('--dry-run');
+const categoryFilters = process.argv
+  .filter((a) => a.startsWith('--category='))
+  .flatMap((a) => a.slice('--category='.length).split(','))
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+const tracks =
+  categoryFilters.length > 0
+    ? allTracks.filter((t) => categoryFilters.includes(String(t.category).toLowerCase()))
+    : allTracks;
 
 const LRCLIB_UA = 'TAKT-Music/6.2.0 (https://takt-music.vercel.app)';
 
@@ -114,11 +123,34 @@ async function main() {
     'plain-text': 0,
     'manual-or-whisper': 0,
   };
+  const perCategory = {};
 
   for (const track of tracks) {
     const tier = await probeTrack(track);
     counts[tier] = (counts[tier] || 0) + 1;
+    if (!perCategory[track.category]) {
+      perCategory[track.category] = { total: 0, synced: 0, plain: 0, fallback: 0 };
+    }
+    perCategory[track.category].total += 1;
+    if (tier === 'lrclib-synced' || tier === 'youtube-caption') {
+      perCategory[track.category].synced += 1;
+    } else if (tier === 'plain-text') {
+      perCategory[track.category].plain += 1;
+    } else {
+      perCategory[track.category].fallback += 1;
+    }
   }
+
+  console.log('\n=== PER-CATEGORY LYRICS BREAKDOWN ===');
+  console.table(
+    Object.entries(perCategory).map(([category, st]) => ({
+      category,
+      total: st.total,
+      synced: st.synced,
+      plain: st.plain,
+      whisperOrManual: st.fallback,
+    }))
+  );
 
   const total = Math.max(1, tracks.length);
   console.log('\n=== HASIL UKUR KETERSEDIAAN LIRIK TAKT v5.1 ===');

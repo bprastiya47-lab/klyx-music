@@ -14,7 +14,14 @@ import {
   filterTracksByMode,
   getProviderPriority,
   normalizeTrackKey,
+  stripNoiseSuffixes,
 } from '../normalize';
+import { selectOrderedSearchProviders } from '../registry';
+import {
+  getMaxAllowedDurationSec,
+  isDurationWithinGuard,
+  PLAYBACK_BUDGETS,
+} from '../../../player/fallbackChain';
 import {
   computeAdaptiveTimeouts,
   getConnectionTimeoutMultiplier,
@@ -51,6 +58,41 @@ describe('Multi-Source Normalization, Deduplication & Priority', () => {
     );
     expect(normalizeTrackKey('夜に駆ける (Official Video)', 'YOASOBI')).toBe('夜に駆ける::yoasobi');
     expect(normalizeTrackKey('봄날 Spring Day [MV]', 'BTS')).toBe('봄날 spring day::bts');
+    // Preserves Arabic, Cyrillic, Hangul, and Kanji without emptying
+    expect(normalizeTrackKey('تملي معاك [Official Video]', 'عمرو دياب')).toBe('تملي معاك::عمرو دياب');
+    expect(normalizeTrackKey('Группа крови (HD Audio)', 'Виктор Цой')).toBe('группа крови::виктор цой');
+    expect(normalizeTrackKey('좋은 날 (Lyrics + Vietsub)', '아이유')).toBe('좋은 날::아이유');
+    // Strips noisy suffixes while preserving important version tags (Remix, Koplo, Acoustic, Live)
+    expect(stripNoiseSuffixes('Rungkad (Full Bass Jedag Jedug Koplo) [Official Video]')).toBe('Rungkad koplo');
+    expect(stripNoiseSuffixes('Komang (Slowed + Reverb Remix) Lyrics + Vietsub')).toBe('Komang remix');
+    expect(stripNoiseSuffixes('Hati-Hati di Jalan (Live Acoustic)')).toBe('Hati-Hati di Jalan live acoustic');
+  });
+
+  it('routes regional/remix queries ahead of strict studio catalog providers and honors extended long-mix duration guards', () => {
+    const djProviders = selectOrderedSearchProviders('dj rungkad koplo full bass');
+    expect(djProviders[0].id).not.toBe('spotify');
+    expect(djProviders[djProviders.length - 1].id).toBe('spotify');
+
+    const timurProviders = selectOrderedSearchProviders('near kar na su sayang');
+    expect(timurProviders[0].id).not.toBe('spotify');
+
+    const sundaProviders = selectOrderedSearchProviders('doel sumbang runtah sunda');
+    expect(sundaProviders[0].id).not.toBe('spotify');
+
+    const coverProviders = selectOrderedSearchProviders('pesan terakhir acoustic cover');
+    expect(coverProviders[0].id).not.toBe('spotify');
+
+    const standardProviders = selectOrderedSearchProviders('the weeknd blinding lights');
+    expect(standardProviders[0].id).toBe('spotify');
+
+    // Duration guard: 15 min for standard tracks, 4 hours for long-mix-nonstop / podcast-music
+    expect(getMaxAllowedDurationSec('indo-pop')).toBe(PLAYBACK_BUDGETS.STANDARD_MAX_DURATION_SEC);
+    expect(getMaxAllowedDurationSec('long-mix-nonstop')).toBe(PLAYBACK_BUDGETS.EXTENDED_MAX_DURATION_SEC);
+    expect(getMaxAllowedDurationSec('podcast-music')).toBe(PLAYBACK_BUDGETS.EXTENDED_MAX_DURATION_SEC);
+    expect(isDurationWithinGuard(3600, 'indo-pop')).toBe(false);
+    expect(isDurationWithinGuard(3600, 'long-mix-nonstop')).toBe(true);
+    expect(isDurationWithinGuard(7200, 'dj nonstop full bass 2 jam')).toBe(true);
+    expect(isDurationWithinGuard(0, 'lofi hip hop radio 24/7')).toBe(true);
   });
 
   it('classifies official and unofficial uploads accurately without hiding them', () => {
