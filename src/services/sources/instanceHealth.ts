@@ -255,11 +255,16 @@ function rankInstances(list: readonly string[]): string[] {
   halfOpen.sort((a, b) => (map[a]?.openedAt || 0) - (map[b]?.openedAt || 0));
   open.sort((a, b) => (map[a]?.cooldownUntil || 0) - (map[b]?.cooldownUntil || 0));
 
-  // Skip OPEN (cooling) endpoints immediately whenever CLOSED or HALF_OPEN endpoints exist
-  if (closed.length > 0 || halfOpen.length > 0) {
-    return [...closed, ...halfOpen];
-  }
-  return open.slice(0, 1);
+  // Order: CLOSED (fastest first) -> HALF_OPEN (ready to probe) -> OPEN (cooling, skipped by isInstanceAllowed)
+  return [...closed, ...halfOpen, ...open];
+}
+
+export function getHealthyPipedInstances(now = Date.now()): string[] {
+  return getRankedPipedInstances().filter((url) => isInstanceAllowed(url, now));
+}
+
+export function getHealthyInvidiousInstances(now = Date.now()): string[] {
+  return getRankedInvidiousInstances().filter((url) => isInstanceAllowed(url, now));
 }
 
 export function getRankedPipedInstances(): string[] {
