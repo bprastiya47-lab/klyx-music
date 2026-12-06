@@ -3,7 +3,10 @@ import { fetchJsonWithTimeout } from './timeout';
 const HEALTH_STORAGE_KEY = 'takt_instance_health_v1';
 const DISCOVERY_STORAGE_KEY = 'takt_instance_discovery_v1';
 const DISCOVERY_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
-const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes after 3 consecutive failures
+export const CIRCUIT_FAILURE_THRESHOLD = 3;
+export const CIRCUIT_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes after 3 consecutive failures
+
+export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
 export const DEFAULT_PIPED_INSTANCES: readonly string[] = [
   'https://api.piped.private.coffee',
@@ -30,6 +33,8 @@ export interface InstanceMetric {
   consecutiveFailures: number;
   cooldownUntil: number;
   lastSuccessAt: number;
+  circuitState?: CircuitState;
+  openedAt?: number;
 }
 
 type HealthMap = Record<string, InstanceMetric>;
@@ -70,7 +75,37 @@ function saveHealthMap(map: HealthMap): void {
   }
 }
 
-export function recordInstanceSuccess(url: string, latencyMs: number): void {
+export function getInstanceCircuitState(url: string, now = Date.now()): CircuitState {
+  const map = loadHealthMap();
+  const m = map[url];
+  if (!m) return 'CLOSED';
+  if (m.cooldownUntil > now) return 'OPEN';
+  if (m.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD || m.circuitState === 'OPEN') {
+    return 'HALF_OPEN';
+  }
+  return 'CLOSED';
+}
+
+export function isInstanceAllowed(url: string, now = Date.now()): boolean {
+  return getInstanceCircuitState(url, now) !== 'OPEN';
+}
+
+export function getInstanceHealthSnapshot(
+  url: string,
+  now = Date.now()
+): { state: CircuitState; consecutiveFailures: number; avgLatencyMs: number; cooldownRemainingMs: number } {
+  const map = loadHealthMap();
+  const m = map[url];
+  const state = getInstanceCircuitState(url, now);
+  return {
+    state,
+    consecutiveFailures: m?.consecutiveFailures || 0,
+    avgLatencyMs: m?.avgLatencyMs || 900,
+    cooldownRemainingMs: m && m.cooldownUntil > now ? m.cooldownUntil - now : 0,
+  };
+}
+
+export function recordInstanceSuccess(url: string, latencyMs: number, now = Date.now()): void {
   const map = loadHealthMap();
   const prev = map[url];
   const clampedLatency = Math.max(20, Math.min(10_000, Math.round(latencyMs)));
@@ -78,20 +113,26 @@ export function recordInstanceSuccess(url: string, latencyMs: number): void {
     avgLatencyMs: prev ? Math.round(prev.avgLatencyMs * 0.6 + clampedLatency * 0.4) : clampedLatency,
     consecutiveFailures: 0,
     cooldownUntil: 0,
-    lastSuccessAt: Date.now(),
+    lastSuccessAt: now,
+    circuitState: 'CLOSED',
+    openedAt: 0,
   };
   saveHealthMap(map);
 }
 
-export function recordInstanceFailure(url: string): void {
+export function recordInstanceFailure(url: string, now = Date.now()): void {
   const map = loadHealthMap();
   const prev = map[url];
+  const prevState = getInstanceCircuitState(url, now);
   const failures = (prev?.consecutiveFailures || 0) + 1;
+  const shouldOpen = prevState === 'HALF_OPEN' || failures >= CIRCUIT_FAILURE_THRESHOLD;
   map[url] = {
     avgLatencyMs: prev?.avgLatencyMs || 2200,
     consecutiveFailures: failures,
-    cooldownUntil: failures >= 3 ? Date.now() + COOLDOWN_MS : prev?.cooldownUntil || 0,
+    cooldownUntil: shouldOpen ? now + CIRCUIT_COOLDOWN_MS : prev?.cooldownUntil || 0,
     lastSuccessAt: prev?.lastSuccessAt || 0,
+    circuitState: shouldOpen ? 'OPEN' : 'CLOSED',
+    openedAt: shouldOpen ? now : prev?.openedAt || 0,
   };
   saveHealthMap(map);
 }
@@ -189,15 +230,18 @@ function rankInstances(list: readonly string[]): string[] {
   const map = loadHealthMap();
   const unique = Array.from(new Set(list));
 
-  const healthy: string[] = [];
-  const cooling: string[] = [];
+  const closed: string[] = [];
+  const halfOpen: string[] = [];
+  const open: string[] = [];
 
   for (const url of unique) {
-    const m = map[url];
-    if (m && m.cooldownUntil > now) {
-      cooling.push(url);
+    const state = getInstanceCircuitState(url, now);
+    if (state === 'CLOSED') {
+      closed.push(url);
+    } else if (state === 'HALF_OPEN') {
+      halfOpen.push(url);
     } else {
-      healthy.push(url);
+      open.push(url);
     }
   }
 
@@ -207,11 +251,15 @@ function rankInstances(list: readonly string[]): string[] {
     return m.avgLatencyMs + m.consecutiveFailures * 1200;
   };
 
-  healthy.sort((a, b) => score(a) - score(b));
-  cooling.sort((a, b) => (map[a]?.cooldownUntil || 0) - (map[b]?.cooldownUntil || 0));
+  closed.sort((a, b) => score(a) - score(b));
+  halfOpen.sort((a, b) => (map[a]?.openedAt || 0) - (map[b]?.openedAt || 0));
+  open.sort((a, b) => (map[a]?.cooldownUntil || 0) - (map[b]?.cooldownUntil || 0));
 
-  // Keep cooling instances only at the very end in case all healthy instances fail
-  return [...healthy, ...cooling];
+  // Skip OPEN (cooling) endpoints immediately whenever CLOSED or HALF_OPEN endpoints exist
+  if (closed.length > 0 || halfOpen.length > 0) {
+    return [...closed, ...halfOpen];
+  }
+  return open.slice(0, 1);
 }
 
 export function getRankedPipedInstances(): string[] {

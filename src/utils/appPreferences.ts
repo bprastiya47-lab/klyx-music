@@ -7,6 +7,8 @@ export type AccentTheme = 'lime' | 'white';
 export type SurfaceTheme = 'warm' | 'amoled' | 'high-contrast' | 'light';
 export type VideoModePreference = 'auto' | 'now-playing' | 'hidden';
 export type IntroMode = 'full' | 'short' | 'off';
+export type AuraPreset = 'auto' | 'kinetic-lime' | 'nocturnal-pulse' | 'warm-horizon' | 'velvet-drift';
+export type ProfileVisibility = 'public' | 'friends' | 'private';
 export type RegionCode = 'ID' | 'US' | 'JP' | 'KR' | 'GB' | 'BR' | 'IN' | 'NG' | 'SA' | 'GLOBAL';
 
 export interface RegionOption {
@@ -114,6 +116,9 @@ export const REGION_OPTIONS: RegionOption[] = [
 
 export interface AppPreferences {
   listenerName: string;
+  listenerBio?: string;
+  auraPreset?: AuraPreset;
+  profileVisibility?: ProfileVisibility;
   audioQuality: AudioQuality;
   crossfadeSec: number; // 0 to 12 seconds
   language: AppLanguage;
@@ -142,6 +147,9 @@ const VALID_REGIONS = new Set<RegionCode>(REGION_OPTIONS.map((r) => r.code));
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   listenerName: 'Pendengar',
+  listenerBio: '',
+  auraPreset: 'auto',
+  profileVisibility: 'friends',
   audioQuality: 'auto',
   crossfadeSec: 0,
   language: 'id',
@@ -196,6 +204,23 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.listenerName === 'string' && parsed.listenerName.trim()
           ? parsed.listenerName.trim().slice(0, 32)
           : DEFAULT_PREFERENCES.listenerName,
+      listenerBio:
+        typeof parsed.listenerBio === 'string'
+          ? parsed.listenerBio.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120)
+          : DEFAULT_PREFERENCES.listenerBio,
+      auraPreset:
+        parsed.auraPreset === 'kinetic-lime' ||
+        parsed.auraPreset === 'nocturnal-pulse' ||
+        parsed.auraPreset === 'warm-horizon' ||
+        parsed.auraPreset === 'velvet-drift'
+          ? parsed.auraPreset
+          : 'auto',
+      profileVisibility:
+        parsed.profileVisibility === 'public' ||
+        parsed.profileVisibility === 'private' ||
+        parsed.profileVisibility === 'friends'
+          ? parsed.profileVisibility
+          : 'friends',
       audioQuality:
         parsed.audioQuality === 'auto' ||
         parsed.audioQuality === 'low' ||

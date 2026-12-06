@@ -3,6 +3,7 @@ name: Build KLYX Installers (.exe, .apk)
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -42,7 +43,7 @@ jobs:
       - name: Install Electron desktop packaging toolchain
         env:
           NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection
-        run: npm install --no-save -D electron@35.2.0 electron-builder@26.18.0 @electron/fuses@2.1.3 --legacy-peer-deps --fetch-retries=5
+        run: npm install --no-save -D electron@35.2.0 electron-builder@26.18.0 @electron/fuses@2.1.3 electron-updater@6.6.2 --legacy-peer-deps --fetch-retries=5
 
       - name: Security audit, icon gen, brand check, typecheck, unit tests & smoke test
         run: |
@@ -110,6 +111,8 @@ jobs:
           path: |
             release-win/*.exe
             release-win/*.zip
+            release-win/*.blockmap
+            release-win/latest.yml
             release-win/SHA256SUMS-win.txt
 
   build-android-apk:
@@ -235,6 +238,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository for WinGet manifest validation
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Download all artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
 
@@ -243,13 +249,63 @@ jobs:
           cat KLYX-Windows/SHA256SUMS-win.txt KLYX-Android/SHA256SUMS-android.txt > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Validate & generate WinGet manifest (docs/WINGET.md parity)
+        shell: bash
+        run: |
+          RELEASE_TAG="${GITHUB_REF_NAME}"
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            RELEASE_TAG="v7.0.${GITHUB_RUN_NUMBER}"
+          fi
+          PKG_VERSION="${RELEASE_TAG#v}"
+          EXE_FILE=$(ls KLYX-Windows/KLYX-Setup-*.exe 2>/dev/null | head -n 1 || true)
+          if [ -z "$EXE_FILE" ]; then
+            echo "::error::KLYX-Setup-*.exe tidak ditemukan untuk manifest WinGet!"
+            exit 1
+          fi
+          EXE_NAME=$(basename "$EXE_FILE")
+          EXE_SHA256=$(sha256sum "$EXE_FILE" | awk '{print toupper($1)}')
+          if [[ ! "$EXE_SHA256" =~ ^[A-F0-9]{64}$ ]]; then
+            echo "::error::SHA-256 WinGet tidak valid: $EXE_SHA256"
+            exit 1
+          fi
+
+          mkdir -p winget-manifest
+          cat > winget-manifest/Ohternyatapedia.TAKT.yaml <<EOF
+          PackageIdentifier: Ohternyatapedia.TAKT
+          PackageVersion: ${PKG_VERSION}
+          PackageLocale: id-ID
+          Publisher: OHTERNYATAPEDIA
+          PackageName: KLYX
+          License: GPL-3.0-or-later
+          ShortDescription: Pemutar musik lintas platform lokal-pertama, aman, hemat kuota, & Offline Deck.
+          PackageUrl: https://github.com/${GITHUB_REPOSITORY}
+          Installers:
+            - Architecture: x64
+              InstallerType: nullsoft
+              InstallerUrl: https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${EXE_NAME}
+              InstallerSha256: ${EXE_SHA256}
+          ManifestType: singleton
+          ManifestVersion: 1.6.0
+          EOF
+
+          # Validate required WinGet singleton fields & verify docs/WINGET.md stays present
+          test -f docs/WINGET.md
+          grep -q "^PackageIdentifier: Ohternyatapedia.TAKT$" winget-manifest/Ohternyatapedia.TAKT.yaml
+          grep -q "^PackageVersion: ${PKG_VERSION}$" winget-manifest/Ohternyatapedia.TAKT.yaml
+          grep -q "^    InstallerSha256: ${EXE_SHA256}$" winget-manifest/Ohternyatapedia.TAKT.yaml
+          echo "[winget] Validated manifest for ${RELEASE_TAG} (${EXE_NAME}, SHA256=${EXE_SHA256})"
+          cat winget-manifest/Ohternyatapedia.TAKT.yaml
+
       - name: Create Release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: v7.0.${{ github.run_number }}
-          name: KLYX v7.0.${{ github.run_number }}
+          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v7.0.{0}', github.run_number) }}
+          name: KLYX ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v7.0.{0}', github.run_number) }}
           files: |
             KLYX-Windows/*.exe
             KLYX-Windows/*.zip
+            KLYX-Windows/*.blockmap
+            KLYX-Windows/latest.yml
             KLYX-Android/*.apk
             SHA256SUMS.txt
+            winget-manifest/Ohternyatapedia.TAKT.yaml

@@ -1,4 +1,9 @@
 import type { EngineErrorCode } from './engine/types';
+import {
+  isInstanceAllowed,
+  recordInstanceFailure,
+  recordInstanceSuccess,
+} from '../services/sources/instanceHealth';
 
 export const PLAYBACK_BUDGETS = {
   TIER_TIMEOUT_MS: 4_000,
@@ -12,6 +17,7 @@ export const PLAYBACK_BUDGETS = {
 export interface ResolveTier {
   id: string;
   label: string;
+  endpointUrl?: string;
   timeoutMs?: number;
   resolve: (signal: AbortSignal) => Promise<string | null>;
 }
@@ -20,6 +26,7 @@ export interface TierAttemptLog {
   tierId: string;
   ok: boolean;
   durationMs: number;
+  skipped?: boolean;
   reason?: EngineErrorCode;
 }
 
@@ -118,6 +125,18 @@ export async function runTieredFallbackChain(
       };
     }
 
+    // Circuit-breaker fast-skip: bypass OPEN endpoints immediately without waiting for timeout
+    if (tier.endpointUrl && !isInstanceAllowed(tier.endpointUrl)) {
+      attempts.push({
+        tierId: tier.id,
+        ok: false,
+        durationMs: 0,
+        skipped: true,
+        reason: 'EXTRACTOR_BROKEN',
+      });
+      continue;
+    }
+
     const tierController = new AbortController();
     const timeoutMs = tier.timeoutMs ?? PLAYBACK_BUDGETS.TIER_TIMEOUT_MS;
     const onExternalAbort = () => tierController.abort();
@@ -134,8 +153,12 @@ export async function runTieredFallbackChain(
         return { requestId, stale: true, url: null, tierId: null, attempts };
       }
 
+      const elapsed = Date.now() - start;
       if (url && url.trim().length > 0) {
-        attempts.push({ tierId: tier.id, ok: true, durationMs: Date.now() - start });
+        if (tier.endpointUrl) {
+          recordInstanceSuccess(tier.endpointUrl, elapsed);
+        }
+        attempts.push({ tierId: tier.id, ok: true, durationMs: elapsed });
         return {
           requestId,
           stale: false,
@@ -145,10 +168,13 @@ export async function runTieredFallbackChain(
         };
       }
 
+      if (tier.endpointUrl) {
+        recordInstanceFailure(tier.endpointUrl);
+      }
       attempts.push({
         tierId: tier.id,
         ok: false,
-        durationMs: Date.now() - start,
+        durationMs: elapsed,
         reason: 'UNKNOWN',
       });
     } catch (err) {
@@ -156,6 +182,9 @@ export async function runTieredFallbackChain(
       externalSignal?.removeEventListener('abort', onExternalAbort);
       const reason = tierController.signal.aborted ? 'TIMEOUT' : classifyResolveError(err);
       lastReason = reason;
+      if (tier.endpointUrl) {
+        recordInstanceFailure(tier.endpointUrl);
+      }
       attempts.push({
         tierId: tier.id,
         ok: false,

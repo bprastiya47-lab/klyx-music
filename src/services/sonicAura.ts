@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import type { AuraPreset } from '../utils/appPreferences';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import type { ListenEvent } from './wrappedStore';
 
@@ -183,5 +184,71 @@ export function blendSonicAuras(a: SonicAuraProfile, b: SonicAuraProfile): Sonic
     dominantMood: `${a.dominantMood} × ${b.dominantMood}`,
     label: `Blend · ${a.label.split(' ')[0]} ${b.label.split(' ')[0]}`,
     harmonics,
+  };
+}
+
+export const AURA_PRESET_OPTIONS: Array<{
+  id: AuraPreset;
+  label: string;
+  primaryHex: string;
+  secondaryHex: string;
+  glowHex: string;
+}> = [
+  {
+    id: 'auto',
+    label: 'Otomatis (Dari Musik)',
+    primaryHex: '#C4F135',
+    secondaryHex: '#22C55E',
+    glowHex: '#D9F99D',
+  },
+  {
+    id: 'kinetic-lime',
+    label: 'Kinetic Lime',
+    primaryHex: '#C4F135',
+    secondaryHex: '#1DB954',
+    glowHex: '#E5FF80',
+  },
+  {
+    id: 'nocturnal-pulse',
+    label: 'Nocturnal Pulse',
+    primaryHex: '#6366F1',
+    secondaryHex: '#06B6D4',
+    glowHex: '#818CF8',
+  },
+  {
+    id: 'warm-horizon',
+    label: 'Warm Horizon',
+    primaryHex: '#F59E0B',
+    secondaryHex: '#EC4899',
+    glowHex: '#FCD34D',
+  },
+  {
+    id: 'velvet-drift',
+    label: 'Velvet Drift',
+    primaryHex: '#14B8A6',
+    secondaryHex: '#8B5CF6',
+    glowHex: '#5EEAD4',
+  },
+];
+
+/**
+ * Resolves the active user Sonic Aura profile, applying an explicit user preset if chosen
+ * while preserving real psychoacoustic metrics (BPM, energy, valence, harmonics).
+ */
+export function resolveUserSonicAura(
+  events: readonly ListenEvent[],
+  recentTracks: readonly Track[] = [],
+  preset: AuraPreset = 'auto'
+): SonicAuraProfile {
+  const base = computeSonicAura(events, recentTracks);
+  if (!preset || preset === 'auto') return base;
+  const chosen = AURA_PRESET_OPTIONS.find((opt) => opt.id === preset);
+  if (!chosen) return base;
+  return {
+    ...base,
+    primaryHex: chosen.primaryHex,
+    secondaryHex: chosen.secondaryHex,
+    glowHex: chosen.glowHex,
+    label: chosen.label,
   };
 }

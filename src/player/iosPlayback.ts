@@ -1,4 +1,101 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Track } from '../types/music';
+
+export interface KlyxIosNativeAudioPlugin {
+  updateNowPlaying(options: {
+    title: string;
+    artist: string;
+    album?: string;
+    durationSec: number;
+    positionSec: number;
+    isPlaying: boolean;
+    rate?: number;
+  }): Promise<{ ok: boolean }>;
+  setEq(options: { enabled: boolean; gains: number[] }): Promise<{ ok: boolean; enabled: boolean }>;
+  setBoostPercent(options: { percent: number }): Promise<{
+    supported: boolean;
+    percent: number;
+    gainDb: number;
+  }>;
+  setAudioSessionActive(options: { active: boolean }): Promise<{ ok: boolean; active: boolean }>;
+  getState(): Promise<{
+    engine: string;
+    isRunning: boolean;
+    boostPercent: number;
+    rate: number;
+    positionSec: number;
+    durationSec: number;
+  }>;
+  addListener(
+    eventName: 'remoteCommand',
+    listenerFunc: (event: { command: string; positionSec?: number; reason?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+const KlyxIosAudioPlugin = registerPlugin<KlyxIosNativeAudioPlugin>('KlyxAudioEngine');
+
+/**
+ * Returns true when running inside a native iOS Capacitor shell with KlyxAudioEnginePlugin available.
+ */
+export function isNativeIosAudioAvailable(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
+export function getIosNativeAudioPlugin(): KlyxIosNativeAudioPlugin | null {
+  return isNativeIosAudioAvailable() ? KlyxIosAudioPlugin : null;
+}
+
+export async function syncIosNativeNowPlaying(params: {
+  track: Track;
+  positionSec: number;
+  durationSec: number;
+  isPlaying: boolean;
+  rate?: number;
+}): Promise<boolean> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin) return false;
+  try {
+    const res = await plugin.updateNowPlaying({
+      title: params.track.title,
+      artist: params.track.artist,
+      album: params.track.album,
+      durationSec: Math.max(0, params.durationSec || params.track.duration || 0),
+      positionSec: Math.max(0, params.positionSec || 0),
+      isPlaying: params.isPlaying,
+      rate: params.rate ?? 1,
+    });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function applyIosNativeEq(enabled: boolean, gains5: readonly number[]): Promise<boolean> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin) return false;
+  try {
+    const res = await plugin.setEq({ enabled, gains: [...gains5] });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function setIosNativeBoostPercent(
+  percent: number
+): Promise<{ supported: boolean; percent: number; gainDb: number } | null> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin) return null;
+  try {
+    return await plugin.setBoostPercent({ percent });
+  } catch {
+    return { supported: false, percent: 100, gainDb: 0 };
+  }
+}
 
 export type IosPlaybackStage = 'searching' | 'awaiting-tap' | 'loading' | 'playing' | 'error';
 

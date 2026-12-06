@@ -537,6 +537,14 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                     <span className="font-mono text-[11px] text-[var(--takt-accent)]">
                       {formatBytes(meta.byteSize)}
                     </span>
+                    {(meta.syncedLyricsRaw || meta.plainLyrics) && (
+                      <>
+                        <span className="mx-1.5 text-white/25">·</span>
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.08] text-[10px] font-mono text-white/80">
+                          {meta.syncedLyricsRaw ? 'Lirik .LRC' : 'Lirik Offline'}
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
 

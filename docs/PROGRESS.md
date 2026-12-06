@@ -135,4 +135,48 @@
 
 > **Catatan Lingkungan**: Repositori pada lingkungan kerja ini tidak memiliki direktori `.git` (pemilik melakukan `git branch` / `commit` / `push` di mesin lokal) dan tidak memiliki JDK (`javac`), sehingga `npm run test:java` tetap berstatus **BLOCKED (ENV)** di container. Pengujian live Spotify OAuth 2026 & embed publik live ditandai `TODO-VERIFY` pada `docs/QA_MANUAL.md` §J (#90–91).
 
+---
+
+## G. Task 3 — Pemisahan Profil Pengguna & Pengaturan Aplikasi
+
+| ID | Item | Status | Bukti |
+|---|---|---|---|
+| **T3.1** | Pisahkan `ProfileModal.tsx` (avatar `SonicAuraAvatar`, identitas, autentikasi via `AuthPrompt`/`useAuthState`, statistik `WrappedStory`/`TimeCapsule`/`dmAndStreak`, quick edit profil) | **DONE** | `src/components/ProfileModal.tsx`, `src/utils/appPreferences.ts`, `src/services/sonicAura.ts`; `v7ProfileSettingsSeparation.test.ts` (6/6 PASS) & `v7SingleSessionAuth.test.ts` (9/9 PASS) |
+| **T3.2** | Rampingkan `SettingsModal.tsx` khusus preferensi audio (`dspPro`/EQ, Booster, Crossfade, Mode Video), sumber streaming (`registry`, `privateSource`, wilayah), cache/Whisper, tampilan/aksesibilitas/Mode Anak & baterai | **DONE** | `src/components/SettingsModal.tsx`; `v7ProfileSettingsSeparation.test.ts` (nol kontrol profil/akun di `SettingsModal`) |
+| **T3.3** | Perbarui pemicu navigasi di `FloatingTopBar.tsx`, `HomeView.tsx`, dan `App.tsx` (Profile Pill + Gear Icon terpisah, nol duplikat di dekat logo KLYX) | **DONE** | `src/components/FloatingTopBar.tsx`, `src/components/HomeView.tsx`, `src/App.tsx`; `v7ProfileSettingsSeparation.test.ts` |
+| **T3.4** | Uji otomatis & gerbang wajib (`lint`, `vitest`, `check:brand`, `security:smoke`, `android:check`, `build`, `build:server`) | **DONE** *(otomatis)* · **CATATAN** *(`v6BrandAndIntro` ICO 2 vs 6 pra-ada)* | `npm run lint` PASS · `v7ProfileSettingsSeparation` + `v7SingleSessionAuth` 15/15 PASS (total 39/40 file, 234/235 tes; 1 gagal pra-ada di `v6BrandAndIntro.test.ts` pada `build/icon.ico` sebelum `npm run build:brand`) · `npm run check:brand` PASS · `npm run security:smoke` 7/7 PASS · `npm run android:check` PASS · `npm run build` PASS · `npm run build:server` PASS |
+
+---
+
+## H. Task 4 — Modularisasi `useAudioPlayer.ts` & `server/core.ts`
+
+| ID | Item | Status | Bukti |
+|---|---|---|---|
+| **T4.1** | Modularisasi `server/core.ts` (2.828 baris → 37 baris assembler) ke `server/routes/{shared,catalogRoutes,streamRoutes,lyricsRoutes}.ts` | **DONE** | `server/core.ts`, `server/routes/shared.ts`, `server/routes/catalogRoutes.ts`, `server/routes/streamRoutes.ts`, `server/routes/lyricsRoutes.ts`; `server/__tests__/` (14/14 PASS) & `npm run security:smoke` (7/7 PASS) |
+| **T4.2** | Modularisasi `src/hooks/useAudioPlayer.ts` (3.939 baris → ~3.126 baris orkestrator) ke `src/hooks/player/{useMediaSessionSync,useAudioGraph,useStreamResolver}.ts` | **DONE** | `src/hooks/useAudioPlayer.ts`, `src/hooks/player/useMediaSessionSync.ts`, `src/hooks/player/useAudioGraph.ts`, `src/hooks/player/useStreamResolver.ts`; `src/player/__tests__/` (27/27 PASS) |
+| **T4.3** | Verifikasi regresi nol (`src/player/__tests__/`, `server/__tests__/`, `lint`, `security:smoke`, `check:brand`, `android:check`, `build`, `build:server`) | **DONE** | `npm run lint` PASS · `npx vitest run src/player/__tests__/ server/__tests__/` **5/5 file, 41/41 tes PASS** · `npm run security:smoke` 7/7 PASS · `npm run check:brand` PASS · `npm run android:check` PASS · `npm run build` PASS · `npm run build:server` PASS |
+
+---
+
+## I. Task 5 — Circuit Breaker, Offline Lyrics Bundling, Whisper/WebCodecs & Command Palette
+
+| ID | Item | Status | Bukti |
+|---|---|---|---|
+| **T5.1** | Circuit Breaker (`CLOSED`/`OPEN`/`HALF_OPEN`) di `instanceHealth.ts` & `fallbackChain.ts` + session-bound `proxyToken.ts` & escalating penalty `limits.ts` | **DONE** | `src/services/sources/instanceHealth.ts`, `src/player/fallbackChain.ts`, `server/proxyToken.ts`, `server/limits.ts`, `server/routes/streamRoutes.ts`; `v7Task5Upgrades.test.ts`, `fallbackChain.test.ts`, `server/__tests__/` PASS |
+| **T5.2** | Unified Offline Audio + Lyrics Bundling (`offlineStore.ts`, `lyricsStore.ts`, `OfflineDeckView.tsx`) | **DONE** | `src/db/offlineStore.ts`, `src/services/lyrics/lyricsStore.ts`, `src/components/OfflineDeckView.tsx`; `v7Task5Upgrades.test.ts` PASS |
+| **T5.3** | Whisper persistent caching (`transcribe.worker.ts`, `q4`/`q8` + `checkAndRequestPersistentStorage`) & WebCodecs hardware export (`studioVideoEngine.ts`) | **DONE** *(kode/unit)* · **BELUM TERBUKTI** *(encoder GPU fisik)* | `src/workers/transcribe.worker.ts`, `src/services/studioVideoEngine.ts` (`detectWebCodecsExportCapability`, `exportStudioVideoSmart`); `v7Task5Upgrades.test.ts` PASS |
+| **T5.4** | Expanded Command Palette (`CommandPalette.tsx` + `App.tsx`: navigasi keyboard, Mode Video, EQ, Booster, Lirik, Profil, Pengaturan & pencarian lagu instan) | **DONE** | `src/components/CommandPalette.tsx`, `src/App.tsx`; `npm run lint` & `npm run build` PASS |
+| **T5.5** | Uji otomatis & gerbang wajib (`lint`, `vitest`, `security:smoke`, `check:brand`, `android:check`, `build`, `build:server`) | **DONE** | `npm run lint` PASS · `npx vitest run src/services/__tests__/v7Task5Upgrades.test.ts src/player/__tests__/ server/__tests__/` **6/6 file, 46/46 tes PASS** · `npm run security:smoke` 7/7 PASS · `npm run check:brand` PASS · `npm run android:check` PASS · `npm run build` PASS · `npm run build:server` PASS |
+
+---
+
+## J. Task 6 — Paritas Lintas Platform (iOS Native Bridge & Electron Auto-Updater / WinGet)
+
+| ID | Item | Status | Bukti |
+|---|---|---|---|
+| **T6.1** | Plugin native Swift Capacitor iOS (`ios/App/App/KlyxAudioEnginePlugin.swift`, `KlyxBoostMapper.swift`, `KlyxAudioEnginePlugin.m`) + bridge `src/player/iosPlayback.ts` | **DONE** *(kode & tes struktur)* · **BELUM TERBUKTI** *(Xcode/iOS fisik)* | `ios/App/App/*`, `src/player/iosPlayback.ts`; `v7Task6CrossPlatform.test.ts` PASS |
+| **T6.2** | Integrasi `electron-updater` di `electron/main.cjs`, `electron/preload.cjs`, `package.json`, & notifikasi in-app di `src/App.tsx` | **DONE** *(kode & tes)* · **BELUM TERBUKTI** *(rilis terpaket fisik)* | `electron/main.cjs`, `electron/preload.cjs`, `src/App.tsx`, `package.json`; `v7Task6CrossPlatform.test.ts` PASS |
+| **T6.3** | Otomasi validasi & pembaruan manifest WinGet di `.github/workflows/build-installers.yml` & `docs/WINGET.md` | **DONE** | `.github/workflows/build-installers.yml`, `docs/WINGET.md`; `v7Task6CrossPlatform.test.ts` PASS |
+| **T6.4** | Eksekusi skrip verifikasi (`verify-windows.ps1`, `verify-android.sh`, `security-smoke.mjs`, `lint`, `vitest`, `build`, `build:server`) + pembaruan `CHANGELOG.md` & `docs/PROGRESS.md` | **DONE** *(otomatis)* · **BLOCKED (ENV)** *(`verify-android.sh` butuh APK & perangkat `adb` fisik)* | `verify-windows.ps1` exit 0 · `npm run security:smoke` 7/7 PASS · `npm run check:brand` PASS · `npm run android:check` PASS · `npm run lint` PASS · `v7Task6CrossPlatform` + `v7Task5Upgrades` + `v7ProfileSettingsSeparation` **15/15 PASS** · `npm run build` PASS · `npm run build:server` PASS · `CHANGELOG.md` & `docs/PROGRESS.md` diperbarui |
+
 

@@ -683,6 +683,96 @@ if (!gotLock) {
     }
   });
 
+  // Task 6: Electron Auto-Updater (GitHub Releases delta updates via electron-updater)
+  let autoUpdater = null;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch {
+    autoUpdater = null;
+  }
+
+  function sendUpdaterEvent(payload) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('takt:updater-event', payload);
+  }
+
+  function setupAutoUpdater() {
+    if (!autoUpdater || !app.isPackaged) return;
+    try {
+      autoUpdater.autoDownload = false;
+      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.allowPrerelease = false;
+
+      autoUpdater.on('update-available', (info) => {
+        const version = String(info?.version || '').slice(0, 32);
+        writeLog('INFO', `Update available: v${version}`);
+        sendUpdaterEvent({ status: 'available', version });
+      });
+
+      autoUpdater.on('download-progress', (progress) => {
+        const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)));
+        sendUpdaterEvent({ status: 'downloading', percent });
+      });
+
+      autoUpdater.on('update-downloaded', (info) => {
+        const version = String(info?.version || '').slice(0, 32);
+        writeLog('INFO', `Update downloaded: v${version}`);
+        sendUpdaterEvent({ status: 'downloaded', version });
+      });
+
+      autoUpdater.on('error', (err) => {
+        writeLog('WARN', `Auto-updater error: ${err instanceof Error ? err.message : String(err)}`);
+        sendUpdaterEvent({ status: 'error' });
+      });
+
+      setTimeout(() => {
+        autoUpdater.checkForUpdates().catch((err) => {
+          writeLog('WARN', `Update check skipped: ${err instanceof Error ? err.message : String(err)}`);
+        });
+      }, 6000);
+    } catch (err) {
+      writeLog('WARN', `Failed to initialize auto-updater: ${err.message}`);
+    }
+  }
+
+  ipcMain.handle('takt:check-for-updates', async (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!autoUpdater || !app.isPackaged) {
+      return { supported: false };
+    }
+    try {
+      const res = await autoUpdater.checkForUpdates();
+      return { supported: true, version: res?.updateInfo?.version || null };
+    } catch {
+      return { supported: true, version: null };
+    }
+  });
+
+  ipcMain.handle('takt:download-update', async (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!autoUpdater || !app.isPackaged) return false;
+    try {
+      await autoUpdater.downloadUpdate();
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('takt:install-update', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!autoUpdater || !app.isPackaged) return false;
+    isQuitting = true;
+    autoUpdater.quitAndInstall(false, true);
+    return true;
+  });
+
   app.whenReady().then(async () => {
     loadPrefs();
     writeLog('INFO', `KLYX Desktop v${app.getVersion()} starting`);
@@ -704,6 +794,7 @@ if (!gotLock) {
     setupTray();
     registerMediaShortcuts();
     createWindow();
+    setupAutoUpdater();
   });
 
   app.on('before-quit', () => {

@@ -1,5 +1,26 @@
 # Changelog
 
+## [7.2.0] — Pemisahan Profil & Pengaturan, Modularisasi Inti, Circuit Breaker, Offline Lyrics, WebCodecs & Paritas Lintas Platform (Tasks 3–6)
+
+### Profil Pengguna & Pengaturan Aplikasi Terpisah (Task 3)
+- **Modal Profil Khusus (`src/components/ProfileModal.tsx`)**: Identitas pengguna dengan `SonicAuraAvatar` (plus unggah foto galeri), Nama Tampilan, Bio/Status, lencana Wilayah (`ID`), statistik pribadi (Streak Api `dmAndStreak.ts`, total menit/putar `wrappedStore.ts`, pemicu langsung **Wrapped Story** & **Time Capsule**), formulir **Edit Profil Cepat** (nama, bio, preset Sonic Aura, visibilitas privasi), serta autentikasi & tautan akun (`AuthPrompt`, `useAuthState`, Spotify Web API, Google Drive).
+- **Pengaturan Aplikasi & Audio Ramping (`src/components/SettingsModal.tsx`)**: Fokus penuh pada konfigurasi teknis (Kualitas Audio, Equalizer/DSP Pro, Penguat Volume, Crossfade, Mode Audio/Video bawaan, Sumber Streaming & Prioritas Fallback, Penyimpanan Offline & status model Whisper, Tema/Kontras/Mode Anak, Panduan Optimasi Baterai, dan Diagnostik).
+- **Navigasi Bersih (`FloatingTopBar.tsx`, `HomeView.tsx`, `App.tsx`)**: Profile Pill (avatar + nama + wilayah `ID`) terpisah dari tombol Pengaturan (ikon gir) di pojok kanan atas dan bagian bawah sidebar kiri, tanpa duplikasi ikon gir di dekat logo KLYX.
+
+### Modularisasi Hook Audio & Rute Backend (Task 4)
+- **Sub-Hook Pemutar (`src/hooks/player/`)**: Memecah `useAudioPlayer.ts` ke `useMediaSessionSync.ts` (Media Session API, tombol media perangkat keras, siklus latar/depan), `useAudioGraph.ts` (DSP Pro 10-band, Volume Booster, limiter, crossfade, gapless prefetch), dan `useStreamResolver.ts` (retry, pembatalan, pencarian versi alternatif).
+- **Rute Server Modular (`server/routes/`)**: Memecah `server/core.ts` (2.828 → 37 baris assembler) ke `shared.ts`, `catalogRoutes.ts`, `streamRoutes.ts`, dan `lyricsRoutes.ts` dengan seluruh tanda tangan ekspor dan kebijakan keamanan tetap utuh.
+
+### Circuit Breaker, Lirik Offline Terpadu, Whisper/WebCodecs & Command Palette (Task 5)
+- **Circuit Breaker & Keamanan Proxy (`instanceHealth.ts`, `fallbackChain.ts`, `server/proxyToken.ts`, `server/limits.ts`)**: Status `CLOSED` → `OPEN` → `HALF_OPEN` melewati endpoint mati secara instan tanpa menunggu timeout; token proxy singkat 30 menit terikat sidik sesi (`sid`) dan *rate limiter* dengan penalti eskalasi.
+- **Bundel Audio + Lirik Offline (`offlineStore.ts`, `lyricsStore.ts`, `OfflineDeckView.tsx`)**: Menyimpan `.lrc` tersinkron & sampul secara otomatis bersama blob audio di IndexedDB agar lirik bekerja 100% offline, lengkap dengan lencana `Lirik .LRC` di Offline Deck.
+- **Cache Persisten Whisper & Ekspor WebCodecs (`transcribe.worker.ts`, `studioVideoEngine.ts`)**: Meminta `navigator.storage.persist()` dan memilih bobot terkuantisasi `q4`/`q8` persisten di Cache API; menambahkan jalur ekspor akselerasi perangkat keras `VideoEncoder` / `AudioEncoder` (`exportStudioVideoSmart`) dengan fallback otomatis ke Canvas `MediaRecorder`.
+- **Command Palette Global (`CommandPalette.tsx`, `App.tsx`)**: Navigasi keyboard penuh (`↑`/`↓`/`Enter`/`Esc`), pencarian lagu instan, dan pintasan cepat Mode Audio/Video (`V`), Lirik (`L`), Equalizer (`E`), Volume Booster (`B`), Profil (`P`), dan Pengaturan (`,`).
+
+### Paritas Lintas Platform — iOS Native & Electron Auto-Updater / WinGet (Task 6)
+- **Bridge Audio Native iOS (`ios/App/App/KlyxAudioEnginePlugin.swift`, `KlyxBoostMapper.swift`, `KlyxAudioEnginePlugin.m`, `src/player/iosPlayback.ts`)**: Plugin Swift Capacitor menggunakan `AVAudioSession`, `AVAudioEngine` + `AVAudioUnitEQ` (EQ & Volume Boost hingga +12 dB), serta `MPNowPlayingInfoCenter` & `MPRemoteCommandCenter` untuk kontrol layar kunci.
+- **Electron Auto-Updater & Otomasi WinGet (`electron/main.cjs`, `electron/preload.cjs`, `App.tsx`, `.github/workflows/build-installers.yml`, `docs/WINGET.md`)**: Integrasi `electron-updater` untuk pembaruan delta GitHub Releases dengan notifikasi dalam aplikasi + validasi & generasi manifest WinGet (`Ohternyatapedia.TAKT.yaml`) otomatis pada setiap tag rilis `v*`.
+
 ## [7.1.0] — Satu Pintu Satu Sesi & Hub Impor Playlist (Spotify 2026 & Berkas Lokal, I1–I22)
 
 ### Satu Pintu, Satu Sesi — Tidak Pernah Minta Login Lagi (I15–I22)

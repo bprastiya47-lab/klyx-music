@@ -11,10 +11,10 @@ export interface RateLimitStore {
 }
 
 /**
- * Default in-memory fixed-window rate limiter store.
+ * Default in-memory fixed-window rate limiter store with escalating abuse penalty backoff.
  */
 export class MemoryRateLimitStore implements RateLimitStore {
-  private hits = new Map<string, { count: number; resetAt: number }>();
+  private hits = new Map<string, { count: number; resetAt: number; violations: number }>();
 
   async consume(key: string, maxRequests: number, windowMs: number): Promise<RateLimitResult> {
     const now = Date.now();
@@ -26,11 +26,16 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
     const existing = this.hits.get(key);
     if (!existing || now > existing.resetAt) {
-      this.hits.set(key, { count: 1, resetAt: now + windowMs });
+      this.hits.set(key, { count: 1, resetAt: now + windowMs, violations: 0 });
       return { allowed: true, remaining: Math.max(0, maxRequests - 1), retryAfterSec: 0 };
     }
 
     if (existing.count >= maxRequests) {
+      existing.violations = Math.min(5, existing.violations + 1);
+      if (existing.violations >= 3) {
+        const penaltyMs = Math.min(windowMs * 4, windowMs * existing.violations);
+        existing.resetAt = Math.max(existing.resetAt, now + penaltyMs);
+      }
       return {
         allowed: false,
         remaining: 0,

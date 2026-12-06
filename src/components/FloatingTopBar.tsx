@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { NavTab } from '../types/music';
+import type { RegionCode } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
 import { PWAInstallButton } from './PWAInstallButton';
 import { TaktLogo } from './TaktLogo';
@@ -34,9 +35,14 @@ interface FloatingTopBarProps {
   sessionBytes: number;
   extraDataSaver: boolean;
   eqEnabled: boolean;
+  listenerName?: string;
+  userAvatarUrl?: string | null;
+  regionCode?: RegionCode;
+  isLoggedIn?: boolean;
   onToggleExtraDataSaver: () => void;
   onOpenEq: () => void;
   onOpenListen: () => void;
+  onOpenProfile?: () => void;
   onOpenSettings?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenSocial?: () => void;
@@ -63,9 +69,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   sessionBytes,
   extraDataSaver,
   eqEnabled,
+  listenerName = 'Pendengar',
+  userAvatarUrl = null,
+  regionCode = 'ID',
+  isLoggedIn = false,
   onToggleExtraDataSaver,
   onOpenEq,
   onOpenListen,
+  onOpenProfile,
   onOpenSettings,
   onOpenCommandPalette,
   onOpenSocial,
@@ -74,6 +85,13 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   onOpenDriving,
   onReplayIntro,
 }) => {
+  const initials =
+    listenerName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join('') || 'KL';
   const navItems: { id: NavTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: 'home', label: 'Beranda', icon: <Disc3 className="w-4 h-4" /> },
     { id: 'search', label: 'Eksplorasi', icon: <Compass className="w-4 h-4" /> },
@@ -101,23 +119,13 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             <TaktLogo compact />
           </button>
 
-          <div className="flex items-center gap-2">
-            {onOpenSocial && (
-              <button
-                type="button"
-                onClick={onOpenSocial}
-                aria-label="Buka KLYX Sosial & DM"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-[#FFFFFF] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-              >
-                <Flame className="w-4 h-4" />
-              </button>
-            )}
+          <div className="flex items-center gap-1.5">
             {onOpenCommandPalette && (
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
                 aria-label="Buka KLYX Hub"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-9 h-9 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Command className="w-4 h-4" />
               </button>
@@ -126,7 +134,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               type="button"
               onClick={onOpenEq}
               aria-label="Buka Equalizer & DSP Pro"
-              className={`w-10 h-10 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
+              className={`w-9 h-9 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                 eqEnabled
                   ? 'border-[var(--takt-accent)]/40 bg-[#141414] text-[var(--takt-accent)]'
                   : 'border-white/[0.08] bg-[#141414] text-white/60'
@@ -135,18 +143,100 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               <Sliders className="w-4 h-4" />
             </button>
 
+            {onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                aria-label="Buka Profil & Akun"
+                className="h-9 pl-1 pr-2.5 rounded-full border border-white/[0.1] bg-[#141414] hover:bg-[#1C1C1C] text-white flex items-center gap-2 active:scale-95 transition-all cursor-pointer max-w-[148px]"
+              >
+                <span className="relative w-7 h-7 rounded-full bg-[#1F2923] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
+                  {userAvatarUrl ? (
+                    <img
+                      src={userAvatarUrl}
+                      alt={listenerName}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    initials
+                  )}
+                  {isLoggedIn && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#1DB954] ring-1 ring-[#141414]"
+                    />
+                  )}
+                </span>
+                <span className="text-[11px] font-semibold truncate">{listenerName}</span>
+                <span className="text-[10px] font-mono text-white/55 shrink-0">{regionCode}</span>
+              </button>
+            )}
+
             {onOpenSettings && (
               <button
                 type="button"
                 onClick={onOpenSettings}
-                aria-label="Buka Pengaturan"
-                className="w-10 h-10 rounded-full border border-white/[0.08] bg-[#141414] text-white/70 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                aria-label="Buka Pengaturan Aplikasi"
+                className="w-9 h-9 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
             )}
           </div>
         </header>
+      )}
+
+      {/* DESKTOP TOP-RIGHT PROFILE PILL + SETTINGS GEAR */}
+      {(onOpenProfile || onOpenSettings) && (
+        <div
+          aria-label="Profil dan Pengaturan"
+          className="hidden md:flex fixed top-3.5 right-6 z-30 items-center gap-2"
+        >
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              aria-label="Buka Profil & Akun"
+              className="h-10 pl-1.5 pr-3.5 rounded-full bg-[#121212]/90 hover:bg-[#1B1B1B] backdrop-blur-xl border border-white/[0.1] hover:border-white/20 text-white flex items-center gap-2.5 shadow-lg transition-all cursor-pointer"
+            >
+              <span className="relative w-7 h-7 rounded-full bg-[#18211B] border border-white/15 overflow-hidden flex items-center justify-center text-[11px] font-display font-bold shrink-0">
+                {userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt={listenerName}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  initials
+                )}
+                {isLoggedIn && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#1DB954] ring-1 ring-[#121212]"
+                  />
+                )}
+              </span>
+              <span className="text-xs font-semibold max-w-[120px] truncate">{listenerName}</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10px] font-semibold text-white/80">
+                {regionCode}
+              </span>
+            </button>
+          )}
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Pengaturan Aplikasi"
+              aria-label="Buka Pengaturan Aplikasi"
+              className="w-10 h-10 rounded-full bg-[#121212]/90 hover:bg-[#1B1B1B] backdrop-blur-xl border border-white/[0.1] hover:border-white/20 text-white/75 hover:text-white flex items-center justify-center shadow-lg transition-all cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       )}
 
       {/* DESKTOP STUDIO RAIL (Fixed 236px left rail) */}
@@ -176,17 +266,6 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
-              {onOpenSettings && (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  title="Pengaturan"
-                  aria-label="Buka Pengaturan"
-                  className="w-8 h-8 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
           </div>
 
@@ -379,8 +458,22 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           </div>
         </div>
 
-        {/* Bottom Quiet Session Info + Optional PWA Install */}
+        {/* Bottom Pinned Settings + Quiet Session Info + Optional PWA Install */}
         <div className="p-4 border-t border-white/[0.06] space-y-3">
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Buka Pengaturan Aplikasi"
+              className="w-full h-9 px-3 rounded-full bg-[#141414] hover:bg-white/[0.08] border border-white/[0.06] text-xs font-medium text-white/80 hover:text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Settings className="w-3.5 h-3.5 text-white/65" />
+                <span>Pengaturan</span>
+              </span>
+              <span className="font-mono text-[10px] text-white/40">APP</span>
+            </button>
+          )}
           <div className="flex items-center justify-between text-[11px] font-mono takt-tabular">
             <span className="text-white/60">{isOnline ? 'Hemat Kuota' : 'Offline Mode'}</span>
             <span className="text-white">{formatBytes(sessionBytes)}</span>

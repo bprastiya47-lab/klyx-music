@@ -18,11 +18,24 @@ contextBridge.exposeInMainWorld('taktDesktop', {
   openAuthUrl: (url) => ipcRenderer.invoke('takt:open-auth-url', String(url)),
   setDiscordPresence: (payload) => ipcRenderer.invoke('takt:discord-rpc-set', payload),
   clearDiscordPresence: () => ipcRenderer.invoke('takt:discord-rpc-clear'),
+  checkForUpdates: () => ipcRenderer.invoke('takt:check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('takt:download-update'),
+  installUpdate: () => ipcRenderer.invoke('takt:install-update'),
+  onUpdaterEvent: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, payload) => {
+      if (payload && typeof payload === 'object') {
+        callback(payload);
+      }
+    };
+    ipcRenderer.on('takt:updater-event', handler);
+    return () => ipcRenderer.removeListener('takt:updater-event', handler);
+  },
   onAuthCallback: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, rawUrl) => {
       const urlStr = String(rawUrl || '');
-      if (urlStr.length > 4096 || !urlStr.startsWith('takt://auth')) return;
+      if (urlStr.length > 4096 || (!urlStr.startsWith('takt://auth') && !urlStr.startsWith('klyx://auth'))) return;
       callback(urlStr);
     };
     ipcRenderer.on('takt:auth-callback', handler);

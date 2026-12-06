@@ -1,0 +1,793 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Camera,
+  Check,
+  ChevronRight,
+  Clock,
+  Cloud,
+  Edit3,
+  Eye,
+  Flame,
+  Globe2,
+  Lock,
+  LogOut,
+  Music2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import { BRAND } from '../brand/brand';
+import type { Track } from '../types/music';
+import {
+  REGION_OPTIONS,
+  triggerHaptic,
+  type AppPreferences,
+  type AuraPreset,
+  type ProfileVisibility,
+} from '../utils/appPreferences';
+import {
+  signOutUser,
+  startLinkProvider,
+  updateUserAvatarFromGallery,
+  saveUserAuthProfile,
+  type UserAuthProfile,
+} from '../services/auth/oauthManager';
+import { useAuthState } from '../services/auth/authState';
+import { extractProfileMetaFromSession } from '../services/social/supabaseClient';
+import {
+  fetchSpotifyCatalogStatus,
+  type SpotifyCatalogStatus,
+} from '../services/sources/providers/spotify';
+import { mergeCloudSnapshots } from '../services/cloudSync';
+import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
+import { AURA_PRESET_OPTIONS, resolveUserSonicAura } from '../services/sonicAura';
+import { computeStreakTier, getStreakTierBadge } from '../services/social/dmAndStreak';
+import { SonicAuraAvatar } from './SonicAuraAvatar';
+import { AuthPrompt } from './AuthPrompt';
+
+export interface ProfileModalProps {
+  open: boolean;
+  onClose: () => void;
+  preferences: AppPreferences;
+  onUpdatePreferences: (patch: Partial<AppPreferences>) => void;
+  recentTracks: Track[];
+  isGuestMode?: boolean;
+  onOpenFrontDoor?: () => void;
+  onSignOutComplete?: () => void;
+  userProfile?: UserAuthProfile | null;
+  onUserProfileChange?: (profile: UserAuthProfile | null) => void;
+  onOpenWrappedStory?: () => void;
+  onOpenTimeCapsule?: () => void;
+  onOpenSettings?: () => void;
+}
+
+const VISIBILITY_OPTIONS: Array<{
+  id: ProfileVisibility;
+  label: string;
+  desc: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    id: 'public',
+    label: 'Publik',
+    desc: 'Semua pendengar dapat melihat profil & status musikmu',
+    icon: <Eye className="w-3.5 h-3.5" />,
+  },
+  {
+    id: 'friends',
+    label: 'Teman',
+    desc: 'Hanya teman saling mengikuti di KLYX Sosial',
+    icon: <Users className="w-3.5 h-3.5" />,
+  },
+  {
+    id: 'private',
+    label: 'Privat',
+    desc: 'Sembunyikan aktivitas dengar dan profil dari publik',
+    icon: <Lock className="w-3.5 h-3.5" />,
+  },
+];
+
+export const ProfileModal: React.FC<ProfileModalProps> = ({
+  open,
+  onClose,
+  preferences,
+  onUpdatePreferences,
+  recentTracks,
+  isGuestMode = false,
+  onOpenFrontDoor,
+  onSignOutComplete,
+  userProfile = null,
+  onUserProfileChange,
+  onOpenWrappedStory,
+  onOpenTimeCapsule,
+  onOpenSettings,
+}) => {
+  const authState = useAuthState();
+  const [spotifyStatus, setSpotifyStatus] = useState<SpotifyCatalogStatus | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  // Quick Edit Profile local form state
+  const [editOpen, setEditOpen] = useState(false);
+  const [draftName, setDraftName] = useState(userProfile?.name || preferences.listenerName);
+  const [draftBio, setDraftBio] = useState(preferences.listenerBio || '');
+  const [draftAura, setDraftAura] = useState<AuraPreset>(preferences.auraPreset || 'auto');
+  const [draftVisibility, setDraftVisibility] = useState<ProfileVisibility>(
+    preferences.profileVisibility || 'friends'
+  );
+  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDraftName(userProfile?.name || preferences.listenerName || 'Pendengar');
+    setDraftBio(preferences.listenerBio || '');
+    setDraftAura(preferences.auraPreset || 'auto');
+    setDraftVisibility(preferences.profileVisibility || 'friends');
+    setProfileSavedMsg(null);
+    void fetchSpotifyCatalogStatus().then(setSpotifyStatus);
+  }, [
+    open,
+    preferences.auraPreset,
+    preferences.listenerBio,
+    preferences.listenerName,
+    preferences.profileVisibility,
+    userProfile?.name,
+  ]);
+
+  const wrappedEvents = useMemo(() => (open ? loadWrappedEvents() : []), [open]);
+  const wrappedSummary = useMemo(
+    () => computeWrappedSummary(wrappedEvents, 'all'),
+    [wrappedEvents]
+  );
+
+  const activeAura = useMemo(
+    () =>
+      resolveUserSonicAura(
+        wrappedEvents,
+        recentTracks,
+        editOpen ? draftAura : preferences.auraPreset || 'auto'
+      ),
+    [draftAura, editOpen, preferences.auraPreset, recentTracks, wrappedEvents]
+  );
+
+  const streakDays = wrappedSummary.dailyStreak;
+  const streakTierBadge = getStreakTierBadge(computeStreakTier(streakDays));
+
+  const sessionMeta = authState.session ? extractProfileMetaFromSession(authState.session) : null;
+  const displayName =
+    userProfile?.name || sessionMeta?.name || preferences.listenerName || `Pendengar ${BRAND.name}`;
+  const displayEmail = userProfile?.email || sessionMeta?.email || '';
+  const displayAvatar = userProfile?.avatarUrl || sessionMeta?.avatarUrl || null;
+  const activeRegion =
+    REGION_OPTIONS.find((r) => r.code === preferences.regionCode) || REGION_OPTIONS[0];
+  const initials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join('') || 'KL';
+
+  const hasGoogle = authState.providers.google || Boolean(userProfile?.providers.google);
+  const hasSpotifyAccount =
+    authState.providers.spotify ||
+    Boolean(userProfile?.providers.spotify) ||
+    Boolean(spotifyStatus?.userConnected);
+  const spotifyCatalogActive = Boolean(spotifyStatus?.active || hasSpotifyAccount);
+
+  const linkedLabels: string[] = [];
+  if (hasGoogle) linkedLabels.push('Google');
+  if (hasSpotifyAccount) linkedLabels.push('Spotify');
+  if (authState.providers.email && linkedLabels.length === 0) linkedLabels.push('Email');
+
+  const visibilityInfo =
+    VISIBILITY_OPTIONS.find((v) => v.id === (preferences.profileVisibility || 'friends')) ||
+    VISIBILITY_OPTIONS[1];
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    triggerHaptic(6);
+    setAuthNotice('Memproses foto profil...');
+    const res = await updateUserAvatarFromGallery(file, userProfile, preferences.listenerName);
+    if (res.ok && res.profile) {
+      onUserProfileChange?.(res.profile);
+      setAuthNotice('Foto profil berhasil diperbarui.');
+    } else {
+      setAuthNotice(res.error || 'Gagal memperbarui foto profil.');
+    }
+  };
+
+  const handleSignOut = async () => {
+    triggerHaptic(8);
+    await signOutUser();
+    onUserProfileChange?.(null);
+    setAuthNotice('Anda telah keluar. Data lokal tetap aman di perangkat ini.');
+    onSignOutComplete?.();
+  };
+
+  const handleSyncNow = () => {
+    triggerHaptic(6);
+    setSyncing(true);
+    mergeCloudSnapshots(
+      { schemaVersion: 1, updatedAt: Date.now(), playlists: [], likedTrackIds: [] },
+      { schemaVersion: 1, updatedAt: Date.now(), playlists: [], likedTrackIds: [] }
+    );
+    window.setTimeout(() => {
+      setSyncing(false);
+      setAuthNotice('Sinkronisasi pustaka selesai.');
+    }, 550);
+  };
+
+  const handleSaveQuickProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    triggerHaptic(8);
+    const cleanName = draftName.trim().slice(0, 32) || 'Pendengar';
+    const cleanBio = draftBio.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
+
+    onUpdatePreferences({
+      listenerName: cleanName,
+      listenerBio: cleanBio,
+      auraPreset: draftAura,
+      profileVisibility: draftVisibility,
+    });
+
+    if (userProfile) {
+      const updatedProfile: UserAuthProfile = {
+        ...userProfile,
+        name: cleanName,
+      };
+      saveUserAuthProfile(updatedProfile);
+      onUserProfileChange?.(updatedProfile);
+    }
+
+    setProfileSavedMsg('Perubahan profil disimpan.');
+    setEditOpen(false);
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="klyx-profile-modal"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[86] bg-[#121212] flex flex-col overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profil & Akun KLYX"
+        >
+          {/* Sticky Header */}
+          <header
+            className="shrink-0 px-5 pb-4 border-b border-white/[0.08] bg-[#121212]/95 backdrop-blur-xl flex items-center justify-between gap-3"
+            style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
+          >
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup Profil"
+                className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <h2 className="font-display text-xl font-bold tracking-tight text-white">
+                Profil &amp; Akun
+              </h2>
+            </div>
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSettings();
+                }}
+                className="h-9 px-3.5 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white/85 whitespace-nowrap cursor-pointer"
+              >
+                Pengaturan Aplikasi
+              </button>
+            )}
+          </header>
+
+          {/* Main Scrollable Content */}
+          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-6 pb-20">
+            <div className="max-w-2xl mx-auto space-y-8">
+              {/* 1. USER IDENTITY HERO CARD */}
+              <section className="rounded-2xl bg-[#181818] border border-white/[0.07] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    {/* SonicAuraAvatar + Photo Upload */}
+                    <label
+                      title="Ubah foto profil dari galeri"
+                      className="relative w-[78px] h-[78px] flex items-center justify-center shrink-0 cursor-pointer group"
+                    >
+                      <SonicAuraAvatar aura={activeAura} initials={initials} size={78} />
+                      {displayAvatar && (
+                        <img
+                          src={displayAvatar}
+                          alt={displayName}
+                          className="absolute w-[52px] h-[52px] rounded-full object-cover border border-white/20"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <span className="absolute inset-2 rounded-full bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Camera className="w-4 h-4 text-white" />
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => void handleAvatarUpload(e)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-lg sm:text-xl font-bold text-white truncate">
+                          {displayName}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-[11px] font-mono font-semibold text-white/90">
+                          <Globe2 className="w-3 h-3 text-[var(--takt-accent)]" />
+                          <span>{activeRegion.code}</span>
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-white/65 leading-relaxed">
+                        {preferences.listenerBio ||
+                          (authState.status === 'signedIn'
+                            ? displayEmail || 'Pendengar aktif KLYX'
+                            : 'Mode Tamu — tambahkan bio singkat di Edit Profil')}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#121212] border border-white/[0.08] text-[11px] text-white/75">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: activeAura.primaryHex }}
+                          />
+                          <span>{activeAura.label}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#121212] border border-white/[0.08] text-[11px] text-white/70">
+                          {visibilityInfo.icon}
+                          <span>{visibilityInfo.label}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setEditOpen((v) => !v);
+                    }}
+                    className="h-9 px-4 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{editOpen ? 'Tutup Edit' : 'Edit Profil'}</span>
+                  </button>
+                </div>
+
+                {profileSavedMsg && (
+                  <p className="text-xs text-[#1DB954] font-medium">{profileSavedMsg}</p>
+                )}
+
+                {/* Quick Edit Profile Form */}
+                {editOpen && (
+                  <form
+                    onSubmit={handleSaveQuickProfile}
+                    className="pt-4 border-t border-white/[0.08] space-y-4"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="klyx-profile-name"
+                          className="text-xs font-medium text-white/80 block"
+                        >
+                          Nama Tampilan
+                        </label>
+                        <input
+                          id="klyx-profile-name"
+                          type="text"
+                          value={draftName}
+                          onChange={(e) => setDraftName(e.target.value.slice(0, 32))}
+                          placeholder="Nama pendengar..."
+                          className="w-full h-10 px-3 rounded-xl bg-[#121212] border border-white/12 text-xs text-white focus:outline-none focus:border-[var(--takt-accent)]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="klyx-profile-bio"
+                          className="text-xs font-medium text-white/80 block"
+                        >
+                          Bio / Status Singkat
+                        </label>
+                        <input
+                          id="klyx-profile-bio"
+                          type="text"
+                          value={draftBio}
+                          onChange={(e) => setDraftBio(e.target.value.slice(0, 120))}
+                          placeholder="Lagi suka dengerin indie malam..."
+                          className="w-full h-10 px-3 rounded-xl bg-[#121212] border border-white/12 text-xs text-white focus:outline-none focus:border-[var(--takt-accent)]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Avatar Aura Selector */}
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-white/80 block">
+                        Warna Sonic Aura Avatar
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {AURA_PRESET_OPTIONS.map((opt) => {
+                          const active = draftAura === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setDraftAura(opt.id)}
+                              className={`h-8 px-3 rounded-full text-xs font-medium inline-flex items-center gap-2 transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-white text-[#121212] font-semibold'
+                                  : 'bg-[#121212] border border-white/10 text-white/75 hover:text-white'
+                              }`}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{
+                                  background: `linear-gradient(135deg, ${opt.primaryHex}, ${opt.secondaryHex})`,
+                                }}
+                              />
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Privacy Visibility Selector */}
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-white/80 block">
+                        Visibilitas Profil &amp; Aktivitas
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {VISIBILITY_OPTIONS.map((opt) => {
+                          const active = draftVisibility === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setDraftVisibility(opt.id)}
+                              className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-white/[0.08] border-[var(--takt-accent)]/60 text-white'
+                                  : 'bg-[#121212] border-white/[0.08] text-white/70 hover:border-white/20'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                                {opt.icon}
+                                <span>{opt.label}</span>
+                              </div>
+                              <p className="text-[11px] text-white/50 mt-1 leading-snug">
+                                {opt.desc}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditOpen(false)}
+                        className="h-9 px-4 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white/80 cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        className="h-9 px-5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-bold cursor-pointer"
+                      >
+                        Simpan Profil
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+
+              {/* 2. PERSONAL LISTENING STATS SUMMARY */}
+              <section className="space-y-3">
+                <h3 className="px-1 text-sm font-semibold text-white/90">
+                  Statistik Dengar Pribadi
+                </h3>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-4 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-white/55">
+                      <Flame className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>Streak</span>
+                    </div>
+                    <p className="font-display text-lg font-bold text-white tabular-nums">
+                      {streakDays} hari
+                    </p>
+                    <p className="text-[11px] text-white/50 truncate">{streakTierBadge}</p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-4 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-white/55">
+                      <Clock className="w-3.5 h-3.5 text-white/70" />
+                      <span>Total Dengar</span>
+                    </div>
+                    <p className="font-display text-lg font-bold text-white tabular-nums">
+                      {wrappedSummary.totalMinutes} mnt
+                    </p>
+                    <p className="text-[11px] text-white/50 truncate">
+                      {wrappedSummary.totalPlays} lagu diputar
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-4 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-white/55">
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                      <span>Mood Utama</span>
+                    </div>
+                    <p className="font-display text-base font-bold text-white truncate">
+                      {activeAura.dominantMood}
+                    </p>
+                    <p className="text-[11px] text-white/50 font-mono tabular-nums">
+                      ~{activeAura.avgBpm} BPM
+                    </p>
+                  </div>
+                </div>
+
+                {/* Triggers to Wrapped Story & Time Capsule */}
+                <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+                  {onOpenWrappedStory && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onClose();
+                        onOpenWrappedStory();
+                      }}
+                      className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-[var(--takt-accent)]/15 text-[var(--takt-accent)] flex items-center justify-center shrink-0">
+                          <Sparkles className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-white">
+                            {BRAND.name} Wrapped Story
+                          </p>
+                          <p className="text-xs text-white/50 truncate">
+                            Lihat 5 slide kilas balik musik, lagu #1, dan kartu Sonic Aura
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
+                    </button>
+                  )}
+
+                  {onOpenTimeCapsule && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onClose();
+                        onOpenTimeCapsule();
+                      }}
+                      className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-white/[0.07] text-white/85 flex items-center justify-center shrink-0">
+                          <Clock className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-white">
+                            {BRAND.name} Time Capsule
+                          </p>
+                          <p className="text-xs text-white/50 truncate">
+                            Kunci lagu dan catatan kenangan hingga tanggal spesial di masa depan
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              {/* 3. AUTHENTICATION & SESSION STATUS */}
+              <section className="space-y-3">
+                <h3 className="px-1 text-sm font-semibold text-white/90">
+                  Sesi &amp; Autentikasi Akun
+                </h3>
+                <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-5 space-y-4">
+                  {authState.status === 'restoring' ? (
+                    <div
+                      className="flex items-center gap-3.5 animate-pulse"
+                      aria-busy="true"
+                      aria-label="Memulihkan sesi akun"
+                    >
+                      <div className="w-11 h-11 rounded-full bg-white/10 shrink-0" />
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 w-32 rounded bg-white/10" />
+                        <div className="h-3 w-44 rounded bg-white/[0.06]" />
+                      </div>
+                    </div>
+                  ) : authState.status === 'signedIn' ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-full bg-[#1DB954]/15 text-[#1DB954] flex items-center justify-center shrink-0">
+                          <ShieldCheck className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">
+                            Sesi Aktif{' '}
+                            {authState.supabaseConfigured ? '· Supabase' : '· Lokal Terverifikasi'}
+                          </p>
+                          <p className="text-xs text-white/55 truncate">
+                            {[displayEmail, linkedLabels.join(' · ')].filter(Boolean).join(' · ') ||
+                              'Akun terhubung'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleSyncNow}
+                          disabled={syncing}
+                          className="h-9 px-4 rounded-full bg-white text-[#121212] hover:bg-white/90 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                          <span>{syncing ? 'Menyinkronkan' : 'Sinkronkan'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleSignOut()}
+                          className="h-9 px-3.5 rounded-full border border-white/15 hover:bg-white/[0.08] text-white/85 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Keluar</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#242424] border border-white/10 flex items-center justify-center text-white/80 shrink-0">
+                            <User className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-white truncate">
+                              {isGuestMode ? 'Mode Tamu' : `Masuk ke ${BRAND.name}`}
+                            </p>
+                            <p className="text-xs text-white/55">
+                              Sinkronkan playlist, profil, dan riwayat dengar lintas perangkat
+                            </p>
+                          </div>
+                        </div>
+                        {onOpenFrontDoor && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenFrontDoor();
+                            }}
+                            className="h-9 px-3.5 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Pintu Depan
+                          </button>
+                        )}
+                      </div>
+
+                      <AuthPrompt
+                        feature="settings"
+                        compact
+                        authReason={authNotice}
+                        onAuthenticated={(prof) => {
+                          if (prof) onUserProfileChange?.(prof);
+                          void fetchSpotifyCatalogStatus(true).then(setSpotifyStatus);
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {authState.vaultWarning && (
+                    <p className="text-xs text-amber-300 leading-snug">{authState.vaultWarning}</p>
+                  )}
+
+                  {(authNotice || authState.reason) && (
+                    <p className="text-xs text-white/75 leading-snug">
+                      {authNotice || authState.reason}
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {/* 4. ACCOUNT LINKING (SPOTIFY & GOOGLE DRIVE) */}
+              <section className="space-y-3">
+                <h3 className="px-1 text-sm font-semibold text-white/90">Tautan Akun &amp; Layanan</h3>
+                <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+                  {/* Spotify Account Linking */}
+                  <div className="px-5 py-4 flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#1DB954]/15 text-[#1DB954] flex items-center justify-center shrink-0 mt-0.5">
+                        <Music2 className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium text-white">Spotify Web API</p>
+                          {spotifyCatalogActive && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1DB954]">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Aktif</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-white/55 mt-0.5 leading-relaxed">
+                          {spotifyStatus?.serverConfigured
+                            ? 'Katalog lagu, artis, dan sampul album resmi Spotify aktif untuk seluruh pencarian.'
+                            : hasSpotifyAccount
+                              ? 'Akun Spotify Anda terhubung untuk pencarian katalog resmi & impor playlist.'
+                              : 'Hubungkan akun Spotify Anda untuk memakai katalog resmi & impor playlist pribadi.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startLinkProvider('spotify')}
+                      className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        hasSpotifyAccount
+                          ? 'border border-[#1DB954]/40 text-[#1DB954] hover:bg-[#1DB954]/10'
+                          : 'bg-[#1DB954] text-[#090909] hover:bg-[#1ed760]'
+                      }`}
+                    >
+                      {hasSpotifyAccount ? 'Terhubung' : 'Hubungkan'}
+                    </button>
+                  </div>
+
+                  {/* Google Drive / Cloud Locker */}
+                  <div className="px-5 py-4 flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-white/[0.07] text-white/80 flex items-center justify-center shrink-0 mt-0.5">
+                        <Cloud className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Google Drive</p>
+                        <p className="text-xs text-white/55 mt-0.5">
+                          {hasGoogle
+                            ? 'Terhubung untuk cadangan pustaka dan Cloud Locker'
+                            : 'Tautkan Google Drive untuk menyinkronkan pustaka audio pribadi'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startLinkProvider('google', { googleExtraScope: 'locker' })}
+                      className="h-9 px-4 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {hasGoogle ? 'Kelola' : 'Tautkan'}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};

@@ -139,6 +139,9 @@ const PlaylistsView = lazy(() =>
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
 const SocialHubView = lazy(() =>
   import('./components/SocialHubView').then((m) => ({ default: m.SocialHubView }))
 );
@@ -256,6 +259,7 @@ export default function App() {
   const [highBoostConfirmed, setHighBoostConfirmed] = useState(false);
   const [camOpen, setCamOpen] = useState(false);
   const [listenOpen, setListenOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [drivingOpen, setDrivingOpen] = useState(false);
@@ -339,7 +343,37 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [trackDiagOpen, setTrackDiagOpen] = useState(false);
   const [swUpdateReload, setSwUpdateReload] = useState<(() => void) | null>(null);
+  const [desktopUpdate, setDesktopUpdate] = useState<{
+    status: 'available' | 'downloading' | 'downloaded';
+    version?: string;
+    percent?: number;
+  } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const desktopBridge = (
+      window as unknown as {
+        taktDesktop?: {
+          onUpdaterEvent?: (
+            cb: (ev: { status?: string; version?: string; percent?: number }) => void
+          ) => () => void;
+        };
+      }
+    ).taktDesktop;
+    if (!desktopBridge?.onUpdaterEvent) return;
+    return desktopBridge.onUpdaterEvent((ev) => {
+      if (ev.status === 'available' || ev.status === 'downloading' || ev.status === 'downloaded') {
+        setDesktopUpdate({
+          status: ev.status,
+          version: ev.version,
+          percent: ev.percent,
+        });
+      } else if (ev.status === 'error') {
+        setDesktopUpdate(null);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -937,7 +971,9 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (settingsOpen) {
+        if (profileOpen) {
+          setProfileOpen(false);
+        } else if (settingsOpen) {
           setSettingsOpen(false);
           setSettingsFocusSection(null);
         } else if (listenOpen) setListenOpen(false);
@@ -953,7 +989,7 @@ export default function App() {
         e.target instanceof HTMLTextAreaElement ||
         (e.target instanceof HTMLElement && e.target.isContentEditable);
 
-      if (e.key === '/' && !isTyping && !settingsOpen && !listenOpen && !eqOpen) {
+      if (e.key === '/' && !isTyping && !profileOpen && !settingsOpen && !listenOpen && !eqOpen) {
         e.preventDefault();
         setIslandExpanded(false);
         setActiveTab('search');
@@ -961,7 +997,7 @@ export default function App() {
         return;
       }
 
-      if (isTyping || listenOpen || settingsOpen || !player.currentTrack) return;
+      if (isTyping || listenOpen || profileOpen || settingsOpen || !player.currentTrack) return;
 
       if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
@@ -1001,6 +1037,7 @@ export default function App() {
     islandExpanded,
     listenOpen,
     player,
+    profileOpen,
     queueOpen,
     settingsOpen,
     showToast,
@@ -1683,10 +1720,54 @@ export default function App() {
         onSelect: () => setSoundcheckOpen(true),
       },
       {
+        id: 'hub-video-mode',
+        label: 'Ganti Mode Audio / Video',
+        subtitle: `Saat ini: ${
+          preferences.videoMode === 'auto'
+            ? 'Otomatis'
+            : preferences.videoMode === 'now-playing'
+              ? 'Hanya di Now Playing'
+              : 'Audio Saja'
+        }`,
+        category: 'Pemutar & Audio',
+        shortcut: 'V',
+        icon: <TAKT_HUB_ICONS.Film className="w-4 h-4" />,
+        onSelect: () => {
+          const cur = preferencesRef.current.videoMode;
+          const next = cur === 'auto' ? 'now-playing' : cur === 'now-playing' ? 'hidden' : 'auto';
+          handleUpdatePreferences({ videoMode: next });
+          const label =
+            next === 'auto'
+              ? 'Otomatis'
+              : next === 'now-playing'
+                ? 'Hanya di Now Playing'
+                : 'Audio Saja';
+          showToast(`Mode Video: ${label}`);
+        },
+      },
+      {
+        id: 'hub-lyrics',
+        label: 'Buka Lirik Lagu Aktif',
+        subtitle: player.currentTrack
+          ? `Lihat lirik sinkron untuk "${player.currentTrack.title}"`
+          : 'Putar lagu terlebih dahulu untuk menampilkan lirik sinkron',
+        category: 'Studio & Lirik',
+        shortcut: 'L',
+        icon: <TAKT_HUB_ICONS.FileText className="w-4 h-4" />,
+        onSelect: () => {
+          if (player.currentTrack) {
+            setIslandExpanded(true);
+          } else {
+            showToast('Belum ada lagu yang sedang diputar.');
+          }
+        },
+      },
+      {
         id: 'hub-eq',
         label: 'Equalizer, AutoEQ & DSP Pro',
-        subtitle: '5-Band EQ, Slowed+Reverb, 8D Spatial, Ambience Mixer & A-B Loop',
+        subtitle: '10-Band EQ, Slowed+Reverb, 8D Spatial, Ambience Mixer & A-B Loop',
         category: 'Pemutar & Audio',
+        shortcut: 'E',
         icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
         onSelect: () => setEqOpen(true),
       },
@@ -1695,7 +1776,8 @@ export default function App() {
         label: 'Volume Booster (100% – 400%)',
         subtitle: 'Penguat volume dengan limiter anti-distorsi & pengaman telinga',
         category: 'Pemutar & Audio',
-        icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
+        shortcut: 'B',
+        icon: <TAKT_HUB_ICONS.Volume2 className="w-4 h-4" />,
         onSelect: () => setBoosterOpen(true),
       },
       {
@@ -1771,15 +1853,25 @@ export default function App() {
         },
       },
       {
-        id: 'hub-settings',
-        label: 'Pengaturan, Cloud Sync & OAuth Vault',
-        subtitle: 'Tema 4-Permukaan, Google/Spotify PKCE, Cadangan AES-GCM & Wrapped',
+        id: 'hub-profile',
+        label: 'Profil & Akun KLYX',
+        subtitle: 'Sonic Aura, Edit Profil, Streak, Wrapped, Time Capsule & Tautan Akun',
         category: 'Pengaturan',
-        icon: <TAKT_HUB_ICONS.Palette className="w-4 h-4" />,
+        shortcut: 'P',
+        icon: <TAKT_HUB_ICONS.User className="w-4 h-4" />,
+        onSelect: () => setProfileOpen(true),
+      },
+      {
+        id: 'hub-settings',
+        label: 'Pengaturan Aplikasi & Audio',
+        subtitle: 'Kualitas Audio, Crossfade, Sumber Streaming, Cache Offline, Tema & Mode Anak',
+        category: 'Pengaturan',
+        shortcut: ',',
+        icon: <TAKT_HUB_ICONS.Settings className="w-4 h-4" />,
         onSelect: () => setSettingsOpen(true),
       },
     ];
-  }, [player, showToast]);
+  }, [handleUpdatePreferences, player, preferences.videoMode, showToast]);
 
   // K14: Never flash Front Door while session is restoring; show dark obsidian splash/skeleton
   if (entryView === 'splash_skeleton') {
@@ -1872,9 +1964,14 @@ export default function App() {
         sessionBytes={totalSessionBytes}
         extraDataSaver={extraDataSaver}
         eqEnabled={player.eqEnabled}
+        listenerName={userProfile?.name || preferences.listenerName}
+        userAvatarUrl={userProfile?.avatarUrl}
+        regionCode={preferences.regionCode}
+        isLoggedIn={authState.status === 'signedIn'}
         onToggleExtraDataSaver={handleToggleExtraDataSaver}
         onOpenEq={() => setEqOpen(true)}
         onOpenListen={() => setListenOpen(true)}
+        onOpenProfile={() => setProfileOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onOpenSocial={() => setActiveTab('social')}
@@ -2077,6 +2174,7 @@ export default function App() {
                   }}
                   onOpenQueue={() => setQueueOpen(true)}
                   onOpenEq={() => setEqOpen(true)}
+                  onOpenProfile={() => setProfileOpen(true)}
                   onOpenSettings={(focus) => {
                     setSettingsFocusSection(focus ?? null);
                     setSettingsOpen(true);
@@ -2195,7 +2293,7 @@ export default function App() {
                     initialMomentText={pendingDmMomentText}
                     onClearInitialMoment={() => setPendingDmMomentText(null)}
                     onPlayTrack={(t) => void player.playTrack(t)}
-                    onOpenAuthSettings={() => setSettingsOpen(true)}
+                    onOpenAuthSettings={() => setProfileOpen(true)}
                     onOpenWrappedStory={() => setWrappedStoryOpen(true)}
                   />
                 </Suspense>
@@ -2455,13 +2553,24 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* TAKT v4.1 OMEGA LIVE: Command Palette (Ctrl+K) */}
+      {/* Global Command Palette (Ctrl+K / Cmd+K) */}
       {commandPaletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette
             open={commandPaletteOpen}
             onClose={() => setCommandPaletteOpen(false)}
             actions={commandActions}
+            searchableTracks={[
+              ...recentlyPlayed,
+              ...playlists.flatMap((pl) => pl.tracks),
+              ...shelves.flatMap((s) => s.tracks),
+            ]}
+            onPlayTrack={(t) => void player.playTrack(t)}
+            onSearchCatalog={(q) => {
+              setSearchInput(q);
+              setDebouncedQuery(q);
+              setActiveTab('search');
+            }}
           />
         </Suspense>
       )}
@@ -2606,8 +2715,8 @@ export default function App() {
                 onClick={() => {
                   markGuestBackupPromptHandled();
                   setGuestBackupDialogOpen(false);
-                  setSettingsOpen(true);
-                  showToast('Buka Pengaturan > Sinkronkan Sekarang untuk mencadangkan.');
+                  setProfileOpen(true);
+                  showToast('Buka Profil & Akun > Sinkronkan untuk mencadangkan.');
                 }}
                 className="flex-1 min-h-[44px] rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold cursor-pointer"
               >
@@ -2620,7 +2729,37 @@ export default function App() {
 
       {/* TAKT Sosial & DM is now a full-screen primary page (activeTab === 'social') */}
 
-      {/* Settings & Personalization Modal */}
+      {/* Dedicated User Profile & Account Modal */}
+      {profileOpen && (
+        <Suspense fallback={<ModalSuspenseFallback label="Memuat Profil..." />}>
+          <ProfileModal
+            open={profileOpen}
+            onClose={() => setProfileOpen(false)}
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
+            recentTracks={recentlyPlayed}
+            isGuestMode={authState.status !== 'signedIn' && entryChoice === 'guest'}
+            onOpenFrontDoor={() => {
+              clearEntryChoice();
+              prevEntryChoiceRef.current = 'unset';
+              setEntryChoice('unset');
+            }}
+            onSignOutComplete={() => {
+              setProfileOpen(false);
+              clearEntryChoice();
+              prevEntryChoiceRef.current = 'unset';
+              setEntryChoice('unset');
+            }}
+            userProfile={userProfile}
+            onUserProfileChange={setUserProfile}
+            onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+            onOpenTimeCapsule={() => setTimeCapsuleOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      {/* Application & Audio Preferences Modal */}
       {settingsOpen && (
         <Suspense fallback={<ModalSuspenseFallback label="Memuat Pengaturan..." />}>
           <SettingsModal
@@ -2640,21 +2779,8 @@ export default function App() {
             onReplayIntro={handleReplayIntro}
             onOpenEq={() => setEqOpen(true)}
             onOpenBooster={() => setBoosterOpen(true)}
+            onOpenProfile={() => setProfileOpen(true)}
             boostPercent={player.boostPercent}
-            isGuestMode={authState.status !== 'signedIn' && entryChoice === 'guest'}
-            onOpenFrontDoor={() => {
-              clearEntryChoice();
-              prevEntryChoiceRef.current = 'unset';
-              setEntryChoice('unset');
-            }}
-            onSignOutComplete={() => {
-              setSettingsOpen(false);
-              clearEntryChoice();
-              prevEntryChoiceRef.current = 'unset';
-              setEntryChoice('unset');
-            }}
-            userProfile={userProfile}
-            onUserProfileChange={setUserProfile}
             initialFocusSection={settingsFocusSection}
             playbackDiagnostics={{
               activeEngineKind: player.activeEngineKind,
@@ -2735,6 +2861,63 @@ export default function App() {
               className="px-2 py-1.5 rounded-full bg-white/[0.08] text-white/75 hover:text-white cursor-pointer"
             >
               Nanti
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Electron Desktop Delta Auto-Update Notification */}
+      {desktopUpdate && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 z-[82] sm:max-w-sm rounded-full takt-glass border border-[var(--takt-accent)]/40 px-4 py-2.5 text-xs text-[#FFFFFF] shadow-[0_14px_40px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 ${
+            hasCurrentTrack ? 'bottom-[216px] md:bottom-36' : 'bottom-[142px] md:bottom-20'
+          }`}
+        >
+          <span className="pl-1 truncate">
+            {desktopUpdate.status === 'downloaded'
+              ? `Pembaruan KLYX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}siap dipasang`
+              : desktopUpdate.status === 'downloading'
+                ? `Mengunduh pembaruan (${desktopUpdate.percent ?? 0}%)...`
+                : `KLYX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}tersedia`}
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {desktopUpdate.status === 'available' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const bridge = (
+                    window as unknown as { taktDesktop?: { downloadUpdate?: () => Promise<boolean> } }
+                  ).taktDesktop;
+                  void bridge?.downloadUpdate?.();
+                }}
+                className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[11px] cursor-pointer"
+              >
+                Unduh
+              </button>
+            )}
+            {desktopUpdate.status === 'downloaded' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const bridge = (
+                    window as unknown as { taktDesktop?: { installUpdate?: () => Promise<boolean> } }
+                  ).taktDesktop;
+                  void bridge?.installUpdate?.();
+                }}
+                className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[11px] cursor-pointer"
+              >
+                Pasang
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDesktopUpdate(null)}
+              aria-label="Tutup pemberitahuan pembaruan desktop"
+              className="text-white/55 hover:text-[#FFFFFF] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

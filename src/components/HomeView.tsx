@@ -24,6 +24,7 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Settings,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -107,6 +108,7 @@ interface HomeViewProps {
   onSelectMoodActivity?: (query: string, mode: SearchFilterMode) => void;
   onOpenQueue?: () => void;
   onOpenEq?: () => void;
+  onOpenProfile?: () => void;
   onOpenSettings?: (focus?: 'diagnostics' | null) => void;
 }
 
@@ -628,6 +630,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSelectMoodActivity,
   onOpenQueue: _onOpenQueue,
   onOpenEq: _onOpenEq,
+  onOpenProfile,
   onOpenSettings,
 }) => {
   const t = getTranslations(language);
@@ -674,14 +677,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-6">
       {/* SPOTIFY-GRADE CLEAN HEADER: Circular Profile Avatar + Filter Pills (Semua · Musik · Podcast · Radio) */}
-      <header className="flex items-center gap-2.5 pt-safe">
+      <header className="flex items-center gap-2.5 pt-safe md:pr-[250px]">
         <button
           type="button"
           onClick={() => {
             triggerHaptic(6);
-            onOpenSettings?.(null);
+            if (onOpenProfile) {
+              onOpenProfile();
+            } else {
+              onOpenSettings?.(null);
+            }
           }}
-          aria-label="Buka Pengaturan & Akun"
+          aria-label="Buka Profil & Akun"
           className="relative w-10 h-10 rounded-full bg-[#161E19] border border-white/15 flex items-center justify-center shrink-0 overflow-hidden text-xs font-display font-bold text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
         >
           {userAvatarUrl ? (
@@ -753,6 +760,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
           >
             <Globe2 className="w-3.5 h-3.5 text-[#FFFFFF]" />
             <span>{activeRegion.code}</span>
+          </button>
+        )}
+
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              onOpenSettings(null);
+            }}
+            aria-label="Buka Pengaturan Aplikasi"
+            className="md:hidden w-9 h-9 rounded-full bg-[#181818] border border-white/[0.08] text-white/75 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
           </button>
         )}
       </header>

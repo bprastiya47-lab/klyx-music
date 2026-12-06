@@ -7,6 +7,7 @@
  * - Supports `resetTrackLyricsToSource` to restore the automatic source cleanly.
  */
 
+import { parseLrc } from '../../utils/colorAndLyrics';
 import type { LyricConfidence, LyricLine, LyricOrigin } from './types';
 
 export interface StoredLyricsSnapshot {
@@ -218,6 +219,40 @@ export async function resetTrackLyricsToSource(
   };
   await writeRecord(next);
   return next.autoSource;
+}
+
+/**
+ * Bundles synced (.lrc) or plain lyrics into the local IndexedDB lyrics store
+ * when a track is saved to Offline Deck so lyrics work 100% offline.
+ */
+export async function saveOfflineBundledLyrics(
+  trackId: string,
+  durationSec: number | undefined,
+  syncedRaw?: string | null,
+  plainText?: string | null
+): Promise<TrackLyricsRecord | null> {
+  const cleanSynced = typeof syncedRaw === 'string' && syncedRaw.trim() ? syncedRaw.trim() : null;
+  const cleanPlain = typeof plainText === 'string' && plainText.trim() ? plainText.trim() : null;
+  if (!cleanSynced && !cleanPlain) return null;
+
+  const parsedLines: LyricLine[] = cleanSynced
+    ? parseLrc(cleanSynced).map((l) => ({ time: l.time, text: l.text }))
+    : (cleanPlain || '')
+        .split(/\r?\n/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((text, idx) => ({ time: idx * 3, text }));
+
+  return saveAutoTrackLyrics(trackId, durationSec, {
+    lines: parsedLines,
+    plainText: cleanPlain || parsedLines.map((l) => l.text).join('\n'),
+    syncedRaw: cleanSynced,
+    origin: cleanSynced ? 'lrclib-synced' : 'lrclib-plain',
+    originLabel: cleanSynced ? 'Lirik Sinkron Offline (.lrc)' : 'Lirik Offline',
+    confidence: cleanSynced ? 'high' : 'medium',
+    isSynced: Boolean(cleanSynced && parsedLines.length > 0),
+    isApproximate: !cleanSynced,
+  });
 }
 
 export async function clearAllCachedLyrics(): Promise<void> {

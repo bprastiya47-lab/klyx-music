@@ -1,5 +1,9 @@
 import type { OfflineTrackMeta, Track } from '../types/music';
 import { deleteOfflineFileNative } from '../player/engine/nativeAndroid';
+import {
+  getEffectiveTrackLyrics,
+  saveOfflineBundledLyrics,
+} from '../services/lyrics/lyricsStore';
 
 const DB_NAME = 'takt_offline_deck_v2';
 const DB_VERSION = 1;
@@ -59,6 +63,21 @@ export async function saveTrackOffline(
       : audioBlob.size;
   const totalBytes = audioBytes + (artworkBlob ? artworkBlob.size : 0);
 
+  let resolvedSyncedRaw = lyrics?.syncedRaw || null;
+  let resolvedPlain = lyrics?.plain || null;
+
+  if (!resolvedSyncedRaw && !resolvedPlain) {
+    try {
+      const existingLyrics = await getEffectiveTrackLyrics(track.id, track.duration);
+      if (existingLyrics?.snapshot) {
+        resolvedSyncedRaw = existingLyrics.snapshot.syncedRaw || null;
+        resolvedPlain = existingLyrics.snapshot.plainText || null;
+      }
+    } catch {
+      // Ignore lyrics store lookup errors during offline save
+    }
+  }
+
   const meta: OfflineTrackMeta = {
     id: track.id,
     videoId: track.videoId,
@@ -72,12 +91,18 @@ export async function saveTrackOffline(
     artworkHdUrl: track.artworkHdUrl,
     streamUrl: track.streamUrl,
     dominantColor: track.dominantColor,
-    syncedLyricsRaw: lyrics?.syncedRaw || null,
-    plainLyrics: lyrics?.plain || null,
+    syncedLyricsRaw: resolvedSyncedRaw,
+    plainLyrics: resolvedPlain,
     byteSize: totalBytes,
     hasArtworkBlob: Boolean(artworkBlob),
     savedAt: Date.now(),
   };
+
+  if (resolvedSyncedRaw || resolvedPlain) {
+    void saveOfflineBundledLyrics(track.id, track.duration, resolvedSyncedRaw, resolvedPlain).catch(
+      () => {}
+    );
+  }
 
   const blobRecord: OfflineBlobRecord = {
     id: track.id,
@@ -182,6 +207,27 @@ export function offlineMetaToTrack(meta: OfflineTrackMeta): Track {
     offlineSizeBytes: meta.byteSize,
     savedAt: meta.savedAt,
   };
+}
+
+export async function getOfflineBundledLyrics(
+  trackId: string,
+  durationSec?: number
+): Promise<{ syncedRaw: string | null; plain: string | null } | null> {
+  const meta = await getOfflineMeta(trackId);
+  if (meta && (meta.syncedLyricsRaw || meta.plainLyrics)) {
+    return {
+      syncedRaw: meta.syncedLyricsRaw || null,
+      plain: meta.plainLyrics || null,
+    };
+  }
+  const stored = await getEffectiveTrackLyrics(trackId, durationSec);
+  if (stored?.snapshot && (stored.snapshot.syncedRaw || stored.snapshot.plainText)) {
+    return {
+      syncedRaw: stored.snapshot.syncedRaw || null,
+      plain: stored.snapshot.plainText || null,
+    };
+  }
+  return null;
 }
 
 export async function updateOfflineTrackMetadata(

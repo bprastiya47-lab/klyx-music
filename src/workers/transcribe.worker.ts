@@ -13,13 +13,19 @@ import {
   WHISPER_MODELS,
   type WhisperModelId,
 } from '../services/lyrics/whisperPreprocess';
+import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import type { LyricLine, LyricWord } from '../services/lyrics/types';
+
+export type WhisperQuantization = 'q4' | 'q8';
+
+const WHISPER_META_CACHE_NAME = 'klyx-whisper-weights-v1';
 
 export interface TranscribeWorkerRequest {
   type: 'transcribe' | 'cancel';
   jobId: string;
   pcm16k?: Float32Array;
   modelId?: WhisperModelId;
+  quantization?: WhisperQuantization;
   language?: string;
   clipStartOffsetSec?: number;
 }
@@ -44,10 +50,42 @@ type AsrCallable = (
   chunks?: Array<{ text?: string; timestamp?: [number | null, number | null] }>;
 }>;
 
-let cachedModelId: WhisperModelId | null = null;
+let cachedModelKey: string | null = null;
 let cachedPipeline: AsrCallable | null = null;
 let activeJobId: string | null = null;
 let cancelledJobs = new Set<string>();
+
+async function ensureWhisperWeightPersistence(modelId: WhisperModelId, dtype: WhisperQuantization): Promise<boolean> {
+  try {
+    const health = await checkAndRequestPersistentStorage();
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(WHISPER_META_CACHE_NAME);
+      const markerUrl = `https://klyx.local/whisper-cache/${modelId}/${dtype}`;
+      const existing = await cache.match(markerUrl);
+      if (existing) return true;
+      await cache.put(
+        markerUrl,
+        new Response(
+          JSON.stringify({ modelId, dtype, persisted: health.persisted, cachedAt: Date.now() }),
+          { headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    }
+    return health.persisted;
+  } catch {
+    return false;
+  }
+}
+
+function resolveWhisperQuantization(
+  webgpuAvailable: boolean,
+  requested?: WhisperQuantization
+): WhisperQuantization {
+  if (requested === 'q4' || requested === 'q8') return requested;
+  const nav = self.navigator as Navigator & { deviceMemory?: number };
+  const memGb = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : 4;
+  return webgpuAvailable || memGb >= 6 ? 'q8' : 'q4';
+}
 
 async function hasWebGpuSupport(): Promise<boolean> {
   try {
@@ -60,43 +98,53 @@ async function hasWebGpuSupport(): Promise<boolean> {
   }
 }
 
-async function loadPipeline(modelId: WhisperModelId, jobId: string): Promise<AsrCallable> {
-  if (cachedPipeline && cachedModelId === modelId) {
+async function loadPipeline(
+  modelId: WhisperModelId,
+  jobId: string,
+  requestedQuant?: WhisperQuantization
+): Promise<AsrCallable> {
+  const webgpuAvailable = await hasWebGpuSupport();
+  const dtype = resolveWhisperQuantization(webgpuAvailable, requestedQuant);
+  const modelKey = `${modelId}:${dtype}`;
+
+  if (cachedPipeline && cachedModelKey === modelKey) {
     return cachedPipeline;
   }
+
+  // Request persistent storage so quantized Whisper weights (q4/q8) survive across sessions
+  await ensureWhisperWeightPersistence(modelId, dtype);
 
   const spec = WHISPER_MODELS[modelId] || WHISPER_MODELS.base;
   const { env, pipeline } = await import('@huggingface/transformers');
   env.allowLocalModels = false;
   env.useBrowserCache = true;
 
-  const webgpuAvailable = await hasWebGpuSupport();
   const device = webgpuAvailable ? 'webgpu' : 'wasm';
   if (!webgpuAvailable) {
     self.postMessage({
       type: 'warning',
       jobId,
       warningCode: 'NO_WEBGPU_USING_WASM',
-      message: 'WebGPU tidak tersedia; menggunakan akselerasi WASM (CPU).',
+      message: `WebGPU tidak tersedia; menggunakan akselerasi WASM (${dtype.toUpperCase()}).`,
     } satisfies TranscribeWorkerResponse);
   }
 
   const pipe = await pipeline('automatic-speech-recognition', spec.repoId, {
     device,
-    dtype: 'q8',
+    dtype,
     progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
       if (cancelledJobs.has(jobId)) return;
       const pct = typeof info.progress === 'number' ? Math.round(info.progress) : undefined;
       self.postMessage({
         type: 'progress',
         jobId,
-        stage: info.status === 'ready' ? 'Model siap' : `Mengunduh model (${info.file || spec.id})`,
+        stage: info.status === 'ready' ? 'Model siap (tersimpan di cache)' : `Mengunduh model ${dtype.toUpperCase()} (${info.file || spec.id})`,
         percent: pct,
       } satisfies TranscribeWorkerResponse);
     },
   });
 
-  cachedModelId = modelId;
+  cachedModelKey = modelKey;
   cachedPipeline = pipe as unknown as AsrCallable;
   return cachedPipeline;
 }
@@ -131,7 +179,7 @@ self.onmessage = async (ev: MessageEvent<TranscribeWorkerRequest>) => {
       percent: 5,
     } satisfies TranscribeWorkerResponse);
 
-    const asr = await loadPipeline(modelId, jobId);
+    const asr = await loadPipeline(modelId, jobId, msg.quantization);
     if (cancelledJobs.has(jobId)) {
       self.postMessage({ type: 'cancelled', jobId } satisfies TranscribeWorkerResponse);
       return;

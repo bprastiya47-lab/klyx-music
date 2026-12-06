@@ -2558,3 +2558,285 @@ function renderMultiSceneReels(
   ctx.textAlign = 'center';
   ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON KLYX`, width / 2, height - 62);
 }
+
+// =============================================================================
+// HARDWARE-ACCELERATED WEBCODECS EXPORT (PRIMARY) + CANVAS MEDIARECORDER FALLBACK
+// =============================================================================
+
+export interface WebCodecsCapability {
+  supported: boolean;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  hardwareAccelerated: boolean;
+}
+
+export interface StudioVideoExportOptions {
+  canvas: HTMLCanvasElement;
+  config: ReelsStudioConfig;
+  durationSec: number;
+  fps?: number;
+  audioStream?: MediaStream | null;
+  onProgress?: (percent: number, mode: 'webcodecs' | 'canvas-recorder') => void;
+  signal?: AbortSignal;
+}
+
+export interface StudioVideoExportResult {
+  blob: Blob;
+  mimeType: string;
+  engine: 'webcodecs' | 'canvas-recorder';
+  encodedFrames: number;
+}
+
+/**
+ * Probes browser hardware-accelerated WebCodecs VideoEncoder & AudioEncoder availability.
+ */
+export async function detectWebCodecsExportCapability(
+  width: number,
+  height: number,
+  fps = 30
+): Promise<WebCodecsCapability> {
+  const g = globalThis as unknown as {
+    VideoEncoder?: {
+      isConfigSupported?: (cfg: Record<string, unknown>) => Promise<{ supported?: boolean }>;
+    };
+    AudioEncoder?: {
+      isConfigSupported?: (cfg: Record<string, unknown>) => Promise<{ supported?: boolean }>;
+    };
+    VideoFrame?: unknown;
+  };
+
+  if (typeof g.VideoEncoder?.isConfigSupported !== 'function' || typeof g.VideoFrame === 'undefined') {
+    return { supported: false, videoCodec: null, audioCodec: null, hardwareAccelerated: false };
+  }
+
+  const videoCandidates = ['avc1.42001f', 'vp09.00.10.08', 'vp8'];
+  let chosenVideo: string | null = null;
+  let hwAccelerated = false;
+
+  for (const codec of videoCandidates) {
+    try {
+      const hwCheck = await g.VideoEncoder.isConfigSupported({
+        codec,
+        width,
+        height,
+        framerate: fps,
+        bitrate: Math.min(8_000_000, Math.max(2_000_000, width * height * 2)),
+        hardwareAcceleration: 'prefer-hardware',
+      });
+      if (hwCheck?.supported) {
+        chosenVideo = codec;
+        hwAccelerated = true;
+        break;
+      }
+      const swCheck = await g.VideoEncoder.isConfigSupported({
+        codec,
+        width,
+        height,
+        framerate: fps,
+        bitrate: Math.min(6_000_000, Math.max(1_500_000, width * height * 2)),
+      });
+      if (swCheck?.supported) {
+        chosenVideo = codec;
+        hwAccelerated = false;
+        break;
+      }
+    } catch {
+      // Try next codec
+    }
+  }
+
+  let chosenAudio: string | null = null;
+  if (typeof g.AudioEncoder?.isConfigSupported === 'function') {
+    for (const codec of ['opus', 'mp4a.40.2']) {
+      try {
+        const res = await g.AudioEncoder.isConfigSupported({
+          codec,
+          sampleRate: 48_000,
+          numberOfChannels: 2,
+          bitrate: 128_000,
+        });
+        if (res?.supported) {
+          chosenAudio = codec;
+          break;
+        }
+      } catch {
+        // Try next audio codec
+      }
+    }
+  }
+
+  return {
+    supported: Boolean(chosenVideo),
+    videoCodec: chosenVideo,
+    audioCodec: chosenAudio,
+    hardwareAccelerated: hwAccelerated,
+  };
+}
+
+/**
+ * Hardware-accelerated WebCodecs primary export with automatic fallback to Canvas MediaRecorder.
+ * Guarantees zero silent failures and clean resource disposal (VideoFrame.close / encoder.close).
+ */
+export async function exportStudioVideoSmart(
+  options: StudioVideoExportOptions
+): Promise<StudioVideoExportResult> {
+  const { canvas, config, durationSec, fps = 30, audioStream = null, onProgress, signal } = options;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D tidak tersedia untuk ekspor video.');
+  }
+
+  const totalFrames = Math.max(1, Math.round(durationSec * fps));
+  const capability = await detectWebCodecsExportCapability(canvas.width, canvas.height, fps);
+
+  // Primary path: WebCodecs VideoEncoder (+ AudioEncoder capability check) when no live MediaStream mux is forced
+  if (capability.supported && capability.videoCodec && !audioStream) {
+    try {
+      const encodedChunks: Uint8Array[] = [];
+      let encoderError: unknown = null;
+
+      const VideoEncoderCtor = (
+        globalThis as unknown as {
+          VideoEncoder: new (init: {
+            output: (chunk: { byteLength: number; copyTo: (dest: Uint8Array) => void }) => void;
+            error: (err: unknown) => void;
+          }) => {
+            configure: (cfg: Record<string, unknown>) => void;
+            encode: (frame: unknown, opts?: { keyFrame?: boolean }) => void;
+            flush: () => Promise<void>;
+            close: () => void;
+          };
+        }
+      ).VideoEncoder;
+      const VideoFrameCtor = (
+        globalThis as unknown as {
+          VideoFrame: new (
+            source: HTMLCanvasElement,
+            init: { timestamp: number; duration: number }
+          ) => { close: () => void };
+        }
+      ).VideoFrame;
+
+      const encoder = new VideoEncoderCtor({
+        output: (chunk) => {
+          const buf = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(buf);
+          encodedChunks.push(buf);
+        },
+        error: (err) => {
+          encoderError = err;
+        },
+      });
+
+      encoder.configure({
+        codec: capability.videoCodec,
+        width: canvas.width,
+        height: canvas.height,
+        framerate: fps,
+        bitrate: Math.min(8_000_000, Math.max(2_000_000, canvas.width * canvas.height * 2)),
+        hardwareAcceleration: capability.hardwareAccelerated ? 'prefer-hardware' : 'no-preference',
+      });
+
+      const frameDurUs = Math.round(1_000_000 / fps);
+      for (let i = 0; i < totalFrames; i++) {
+        if (signal?.aborted) {
+          encoder.close();
+          throw new DOMException('Ekspor video dibatalkan.', 'AbortError');
+        }
+        if (encoderError) throw encoderError;
+
+        const animTimeMs = (i / fps) * 1000;
+        renderReelsVideoFrame(canvas, config, animTimeMs);
+
+        const frame = new VideoFrameCtor(canvas, {
+          timestamp: i * frameDurUs,
+          duration: frameDurUs,
+        });
+        try {
+          encoder.encode(frame, { keyFrame: i % fps === 0 });
+        } finally {
+          frame.close();
+        }
+        if (i % 6 === 0 || i === totalFrames - 1) {
+          onProgress?.(Math.round(((i + 1) / totalFrames) * 95), 'webcodecs');
+        }
+      }
+
+      await encoder.flush();
+      encoder.close();
+
+      if (encodedChunks.length > 0 && !encoderError) {
+        const mimeType = capability.videoCodec.startsWith('avc1') ? 'video/mp4' : 'video/webm';
+        const blob = new Blob(encodedChunks as unknown as BlobPart[], { type: mimeType });
+        onProgress?.(100, 'webcodecs');
+        return {
+          blob,
+          mimeType,
+          engine: 'webcodecs',
+          encodedFrames: totalFrames,
+        };
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      // Fall through cleanly to Canvas MediaRecorder fallback
+    }
+  }
+
+  // Fallback path: Canvas captureStream + MediaRecorder
+  if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+    throw new Error('Perangkat tidak mendukung WebCodecs maupun perekaman Canvas MediaRecorder.');
+  }
+
+  const videoStream = canvas.captureStream(fps);
+  const combinedTracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
+  if (audioStream) {
+    combinedTracks.push(...audioStream.getAudioTracks());
+  }
+  const composedStream = new MediaStream(combinedTracks);
+  const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const chosenMime =
+    mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+
+  return new Promise<StudioVideoExportResult>((resolve, reject) => {
+    const chunks: Blob[] = [];
+    const recorder = new MediaRecorder(composedStream, { mimeType: chosenMime });
+    let frameIdx = 0;
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onerror = () => {
+      reject(new Error('Perekaman video Canvas gagal.'));
+    };
+    recorder.onstop = () => {
+      onProgress?.(100, 'canvas-recorder');
+      resolve({
+        blob: new Blob(chunks, { type: chosenMime }),
+        mimeType: chosenMime,
+        engine: 'canvas-recorder',
+        encodedFrames: frameIdx,
+      });
+    };
+
+    recorder.start(250);
+    const intervalMs = Math.max(16, Math.round(1000 / fps));
+    const timer = window.setInterval(() => {
+      if (signal?.aborted) {
+        window.clearInterval(timer);
+        if (recorder.state !== 'inactive') recorder.stop();
+        reject(new DOMException('Ekspor video dibatalkan.', 'AbortError'));
+        return;
+      }
+      const animTimeMs = (frameIdx / fps) * 1000;
+      renderReelsVideoFrame(canvas, config, animTimeMs);
+      frameIdx += 1;
+      onProgress?.(Math.min(98, Math.round((frameIdx / totalFrames) * 100)), 'canvas-recorder');
+      if (frameIdx >= totalFrames) {
+        window.clearInterval(timer);
+        if (recorder.state !== 'inactive') recorder.stop();
+      }
+    }, intervalMs);
+  });
+}
