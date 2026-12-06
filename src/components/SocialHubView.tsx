@@ -72,6 +72,7 @@ import {
   type SupabaseStreakRow,
 } from '../services/social/supabaseClient';
 import { loadWrappedEvents } from '../services/wrappedStore';
+import type { KlyxStoryItem } from '../services/social/storyStore';
 import { computeSonicAura } from '../services/sonicAura';
 import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
@@ -90,6 +91,9 @@ interface SocialHubViewProps {
   onOpenWrappedStory?: () => void;
   onOpenStudio?: () => void;
   onOpenCam?: () => void;
+  stories?: KlyxStoryItem[];
+  onOpenStoryComposer?: (track?: Track | null) => void;
+  onOpenStoryViewer?: (index: number) => void;
 }
 
 const REACTION_EMOJIS = ['❤️', '🔥', '🎧', '✨'] as const;
@@ -149,6 +153,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   onOpenWrappedStory,
   onOpenStudio,
   onOpenCam,
+  stories = [],
+  onOpenStoryComposer,
+  onOpenStoryViewer,
 }) => {
   const authState = useAuthState();
   const socialAccess = useFeatureAccess('social');
@@ -635,6 +642,91 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* =====================================================================
+          KLYX STORIES BAR (ALWAYS VISIBLE EVEN IN GUEST MODE)
+         ===================================================================== */}
+      <section aria-label="KLYX Stories" className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#B8F21D]" />
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/80">
+              KLYX Stories · Cuplikan Lagu
+            </h2>
+          </div>
+          <span className="text-[10px] font-mono text-white/45">
+            {stories.length} aktif 24 jam
+          </span>
+        </div>
+
+        <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1.5 pt-0.5">
+          {/* + Buat Story CTA */}
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              onOpenStoryComposer?.(player.currentTrack ?? recentTracks[0] ?? null);
+            }}
+            className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] group cursor-pointer"
+          >
+            <div className="relative w-[68px] h-[68px] rounded-full p-[2.5px] bg-gradient-to-tr from-[#B8F21D] via-[#34D399] to-[#22D3EE] shadow-[0_0_20px_rgba(184,242,29,0.28)] group-hover:scale-105 transition-transform">
+              <div className="w-full h-full rounded-full bg-[#101211] border-2 border-[#080909] overflow-hidden flex items-center justify-center">
+                {userProfile?.avatarUrl ? (
+                  <img
+                    src={userProfile.avatarUrl}
+                    alt={userProfile.name || 'Profilmu'}
+                    className="w-full h-full object-cover opacity-80"
+                  />
+                ) : (
+                  <Music2 className="w-6 h-6 text-[#B8F21D]" />
+                )}
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#B8F21D] text-[#060606] border-2 border-[#080909] flex items-center justify-center shadow-md">
+                <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-[#B8F21D] truncate w-full text-center">
+              + Buat Story
+            </span>
+          </button>
+
+          {/* Active Playable Song-Clip Stories */}
+          {stories.map((story, idx) => (
+            <button
+              key={story.id}
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                onOpenStoryViewer?.(idx);
+              }}
+              className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] group cursor-pointer"
+            >
+              <div className="relative w-[68px] h-[68px] rounded-full p-[2.5px] bg-gradient-to-tr from-[#B8F21D] via-[#C4F135] to-[#38BDF8] shadow-[0_0_16px_rgba(184,242,29,0.22)] group-hover:scale-105 transition-transform">
+                <div className="w-full h-full rounded-full bg-[#121212] border-2 border-[#080909] overflow-hidden flex items-center justify-center">
+                  {story.backgroundImageUrl || story.track.artworkUrl ? (
+                    <img
+                      src={story.backgroundImageUrl || story.track.artworkUrl || undefined}
+                      alt={story.track.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Music2 className="w-6 h-6 text-white/60" />
+                  )}
+                </div>
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#090909] border border-[#B8F21D]/70 text-[#B8F21D] flex items-center justify-center">
+                  <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-white/90 truncate w-full text-center leading-tight">
+                {story.authorName}
+              </span>
+              <span className="text-[9.5px] text-white/45 truncate w-full text-center -mt-1">
+                {story.track.title}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* 5 Clean Full-Screen Navigation Tabs */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">

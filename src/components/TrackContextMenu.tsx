@@ -30,6 +30,7 @@ interface TrackContextMenuProps {
   onQuickCreatePlaylist: (name: string, initialTrack: Track) => void;
   onFindSimilar?: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
+  onShareTrackToStory?: (track: Track) => void;
 }
 
 export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
@@ -47,6 +48,7 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
   onQuickCreatePlaylist,
   onFindSimilar,
   onShareTrack,
+  onShareTrackToStory,
 }) => {
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -169,6 +171,21 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
               >
                 <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
                 <span>Cari Lagu Serupa (Psikologi Mood)</span>
+              </button>
+            )}
+
+            {onShareTrackToStory && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onShareTrackToStory(track);
+                  onClose();
+                }}
+                className="w-full min-h-[48px] px-4 rounded-2xl flex items-center gap-3.5 text-sm font-semibold text-[#B8F21D] hover:bg-[#B8F21D]/10 transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-[#B8F21D]" />
+                <span>Bagikan ke Story (Cuplikan Lagu)</span>
               </button>
             )}
 

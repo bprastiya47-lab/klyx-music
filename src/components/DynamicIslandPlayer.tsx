@@ -102,6 +102,7 @@ interface DynamicIslandPlayerProps {
   onOpenContextMenu: (track: Track) => void;
   onFindSimilarByPsychology: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
+  onOpenSongClipStory?: (track: Track) => void;
   onOpenStudio?: (initialLyrics?: string[]) => void;
   onOpenSocial?: () => void;
   onShareMomentToDm?: (moment: TimedMoment) => void;
@@ -180,6 +181,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onOpenContextMenu,
   onFindSimilarByPsychology,
   onShareTrack,
+  onOpenSongClipStory,
   onOpenStudio,
   onOpenSocial,
   onShareMomentToDm,
@@ -1967,6 +1969,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               onClick: () => {
                                 setMoreSheetOpen(false);
                                 onOpenBooster();
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(onOpenSongClipStory
+                        ? [
+                            {
+                              label: 'Buat Story Cuplikan Lagu',
+                              icon: <Sparkles className="w-4 h-4 text-[#B8F21D]" />,
+                              onClick: () => {
+                                setMoreSheetOpen(false);
+                                onOpenSongClipStory(track);
                               },
                             },
                           ]

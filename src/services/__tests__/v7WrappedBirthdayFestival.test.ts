@@ -8,6 +8,14 @@ import {
   resolveActiveFestivalTheme,
 } from '../../utils/festivalThemes';
 import { buildFestivalShelfSpec } from '../../utils/homeCuration';
+import { computeWrappedSummary, inferMusicalGenreLabel } from '../wrappedStore';
+import {
+  loadKlyxStories,
+  postKlyxStory,
+  reactToKlyxStory,
+  replyToKlyxStory,
+} from '../social/storyStore';
+import type { Track } from '../../types/music';
 
 describe('KLYX Wrapped, Personalized Birthday & Automatic Festival Theme Engine', () => {
   it('detects fixed Gregorian holidays (New Year, Christmas, HUT RI 17 Agustus)', () => {
@@ -83,5 +91,85 @@ describe('KLYX Wrapped, Personalized Birthday & Automatic Festival Theme Engine'
       const afterReturn = src.slice(idx);
       expect(afterReturn).not.toMatch(/\b(useState|useEffect|useMemo|useRef|useCallback)\s*\(/);
     }
+  });
+
+  it('never leaks technical stream providers like "YouTube Audio" as musical genres in Wrapped', () => {
+    expect(inferMusicalGenreLabel('YouTube Audio', 'DJ NRESNANI full mengkane', 'DJ Viral')).toBe(
+      'DJ Remix / Breakbeat'
+    );
+    expect(inferMusicalGenreLabel('Piped', 'Sial', 'Mahalini')).not.toMatch(
+      /youtube|piped|invidious|audius|unknown/i
+    );
+    expect(inferMusicalGenreLabel('Unknown', 'Kartonyono Medot Janji', 'Denny Caknan')).toBe(
+      'Pop Jawa / Koplo'
+    );
+
+    const summary = computeWrappedSummary(
+      [
+        {
+          id: 'e1',
+          trackId: 't1',
+          title: 'DJ NRESNANI full mengkane',
+          artist: 'DJ Viral',
+          genre: 'YouTube Audio',
+          mood: 'Energi',
+          playedMs: 180_000,
+          durationMs: 210_000,
+          timestamp: Date.now(),
+        },
+        {
+          id: 'e2',
+          trackId: 't2',
+          title: 'Sial',
+          artist: 'Mahalini',
+          genre: 'Piped Audio',
+          mood: 'Santai',
+          playedMs: 200_000,
+          durationMs: 240_000,
+          timestamp: Date.now() - 1000,
+        },
+      ],
+      'all'
+    );
+
+    for (const g of summary.topGenres) {
+      expect(g.genre).not.toMatch(/youtube|piped|invidious|audius|unknown/i);
+    }
+  });
+
+  it('supports posting, reacting to, and replying to playable KLYX Song-Clip Stories', () => {
+    const sampleTrack: Track = {
+      id: 'story-test-1',
+      title: 'Bertaut',
+      artist: 'Nadin Amizah',
+      duration: 315,
+      artworkUrl: 'https://example.com/cover.jpg',
+      streamUrl: null,
+      genre: 'Indo Pop',
+      source: 'youtube',
+    };
+
+    const posted = postKlyxStory({
+      authorName: 'Bayu',
+      track: sampleTrack,
+      clipStartSec: 45,
+      clipDurationSec: 15,
+      template: 'vinyl-turntable',
+      caption: 'Lagu wajib malam ini',
+      lyricHighlight: 'Bun, hidup berjalan seperti bajingan',
+      sticker: '🌙 Malam Ini',
+    });
+
+    const list = loadKlyxStories();
+    expect(list.some((s) => s.id === posted.id)).toBe(true);
+
+    const reacted = reactToKlyxStory(posted.id, '🔥');
+    const foundReacted = reacted.find((s) => s.id === posted.id);
+    expect(foundReacted?.reactions['🔥']).toBe(1);
+
+    const replied = replyToKlyxStory(posted.id, 'Raka', 'Vibe-nya kena banget!');
+    const foundReplied = replied.find((s) => s.id === posted.id);
+    expect(foundReplied?.replies.length).toBe(1);
+    expect(foundReplied?.replies[0].text).toBe('Vibe-nya kena banget!');
   });
 });

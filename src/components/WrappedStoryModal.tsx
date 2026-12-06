@@ -3,25 +3,26 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronLeft,
   ChevronRight,
+  Disc3,
   Download,
   Flame,
-  Moon,
   Music2,
   Pause,
   Play,
-  Send,
   Share2,
   Sparkles,
-  Trophy,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { computeSonicAura } from '../services/sonicAura';
-import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
+import {
+  computeWrappedSummary,
+  inferMusicalGenreLabel,
+  loadWrappedEvents,
+} from '../services/wrappedStore';
 import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
-import { SonicAuraAvatar } from './SonicAuraAvatar';
 import { TrackArtwork } from './TrackArtwork';
 
 export interface WrappedSharePayload {
@@ -34,46 +35,35 @@ export interface WrappedSharePayload {
 interface WrappedStoryModalProps {
   open: boolean;
   listenerName: string;
+  userAvatarUrl?: string | null;
   recentTracks: Track[];
   onClose: () => void;
   onPlayTrack?: (track: Track) => void;
   onShareToSocial?: (payload: WrappedSharePayload) => void;
+  onOpenSongClipStory?: (track: Track | null, wrappedBadge: string) => void;
 }
 
-const TOTAL_SLIDES = 6;
-const SLIDE_DURATION_MS = 7200;
-
-const STAR_COORDS = [
-  { left: '12%', top: '14%', delay: '0s', size: 3 },
-  { left: '28%', top: '8%', delay: '0.6s', size: 2 },
-  { left: '48%', top: '18%', delay: '1.2s', size: 3 },
-  { left: '72%', top: '11%', delay: '0.3s', size: 2.5 },
-  { left: '86%', top: '22%', delay: '1.6s', size: 3 },
-  { left: '18%', top: '36%', delay: '0.9s', size: 2 },
-  { left: '82%', top: '42%', delay: '1.9s', size: 2.5 },
-  { left: '64%', top: '29%', delay: '0.4s', size: 2 },
-  { left: '34%', top: '26%', delay: '1.4s', size: 2 },
-  { left: '90%', top: '10%', delay: '0.8s', size: 2 },
-];
-
-const NOCTURNAL_FALLBACK_RECOMMENDATION = {
-  title: 'Bertaut (Midnight Acoustic)',
-  artist: 'Nadin Amizah',
-  note: 'Rekomendasi hangat untuk menemani sesi malam tenangmu pukul 22.00–05.00.',
-};
+const TOTAL_SLIDES = 5;
+const SLIDE_DURATION_MS = 7800;
 
 /**
- * KLYX Wrapped Story — 6-Slide Interactive Audiovisual Experience
- * (Kinetic Hook -> Top #1 Anthem Audio -> Top Artists & Genre DNA -> Midnight Companion ->
- *  Sonic Aura & BPM Personality -> 9:16 Shareable Bento Card)
+ * KLYX Wrapped — Anti-AI-Slop Full-Bleed 9:16 Editorial Story Experience
+ * 5 distinct poster architectures:
+ *   1. Total Waktu & Ritme Hidup (Kinetic Typography + Clock Dial)
+ *   2. Anthem #1 (Spinning Vinyl Showcase + Auto-Play Preview)
+ *   3. Lineup Panggung Favorit (Music Festival Poster + Real Musical Genre DNA)
+ *   4. Persona & Aura Musik (KLYX Sonic Thermal Receipt)
+ *   5. Kartu Koleksi & Bagikan Story Cuplikan Lagu (Holographic Collectible + 9:16 PNG Export)
  */
 export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   open,
   listenerName,
+  userAvatarUrl = null,
   recentTracks,
   onClose,
   onPlayTrack,
   onShareToSocial,
+  onOpenSongClipStory,
 }) => {
   const [slide, setSlide] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -81,12 +71,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [progress, setProgress] = useState(0);
   const [animatedMinutes, setAnimatedMinutes] = useState(0);
-  const [animatedPlays, setAnimatedPlays] = useState(0);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
-  const [sharedSocialMsg, setSharedSocialMsg] = useState<string | null>(null);
 
   const autoPlayedSlideRef = useRef(false);
-  const holdTimerRef = useRef<number | null>(null);
 
   const { summary, aura } = useMemo(() => {
     const events = open ? loadWrappedEvents() : [];
@@ -96,73 +83,99 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     };
   }, [open, recentTracks]);
 
-  const topTrackEntry = summary.topTracks[0] || null;
-  const resolvedTopTrack: Track | null = useMemo(() => {
+  const topTrackEntry = summary.topTracks[0] ?? null;
+
+  const topTrackObject = useMemo<Track | null>(() => {
     if (topTrackEntry) {
-      const found = recentTracks.find(
+      const hit = recentTracks.find(
         (t) =>
           t.id === topTrackEntry.trackId ||
-          (t.title.toLowerCase() === topTrackEntry.title.toLowerCase() &&
-            t.artist.toLowerCase() === topTrackEntry.artist.toLowerCase())
+          t.title.toLowerCase() === topTrackEntry.title.toLowerCase()
       );
-      return (
-        found || {
-          id: topTrackEntry.trackId,
-          title: topTrackEntry.title,
-          artist: topTrackEntry.artist,
-          genre: summary.topGenres[0]?.genre || 'Pop',
-          duration: 210,
-          artworkUrl: recentTracks[0]?.artworkUrl || null,
-          streamUrl: null,
-          source: 'youtube',
-        }
-      );
+      if (hit) return hit;
     }
-    return recentTracks[0] || null;
-  }, [recentTracks, summary.topGenres, topTrackEntry]);
+    return recentTracks[0] ?? null;
+  }, [recentTracks, topTrackEntry]);
 
-  const topArtists = useMemo(() => {
-    if (summary.topArtists.length > 0) return summary.topArtists.slice(0, 4);
-    const counts = new Map<string, number>();
-    for (const tr of recentTracks.slice(0, 12)) {
-      const a = tr.artist || 'Artis Pilihan';
-      counts.set(a, (counts.get(a) || 0) + 1);
+  const collageTracks = useMemo<Track[]>(() => {
+    const picked: Track[] = [];
+    const seen = new Set<string>();
+    for (const t of [topTrackObject, ...recentTracks]) {
+      if (!t || seen.has(t.id)) continue;
+      seen.add(t.id);
+      picked.push(t);
+      if (picked.length >= 4) break;
     }
-    return Array.from(counts.entries())
+    return picked;
+  }, [recentTracks, topTrackObject]);
+
+  const realTopGenres = useMemo(() => {
+    if (summary.topGenres.length > 0) {
+      const total = summary.topGenres.reduce((acc, g) => acc + g.plays, 0) || 1;
+      return summary.topGenres.slice(0, 4).map((g) => ({
+        genre: g.genre,
+        pct: Math.max(8, Math.round((g.plays / total) * 100)),
+      }));
+    }
+    const counts = new Map<string, number>();
+    for (const tr of recentTracks.slice(0, 20)) {
+      const g = inferMusicalGenreLabel(tr.genre, tr.title, tr.artist);
+      counts.set(g, (counts.get(g) || 0) + 1);
+    }
+    if (counts.size === 0) {
+      return [
+        { genre: 'Indo Pop', pct: 46 },
+        { genre: 'Global Pop', pct: 32 },
+        { genre: 'R&B / Chill', pct: 22 },
+      ];
+    }
+    const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
+    return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4)
-      .map(([artist, plays]) => ({ artist, plays, minutes: plays * 3 }));
+      .map(([genre, c]) => ({ genre, pct: Math.max(8, Math.round((c / total) * 100)) }));
+  }, [recentTracks, summary.topGenres]);
+
+  const lineupArtists = useMemo(() => {
+    if (summary.topArtists.length > 0) {
+      return summary.topArtists.slice(0, 5).map((a) => a.artist);
+    }
+    const uniq = Array.from(new Set(recentTracks.map((t) => t.artist).filter(Boolean)));
+    return uniq.slice(0, 5);
   }, [recentTracks, summary.topArtists]);
 
-  const genreDna = useMemo(() => {
-    const raw =
-      summary.topGenres.length > 0
-        ? summary.topGenres.slice(0, 4)
-        : [
-            { genre: 'Indo Pop', plays: 42 },
-            { genre: 'Global Pop', plays: 28 },
-            { genre: 'Koplo / DJ', plays: 18 },
-            { genre: 'Acoustic & Indie', plays: 12 },
-          ];
-    const total = Math.max(
-      1,
-      raw.reduce((acc, g) => acc + Math.max(1, g.plays), 0)
-    );
-    return raw.map((g) => ({
-      genre: g.genre || 'Pop',
-      pct: Math.max(8, Math.round((Math.max(1, g.plays) / total) * 100)),
-    }));
-  }, [summary.topGenres]);
+  const nocturnalRatioPct = useMemo(() => {
+    const total = summary.hourlyHistogram.reduce((a, b) => a + b, 0);
+    if (total === 0) return 62;
+    let night = 0;
+    for (let h = 0; h < 24; h++) {
+      if (h >= 21 || h <= 4) night += summary.hourlyHistogram[h];
+    }
+    return Math.round((night / total) * 100);
+  }, [summary.hourlyHistogram]);
 
-  const topMoods = useMemo(
-    () =>
-      Object.entries(summary.moodMap)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3),
-    [summary.moodMap]
-  );
+  const displayMinutes = Math.max(summary.totalMinutes, recentTracks.length * 4);
+  const displayHours = (displayMinutes / 60).toFixed(1);
+  const displayPlays = Math.max(summary.totalPlays, recentTracks.length);
+  const displayStreak = Math.max(1, summary.dailyStreak);
+  const peakHour = summary.totalPlays > 0 ? summary.peakHour : 22;
+  const peakHourLabel = `${String(peakHour).padStart(2, '0')}:00`;
 
-  // Reset modal state whenever opened
+  const goNext = useCallback(() => {
+    triggerHaptic(5);
+    setDirection(1);
+    setSlide((s) => (s + 1 < TOTAL_SLIDES ? s + 1 : s));
+    setProgress(0);
+  }, []);
+
+  const goPrev = useCallback(() => {
+    triggerHaptic(5);
+    setDirection(-1);
+    setSlide((s) => (s > 0 ? s - 1 : 0));
+    setProgress(0);
+  }, []);
+
+  // Reset state on open
   useEffect(() => {
     if (!open) return;
     setSlide(0);
@@ -170,358 +183,267 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     setProgress(0);
     setIsPaused(false);
     setExportMsg(null);
-    setSharedSocialMsg(null);
     autoPlayedSlideRef.current = false;
   }, [open]);
 
-  // Count-up animation on Slide 0
+  // Kinetic count-up on Slide 1
   useEffect(() => {
     if (!open || slide !== 0) return;
-    const targetMinutes = Math.max(summary.totalMinutes, recentTracks.length * 3);
-    const targetPlays = Math.max(summary.totalPlays, recentTracks.length);
-    const start = performance.now();
-    const duration = 900;
     let raf = 0;
-
+    const started = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
+      const t = Math.min(1, (now - started) / 950);
       const eased = 1 - Math.pow(1 - t, 3);
-      setAnimatedMinutes(Math.round(targetMinutes * eased));
-      setAnimatedPlays(Math.round(targetPlays * eased));
-      if (t < 1) {
-        raf = window.requestAnimationFrame(tick);
-      }
+      setAnimatedMinutes(Math.round(displayMinutes * eased));
+      if (t < 1) raf = window.requestAnimationFrame(tick);
     };
-
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, recentTracks.length, slide, summary.totalMinutes, summary.totalPlays]);
+  }, [displayMinutes, open, slide]);
 
-  // Auto-play #1 Anthem on Slide 1 (unless muted)
+  // Auto-play #1 Anthem preview when entering Slide 2 (unless muted)
   useEffect(() => {
-    if (!open || slide !== 1 || isMuted || !resolvedTopTrack || !onPlayTrack) return;
+    if (!open || slide !== 1 || isMuted || !topTrackObject || !onPlayTrack) return;
     if (autoPlayedSlideRef.current) return;
     autoPlayedSlideRef.current = true;
-    onPlayTrack(resolvedTopTrack);
-  }, [isMuted, onPlayTrack, open, resolvedTopTrack, slide]);
+    onPlayTrack(topTrackObject);
+  }, [isMuted, onPlayTrack, open, slide, topTrackObject]);
 
-  const goNext = useCallback(() => {
-    triggerHaptic(5);
-    setDirection(1);
-    setProgress(0);
-    setSlide((s) => (s + 1 < TOTAL_SLIDES ? s + 1 : 0));
-  }, []);
-
-  const goPrev = useCallback(() => {
-    triggerHaptic(5);
-    setDirection(-1);
-    setProgress(0);
-    setSlide((s) => (s > 0 ? s - 1 : 0));
-  }, []);
-
-  // Auto-progress timer bar (pauses while holding or on final summary card)
+  // Auto-advance progress bar
   useEffect(() => {
-    if (!open || isPaused || slide === TOTAL_SLIDES - 1) return;
-    const stepMs = 50;
-    const increment = (stepMs / SLIDE_DURATION_MS) * 100;
+    if (!open || isPaused || slide >= TOTAL_SLIDES - 1) return;
+    const stepMs = 60;
     const timer = window.setInterval(() => {
       setProgress((prev) => {
-        if (prev + increment >= 100) {
+        const next = prev + (stepMs / SLIDE_DURATION_MS) * 100;
+        if (next >= 100) {
           setDirection(1);
-          setSlide((s) => (s + 1 < TOTAL_SLIDES ? s + 1 : s));
+          setSlide((s) => Math.min(TOTAL_SLIDES - 1, s + 1));
           return 0;
         }
-        return prev + increment;
+        return next;
       });
     }, stepMs);
     return () => window.clearInterval(timer);
   }, [isPaused, open, slide]);
 
-  // Keyboard navigation (ArrowLeft, ArrowRight, Space, Escape)
+  // Keyboard navigation
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight') goNext();
-      else if (e.key === 'ArrowLeft') goPrev();
-      else if (e.key === ' ') {
+      if (e.key === 'ArrowRight') goNext();
+      if (e.key === 'ArrowLeft') goPrev();
+      if (e.key === ' ') {
         e.preventDefault();
         setIsPaused((p) => !p);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [goNext, goPrev, onClose, open]);
+
+  const handleDownload916Card = useCallback(() => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+      grad.addColorStop(0, '#0E1510');
+      grad.addColorStop(0.5, '#070908');
+      grad.addColorStop(1, '#050505');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1080, 1920);
+
+      // Editorial grid lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(56, 56, 968, 1808);
+
+      ctx.fillStyle = '#B8F21D';
+      ctx.font = '800 32px system-ui, -apple-system, sans-serif';
+      ctx.fillText('KLYX WRAPPED · EDISI 2026', 100, 150);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 112px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`${displayMinutes.toLocaleString('id-ID')} MNT`, 100, 340);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '600 34px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`${listenerName} · ${displayPlays} Putaran · Streak ${displayStreak} Hari`, 100, 410);
+
+      // Anthem #1 block
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(100, 500, 880, 260);
+      ctx.fillStyle = '#B8F21D';
+      ctx.font = '700 26px monospace';
+      ctx.fillText('ANTHEM #1', 140, 565);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 50px system-ui, -apple-system, sans-serif';
+      ctx.fillText((topTrackObject?.title || 'Belum Ada Anthem').slice(0, 28), 140, 640);
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.font = '600 34px system-ui, -apple-system, sans-serif';
+      ctx.fillText((topTrackObject?.artist || 'KLYX').slice(0, 34), 140, 705);
+
+      // Headliner & Genres
+      ctx.fillStyle = '#B8F21D';
+      ctx.font = '700 26px monospace';
+      ctx.fillText('HEADLINER & GENRE DNA', 100, 875);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 68px system-ui, -apple-system, sans-serif';
+      ctx.fillText((lineupArtists[0] || 'Eksplorator Musik').slice(0, 22), 100, 965);
+
+      realTopGenres.slice(0, 3).forEach((g, idx) => {
+        const y = 1070 + idx * 96;
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.font = '700 34px system-ui, -apple-system, sans-serif';
+        ctx.fillText(g.genre, 100, y);
+        ctx.fillStyle = '#B8F21D';
+        ctx.font = '700 34px monospace';
+        ctx.fillText(`${g.pct}%`, 880, y);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(100, y + 18, 880, 14);
+        ctx.fillStyle = '#B8F21D';
+        ctx.fillRect(100, y + 18, Math.round((880 * g.pct) / 100), 14);
+      });
+
+      // Sonic Receipt stamp
+      ctx.fillStyle = '#F4F4EE';
+      ctx.fillRect(100, 1420, 880, 280);
+      ctx.fillStyle = '#090909';
+      ctx.font = '800 30px monospace';
+      ctx.fillText(`SONIC RECEIPT · ${aura.label.toUpperCase()}`, 140, 1490);
+      ctx.font = '600 28px monospace';
+      ctx.fillText(`TEMPO: ${aura.avgBpm} BPM   JAM PUNCAK: ${peakHourLabel}`, 140, 1555);
+      ctx.fillText(`NOCTURNAL: ${nocturnalRatioPct}%   DAYTIME: ${100 - nocturnalRatioPct}%`, 140, 1615);
+      ctx.fillText('klyxmusic.vercel.app', 140, 1670);
+
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `klyx-wrapped-${listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'card'}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setExportMsg('Kartu Story 9:16 tersimpan (PNG HD)!');
+      window.setTimeout(() => setExportMsg(null), 2600);
+    } catch {
+      setExportMsg('Gagal membuat kartu PNG.');
+    }
+  }, [
+    aura.avgBpm,
+    aura.label,
+    displayMinutes,
+    displayPlays,
+    displayStreak,
+    lineupArtists,
+    listenerName,
+    nocturnalRatioPct,
+    peakHourLabel,
+    realTopGenres,
+    topTrackObject,
+  ]);
 
   if (!open) return null;
 
-  const savior = summary.saviorTrack;
-  const displayMinutes = Math.max(summary.totalMinutes, recentTracks.length * 3);
-  const displayPlays = Math.max(summary.totalPlays, recentTracks.length);
+  const backdropArtwork =
+    collageTracks[slide % Math.max(1, collageTracks.length)]?.artworkHdUrl ||
+    collageTracks[slide % Math.max(1, collageTracks.length)]?.artworkUrl ||
+    topTrackObject?.artworkUrl ||
+    null;
 
-  const handleHoldStart = () => {
-    holdTimerRef.current = window.setTimeout(() => {
-      setIsPaused(true);
-    }, 120);
-  };
-
-  const handleHoldEnd = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    setIsPaused(false);
-  };
-
-  const handlePreviewTopTrack = () => {
-    if (!resolvedTopTrack || !onPlayTrack) return;
-    triggerHaptic(8);
-    setIsMuted(false);
-    onPlayTrack(resolvedTopTrack);
-  };
-
-  const renderSummaryStoryCanvas = (): HTMLCanvasElement => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return canvas;
-
-    // KLYX #060606 + Sonic Aura radial glow
-    ctx.fillStyle = '#060606';
-    ctx.fillRect(0, 0, 1080, 1920);
-
-    const glow = ctx.createRadialGradient(540, 520, 40, 540, 520, 560);
-    glow.addColorStop(0, `${aura.primaryHex}66`);
-    glow.addColorStop(0.55, `${aura.secondaryHex}22`);
-    glow.addColorStop(1, 'rgba(6,6,6,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 1080, 1920);
-
-    // KLYX Chartreuse Accent Bar
-    ctx.fillStyle = '#B8F21D';
-    ctx.fillRect(84, 96, 120, 10);
-
-    ctx.fillStyle = '#B8F21D';
-    ctx.font = '800 30px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('KLYX WRAPPED', 84, 154);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 74px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(listenerName.slice(0, 20), 84, 242);
-
-    // Multi-layer Sonic Aura Orb
-    ctx.save();
-    ctx.strokeStyle = aura.primaryHex;
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.arc(540, 540, 196, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#B8F21D';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(540, 540, 158, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 44px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(aura.label, 540, 530);
-    ctx.fillStyle = '#B8F21D';
-    ctx.font = '700 28px monospace';
-    ctx.fillText(`${aura.avgBpm} BPM · ENERGI ${aura.energyScore}%`, 540, 586);
-    ctx.textAlign = 'left';
-    ctx.restore();
-
-    // Bento Grid Cards
-    const drawCard = (x: number, y: number, w: number, h: number, label: string, value: string, sub?: string) => {
-      ctx.fillStyle = 'rgba(18, 20, 18, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 36);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = '700 22px monospace';
-      ctx.fillText(label, x + 36, y + 60);
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(value.slice(0, 32), x + 36, y + 122, w - 72);
-
-      if (sub) {
-        ctx.fillStyle = '#B8F21D';
-        ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillText(sub.slice(0, 38), x + 36, y + 168, w - 72);
-      }
-    };
-
-    drawCard(80, 820, 444, 210, 'TOTAL DENGAR', `${displayMinutes} mnt`, `${displayPlays} putaran`);
-    drawCard(556, 820, 444, 210, 'STREAK HARIAN', `${summary.dailyStreak} hari`, aura.dominantMood);
-    drawCard(
-      80,
-      1062,
-      920,
-      210,
-      'LAGU ANTHEM #1',
-      resolvedTopTrack ? resolvedTopTrack.title : 'Belum tercatat',
-      resolvedTopTrack ? resolvedTopTrack.artist : 'Mulai putar lagu favoritmu'
-    );
-    drawCard(
-      80,
-      1304,
-      920,
-      210,
-      'ARTIS & GENRE DNA',
-      topArtists[0]?.artist || 'KLYX Explorer',
-      genreDna
-        .slice(0, 3)
-        .map((g) => `${g.genre} ${g.pct}%`)
-        .join(' · ')
-    );
-
-    // KLYX Watermark Footer
-    ctx.fillStyle = '#B8F21D';
-    ctx.font = '900 34px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('KLYX', 84, 1796);
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('100% On-Device Music Identity · klyx.music', 200, 1794);
-
-    return canvas;
-  };
-
-  const handleDownloadPng = async () => {
-    triggerHaptic(10);
-    const canvas = renderSummaryStoryCanvas();
-    try {
-      const a = document.createElement('a');
-      a.download = `klyx-wrapped-9x16-${Date.now()}.png`;
-      a.href = canvas.toDataURL('image/png');
-      a.click();
-      setExportMsg('Kartu Bento 9:16 PNG berhasil diunduh!');
-    } catch {
-      setExportMsg('Gagal mengunduh PNG di browser ini.');
-    }
-  };
-
-  const handleShareToKlyxSocial = () => {
-    triggerHaptic(10);
-    const payload: WrappedSharePayload = {
-      title: `KLYX Wrapped — ${listenerName}`,
-      subtitle: `${displayMinutes} menit · ${aura.label} (${aura.avgBpm} BPM) · #1 ${resolvedTopTrack?.title || 'Musik Favorit'}`,
-      auraLabel: aura.label,
-      topTrack: resolvedTopTrack,
-    };
-    if (onShareToSocial) {
-      onShareToSocial(payload);
-      setSharedSocialMsg('Dibagikan ke KLYX Sosial & DM!');
-    } else {
-      void handleDownloadPng();
-    }
-  };
-
-  const slideBgGradients = [
-    'radial-gradient(ellipse 95% 60% at 50% 0%, rgba(184,242,29,0.28), #060606 70%)',
-    `radial-gradient(ellipse 95% 65% at 50% 10%, ${aura.primaryHex}44, #060606 72%)`,
-    'radial-gradient(ellipse 95% 60% at 50% 0%, rgba(184,242,29,0.22), #060606 70%)',
-    'radial-gradient(ellipse 95% 65% at 50% 0%, rgba(56,189,248,0.22), #05070D 72%)',
-    `radial-gradient(ellipse 95% 65% at 50% 20%, ${aura.primaryHex}40, #060606 75%)`,
-    `radial-gradient(ellipse 95% 55% at 50% 0%, rgba(184,242,29,0.24), #060606 70%)`,
-  ];
+  const wrappedBadgeText = `${displayMinutes.toLocaleString('id-ID')} mnt · ${aura.label} · ${aura.avgBpm} BPM`;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Wrapped Story"
-      onClick={onClose}
-      className="fixed inset-0 z-[94] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-2.5 sm:p-4"
+      aria-label="KLYX Wrapped Editorial Story"
+      className="fixed inset-0 z-[95] bg-[#040404]/95 backdrop-blur-2xl flex items-center justify-center p-2 sm:p-4 select-none"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={handleHoldStart}
-        onPointerUp={handleHoldEnd}
-        onPointerLeave={handleHoldEnd}
-        style={{ background: slideBgGradients[slide] }}
-        className="relative w-full max-w-[430px] h-[88vh] max-h-[790px] rounded-[32px] border border-white/[0.14] shadow-[0_24px_80px_rgba(0,0,0,0.85)] flex flex-col justify-between p-5 overflow-hidden select-none"
-      >
-        {/* Tap Left / Right Invisible Edge Zones (Middle area stays interactive) */}
-        <button
-          type="button"
-          aria-label="Slide sebelumnya"
-          onClick={goPrev}
-          className="absolute left-0 top-20 bottom-20 w-10 z-20 cursor-pointer opacity-0"
-        />
-        <button
-          type="button"
-          aria-label="Slide berikutnya"
-          onClick={goNext}
-          className="absolute right-0 top-20 bottom-20 w-10 z-20 cursor-pointer opacity-0"
+      {/* Full-Bleed 9:16 Editorial Story Frame */}
+      <div className="relative w-full max-w-[430px] h-[92vh] max-h-[840px] rounded-[32px] overflow-hidden bg-[#080A09] border border-white/15 shadow-[0_32px_120px_rgba(0,0,0,0.95)] flex flex-col">
+        {/* Blurred Real Album Cover Backdrop */}
+        {backdropArtwork ? (
+          <img
+            src={backdropArtwork}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-45 pointer-events-none transition-all duration-700"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-[#182714] via-[#0B0F0C] to-[#050505] pointer-events-none"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[#060606]/95 pointer-events-none"
         />
 
-        {/* Top IG/Spotify Story Progress Bars + Controls */}
-        <div className="space-y-3 z-30">
-          <div className="grid grid-cols-6 gap-1.5">
-            {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => {
-              const fillPct = idx < slide ? 100 : idx === slide ? (slide === TOTAL_SLIDES - 1 ? 100 : progress) : 0;
-              return (
-                <button
-                  key={`prog-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    setDirection(idx >= slide ? 1 : -1);
-                    setSlide(idx);
-                    setProgress(0);
+        {/* Top Segmented Story Progress + Controls */}
+        <div className="relative z-20 px-4 pt-4 pb-2 space-y-3 shrink-0">
+          <div className="grid grid-cols-5 gap-1.5">
+            {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                aria-label={`Slide ${idx + 1}`}
+                onClick={() => {
+                  setDirection(idx >= slide ? 1 : -1);
+                  setSlide(idx);
+                  setProgress(0);
+                }}
+                className="h-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
+              >
+                <div
+                  className="h-full bg-[#B8F21D] transition-[width] duration-75"
+                  style={{
+                    width:
+                      idx < slide ? '100%' : idx === slide ? `${Math.min(100, progress)}%` : '0%',
                   }}
-                  aria-label={`Slide ${idx + 1}`}
-                  className="h-1 rounded-full bg-white/20 overflow-hidden cursor-pointer"
-                >
-                  <div
-                    className="h-full rounded-full bg-[#B8F21D] transition-[width] duration-75"
-                    style={{ width: `${fillPct}%` }}
-                  />
-                </button>
-              );
-            })}
+                />
+              </button>
+            ))}
           </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#B8F21D]/15 border border-[#B8F21D]/35 text-[10px] font-extrabold uppercase tracking-widest text-[#B8F21D]">
-                <Sparkles className="w-3 h-3" />
-                <span>KLYX Wrapped</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-[10px] font-black tracking-widest uppercase">
+                KLYX WRAPPED
               </span>
-              <span className="text-[11px] font-mono text-white/55">
-                {slide + 1}/{TOTAL_SLIDES}
+              <span className="text-[11px] font-mono text-white/65 truncate">
+                {String(slide + 1).padStart(2, '0')} / {String(TOTAL_SLIDES).padStart(2, '0')}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setIsPaused((p) => !p)}
-                aria-label={isPaused ? 'Lanjutkan Story' : 'Jeda Story'}
-                className="w-8 h-8 rounded-full bg-white/[0.10] hover:bg-white/[0.18] flex items-center justify-center text-white cursor-pointer"
+                onClick={() => setIsMuted((m) => !m)}
+                aria-label={isMuted ? 'Nyalakan suara' : 'Bisukan suara'}
+                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
               >
-                {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5" />}
+                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
-                onClick={() => setIsMuted((m) => !m)}
-                aria-label={isMuted ? 'Bunyikan preview audio' : 'Bisukan preview audio'}
-                className="w-8 h-8 rounded-full bg-white/[0.10] hover:bg-white/[0.18] flex items-center justify-center text-white cursor-pointer"
+                onClick={() => setIsPaused((p) => !p)}
+                aria-label={isPaused ? 'Lanjutkan slide' : 'Jeda slide'}
+                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
               >
-                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-[#B8F21D]" />}
+                {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup Wrapped Story"
-                className="w-8 h-8 rounded-full bg-white/[0.10] hover:bg-white/[0.18] flex items-center justify-center text-white cursor-pointer"
+                aria-label="Tutup KLYX Wrapped"
+                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -529,382 +451,451 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </div>
         </div>
 
-        {/* Animated Slide Content */}
-        <div className="relative flex-1 flex items-center justify-center my-2 z-20 overflow-hidden">
+        {/* Main Editorial Slide Stage */}
+        <div className="relative z-10 flex-1 min-h-0 px-5 pb-4 flex flex-col justify-between overflow-y-auto no-scrollbar">
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={`wrapped-slide-${slide}`}
-              initial={{ opacity: 0, x: direction > 0 ? 36 : -36, scale: 0.97 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: direction > 0 ? -36 : 36, scale: 0.97 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="w-full"
-            >
-              {/* SLIDE 1: Opening Kinetic Hook */}
-              {slide === 0 && (
-                <div className="space-y-5 text-center px-2">
-                  {/* Beat-synced #B8F21D Equalizer Waves */}
-                  <div className="flex items-end justify-center gap-1.5 h-14">
-                    {[0.65, 1, 0.78, 0.92, 0.58, 0.88, 0.72].map((h, i) => (
-                      <span
-                        key={i}
-                        className="klyx-eq-bar w-2 rounded-full bg-[#B8F21D]"
-                        style={{
-                          height: `${Math.round(h * 52)}px`,
-                          animationDelay: `${i * 0.11}s`,
-                        }}
-                      />
-                    ))}
-                  </div>
+            {/* SLIDE 1: TOTAL WAKTU & RITME HIDUP (Kinetic Typography + Clock Dial) */}
+            {slide === 0 && (
+              <motion.div
+                key="slide-1"
+                initial={{ opacity: 0, x: direction * 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -28 }}
+                transition={{ duration: 0.25 }}
+                className="flex-1 flex flex-col justify-between py-2"
+              >
+                <div className="space-y-1">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#B8F21D]">
+                    ISSUE 01 · RITME HIDUP
+                  </p>
+                  <h2 className="font-display text-2xl font-black tracking-tight text-white leading-tight">
+                    {listenerName}, telingamu nggak pernah libur.
+                  </h2>
+                </div>
 
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#B8F21D]">
-                      Perjalanan Musik {listenerName}
+                {/* Giant Kinetic Numerals */}
+                <div className="my-auto py-4 space-y-3">
+                  <div className="border-y border-white/15 py-5">
+                    <p className="font-display text-[68px] sm:text-[78px] font-black leading-[0.9] tracking-tighter tabular-nums text-white">
+                      {animatedMinutes.toLocaleString('id-ID')}
                     </p>
-                    <h2 className="font-display text-6xl font-black tracking-tight text-white tabular-nums">
-                      {animatedMinutes}
-                      <span className="text-xl font-bold text-[#B8F21D] ml-1.5">mnt</span>
-                    </h2>
+                    <p className="mt-2 font-mono text-xs uppercase tracking-[0.2em] text-[#B8F21D]">
+                      MENIT DIPUTAR · {displayHours} JAM NONSTOP
+                    </p>
                   </div>
 
-                  <div className="inline-flex items-center gap-4 px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/10 text-xs">
-                    <div className="text-left">
-                      <p className="text-white/50 text-[10px] uppercase">Total Putaran</p>
-                      <p className="font-bold text-white text-sm tabular-nums">{animatedPlays} lagu</p>
+                  {/* Peak Hour SVG Clock Dial + Streak */}
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <div className="rounded-2xl bg-black/55 backdrop-blur-md border border-white/12 p-3.5 flex items-center gap-3">
+                      <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0">
+                        <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="3" />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="20"
+                          fill="none"
+                          stroke="#B8F21D"
+                          strokeWidth="3"
+                          strokeDasharray={`${(peakHour / 24) * 125.6} 125.6`}
+                          transform="rotate(-90 24 24)"
+                        />
+                        <circle cx="24" cy="24" r="3" fill="#B8F21D" />
+                      </svg>
+                      <div>
+                        <p className="font-mono text-[10px] uppercase text-white/55">Jam Puncak</p>
+                        <p className="font-display text-xl font-black tabular-nums text-white">
+                          {peakHourLabel}
+                        </p>
+                      </div>
                     </div>
-                    <div className="w-px h-7 bg-white/15" />
-                    <div className="text-left">
-                      <p className="text-white/50 text-[10px] uppercase">Rekor Streak</p>
-                      <p className="font-bold text-[#B8F21D] text-sm inline-flex items-center gap-1 tabular-nums">
-                        <Flame className="w-3.5 h-3.5" />
-                        {summary.dailyStreak} hari
+
+                    <div className="rounded-2xl bg-black/55 backdrop-blur-md border border-white/12 p-3.5 flex flex-col justify-center">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-[#B8F21D]">
+                        <Flame className="w-3 h-3" /> Streak Aktif
+                      </span>
+                      <p className="font-display text-xl font-black tabular-nums text-white mt-0.5">
+                        {displayStreak} Hari · {displayPlays}×
                       </p>
                     </div>
                   </div>
-
-                  <p className="text-xs text-white/60 max-w-xs mx-auto leading-relaxed">
-                    Setiap dentuman ritme yang kamu putar terekam 100% lokal di perangkatmu.
-                  </p>
                 </div>
-              )}
 
-              {/* SLIDE 2: Top Track #1 & Anthem Audio */}
-              {slide === 1 && (
-                <div className="space-y-5 text-center px-2">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B8F21D]/15 border border-[#B8F21D]/30 text-[11px] font-bold text-[#B8F21D]">
-                    <Trophy className="w-3.5 h-3.5" />
-                    <span>LAGU ANTHEM #1 KAMU</span>
-                  </div>
+                <p className="text-xs text-white/65 font-mono">
+                  {peakHour >= 21 || peakHour <= 4
+                    ? 'Tipe pendengar larut malam — playlist paling hidup setelah jam 9.'
+                    : 'Energi stabil dari pagi sampai sore — musik jadi bahan bakar harianmu.'}
+                </p>
+              </motion.div>
+            )}
 
-                  <div className="relative mx-auto w-48 h-48">
-                    <div
-                      className="absolute -inset-4 rounded-[32px] blur-2xl opacity-55"
-                      style={{ backgroundColor: aura.primaryHex }}
-                    />
-                    <div className="relative w-48 h-48 rounded-[26px] overflow-hidden border border-white/20 shadow-2xl bg-[#111]">
-                      {resolvedTopTrack ? (
-                        <TrackArtwork track={resolvedTopTrack} extraDataSaver={false} className="w-full h-full" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-[#141714]">
-                          <Music2 className="w-12 h-12 text-[#B8F21D]" />
-                        </div>
-                      )}
-                    </div>
-                    {topTrackEntry && (
-                      <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#060606] border border-[#B8F21D]/50 text-[11px] font-mono font-bold text-[#B8F21D] shadow-lg whitespace-nowrap">
-                        {topTrackEntry.plays}× diputar
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1 pt-2">
-                    <h2 className="font-display text-2xl font-extrabold text-white line-clamp-2">
-                      {resolvedTopTrack ? resolvedTopTrack.title : 'Belum Ada Lagu Teratas'}
+            {/* SLIDE 2: ANTHEM #1 (Spinning Vinyl Showcase + Auto-Play Preview) */}
+            {slide === 1 && (
+              <motion.div
+                key="slide-2"
+                initial={{ opacity: 0, x: direction * 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -28 }}
+                transition={{ duration: 0.25 }}
+                className="flex-1 flex flex-col justify-between py-2"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#B8F21D]">
+                      ISSUE 02 · ANTHEM #1
+                    </p>
+                    <h2 className="font-display text-2xl font-black tracking-tight text-white">
+                      Lagu yang paling sering kamu ulang.
                     </h2>
-                    <p className="text-sm font-medium text-white/70">
-                      {resolvedTopTrack ? resolvedTopTrack.artist : 'Putar lagu favoritmu untuk memulai'}
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-xs font-black tabular-nums shrink-0">
+                    {topTrackEntry?.plays ?? Math.max(1, recentTracks.length)}×
+                  </span>
+                </div>
+
+                {/* Spinning Vinyl / Real Cover Art Showcase */}
+                <div className="my-auto flex flex-col items-center gap-5 py-3">
+                  <div className="relative w-56 h-56 flex items-center justify-center">
+                    <div
+                      className="w-56 h-56 rounded-full bg-[#0A0A0A] border-2 border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex items-center justify-center animate-spin"
+                      style={{ animationDuration: '12s' }}
+                    >
+                      <div className="w-48 h-48 rounded-full border border-white/10 flex items-center justify-center">
+                        <div className="w-36 h-36 rounded-full overflow-hidden border-2 border-[#B8F21D]/70 shadow-2xl">
+                          {topTrackObject ? (
+                            <TrackArtwork
+                              track={topTrackObject}
+                              extraDataSaver={false}
+                              size="lg"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-[#181818] flex items-center justify-center">
+                              <Disc3 className="w-10 h-10 text-[#B8F21D]" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="absolute w-5 h-5 rounded-full bg-[#060606] border-2 border-white/50" />
+                  </div>
+
+                  <div className="text-center space-y-1 max-w-xs">
+                    <p className="font-display text-2xl font-black text-white leading-tight line-clamp-2">
+                      {topTrackObject?.title || 'Belum Ada Lagu Teratas'}
+                    </p>
+                    <p className="text-sm font-semibold text-white/70 truncate">
+                      {topTrackObject?.artist || 'Putar lagu favoritmu dulu'}
                     </p>
                   </div>
 
-                  {resolvedTopTrack && onPlayTrack && (
+                  {topTrackObject && onPlayTrack && (
                     <button
                       type="button"
-                      onClick={handlePreviewTopTrack}
-                      className="h-11 px-6 rounded-full bg-[#B8F21D] hover:bg-[#c8f845] text-[#060606] text-xs font-extrabold inline-flex items-center gap-2 shadow-lg cursor-pointer"
+                      onClick={() => onPlayTrack(topTrackObject)}
+                      className="h-9 px-4 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>Putar Lagu Anthem #1</span>
+                      <Play className="w-3.5 h-3.5 fill-current text-[#B8F21D]" />
+                      <span>Putar Anthem #1</span>
                     </button>
                   )}
                 </div>
-              )}
 
-              {/* SLIDE 3: Top Artists & Genre DNA */}
-              {slide === 2 && (
-                <div className="space-y-5 px-2">
-                  <div className="text-center space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#B8F21D]">
-                      Top Artis &amp; DNA Genre
+                <div className="rounded-2xl bg-black/55 border border-white/10 px-4 py-3">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-[#B8F21D]">
+                    HIGHLIGHT TRACK
+                  </p>
+                  <p className="text-xs text-white/85 mt-0.5">
+                    Begitu intro masuk, kamu langsung tahu ini waktunya naikkan volume.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+
+            {/* SLIDE 3: LINEUP PANGGUNG FAVORIT (Festival Poster + Real Genre DNA) */}
+            {slide === 2 && (
+              <motion.div
+                key="slide-3"
+                initial={{ opacity: 0, x: direction * 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -28 }}
+                transition={{ duration: 0.25 }}
+                className="flex-1 flex flex-col justify-between py-2"
+              >
+                <div className="text-center border-b border-white/15 pb-3">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#B8F21D]">
+                    KLYX FEST 2026 · OFFICIAL LINEUP
+                  </p>
+                  <h2 className="font-display text-3xl font-black uppercase tracking-tighter text-white mt-1 leading-none">
+                    {lineupArtists[0] || 'HEADLINER UTAMA'}
+                  </h2>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-white/55 mt-1">
+                    MAIN STAGE HEADLINER
+                  </p>
+                </div>
+
+                {/* Tiered Festival Billing (#2 - #5) */}
+                <div className="text-center space-y-2 py-3">
+                  {lineupArtists.slice(1, 3).length > 0 && (
+                    <p className="font-display text-xl font-extrabold tracking-tight text-white/95">
+                      {lineupArtists.slice(1, 3).join('  ·  ')}
                     </p>
-                    <h2 className="font-display text-2xl font-extrabold text-white">
-                      Panggung Favoritmu
-                    </h2>
-                  </div>
+                  )}
+                  {lineupArtists.slice(3, 5).length > 0 && (
+                    <p className="font-display text-sm font-bold tracking-wide text-white/70 uppercase">
+                      {lineupArtists.slice(3, 5).join('  •  ')}
+                    </p>
+                  )}
+                </div>
 
-                  {/* Ranked Artist Podium Pills */}
-                  <div className="space-y-2">
-                    {topArtists.length > 0 ? (
-                      topArtists.map((art, i) => (
+                {/* Real Musical Genre Breakdown (ZERO "YouTube Audio" provider leak) */}
+                <div className="rounded-2xl bg-black/60 backdrop-blur-md border border-white/12 p-4 space-y-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#B8F21D]">
+                    KOMPOSISI GENRE ASLI
+                  </p>
+                  {realTopGenres.map((g, idx) => (
+                    <div key={g.genre} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-white">{g.genre}</span>
+                        <span className="font-mono font-bold tabular-nums text-[#B8F21D]">
+                          {g.pct}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                         <div
-                          key={art.artist}
-                          className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl border ${
-                            i === 0
-                              ? 'bg-[#B8F21D]/14 border-[#B8F21D]/45'
-                              : 'bg-white/[0.05] border-white/10'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 ${
-                                i === 0
-                                  ? 'bg-[#B8F21D] text-[#060606]'
-                                  : 'bg-white/10 text-white/80'
-                              }`}
-                            >
-                              {i + 1}
-                            </span>
-                            <span className="text-sm font-bold text-white truncate">{art.artist}</span>
-                          </div>
-                          <span className="text-[11px] font-mono text-white/60 shrink-0 ml-2">
-                            {art.plays}×
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-white/55 text-center py-2">
-                        Mulai dengarkan beberapa artis untuk melihat podiummu.
-                      </p>
-                    )}
+                          className="h-full rounded-full transition-all duration-700"
+                          style={{
+                            width: `${g.pct}%`,
+                            backgroundColor: idx === 0 ? '#B8F21D' : 'rgba(255,255,255,0.75)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
+            {/* SLIDE 4: KLYX SONIC RECEIPT (Thermal Receipt / Boarding Pass Card) */}
+            {slide === 3 && (
+              <motion.div
+                key="slide-4"
+                initial={{ opacity: 0, x: direction * 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -28 }}
+                transition={{ duration: 0.25 }}
+                className="flex-1 flex flex-col justify-center py-2"
+              >
+                <div className="rounded-2xl bg-[#F3F2EB] text-[#0A0A0A] p-5 shadow-2xl font-mono space-y-3 border-t-4 border-dashed border-[#0A0A0A]">
+                  <div className="flex items-center justify-between border-b border-dashed border-black/30 pb-2.5">
+                    <div>
+                      <p className="text-xs font-black tracking-[0.18em]">KLYX SONIC RECEIPT</p>
+                      <p className="text-[10px] text-black/60">ORDER #{displayPlays}2026 · {listenerName.toUpperCase()}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-[#0A0A0A] text-[#B8F21D] text-[10px] font-black">
+                      VERIFIED
+                    </span>
                   </div>
 
-                  {/* Genre DNA Percentage Bars */}
-                  <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-white/55">
-                      Komposisi Genre
-                    </p>
-                    {genreDna.map((g, idx) => (
-                      <div key={g.genre} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">{g.genre}</span>
-                          <span className="font-mono text-[#B8F21D]">{g.pct}%</span>
-                        </div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${g.pct}%` }}
-                            transition={{ duration: 0.7, delay: idx * 0.1 }}
-                            className="h-full rounded-full"
-                            style={{
-                              backgroundColor: idx === 0 ? '#B8F21D' : idx === 1 ? '#38BDF8' : '#A78BFA',
-                            }}
+                  <div className="space-y-1.5 text-xs border-b border-dashed border-black/30 pb-3">
+                    <div className="flex justify-between">
+                      <span>PERSONA AURA</span>
+                      <span className="font-black">{aura.label.toUpperCase()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>TEMPO SIGNATURE</span>
+                      <span className="font-black tabular-nums">{aura.avgBpm} BPM</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>NOCTURNAL RATIO</span>
+                      <span className="font-black tabular-nums">{nocturnalRatioPct}% MALAM</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>GENRE DOMINAN</span>
+                      <span className="font-black">{(realTopGenres[0]?.genre || 'INDO POP').toUpperCase()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>JAM PUNCAK</span>
+                      <span className="font-black tabular-nums">{peakHourLabel} WIB</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <div>
+                      <p className="text-[10px] text-black/60">TOP MOOD STAMP</p>
+                      <p className="font-display text-lg font-black tracking-tight text-[#0A0A0A]">
+                        {aura.label}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] text-black/60">TOTAL WAKTU</p>
+                      <p className="text-base font-black tabular-nums">{displayMinutes} MNT</p>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* SLIDE 5: KARTU KOLEKSI & BAGIKAN STORY CUPLIKAN LAGU */}
+            {slide === 4 && (
+              <motion.div
+                key="slide-5"
+                initial={{ opacity: 0, x: direction * 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -28 }}
+                transition={{ duration: 0.25 }}
+                className="flex-1 flex flex-col justify-between py-2 gap-3"
+              >
+                {/* Holographic Collectible Card */}
+                <div className="rounded-[24px] bg-gradient-to-br from-white/[0.14] via-[#121914]/90 to-black/95 border border-white/20 p-4 space-y-3.5 shadow-2xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-full overflow-hidden border border-[#B8F21D]/60 bg-[#141414] flex items-center justify-center text-xs font-black text-[#B8F21D] shrink-0">
+                        {userAvatarUrl ? (
+                          <img
+                            src={userAvatarUrl}
+                            alt={listenerName}
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <Sparkles className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-black text-white truncate">
+                          {listenerName}
+                        </p>
+                        <p className="font-mono text-[10px] text-[#B8F21D] uppercase truncate">
+                          {aura.label} · {aura.avgBpm} BPM
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[10px] text-white/60 shrink-0">2026</span>
+                  </div>
+
+                  {/* Real Cover Collage (#1 - #4) */}
+                  {collageTracks.length > 0 && (
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {collageTracks.map((tr) => (
+                        <div
+                          key={tr.id}
+                          className="aspect-square rounded-xl overflow-hidden bg-black/50 border border-white/10"
+                        >
+                          <TrackArtwork
+                            track={tr}
+                            extraDataSaver={false}
+                            size="sm"
+                            className="w-full h-full object-cover"
                           />
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* SLIDE 4: Midnight Companion (22:00–05:00) */}
-              {slide === 3 && (
-                <div className="relative space-y-5 text-center px-3 py-6 rounded-3xl bg-[#070B16]/85 border border-sky-300/20 overflow-hidden">
-                  {/* Starry Night Twinkle */}
-                  {STAR_COORDS.map((st, idx) => (
-                    <span
-                      key={idx}
-                      className="klyx-star absolute rounded-full bg-white pointer-events-none"
-                      style={{
-                        left: st.left,
-                        top: st.top,
-                        width: `${st.size}px`,
-                        height: `${st.size}px`,
-                        animationDelay: st.delay,
-                      }}
-                    />
-                  ))}
-
-                  <div className="relative z-10 space-y-4">
-                    <div className="w-16 h-16 rounded-full bg-sky-400/15 border border-sky-300/30 flex items-center justify-center mx-auto shadow-[0_0_40px_rgba(56,189,248,0.28)]">
-                      <Moon className="w-8 h-8 text-sky-200" />
-                    </div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-sky-300">
-                      Midnight Companion · 22:00–05:00
-                    </p>
-                    <h2 className="font-display text-2xl font-extrabold text-white line-clamp-2">
-                      {savior ? savior.title : NOCTURNAL_FALLBACK_RECOMMENDATION.title}
-                    </h2>
-                    <p className="text-sm font-semibold text-sky-200/90">
-                      {savior ? savior.artist : NOCTURNAL_FALLBACK_RECOMMENDATION.artist}
-                    </p>
-                    <p className="text-xs text-white/65 leading-relaxed max-w-xs mx-auto">
-                      {savior
-                        ? `Menemani jam tenang tengah malammu sebanyak ${savior.lateNightPlays} kali.`
-                        : NOCTURNAL_FALLBACK_RECOMMENDATION.note}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* SLIDE 5: Sonic Aura & BPM Personality */}
-              {slide === 4 && (
-                <div className="space-y-5 text-center px-2">
-                  <div className="relative flex items-center justify-center py-2">
-                    <div
-                      className="klyx-aura-orb absolute w-48 h-48 rounded-full blur-2xl opacity-55"
-                      style={{
-                        background: `radial-gradient(circle, ${aura.primaryHex}, ${aura.secondaryHex} 60%, transparent 80%)`,
-                      }}
-                    />
-                    <div className="relative z-10">
-                      <SonicAuraAvatar aura={aura} initials={listenerName} size={136} />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#B8F21D]">
-                      Sonic Aura &amp; Kepribadian BPM
-                    </p>
-                    <h2 className="font-display text-3xl font-extrabold text-white">
-                      {aura.label}
-                    </h2>
-                    <p className="text-xs font-mono text-white/75">
-                      Rata-rata {aura.avgBpm} BPM · Energi {aura.energyScore}% · {aura.dominantMood}
-                    </p>
-                  </div>
-
-                  {topMoods.length > 0 && (
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {topMoods.map(([m, c]) => (
-                        <span
-                          key={m}
-                          className="px-3 py-1 rounded-full bg-white/[0.08] border border-white/10 text-xs font-medium text-white"
-                        >
-                          {m} ({c}×)
-                        </span>
                       ))}
                     </div>
                   )}
+
+                  <div className="grid grid-cols-2 gap-2 text-left">
+                    <div className="rounded-xl bg-black/55 border border-white/10 p-2.5">
+                      <p className="font-mono text-[9.5px] uppercase text-white/50">Anthem #1</p>
+                      <p className="text-xs font-bold text-white truncate mt-0.5">
+                        {topTrackObject?.title || '—'}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-black/55 border border-white/10 p-2.5">
+                      <p className="font-mono text-[9.5px] uppercase text-white/50">Headliner</p>
+                      <p className="text-xs font-bold text-white truncate mt-0.5">
+                        {lineupArtists[0] || '—'}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              )}
 
-              {/* SLIDE 6: Shareable Bento Summary Card (9:16 Export) */}
-              {slide === 5 && (
-                <div className="space-y-3.5 px-1">
-                  <div className="rounded-3xl bg-[#0C0E0C]/95 border border-[#B8F21D]/35 p-4 space-y-3 shadow-2xl">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <SonicAuraAvatar aura={aura} initials={listenerName} size={52} />
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#B8F21D]">
-                            KLYX Wrapped Card
-                          </p>
-                          <h3 className="font-display text-base font-extrabold text-white truncate">
-                            {listenerName}
-                          </h3>
-                          <p className="text-[11px] text-white/60 truncate">
-                            {aura.label} · {aura.avgBpm} BPM
-                          </p>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-lg bg-[#B8F21D] text-[#060606] text-[10px] font-black tracking-wider">
-                        KLYX
-                      </span>
-                    </div>
+                {/* Primary Actions: Playable Song-Clip Story + 9:16 PNG Export */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      if (onOpenSongClipStory) {
+                        onClose();
+                        onOpenSongClipStory(topTrackObject, wrappedBadgeText);
+                      } else if (onShareToSocial) {
+                        onShareToSocial({
+                          title: `${listenerName} · KLYX Wrapped`,
+                          subtitle: wrappedBadgeText,
+                          auraLabel: aura.label,
+                          topTrack: topTrackObject,
+                        });
+                      }
+                    }}
+                    className="w-full h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                  >
+                    <Music2 className="w-4 h-4" />
+                    <span>Posting ke KLYX Story (Dengan Cuplikan Lagu)</span>
+                  </button>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-2xl bg-[#141714] border border-white/[0.07] p-3">
-                        <p className="text-[10px] text-white/50 uppercase">Total Dengar</p>
-                        <p className="font-display text-base font-extrabold text-white mt-0.5 tabular-nums">
-                          {displayMinutes} mnt
-                        </p>
-                      </div>
-                      <div className="rounded-2xl bg-[#141714] border border-white/[0.07] p-3">
-                        <p className="text-[10px] text-white/50 uppercase">Streak</p>
-                        <p className="font-display text-base font-extrabold text-[#B8F21D] mt-0.5 tabular-nums">
-                          {summary.dailyStreak} hari
-                        </p>
-                      </div>
-                      <div className="rounded-2xl bg-[#141714] border border-white/[0.07] p-3 col-span-2 flex items-center gap-3">
-                        {resolvedTopTrack && (
-                          <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 bg-black">
-                            <TrackArtwork track={resolvedTopTrack} extraDataSaver={false} className="w-full h-full" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-[10px] text-white/50 uppercase">Anthem #1</p>
-                          <p className="font-bold text-white truncate">
-                            {resolvedTopTrack
-                              ? `${resolvedTopTrack.title} — ${resolvedTopTrack.artist}`
-                              : 'Belum tercatat'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      handleDownload916Card();
+                    }}
+                    className="w-full h-10 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#B8F21D]" />
+                    <span>Unduh Kartu Story (9:16 PNG)</span>
+                  </button>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  {onShareToSocial && (
                     <button
                       type="button"
-                      onClick={() => void handleDownloadPng()}
-                      className="h-11 rounded-full bg-[#B8F21D] hover:bg-[#c8f845] text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onShareToSocial({
+                          title: `${listenerName} · KLYX Wrapped`,
+                          subtitle: wrappedBadgeText,
+                          auraLabel: aura.label,
+                          topTrack: topTrackObject,
+                        });
+                      }}
+                      className="w-full h-9 rounded-full text-white/70 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>Unduh PNG 9:16</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleShareToKlyxSocial}
-                      className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.16] border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5 text-[#B8F21D]" />
-                      <span>Bagikan Sosial</span>
-                    </button>
-                  </div>
-
-                  {(exportMsg || sharedSocialMsg) && (
-                    <p className="text-[11px] text-[#B8F21D] text-center inline-flex items-center justify-center gap-1.5 w-full">
                       <Share2 className="w-3.5 h-3.5" />
-                      <span>{sharedSocialMsg || exportMsg}</span>
+                      <span>Bagikan ke Feed Sosial</span>
+                    </button>
+                  )}
+
+                  {exportMsg && (
+                    <p className="text-center text-[11px] font-semibold text-[#B8F21D]">
+                      {exportMsg}
                     </p>
                   )}
                 </div>
-              )}
-            </motion.div>
+              </motion.div>
+            )}
           </AnimatePresence>
-        </div>
 
-        {/* Bottom Prev / Next Controls */}
-        <div className="flex items-center justify-between gap-3 z-30">
-          <button
-            type="button"
-            onClick={goPrev}
-            disabled={slide === 0}
-            className="h-10 px-4 rounded-full bg-white/[0.08] disabled:opacity-30 text-xs font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Kembali</span>
-          </button>
-          <span className="text-[11px] text-white/45">
-            {isPaused ? 'Dijeda' : 'Tahan layar untuk jeda'}
-          </span>
-          <button
-            type="button"
-            onClick={slide + 1 < TOTAL_SLIDES ? goNext : onClose}
-            className="h-10 px-4 rounded-full bg-[#B8F21D] text-[#060606] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>{slide + 1 < TOTAL_SLIDES ? 'Lanjut' : 'Selesai'}</span>
-            {slide + 1 < TOTAL_SLIDES && <ChevronRight className="w-4 h-4" />}
-          </button>
+          {/* Bottom Prev/Next Navigation */}
+          <div className="flex items-center justify-between pt-3 shrink-0">
+            <button
+              type="button"
+              disabled={slide === 0}
+              onClick={goPrev}
+              aria-label="Slide sebelumnya"
+              className="h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-30 text-xs font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Kembali</span>
+            </button>
+            <button
+              type="button"
+              disabled={slide === TOTAL_SLIDES - 1}
+              onClick={goNext}
+              aria-label="Slide berikutnya"
+              className="h-9 px-3.5 rounded-full bg-white/[0.12] hover:bg-white/[0.2] disabled:opacity-30 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Lanjut</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

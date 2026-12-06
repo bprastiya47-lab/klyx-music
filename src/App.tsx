@@ -132,6 +132,20 @@ const SoundcheckModal = lazy(() =>
 const WrappedStoryModal = lazy(() =>
   import('./components/WrappedStoryModal').then((m) => ({ default: m.WrappedStoryModal }))
 );
+const SongClipStoryComposerModal = lazy(() =>
+  import('./components/SongClipStoryComposerModal').then((m) => ({
+    default: m.SongClipStoryComposerModal,
+  }))
+);
+const StoryViewerModal = lazy(() =>
+  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }))
+);
+import {
+  loadKlyxStories,
+  reactToKlyxStory,
+  replyToKlyxStory,
+  type KlyxStoryItem,
+} from './services/social/storyStore';
 const BirthdayCelebrationModal = lazy(() =>
   import('./components/BirthdayCelebrationModal').then((m) => ({
     default: m.BirthdayCelebrationModal,
@@ -348,6 +362,18 @@ export default function App() {
   const [recentlyPlayed, setRecentlyPlayed] = useState<Track[]>(loadRecentlyPlayed);
   const [savedSession, setSavedSession] = useState<SavedSessionResume | null>(loadSavedSession);
   const playedHistoryIdsRef = useRef<string[]>(loadRecentlyPlayed().map((t) => t.id));
+
+  // KLYX Playable Song-Clip Stories
+  const [klyxStories, setKlyxStories] = useState<KlyxStoryItem[]>(() => loadKlyxStories());
+  const [storyComposerState, setStoryComposerState] = useState<{
+    open: boolean;
+    track: Track | null;
+    wrappedBadge?: string | null;
+  }>({ open: false, track: null, wrappedBadge: null });
+  const [storyViewerState, setStoryViewerState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
+  });
 
   // Full-Length Global Progressive Search State + Pagination
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2470,6 +2496,15 @@ export default function App() {
                     onOpenWrappedStory={() => setWrappedStoryOpen(true)}
                     onOpenStudio={() => setStudioOpen(true)}
                     onOpenCam={() => setCamOpen(true)}
+                    stories={klyxStories}
+                    onOpenStoryComposer={(t) =>
+                      setStoryComposerState({
+                        open: true,
+                        track: t || player.currentTrack || recentlyPlayed[0] || null,
+                        wrappedBadge: null,
+                      })
+                    }
+                    onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
                   />
                 </Suspense>
               )}
@@ -2530,6 +2565,10 @@ export default function App() {
         onOpenContextMenu={setContextTrack}
         onFindSimilarByPsychology={handleFindSimilarByPsychology}
         onShareTrack={handleShareTrack}
+        onOpenSongClipStory={(t) => {
+          setIslandExpanded(false);
+          setStoryComposerState({ open: true, track: t, wrappedBadge: null });
+        }}
         onOpenStudio={(pickedLines) => {
           setStudioCustomLyrics(pickedLines && pickedLines.length > 0 ? pickedLines : null);
           setStudioOpen(true);
@@ -2611,6 +2650,9 @@ export default function App() {
         onQuickCreatePlaylist={handleQuickCreatePlaylistWithTrack}
         onFindSimilar={handleFindSimilarByPsychology}
         onShareTrack={handleShareTrack}
+        onShareTrackToStory={(t) =>
+          setStoryComposerState({ open: true, track: t, wrappedBadge: null })
+        }
       />
 
       {/* 5-Band Equalizer & Data Saver Modal */}
@@ -2643,22 +2685,97 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* KLYX Wrapped 6-Slide Story Showcase & Birthday Celebration */}
+      {/* KLYX Wrapped 5-Slide Editorial Story Showcase */}
       {wrappedStoryOpen && (
         <Suspense fallback={null}>
           <WrappedStoryModal
             open={wrappedStoryOpen}
             listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
+            userAvatarUrl={userProfile?.avatarUrl ?? null}
             recentTracks={recentlyPlayed}
             onClose={() => setWrappedStoryOpen(false)}
             onPlayTrack={(t) => {
               void player.playTrack(t);
+            }}
+            onOpenSongClipStory={(t, wrappedBadge) => {
+              setWrappedStoryOpen(false);
+              setStoryComposerState({
+                open: true,
+                track: t || player.currentTrack || recentlyPlayed[0] || null,
+                wrappedBadge,
+              });
             }}
             onShareToSocial={(payload) => {
               setPendingDmMomentText(`${payload.title}: ${payload.subtitle}`);
               setWrappedStoryOpen(false);
               setActiveTab('social');
               showToast('Kartu KLYX Wrapped siap dibagikan di KLYX Sosial & DM!');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Universal Playable Song-Clip Story Composer */}
+      {storyComposerState.open && (
+        <Suspense fallback={null}>
+          <SongClipStoryComposerModal
+            open={storyComposerState.open}
+            initialTrack={storyComposerState.track}
+            initialWrappedBadge={storyComposerState.wrappedBadge ?? null}
+            recentTracks={recentlyPlayed}
+            authorName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
+            authorAvatarUrl={userProfile?.avatarUrl ?? null}
+            isPlaying={player.isPlaying}
+            onPreviewTrackClip={(track, startSec) => {
+              if (player.currentTrack?.id === track.id) {
+                player.seekTo(startSec);
+                if (!player.isPlaying) player.togglePlayPause();
+              } else {
+                void player.playTrack(track).then(() => {
+                  window.setTimeout(() => player.seekTo(startSec), 450);
+                });
+              }
+            }}
+            onTogglePlayPause={player.togglePlayPause}
+            onStoryPosted={() => {
+              setKlyxStories(loadKlyxStories());
+              setStoryComposerState({ open: false, track: null, wrappedBadge: null });
+              setActiveTab('social');
+              showToast('Story cuplikan lagu berhasil diposting ke KLYX Sosial!');
+            }}
+            onClose={() => setStoryComposerState({ open: false, track: null, wrappedBadge: null })}
+          />
+        </Suspense>
+      )}
+
+      {/* Full-Screen 9:16 Playable KLYX Story Viewer */}
+      {storyViewerState.open && klyxStories.length > 0 && (
+        <Suspense fallback={null}>
+          <StoryViewerModal
+            open={storyViewerState.open}
+            stories={klyxStories}
+            initialIndex={storyViewerState.index}
+            viewerName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
+            onClose={() => setStoryViewerState({ open: false, index: 0 })}
+            onPlayStoryClip={(track, startSec) => {
+              if (player.currentTrack?.id === track.id) {
+                player.seekTo(startSec);
+                if (!player.isPlaying) player.togglePlayPause();
+              } else {
+                void player.playTrack(track).then(() => {
+                  window.setTimeout(() => player.seekTo(startSec), 450);
+                });
+              }
+            }}
+            onPlayFullTrack={(track) => {
+              setStoryViewerState({ open: false, index: 0 });
+              void player.playTrack(track);
+            }}
+            onReact={(storyId, emoji) => {
+              setKlyxStories(reactToKlyxStory(storyId, emoji));
+            }}
+            onReply={(storyId, sender, text) => {
+              setKlyxStories(replyToKlyxStory(storyId, sender, text));
             }}
           />
         </Suspense>

@@ -3,7 +3,82 @@
  * A play counts ONLY when playedMs >= 30_000 OR playedMs >= durationMs * 0.5.
  */
 
+import { detectStrictVibeProfile } from '../utils/musicPsychology';
+
 export const WRAPPED_SCHEMA_VERSION = 1;
+
+const TECHNICAL_PROVIDER_GENRE_RE =
+  /^(youtube(\s*audio|\s*music)?|piped|invidious|audius|jamendo|archive|internet\s*archive|unknown|other|none|stream|audio|music|musik|local|lokal|klyx\s*studio|takt\s*studio|cloud\s*locker|radio)$/i;
+
+/**
+ * Prevents raw technical stream provider names ("YouTube Audio", "Piped", "Invidious",
+ * "Audius", "Unknown") from ever leaking into Wrapped genre charts.
+ * Infers real musical genres/vibes from track title & artist metadata.
+ */
+export function inferMusicalGenreLabel(
+  rawGenre: string | null | undefined,
+  title = '',
+  artist = ''
+): string {
+  const cleaned = (rawGenre || '').trim();
+  if (cleaned && !TECHNICAL_PROVIDER_GENRE_RE.test(cleaned)) {
+    // Also reject compound provider strings like "YouTube Audio · Pop"
+    if (!/\b(youtube\s*audio|piped|invidious|audius|unknown)\b/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  const vibe = detectStrictVibeProfile({
+    id: 'genre-infer',
+    title,
+    artist,
+    genre: '',
+    duration: 210,
+    artworkUrl: null,
+    streamUrl: null,
+    source: 'youtube',
+  });
+
+  switch (vibe) {
+    case 'dj-jawa':
+    case 'dj-remix':
+      return 'DJ Remix / Breakbeat';
+    case 'dangdut':
+      return 'Pop Jawa / Koplo';
+    case 'dangdut-klasik':
+      return 'Dangdut Klasik';
+    case 'indo-pop':
+    case 'indo-sad':
+      return 'Indo Pop';
+    case 'musik-timur':
+      return 'Musik Timur';
+    case 'en-hiphop':
+      return 'Hip-Hop & R&B';
+    case 'en-rock':
+      return 'Indie & Rock';
+    case 'lofi':
+    case 'jazz-classical':
+      return 'R&B / Chill';
+    case 'kpop':
+      return 'K-Pop';
+    case 'jpop':
+      return 'J-Pop';
+    case 'afrobeats':
+      return 'Afrobeats';
+    case 'latin':
+      return 'Latin Pop';
+    case 'bollywood':
+      return 'Bollywood';
+    case 'arabic':
+      return 'Arabic Pop';
+    case 'phonk':
+      return 'Phonk / Electronic';
+    case 'en-pop':
+    case 'en-sad':
+    default:
+      return 'Global Pop';
+  }
+}
 
 export interface ListenEvent {
   id: string;
@@ -134,7 +209,8 @@ export function computeWrappedSummary(
     aHit.ms += ev.playedMs;
     artistMap.set(ev.artist, aHit);
 
-    if (ev.genre) genreMap.set(ev.genre, (genreMap.get(ev.genre) || 0) + 1);
+    const realGenre = inferMusicalGenreLabel(ev.genre, ev.title, ev.artist);
+    genreMap.set(realGenre, (genreMap.get(realGenre) || 0) + 1);
     if (ev.mood) moodMap[ev.mood] = (moodMap[ev.mood] || 0) + 1;
 
     // Late night: 22:00..04:59 -> "lagu penyelamat"
