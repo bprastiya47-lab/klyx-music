@@ -257,7 +257,8 @@ export function classifyCameraError(err: unknown, isSecureContext = true): Class
 export async function openCameraWithLadder(
   facingMode: CameraFacingMode,
   includeMic = false,
-  getUserMediaFn?: (constraints: MediaStreamConstraints) => Promise<MediaStream>
+  getUserMediaFn?: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
+  startTier: CameraConstraintTier = '1080p'
 ): Promise<{ stream: MediaStream; tier: CameraConstraintTier; qualityLabel: string }> {
   const gum =
     getUserMediaFn ??
@@ -271,8 +272,11 @@ export async function openCameraWithLadder(
     });
   }
 
+  const startIdx = Math.max(0, CAM_CONSTRAINT_LADDER.indexOf(startTier));
+  const tiersToTry = CAM_CONSTRAINT_LADDER.slice(startIdx);
+
   let lastError: unknown = null;
-  for (const tier of CAM_CONSTRAINT_LADDER) {
+  for (const tier of tiersToTry) {
     try {
       // ALWAYS request video-only first (`audio: false`) so blocked/missing mic NEVER triggers false camera denial
       const stream = await gum(buildCameraConstraints(facingMode, tier, false));

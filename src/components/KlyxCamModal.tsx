@@ -212,6 +212,58 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     [activeFilter, faceAnchor, faceTrackingEnabled]
   );
 
+  const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (preparedAudioRef.current) {
+      preparedAudioRef.current.dispose();
+      preparedAudioRef.current = null;
+    }
+    if (mixCtxRef.current && mixCtxRef.current.state !== 'closed') {
+      void mixCtxRef.current.close().catch(() => {});
+      mixCtxRef.current = null;
+    }
+    stopMediaStream(micStreamRef.current);
+    micStreamRef.current = null;
+    dispatchRecord({ type: 'STOP_RECORD' });
+  }, []);
+
   // Persist audio export preference
   const handleToggleExportAudioMode = (mode: StudioAudioExportMode) => {
     setExportAudioMode(mode);
@@ -272,41 +324,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         if (!cancelled) setLyricLoading(false);
       }
     })();
-    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
-    triggerHaptic(10);
-    poseBurstRef.current = { kind, triggeredAt: performance.now() };
-    if (kind === 'palm') {
-      setViralIphoneFilter(true);
-      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
-    } else {
-      setPoseLineOffset((v) => v + 1);
-      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
-    }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
-
-  const handleCamSongSearch = useCallback(async (q: string) => {
-    setSongSearchQuery(q);
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setSongSearchResults([]);
-      return;
-    }
-    setSongSearching(true);
-    try {
-      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
-      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } catch {
-      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } finally {
-      setSongSearching(false);
-    }
-  }, []);
-
-  const currentAspectMeta =
-    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
-
-  return () => {
+    return () => {
       cancelled = true;
     };
   }, [open, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.duration]);
@@ -372,7 +390,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
 
       try {
-        const result = await openCameraWithLadder(targetFacing, false);
+        const result = await openCameraWithLadder(targetFacing, false, undefined, '720p');
         streamRef.current = result.stream;
         setQualityLabel(result.qualityLabel);
 
@@ -413,41 +431,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
-    triggerHaptic(10);
-    poseBurstRef.current = { kind, triggeredAt: performance.now() };
-    if (kind === 'palm') {
-      setViralIphoneFilter(true);
-      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
-    } else {
-      setPoseLineOffset((v) => v + 1);
-      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
-    }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
-
-  const handleCamSongSearch = useCallback(async (q: string) => {
-    setSongSearchQuery(q);
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setSongSearchResults([]);
-      return;
-    }
-    setSongSearching(true);
-    try {
-      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
-      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } catch {
-      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } finally {
-      setSongSearching(false);
-    }
-  }, []);
-
-  const currentAspectMeta =
-    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
-
-  return () => {
+    return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       stopCamera();
     };
@@ -594,41 +578,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     };
 
     rafRef.current = requestAnimationFrame(drawLoop);
-    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
-    triggerHaptic(10);
-    poseBurstRef.current = { kind, triggeredAt: performance.now() };
-    if (kind === 'palm') {
-      setViralIphoneFilter(true);
-      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
-    } else {
-      setPoseLineOffset((v) => v + 1);
-      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
-    }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
-
-  const handleCamSongSearch = useCallback(async (q: string) => {
-    setSongSearchQuery(q);
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setSongSearchResults([]);
-      return;
-    }
-    setSongSearching(true);
-    try {
-      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
-      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } catch {
-      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } finally {
-      setSongSearching(false);
-    }
-  }, []);
-
-  const currentAspectMeta =
-    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
-
-  return () => {
+    return () => {
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -649,28 +599,13 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     clipSec,
     player,
     perfWarning,
+    aspectRatio,
+    viralIphoneFilter,
+    poseLineOffset,
+    activeTrack?.title,
+    activeTrack?.artist,
+    stopRecording,
   ]);
-
-  const stopRecording = useCallback(() => {
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      try {
-        recorderRef.current.stop();
-      } catch {
-        // ignore
-      }
-    }
-    if (preparedAudioRef.current) {
-      preparedAudioRef.current.dispose();
-      preparedAudioRef.current = null;
-    }
-    if (mixCtxRef.current && mixCtxRef.current.state !== 'closed') {
-      void mixCtxRef.current.close().catch(() => {});
-      mixCtxRef.current = null;
-    }
-    stopMediaStream(micStreamRef.current);
-    micStreamRef.current = null;
-    dispatchRecord({ type: 'STOP_RECORD' });
-  }, []);
 
   const beginMediaRecording = useCallback(
     async (modeOverride?: StudioAudioExportMode) => {
@@ -853,37 +788,6 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     a.click();
     a.remove();
   };
-
-  const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
-    triggerHaptic(10);
-    poseBurstRef.current = { kind, triggeredAt: performance.now() };
-    if (kind === 'palm') {
-      setViralIphoneFilter(true);
-      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
-    } else {
-      setPoseLineOffset((v) => v + 1);
-      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
-    }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
-
-  const handleCamSongSearch = useCallback(async (q: string) => {
-    setSongSearchQuery(q);
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setSongSearchResults([]);
-      return;
-    }
-    setSongSearching(true);
-    try {
-      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
-      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } catch {
-      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
-    } finally {
-      setSongSearching(false);
-    }
-  }, []);
 
   if (!open) return null;
 

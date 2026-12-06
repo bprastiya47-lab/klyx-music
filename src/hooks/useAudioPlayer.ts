@@ -27,6 +27,7 @@ import {
 } from '../player/engineRouter';
 import {
   addTrackToEnd,
+  appendSmartQueueTracks,
   checkQueueParity,
   clearQueueKeepCurrent,
   deduplicateQueue as deduplicateQueueState,
@@ -40,6 +41,7 @@ import { diagLog } from '../lib/diag';
 import {
   fetchTrackLyrics,
   findAlternateVersions,
+  prefetchResolve,
   resolveFullPlayback,
 } from '../services/musicEngine';
 import {
@@ -212,6 +214,7 @@ export interface AudioPlayerController {
   cycleRepeat: () => void;
   // Queue
   addToQueue: (track: Track) => void;
+  appendToQueueBatch: (tracks: Track[]) => void;
   playNextInQueue: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
@@ -2106,22 +2109,29 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         if (repeatRef.current === 'all') {
           nextIdx = 0;
         } else if (onQueueEndedRef.current && activeTrackRef.current) {
-          // K1 Auto-Radio: seamlessly fetch & append similar tracks when queue ends!
-          setPlaybackStatusText('Auto-Radio mencari lagu serupa...');
+          // Infinite Personalized Auto-Radio: seamlessly fetch & append 8-10 similar tracks when queue ends!
+          setPlaybackStatusText('Antrean Pintar mencari lagu selaras...');
           try {
             const radioTracks = await withTimeout(
               onQueueEndedRef.current(activeTrackRef.current),
-              5500,
+              8500,
               'auto-radio'
             );
-            const existingIds = new Set(list.map((t) => t.id));
-            const fresh = radioTracks.filter((t) => !existingIds.has(t.id));
-            if (fresh.length > 0) {
-              const merged = [...list, ...fresh];
-              setQueue(merged);
+            const appended = appendSmartQueueTracks(
+              { items: list, currentIndex: queueIndexRef.current },
+              radioTracks
+            );
+            if (appended.items.length > list.length) {
+              setQueue(appended.items);
+              queueRef.current = appended.items;
               const targetIdx = list.length;
               setQueueIndex(targetIdx);
-              await loadAndPlayInternal(merged[targetIdx]);
+              queueIndexRef.current = targetIdx;
+              const afterNext = appended.items[targetIdx + 1];
+              if (afterNext && !extraDataSaverRef.current) {
+                prefetchResolve(afterNext, resolveEffectiveQuality(audioQualityRef.current), false);
+              }
+              await loadAndPlayInternal(appended.items[targetIdx]);
               return;
             }
           } catch {
@@ -2553,6 +2563,26 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setQueue(next.items);
     queueRef.current = next.items;
     setQueueIndex(next.currentIndex);
+    const upcomingNext = next.items[next.currentIndex + 1];
+    if (upcomingNext && !extraDataSaverRef.current) {
+      prefetchResolve(upcomingNext, resolveEffectiveQuality(audioQualityRef.current), false);
+    }
+  }, []);
+
+  const appendToQueueBatch = useCallback((tracks: Track[]) => {
+    if (tracks.length === 0) return;
+    const next = appendSmartQueueTracks(
+      { items: queueRef.current, currentIndex: queueIndexRef.current },
+      tracks
+    );
+    if (next.items.length === queueRef.current.length) return;
+    setQueue(next.items);
+    queueRef.current = next.items;
+    setQueueIndex(next.currentIndex);
+    const upcomingNext = next.items[next.currentIndex + 1];
+    if (upcomingNext && !extraDataSaverRef.current) {
+      prefetchResolve(upcomingNext, resolveEffectiveQuality(audioQualityRef.current), false);
+    }
   }, []);
 
   const deduplicateQueue = useCallback((): number => {
@@ -3071,6 +3101,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     toggleShuffle,
     cycleRepeat,
     addToQueue,
+    appendToQueueBatch,
     playNextInQueue,
     removeFromQueue,
     moveQueueItem,

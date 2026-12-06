@@ -273,13 +273,26 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     for (const tr of availableTracks) {
       if (!map.has(tr.id)) map.set(tr.id, tr);
     }
-    return Array.from(map.values()).slice(0, 28);
+    return Array.from(map.values());
   }, [availableTracks, currentTrack, pickedStudioTracks]);
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>(() =>
     trackPool.slice(0, Math.min(4, Math.max(1, trackPool.length))).map((t) => t.id)
   );
   const [loadedCovers, setLoadedCovers] = useState<Record<string, HTMLImageElement | null>>({});
+
+  const primaryStudioTrack = useMemo(
+    () =>
+      pickedStudioTracks[0] ||
+      trackPool.find((t) => t.id === selectedTrackIds[0]) ||
+      currentTrack ||
+      trackPool[0] ||
+      null,
+    [currentTrack, pickedStudioTracks, selectedTrackIds, trackPool]
+  );
+
+  const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'KLYX Audio';
+  const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar KLYX';
   const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 4).join('\n'));
   const [cardFormat, setCardFormat] = useState<StudioCardFormat>('glass');
   const [layoutPreset, setLayoutPreset] = useState<StudioLayoutPresetId>('hero-center');
@@ -341,9 +354,15 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const trimDragRef = useRef<{ active: boolean; pending: number }>({ active: false, pending: 0 });
   const initClipKeyRef = useRef<string | null>(null);
 
+  const isSameAsPlayerTrack = Boolean(
+    primaryStudioTrack && currentTrack && primaryStudioTrack.id === currentTrack.id
+  );
   const songDuration = Math.max(
     10,
-    playback?.duration || currentTrack?.duration || 210
+    (isSameAsPlayerTrack ? playback?.duration : undefined) ||
+      primaryStudioTrack?.duration ||
+      currentTrack?.duration ||
+      210
   );
   const clipWindow = useMemo(
     () => clampClipWindow(clipStartSec, clipLength, songDuration),
@@ -361,7 +380,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const [lyricsEditorOpen, setLyricsEditorOpen] = useState(false);
   const [lyricsEditorMode, setLyricsEditorMode] = useState<StudioLyricsEditorMode>('editor');
 
-  const activeTrackId = currentTrack?.id || `${trackTitle}::${artist}`;
+  const activeTrackId = primaryStudioTrack?.id || currentTrack?.id || `${trackTitle}::${artist}`;
 
   useEffect(() => {
     if (!open) return;
@@ -386,8 +405,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           return;
         }
 
-        // 2) Use player's already-synced LRCLIB lines if present
-        if (playback?.syncedLyrics && playback.syncedLyrics.length > 0) {
+        // 2) Use player's already-synced LRCLIB lines ONLY when Studio track matches active player track
+        if (isSameAsPlayerTrack && playback?.syncedLyrics && playback.syncedLyrics.length > 0) {
           const mapped: LyricLine[] = playback.syncedLyrics.map((l) => ({
             time: l.time,
             text: l.text,
@@ -414,11 +433,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         const { result } = await resolveLyrics(
           {
             trackId: activeTrackId,
-            title: currentTrack?.title || trackTitle,
-            artist: currentTrack?.artist || artist,
-            album: currentTrack?.album,
+            title: primaryStudioTrack?.title || currentTrack?.title || trackTitle,
+            artist: primaryStudioTrack?.artist || currentTrack?.artist || artist,
+            album: primaryStudioTrack?.album || currentTrack?.album,
             durationSec: songDuration,
-            videoId: currentTrack?.videoId,
+            videoId: primaryStudioTrack?.videoId || currentTrack?.videoId,
           },
           { signal: ctrl.signal }
         );
@@ -463,7 +482,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       cancelled = true;
       ctrl.abort();
     };
-  }, [open, activeTrackId, songDuration, currentTrack?.title, currentTrack?.artist, currentTrack?.album, currentTrack?.videoId, trackTitle, artist, playback?.syncedLyrics]);
+  }, [open, activeTrackId, isSameAsPlayerTrack, songDuration, primaryStudioTrack?.title, primaryStudioTrack?.artist, primaryStudioTrack?.album, primaryStudioTrack?.videoId, currentTrack?.title, currentTrack?.artist, currentTrack?.album, currentTrack?.videoId, trackTitle, artist, playback?.syncedLyrics]);
 
   const effectiveSyncedLyrics: SyncedLyricLine[] = useMemo(() => {
     if (studioLyricsLines.length > 0) {
@@ -578,7 +597,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     if (!open) return;
     let cancelled = false;
     const targets: Track[] = [];
-    if (currentTrack) targets.push(currentTrack);
+    if (primaryStudioTrack) targets.push(primaryStudioTrack);
+    if (currentTrack && !targets.some((x) => x.id === currentTrack.id)) targets.push(currentTrack);
     for (const id of selectedTrackIds) {
       const found = trackPool.find((t) => t.id === id);
       if (found && !targets.some((x) => x.id === found.id)) targets.push(found);
@@ -597,21 +617,23 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentTrack, loadedCovers, open, selectedTrackIds, trackPool]);
+  }, [currentTrack, loadedCovers, open, primaryStudioTrack, selectedTrackIds, trackPool]);
 
   const selectedStudioTracks = useMemo<StudioTrackItem[]>(() => {
     const picked = selectedTrackIds
       .map((id) => trackPool.find((t) => t.id === id))
-      .filter((t): t is Track => Boolean(t))
-      .slice(0, 5);
+      .filter((t): t is Track => Boolean(t));
     if (picked.length === 0) {
       return [
         {
-          id: currentTrack?.id || 'current',
-          title: trackTitle || 'KLYX Audio',
-          artist: artist || 'Pendengar KLYX',
-          durationSec: currentTrack?.duration || 214,
-          coverImage: currentTrack ? loadedCovers[currentTrack.id] || null : null,
+          id: primaryStudioTrack?.id || currentTrack?.id || 'current',
+          title: activeStudioTitle,
+          artist: activeStudioArtist,
+          durationSec: primaryStudioTrack?.duration || currentTrack?.duration || 214,
+          coverImage:
+            (primaryStudioTrack && loadedCovers[primaryStudioTrack.id]) ||
+            (currentTrack && loadedCovers[currentTrack.id]) ||
+            null,
         },
       ];
     }
@@ -623,20 +645,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       artworkUrl: t.artworkHdUrl || t.artworkUrl,
       coverImage: loadedCovers[t.id] || null,
     }));
-  }, [artist, currentTrack, loadedCovers, selectedTrackIds, trackPool, trackTitle]);
-
-  const primaryStudioTrack = useMemo(
-    () =>
-      pickedStudioTracks[0] ||
-      trackPool.find((t) => t.id === selectedTrackIds[0]) ||
-      currentTrack ||
-      trackPool[0] ||
-      null,
-    [currentTrack, pickedStudioTracks, selectedTrackIds, trackPool]
-  );
-
-  const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'KLYX Audio';
-  const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar KLYX';
+  }, [activeStudioArtist, activeStudioTitle, currentTrack, loadedCovers, primaryStudioTrack, selectedTrackIds, trackPool]);
 
   const parsedLines = useMemo(() => {
     const lines = lyricsText
@@ -759,8 +768,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const buildRenderConfig = useCallback(
     (forExport = false): StudioPosterConfig => ({
       aspect,
-      trackTitle: trackTitle || 'KLYX Audio',
-      artist: artist || 'Pendengar KLYX',
+      trackTitle: activeStudioTitle,
+      artist: activeStudioArtist,
       lyricLines: parsedLines,
       tracks: selectedStudioTracks,
       coverImage: activeCoverImg,
@@ -785,7 +794,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     [
       activeCoverImg,
       activeSnapGuides,
-      artist,
+      activeStudioArtist,
+      activeStudioTitle,
       aspect,
       bgBlur,
       brushMode,
@@ -804,7 +814,6 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       selectedCardIndex,
       selectedStudioTracks,
       stamps,
-      trackTitle,
       videoReady,
     ]
   );
@@ -1080,16 +1089,50 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
     setStatusMessage('Latar media dihapus. Kembali ke kanvas monokrom.');
   };
 
+  const handleStudioCatalogSearch = (q: string) => {
+    setStudioSongQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setStudioSongResults([]);
+      return;
+    }
+    setStudioSongSearching(true);
+    void searchAllSources(trimmed, { limit: 16, expandUnofficial: false })
+      .then((res) =>
+        setStudioSongResults(
+          res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 8)
+        )
+      )
+      .catch(() => setStudioSongResults(BUILTIN_STUDIO_TRACKS.slice(0, 8)))
+      .finally(() => setStudioSongSearching(false));
+  };
+
+  const selectPrimaryStudioTrack = (tr: Track) => {
+    triggerHaptic(6);
+    setPickedStudioTracks((prev) => [tr, ...prev.filter((x) => x.id !== tr.id)]);
+    setSelectedTrackIds((prev) => {
+      const next = [tr.id, ...prev.filter((x) => x !== tr.id)];
+      setCardTransforms(getDefaultCardTransforms(layoutPreset, aspect, next.length));
+      setSelectedCardIndex(0);
+      return next;
+    });
+    initClipKeyRef.current = null;
+    setStatusMessage(`Lagu dipilih: ${tr.title} — ${tr.artist}`);
+  };
+
   const toggleTrackSelection = (id: string) => {
     triggerHaptic(5);
+    const found = trackPool.find((t) => t.id === id);
+    if (found) {
+      setPickedStudioTracks((prev) => [found, ...prev.filter((x) => x.id !== found.id)]);
+    }
     setSelectedTrackIds((prev) => {
       let next: string[];
       if (prev.includes(id)) {
         if (prev.length <= 1) return prev;
         next = prev.filter((x) => x !== id);
       } else {
-        if (prev.length >= 5) return prev;
-        next = [...prev, id];
+        next = [id, ...prev];
       }
       setCardTransforms(getDefaultCardTransforms(layoutPreset, aspect, next.length));
       setSelectedCardIndex(0);
@@ -1631,24 +1674,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             <input
               type="search"
               value={studioSongQuery}
-              onChange={(e) => {
-                const q = e.target.value;
-                setStudioSongQuery(q);
-                if (q.trim().length < 2) {
-                  setStudioSongResults([]);
-                  return;
-                }
-                setStudioSongSearching(true);
-                void searchAllSources(q.trim(), { limit: 8, expandUnofficial: false })
-                  .then((res) =>
-                    setStudioSongResults(
-                      res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6)
-                    )
-                  )
-                  .catch(() => setStudioSongResults(BUILTIN_STUDIO_TRACKS.slice(0, 6)))
-                  .finally(() => setStudioSongSearching(false));
-              }}
-              placeholder="Cari lagu untuk Poster 3D / Viral Motion..."
+              onChange={(e) => handleStudioCatalogSearch(e.target.value)}
+              placeholder="Cari lagu dari seluruh katalog KLYX..."
               className="flex-1 h-9 px-3 rounded-xl bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
             />
             <button
@@ -1660,14 +1687,12 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             </button>
           </div>
           <div className="max-w-2xl mx-auto flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            {(studioSongResults.length > 0 ? studioSongResults : trackPool.slice(0, 8)).map((tr) => (
+            {(studioSongResults.length > 0 ? studioSongResults : trackPool).map((tr) => (
               <button
                 key={tr.id}
                 type="button"
                 onClick={() => {
-                  triggerHaptic(6);
-                  setPickedStudioTracks((prev) => [tr, ...prev.filter((x) => x.id !== tr.id)]);
-                  setSelectedTrackIds([tr.id]);
+                  selectPrimaryStudioTrack(tr);
                   setStudioSongPickerOpen(false);
                 }}
                 className="shrink-0 max-w-[200px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-left cursor-pointer"
@@ -1683,8 +1708,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </div>
       )}
 
-      {/* CENTER INTERACTIVE PREVIEW STAGE (Large 52vh / max-h-[460px] crisp canvas) */}
-      <div className="relative flex-1 min-h-[48vh] h-[52vh] flex items-center justify-center p-2.5 sm:p-4 bg-[#060606] overflow-hidden">
+      {/* CENTER INTERACTIVE PREVIEW STAGE (Expanded crisp stage: min-h-[340px] max-h-[460px]) */}
+      <div className="relative flex-1 min-h-[340px] max-h-[460px] flex items-center justify-center p-2.5 sm:p-4 bg-[#060606] overflow-hidden">
         {/* Brush Mode Floating Pill */}
         {brushMode !== 'off' && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
@@ -2270,42 +2295,96 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 2: LAGU (1–5 VISUAL PICKER + KUTIPAN LIRIK) */}
+          {/* TAB 2: LAGU (FULL CATALOG SEARCH + ALL HOME/HISTORY/PLAYLIST TRACKS + KUTIPAN LIRIK) */}
           {dockTab === 'tracks' && (
             <div className="max-w-2xl mx-auto space-y-2.5">
+              <div className="flex items-center gap-2">
+                <input
+                  type="search"
+                  value={studioSongQuery}
+                  onChange={(e) => handleStudioCatalogSearch(e.target.value)}
+                  placeholder="Cari lagu di seluruh katalog atau filter Beranda / Riwayat / Playlist..."
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#090909] border border-white/[0.14] focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
+                />
+                {studioSongQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioSongQuery('');
+                      setStudioSongResults([]);
+                    }}
+                    className="h-9 px-2.5 rounded-xl bg-white/[0.08] text-[11px] font-semibold text-white/80 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
               <div className="flex items-center justify-between text-[11px] text-white/60">
-                <span>Pilih 1–5 Lagu ({selectedTrackIds.length}/5)</span>
-                <span className="font-mono text-white/80">Tap untuk pilih</span>
+                <span>
+                  {studioSongSearching
+                    ? 'Mencari katalog langsung...'
+                    : studioSongQuery.trim().length >= 2
+                      ? `Hasil katalog (${studioSongResults.length} lagu)`
+                      : `Katalog & Pustaka (${trackPool.length} lagu · ${selectedTrackIds.length} aktif)`}
+                </span>
+                <span className="font-mono text-white/80">Tap untuk muat sampul &amp; lirik</span>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                {trackPool.map((tr) => {
-                  const picked = selectedTrackIds.includes(tr.id);
-                  return (
-                    <button
-                      key={tr.id}
-                      type="button"
-                      onClick={() => toggleTrackSelection(tr.id)}
-                      className={`shrink-0 w-44 rounded-xl p-2 flex items-center gap-2 text-left border transition-colors cursor-pointer ${
-                        picked
-                          ? 'bg-white/[0.14] border-[var(--takt-accent)]'
-                          : 'bg-[#090909] border-white/[0.10]'
-                      }`}
-                    >
-                      <TrackArtwork
-                        track={tr}
-                        extraDataSaver={false}
-                        className="w-9 h-9 rounded-lg shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-bold text-[var(--takt-text)] truncate">{tr.title}</p>
-                        <p className="text-[10px] text-white/55 truncate">
-                          {tr.artist} · {formatDuration(tr.duration)}
-                        </p>
-                      </div>
-                      {picked && <Check className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />}
-                    </button>
-                  );
-                })}
+                {(() => {
+                  const qLower = studioSongQuery.trim().toLowerCase();
+                  const localMatches = qLower
+                    ? trackPool.filter(
+                        (t) =>
+                          t.title.toLowerCase().includes(qLower) ||
+                          t.artist.toLowerCase().includes(qLower)
+                      )
+                    : trackPool;
+                  const mergedMap = new Map<string, Track>();
+                  for (const tr of studioSongResults) {
+                    if (!mergedMap.has(tr.id)) mergedMap.set(tr.id, tr);
+                  }
+                  for (const tr of localMatches) {
+                    if (!mergedMap.has(tr.id)) mergedMap.set(tr.id, tr);
+                  }
+                  const displayList = Array.from(mergedMap.values());
+                  return displayList.map((tr) => {
+                    const isPrimary = primaryStudioTrack?.id === tr.id;
+                    const picked = selectedTrackIds.includes(tr.id);
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() =>
+                          studioSongResults.some((r) => r.id === tr.id)
+                            ? selectPrimaryStudioTrack(tr)
+                            : toggleTrackSelection(tr.id)
+                        }
+                        className={`shrink-0 w-48 rounded-xl p-2 flex items-center gap-2 text-left border transition-colors cursor-pointer ${
+                          isPrimary
+                            ? 'bg-[#B8F21D]/15 border-[#B8F21D]'
+                            : picked
+                              ? 'bg-white/[0.14] border-[var(--takt-accent)]'
+                              : 'bg-[#090909] border-white/[0.10] hover:border-white/25'
+                        }`}
+                      >
+                        <TrackArtwork
+                          track={tr}
+                          extraDataSaver={false}
+                          className="w-9 h-9 rounded-lg shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-[var(--takt-text)] truncate">
+                            {tr.title}
+                          </p>
+                          <p className="text-[10px] text-white/55 truncate">
+                            {tr.artist} · {formatDuration(tr.duration)}
+                          </p>
+                        </div>
+                        {picked && <Check className="w-3.5 h-3.5 text-[#B8F21D] shrink-0" />}
+                      </button>
+                    );
+                  });
+                })()}
               </div>
 
               <textarea

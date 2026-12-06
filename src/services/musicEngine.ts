@@ -1,3 +1,4 @@
+import playbackCorpus from '../../scripts/playback-corpus.json';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from '../audio/builtinCatalog';
 import { BRAND } from '../brand/brand';
 import { getOfflineMeta } from '../db/offlineStore';
@@ -1019,11 +1020,129 @@ export function isSameSongDuplicate(seedTitle: string, candidateTitle: string): 
   return false;
 }
 
+export interface SmartQueuePersonalizationOptions {
+  recentTracks?: Track[];
+  likedTracks?: Track[];
+  listenHistory?: Array<{ title: string; artist: string }>;
+  targetCount?: number;
+  batchOffset?: number;
+}
+
+const CORPUS_ENTRIES: ReadonlyArray<{ category: string; query: string }> = Array.isArray(
+  playbackCorpus
+)
+  ? (playbackCorpus as Array<{ category: string; query: string }>).filter(
+      (item) =>
+        item &&
+        typeof item.category === 'string' &&
+        typeof item.query === 'string' &&
+        item.category !== 'long-mix-nonstop' &&
+        item.category !== 'podcast-music' &&
+        item.category !== 'messy-metadata' &&
+        item.category !== 'kids'
+    )
+  : [];
+
+const VIBE_TO_CORPUS_CATEGORIES: Record<StrictVibeProfile, readonly string[]> = {
+  'dj-jawa': ['dj-remix-tiktok', 'dangdut-koplo-dj', 'jawa-sunda'],
+  'dj-remix': ['dj-remix-tiktok', 'edm-electronic', 'phonk-speedup', 'dangdut-koplo-dj'],
+  'indo-sad': ['indo-pop', 'pop-melayu-minang', 'indo-rock-2000s'],
+  'indo-pop': ['indo-pop', 'indo-rock-2000s', 'musik-timur', 'pop-melayu-minang'],
+  'en-sad': ['global-pop', 'rnb-soul', 'global-rock'],
+  'en-rock': ['global-rock', 'metal', 'indo-rock-2000s'],
+  'en-hiphop': ['hiphop', 'rnb-soul', 'global-pop', 'afrobeats'],
+  dangdut: ['dangdut-koplo-dj', 'jawa-sunda', 'dj-remix-tiktok'],
+  kpop: ['kpop', 'jpop', 'global-pop'],
+  jpop: ['jpop', 'anime-game-ost', 'kpop'],
+  bollywood: ['indian', 'global-pop'],
+  arabic: ['arabic', 'global-pop'],
+  latin: ['latin', 'global-pop', 'afrobeats'],
+  afrobeats: ['afrobeats', 'rnb-soul', 'global-pop'],
+  'jazz-classical': ['jazz', 'classical', 'lofi'],
+  phonk: ['phonk-speedup', 'edm-electronic', 'dj-remix-tiktok'],
+  lofi: ['lofi', 'jazz', 'classical'],
+  'en-pop': ['global-pop', 'rnb-soul', 'afrobeats', 'latin'],
+};
+
+const CLUSTER_TO_CORPUS_CATEGORIES: Record<string, readonly string[]> = {
+  'musik-timur': ['musik-timur', 'indo-pop', 'pop-melayu-minang'],
+  'pop-melayu-minang': ['pop-melayu-minang', 'indo-pop', 'dangdut-koplo-dj'],
+  'jawa-sunda': ['jawa-sunda', 'dangdut-koplo-dj', 'indo-pop'],
+  'rnb-soul': ['rnb-soul', 'hiphop', 'afrobeats', 'global-pop'],
+  'anime-game-ost': ['anime-game-ost', 'jpop', 'kpop'],
+  lofi: ['lofi', 'jazz', 'classical'],
+};
+
+/**
+ * Picks concrete Artist - Track seed queries from `scripts/playback-corpus.json` matched to the
+ * active track's normalized cluster/vibe + blended with the user's recent listenHistory & liked artists.
+ */
+export function buildPersonalizedCorpusSeeds(
+  seedTrack: Track,
+  options?: SmartQueuePersonalizationOptions,
+  count = 6
+): string[] {
+  const psych = analyzeTrackPsychology(seedTrack);
+  const cluster = detectNormalizedCluster(seedTrack);
+  const primaryCats = cluster
+    ? CLUSTER_TO_CORPUS_CATEGORIES[cluster] || VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile]
+    : VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile] || ['global-pop', 'indo-pop'];
+
+  const matchingPool = CORPUS_ENTRIES.filter((entry) => primaryCats.includes(entry.category));
+  const orderedPool = matchingPool.length > 0 ? matchingPool : CORPUS_ENTRIES;
+
+  const queries: string[] = [];
+  const seen = new Set<string>();
+  const seedLower = `${seedTrack.title} ${seedTrack.artist}`.toLowerCase();
+
+  const offset = Math.max(0, options?.batchOffset ?? 0);
+  const step = 3;
+  const startIdx = orderedPool.length > 0 ? (offset * step) % orderedPool.length : 0;
+
+  for (let i = 0; i < orderedPool.length && queries.length < count; i++) {
+    const item = orderedPool[(startIdx + i) % orderedPool.length];
+    const q = item.query.trim();
+    const key = q.toLowerCase();
+    if (!q || seen.has(key) || seedLower.includes(key)) continue;
+    seen.add(key);
+    queries.push(q);
+  }
+
+  // Blend in 1-2 personalized artist queries from user's listenHistory & likedTracks
+  const personalArtists: string[] = [];
+  if (options?.likedTracks) {
+    for (const tr of options.likedTracks.slice(0, 12)) {
+      const a = normalizeTrackMetadata(tr.title, tr.artist).cleanArtist || tr.artist;
+      if (a && a.length >= 2 && !personalArtists.includes(a)) personalArtists.push(a);
+    }
+  }
+  if (options?.listenHistory) {
+    for (const item of options.listenHistory.slice(0, 12)) {
+      const a = (item.artist || '').trim();
+      if (a && a.length >= 2 && !personalArtists.includes(a)) personalArtists.push(a);
+    }
+  }
+
+  if (personalArtists.length > 0) {
+    const pickedArtist = personalArtists[offset % personalArtists.length];
+    const personalQuery = `${pickedArtist} official audio`;
+    if (!seen.has(personalQuery.toLowerCase())) {
+      queries.push(personalQuery);
+    }
+  }
+
+  return queries;
+}
+
 /**
  * Scores a candidate track against the seed track by Language/Region DNA, BPM closeness (<=22),
- * Circumplex Mood alignment, and genre harmony.
+ * Circumplex Mood alignment, genre harmony, and optional user listenHistory/liked artist affinity.
  */
-export function scoreSmartQueueCandidate(seed: Track, candidate: Track): number {
+export function scoreSmartQueueCandidate(
+  seed: Track,
+  candidate: Track,
+  personalization?: SmartQueuePersonalizationOptions
+): number {
   const seedPsych = analyzeTrackPsychology(seed);
   const candPsych = analyzeTrackPsychology(candidate);
 
@@ -1070,7 +1189,28 @@ export function scoreSmartQueueCandidate(seed: Track, candidate: Track): number 
     score += 10;
   }
 
-  // 5. Penalize unofficial cover/remix/sped-up versions unless the seed itself is one
+  // 5. Personalization boost from user's liked tracks & listenHistory artists
+  if (personalization) {
+    const candArtistLower = (candPsych.cleanArtist || candidate.artist || '').toLowerCase().trim();
+    if (candArtistLower.length >= 2) {
+      if (
+        personalization.likedTracks?.some((t) =>
+          (t.artist || '').toLowerCase().includes(candArtistLower)
+        )
+      ) {
+        score += 14;
+      }
+      if (
+        personalization.listenHistory?.some((h) =>
+          (h.artist || '').toLowerCase().includes(candArtistLower)
+        )
+      ) {
+        score += 10;
+      }
+    }
+  }
+
+  // 6. Penalize unofficial cover/remix/sped-up versions unless the seed itself is one
   const seedIsUnofficial = UNOFFICIAL_VERSION_REGEX.test(seed.title);
   const candIsUnofficial = UNOFFICIAL_VERSION_REGEX.test(candidate.title);
   if (!seedIsUnofficial && candIsUnofficial) {
@@ -1268,40 +1408,139 @@ function buildSmartRadioQueries(
 }
 
 /**
- * Smart Seed-Matched Auto-Radio / Queue Engine (v6.0 Hotfix Final):
- * Locks Language + Sub-Genre + Mood strictly to the seed track via detectStrictVibeProfile().
+ * Infinite Personalized Smart Auto-Radio / Queue Engine:
+ * - Fetches 8-10 unique real tracks per batch (no 3-track cap!).
+ * - Blends active track's normalized cluster/vibe + user's listenHistory & liked artists
+ *   + concrete `Artist - Track` seeds from `scripts/playback-corpus.json`.
+ * - Strictly excludes multi-song compilations and tracks played in the last 30 items.
  */
 export async function fetchAutoRadioTracks(
   seedTrack: Track,
   excludeTrackIds: string[],
   regionCode: RegionCode = 'ID',
-  excludeTitles: string[] = []
+  excludeTitles: string[] = [],
+  options?: SmartQueuePersonalizationOptions
 ): Promise<Track[]> {
+  const targetCount = Math.max(8, Math.min(12, options?.targetCount ?? 10));
   const psych = analyzeTrackPsychology(seedTrack);
   const [queryA, queryB] = buildSmartRadioQueries(psych.cleanArtist, psych.vibeProfile);
+  const corpusSeeds = buildPersonalizedCorpusSeeds(seedTrack, options, 6);
+  const allowUnofficial = psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix';
+  const regionParam = regionCode === 'GLOBAL' ? undefined : regionCode;
 
-  const [resA, resB] = await Promise.all([
-    searchAllSources(queryA, {
-      limit: 14,
-      regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
-      expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
-      excludeArchive: true,
-    }).catch(() => ({ tracks: [] as Track[] })),
-    searchAllSources(queryB, {
-      limit: 14,
-      regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
-      expandUnofficial: psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix',
-      excludeArchive: true,
-    }).catch(() => ({ tracks: [] as Track[] })),
-  ]);
-
-  return rankSmartQueueCandidates(
-    seedTrack,
-    [...resA.tracks, ...resB.tracks],
-    excludeTrackIds,
-    excludeTitles,
-    10
+  // Merge last-30 history exclusions into excludeIds & excludeTitles
+  const mergedExcludeIds = Array.from(
+    new Set([
+      ...excludeTrackIds,
+      ...(options?.recentTracks?.slice(0, 30).map((t) => t.id) ?? []),
+    ])
   );
+  const mergedExcludeTitles = Array.from(
+    new Set([
+      ...excludeTitles,
+      ...(options?.recentTracks?.slice(0, 30).map((t) => t.title) ?? []),
+    ])
+  );
+
+  const primaryQueries = [queryA, queryB, ...corpusSeeds.slice(0, 4)];
+  const pass1Results = await Promise.allSettled(
+    primaryQueries.map((q, idx) =>
+      searchAllSources(q, {
+        limit: idx < 2 ? 14 : 4,
+        regionCode: regionParam,
+        expandUnofficial: allowUnofficial,
+        excludeArchive: true,
+      })
+    )
+  );
+
+  const pool: Track[] = [];
+  for (const res of pass1Results) {
+    if (res.status === 'fulfilled' && res.value.tracks.length > 0) {
+      pool.push(...res.value.tracks);
+    }
+  }
+
+  let ranked = rankSmartQueueCandidates(
+    seedTrack,
+    pool,
+    mergedExcludeIds,
+    mergedExcludeTitles,
+    targetCount
+  );
+
+  // If strict pass yielded fewer than 8 real tracks, hydrate with more concrete corpus seeds
+  if (ranked.length < 8 && corpusSeeds.length > 4) {
+    const pass2Queries = [
+      ...corpusSeeds.slice(4),
+      ...buildPersonalizedCorpusSeeds(
+        seedTrack,
+        { ...options, batchOffset: (options?.batchOffset ?? 0) + 2 },
+        4
+      ),
+    ];
+    const pass2Results = await Promise.allSettled(
+      pass2Queries.map((q) =>
+        searchAllSources(q, {
+          limit: 4,
+          regionCode: regionParam,
+          expandUnofficial: allowUnofficial,
+          excludeArchive: true,
+        })
+      )
+    );
+    for (const res of pass2Results) {
+      if (res.status === 'fulfilled' && res.value.tracks.length > 0) {
+        pool.push(...res.value.tracks);
+      }
+    }
+
+    ranked = rankSmartQueueCandidates(
+      seedTrack,
+      pool,
+      mergedExcludeIds,
+      mergedExcludeTitles,
+      targetCount
+    );
+  }
+
+  // Final safety backfill from the already-fetched real corpus pool (still blocking compilations & duplicates)
+  // so niche tracks NEVER dead-end at 2-3 songs.
+  if (ranked.length < 8 && pool.length > 0) {
+    const usedIds = new Set<string>([seedTrack.id, ...mergedExcludeIds, ...ranked.map((t) => t.id)]);
+    const usedTitles = new Set<string>(
+      [seedTrack.title, ...mergedExcludeTitles, ...ranked.map((t) => t.title)]
+        .map((t) => normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t))
+        .filter((k) => k.length >= 4)
+    );
+    const extras = pool
+      .filter((cand) => {
+        if (!cand || usedIds.has(cand.id)) return false;
+        if (isCompilationOrSpamTrack(cand)) return false;
+        if (isSameSongDuplicate(seedTrack.title, cand.title)) return false;
+        const key = normalizeTrackMetadata(cand.title, cand.artist).canonicalKey || canonicalTitleKey(cand.title);
+        if (key.length >= 4 && usedTitles.has(key)) return false;
+        return true;
+      })
+      .map((cand) => ({
+        track: cand,
+        score: scoreSmartQueueCandidate(seedTrack, cand, options),
+      }))
+      .sort((a, b) => b.score - a.score);
+
+    for (const entry of extras) {
+      if (ranked.length >= targetCount) break;
+      const key =
+        normalizeTrackMetadata(entry.track.title, entry.track.artist).canonicalKey ||
+        canonicalTitleKey(entry.track.title);
+      if (usedIds.has(entry.track.id) || (key.length >= 4 && usedTitles.has(key))) continue;
+      usedIds.add(entry.track.id);
+      if (key.length >= 4) usedTitles.add(key);
+      ranked.push(entry.track);
+    }
+  }
+
+  return ranked.slice(0, targetCount);
 }
 
 /**

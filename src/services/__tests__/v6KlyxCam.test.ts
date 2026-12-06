@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildCameraConstraints,
@@ -269,5 +271,41 @@ describe('KLYX Cam Local Face Anchor Smoother & Crop/Mirror Coordinate Mapping (
     const mirrored = mapFaceLandmarkToCanvas(0.6, 0.5, 1920, 1080, 1080, 1920, true);
     expect(unmirrored.x).toBeGreaterThan(0.5);
     expect(mirrored.x).toBeCloseTo(1 - unmirrored.x, 3);
+  });
+
+  it('guards KlyxCamModal against React Error #321 (no hooks after early return or nested inside useEffect) and supports 720p-first fallback', async () => {
+    const camSource = readFileSync(
+      resolve(process.cwd(), 'src/components/KlyxCamModal.tsx'),
+      'utf8'
+    );
+    const earlyReturnIdx = camSource.indexOf('if (!open) return null;');
+    expect(earlyReturnIdx).toBeGreaterThan(0);
+    const afterEarlyReturn = camSource.slice(earlyReturnIdx);
+    expect(afterEarlyReturn).not.toMatch(/\buse(State|Effect|Memo|Callback|Ref|Reducer|Context)\s*\(/);
+
+    // Ensure triggerHandPose and handleCamSongSearch are declared exactly once at top level
+    expect((camSource.match(/const triggerHandPose = useCallback/g) || []).length).toBe(1);
+    expect((camSource.match(/const handleCamSongSearch = useCallback/g) || []).length).toBe(1);
+
+    // 720p-first ladder falls back cleanly to bare { video: true, audio: false }
+    const requested: MediaStreamConstraints[] = [];
+    const mockStream = {
+      getVideoTracks: () => [{ getSettings: () => ({ width: 640, height: 480, frameRate: 30 }) }],
+      getTracks: () => [],
+    } as unknown as MediaStream;
+    const res = await openCameraWithLadder(
+      'user',
+      false,
+      async (constraints) => {
+        requested.push(constraints);
+        if (constraints.video === true) return mockStream;
+        throw Object.assign(new Error('Overconstrained'), { name: 'OverconstrainedError' });
+      },
+      '720p'
+    );
+    expect((requested[0].video as MediaTrackConstraints).width).toEqual({ ideal: 1280 });
+    expect(requested[0].audio).toBe(false);
+    expect(requested[requested.length - 1]).toEqual({ video: true, audio: false });
+    expect(res.qualityLabel).toBe('480p · 30 fps');
   });
 });

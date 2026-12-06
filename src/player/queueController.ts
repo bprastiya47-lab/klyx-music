@@ -125,6 +125,9 @@ export function buildPlaylistQueueState(playlistTracks: Track[], startTrackId: s
   };
 }
 
+export const INFINITE_QUEUE_MIN_REMAINING = 2;
+export const INFINITE_QUEUE_BATCH_SIZE = 10;
+
 /**
  * Strict guard: Auto-Radio may ONLY auto-populate when playing a single track from Home/Search,
  * NEVER while inside a Playlist, Offline Deck, or Album.
@@ -137,6 +140,69 @@ export function shouldAutoPopulateSmartQueue(params: {
   if (params.isPlaylistContext) return false;
   if (!params.autoRadioEnabled) return false;
   return params.queueLength <= 1;
+}
+
+/**
+ * Infinite auto-queue trigger: returns true whenever remaining upcoming tracks <= minRemaining (default 2)
+ * outside a Playlist/Offline Deck context, so 8-10 more personalized tracks are appended continuously.
+ */
+export function shouldAppendInfiniteSmartQueue(params: {
+  isPlaylistContext: boolean;
+  queueLength: number;
+  currentIndex: number;
+  autoRadioEnabled: boolean;
+  minRemaining?: number;
+}): boolean {
+  if (params.isPlaylistContext) return false;
+  if (!params.autoRadioEnabled) return false;
+  if (params.queueLength <= 0) return false;
+  const safeIndex = Math.max(0, Math.min(params.currentIndex, params.queueLength - 1));
+  const remaining = Math.max(0, params.queueLength - 1 - safeIndex);
+  const threshold = params.minRemaining ?? INFINITE_QUEUE_MIN_REMAINING;
+  return remaining <= threshold;
+}
+
+/**
+ * Appends a batch of unique Smart Queue tracks to the end of the queue without disturbing
+ * the currently playing track or any upcoming queued items.
+ */
+export function appendSmartQueueTracks(
+  state: QueueState,
+  additions: Track[],
+  recentHistoryIds: Iterable<string> = [],
+  recentHistoryTitles: Iterable<string> = []
+): QueueState {
+  if (additions.length === 0) return state;
+
+  const seenIds = new Set<string>(state.items.map((t) => t.id));
+  for (const id of recentHistoryIds) seenIds.add(id);
+
+  const seenTitles = new Set<string>();
+  for (const tr of state.items) {
+    const k = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    if (k.length >= 4) seenTitles.add(k);
+  }
+  for (const title of recentHistoryTitles) {
+    const k = normalizeTrackMetadata(title, '').canonicalKey || canonicalTitleKey(title);
+    if (k.length >= 4) seenTitles.add(k);
+  }
+
+  const uniqueAdditions: Track[] = [];
+  for (const tr of additions) {
+    if (!tr || seenIds.has(tr.id)) continue;
+    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    if (key.length >= 4 && seenTitles.has(key)) continue;
+    seenIds.add(tr.id);
+    if (key.length >= 4) seenTitles.add(key);
+    uniqueAdditions.push(tr);
+  }
+
+  if (uniqueAdditions.length === 0) return state;
+
+  return {
+    items: [...state.items, ...uniqueAdditions],
+    currentIndex: state.currentIndex,
+  };
 }
 
 /**

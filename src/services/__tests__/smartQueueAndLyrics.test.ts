@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendSmartQueueTracks,
   buildPlaylistQueueState,
   deduplicateQueue,
   replaceUpcomingQueue,
+  shouldAppendInfiniteSmartQueue,
   shouldAutoPopulateSmartQueue,
 } from '../../player/queueController';
 import type { LyricsCandidate, Track } from '../../types/music';
@@ -13,6 +15,7 @@ import {
   normalizeTrackMetadata,
 } from '../../utils/musicPsychology';
 import {
+  buildPersonalizedCorpusSeeds,
   isCompilationOrSpamTrack,
   isSameSongDuplicate,
   rankSmartQueueCandidates,
@@ -293,5 +296,68 @@ describe('v5.4 Smart Seed-Matched Queue & 3-Layer LRCLIB Lyrics Engine', () => {
     expect(scoreLrclibCandidate(syncedClose, 'Pesan Terakhir', 'Lyodra', 262)).toBeGreaterThan(
       scoreLrclibCandidate(plainFar, 'Pesan Terakhir', 'Lyodra', 262)
     );
+  });
+
+  it('triggers infinite Smart Queue refill when remaining <= 2 and appends 8-10 personalized tracks without repeating last 30 history items', () => {
+    expect(
+      shouldAppendInfiniteSmartQueue({
+        isPlaylistContext: false,
+        queueLength: 5,
+        currentIndex: 2, // remaining = 2
+        autoRadioEnabled: true,
+      })
+    ).toBe(true);
+    expect(
+      shouldAppendInfiniteSmartQueue({
+        isPlaylistContext: false,
+        queueLength: 8,
+        currentIndex: 2, // remaining = 5
+        autoRadioEnabled: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldAppendInfiniteSmartQueue({
+        isPlaylistContext: true,
+        queueLength: 3,
+        currentIndex: 2, // remaining = 0, but inside playlist
+        autoRadioEnabled: true,
+      })
+    ).toBe(false);
+
+    const baseTracks = [
+      makeTrack({ id: 'q1', title: 'Track One', artist: 'Artist A' }),
+      makeTrack({ id: 'q2', title: 'Track Two', artist: 'Artist B' }),
+    ];
+    const batch = Array.from({ length: 10 }, (_, i) =>
+      makeTrack({ id: `n${i + 1}`, title: `Fresh Song ${i + 1}`, artist: `Artist ${i + 1}` })
+    );
+    const appended = appendSmartQueueTracks(
+      { items: baseTracks, currentIndex: 1 },
+      [...batch, makeTrack({ id: 'hist-1', title: 'Old History Track', artist: 'Old Artist' })],
+      ['hist-1'],
+      ['Old History Track']
+    );
+    expect(appended.items.length).toBe(12); // 2 existing + 10 fresh, excluding hist-1
+    expect(appended.currentIndex).toBe(1);
+    expect(appended.items.some((t) => t.id === 'hist-1')).toBe(false);
+
+    const seed = makeTrack({
+      id: 'afro-1',
+      title: 'Love Nwantiti',
+      artist: 'CKay',
+      genre: 'Afrobeats',
+    });
+    const seedsBatch0 = buildPersonalizedCorpusSeeds(
+      seed,
+      {
+        likedTracks: [makeTrack({ id: 'lk1', title: 'Essence', artist: 'Wizkid' })],
+        listenHistory: [{ title: 'Calm Down', artist: 'Rema' }],
+        batchOffset: 0,
+      },
+      6
+    );
+    const seedsBatch1 = buildPersonalizedCorpusSeeds(seed, { batchOffset: 1 }, 6);
+    expect(seedsBatch0.length).toBeGreaterThanOrEqual(6);
+    expect(seedsBatch0).not.toEqual(seedsBatch1);
   });
 });

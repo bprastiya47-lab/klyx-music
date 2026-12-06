@@ -95,7 +95,11 @@ import {
 } from './utils/playlistsStorage';
 
 import { QueueEditorController } from './player/queueEditor';
-import { shouldAutoPopulateSmartQueue } from './player/queueController';
+import {
+  shouldAppendInfiniteSmartQueue,
+  shouldAutoPopulateSmartQueue,
+} from './player/queueController';
+import { loadListenHistory } from './services/listenHistory';
 import { CURATED_RADIO_STATIONS } from './services/sources/providers/radioAndPodcast';
 import { formatSanitizedTrackDiagnostic } from './services/sources/registry';
 import { recordWrappedEvent } from './services/wrappedStore';
@@ -629,19 +633,58 @@ export default function App() {
   preferencesRef.current = preferences;
   const [smartQueueSeedTitle, setSmartQueueSeedTitle] = useState<string | null>(null);
   const [refreshingSmartQueue, setRefreshingSmartQueue] = useState(false);
-  const smartQueueAutoSeededIdRef = useRef<string | null>(null);
+  const smartQueueInFlightRef = useRef<boolean>(false);
+  const smartQueueBatchRef = useRef<number>(0);
+  const playlistsRef = useRef(playlists);
+  playlistsRef.current = playlists;
+
+  const buildSmartQueueContext = useCallback(
+    (seedTrack: Track, extraQueueTracks: Track[] = []) => {
+      const recent30 = recentlyPlayedRef.current.slice(0, 30);
+      const likedPl = playlistsRef.current.find((pl) => pl.id === 'liked-songs');
+      const likedTracks = likedPl ? likedPl.tracks.slice(0, 30) : [];
+      const listenHistory = loadListenHistory().slice(0, 30);
+      const excludeIds = Array.from(
+        new Set([
+          seedTrack.id,
+          ...extraQueueTracks.map((t) => t.id),
+          ...recent30.map((t) => t.id),
+          ...Array.from(playedHistoryIdsRef.current).slice(-30),
+        ])
+      );
+      const excludeTitles = Array.from(
+        new Set([
+          seedTrack.title,
+          ...extraQueueTracks.map((t) => t.title),
+          ...recent30.map((t) => t.title),
+        ])
+      );
+      return {
+        excludeIds,
+        excludeTitles,
+        options: {
+          recentTracks: recent30,
+          likedTracks,
+          listenHistory,
+          targetCount: 10,
+          batchOffset: smartQueueBatchRef.current++,
+        },
+      };
+    },
+    []
+  );
 
   const handleQueueEnded = useCallback(
     async (lastTrack: Track): Promise<Track[]> => {
       const prefs = preferencesRef.current;
-      const excludeIds = Array.from(new Set([lastTrack.id, ...playedHistoryIdsRef.current]));
-      const excludeTitles = recentlyPlayedRef.current.slice(0, 12).map((t) => t.title);
+      const ctx = buildSmartQueueContext(lastTrack);
       if (prefs.autoRadioEnabled && (typeof navigator === 'undefined' || navigator.onLine)) {
         const radioTracks = await fetchAutoRadioTracks(
           lastTrack,
-          excludeIds,
+          ctx.excludeIds,
           prefs.regionCode,
-          excludeTitles
+          ctx.excludeTitles,
+          ctx.options
         );
         if (radioTracks.length > 0) {
           setSmartQueueSeedTitle(lastTrack.title);
@@ -654,11 +697,11 @@ export default function App() {
           ...shelvesRef.current.flatMap((s) => s.tracks),
           ...recentlyPlayedRef.current,
         ]);
-        return rankSmartQueueCandidates(lastTrack, pool, excludeIds, excludeTitles, 6);
+        return rankSmartQueueCandidates(lastTrack, pool, ctx.excludeIds, ctx.excludeTitles, 10);
       }
       return [];
     },
-    [showToast]
+    [buildSmartQueueContext, showToast]
   );
 
   const player = useAudioPlayer({
@@ -673,43 +716,68 @@ export default function App() {
     onQueueEnded: handleQueueEnded,
   });
 
-  // Smart Queue Auto-Populate: ONLY when user plays 1 single track from Home/Search (NEVER inside a Playlist/Offline Deck!)
+  // Infinite Personalized Smart Queue: whenever remaining tracks <= 2 (or initial single-track play),
+  // continuously fetch & append 8-10 unique real tracks (NEVER inside a Playlist/Offline Deck!).
   useEffect(() => {
     const active = player.currentTrack;
+    const needsInitial = shouldAutoPopulateSmartQueue({
+      isPlaylistContext: player.isPlaylistContext,
+      queueLength: player.queue.length,
+      autoRadioEnabled: preferences.autoRadioEnabled,
+    });
+    const needsInfiniteRefill = shouldAppendInfiniteSmartQueue({
+      isPlaylistContext: player.isPlaylistContext,
+      queueLength: player.queue.length,
+      currentIndex: player.queueIndex,
+      autoRadioEnabled: preferences.autoRadioEnabled,
+      minRemaining: 2,
+    });
+
     if (
       !active ||
       active.source === 'studio' ||
-      !shouldAutoPopulateSmartQueue({
-        isPlaylistContext: player.isPlaylistContext,
-        queueLength: player.queue.length,
-        autoRadioEnabled: preferences.autoRadioEnabled,
-      }) ||
-      smartQueueAutoSeededIdRef.current === active.id ||
+      (!needsInitial && !needsInfiniteRefill) ||
+      smartQueueInFlightRef.current ||
       (typeof navigator !== 'undefined' && !navigator.onLine)
     ) {
       return;
     }
 
-    smartQueueAutoSeededIdRef.current = active.id;
+    smartQueueInFlightRef.current = true;
     let cancelled = false;
-    const excludeIds = Array.from(new Set([active.id, ...playedHistoryIdsRef.current]));
-    const excludeTitles = recentlyPlayedRef.current.slice(0, 12).map((t) => t.title);
+    const ctx = buildSmartQueueContext(active, player.queue);
 
-    void fetchAutoRadioTracks(active, excludeIds, preferences.regionCode, excludeTitles).then(
-      (smartTracks) => {
+    void fetchAutoRadioTracks(
+      active,
+      ctx.excludeIds,
+      preferences.regionCode,
+      ctx.excludeTitles,
+      ctx.options
+    )
+      .then((smartTracks) => {
         if (cancelled || smartTracks.length === 0) return;
         setSmartQueueSeedTitle(active.title);
-        player.replaceUpcomingQueue(smartTracks);
-      }
-    );
+        if (needsInitial) {
+          player.replaceUpcomingQueue(smartTracks);
+        } else {
+          player.appendToQueueBatch(smartTracks);
+        }
+      })
+      .finally(() => {
+        smartQueueInFlightRef.current = false;
+      });
 
     return () => {
       cancelled = true;
     };
   }, [
+    buildSmartQueueContext,
+    player.appendToQueueBatch,
     player.currentTrack,
     player.isPlaylistContext,
+    player.queue,
     player.queue.length,
+    player.queueIndex,
     player.replaceUpcomingQueue,
     preferences.autoRadioEnabled,
     preferences.regionCode,
@@ -720,13 +788,13 @@ export default function App() {
     if (!active || refreshingSmartQueue) return;
     setRefreshingSmartQueue(true);
     try {
-      const excludeIds = Array.from(new Set([active.id, ...playedHistoryIdsRef.current]));
-      const excludeTitles = recentlyPlayedRef.current.slice(0, 10).map((t) => t.title);
+      const ctx = buildSmartQueueContext(active, player.queue);
       const fresh = await fetchAutoRadioTracks(
         active,
-        excludeIds,
+        ctx.excludeIds,
         preferencesRef.current.regionCode,
-        excludeTitles
+        ctx.excludeTitles,
+        ctx.options
       );
       if (fresh.length > 0) {
         // Light Fisher-Yates shuffle on top-ranked matches for fresh variety
@@ -744,7 +812,7 @@ export default function App() {
     } finally {
       setRefreshingSmartQueue(false);
     }
-  }, [player, refreshingSmartQueue, showToast]);
+  }, [buildSmartQueueContext, player, refreshingSmartQueue, showToast]);
 
   const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
   const likedIds = useMemo(() => getLikedTrackIds(playlists), [playlists]);
@@ -870,13 +938,11 @@ export default function App() {
     const pool = dedupeHomeTracks([...shelves.flatMap((s) => s.tracks), ...recentlyPlayed]);
     const existingIds = Array.from(new Set([...player.queue.map((t) => t.id), seed.id]));
     const existingTitles = player.queue.map((t) => t.title);
-    const strictMatches = rankSmartQueueCandidates(seed, pool, existingIds, existingTitles, 4);
+    const strictMatches = rankSmartQueueCandidates(seed, pool, existingIds, existingTitles, 8);
 
     if (strictMatches.length > 0) {
       autoMixLastTrackIdRef.current = seed.id;
-      for (const rec of strictMatches) {
-        player.addToQueue(rec);
-      }
+      player.appendToQueueBatch(strictMatches);
     }
   }, [
     player,
@@ -2720,6 +2786,7 @@ export default function App() {
             availableTracks={[
               ...recentlyPlayed,
               ...playlists.flatMap((pl) => pl.tracks),
+              ...shelves.flatMap((s) => s.tracks),
             ]}
             defaultLyrics={
               studioCustomLyrics ||
