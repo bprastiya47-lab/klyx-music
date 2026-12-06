@@ -3,6 +3,7 @@ import {
   appendSmartQueueTracks,
   buildPlaylistQueueState,
   deduplicateQueue,
+  extractCoreSongTitleKey,
   replaceUpcomingQueue,
   shouldAppendInfiniteSmartQueue,
   shouldAutoPopulateSmartQueue,
@@ -16,6 +17,7 @@ import {
 } from '../../utils/musicPsychology';
 import {
   buildPersonalizedCorpusSeeds,
+  detectSmartQueueSubGenreCluster,
   isCompilationOrSpamTrack,
   isSameSongDuplicate,
   rankSmartQueueCandidates,
@@ -359,5 +361,66 @@ describe('v5.4 Smart Seed-Matched Queue & 3-Layer LRCLIB Lyrics Engine', () => {
     const seedsBatch1 = buildPersonalizedCorpusSeeds(seed, { batchOffset: 1 }, 6);
     expect(seedsBatch0.length).toBeGreaterThanOrEqual(6);
     expect(seedsBatch0).not.toEqual(seedsBatch1);
+  });
+
+  it('isolates DJ Mengkane / Modern Pop Jawa from 80s/90s Classic Dangdut, blocks back-to-back same-song covers, and enforces 90s-360s duration cap', () => {
+    const djSeed = makeTrack({
+      id: 'dj-nresnani',
+      title: 'Dj NRESNANI full mengkane',
+      artist: 'DJ Remix Viral',
+      duration: 210,
+    });
+    expect(detectSmartQueueSubGenreCluster(djSeed)).toBe('dj-remix-breakbeat');
+
+    // Classic 80s/90s dangdut tracks MUST NEVER enter a DJ Remix / Mengkane queue
+    const rankedDj = rankSmartQueueCandidates(djSeed, [
+      makeTrack({ id: 'dj-ok-1', title: 'DJ Klebus Mengkane Full Bass', artist: 'DJ Viral', duration: 220 }),
+      makeTrack({ id: 'klasik-1', title: 'Mansyur S - Khana', artist: 'Mansyur S', duration: 260 }),
+      makeTrack({ id: 'klasik-2', title: 'Rhoma Irama - Begadang', artist: 'Rhoma Irama', duration: 240 }),
+      makeTrack({ id: 'klasik-3', title: 'Evie Tamala - Selamat Malam', artist: 'Evie Tamala', duration: 280 }),
+      makeTrack({ id: 'klasik-long', title: 'Mansyur S - Pelaminan Kelabu', artist: 'Mansyur S', duration: 427 }),
+      makeTrack({ id: 'dj-too-long', title: 'DJ Nonstop Mengkane Extended', artist: 'DJ Club', duration: 430 }),
+      makeTrack({ id: 'dj-too-short', title: 'DJ Intro Teaser', artist: 'DJ Club', duration: 45 }),
+    ]);
+    expect(rankedDj.map((t) => t.id)).toEqual(['dj-ok-1']);
+
+    // Corpus seeds for DJ Mengkane MUST NEVER include Rhoma Irama / Mansyur S / Evie Tamala
+    const djSeeds = buildPersonalizedCorpusSeeds(djSeed, undefined, 8);
+    expect(djSeeds.some((q) => /rhoma\s*irama|mansyur\s*s|evie\s*tamala|pelaminan\s*kelabu/i.test(q))).toBe(false);
+
+    // Classic dangdut cluster ONLY triggers when seed itself is classic dangdut
+    const classicSeed = makeTrack({
+      id: 'rhoma-seed',
+      title: 'Rhoma Irama - Begadang',
+      artist: 'Rhoma Irama',
+      duration: 240,
+    });
+    expect(detectSmartQueueSubGenreCluster(classicSeed)).toBe('dangdut-klasik');
+    const classicSeeds = buildPersonalizedCorpusSeeds(classicSeed, undefined, 6);
+    expect(classicSeeds.some((q) => /mansyur\s*s|evie\s*tamala|elvy\s*sukaesih|meggy\s*z|rhoma\s*irama/i.test(q))).toBe(true);
+
+    // Core-song deduplication blocks "Kartonyono Medot Janji - WSA MUSIC" + "Nella Kharisma - Kartonyono Medot Janji"
+    expect(extractCoreSongTitleKey('Kartonyono Medot Janji - WSA MUSIC', 'WSA MUSIC')).toBe(
+      'kartonyono medot janji'
+    );
+    expect(extractCoreSongTitleKey('Nella Kharisma - Kartonyono Medot Janji', 'Nella Kharisma')).toBe(
+      'kartonyono medot janji'
+    );
+
+    const koploSeed = makeTrack({
+      id: 'koplo-seed',
+      title: 'Denny Caknan - Wirang',
+      artist: 'Denny Caknan',
+      duration: 250,
+    });
+    expect(detectSmartQueueSubGenreCluster(koploSeed)).toBe('pop-jawa-koplo-modern');
+    const koploRanked = rankSmartQueueCandidates(koploSeed, [
+      makeTrack({ id: 'kmj-1', title: 'Kartonyono Medot Janji - WSA MUSIC', artist: 'WSA MUSIC', duration: 270 }),
+      makeTrack({ id: 'kmj-2', title: 'Nella Kharisma - Kartonyono Medot Janji', artist: 'Nella Kharisma', duration: 265 }),
+      makeTrack({ id: 'klasik-no', title: 'Mansyur S - Khana', artist: 'Mansyur S', duration: 255 }),
+    ]);
+    expect(koploRanked.length).toBe(1);
+    // Keeps only 1 version (preferring real artist Nella Kharisma over generic channel WSA MUSIC)
+    expect(koploRanked[0].id).toBe('kmj-2');
   });
 });

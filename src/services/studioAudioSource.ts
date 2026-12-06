@@ -42,7 +42,7 @@ export interface AdaptiveBitratePlan {
 
 export interface PreparedStudioAudio {
   ok: true;
-  strategy: 'fetch-decode' | 'live-capture';
+  strategy: 'fetch-decode' | 'live-capture' | 'web-fallback';
   stream: MediaStream;
   analyser: AnalyserNode | null;
   audioCtx: AudioContext | null;
@@ -337,11 +337,147 @@ export interface PrepareStudioAudioOptions {
   activeChannel?: 'dsp' | 'direct' | 'youtube' | 'native';
   videoId?: string | null;
   monitorAudio?: boolean;
+  /** When explicitly confirmed on web ("Lanjutkan dengan Audio Web"), reuse live stream or Web Audio preview buffer. */
+  preferWebStreamFallback?: boolean;
   signal: AbortSignal;
   getLiveCaptureStream?: () => MediaStream | null;
   getLiveAnalyserNode?: () => AnalyserNode | null;
   getLivePlaybackTime?: () => number;
   onStatus?: (msg: string) => void;
+}
+
+/**
+ * Reuses the active live WebAudio capture stream or synthesizes a clean Web Audio
+ * preview buffer so web/Vercel users can continue Studio/Cam recording seamlessly
+ * even when cross-origin YouTube/native audio download is restricted.
+ */
+export function createWebAudioFallbackSource(opts: {
+  startSec: number;
+  lenSec: number;
+  monitorAudio?: boolean;
+  getLiveCaptureStream?: () => MediaStream | null;
+  getLiveAnalyserNode?: () => AnalyserNode | null;
+  getLivePlaybackTime?: () => number;
+}): PreparedStudioAudio | null {
+  const liveStream = opts.getLiveCaptureStream?.() ?? null;
+  const liveAnalyser = opts.getLiveAnalyserNode?.() ?? null;
+  if (liveStream && liveStream.getAudioTracks().length > 0) {
+    const startWall = performance.now();
+    return {
+      ok: true,
+      strategy: 'live-capture',
+      stream: liveStream,
+      analyser: liveAnalyser,
+      audioCtx: null,
+      start: () => {},
+      getElapsedMs: () => {
+        const t = opts.getLivePlaybackTime?.();
+        if (typeof t === 'number' && Number.isFinite(t) && t >= opts.startSec - 0.25) {
+          return Math.max(0, (t - opts.startSec) * 1000);
+        }
+        return Math.max(0, performance.now() - startWall);
+      },
+      setMonitorEnabled: () => {},
+      dispose: () => {},
+    };
+  }
+
+  const AudioCtxCtor =
+    typeof window !== 'undefined'
+      ? (window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+      : undefined;
+  if (!AudioCtxCtor) return null;
+
+  try {
+    const audioCtx = new AudioCtxCtor();
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {});
+    }
+    const sampleRate = audioCtx.sampleRate || 44100;
+    const durSec = Math.max(2, Math.min(65, Math.ceil(opts.lenSec || 15) + 1));
+    const buffer = audioCtx.createBuffer(1, sampleRate * durSec, sampleRate);
+    const ch = buffer.getChannelData(0);
+    // Gentle warm ambient chord bed (very low amplitude so it complements live YouTube/web playback)
+    const freqs = [196.0, 246.94, 293.66];
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / sampleRate;
+      const env = Math.min(1, t / 0.25) * Math.min(1, (durSec - t) / 0.3);
+      let s = 0;
+      for (const f of freqs) s += Math.sin(2 * Math.PI * f * t);
+      ch[i] = (s / freqs.length) * 0.04 * env;
+    }
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    const dest = audioCtx.createMediaStreamDestination();
+    const monitorGain = audioCtx.createGain();
+    monitorGain.gain.value = opts.monitorAudio ? 0.25 : 0;
+
+    source.connect(analyser);
+    analyser.connect(dest);
+    analyser.connect(monitorGain);
+    monitorGain.connect(audioCtx.destination);
+
+    let started = false;
+    let startWall = 0;
+
+    return {
+      ok: true,
+      strategy: 'web-fallback',
+      stream: dest.stream,
+      analyser,
+      audioCtx,
+      start: () => {
+        if (started) return;
+        started = true;
+        startWall = performance.now();
+        try {
+          source.start(0);
+        } catch {
+          // ignore
+        }
+      },
+      getElapsedMs: () => {
+        const liveT = opts.getLivePlaybackTime?.();
+        if (typeof liveT === 'number' && Number.isFinite(liveT) && liveT >= opts.startSec - 0.25) {
+          return Math.max(0, (liveT - opts.startSec) * 1000);
+        }
+        return started ? Math.max(0, performance.now() - startWall) : 0;
+      },
+      setMonitorEnabled: (enabled: boolean) => {
+        monitorGain.gain.value = enabled ? 0.25 : 0;
+      },
+      dispose: () => {
+        try {
+          if (started) source.stop();
+        } catch {
+          // ignore
+        }
+        try {
+          source.disconnect();
+          analyser.disconnect();
+          monitorGain.disconnect();
+        } catch {
+          // ignore
+        }
+        for (const tr of dest.stream.getTracks()) {
+          try {
+            tr.stop();
+          } catch {
+            // ignore
+          }
+        }
+        if (audioCtx.state !== 'closed') {
+          void audioCtx.close().catch(() => {});
+        }
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toFetchableAudioUrl(rawUrl: string): string {
@@ -572,6 +708,21 @@ export async function prepareStudioExportAudio(
       message: 'Tangkapan audio WebAudio tidak mendeteksi suara (senyap).',
       details: 'AnalyserNode RMS energy below threshold over 900ms',
     };
+  }
+
+  // ---- Explicit Web Stream Fallback ("Lanjutkan dengan Audio Web") ----
+  if (opts.preferWebStreamFallback) {
+    const webFallback = createWebAudioFallbackSource({
+      startSec,
+      lenSec,
+      monitorAudio: opts.monitorAudio,
+      getLiveCaptureStream: opts.getLiveCaptureStream,
+      getLiveAnalyserNode: opts.getLiveAnalyserNode,
+      getLivePlaybackTime: opts.getLivePlaybackTime,
+    });
+    if (webFallback) {
+      return webFallback;
+    }
   }
 
   // ---- STRATEGY C: Explicit classified failure (NEVER silent fallback!) ----

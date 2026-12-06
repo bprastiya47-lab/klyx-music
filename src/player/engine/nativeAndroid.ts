@@ -199,6 +199,16 @@ function getNativePlugin(): TaktPlayerCapacitorPlugin | null {
   const cap = (window as unknown as { Capacitor?: CapacitorNativeBridge }).Capacitor;
   if (!cap) return null;
 
+  // CRITICAL WEB GUARD: On web/Vercel, Capacitor 6's `registerPlugin('TaktPlayer')`
+  // creates a JS Proxy on `window.Capacitor.Plugins.TaktPlayer` whose methods exist
+  // as functions but reject with "'TaktPlayer' plugin is not implemented on web".
+  // Never resolve a native plugin unless we are genuinely on a native platform.
+  const isNativeBridge =
+    typeof cap.isNativePlatform === 'function'
+      ? Boolean(cap.isNativePlatform())
+      : Capacitor.isNativePlatform();
+  if (!isNativeBridge) return null;
+
   const directProxy = cap.Plugins?.TaktPlayer as TaktPlayerCapacitorPlugin | undefined;
   if (directProxy && typeof directProxy.load === 'function') {
     cachedNativePlugin = directProxy;
@@ -208,7 +218,7 @@ function getNativePlugin(): TaktPlayerCapacitorPlugin | null {
   const pluginRegistered =
     typeof cap.isPluginAvailable === 'function'
       ? cap.isPluginAvailable('TaktPlayer')
-      : Boolean(cap.isNativePlatform?.());
+      : true;
 
   if (!pluginRegistered) return null;
 

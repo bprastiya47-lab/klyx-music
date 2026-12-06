@@ -15,11 +15,13 @@ export type StrictVibeProfile =
   | 'dj-remix'
   | 'indo-sad'
   | 'indo-pop'
+  | 'musik-timur'
   | 'en-sad'
   | 'en-pop'
   | 'en-rock'
   | 'en-hiphop'
   | 'dangdut'
+  | 'dangdut-klasik'
   | 'phonk'
   | 'kpop'
   | 'jpop'
@@ -36,6 +38,8 @@ export function getVibeDisplayLabel(vibe: StrictVibeProfile): string {
       return 'Pop Galau Indonesia';
     case 'indo-pop':
       return 'Pop Indonesia';
+    case 'musik-timur':
+      return 'Musik Timur Modern';
     case 'en-sad':
       return 'Sad Ballad & Melankolis';
     case 'en-pop':
@@ -45,11 +49,13 @@ export function getVibeDisplayLabel(vibe: StrictVibeProfile): string {
     case 'en-hiphop':
       return 'Hip-Hop & R&B';
     case 'dangdut':
-      return 'Dangdut & Koplo';
+      return 'Pop Jawa & Koplo Modern';
+    case 'dangdut-klasik':
+      return 'Dangdut Klasik 80an/90an';
     case 'dj-jawa':
-      return 'DJ Slow Jawa';
+      return 'DJ Slow Jawa & Mengkane';
     case 'dj-remix':
-      return 'DJ & Remix';
+      return 'DJ Remix & Breakbeat';
     case 'phonk':
       return 'Phonk & Drift';
     case 'kpop':
@@ -218,13 +224,19 @@ export function canonicalTitleKey(rawTitle: string): string {
 }
 
 const DJ_REMIX_REGEX =
-  /(\bdj\b|\brmx\b|remix|slow\s*bass|full\s*bass|jedag\s*jedug|breakbeat|funkot|viral\s*tik\s*tok|tik\s*tok\s*viral|dj\s*slow|bass\s*glerr|horeg)/i;
+  /(\bdj\b|\brmx\b|remix|mengkane|slow\s*bass|full\s*bass|bass\s*beton|style\s*enaff|jedag\s*jedug|breakbeat|funkot|fvnky|club\s*remix|viral\s*tik\s*tok|tik\s*tok\s*viral|dj\s*slow|bass\s*glerr|horeg)/i;
 
 const JAWA_TERMS_REGEX =
-  /\b(jawa|negoro|angin|tresno|ati|kangen|loro|klebus|rungkad|rasah|ambyar|ngawi|kartonyono|bojo|wes|kowe|cidro|mendung|udan|sewu|lintang|cundamani|kalih\s*welasku|dumes|nemen|sanes|wong|opo|ora|iso)\b/i;
+  /\b(jawa|negoro|angin|tresno|nresnani|ati|kangen|loro|klebus|rungkad|rasah|ambyar|ngawi|kartonyono|bojo|wes|kowe|cidro|mendung|udan|sewu|lintang|cundamani|kalih\s*welasku|dumes|nemen|sanes|wong|opo|ora|iso)\b/i;
+
+const DANGDUT_KLASIK_REGEX =
+  /(rhoma\s*irama|mansyur\s*s\b|evie\s*tamala|elvy\s*sukaesih|meggy\s*z\b|rita\s*sugiarto|imam\s*s\.?\s*arifin|muchsin\s*alatas|a\.?\s*rafiq|hamdan\s*att|camelia\s*malik|pelaminan\s*kelabu|begadang|darah\s*muda|\bkhana\b|rembulan\s*malam|gula\s*gula|jatuh\s*bangun|kopi\s*dangdut|dangdut\s*klasik|dangdut\s*lawas)/i;
+
+const MUSIK_TIMUR_REGEX =
+  /(\bnear\b|fresly\s*nikijuluw|toton\s*caribo|justy\s*aldrin|doddie\s*latuharhary|ecko\s*show|juan\s*reza|musik\s*timur|kar\s*na\s*su\s*sayang|bale\s*pulang|rumah\s*par\s*ale|tamang\s*pung\s*kisah|pica\s*pica)/i;
 
 const DANGDUT_REGEX =
-  /(dangdut|koplo|orkes|campursari|tarling|kendang|banyuwangi|saweran|organ\s*tunggal|denny\s*caknan|happy\s*asmara|yeni\s*inka|guyon\s*waton|om\s*adella|pallapa|ndarboy|aftershine|gilga|gildcoustic|niken\s*salindry|difarina|sandrina|goyang\s*2\s*jari|goyang\s*dumang|via\s*vallen|nella\s*kharisma|ayu\s*ting\s*ting|cita\s*citata|siti\s*badriah|inul\s*daratista|rhoma\s*irama|evie\s*tamala|mansyur\s*s|meggy\s*z|cak\s*sodik|monata|ageng\s*music|sani\s*music|sasya\s*arkhisna|lala\s*widy|jihan\s*audy|vita\s*alvia|syahiba\s*saufa|masdddho|ngatmombilung|ndx\s*a\.?k\.?a\.?|ndxaka|muara\s*bintang|bintang\s*fortuna|siska\s*amanda)/i;
+  /(dangdut|koplo|orkes|campursari|tarling|kendang|banyuwangi|saweran|organ\s*tunggal|denny\s*caknan|happy\s*asmara|yeni\s*inka|guyon\s*waton|om\s*adella|pallapa|ndarboy|aftershine|gilga|gildcoustic|niken\s*salindry|difarina|sandrina|goyang\s*2\s*jari|goyang\s*dumang|via\s*vallen|nella\s*kharisma|ayu\s*ting\s*ting|cita\s*citata|siti\s*badriah|inul\s*daratista|cak\s*sodik|monata|ageng\s*music|sani\s*music|sasya\s*arkhisna|lala\s*widy|jihan\s*audy|vita\s*alvia|syahiba\s*saufa|masdddho|ngatmombilung|ndx\s*a\.?k\.?a\.?|ndxaka|muara\s*bintang|bintang\s*fortuna|siska\s*amanda)/i;
 
 const INDO_SAD_ARTISTS_REGEX =
   /(lyodra|bernadya|mahalini|fabio\s*asher|nadin\s*amizah|tulus|tiara\s*andini|keisya\s*levronka|hindia|feast|sal\s*priadi|juicy\s*luicy|ziva\s*magnolya|anggi\s*marito|andmesh|virgoun|budi\s*doremi|fiersa\s*besari|mario\s*g\.?\s*klau|nyoman\s*paul|rony\s*parulian|nabila\s*taqiyyah|raisa|rossa|judika|cakra\s*khan|idgitaf|feby\s*putri|nadhif\s*basalamah|ghea\s*indrawari|anggis\s*devaki|awdella|fadhilah\s*intan|for\s*revenge|last\s*child|d'?masiv|kerispatih|samsons|geisha|naff|seventeen|repvblik|ada\s*band|padi|glenn\s*fredly|yura\s*yunita|pamungkas|ardhito\s*pramono|maudy\s*ayunda|isyana|vierra|vierratale)/i;
@@ -269,6 +281,12 @@ export function detectStrictVibeProfile(track: Track): StrictVibeProfile {
   }
   if (DJ_REMIX_REGEX.test(hay)) {
     return JAWA_TERMS_REGEX.test(hay) ? 'dj-jawa' : 'dj-remix';
+  }
+  if (DANGDUT_KLASIK_REGEX.test(hay)) {
+    return 'dangdut-klasik';
+  }
+  if (MUSIK_TIMUR_REGEX.test(hay)) {
+    return 'musik-timur';
   }
   if (DANGDUT_REGEX.test(hay)) {
     return 'dangdut';
@@ -336,7 +354,7 @@ export function isStrictVibeCompatible(
 
 export function detectTrackLanguageProfile(track: Track): TrackLanguageProfile {
   const vibe = detectStrictVibeProfile(track);
-  if (vibe === 'dangdut') return 'dangdut';
+  if (vibe === 'dangdut' || vibe === 'dangdut-klasik') return 'dangdut';
   if (vibe === 'kpop') return 'kpop';
   if (vibe === 'jpop') return 'jpop';
   if (vibe === 'phonk') return 'phonk';
@@ -344,7 +362,13 @@ export function detectTrackLanguageProfile(track: Track): TrackLanguageProfile {
   if (vibe === 'bollywood' || vibe === 'arabic' || vibe === 'latin' || vibe === 'afrobeats') {
     return 'global';
   }
-  if (vibe === 'indo-sad' || vibe === 'indo-pop' || vibe === 'dj-jawa' || vibe === 'dj-remix') {
+  if (
+    vibe === 'indo-sad' ||
+    vibe === 'indo-pop' ||
+    vibe === 'musik-timur' ||
+    vibe === 'dj-jawa' ||
+    vibe === 'dj-remix'
+  ) {
     return 'id';
   }
   return 'western';

@@ -121,6 +121,7 @@ export function clampPlaybackPosition(positionSeconds: number, durationSeconds: 
 
 export function openAndroidAppSettings(): void {
   if (typeof window === 'undefined') return;
+  if (!window.Capacitor?.isNativePlatform?.()) return;
   const plugin = window.Capacitor?.Plugins?.TaktPlayer;
   if (plugin?.openAppSettings) {
     void plugin.openAppSettings().catch((err) => {
@@ -131,6 +132,7 @@ export function openAndroidAppSettings(): void {
 
 export async function isIgnoringAndroidBatteryOptimizations(): Promise<boolean> {
   if (typeof window === 'undefined') return true;
+  if (!window.Capacitor?.isNativePlatform?.()) return true;
   const plugin = window.Capacitor?.Plugins?.TaktPlayer;
   if (!plugin?.isIgnoringBatteryOptimizations) return true;
   try {
@@ -143,6 +145,7 @@ export async function isIgnoringAndroidBatteryOptimizations(): Promise<boolean> 
 
 export function requestAndroidBatteryOptimizationExemption(): void {
   if (typeof window === 'undefined') return;
+  if (!window.Capacitor?.isNativePlatform?.()) return;
   const plugin = window.Capacitor?.Plugins?.TaktPlayer;
   if (plugin?.requestBatteryOptimizationExemption) {
     void plugin.requestBatteryOptimizationExemption().catch((err) => {

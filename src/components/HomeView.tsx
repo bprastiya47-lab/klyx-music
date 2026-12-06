@@ -96,6 +96,7 @@ interface HomeViewProps {
   language?: AppLanguage;
   regionCode?: RegionCode;
   activeCategoryMode?: SearchFilterMode;
+  activeTopCategory?: 'all' | 'music' | 'podcast' | 'radio';
   savedSession?: SavedSessionResume | null;
   onResumeSavedSession?: () => void;
   onDismissSavedSession?: () => void;
@@ -620,6 +621,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   language = 'id',
   regionCode = 'ID',
   activeCategoryMode = 'all',
+  activeTopCategory = 'all',
   savedSession = null,
   onResumeSavedSession,
   onDismissSavedSession,
@@ -641,8 +643,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenBirthdayCard,
 }) => {
   const t = getTranslations(language);
-  const [homeFilter, setHomeFilter] = useState<'all' | 'music' | 'podcast' | 'radio'>('all');
-  const [regionPickerOpen, setRegionPickerOpen] = useState(false);
+  const homeFilter = activeTopCategory;
   const [dismissedFestivalId, setDismissedFestivalId] = useState<string | null>(null);
 
   const festivalShelfSpec = useMemo<LazyShelfSpec | null>(
@@ -677,162 +678,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     []
   );
 
-  const initials =
-    listenerName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase())
-      .join('') || 'TK';
-
-  const activeRegion = REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
-
   return (
     <div className="w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-6">
-      {/* MOBILE-ONLY HOME HEADER (Desktop uses FloatingTopBar so there is ZERO duplicate row on md+) */}
-      <header className="md:hidden flex items-center gap-2.5 pt-safe">
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(6);
-            if (onOpenProfile) {
-              onOpenProfile();
-            } else {
-              onOpenSettings?.(null);
-            }
-          }}
-          aria-label="Buka Profil & Akun"
-          className="relative w-10 h-10 rounded-full bg-[#161E19] border border-white/15 flex items-center justify-center shrink-0 overflow-hidden text-xs font-display font-bold text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
-        >
-          {userAvatarUrl ? (
-            <img
-              src={userAvatarUrl}
-              alt={listenerName}
-              className="w-full h-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <span>{initials}</span>
-          )}
-          {!isLoggedIn && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#FFFFFF] ring-2 ring-[#090909]"
-            />
-          )}
-        </button>
-
-        <div
-          role="tablist"
-          aria-label="Filter Beranda"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5"
-        >
-          {(
-            [
-              ['all', 'Semua'],
-              ['music', 'Musik'],
-              ['podcast', 'Podcast'],
-              ['radio', 'Radio'],
-            ] as const
-          ).map(([id, label]) => {
-            const active = homeFilter === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  triggerHaptic(6);
-                  setHomeFilter(id);
-                  if (id === 'podcast') {
-                    onSelectMoodActivity?.('podcast indonesia obrolan santai', 'all');
-                  }
-                }}
-                className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#FFFFFF] text-[#090909]'
-                    : 'bg-[#181818] text-[#FFFFFF]/80 hover:bg-[#1F2923] hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        {onRegionChange && (
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(6);
-              setRegionPickerOpen((v) => !v);
-            }}
-            aria-label="Pilih wilayah"
-            className="hidden sm:inline-flex h-9 px-3 rounded-full bg-[#181818] hover:bg-[#1F2923] text-xs font-medium text-white/80 items-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            <Globe2 className="w-3.5 h-3.5 text-[#FFFFFF]" />
-            <span>{activeRegion.code}</span>
-          </button>
-        )}
-
-        {onOpenSettings && (
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(6);
-              onOpenSettings(null);
-            }}
-            aria-label="Buka Pengaturan Aplikasi"
-            className="md:hidden w-9 h-9 rounded-full bg-[#181818] border border-white/[0.08] text-white/75 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        )}
-      </header>
-
-      {/* Quick Country/Region Selector Popover (K3) */}
-      {regionPickerOpen && onRegionChange && (
-        <div className="rounded-[22px] bg-[#141414] border border-white/[0.08] p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#A1A1AA] flex items-center gap-1.5">
-              <Compass className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-              Wilayah Tangga Lagu &amp; Katalog Lokal
-            </span>
-            <button
-              type="button"
-              onClick={() => setRegionPickerOpen(false)}
-              className="w-7 h-7 rounded-full hover:bg-white/[0.06] flex items-center justify-center text-white/55 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {REGION_OPTIONS.map((reg) => {
-              const active = reg.code === regionCode;
-              return (
-                <button
-                  key={reg.code}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    onRegionChange(reg.code);
-                    setRegionPickerOpen(false);
-                  }}
-                  className={`h-8 px-3 rounded-full text-xs font-medium cursor-pointer transition-all ${
-                    active
-                      ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
-                      : 'bg-[#090909] border border-white/[0.08] text-white/75 hover:border-white/20'
-                  }`}
-                >
-                  {reg.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Session Resume Banner (F9) */}
       {activeFestival && dismissedFestivalId !== activeFestival.id && (
         <div

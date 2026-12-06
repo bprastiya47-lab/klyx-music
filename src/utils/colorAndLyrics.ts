@@ -1,5 +1,10 @@
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import type { LyricsCandidate, LyricsData, SyncedLyricLine, Track } from '../types/music';
+import {
+  cleanTitleVariants,
+  computeStrictTitleOverlap,
+  STRICT_TITLE_SIMILARITY_MIN,
+} from '../services/lyricsEngine';
 import { normalizeTrackMetadata } from './musicPsychology';
 
 export function getIndonesianGreeting(): string {
@@ -127,6 +132,24 @@ export interface NormalizedLyricsQuery {
  * -> { cleanArtist: "LYODRA", cleanTitle: "Pesan Terakhir" }).
  */
 export function normalizeLyricsQuery(rawTitle: string, rawArtist: string): NormalizedLyricsQuery {
+  const isNoisyDjOrPipe =
+    /^\s*dj\b/i.test(rawTitle) ||
+    /\|\s*by\b|\b(rmx|style\s*enaff|bass\s*beton|full\s*bass|slowed|reverb|jedag\s*jedug)\b/i.test(
+      `${rawTitle} ${rawArtist}`
+    );
+
+  if (isNoisyDjOrPipe) {
+    const variants = cleanTitleVariants(rawTitle, rawArtist);
+    if (variants.length > 0) {
+      return {
+        cleanTitle: variants[0].title,
+        cleanArtist: variants[0].artist,
+        rawTitle,
+        rawArtist,
+      };
+    }
+  }
+
   const norm = normalizeTrackMetadata(rawTitle, rawArtist);
   return {
     cleanTitle: norm.cleanTitle,
@@ -153,7 +176,14 @@ export function scoreLrclibCandidate(
   cleanArtist: string,
   durationSec = 0
 ): number {
-  let score = 0;
+  // Strict Title Similarity Gate (>= 0.6 Jaccard/word overlap):
+  // Immediately reject unrelated tracks (e.g. "Sa Su Kasih Hati" for "I Will Be Fine").
+  const strictOverlap = computeStrictTitleOverlap(cleanTitle, item.trackName || '');
+  if (strictOverlap < STRICT_TITLE_SIMILARITY_MIN) {
+    return -100;
+  }
+
+  let score = Math.round(strictOverlap * 40);
   const tNeedle = cleanTitle.toLowerCase().trim();
   const aNeedle = cleanArtist.toLowerCase().trim();
   const tHay = (item.trackName || '').toLowerCase();
@@ -219,10 +249,15 @@ function mergeDedupCandidates(
 ): LyricsCandidate[] {
   const map = new Map<string, LyricsCandidate>();
   for (const c of [...existing, ...incoming]) {
+    // Enforce strict title overlap gate (>= 0.6) so unrelated lyrics are never kept
+    if (computeStrictTitleOverlap(cleanTitle, c.trackName || '') < STRICT_TITLE_SIMILARITY_MIN) {
+      continue;
+    }
     const key = `${c.id}:${c.trackName.toLowerCase()}:${c.artistName.toLowerCase()}`;
     if (!map.has(key)) map.set(key, c);
   }
   return Array.from(map.values())
+    .filter((c) => scoreLrclibCandidate(c, cleanTitle, cleanArtist, durationSec) >= 20)
     .sort(
       (a, b) =>
         scoreLrclibCandidate(b, cleanTitle, cleanArtist, durationSec) -
@@ -323,6 +358,7 @@ export async function fetchLyricsCascade(track: Track): Promise<LyricsData> {
     synced: parseLrc(best.syncedLyrics),
     plain: best.plainLyrics || null,
     syncedRaw: best.syncedLyrics || null,
+    lrcDurationSec: typeof best.duration === 'number' && best.duration > 0 ? best.duration : null,
     instrumental: best.instrumental,
     candidates,
     activeCandidateIndex: 0,

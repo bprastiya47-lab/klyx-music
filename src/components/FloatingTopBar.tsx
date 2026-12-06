@@ -189,9 +189,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
 
   return (
     <>
-      {/* MOBILE TOP BAR (Shown on Search / Playlists / Social / Offline; Home uses its own mobile header) */}
-      {activeTab !== 'home' && (
-        <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#060606]/90 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
+      {/* MOBILE TOP BAR (Single unified header across Home, Search, Playlists, Social, Offline) */}
+      <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#060606]/90 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -267,7 +266,6 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             )}
           </div>
         </header>
-      )}
 
       {/* DESKTOP TOP BAR (h-14: Quick Search + Category Pills + Profile Pill + Settings Gear) */}
       <header

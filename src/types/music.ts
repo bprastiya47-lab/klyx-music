@@ -168,6 +168,7 @@ export interface LyricsData {
   synced: SyncedLyricLine[];
   plain: string | null;
   syncedRaw?: string | null;
+  lrcDurationSec?: number | null;
   instrumental?: boolean;
   fromOffline?: boolean;
   candidates?: LyricsCandidate[];

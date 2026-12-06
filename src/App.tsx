@@ -1420,7 +1420,10 @@ export default function App() {
         const isAbort = err instanceof DOMException && err.name === 'AbortError';
         if (!silent && !isAbort) {
           const msg = err instanceof Error ? err.message : 'Gagal mengunduh lagu.';
-          showToast(`Gagal simpan offline: ${msg}`);
+          // Never spam raw Capacitor web-unimplemented plugin errors over lyrics on web browsers
+          if (!/TaktPlayer.*not implemented on web|plugin is not implemented/i.test(msg)) {
+            showToast(`Gagal simpan offline: ${msg}`);
+          }
         }
         return false;
       }
@@ -2318,6 +2321,7 @@ export default function App() {
                   language={preferences.language}
                   regionCode={preferences.regionCode}
                   activeCategoryMode={searchFilterMode}
+                  activeTopCategory={activeTopCategory}
                   savedSession={savedSession}
                   onResumeSavedSession={handleResumeSavedSession}
                   onDismissSavedSession={handleDismissSavedSession}

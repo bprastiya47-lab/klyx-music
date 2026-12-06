@@ -60,6 +60,13 @@ import {
   transposeChord,
   type TimedMoment,
 } from '../services/lyricsAndChords';
+import {
+  cleanLyricQueryTitle,
+  computeSeekTimeForLyricSec,
+  findActiveLyricIndex,
+  formatOffsetLabel,
+  isLikelyRemixTrack,
+} from '../services/lyricsEngine';
 import { LyricsFullscreenView } from './LyricsFullscreenView';
 import {
   dismissIosScreenNote,
@@ -355,19 +362,42 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     [track]
   );
 
+  const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(player.currentTime);
+  const [inlineLyricUserScrolling, setInlineLyricUserScrolling] = useState(false);
+  const inlineScrollTimerRef = useRef<number | null>(null);
+  const [inlineManualQuery, setInlineManualQuery] = useState('');
+  const [inlineManualFeedback, setInlineManualFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLiveLyricTimeSec(player.getPlaybackTime());
+  }, [player, player.currentTime, player.isPlaying]);
+
+  useEffect(() => {
+    if (!expanded || !player.isPlaying) return;
+    const interval = window.setInterval(() => {
+      const t = player.getPlaybackTime();
+      if (Number.isFinite(t)) setLiveLyricTimeSec(t);
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [expanded, player, player.isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      if (inlineScrollTimerRef.current) window.clearTimeout(inlineScrollTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!track) return;
+    setInlineManualQuery(cleanLyricQueryTitle(track.title, track.artist));
+    setInlineManualFeedback(null);
+  }, [track]);
+
   const activeLyricIndex = useMemo(() => {
     const synced = player.lyrics?.synced;
     if (!synced || synced.length === 0) return -1;
-    let idx = -1;
-    for (let i = 0; i < synced.length; i++) {
-      if (player.currentTime + 0.25 >= synced[i].time) {
-        idx = i;
-      } else {
-        break;
-      }
-    }
-    return idx;
-  }, [player.currentTime, player.lyrics?.synced]);
+    return findActiveLyricIndex(synced, liveLyricTimeSec, player.lyricOffsetMs);
+  }, [liveLyricTimeSec, player.lyricOffsetMs, player.lyrics?.synced]);
 
   const safeAccentColor = useMemo(
     () => ensureAccessibleColor('#FFFFFF', '#090909'),
@@ -400,12 +430,12 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const artworkSwipeRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if ((!expanded && !lyricsFullscreen) || activeLyricIndex < 0) return;
+    if ((!expanded && !lyricsFullscreen) || activeLyricIndex < 0 || inlineLyricUserScrolling) return;
     activeLyricRef.current?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [activeLyricIndex, expanded, lyricsFullscreen]);
+  }, [activeLyricIndex, expanded, inlineLyricUserScrolling, lyricsFullscreen]);
 
   if (!track) return null;
 
@@ -1571,6 +1601,48 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {/* Per-Track Lyric Sync Calibration Pills (-0.5s / Sync 0.0s / +0.5s) */}
+                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-1.5 py-1 text-[11px] font-mono tabular-nums">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              player.adjustLyricOffset(-500);
+                            }}
+                            aria-label="Majukan lirik 0.5 detik"
+                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer"
+                          >
+                            -0.5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              player.resetLyricOffset();
+                            }}
+                            title="Reset offset lirik ke 0.0s"
+                            aria-label="Reset offset lirik"
+                            className={`px-2 h-6 rounded-md font-bold cursor-pointer whitespace-nowrap ${
+                              player.lyricOffsetMs !== 0
+                                ? 'bg-[#B8F21D] text-[#060606]'
+                                : 'text-zinc-200 hover:text-white'
+                            }`}
+                          >
+                            Sync {formatOffsetLabel(player.lyricOffsetMs)}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              player.adjustLyricOffset(500);
+                            }}
+                            aria-label="Tunda lirik 0.5 detik"
+                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer"
+                          >
+                            +0.5s
+                          </button>
+                        </div>
+
                         <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-2 py-1 text-[11px] font-mono tabular-nums">
                           <button
                             type="button"
@@ -1645,7 +1717,23 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </div>
 
                     {/* Scrollable Lyrics Body with Smooth Auto-Scroll Centering */}
-                    <div className="max-h-[300px] lg:max-h-[400px] overflow-y-auto space-y-3 pr-2 no-scrollbar">
+                    <div
+                      onWheel={() => {
+                        setInlineLyricUserScrolling(true);
+                        if (inlineScrollTimerRef.current) window.clearTimeout(inlineScrollTimerRef.current);
+                        inlineScrollTimerRef.current = window.setTimeout(() => {
+                          setInlineLyricUserScrolling(false);
+                        }, 6000);
+                      }}
+                      onTouchMove={() => {
+                        setInlineLyricUserScrolling(true);
+                        if (inlineScrollTimerRef.current) window.clearTimeout(inlineScrollTimerRef.current);
+                        inlineScrollTimerRef.current = window.setTimeout(() => {
+                          setInlineLyricUserScrolling(false);
+                        }, 6000);
+                      }}
+                      className="max-h-[300px] lg:max-h-[400px] overflow-y-auto space-y-3 pr-2 no-scrollbar"
+                    >
                       {player.lyricsLoading ? (
                         <div className="py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
                           <XKilatLoader variant="mini" size={16} />
@@ -1666,7 +1754,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               type="button"
                               onClick={() => {
                                 triggerHaptic(6);
-                                player.seekTo(line.time);
+                                setInlineLyricUserScrolling(false);
+                                player.seekTo(
+                                  computeSeekTimeForLyricSec(line.time, player.lyricOffsetMs)
+                                );
                               }}
                               className={`block w-full text-left rounded-xl px-2.5 py-1.5 transition-colors duration-200 cursor-pointer ${
                                 isActive
@@ -1707,11 +1798,46 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             ))}
                         </div>
                       ) : (
-                        <p className="py-10 text-center text-sm text-zinc-400 leading-relaxed">
-                          {player.lyrics?.instrumental
-                            ? 'Trek instrumental — nikmati spektrum audio penuh.'
-                            : 'Lirik belum tersedia untuk lagu ini.'}
-                        </p>
+                        <div className="py-8 text-center space-y-3 max-w-sm mx-auto">
+                          <p className="text-sm text-zinc-300 leading-relaxed">
+                            {player.lyrics?.instrumental
+                              ? 'Trek instrumental — nikmati spektrum audio penuh.'
+                              : isLikelyRemixTrack(track.title, track.artist)
+                                ? 'Lirik tidak tersedia untuk versi remix ini — Cari Lirik Manual'
+                                : 'Lirik belum tersedia untuk lagu ini — Cari Lirik Manual'}
+                          </p>
+                          {!player.lyrics?.instrumental && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                setInlineManualFeedback(null);
+                                const ok = await player.searchLyricsManual(inlineManualQuery);
+                                if (!ok) {
+                                  setInlineManualFeedback('Lirik tidak ditemukan untuk judul tersebut.');
+                                }
+                              }}
+                              className="flex items-center gap-2"
+                            >
+                              <input
+                                type="text"
+                                value={inlineManualQuery}
+                                onChange={(e) => setInlineManualQuery(e.target.value)}
+                                placeholder="Ketik judul lagu asli..."
+                                className="flex-1 h-9 px-3 rounded-xl bg-[#0B0D0C] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#B8F21D]"
+                              />
+                              <button
+                                type="submit"
+                                disabled={player.lyricsLoading || inlineManualQuery.trim().length < 2}
+                                className="h-9 px-3.5 rounded-xl bg-[#B8F21D] text-[#060606] text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+                              >
+                                Cari
+                              </button>
+                            </form>
+                          )}
+                          {inlineManualFeedback && (
+                            <p className="text-xs text-amber-300">{inlineManualFeedback}</p>
+                          )}
+                        </div>
                       )}
                     </div>
 

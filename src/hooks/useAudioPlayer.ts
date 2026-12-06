@@ -45,6 +45,13 @@ import {
   resolveFullPlayback,
 } from '../services/musicEngine';
 import {
+  estimateSmartMvIntroOffsetMs,
+  hasSavedTrackLyricOffset,
+  loadTrackLyricOffsetMs,
+  saveTrackLyricOffsetMs,
+  searchManualLrclibLyrics,
+} from '../services/lyricsEngine';
+import {
   cachePlayedAudioInBackground,
   getCachedAudioBlobUrl,
   invalidateCachedResolvedStream,
@@ -222,6 +229,10 @@ export interface AudioPlayerController {
   replaceUpcomingQueue: (tracks: Track[]) => void;
   deduplicateQueue: () => number;
   selectLyricsCandidate: (index: number) => void;
+  lyricOffsetMs: number;
+  adjustLyricOffset: (deltaMs: number) => void;
+  resetLyricOffset: () => void;
+  searchLyricsManual: (query: string) => Promise<boolean>;
   jumpToQueueIndex: (index: number) => Promise<void>;
   // EQ & DSP Pro
   setEqEnabled: (enabled: boolean) => void;
@@ -318,6 +329,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [dspMode, setDspMode] = useState<DspMode>('live');
   const [ambientColor, setAmbientColor] = useState<string>('255, 255, 255');
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
+  const [lyricOffsetMs, setLyricOffsetMs] = useState(0);
   const [lyricsLoading, setLyricsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastTrackDiagnostic, setLastTrackDiagnostic] = useState<TrackDiagnosticReport | null>(null);
@@ -2607,10 +2619,54 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         synced: parseLrc(chosen.syncedLyrics),
         plain: chosen.plainLyrics || null,
         syncedRaw: chosen.syncedLyrics || null,
+        lrcDurationSec: typeof chosen.duration === 'number' && chosen.duration > 0 ? chosen.duration : null,
         instrumental: chosen.instrumental,
         activeCandidateIndex: index,
       };
     });
+  }, []);
+
+  useEffect(() => {
+    if (!currentTrack) {
+      setLyricOffsetMs(0);
+      return;
+    }
+    if (hasSavedTrackLyricOffset(currentTrack.id)) {
+      setLyricOffsetMs(loadTrackLyricOffsetMs(currentTrack.id));
+      return;
+    }
+    const smartOffset = estimateSmartMvIntroOffsetMs({
+      trackTitle: currentTrack.title,
+      trackDurationSec: duration > 0 ? duration : currentTrack.duration,
+      lrcDurationSec: lyrics?.lrcDurationSec ?? null,
+    });
+    setLyricOffsetMs(smartOffset);
+  }, [currentTrack, duration, lyrics?.lrcDurationSec]);
+
+  const adjustLyricOffset = useCallback((deltaMs: number) => {
+    const trackId = activeTrackRef.current?.id;
+    setLyricOffsetMs((prev) => saveTrackLyricOffsetMs(trackId, prev + deltaMs));
+  }, []);
+
+  const resetLyricOffset = useCallback(() => {
+    const trackId = activeTrackRef.current?.id;
+    setLyricOffsetMs(saveTrackLyricOffsetMs(trackId, 0));
+  }, []);
+
+  const searchLyricsManual = useCallback(async (query: string): Promise<boolean> => {
+    const cleaned = query.trim();
+    if (cleaned.length < 2) return false;
+    setLyricsLoading(true);
+    try {
+      const result = await searchManualLrclibLyrics(cleaned, parseLrc);
+      if (result.synced.length > 0 || result.plain) {
+        setLyrics(result);
+        return true;
+      }
+      return false;
+    } finally {
+      setLyricsLoading(false);
+    }
   }, []);
 
   const jumpToQueueIndex = useCallback(
@@ -2721,7 +2777,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           // Ignore
         }
       }
-    }, 300);
+    }, 100);
     return () => window.clearInterval(interval);
   }, [isPlaying, syncMediaSessionPosition]);
 
@@ -3109,6 +3165,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     replaceUpcomingQueue,
     deduplicateQueue,
     selectLyricsCandidate,
+    lyricOffsetMs,
+    adjustLyricOffset,
+    resetLyricOffset,
+    searchLyricsManual,
     jumpToQueueIndex,
     setEqEnabled,
     setEqBandGain,

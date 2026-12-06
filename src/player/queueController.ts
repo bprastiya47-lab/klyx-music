@@ -1,5 +1,94 @@
 import type { Track } from '../types/music';
+import { computeStrictTitleOverlap } from '../services/lyricsEngine';
 import { canonicalTitleKey, normalizeTrackMetadata } from '../utils/musicPsychology';
+
+export const AUTO_QUEUE_MIN_DURATION_SEC = 90;
+export const AUTO_QUEUE_MAX_DURATION_SEC = 360;
+
+const CHANNEL_OR_LABEL_RE =
+  /\b(music|musik|official|channel|records|entertainment|production|studio|tv|vevo|topic|live|cover|remix|rmx|dj)\b/i;
+
+/**
+ * Normalizes a track's core song title by stripping artist prefixes, trailing channel/label
+ * suffixes (e.g. "- WSA MUSIC"), DJ/Remix/Cover/Live/Official tags, and bracketed noise
+ * so "Kartonyono Medot Janji - WSA MUSIC" and "Nella Kharisma - Kartonyono Medot Janji"
+ * collapse to the exact same key ("kartonyono medot janji").
+ */
+export function extractCoreSongTitleKey(rawTitle: string, rawArtist = ''): string {
+  let cleaned = (rawTitle || '')
+    .replace(/\s*[\(\[\{【（][^)\]}】）]*[\)\]\}】）]/g, ' ')
+    .replace(/\s*[\|•·]\s*.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const artistKey = canonicalTitleKey(rawArtist || '');
+  const parts = cleaned
+    .split(/\s+[-–—]\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 2) {
+    const first = parts[0];
+    const last = parts[parts.length - 1];
+    const firstKey = canonicalTitleKey(first);
+    const lastKey = canonicalTitleKey(last);
+
+    const firstIsArtistOrChannel =
+      (artistKey.length >= 2 &&
+        (firstKey === artistKey || firstKey.includes(artistKey) || artistKey.includes(firstKey))) ||
+      CHANNEL_OR_LABEL_RE.test(first);
+    const lastIsArtistOrChannel =
+      (artistKey.length >= 2 &&
+        (lastKey === artistKey || lastKey.includes(artistKey) || artistKey.includes(lastKey))) ||
+      CHANNEL_OR_LABEL_RE.test(last);
+
+    if (lastIsArtistOrChannel && !firstIsArtistOrChannel) {
+      cleaned = parts.slice(0, -1).join(' ');
+    } else if (firstIsArtistOrChannel && !lastIsArtistOrChannel) {
+      cleaned = parts.slice(1).join(' ');
+    } else {
+      const norm = normalizeTrackMetadata(cleaned, rawArtist);
+      cleaned = norm.cleanTitle || cleaned;
+    }
+  }
+
+  return canonicalTitleKey(
+    cleaned.replace(
+      /\b(mengkane|jedag\s*jedug|funkot|fvnky|style\s*enaff|bass\s*beton|full\s*bass|bass\s*glerr|horeg|koplo|dangdut|campursari|rmx|feat\.?|ft\.?)\b/gi,
+      ' '
+    )
+  );
+}
+
+export function hasCoreSongMatch(
+  candidateKey: string,
+  existingKeys: Iterable<string>
+): boolean {
+  if (!candidateKey || candidateKey.length < 4) return false;
+  for (const existing of existingKeys) {
+    if (!existing || existing.length < 4) continue;
+    if (existing === candidateKey) return true;
+    if (computeStrictTitleOverlap(existing, candidateKey) >= 0.75) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Enforces the 90s–360s (1:30–6:00) duration cap for auto-queued tracks so 7-minute
+ * extended medleys/classics or tiny clips never stall the queue.
+ */
+export function isAutoQueueDurationValid(track: Track): boolean {
+  if (!track || track.source === 'radio') return true;
+  if (typeof track.duration !== 'number' || !Number.isFinite(track.duration) || track.duration <= 0) {
+    return true;
+  }
+  return (
+    track.duration >= AUTO_QUEUE_MIN_DURATION_SEC &&
+    track.duration <= AUTO_QUEUE_MAX_DURATION_SEC
+  );
+}
 
 export interface QueueState {
   items: Track[];
@@ -179,19 +268,20 @@ export function appendSmartQueueTracks(
 
   const seenTitles = new Set<string>();
   for (const tr of state.items) {
-    const k = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    const k = extractCoreSongTitleKey(tr.title, tr.artist);
     if (k.length >= 4) seenTitles.add(k);
   }
   for (const title of recentHistoryTitles) {
-    const k = normalizeTrackMetadata(title, '').canonicalKey || canonicalTitleKey(title);
+    const k = extractCoreSongTitleKey(title, '');
     if (k.length >= 4) seenTitles.add(k);
   }
 
   const uniqueAdditions: Track[] = [];
   for (const tr of additions) {
     if (!tr || seenIds.has(tr.id)) continue;
-    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
-    if (key.length >= 4 && seenTitles.has(key)) continue;
+    if (!isAutoQueueDurationValid(tr)) continue;
+    const key = extractCoreSongTitleKey(tr.title, tr.artist);
+    if (hasCoreSongMatch(key, seenTitles)) continue;
     seenIds.add(tr.id);
     if (key.length >= 4) seenTitles.add(key);
     uniqueAdditions.push(tr);
@@ -216,13 +306,13 @@ export function replaceUpcomingQueue(state: QueueState, upcoming: Track[]): Queu
   const kept = state.items.slice(0, state.currentIndex + 1);
   const keptIds = new Set(kept.map((t) => t.id));
   const keptTitles = new Set(
-    kept.map((t) => normalizeTrackMetadata(t.title, t.artist).canonicalKey).filter(Boolean)
+    kept.map((t) => extractCoreSongTitleKey(t.title, t.artist)).filter((k) => k.length >= 4)
   );
   const filteredUpcoming: Track[] = [];
   for (const tr of upcoming) {
-    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (keptIds.has(tr.id)) continue;
-    if (key.length >= 4 && keptTitles.has(key)) continue;
+    if (hasCoreSongMatch(key, keptTitles)) continue;
     keptIds.add(tr.id);
     if (key.length >= 4) keptTitles.add(key);
     filteredUpcoming.push(tr);
@@ -247,7 +337,7 @@ export function deduplicateQueue(state: QueueState): { next: QueueState; removed
   const seenKeys = new Set<string>();
   if (currentTrack) {
     seenIds.add(currentTrack.id);
-    const ck = normalizeTrackMetadata(currentTrack.title, currentTrack.artist).canonicalKey;
+    const ck = extractCoreSongTitleKey(currentTrack.title, currentTrack.artist);
     if (ck.length >= 4) seenKeys.add(ck);
   }
 
@@ -260,8 +350,8 @@ export function deduplicateQueue(state: QueueState): { next: QueueState; removed
       nextItems.push(tr);
       return;
     }
-    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
-    if (seenIds.has(tr.id) || (key.length >= 4 && seenKeys.has(key))) {
+    const key = extractCoreSongTitleKey(tr.title, tr.artist);
+    if (seenIds.has(tr.id) || hasCoreSongMatch(key, seenKeys)) {
       return;
     }
     seenIds.add(tr.id);
@@ -319,14 +409,14 @@ export function filterQueueAgainstListenHistory(
   const seenIds = new Set<string>(playedHistoryIds);
   const seenKeys = new Set<string>();
   for (const t of playedTitles) {
-    const k = normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t);
+    const k = extractCoreSongTitleKey(t, '');
     if (k.length >= 4) seenKeys.add(k);
   }
   const result: Track[] = [];
   for (const tr of candidates) {
     if (seenIds.has(tr.id)) continue;
-    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
-    if (key.length >= 4 && seenKeys.has(key)) continue;
+    const key = extractCoreSongTitleKey(tr.title, tr.artist);
+    if (hasCoreSongMatch(key, seenKeys)) continue;
     seenIds.add(tr.id);
     if (key.length >= 4) seenKeys.add(key);
     result.push(tr);

@@ -30,17 +30,21 @@ export interface LrclibCandidateLike {
 }
 
 export const MIN_LYRICS_MATCH_SCORE = 42;
+export const STRICT_TITLE_SIMILARITY_MIN = 0.6;
 
 const BRACKET_NOISE_RE =
-  /\s*[\(\[\{【（][^)\]}】）]*(official|video|mv|m\/v|audio|lyric|lirik|lyrics|visualizer|hd|4k|uhd|remaster|live|acoustic|akustik|karaoke|instrumental|cover|remix|dj|slowed|reverb|sped\s*up|nightcore|tiktok|viral|full\s*bass|bass\s*glerr|koplo|dangdut|feat\.?|ft\.?|featuring|prod\.?|explicit|clean|version|versi|clip|music)[^)\]}】）]*[\)\]\}】）]/gi;
+  /\s*[\(\[\{【（][^)\]}】）]*[\)\]\}】）]/g;
 
-const TRAILING_PIPE_NOISE_RE =
-  /\s*[\|•·—–]\s*(official|music|musik|video|audio|lirik|lyrics|dc\s*musik|live|remix|cover|viral|tiktok|full\s*bass|channel|vevo|topic).*$/i;
+const TRAILING_PIPE_BY_NOISE_RE =
+  /\s*[\|•·]\s*(?:by\b|official|music|musik|video|audio|lirik|lyrics|dc\s*musik|live|remix|rmx|cover|viral|tiktok|full\s*bass|bass\s*beton|style\s*enaff|channel|vevo|topic|dj\b).*$/i;
+
+const TRAILING_BY_REMIXER_RE =
+  /\s+\bby\s+[a-z0-9._\-\s]{2,40}$/i;
 
 const FEAT_INLINE_RE = /\s+(?:feat\.?|ft\.?|featuring|with)\s+[^-\(\[\|]+/gi;
 
 const REMIX_PREFIX_SUFFIX_RE =
-  /(?:^\s*dj\s+|\b(?:dj|remix|slowed(?:\s*\+\s*reverb)?|reverb|sped\s*up|speed\s*up|nightcore|full\s*bass|bass\s*glerr|jedag\s*jedug|jj|koplo|dangdut\s*koplo|viral\s*tiktok|tiktok\s*viral|tik\s*tok|cover|live|acoustic|akustik|mashup|bootleg|edit|breakbeat|funkot|fvnky)\b)/gi;
+  /(?:^\s*dj\s+|\b(?:dj|remix|rmx|style\s*enaff|enaff|bass\s*beton|slowed(?:\s*\+\s*reverb)?|reverb|sped\s*up|speed\s*up|nightcore|full\s*bass|bass\s*glerr|jedag\s*jedug|jj|koplo|dangdut\s*koplo|viral\s*tiktok|tiktok\s*viral|tik\s*tok|official\s+music\s+video|official\s+lyric\s+video|official\s+video|official\s+audio|lyric\s+video|music\s+video|cover|live|acoustic|akustik|mashup|bootleg|edit|breakbeat|funkot|fvnky)\b)/gi;
 
 const EMOJI_RE =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu;
@@ -99,27 +103,66 @@ export function splitArtists(rawArtist: string): string[] {
 
 function cleanBaseTitle(rawTitle: string): string {
   let t = stripOuterQuotesAndEmoji(rawTitle || '');
-  // Repeatedly strip bracketed noise blocks
-  for (let i = 0; i < 3; i++) {
+  // Repeatedly strip bracketed noise blocks `[...]` / `(...)`
+  for (let i = 0; i < 4; i++) {
     const next = t.replace(BRACKET_NOISE_RE, ' ').trim();
     if (next === t) break;
     t = next;
   }
   t = t
-    .replace(TRAILING_PIPE_NOISE_RE, '')
+    .replace(TRAILING_PIPE_BY_NOISE_RE, '')
+    .replace(/\s*\|\s*.*$/, '')
+    .replace(TRAILING_BY_REMIXER_RE, '')
     .replace(FEAT_INLINE_RE, '')
-    .replace(/\s+-\s*$/, '')
+    .replace(/\s+[-–—]\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
   return t;
 }
 
-function stripRemixWords(title: string): string {
+export function stripRemixWords(title: string): string {
   return title
     .replace(REMIX_PREFIX_SUFFIX_RE, ' ')
     .replace(/\s*[-–—|+]+\s*/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Strips all DJ/remix/pipe/bracket/video noise from a raw track title and returns
+ * a clean searchable title string (e.g. "DJ I WILL BE FINE - WIRO | BY FIRA RMX" -> "I WILL BE FINE").
+ */
+export function cleanLyricQueryTitle(rawTitle: string, rawArtist = ''): string {
+  const variants = cleanTitleVariants(rawTitle, rawArtist);
+  return variants[0]?.title || stripRemixWords(cleanBaseTitle(rawTitle)) || cleanBaseTitle(rawTitle);
+}
+
+/**
+ * Strict word-level Jaccard similarity gate (>= 0.6 required) between a cleaned query title
+ * and a candidate lyrics track title. Prevents unrelated lyrics (e.g. "Sa Su Kasih Hati")
+ * from ever attaching to "I Will Be Fine".
+ */
+export function computeStrictTitleOverlap(
+  queryTitle: string,
+  candidateTitle: string
+): number {
+  const cleanQ = stripRemixWords(cleanBaseTitle(queryTitle)) || cleanBaseTitle(queryTitle);
+  const cleanC = stripRemixWords(cleanBaseTitle(candidateTitle)) || cleanBaseTitle(candidateTitle);
+  const nq = normalizeTextForMatch(cleanQ);
+  const nc = normalizeTextForMatch(cleanC);
+  if (!nq || !nc) return 0;
+  if (nq === nc) return 1;
+
+  const setQ = new Set(nq.split(' ').filter(Boolean));
+  const setC = new Set(nc.split(' ').filter(Boolean));
+  if (setQ.size === 0 || setC.size === 0) return 0;
+
+  let inter = 0;
+  for (const tok of setQ) {
+    if (setC.has(tok)) inter++;
+  }
+  const union = setQ.size + setC.size - inter;
+  return union > 0 ? inter / union : 0;
 }
 
 /**
@@ -143,8 +186,9 @@ export function cleanTitleVariants(rawTitle: string, rawArtist: string): Cleaned
 
   const baseTitle = cleanBaseTitle(rawTitle);
   const primaryArtist = cleanPrimaryArtist(rawArtist);
+  const isDjPrefixed = /^\s*dj\b/i.test(baseTitle);
 
-  // Check if title embeds "Artist - Song"
+  // Check if title embeds "Artist - Song" or "DJ Song - Remixer"
   let embeddedArtist = '';
   let embeddedTitle = '';
   const dashSplit = baseTitle.split(/\s+[-–—]\s+/);
@@ -153,23 +197,51 @@ export function cleanTitleVariants(rawTitle: string, rawArtist: string): Cleaned
     const right = dashSplit.slice(1).join(' - ').trim();
     if (left.length >= 2 && right.length >= 2) {
       const normLeft = normalizeTextForMatch(left);
+      const normRight = normalizeTextForMatch(right);
       const normPrimary = normalizeTextForMatch(primaryArtist);
-      // If left matches artist or artist looks like a generic/channel name, extract right as title
-      if (
+      const leftClean = stripRemixWords(left);
+      const rightClean = stripRemixWords(right);
+
+      if (isDjPrefixed && leftClean.length >= 2) {
+        // DJ-prefixed YouTube titles follow "DJ <Song Title> - <Remixer/Producer>"
+        // e.g. "DJ I WILL BE FINE - WIRO | BY FIRA RMX" -> title "I WILL BE FINE", artist "WIRO"
+        embeddedTitle = leftClean;
+        embeddedArtist = rightClean || cleanPrimaryArtist(right);
+      } else if (
         (normPrimary && (normLeft === normPrimary || normLeft.includes(normPrimary) || normPrimary.includes(normLeft))) ||
         !normPrimary ||
-        /(musik|music|official|channel|records|dj|remix|tv|entertainment|studio)/i.test(rawArtist)
+        /(musik|music|official|channel|records|dj|remix|rmx|tv|entertainment|studio)/i.test(rawArtist)
       ) {
-        embeddedArtist = cleanPrimaryArtist(left);
-        embeddedTitle = right;
+        // Heuristic: if right is a single short remixer/producer token and left is a multi-word phrase
+        // while artist is a remix channel, prefer left as title unless left matches primary artist
+        const leftWords = normLeft.split(' ').filter(Boolean).length;
+        const rightWords = normRight.split(' ').filter(Boolean).length;
+        if (
+          /(dj|remix|rmx)/i.test(rawArtist) &&
+          leftWords >= 3 &&
+          rightWords === 1 &&
+          normLeft !== normPrimary
+        ) {
+          embeddedTitle = leftClean || left;
+          embeddedArtist = rightClean || right;
+        } else {
+          embeddedArtist = cleanPrimaryArtist(left);
+          embeddedTitle = right;
+        }
       }
     }
   }
 
   // Variant 1: Clean exact title + primary artist (or extracted Artist - Song)
   if (embeddedTitle && embeddedArtist) {
-    push(embeddedTitle, embeddedArtist, 'exact-clean');
-    push(baseTitle, primaryArtist, 'artist-split');
+    const cleanEmbeddedTitle = stripRemixWords(embeddedTitle) || embeddedTitle;
+    push(cleanEmbeddedTitle, embeddedArtist, 'exact-clean');
+    if (isDjPrefixed) {
+      push(cleanEmbeddedTitle, '', 'remix-stripped');
+      push(`${cleanEmbeddedTitle} ${embeddedArtist}`.trim(), '', 'artist-split');
+    } else {
+      push(baseTitle, primaryArtist, 'artist-split');
+    }
   } else {
     push(baseTitle, primaryArtist, 'exact-clean');
   }
@@ -273,16 +345,26 @@ export function scoreCandidate(
   const hasPlain = Boolean(candidate.plainLyrics && candidate.plainLyrics.trim().length >= 16);
   if (!hasSynced && !hasPlain && !candidate.instrumental) return -100;
 
+  const cleanedVariants = cleanTitleVariants(query.title, query.artist);
+  const primaryCleanedTitle = cleanedVariants[0]?.title || stripRemixWords(cleanBaseTitle(query.title)) || cleanBaseTitle(query.title);
   const qTitleClean = stripRemixWords(cleanBaseTitle(query.title)) || cleanBaseTitle(query.title);
   const cTitleClean = cleanBaseTitle(candidate.trackName || '');
 
+  // Strict Title Similarity Gate (>= 0.6 Jaccard word overlap):
+  // Never attach unrelated lyrics (e.g. "Sa Su Kasih Hati") to "I Will Be Fine".
+  const strictOverlap = Math.max(
+    computeStrictTitleOverlap(primaryCleanedTitle, cTitleClean),
+    computeStrictTitleOverlap(qTitleClean, cTitleClean)
+  );
+  if (strictOverlap < STRICT_TITLE_SIMILARITY_MIN) {
+    return -100;
+  }
+
   const titleSim = Math.max(
-    tokenSimilarity(cleanBaseTitle(query.title), cTitleClean),
+    strictOverlap,
+    tokenSimilarity(primaryCleanedTitle, cTitleClean),
     tokenSimilarity(qTitleClean, stripRemixWords(cTitleClean) || cTitleClean)
   );
-
-  // If title similarity is near zero, reject immediately
-  if (titleSim < 0.28) return Math.round(titleSim * 25 - 30);
 
   let score = titleSim * 48;
 

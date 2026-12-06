@@ -30,6 +30,14 @@ import {
   type GuitarChordDiagram,
   type TimedMoment,
 } from '../services/lyricsAndChords';
+import {
+  cleanLyricQueryTitle,
+  computeEffectiveLyricTimeSec,
+  computeSeekTimeForLyricSec,
+  findActiveLyricIndex,
+  formatOffsetLabel,
+  isLikelyRemixTrack,
+} from '../services/lyricsEngine';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 
@@ -238,7 +246,25 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const manualScrollTimerRef = useRef<number | null>(null);
 
+  // High-precision rAF clock synced directly to media element / YouTube iframe getPlaybackTime()
+  const [liveTimeSec, setLiveTimeSec] = useState(player.currentTime);
+  const [manualQuery, setManualQuery] = useState('');
+  const [manualSearchFeedback, setManualSearchFeedback] = useState<string | null>(null);
+
   const activeLineRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setLiveTimeSec(player.getPlaybackTime());
+  }, [player, player.currentTime, player.isPlaying]);
+
+  useEffect(() => {
+    if (!open || !player.isPlaying) return;
+    const interval = window.setInterval(() => {
+      const t = player.getPlaybackTime();
+      if (Number.isFinite(t)) setLiveTimeSec(t);
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [open, player, player.isPlaying]);
 
   useEffect(() => {
     setTranspose(initialTranspose);
@@ -252,6 +278,8 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     setSelectedChord(null);
     setUserScrolling(false);
     setVersionPickerOpen(false);
+    setManualQuery(cleanLyricQueryTitle(track.title, track.artist));
+    setManualSearchFeedback(null);
   }, [open, track]);
 
   useEffect(() => {
@@ -265,18 +293,11 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     return buildKaraokeLinesFromLyrics(player.lyrics, player.duration, `${track.id}-${track.title}`);
   }, [player.duration, player.lyrics, track]);
 
+  const effectiveLyricTime = computeEffectiveLyricTimeSec(liveTimeSec, player.lyricOffsetMs);
+
   const activeLineIndex = useMemo(() => {
-    if (karaokeLines.length === 0) return -1;
-    let idx = -1;
-    for (let i = 0; i < karaokeLines.length; i++) {
-      if (player.currentTime + 0.2 >= karaokeLines[i].startSec) {
-        idx = i;
-      } else {
-        break;
-      }
-    }
-    return idx;
-  }, [karaokeLines, player.currentTime]);
+    return findActiveLyricIndex(karaokeLines, liveTimeSec, player.lyricOffsetMs);
+  }, [karaokeLines, liveTimeSec, player.lyricOffsetMs]);
 
   useEffect(() => {
     if (!open || activeLineIndex < 0 || selectMode || userScrolling) return;
@@ -494,6 +515,48 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             </button>
           )}
 
+          {/* Real-Time Lyric Sync Offset Calibration (-0.5s / Sync 0.0s / +0.5s) */}
+          <div className="inline-flex items-center gap-1 px-2 h-8 rounded-full bg-black/40 border border-white/10 text-[11px] font-mono tabular-nums">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                player.adjustLyricOffset(-500);
+              }}
+              aria-label="Majukan sinkronisasi lirik 0.5 detik"
+              className="px-1.5 h-6 rounded-full bg-white/[0.07] hover:bg-white/20 text-white/85 hover:text-white font-semibold cursor-pointer"
+            >
+              -0.5s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                player.resetLyricOffset();
+              }}
+              title="Reset offset lirik ke 0.0s"
+              aria-label="Reset offset lirik"
+              className={`px-2 h-6 rounded-full font-bold cursor-pointer whitespace-nowrap ${
+                player.lyricOffsetMs !== 0
+                  ? 'bg-[#B8F21D] text-[#060606]'
+                  : 'text-white/80 hover:text-white'
+              }`}
+            >
+              Sync {formatOffsetLabel(player.lyricOffsetMs)}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                player.adjustLyricOffset(500);
+              }}
+              aria-label="Tunda sinkronisasi lirik 0.5 detik"
+              className="px-1.5 h-6 rounded-full bg-white/[0.07] hover:bg-white/20 text-white/85 hover:text-white font-semibold cursor-pointer"
+            >
+              +0.5s
+            </button>
+          </div>
+
           {chordMode && (
             <div className="ml-auto inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-black/40 border border-white/10 text-xs font-mono">
               <span className="text-white/60">Nada</span>
@@ -582,12 +645,43 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         )}
         <div className="max-w-2xl mx-auto space-y-6 pb-20">
           {karaokeLines.length === 0 ? (
-            <div className="py-20 text-center space-y-2">
-              <p className="text-base font-semibold text-white/75">
+            <div className="py-16 text-center space-y-4 max-w-md mx-auto">
+              <p className="text-base font-semibold text-white/80">
                 {player.lyrics?.instrumental
                   ? 'Lagu instrumental — nikmati alunan musiknya.'
-                  : 'Lirik belum tersedia untuk lagu ini.'}
+                  : isLikelyRemixTrack(track.title, track.artist)
+                    ? 'Lirik tidak tersedia untuk versi remix ini — Cari Lirik Manual'
+                    : 'Lirik belum tersedia untuk lagu ini — Cari Lirik Manual'}
               </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setManualSearchFeedback(null);
+                  const ok = await player.searchLyricsManual(manualQuery);
+                  if (!ok) {
+                    setManualSearchFeedback('Lirik tidak ditemukan untuk kata kunci tersebut.');
+                  }
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={manualQuery}
+                  onChange={(e) => setManualQuery(e.target.value)}
+                  placeholder="Ketik judul asli lagu..."
+                  className="flex-1 h-10 px-3.5 rounded-full bg-[#141414] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#B8F21D]"
+                />
+                <button
+                  type="submit"
+                  disabled={player.lyricsLoading || manualQuery.trim().length < 2}
+                  className="h-10 px-4 rounded-full bg-[#B8F21D] text-[#060606] text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {player.lyricsLoading ? 'Mencari...' : 'Cari Lirik'}
+                </button>
+              </form>
+              {manualSearchFeedback && (
+                <p className="text-xs text-amber-300">{manualSearchFeedback}</p>
+              )}
               <p className="text-xs text-white/45">
                 Kamu tetap bisa menandai momen favorit di bawah.
               </p>
@@ -611,7 +705,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     if (selectMode) {
                       toggleSelectLine(idx);
                     } else {
-                      player.seekTo(line.startSec);
+                      player.seekTo(
+                        computeSeekTimeForLyricSec(line.startSec, player.lyricOffsetMs)
+                      );
                     }
                   }}
                   role="button"
@@ -620,7 +716,10 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       if (selectMode) toggleSelectLine(idx);
-                      else player.seekTo(line.startSec);
+                      else
+                        player.seekTo(
+                          computeSeekTimeForLyricSec(line.startSec, player.lyricOffsetMs)
+                        );
                     }
                   }}
                   className={`group rounded-2xl px-4 py-3 transition-all duration-300 cursor-pointer select-none ${
@@ -676,9 +775,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     >
                       {isActive && line.words.length > 0
                         ? line.words.map((w, wi) => {
-                            const lit = player.currentTime >= w.startSec;
+                            const lit = effectiveLyricTime >= w.startSec;
                             const activeWord =
-                              player.currentTime >= w.startSec && player.currentTime <= w.endSec + 0.15;
+                              effectiveLyricTime >= w.startSec && effectiveLyricTime <= w.endSec + 0.15;
                             return (
                               <span
                                 key={`w-${wi}`}

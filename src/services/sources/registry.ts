@@ -287,13 +287,22 @@ export async function resolveBestStream(
         (Boolean(t.videoId) || Boolean(t.streamUrl))
     );
     if (mergedPlayable.length > 0) {
-      // Pick closest duration match to official Spotify track length
+      // Prefer Official Audio / Lyric Video / Topic channels over cinematic Music Videos
+      // with long dialogue intros, combined with closest duration match to official track length.
       const targetDur = track.duration || 180;
-      mergedPlayable.sort((a, b) => {
-        const diffA = Math.abs((a.duration || targetDur) - targetDur);
-        const diffB = Math.abs((b.duration || targetDur) - targetDur);
-        return diffA - diffB;
-      });
+      const scoreAudioPref = (t: Track): number => {
+        const hay = `${t.title} ${t.artist} ${t.channelName || ''}`;
+        let bonus = 0;
+        if (/\b(official\s+audio|audio\s+only|lyric\s+video|official\s+lyric|-\s*topic)\b/i.test(hay)) {
+          bonus += 35;
+        }
+        if (/\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(hay)) {
+          bonus -= 25;
+        }
+        const durPenalty = Math.abs((t.duration || targetDur) - targetDur);
+        return bonus - durPenalty;
+      };
+      mergedPlayable.sort((a, b) => scoreAudioPref(b) - scoreAudioPref(a));
       const bestMatch = mergedPlayable[0];
       const resolved = await resolveBestStream(bestMatch, quality, signal, timeoutBudget);
       void setCachedResolvedStream(track.id, quality, resolved);
@@ -303,12 +312,23 @@ export async function resolveBestStream(
 
   // If track is a metadata preview (Deezer/iTunes), first try upgrading it to a full track via search!
   if ((track.source === 'deezer' || track.source === 'itunes') && track.isPreviewOnly) {
-    const upgradeSearch = await searchAllSources(`${track.title} ${track.artist}`, {
-      limit: 4,
+    const upgradeSearch = await searchAllSources(`${track.title} ${track.artist} official audio`, {
+      limit: 6,
       expandUnofficial: false,
       signal,
     }).catch(() => ({ tracks: [] as Track[] }));
-    const fullMatch = upgradeSearch.tracks.find((t) => !t.isPreviewOnly && (t.videoId || t.streamUrl));
+    const playableUpgrades = upgradeSearch.tracks.filter(
+      (t) => !t.isPreviewOnly && (t.videoId || t.streamUrl)
+    );
+    playableUpgrades.sort((a, b) => {
+      const aAudio = /\b(official\s+audio|lyric\s+video|-\s*topic)\b/i.test(`${a.title} ${a.artist}`) ? 1 : 0;
+      const bAudio = /\b(official\s+audio|lyric\s+video|-\s*topic)\b/i.test(`${b.title} ${b.artist}`) ? 1 : 0;
+      if (bAudio !== aAudio) return bAudio - aAudio;
+      const aMv = /\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(a.title) ? 1 : 0;
+      const bMv = /\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(b.title) ? 1 : 0;
+      return aMv - bMv;
+    });
+    const fullMatch = playableUpgrades[0];
     if (fullMatch) {
       return resolveBestStream(fullMatch, quality, signal);
     }

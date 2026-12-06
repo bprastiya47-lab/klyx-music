@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertTriangle,
   Camera,
@@ -33,6 +34,12 @@ import {
   saveUserTrackLyrics,
 } from '../services/lyrics/lyricsStore';
 import { resolveLyrics } from '../services/lyrics/providers';
+import {
+  cleanLyricQueryTitle,
+  computeEffectiveLyricTimeSec,
+  isLikelyRemixTrack,
+  loadTrackLyricOffsetMs,
+} from '../services/lyricsEngine';
 import {
   formatLyricOriginLabel,
   isApproximateOrigin,
@@ -429,12 +436,15 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           return;
         }
 
-        // 3) Run multi-provider lyrics ladder (LRCLIB scored -> YouTube Captions -> Lyrics.ovh)
+        // 3) Run multi-provider lyrics ladder (LRCLIB scored with strict >= 0.6 title gate -> YouTube Captions -> Lyrics.ovh)
+        const rawStudioTitle = primaryStudioTrack?.title || currentTrack?.title || trackTitle;
+        const rawStudioArtist = primaryStudioTrack?.artist || currentTrack?.artist || artist;
+        const cleanedQueryTitle = cleanLyricQueryTitle(rawStudioTitle, rawStudioArtist) || rawStudioTitle;
         const { result } = await resolveLyrics(
           {
             trackId: activeTrackId,
-            title: primaryStudioTrack?.title || currentTrack?.title || trackTitle,
-            artist: primaryStudioTrack?.artist || currentTrack?.artist || artist,
+            title: cleanedQueryTitle,
+            artist: rawStudioArtist,
             album: primaryStudioTrack?.album || currentTrack?.album,
             durationSec: songDuration,
             videoId: primaryStudioTrack?.videoId || currentTrack?.videoId,
@@ -494,13 +504,27 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const syncedLyrics = effectiveSyncedLyrics;
   const hasTimestampedLyrics = effectiveSyncedLyrics.length > 0;
 
+  const activeTrackOffsetMs = useMemo(
+    () => loadTrackLyricOffsetMs(activeTrackId),
+    [activeTrackId]
+  );
+
   const clipLines = useMemo(
-    () => extractClipLyrics(syncedLyrics, startSec, endSec),
-    [endSec, startSec, syncedLyrics]
+    () =>
+      extractClipLyrics(
+        syncedLyrics,
+        Math.max(0, computeEffectiveLyricTimeSec(startSec, activeTrackOffsetMs)),
+        Math.max(0, computeEffectiveLyricTimeSec(endSec, activeTrackOffsetMs))
+      ),
+    [activeTrackOffsetMs, endSec, startSec, syncedLyrics]
   );
   const previewLyric = useMemo(
-    () => getLyricPreviewAt(syncedLyrics, startSec),
-    [startSec, syncedLyrics]
+    () =>
+      getLyricPreviewAt(
+        syncedLyrics,
+        Math.max(0, computeEffectiveLyricTimeSec(startSec, activeTrackOffsetMs))
+      ),
+    [activeTrackOffsetMs, startSec, syncedLyrics]
   );
   const waveform = useMemo(
     () => buildPseudoWaveform(currentTrack?.id || trackTitle, 96, syncedLyrics, songDuration),
@@ -1329,9 +1353,11 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       // Prepare audio source ONLY when "Dengan lagu" is selected (R14, R15, R16)
       if (includeAudio) {
-        // Pause main player if we decode independently to avoid double playback
+        const isWebPlatform = !Capacitor.isNativePlatform();
         const activeUrl = pb?.getActiveAudioUrl?.() ?? null;
-        if (pb?.isPlaying && activeUrl) {
+        const hasLiveCapture = Boolean(pb?.getAudioCaptureStream?.()?.getAudioTracks?.().length);
+        // Only pause main player if we have a direct URL to decode AND no live WebAudio capture
+        if (pb?.isPlaying && activeUrl && !hasLiveCapture) {
           await pb.togglePlayPause();
           pausedMainPlayer = true;
         }
@@ -1343,6 +1369,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           activeChannel: pb?.getActiveChannel?.(),
           videoId: currentTrack?.videoId ?? null,
           monitorAudio: monitorDuringExport,
+          preferWebStreamFallback: isWebPlatform,
           signal: abortCtrl.signal,
           getLiveCaptureStream: pb?.getAudioCaptureStream,
           getLiveAnalyserNode: pb?.getAnalyserNode,
@@ -1363,6 +1390,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           });
           setStatusMessage(`Audio gagal disiapkan (${audioRes.code}). Pilih tindakan di bawah.`);
           return;
+        }
+        if (audioRes.strategy === 'web-fallback') {
+          setStatusMessage('Melanjutkan ekspor dengan Audio Web aktif...');
         }
         preparedAudio = audioRes;
       }
@@ -1589,30 +1619,24 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       {/* THIN TOP BAR */}
       <header className="h-12 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 border-b border-white/[0.08] bg-[#090909]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup KLYX Studio"
-            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[var(--takt-text)] cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[var(--takt-text)] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
-          <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90">
+          <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90 whitespace-nowrap">
             KLYX STUDIO
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(5);
-              setStudioSongPickerOpen((v) => !v);
-            }}
-            aria-label="Pilih lagu di KLYX Studio"
-            className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-[11px] font-semibold text-white/90 inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-[220px] cursor-pointer"
-          >
-            <ListMusic className="w-3.5 h-3.5 text-[#B8F21D] shrink-0" />
-            <span className="truncate">{pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}</span>
-          </button>
+          <span className="hidden sm:inline-block text-[11px] text-white/45 truncate max-w-[260px]">
+            · {pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
           {onOpenCam && (
             <button
               type="button"
@@ -1621,400 +1645,491 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 onClose();
                 onOpenCam();
               }}
-              className="h-7 px-2.5 rounded-full bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 rounded-full bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Kamera</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setDockTab('export');
+            }}
+            className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] hover:bg-[var(--takt-accent-hover)] text-[var(--takt-accent-fg)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Ekspor</span>
+          </button>
         </div>
-
-        {/* Aspect Ratio Toggle (9:16 · 4:3 · 1:1 · 16:9) */}
-        <div className="flex items-center rounded-full bg-white/[0.07] p-0.5 border border-white/[0.08]">
-          {(['9:16', '4:3', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => {
-                triggerHaptic(4);
-                setVideoAspect(r);
-                if (r === '9:16' || r === '1:1') {
-                  setAspect(r);
-                  applyLayoutPreset(layoutPreset, r);
-                } else if (reelsTemplate === 'poster-3d') {
-                  setReelsTemplate('lockscreen-lyrics');
-                }
-              }}
-              className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                videoAspect === r ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]' : 'text-white/65 hover:text-[var(--takt-text)]'
-              }`}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(6);
-            setDockTab('export');
-          }}
-          className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] hover:bg-[var(--takt-accent-hover)] text-[var(--takt-accent-fg)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Ekspor</span>
-        </button>
       </header>
 
-      {/* Integrated Studio Song Picker Dropdown */}
-      {studioSongPickerOpen && (
-        <div className="relative z-30 px-3 sm:px-5 py-2.5 bg-[#0D0F0E] border-b border-white/10 space-y-2 shrink-0">
-          <div className="max-w-2xl mx-auto flex items-center gap-2">
-            <input
-              type="search"
-              value={studioSongQuery}
-              onChange={(e) => handleStudioCatalogSearch(e.target.value)}
-              placeholder="Cari lagu dari seluruh katalog KLYX..."
-              className="flex-1 h-9 px-3 rounded-xl bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setStudioSongPickerOpen(false)}
-              className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="max-w-2xl mx-auto flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            {(studioSongResults.length > 0 ? studioSongResults : trackPool).map((tr) => (
-              <button
-                key={tr.id}
-                type="button"
-                onClick={() => {
-                  selectPrimaryStudioTrack(tr);
-                  setStudioSongPickerOpen(false);
-                }}
-                className="shrink-0 max-w-[200px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-left cursor-pointer"
-              >
-                <p className="text-[11px] font-bold text-white truncate">{tr.title}</p>
-                <p className="text-[10px] text-white/55 truncate">{tr.artist}</p>
-              </button>
-            ))}
-            {studioSongSearching && (
-              <span className="text-[11px] text-white/55 self-center px-2">Mencari...</span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* CENTER INTERACTIVE PREVIEW STAGE (Expanded crisp stage: min-h-[340px] max-h-[460px]) */}
-      <div className="relative flex-1 min-h-[340px] max-h-[460px] flex items-center justify-center p-2.5 sm:p-4 bg-[#060606] overflow-hidden">
-        {/* Brush Mode Floating Pill */}
-        {brushMode !== 'off' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
-            <span>{brushMode === 'add' ? 'Kuas: Tambah Subjek' : 'Kuas: Hapus Area'}</span>
-            <button
-              type="button"
-              onClick={() => setBrushMode('off')}
-              className="px-2 py-0.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] font-bold cursor-pointer"
-            >
-              Selesai
-            </button>
-          </div>
-        )}
-
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handleCanvasPointerDown}
-          onPointerMove={handleCanvasPointerMove}
-          onPointerUp={handleCanvasPointerUp}
-          onPointerCancel={handleCanvasPointerUp}
-          className={`h-full max-h-[460px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
-            brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
-          }`}
-        />
-      </div>
-
-      {/* CLEAN BOTTOM DOCK: 5 ICON TABS */}
-      <div className="shrink-0 max-h-[40vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
-        {/* AUDIO CLIP TRIMMER — Song Section Chopper (Intro/Verse/Chorus/Bridge/Outro) */}
-        <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.07] shrink-0 space-y-1.5">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                ['intro', 'Intro', 0.0],
-                ['verse', 'Verse', 0.18],
-                ['chorus', 'Chorus', 0.38],
-                ['bridge', 'Bridge', 0.62],
-                ['outro', 'Outro', 0.8],
-              ] as const
-            ).map(([segId, segLabel, ratio]) => (
-              <button
-                key={segId}
-                type="button"
-                disabled={recordingVideo}
-                onClick={() => {
-                  triggerHaptic(4);
-                  setActiveSegment(segId);
-                  const targetSec = Math.max(0, Math.min(Math.max(0, songDuration - clipLength), Math.round(songDuration * ratio)));
-                  setClipStartSec(targetSec);
-                  playback?.seekTo(targetSec);
-                }}
-                className={`h-6 px-2.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer shrink-0 ${
-                  activeSegment === segId
-                    ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
-                    : 'bg-[#090909] text-white/70 border-white/[0.12] hover:text-white'
-                }`}
-              >
-                {segLabel}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="font-mono text-[12px] font-extrabold text-[var(--takt-text)] shrink-0">
-                {formatClipTime(startSec)} – {formatClipTime(endSec)}
-              </span>
-              <span className="text-[10px] text-white/45 truncate">Pilih part enak / reff</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              {([
-                [15, '15d'],
-                [30, '30d'],
-                [60, '1m'],
-              ] as const).map(([len, label]) => (
+      {/* 2-COLUMN STUDIO WORKSPACE (Desktop: Left 340px Sidebar + Enlarged Center Stage; Mobile: Stage Top + Scrollable Controls Below) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[340px_1fr] overflow-y-auto lg:overflow-hidden">
+        {/* RIGHT / TOP: ENLARGED CENTER PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
+        <section className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-4 lg:p-6 bg-[#060606] min-w-0 lg:h-full lg:overflow-hidden gap-3">
+          {/* Large Hero Preview Canvas */}
+          <div className="relative h-[56vh] lg:h-[64vh] max-h-[620px] min-h-[320px] w-full flex items-center justify-center overflow-hidden">
+            {/* Brush Mode Floating Pill */}
+            {brushMode !== 'off' && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
+                <span>{brushMode === 'add' ? 'Kuas: Tambah Subjek' : 'Kuas: Hapus Area'}</span>
                 <button
-                  key={len}
                   type="button"
-                  disabled={recordingVideo}
-                  onClick={() => {
-                    triggerHaptic(4);
-                    setClipLength(len);
-                  }}
-                  className={`h-6 px-2 rounded-full text-[10.5px] font-bold border cursor-pointer disabled:opacity-45 ${
-                    clipLength === len
-                      ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                      : 'bg-[#090909] text-white/70 border-white/[0.12]'
-                  }`}
+                  onClick={() => setBrushMode('off')}
+                  className="px-2 py-0.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] font-bold cursor-pointer"
                 >
-                  {label}
+                  Selesai
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => void handlePlayPart()}
-                disabled={recordingVideo}
-                className="h-6 px-2.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                {partMode && playback?.isPlaying ? (
-                  <Pause className="w-3 h-3" />
-                ) : (
-                  <Play className="w-3 h-3" />
-                )}
-                <span>{partMode && playback?.isPlaying ? 'Jeda' : 'Putar Part Ini'}</span>
-              </button>
-            </div>
-          </div>
+              </div>
+            )}
 
-          <div
-            role="slider"
-            aria-label="Geser jendela part lagu"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(songDuration)}
-            aria-valuenow={Math.round(startSec)}
-            tabIndex={0}
-            onPointerDown={handleTrimPointerDown}
-            onPointerMove={handleTrimPointerMove}
-            onPointerUp={handleTrimPointerUp}
-            onPointerCancel={handleTrimPointerUp}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') setClipStartSec(Math.max(0, startSec - 1));
-              if (e.key === 'ArrowRight') setClipStartSec(startSec + 1);
-            }}
-            className="relative h-11 rounded-lg bg-[#090909] border border-white/[0.10] overflow-hidden touch-none cursor-ew-resize"
-          >
-            <div className="absolute inset-0 flex items-center gap-[1.5px] px-1">
-              {waveform.map((v, i) => {
-                const barSec = (i / waveform.length) * songDuration;
-                const inside = barSec >= startSec - 0.5 && barSec < endSec;
-                return (
-                  <div
-                    key={i}
-                    style={{ height: `${Math.round(v * 100)}%` }}
-                    className={`flex-1 rounded-full ${inside ? 'bg-[#FFFFFF]' : 'bg-white/25'}`}
-                  />
-                );
-              })}
-            </div>
-            <div
-              className="absolute top-0 bottom-0 border-x-2 border-[#FFFFFF] bg-white/[0.10] pointer-events-none"
-              style={{
-                left: `${(startSec / songDuration) * 100}%`,
-                width: `${((endSec - startSec) / songDuration) * 100}%`,
-              }}
-            />
-            <div
-              ref={playheadRef}
-              className="absolute top-0 bottom-0 w-[2px] bg-[#F472B6] pointer-events-none opacity-0"
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
+              className={`h-full max-h-[620px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+                brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+              }`}
             />
           </div>
 
-          {/* R41 & R42: Origin Label (dock-only, never exported to video) + 3-button empty state */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <p className="text-white/70 truncate min-w-0 flex-1">
-                <span className="font-mono text-white/40 mr-1.5">♪ {formatClipTime(startSec)}</span>
-                {previewLyric ||
-                  (studioLyricsResolving
-                    ? 'Mencari lirik bertimestamp...'
-                    : hasTimestampedLyrics
-                      ? '…'
-                      : 'Belum ada lirik bertimestamp untuk lagu ini')}
-              </p>
-              <div className="flex items-center gap-2 shrink-0 text-[10.5px] text-white/60">
-                <span>
-                  {studioLyricsResolving
-                    ? 'Memeriksa sumber…'
-                    : hasTimestampedLyrics
-                      ? formatLyricOriginLabel(studioLyricsOrigin)
-                      : 'Tidak tersinkron'}
+          {/* Clean Compact Bottom Timeline Strip (Waveform + Synced Lyric Preview + Edit Lirik + Primary Ekspor CTA) */}
+          <div className="rounded-2xl bg-[#0B0D0C] border border-white/10 p-3 space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono text-xs font-extrabold text-[var(--takt-text)] shrink-0">
+                  {formatClipTime(startSec)} – {formatClipTime(endSec)}
                 </span>
-                {studioLyricsUserEdited && studioLyricsHasAuto && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleResetLyricsToSource()}
-                      className="text-white/75 hover:text-white underline underline-offset-2 cursor-pointer"
-                    >
-                      Reset ke sumber
-                    </button>
-                  </>
-                )}
-                <span aria-hidden="true">·</span>
+                <span className="text-[11px] text-white/45 truncate">
+                  Geser jendela part lagu
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setLyricsEditorMode(hasTimestampedLyrics ? 'editor' : 'paste');
                     setLyricsEditorOpen(true);
                   }}
-                  className="font-semibold text-white hover:underline underline-offset-2 cursor-pointer"
+                  className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-[11px] font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
                 >
-                  Edit lirik
+                  <FileText className="w-3 h-3 text-[#B8F21D]" />
+                  <span>Edit Lirik</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={recordingVideo}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    if (dockTab === 'export') {
+                      void handleExportVideoStory();
+                    } else {
+                      setDockTab('export');
+                    }
+                  }}
+                  className="h-7 px-3 rounded-full bg-[#B8F21D] hover:bg-[#c8ff34] disabled:opacity-50 text-[#060606] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>{recordingVideo ? `${exportProgress}%` : 'Ekspor'}</span>
                 </button>
               </div>
             </div>
 
-            {!studioLyricsResolving && !hasTimestampedLyrics && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLyricsEditorMode('transcribe');
-                    setLyricsEditorOpen(true);
-                  }}
-                  className="h-8 px-3 rounded-lg bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                  <span>Transkripsi otomatis</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLyricsEditorMode('paste');
-                    setLyricsEditorOpen(true);
-                  }}
-                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Tempel lirik</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLyricsEditorMode('tap');
-                    setLyricsEditorOpen(true);
-                  }}
-                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Ketuk-sinkron</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 5-Tab Navigation Bar */}
-        <div className="grid grid-cols-5 gap-1 px-2.5 pt-2 pb-1.5 border-b border-white/[0.07] shrink-0">
-          {(
-            [
-              ['media', 'Media', ImageIcon],
-              ['tracks', 'Lagu', ListMusic],
-              ['style', 'Gaya', Layers],
-              ['cutout', 'Cutout', Wand2],
-              ['export', 'Ekspor', Share2],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const active = dockTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(4);
-                  setDockTab(id);
-                  if (id !== 'cutout') setBrushMode('off');
-                }}
-                className={`h-11 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
-                    : 'text-white/60 hover:text-[var(--takt-text)] hover:bg-white/[0.06]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Dock Body */}
-        <div className="overflow-y-auto min-h-0 px-4 py-3 space-y-3">
-          {/* TAB 1: REELS STUDIO TEMPLATES + MEDIA & 6 ANALOG FILM LUTS */}
-          {dockTab === 'media' && (
-            <div className="max-w-2xl mx-auto space-y-3">
-              {/* 4 Viral Reels / Poster Templates */}
-              <div className="grid grid-cols-4 gap-1.5">
-                {REELS_TEMPLATES.map((tpl) => {
-                  const active = reelsTemplate === tpl.id;
+            <div
+              role="slider"
+              aria-label="Geser jendela part lagu"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(songDuration)}
+              aria-valuenow={Math.round(startSec)}
+              tabIndex={0}
+              onPointerDown={handleTrimPointerDown}
+              onPointerMove={handleTrimPointerMove}
+              onPointerUp={handleTrimPointerUp}
+              onPointerCancel={handleTrimPointerUp}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') setClipStartSec(Math.max(0, startSec - 1));
+                if (e.key === 'ArrowRight') setClipStartSec(startSec + 1);
+              }}
+              className="relative h-11 rounded-lg bg-[#060606] border border-white/[0.10] overflow-hidden touch-none cursor-ew-resize"
+            >
+              <div className="absolute inset-0 flex items-center gap-[1.5px] px-1">
+                {waveform.map((v, i) => {
+                  const barSec = (i / waveform.length) * songDuration;
+                  const inside = barSec >= startSec - 0.5 && barSec < endSec;
                   return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(5);
-                        setReelsTemplate(tpl.id);
-                      }}
-                      className={`rounded-xl px-2 py-1.5 border text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                          : 'bg-[#090909] text-white/80 border-white/[0.10] hover:border-white/30'
-                      }`}
-                    >
-                      <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
-                      <p
-                        className={`text-[9.5px] truncate ${
-                          active ? 'text-[var(--takt-accent-fg)]/70' : 'text-white/45'
-                        }`}
-                      >
-                        {tpl.subtitle}
-                      </p>
-                    </button>
+                    <div
+                      key={i}
+                      style={{ height: `${Math.round(v * 100)}%` }}
+                      className={`flex-1 rounded-full ${inside ? 'bg-[#FFFFFF]' : 'bg-white/25'}`}
+                    />
                   );
                 })}
               </div>
+              <div
+                className="absolute top-0 bottom-0 border-x-2 border-[#B8F21D] bg-[#B8F21D]/[0.10] pointer-events-none"
+                style={{
+                  left: `${(startSec / songDuration) * 100}%`,
+                  width: `${((endSec - startSec) / songDuration) * 100}%`,
+                }}
+              />
+              <div
+                ref={playheadRef}
+                className="absolute top-0 bottom-0 w-[2px] bg-[#F472B6] pointer-events-none opacity-0"
+              />
+            </div>
+
+            {/* R41 & R42: Synced Lyric Preview + Origin Label + 3-button empty state */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <p className="text-white/75 truncate min-w-0 flex-1">
+                  <span className="font-mono text-[#B8F21D] mr-1.5">♪ {formatClipTime(startSec)}</span>
+                  {previewLyric ||
+                    (studioLyricsResolving
+                      ? 'Mencari lirik bertimestamp...'
+                      : hasTimestampedLyrics
+                        ? '…'
+                        : isLikelyRemixTrack(
+                              primaryStudioTrack?.title || currentTrack?.title || trackTitle,
+                              primaryStudioTrack?.artist || currentTrack?.artist || artist
+                            )
+                          ? 'Lirik tidak tersedia untuk versi remix ini — klik Edit Lirik'
+                          : 'Belum ada lirik bertimestamp untuk lagu ini')}
+                </p>
+                <div className="flex items-center gap-2 shrink-0 text-[10.5px] text-white/55">
+                  <span>
+                    {studioLyricsResolving
+                      ? 'Memeriksa sumber…'
+                      : hasTimestampedLyrics
+                        ? formatLyricOriginLabel(studioLyricsOrigin)
+                        : 'Tidak tersinkron'}
+                  </span>
+                  {studioLyricsUserEdited && studioLyricsHasAuto && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleResetLyricsToSource()}
+                        className="text-white/75 hover:text-white underline underline-offset-2 cursor-pointer"
+                      >
+                        Reset ke sumber
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {!studioLyricsResolving && !hasTimestampedLyrics && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLyricsEditorMode('transcribe');
+                      setLyricsEditorOpen(true);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <Mic className="w-3 h-3" />
+                    <span>Transkripsi otomatis</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLyricsEditorMode('paste');
+                      setLyricsEditorOpen(true);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <FileText className="w-3 h-3" />
+                    <span>Tempel lirik</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLyricsEditorMode('tap');
+                      setLyricsEditorOpen(true);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Ketuk-sinkron</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* LEFT CONTROL SIDEBAR (Desktop: 340px scrollable column; Mobile: scrollable control sheet below stage) */}
+        <aside className="order-2 lg:order-1 w-full lg:w-[340px] border-t lg:border-t-0 lg:border-r border-white/10 bg-[#0B0D0C] flex flex-col lg:h-full lg:overflow-y-auto p-4 space-y-4 no-scrollbar">
+          {/* 1. Active Song Picker & Camera Switcher */}
+          <div className="space-y-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+              Lagu Aktif &amp; Sumber
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setStudioSongPickerOpen((v) => !v);
+                }}
+                aria-label="Pilih lagu di KLYX Studio"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#141715] hover:bg-[#1B201D] border border-white/12 text-xs font-semibold text-white/95 inline-flex items-center gap-2 cursor-pointer"
+              >
+                <ListMusic className="w-3.5 h-3.5 text-[#B8F21D] shrink-0" />
+                <span className="truncate">{pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}</span>
+              </button>
+              {onOpenCam && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onClose();
+                    onOpenCam();
+                  }}
+                  className="h-9 px-3 rounded-xl bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Kamera</span>
+                </button>
+              )}
+            </div>
+
+            {studioSongPickerOpen && (
+              <div className="rounded-xl bg-[#060606] border border-white/12 p-2.5 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="search"
+                    value={studioSongQuery}
+                    onChange={(e) => handleStudioCatalogSearch(e.target.value)}
+                    placeholder="Cari lagu dari seluruh katalog KLYX..."
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setStudioSongPickerOpen(false)}
+                    className="w-7 h-7 rounded-lg bg-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="max-h-36 overflow-y-auto space-y-1 no-scrollbar">
+                  {(studioSongResults.length > 0 ? studioSongResults : trackPool).map((tr) => (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      onClick={() => {
+                        selectPrimaryStudioTrack(tr);
+                        setStudioSongPickerOpen(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.12] border border-white/10 text-left cursor-pointer"
+                    >
+                      <p className="text-[11px] font-bold text-white truncate">{tr.title}</p>
+                      <p className="text-[10px] text-white/55 truncate">{tr.artist}</p>
+                    </button>
+                  ))}
+                  {studioSongSearching && (
+                    <p className="text-[11px] text-white/55 px-1">Mencari...</p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Canvas Aspect Ratio (9:16 · 4:3 · 1:1 · 16:9) */}
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+              Rasio Kanvas
+            </p>
+            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#060606] p-1 border border-white/[0.08]">
+              {(['9:16', '4:3', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(4);
+                    setVideoAspect(r);
+                    if (r === '9:16' || r === '1:1') {
+                      setAspect(r);
+                      applyLayoutPreset(layoutPreset, r);
+                    } else if (reelsTemplate === 'poster-3d') {
+                      setReelsTemplate('lockscreen-lyrics');
+                    }
+                  }}
+                  className={`h-8 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    videoAspect === r
+                      ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
+                      : 'text-white/65 hover:text-[var(--takt-text)]'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. Studio Mode / Motion Preset (Poster 3D · iOS Lockscreen · 3D IDE Code · Reels Klip) */}
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+              Mode Studio &amp; Preset
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {REELS_TEMPLATES.map((tpl) => {
+                const active = reelsTemplate === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      setReelsTemplate(tpl.id);
+                    }}
+                    className={`rounded-xl px-2.5 py-2 border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                        : 'bg-[#090909] text-white/85 border-white/[0.10] hover:border-white/30'
+                    }`}
+                  >
+                    <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
+                    <p
+                      className={`text-[9.5px] truncate ${
+                        active ? 'text-[var(--takt-accent-fg)]/75' : 'text-white/45'
+                      }`}
+                    >
+                      {tpl.subtitle}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4. Song Section / Segment Chopper + Duration + Play Part */}
+          <div className="space-y-2 rounded-xl bg-[#060606] border border-white/[0.08] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+                Potong Bagian Lagu
+              </p>
+              <div className="flex items-center gap-1">
+                {([
+                  [15, '15d'],
+                  [30, '30d'],
+                  [60, '1m'],
+                ] as const).map(([len, label]) => (
+                  <button
+                    key={len}
+                    type="button"
+                    disabled={recordingVideo}
+                    onClick={() => {
+                      triggerHaptic(4);
+                      setClipLength(len);
+                    }}
+                    className={`h-6 px-2 rounded-full text-[10px] font-bold border cursor-pointer disabled:opacity-45 ${
+                      clipLength === len
+                        ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                        : 'bg-[#090909] text-white/70 border-white/[0.12]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['intro', 'Intro', 0.0],
+                  ['verse', 'Verse', 0.18],
+                  ['chorus', 'Chorus', 0.38],
+                  ['bridge', 'Bridge', 0.62],
+                  ['outro', 'Outro', 0.8],
+                ] as const
+              ).map(([segId, segLabel, ratio]) => (
+                <button
+                  key={segId}
+                  type="button"
+                  disabled={recordingVideo}
+                  onClick={() => {
+                    triggerHaptic(4);
+                    setActiveSegment(segId);
+                    const targetSec = Math.max(
+                      0,
+                      Math.min(Math.max(0, songDuration - clipLength), Math.round(songDuration * ratio))
+                    );
+                    setClipStartSec(targetSec);
+                    playback?.seekTo(targetSec);
+                  }}
+                  className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                    activeSegment === segId
+                      ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                      : 'bg-[#090909] text-white/75 border-white/[0.12] hover:text-white'
+                  }`}
+                >
+                  {segLabel}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handlePlayPart()}
+              disabled={recordingVideo}
+              className="w-full h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {partMode && playback?.isPlaying ? (
+                <Pause className="w-3.5 h-3.5 text-[#B8F21D]" />
+              ) : (
+                <Play className="w-3.5 h-3.5 text-[#B8F21D]" />
+              )}
+              <span>{partMode && playback?.isPlaying ? 'Jeda Part Ini' : 'Putar Part Ini'}</span>
+            </button>
+          </div>
+
+          {/* 5. Tool Tabs & Sub-Controls */}
+          <div className="space-y-3 flex-1 min-h-0">
+            <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#060606] border border-white/[0.08]">
+              {(
+                [
+                  ['media', 'Media', ImageIcon],
+                  ['tracks', 'Lagu', ListMusic],
+                  ['style', 'Gaya', Layers],
+                  ['cutout', 'Cutout', Wand2],
+                  ['export', 'Ekspor', Share2],
+                ] as const
+              ).map(([id, label, Icon]) => {
+                const active = dockTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      setDockTab(id);
+                      if (id !== 'cutout') setBrushMode('off');
+                    }}
+                    className={`h-9 rounded-lg text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
+                        : 'text-white/60 hover:text-[var(--takt-text)] hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sidebar Tool Body */}
+            <div className="space-y-3 pb-4">
+              {/* TAB 1: MEDIA & 6 ANALOG FILM LUTS */}
+              {dockTab === 'media' && (
+                <div className="space-y-3">
 
               {/* Viral Reels Template-Specific Controls */}
               {reelsTemplate === 'lockscreen-lyrics' && (
@@ -2769,21 +2884,21 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       type="button"
                       onClick={() => {
                         setAudioExportError(null);
-                        void handleExportVideoStory('silent');
+                        void handleExportVideoStory('with-audio');
                       }}
                       className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-extrabold cursor-pointer"
                     >
-                      Lanjut tanpa lagu
+                      {!Capacitor.isNativePlatform() ? 'Lanjutkan dengan Audio Web' : 'Coba lagi'}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setAudioExportError(null);
-                        void handleExportVideoStory('with-audio');
+                        void handleExportVideoStory('silent');
                       }}
                       className="h-9 px-3 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[var(--takt-text)] text-[11px] font-bold cursor-pointer"
                     >
-                      Coba lagi
+                      Lanjut tanpa lagu
                     </button>
                     <button
                       type="button"
@@ -2796,7 +2911,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 <button
                   type="button"
                   onClick={handleExportPng}
@@ -2871,7 +2986,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
               </p>
             </div>
           )}
-        </div>
+            </div>
+          </div>
+        </aside>
       </div>
       <StudioLyricsEditorModal
         open={lyricsEditorOpen}

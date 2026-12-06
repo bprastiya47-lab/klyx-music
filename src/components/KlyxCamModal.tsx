@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertTriangle,
   Camera,
@@ -495,7 +496,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           return;
         }
       } else {
-        tMs = player.isPlaying ? player.getPlaybackTime() * 1000 : (now % 15000);
+        tMs = player.isPlaying
+          ? Math.max(0, player.getPlaybackTime() * 1000 - (player.lyricOffsetMs || 0))
+          : (now % 15000);
       }
 
       // Compute beat energy from active analyser
@@ -627,6 +630,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       let preparedAudio: PreparedStudioAudio | null = null;
       if (effectiveMode === 'with-audio') {
         setStatusBanner('Menyiapkan audio lagu...');
+        const isWebPlatform = !Capacitor.isNativePlatform();
         const res = await prepareStudioExportAudio({
           startSec: Math.max(0, player.getPlaybackTime()),
           lenSec: clipSec,
@@ -634,6 +638,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           activeChannel: player.getActiveChannel(),
           videoId: activeTrack?.videoId || null,
           monitorAudio: true,
+          preferWebStreamFallback: isWebPlatform,
           signal: abort.signal,
           getLiveCaptureStream: player.getAudioCaptureStream,
           getLiveAnalyserNode: player.getAnalyserNode,
@@ -646,6 +651,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           // Strategy C: NEVER silently fallback to muted video!
           setAudioFailureModal({ message: res.message, details: res.details });
           return;
+        }
+        if (res.strategy === 'web-fallback') {
+          setStatusBanner('Menggunakan Audio Web aktif...');
         }
         preparedAudio = res;
         preparedAudioRef.current = res;
@@ -1386,7 +1394,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 }}
                 className="w-full min-h-[44px] rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
               >
-                Coba Lagi Dengan Lagu
+                {!Capacitor.isNativePlatform()
+                  ? 'Lanjutkan dengan Audio Web'
+                  : 'Coba Lagi Dengan Lagu'}
               </button>
               <button
                 type="button"

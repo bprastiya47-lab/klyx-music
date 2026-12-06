@@ -4,6 +4,11 @@ import { BRAND } from '../brand/brand';
 import { getOfflineMeta } from '../db/offlineStore';
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import {
+  extractCoreSongTitleKey,
+  hasCoreSongMatch,
+  isAutoQueueDurationValid,
+} from '../player/queueController';
+import {
   downloadOfflineTrackNative,
   isNativeAndroidPlayerAvailable,
 } from '../player/engine/nativeAndroid';
@@ -1044,34 +1049,76 @@ const CORPUS_ENTRIES: ReadonlyArray<{ category: string; query: string }> = Array
   : [];
 
 const VIBE_TO_CORPUS_CATEGORIES: Record<StrictVibeProfile, readonly string[]> = {
-  'dj-jawa': ['dj-remix-tiktok', 'dangdut-koplo-dj', 'jawa-sunda'],
-  'dj-remix': ['dj-remix-tiktok', 'edm-electronic', 'phonk-speedup', 'dangdut-koplo-dj'],
-  'indo-sad': ['indo-pop', 'pop-melayu-minang', 'indo-rock-2000s'],
-  'indo-pop': ['indo-pop', 'indo-rock-2000s', 'musik-timur', 'pop-melayu-minang'],
+  'dj-jawa': ['dj-remix-tiktok'],
+  'dj-remix': ['dj-remix-tiktok'],
+  'indo-sad': ['indo-pop', 'indo-rock-2000s'],
+  'indo-pop': ['indo-pop', 'indo-rock-2000s'],
+  'musik-timur': ['musik-timur'],
   'en-sad': ['global-pop', 'rnb-soul', 'global-rock'],
-  'en-rock': ['global-rock', 'metal', 'indo-rock-2000s'],
-  'en-hiphop': ['hiphop', 'rnb-soul', 'global-pop', 'afrobeats'],
-  dangdut: ['dangdut-koplo-dj', 'jawa-sunda', 'dj-remix-tiktok'],
-  kpop: ['kpop', 'jpop', 'global-pop'],
-  jpop: ['jpop', 'anime-game-ost', 'kpop'],
-  bollywood: ['indian', 'global-pop'],
-  arabic: ['arabic', 'global-pop'],
-  latin: ['latin', 'global-pop', 'afrobeats'],
-  afrobeats: ['afrobeats', 'rnb-soul', 'global-pop'],
-  'jazz-classical': ['jazz', 'classical', 'lofi'],
-  phonk: ['phonk-speedup', 'edm-electronic', 'dj-remix-tiktok'],
-  lofi: ['lofi', 'jazz', 'classical'],
-  'en-pop': ['global-pop', 'rnb-soul', 'afrobeats', 'latin'],
+  'en-rock': ['global-rock', 'metal'],
+  'en-hiphop': ['hiphop', 'rnb-soul', 'global-pop'],
+  dangdut: ['dangdut-koplo-dj', 'jawa-sunda'],
+  'dangdut-klasik': ['dangdut-klasik'],
+  kpop: ['kpop'],
+  jpop: ['jpop', 'anime-game-ost'],
+  bollywood: ['indian'],
+  arabic: ['arabic'],
+  latin: ['latin'],
+  afrobeats: ['afrobeats'],
+  'jazz-classical': ['jazz', 'classical'],
+  phonk: ['phonk-speedup', 'edm-electronic'],
+  lofi: ['lofi'],
+  'en-pop': ['global-pop', 'rnb-soul'],
 };
 
 const CLUSTER_TO_CORPUS_CATEGORIES: Record<string, readonly string[]> = {
-  'musik-timur': ['musik-timur', 'indo-pop', 'pop-melayu-minang'],
-  'pop-melayu-minang': ['pop-melayu-minang', 'indo-pop', 'dangdut-koplo-dj'],
-  'jawa-sunda': ['jawa-sunda', 'dangdut-koplo-dj', 'indo-pop'],
-  'rnb-soul': ['rnb-soul', 'hiphop', 'afrobeats', 'global-pop'],
-  'anime-game-ost': ['anime-game-ost', 'jpop', 'kpop'],
-  lofi: ['lofi', 'jazz', 'classical'],
+  'musik-timur': ['musik-timur'],
+  'pop-melayu-minang': ['pop-melayu-minang'],
+  'jawa-sunda': ['jawa-sunda', 'dangdut-koplo-dj'],
+  'rnb-soul': ['rnb-soul', 'hiphop', 'global-pop'],
+  'anime-game-ost': ['anime-game-ost', 'jpop'],
+  lofi: ['lofi'],
 };
+
+export type SmartQueueSubGenreCluster =
+  | 'dj-remix-breakbeat'
+  | 'pop-jawa-koplo-modern'
+  | 'indo-pop-indie-modern'
+  | 'musik-timur-modern'
+  | 'dangdut-klasik'
+  | 'global-pop-rnb'
+  | 'kpop-jpop'
+  | 'afrobeats-amapiano'
+  | 'other';
+
+export function detectSmartQueueSubGenreCluster(track: Track): SmartQueueSubGenreCluster {
+  const vibe = detectStrictVibeProfile(track);
+  switch (vibe) {
+    case 'dj-jawa':
+    case 'dj-remix':
+      return 'dj-remix-breakbeat';
+    case 'dangdut':
+      return 'pop-jawa-koplo-modern';
+    case 'indo-pop':
+    case 'indo-sad':
+      return 'indo-pop-indie-modern';
+    case 'musik-timur':
+      return 'musik-timur-modern';
+    case 'dangdut-klasik':
+      return 'dangdut-klasik';
+    case 'kpop':
+    case 'jpop':
+      return 'kpop-jpop';
+    case 'afrobeats':
+      return 'afrobeats-amapiano';
+    case 'en-pop':
+    case 'en-sad':
+    case 'en-hiphop':
+      return 'global-pop-rnb';
+    default:
+      return 'other';
+  }
+}
 
 /**
  * Picks concrete Artist - Track seed queries from `scripts/playback-corpus.json` matched to the
@@ -1084,9 +1131,22 @@ export function buildPersonalizedCorpusSeeds(
 ): string[] {
   const psych = analyzeTrackPsychology(seedTrack);
   const cluster = detectNormalizedCluster(seedTrack);
-  const primaryCats = cluster
-    ? CLUSTER_TO_CORPUS_CATEGORIES[cluster] || VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile]
-    : VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile] || ['global-pop', 'indo-pop'];
+  // Strict sub-genre & era routing: DJ Remix / Classic Dangdut ALWAYS use their own
+  // isolated corpus category and never fall into broad regional buckets.
+  const vibeCats = VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile];
+  const useStrictVibeCats =
+    psych.vibeProfile === 'dj-jawa' ||
+    psych.vibeProfile === 'dj-remix' ||
+    psych.vibeProfile === 'dangdut-klasik' ||
+    psych.vibeProfile === 'musik-timur' ||
+    psych.vibeProfile === 'kpop' ||
+    psych.vibeProfile === 'jpop' ||
+    psych.vibeProfile === 'afrobeats';
+  const primaryCats = useStrictVibeCats
+    ? vibeCats
+    : cluster
+      ? CLUSTER_TO_CORPUS_CATEGORIES[cluster] || vibeCats
+      : vibeCats || ['global-pop', 'indo-pop'];
 
   const matchingPool = CORPUS_ENTRIES.filter((entry) => primaryCats.includes(entry.category));
   const orderedPool = matchingPool.length > 0 ? matchingPool : CORPUS_ENTRIES;
@@ -1234,11 +1294,11 @@ export function rankSmartQueueCandidates(
   const excludedIds = new Set(excludeTrackIds);
   excludedIds.add(seedTrack.id);
 
-  const seedNorm = normalizeTrackMetadata(seedTrack.title, seedTrack.artist);
+  const seedCoreKey = extractCoreSongTitleKey(seedTrack.title, seedTrack.artist);
   const blockedTitleKeys = new Set<string>();
-  if (seedNorm.canonicalKey) blockedTitleKeys.add(seedNorm.canonicalKey);
+  if (seedCoreKey.length >= 4) blockedTitleKeys.add(seedCoreKey);
   for (const t of excludeTitles) {
-    const k = normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t);
+    const k = extractCoreSongTitleKey(t, '');
     if (k.length >= 4) blockedTitleKeys.add(k);
   }
 
@@ -1249,15 +1309,17 @@ export function rankSmartQueueCandidates(
   for (const cand of candidates) {
     if (!cand || seenIds.has(cand.id)) continue;
     if (isCompilationOrSpamTrack(cand)) continue;
+    // Strict duration cap (90s–360s / 1:30–6:00) for auto-queued tracks
+    if (!isAutoQueueDurationValid(cand)) continue;
     if (isSameSongDuplicate(seedTrack.title, cand.title)) continue;
 
-    // HARD VIBE / LANGUAGE / SUB-GENRE LOCK: strictly reject incompatible vibes!
+    // HARD VIBE / LANGUAGE / ERA / SUB-GENRE LOCK: strictly reject incompatible vibes!
     const candVibe = detectStrictVibeProfile(cand);
     if (!isStrictVibeCompatible(seedVibe, candVibe)) continue;
 
     const candNorm = normalizeTrackMetadata(cand.title, cand.artist);
-    const titleKey = candNorm.canonicalKey || canonicalTitleKey(cand.title);
-    if (titleKey.length >= 4 && blockedTitleKeys.has(titleKey)) continue;
+    const titleKey = extractCoreSongTitleKey(cand.title, cand.artist);
+    if (hasCoreSongMatch(titleKey, blockedTitleKeys)) continue;
 
     seenIds.add(cand.id);
     const exactVibeBonus = candVibe === seedVibe ? 40 : 12;
@@ -1278,21 +1340,8 @@ export function rankSmartQueueCandidates(
   for (const entry of scored) {
     if (result.length >= maxResults) break;
 
-    // Prevent same-title duplicates within the generated queue itself
-    if (entry.titleKey.length >= 4) {
-      let dupInQueue = false;
-      for (const existing of acceptedTitleKeys) {
-        if (
-          existing === entry.titleKey ||
-          (existing.length >= 4 &&
-            (existing.includes(entry.titleKey) || entry.titleKey.includes(existing)))
-        ) {
-          dupInQueue = true;
-          break;
-        }
-      }
-      if (dupInQueue) continue;
-    }
+    // Prevent same-song covers/remixes back-to-back within the generated queue itself
+    if (hasCoreSongMatch(entry.titleKey, acceptedTitleKeys)) continue;
 
     // Max 2 tracks from the same artist for variety
     const currentArtistCount = artistCounts.get(entry.artistKey) || 0;
@@ -1310,98 +1359,114 @@ function buildSmartRadioQueries(
   cleanArtist: string,
   vibe: StrictVibeProfile
 ): [string, string] {
+  const safeArtist =
+    cleanArtist &&
+    cleanArtist !== 'TAKT Studio' &&
+    cleanArtist !== 'KLYX Studio' &&
+    cleanArtist !== 'YouTube Audio'
+      ? cleanArtist
+      : '';
+
   switch (vibe) {
     case 'dj-jawa':
       return [
-        'dj slow jawa full bass viral tiktok',
-        'dj remix jawa slow bass terbaru',
+        safeArtist ? `${safeArtist} dj remix mengkane official audio` : 'dj remix jawa mengkane full bass viral tiktok',
+        'dj slow jawa breakbeat funkot full bass terbaru',
       ];
     case 'dj-remix':
       return [
-        'dj slow bass remix viral tiktok terbaru',
-        'dj full bass jedag jedug breakbeat remix',
+        safeArtist ? `${safeArtist} dj remix breakbeat official audio` : 'dj remix breakbeat jedag jedug full bass viral',
+        'dj funkot fvnky club remix full bass terbaru',
       ];
     case 'indo-sad':
       return [
-        cleanArtist ? `${cleanArtist} lagu galau sedih` : 'lagu galau indonesia sedih ballad',
-        'lagu galau sedih pop indonesia bernadya mahalini lyodra tiara andini nadin amizah',
+        safeArtist ? `${safeArtist} pop indonesia galau official audio` : 'lagu galau indonesia sedih ballad official audio',
+        'lagu pop indonesia galau bernadya mahalini lyodra nadin amizah juicy luicy official audio',
       ];
     case 'indo-pop':
       return [
-        cleanArtist ? `${cleanArtist} pop indonesia` : 'pop indonesia santai populer',
-        'lagu pop indonesia hits romantis terbaru',
+        safeArtist ? `${safeArtist} pop indonesia official audio` : 'pop indonesia indie modern official audio',
+        'tulus hindia nadin amizah rizky febian sal priadi official audio',
+      ];
+    case 'musik-timur':
+      return [
+        safeArtist ? `${safeArtist} musik timur official audio` : 'musik timur modern hits official audio',
+        'near fresly nikijuluw toton caribo justy aldrin ecko show official audio',
+      ];
+    case 'dangdut-klasik':
+      return [
+        safeArtist ? `${safeArtist} dangdut klasik official audio` : 'dangdut klasik 80an 90an official audio',
+        'rhoma irama mansyur s evie tamala elvy sukaesih rita sugiarto official audio',
       ];
     case 'en-sad':
       return [
-        cleanArtist ? `${cleanArtist} sad emotional songs` : 'english sad heartbreak ballad songs',
-        'sad emotional songs billie eilish joji conan gray adele lewis capaldi keshi',
+        safeArtist ? `${safeArtist} sad ballad official audio` : 'english sad heartbreak ballad official audio',
+        'sad emotional songs billie eilish joji conan gray adele lewis capaldi keshi official audio',
       ];
     case 'en-rock':
       return [
-        cleanArtist ? `${cleanArtist} rock songs` : 'alternative rock classic hits',
+        safeArtist ? `${safeArtist} alternative rock official audio` : 'alternative rock classic hits official audio',
         'indie rock alternative hits official audio',
       ];
     case 'en-hiphop':
       return [
-        cleanArtist ? `${cleanArtist} hip hop rnb` : 'hip hop rnb top hits',
+        safeArtist ? `${safeArtist} hip hop rnb official audio` : 'hip hop rnb top hits official audio',
         'english rap rnb chill hits official audio',
       ];
     case 'dangdut':
       return [
-        cleanArtist ? `${cleanArtist} dangdut koplo` : 'dangdut koplo populer',
-        'lagu jawa koplo denny caknan happy asmara',
+        safeArtist ? `${safeArtist} pop jawa koplo modern official audio` : 'pop jawa koplo modern official audio',
+        'denny caknan ndarboy genk happy asmara guyon waton aftershine gilga sahid official audio',
       ];
     case 'kpop':
       return [
-        cleanArtist ? `${cleanArtist} kpop songs` : 'kpop top hits',
+        safeArtist ? `${safeArtist} kpop official audio` : 'kpop top hits official audio',
         'korean pop kpop hits official audio',
       ];
     case 'jpop':
       return [
-        cleanArtist ? `${cleanArtist} jpop songs` : 'jpop top hits',
-        'japanese pop anime ost city pop hits',
+        safeArtist ? `${safeArtist} jpop official audio` : 'jpop top hits official audio',
+        'japanese pop anime ost city pop hits official audio',
       ];
     case 'bollywood':
       return [
-        cleanArtist ? `${cleanArtist} bollywood songs` : 'bollywood hindi romantic top songs',
+        safeArtist ? `${safeArtist} bollywood official audio` : 'bollywood hindi romantic top songs official audio',
         'arijit singh bollywood hindi punjabi hits official audio',
       ];
     case 'arabic':
       return [
-        cleanArtist ? `${cleanArtist} arabic song` : 'arabic pop khaleeji top songs',
+        safeArtist ? `${safeArtist} arabic pop official audio` : 'arabic pop khaleeji top songs official audio',
         'arabic modern pop music hits official audio',
       ];
     case 'latin':
       return [
-        cleanArtist ? `${cleanArtist} latin reggaeton` : 'latin pop reggaeton top hits',
+        safeArtist ? `${safeArtist} latin reggaeton official audio` : 'latin pop reggaeton top hits official audio',
         'reggaeton latin pop hits official audio',
       ];
     case 'afrobeats':
       return [
-        cleanArtist ? `${cleanArtist} afrobeats` : 'afrobeats amapiano top songs',
+        safeArtist ? `${safeArtist} afrobeats amapiano official audio` : 'afrobeats amapiano top songs official audio',
         'afrobeats amapiano chill groove hits official audio',
       ];
     case 'jazz-classical':
       return [
-        cleanArtist ? `${cleanArtist} jazz piano` : 'smooth jazz piano relaxing instrumental',
+        safeArtist ? `${safeArtist} jazz piano official audio` : 'smooth jazz piano relaxing instrumental',
         'smooth jazz saxophone classical piano instrumental',
       ];
     case 'phonk':
       return [
-        cleanArtist ? `${cleanArtist} phonk` : 'drift phonk bass hits',
-        'brazilian funk phonk energetic mix',
+        safeArtist ? `${safeArtist} phonk official audio` : 'drift phonk bass hits official audio',
+        'brazilian funk phonk energetic mix official audio',
       ];
     case 'lofi':
       return [
-        cleanArtist ? `${cleanArtist} lofi` : 'lofi chill beats',
+        safeArtist ? `${safeArtist} lofi official audio` : 'lofi chill beats instrumental',
         'chillhop ambient study focus instrumental',
       ];
     case 'en-pop':
     default:
       return [
-        cleanArtist && cleanArtist !== 'TAKT Studio' && cleanArtist !== 'KLYX Studio' && cleanArtist !== 'YouTube Audio'
-          ? `${cleanArtist} pop songs`
-          : 'english pop hits official audio',
+        safeArtist ? `${safeArtist} global pop official audio` : 'english pop hits official audio',
         'top english pop hits global official audio',
       ];
   }
@@ -1504,22 +1569,27 @@ export async function fetchAutoRadioTracks(
     );
   }
 
-  // Final safety backfill from the already-fetched real corpus pool (still blocking compilations & duplicates)
-  // so niche tracks NEVER dead-end at 2-3 songs.
+  // Final safety backfill from the already-fetched real corpus pool — STILL strictly
+  // enforcing sub-genre/era vibe lock, 90s–360s duration cap, and core-song deduplication!
   if (ranked.length < 8 && pool.length > 0) {
+    const seedVibe = detectStrictVibeProfile(seedTrack);
     const usedIds = new Set<string>([seedTrack.id, ...mergedExcludeIds, ...ranked.map((t) => t.id)]);
     const usedTitles = new Set<string>(
-      [seedTrack.title, ...mergedExcludeTitles, ...ranked.map((t) => t.title)]
-        .map((t) => normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t))
-        .filter((k) => k.length >= 4)
+      [
+        extractCoreSongTitleKey(seedTrack.title, seedTrack.artist),
+        ...mergedExcludeTitles.map((t) => extractCoreSongTitleKey(t, '')),
+        ...ranked.map((t) => extractCoreSongTitleKey(t.title, t.artist)),
+      ].filter((k) => k.length >= 4)
     );
     const extras = pool
       .filter((cand) => {
         if (!cand || usedIds.has(cand.id)) return false;
         if (isCompilationOrSpamTrack(cand)) return false;
+        if (!isAutoQueueDurationValid(cand)) return false;
+        if (!isStrictVibeCompatible(seedVibe, detectStrictVibeProfile(cand))) return false;
         if (isSameSongDuplicate(seedTrack.title, cand.title)) return false;
-        const key = normalizeTrackMetadata(cand.title, cand.artist).canonicalKey || canonicalTitleKey(cand.title);
-        if (key.length >= 4 && usedTitles.has(key)) return false;
+        const key = extractCoreSongTitleKey(cand.title, cand.artist);
+        if (hasCoreSongMatch(key, usedTitles)) return false;
         return true;
       })
       .map((cand) => ({
@@ -1530,10 +1600,8 @@ export async function fetchAutoRadioTracks(
 
     for (const entry of extras) {
       if (ranked.length >= targetCount) break;
-      const key =
-        normalizeTrackMetadata(entry.track.title, entry.track.artist).canonicalKey ||
-        canonicalTitleKey(entry.track.title);
-      if (usedIds.has(entry.track.id) || (key.length >= 4 && usedTitles.has(key))) continue;
+      const key = extractCoreSongTitleKey(entry.track.title, entry.track.artist);
+      if (usedIds.has(entry.track.id) || hasCoreSongMatch(key, usedTitles)) continue;
       usedIds.add(entry.track.id);
       if (key.length >= 4) usedTitles.add(key);
       ranked.push(entry.track);
@@ -1655,7 +1723,7 @@ export async function fetchTrackLyrics(track: Track): Promise<LyricsData> {
     return { synced: [], plain: null, instrumental: true };
   }
 
-  const cacheKey = `lyrics_v4:${track.id}`;
+  const cacheKey = `lyrics_v5:${track.id}`;
   const cached = getCachedApiResponse<LyricsData>(cacheKey);
   if (cached && (cached.data.synced.length > 0 || cached.data.plain || cached.data.instrumental)) {
     return cached.data;
@@ -1707,30 +1775,38 @@ export async function downloadTrackBundle(
     isNativeAndroidPlayerAvailable() &&
     (Boolean(track.videoId) || (Boolean(track.streamUrl) && /^https?:\/\//i.test(track.streamUrl || '')))
   ) {
-    onProgress(10);
-    const nativeRes = await downloadOfflineTrackNative(
-      {
-        id: track.id,
-        videoId: track.videoId || undefined,
-        streamUrl: track.streamUrl && /^https?:\/\//i.test(track.streamUrl) ? track.streamUrl : undefined,
-        quality: effQuality,
-      },
-      onProgress
-    );
-    dataTracker.addOfflineDownloadBytes(nativeRes.sizeBytes);
-    const lyricsData = await fetchTrackLyrics(track).catch(() => ({
-      synced: [],
-      plain: null,
-      syncedRaw: null,
-    }));
-    onProgress(100);
-    return {
-      audioBlob: new Blob([], { type: nativeRes.mimeType || 'audio/mp4' }),
-      nativeByteSize: nativeRes.sizeBytes,
-      artworkBlob: null,
-      syncedLyricsRaw: lyricsData.syncedRaw || null,
-      plainLyrics: lyricsData.plain || null,
-    };
+    try {
+      onProgress(10);
+      const nativeRes = await downloadOfflineTrackNative(
+        {
+          id: track.id,
+          videoId: track.videoId || undefined,
+          streamUrl: track.streamUrl && /^https?:\/\//i.test(track.streamUrl) ? track.streamUrl : undefined,
+          quality: effQuality,
+        },
+        onProgress
+      );
+      dataTracker.addOfflineDownloadBytes(nativeRes.sizeBytes);
+      const lyricsData = await fetchTrackLyrics(track).catch(() => ({
+        synced: [],
+        plain: null,
+        syncedRaw: null,
+      }));
+      onProgress(100);
+      return {
+        audioBlob: new Blob([], { type: nativeRes.mimeType || 'audio/mp4' }),
+        nativeByteSize: nativeRes.sizeBytes,
+        artworkBlob: null,
+        syncedLyricsRaw: lyricsData.syncedRaw || null,
+        plainLyrics: lyricsData.plain || null,
+      };
+    } catch (nativeErr) {
+      const msg = nativeErr instanceof Error ? nativeErr.message : String(nativeErr || '');
+      if (!/not implemented on web|unavailable/i.test(msg)) {
+        throw nativeErr;
+      }
+      // Graceful fallback to Web IndexedDB download path when running on web
+    }
   }
 
   onProgress(8);

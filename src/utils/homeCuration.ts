@@ -1,5 +1,6 @@
 import type { HomeShelf, Track } from '../types/music';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
+import { cleanLyricQueryTitle, computeStrictTitleOverlap } from '../services/lyricsEngine';
 import {
   canonicalTitleKey,
   computeListenerCircumplexState,
@@ -81,8 +82,9 @@ export function isCleanHomeTrack(track: Track): boolean {
 }
 
 function getTrackSongKey(track: Track): string {
-  const norm = normalizeTrackMetadata(track.title, track.artist);
-  const key = norm.canonicalKey || canonicalTitleKey(track.title);
+  const cleaned = cleanLyricQueryTitle(track.title, track.artist || '');
+  const norm = normalizeTrackMetadata(cleaned || track.title, track.artist);
+  const key = norm.canonicalKey || canonicalTitleKey(cleaned || track.title);
   return key.replace(/\b(original|new\s+version|official)\b/gi, '').replace(/\s+/g, ' ').trim();
 }
 
@@ -111,8 +113,11 @@ export function areTracksSameSong(a: Track, b: Track): boolean {
   if (!keyA || !keyB) return false;
   if (keyA === keyB) return true;
 
-  // Match near-identical titles (e.g., "goyang 2 jari" vs "sandrina goyang 2 jari")
+  // Match near-identical titles (e.g., "goyang 2 jari" vs "sandrina goyang 2 jari" or remix variants)
   if (keyA.length >= 5 && keyB.length >= 5 && (keyA.includes(keyB) || keyB.includes(keyA))) {
+    return true;
+  }
+  if (computeStrictTitleOverlap(keyA, keyB) >= 0.72) {
     return true;
   }
 
@@ -438,22 +443,46 @@ export function buildHomeCuratedSections(
     }
   }
 
-  // NEVER backfill synthetic studio placeholder tracks into online Home shelves!
-  // Only fall back to offline builtin tracks when truly offline (`navigator.onLine === false`).
+  // Ensure each online shelf targets 8–12 distinct real songs with cross-shelf deduplication.
+  // NEVER backfill synthetic studio placeholder tracks into online Home shelves while online!
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const overflowPool: Track[] = [];
+  for (const sh of shelves) {
+    if (sh.isStudioShelf || sh.id === 'studio-builtin') continue;
+    for (const tr of dedupeHomeTracks(sh.tracks)) {
+      if (!seenAcrossShelves.some((prev) => areTracksSameSong(prev, tr))) {
+        overflowPool.push(tr);
+      }
+    }
+  }
+
   for (let i = 0; i < onlineShelves.length; i++) {
     const sh = onlineShelves[i];
-    if (!isOffline || sh.tracks.length >= 8) {
-      onlineShelves[i] = { ...sh, tracks: sh.tracks.slice(0, 12) };
-      continue;
-    }
     const filled = [...sh.tracks];
-    for (const fallback of BUILTIN_STUDIO_TRACKS) {
-      if (filled.length >= 8) break;
-      if (filled.some((t) => areTracksSameSong(t, fallback))) continue;
-      if (seenAcrossShelves.some((prev) => areTracksSameSong(prev, fallback))) continue;
-      filled.push(fallback);
-      seenAcrossShelves.push(fallback);
+    // Fill under-populated shelves (< 8) from unused real songs in overflowPool first
+    if (filled.length < 8 && overflowPool.length > 0) {
+      for (let j = 0; j < overflowPool.length && filled.length < 8; ) {
+        const cand = overflowPool[j];
+        if (
+          filled.some((t) => areTracksSameSong(t, cand)) ||
+          seenAcrossShelves.some((prev) => areTracksSameSong(prev, cand))
+        ) {
+          overflowPool.splice(j, 1);
+          continue;
+        }
+        filled.push(cand);
+        seenAcrossShelves.push(cand);
+        overflowPool.splice(j, 1);
+      }
+    }
+    if (isOffline && filled.length < 8) {
+      for (const fallback of BUILTIN_STUDIO_TRACKS) {
+        if (filled.length >= 8) break;
+        if (filled.some((t) => areTracksSameSong(t, fallback))) continue;
+        if (seenAcrossShelves.some((prev) => areTracksSameSong(prev, fallback))) continue;
+        filled.push(fallback);
+        seenAcrossShelves.push(fallback);
+      }
     }
     onlineShelves[i] = { ...sh, tracks: filled.slice(0, 12) };
   }
@@ -484,7 +513,7 @@ export function buildHomeCuratedSections(
   const artistCounts = new Map<string, number>();
 
   const pushRecommended = (tr: Track, enforceArtistCap: boolean) => {
-    if (recommendedTracks.length >= 10) return;
+    if (recommendedTracks.length >= 12) return;
     if (recommendedTracks.some((existing) => areTracksSameSong(existing, tr))) return;
     const artistKey =
       (normalizeTrackMetadata(tr.title, tr.artist).cleanArtist || tr.artist || 'unknown')
@@ -497,8 +526,8 @@ export function buildHomeCuratedSections(
   };
 
   for (const tr of rankedFresh) pushRecommended(tr, true);
-  // Relax artist cap only if we have fewer than 6 fresh recommendations
-  if (recommendedTracks.length < 6) {
+  // Relax artist cap if we have fewer than 8 fresh recommendations
+  if (recommendedTracks.length < 8) {
     for (const tr of rankedFresh) pushRecommended(tr, false);
   }
   // Only fall back to non-fresh catalog if online catalog is severely depleted (e.g. offline)
