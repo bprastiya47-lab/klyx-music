@@ -1385,7 +1385,8 @@ export default function App() {
             syncedRaw: bundle.syncedLyricsRaw,
             plain: bundle.plainLyrics,
           },
-          bundle.nativeByteSize
+          bundle.nativeByteSize,
+          bundle.cacheMode
         );
         await refreshOfflineVault();
 
@@ -1402,7 +1403,11 @@ export default function App() {
         });
 
         if (!silent) {
-          showToast(`"${track.title}" tersimpan di Offline Deck (0 KB saat diputar).`);
+          showToast(
+            bundle.cacheMode === 'metadata-only'
+              ? `"${track.title}" tersimpan di Offline Deck (Siap Putar Cepat · Metadata & Lirik).`
+              : `"${track.title}" tersimpan di Offline Deck (0 KB saat diputar).`
+          );
         }
         return true;
       } catch (err) {
@@ -1447,9 +1452,9 @@ export default function App() {
   };
 
   const handleDownloadTrack = useCallback(
-    async (track: Track, silent = false) => {
+    async (track: Track, silent = false, forceRetry = false) => {
       if (
-        offlineIds.has(track.id) ||
+        (!forceRetry && offlineIds.has(track.id)) ||
         downloads[track.id]?.status === 'downloading' ||
         downloads[track.id]?.status === 'queued'
       ) {
@@ -2481,6 +2486,7 @@ export default function App() {
                     onSaveStarterPack={handleSaveStarterPack}
                     onClearApiCache={handleClearApiCache}
                     onOpenContextMenu={setContextTrack}
+                    onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
                     onRefreshOffline={() => void refreshOfflineVault()}
                     cacheClearedMsg={cacheClearedMsg}
                   />

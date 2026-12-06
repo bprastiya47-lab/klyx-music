@@ -15,6 +15,7 @@ import {
   Gauge,
   Heart,
   ListMusic,
+  Loader2,
   Maximize2,
   MessageCircle,
   Moon,
@@ -1354,6 +1355,53 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           <RefreshCw className="w-3.5 h-3.5 text-zinc-300" />
                           <span>Ganti Sumber</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={
+                            downloadState?.status === 'downloading' ||
+                            downloadState?.status === 'queued'
+                          }
+                          onClick={() => {
+                            triggerHaptic(6);
+                            if (!isOfflineSaved) onDownloadTrack(track);
+                          }}
+                          aria-label={
+                            downloadState?.status === 'downloading' ||
+                            downloadState?.status === 'queued'
+                              ? 'Menyiapkan unduhan offline'
+                              : isOfflineSaved
+                                ? 'Tersimpan Offline'
+                                : 'Simpan Offline'
+                          }
+                          className={`h-8 px-3 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-75 ${
+                            isOfflineSaved
+                              ? 'bg-[#B8F21D]/15 border-[#B8F21D]/40 text-[#B8F21D]'
+                              : downloadState?.status === 'downloading' ||
+                                  downloadState?.status === 'queued'
+                                ? 'bg-white/[0.10] border-white/20 text-white'
+                                : 'bg-[#141716] hover:bg-white/10 border-white/10 text-zinc-200 hover:text-[#FFFFFF]'
+                          }`}
+                        >
+                          {downloadState?.status === 'downloading' ||
+                          downloadState?.status === 'queued' ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B8F21D]" />
+                              <span>
+                                Menyiapkan... {downloadState.progress > 0 ? `${downloadState.progress}%` : ''}
+                              </span>
+                            </>
+                          ) : isOfflineSaved ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#B8F21D]" />
+                              <span>Tersimpan Offline</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download className="w-3.5 h-3.5 text-zinc-300" />
+                              <span>Simpan Offline</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                       {player.isLoading && (
                         <p className="text-xs text-zinc-300 mt-2 inline-flex items-center gap-1.5">
@@ -1968,15 +2016,31 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         },
                       },
                       {
-                        label: isOfflineSaved ? t.savedOffline : t.saveOffline,
-                        icon: isOfflineSaved ? (
-                          <Check className="w-4 h-4 text-[#FFFFFF]" />
-                        ) : (
-                          <Download className="w-4 h-4 text-white/80" />
-                        ),
+                        label:
+                          downloadState?.status === 'downloading' ||
+                          downloadState?.status === 'queued'
+                            ? `Menyiapkan... ${downloadState.progress > 0 ? `${downloadState.progress}%` : ''}`
+                            : isOfflineSaved
+                              ? 'Tersimpan Offline'
+                              : t.saveOffline,
+                        icon:
+                          downloadState?.status === 'downloading' ||
+                          downloadState?.status === 'queued' ? (
+                            <Loader2 className="w-4 h-4 animate-spin text-[#B8F21D]" />
+                          ) : isOfflineSaved ? (
+                            <Check className="w-4 h-4 text-[#B8F21D]" />
+                          ) : (
+                            <Download className="w-4 h-4 text-white/80" />
+                          ),
                         onClick: () => {
                           setMoreSheetOpen(false);
-                          if (!isOfflineSaved) onDownloadTrack(track);
+                          if (
+                            !isOfflineSaved &&
+                            downloadState?.status !== 'downloading' &&
+                            downloadState?.status !== 'queued'
+                          ) {
+                            onDownloadTrack(track);
+                          }
                         },
                       },
                       {

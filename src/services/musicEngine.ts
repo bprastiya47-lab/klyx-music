@@ -48,6 +48,7 @@ import {
   isNonMusicBroadcastOrJunk,
 } from '../utils/homeCuration';
 import { normalizeTrackKey } from './sources/normalize';
+import { downloadAudioWithMirrorRotation } from './offlineCache';
 import { audiusProvider } from './sources/providers/audius';
 import {
   findAlternateVersions,
@@ -1756,6 +1757,7 @@ export async function downloadTrackBundle(
 ): Promise<{
   audioBlob: Blob;
   nativeByteSize?: number;
+  cacheMode: 'full-audio' | 'metadata-only';
   artworkBlob: Blob | null;
   syncedLyricsRaw: string | null;
   plainLyrics: string | null;
@@ -1765,7 +1767,13 @@ export async function downloadTrackBundle(
     await new Promise((r) => setTimeout(r, 60));
     const audioBlob = synthesizeStudioTrackBlob(track.id);
     onProgress(100);
-    return { audioBlob, artworkBlob: null, syncedLyricsRaw: null, plainLyrics: null };
+    return {
+      audioBlob,
+      cacheMode: 'full-audio',
+      artworkBlob: null,
+      syncedLyricsRaw: null,
+      plainLyrics: null,
+    };
   }
 
   const effQuality = resolveEffectiveQuality(quality);
@@ -1796,6 +1804,7 @@ export async function downloadTrackBundle(
       return {
         audioBlob: new Blob([], { type: nativeRes.mimeType || 'audio/mp4' }),
         nativeByteSize: nativeRes.sizeBytes,
+        cacheMode: 'full-audio',
         artworkBlob: null,
         syncedLyricsRaw: lyricsData.syncedRaw || null,
         plainLyrics: lyricsData.plain || null,
@@ -1809,93 +1818,21 @@ export async function downloadTrackBundle(
     }
   }
 
-  onProgress(8);
-  let resolved = await resolveBestStream(track, effQuality, signal);
-
-  if (resolved.engine !== 'html-audio' || (!resolved.playableUrl && !resolved.directBrowserUrl)) {
-    const audiusFallback = await audiusProvider.resolve!(track, effQuality, signal).catch(() => null);
-    if (audiusFallback) {
-      resolved = audiusFallback;
-    } else {
-      throw new Error(
-        'Sumber unduhan langsung untuk lagu ini sedang sibuk. Coba lagu lain atau ulangi sebentar lagi.'
-      );
-    }
+  // Web/PWA multi-mirror rotation + graceful metadata & lyrics fallback (never fails on CORS/429)
+  const audioResult = await downloadAudioWithMirrorRotation(track, effQuality, onProgress, signal);
+  const audioBlob = audioResult.audioBlob;
+  if (audioBlob.size > 0) {
+    dataTracker.addOfflineDownloadBytes(audioBlob.size);
   }
 
-  onProgress(18);
-  const fetchCandidate =
-    resolved.playableUrl && resolved.playableUrl.startsWith('/api/')
-      ? apiUrl(resolved.playableUrl)
-      : resolved.playableUrl || resolved.directBrowserUrl!;
-
-  let response: Response;
-  try {
-    response = await fetch(fetchCandidate, { signal });
-    if (!response.ok && resolved.directBrowserUrl && fetchCandidate !== resolved.directBrowserUrl) {
-      response = await fetch(mediaProxyUrl(resolved.directBrowserUrl), { signal });
-    }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    if (resolved.directBrowserUrl) {
-      response = await fetch(mediaProxyUrl(resolved.directBrowserUrl), { signal });
-    } else {
-      throw err;
-    }
-  }
-
-  if (!response.ok) {
-    throw new Error(`Gagal mengunduh audio (HTTP ${response.status}).`);
-  }
-
-  const contentLengthHeader = response.headers.get('content-length');
-  const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
-
-  let audioBlob: Blob;
-  if (response.body) {
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-
-    while (true) {
-      if (signal?.aborted) {
-        try {
-          await reader.cancel();
-        } catch {
-          // Ignore
-        }
-        throw new DOMException('Unduhan dibatalkan.', 'AbortError');
-      }
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        chunks.push(value);
-        received += value.byteLength;
-        if (totalBytes > 0) {
-          onProgress(Math.min(88, Math.round((received / totalBytes) * 70) + 18));
-        } else {
-          const est = Math.max(800_000, (resolved.resolvedDuration || 210) * 16_000);
-          onProgress(Math.min(88, Math.round((received / est) * 68) + 18));
-        }
-      }
-    }
-
-    const mimeType = response.headers.get('content-type') || 'audio/mpeg';
-    audioBlob = new Blob(chunks as BlobPart[], { type: mimeType });
-  } else {
-    audioBlob = await response.blob();
-    onProgress(88);
-  }
-
-  dataTracker.addOfflineDownloadBytes(audioBlob.size);
-
+  const artUrl = track.artworkHdUrl || track.artworkUrl;
   const artPromise: Promise<Blob | null> =
-    !skipArtwork && track.artworkUrl
-      ? fetch(mediaProxyUrl(track.artworkUrl), { signal })
+    !skipArtwork && artUrl
+      ? fetch(mediaProxyUrl(artUrl), { signal })
           .then(async (r) => {
             if (!r.ok) return null;
             const b = await r.blob();
-            if (b.size < 250_000) {
+            if (b.size < 450_000) {
               dataTracker.addOfflineDownloadBytes(b.size);
               return b;
             }
@@ -1915,6 +1852,7 @@ export async function downloadTrackBundle(
 
   return {
     audioBlob,
+    cacheMode: audioResult.cacheMode,
     artworkBlob,
     syncedLyricsRaw: lyricsData.syncedRaw || null,
     plainLyrics: lyricsData.plain || null,

@@ -24,6 +24,10 @@ import {
   resetNativeAndroidPluginCacheForTest,
 } from '../../player/engine/nativeAndroid';
 import { areTracksSameSong, buildHomeCuratedSections } from '../../utils/homeCuration';
+import {
+  pickBestInvidiousAudioStream,
+  pickBestPipedAudioStream,
+} from '../offlineCache';
 import type { HomeShelf, Track } from '../../types/music';
 
 function makeTrack(id: string, title: string, artist: string): Track {
@@ -233,5 +237,21 @@ describe('Lyrics Query Cleaning, Strict Gate, Real-Time Sync, Web Fallback & Hom
     expect(curated.onlineShelves[0].tracks.length).toBeLessThanOrEqual(12);
     expect(curated.recommendedTracks.length).toBeGreaterThanOrEqual(8);
     expect(curated.recommendedTracks.length).toBeLessThanOrEqual(12);
+  });
+
+  it('prefers itag 140 (audio/mp4) and itag 251 (audio/webm) in Piped & Invidious offline mirror rotation', () => {
+    const pipedUrl = pickBestPipedAudioStream([
+      { url: 'https://cdn.example/low.webm', mimeType: 'audio/webm', bitrate: 64000, itag: 249 },
+      { url: 'https://cdn.example/m4a.mp4', mimeType: 'audio/mp4', bitrate: 128000, itag: 140 },
+      { url: 'https://cdn.example/opus.webm', mimeType: 'audio/webm', bitrate: 160000, itag: 251 },
+    ]);
+    expect(pipedUrl).toBe('https://cdn.example/m4a.mp4');
+
+    const invUrl = pickBestInvidiousAudioStream([
+      { url: 'https://inv.example/video.mp4', type: 'video/mp4', itag: '18', bitrate: '500000' },
+      { url: 'https://inv.example/opus251.webm', type: 'audio/webm; codecs="opus"', itag: '251', bitrate: '160000' },
+      { url: 'https://inv.example/low.webm', type: 'audio/webm', itag: '249', bitrate: '50000' },
+    ]);
+    expect(invUrl).toBe('https://inv.example/opus251.webm');
   });
 });

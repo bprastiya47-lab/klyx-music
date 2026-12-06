@@ -144,6 +144,7 @@ export interface OfflineTrackMeta {
   plainLyrics?: string | null;
   byteSize: number;
   hasArtworkBlob: boolean;
+  cacheMode?: 'full-audio' | 'metadata-only';
   savedAt: number;
 }
 

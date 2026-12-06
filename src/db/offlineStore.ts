@@ -54,7 +54,8 @@ export async function saveTrackOffline(
   audioBlob: Blob,
   artworkBlob: Blob | null,
   lyrics?: { syncedRaw?: string | null; plain?: string | null },
-  overrideAudioBytes?: number
+  overrideAudioBytes?: number,
+  cacheMode?: 'full-audio' | 'metadata-only'
 ): Promise<OfflineTrackMeta> {
   const db = await openOfflineDB();
   const audioBytes =
@@ -95,6 +96,7 @@ export async function saveTrackOffline(
     plainLyrics: resolvedPlain,
     byteSize: totalBytes,
     hasArtworkBlob: Boolean(artworkBlob),
+    cacheMode: cacheMode ?? (audioBytes > 0 || track.source === 'studio' ? 'full-audio' : 'metadata-only'),
     savedAt: Date.now(),
   };
 

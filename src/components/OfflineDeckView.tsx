@@ -52,6 +52,7 @@ interface OfflineDeckViewProps {
   onSaveStarterPack: () => void;
   onClearApiCache: () => void;
   onOpenContextMenu: (track: Track) => void;
+  onRetryDownloadTrack?: (track: Track) => void;
   onRefreshOffline?: () => void;
   cacheClearedMsg: string | null;
 }
@@ -75,6 +76,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   onSaveStarterPack,
   onClearApiCache,
   onOpenContextMenu,
+  onRetryDownloadTrack,
   onRefreshOffline,
   cacheClearedMsg,
 }) => {
@@ -534,9 +536,15 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                     <span className="mx-1.5 text-white/25">·</span>
                     <span className="font-mono text-[11px]">{formatDuration(meta.duration)}</span>
                     <span className="mx-1.5 text-white/25">·</span>
-                    <span className="font-mono text-[11px] text-[var(--takt-accent)]">
-                      {formatBytes(meta.byteSize)}
-                    </span>
+                    {meta.cacheMode === 'metadata-only' || (meta.byteSize === 0 && meta.source !== 'studio') ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/25 text-[10px] font-semibold text-amber-200">
+                        Siap Putar Cepat (Cached Metadata &amp; Lirik)
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[11px] text-[var(--takt-accent)]">
+                        {formatBytes(meta.byteSize)}
+                      </span>
+                    )}
                     {(meta.syncedLyricsRaw || meta.plainLyrics) && (
                       <>
                         <span className="mx-1.5 text-white/25">·</span>
@@ -549,6 +557,34 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  {(meta.cacheMode === 'metadata-only' ||
+                    (meta.byteSize === 0 && meta.source !== 'studio')) &&
+                    onRetryDownloadTrack && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          onRetryDownloadTrack(track);
+                        }}
+                        disabled={
+                          downloads[meta.id]?.status === 'downloading' ||
+                          downloads[meta.id]?.status === 'queued'
+                        }
+                        title="Coba Unduh Audio Ulang"
+                        className="h-8 px-2.5 rounded-full bg-[#B8F21D]/15 hover:bg-[#B8F21D]/25 border border-[#B8F21D]/35 text-[#B8F21D] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        {downloads[meta.id]?.status === 'downloading' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {downloads[meta.id]?.status === 'downloading'
+                            ? `Menyiapkan ${downloads[meta.id]?.progress ?? 0}%`
+                            : 'Coba Unduh Audio Ulang'}
+                        </span>
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => openTagEditor(meta)}
