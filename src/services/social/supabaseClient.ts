@@ -775,13 +775,19 @@ export const supabase = {
           ? (window as unknown as { taktDesktop?: { openAuthUrl?: (u: string) => Promise<boolean> } }).taktDesktop
           : undefined;
 
+      const webCanonicalOrigin =
+        typeof window !== 'undefined' &&
+        window.location?.origin &&
+        !window.location.hostname.toLowerCase().endsWith('.vercel.app')
+          ? window.location.origin
+          : typeof window !== 'undefined' &&
+              window.location?.hostname?.toLowerCase() === 'klyxmusic.vercel.app'
+            ? window.location.origin
+            : 'https://klyxmusic.vercel.app';
+
       const redirectTo =
         params.options?.redirectTo ||
-        (isNative || desktopBridge
-          ? 'takt://auth'
-          : typeof window !== 'undefined' && window.location?.origin
-            ? `${window.location.origin}/`
-            : 'https://takt-music.vercel.app/');
+        (isNative || desktopBridge ? 'takt://auth' : `${webCanonicalOrigin}/auth/callback`);
 
       const pkce = await createSupabasePkce();
       await savePendingPkce({

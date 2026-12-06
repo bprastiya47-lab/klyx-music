@@ -26,7 +26,9 @@ import {
 } from '../auth/authState';
 import {
   getOAuthRedirectUri,
+  getSpotifyOAuthRedirectUri,
   handleOAuthCallback,
+  isVercelPreviewOrigin,
   signOutUser,
 } from '../auth/oauthManager';
 
@@ -294,6 +296,19 @@ describe('TAKT v5 Tahap 1 & 2: Cross-Platform Auth, Persistent Vault, Refresh Mu
   it('R8: Electron and Android redirect URI both resolve to takt://auth and security.cjs validates protocol URLs', async () => {
     expect(getOAuthRedirectUri(true, false)).toBe('takt://auth');
     expect(getOAuthRedirectUri(false, true)).toBe('takt://auth');
+    expect(getOAuthRedirectUri(false, false)).toBe('https://klyxmusic.vercel.app/auth/callback');
+    expect(getSpotifyOAuthRedirectUri(true, false)).toBe('takt://auth');
+    expect(getSpotifyOAuthRedirectUri(false, false, {})).toBe(
+      'https://klyxmusic.vercel.app/auth/callback'
+    );
+    expect(
+      getSpotifyOAuthRedirectUri(false, false, {
+        VITE_SPOTIFY_REDIRECT_URI: 'http://127.0.0.1:5173/auth/callback',
+      })
+    ).toBe('http://127.0.0.1:5173/auth/callback');
+    expect(isVercelPreviewOrigin('klyxmusic.vercel.app')).toBe(false);
+    expect(isVercelPreviewOrigin('music.customdomain.id')).toBe(false);
+    expect(isVercelPreviewOrigin('klyxmusic-git-feat-oauth-user.vercel.app')).toBe(true);
 
     const sec = await import('../../../electron/security.cjs');
     expect(sec.isValidTaktAuthCallbackUrl('takt://auth?code=123&state=abc')).toBe(true);

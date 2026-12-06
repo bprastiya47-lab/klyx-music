@@ -284,26 +284,74 @@ function isElectronDesktop(): boolean {
   );
 }
 
-export function isVercelPreviewOrigin(): boolean {
-  if (typeof window === 'undefined' || !window.location?.hostname) return false;
-  const host = window.location.hostname.toLowerCase();
-  return host.endsWith('.vercel.app') && host !== 'takt-music.vercel.app';
+export const DEFAULT_SPOTIFY_PRODUCTION_ORIGIN = 'https://klyxmusic.vercel.app';
+export const DEFAULT_SPOTIFY_PRODUCTION_REDIRECT_URI = `${DEFAULT_SPOTIFY_PRODUCTION_ORIGIN}/auth/callback`;
+
+/**
+ * Only returns true on Vercel branch preview subdomains (`*-git-*.vercel.app`).
+ * Allows `klyxmusic.vercel.app` and any custom production domain.
+ */
+export function isVercelPreviewOrigin(hostnameOverride?: string): boolean {
+  const host = (
+    hostnameOverride ??
+    (typeof window !== 'undefined' ? window.location?.hostname || '' : '')
+  ).toLowerCase();
+  if (!host) return false;
+  return /-git-.*\.vercel\.app$/i.test(host);
 }
 
 /**
- * Returns the OAuth redirect URI per platform:
- * - Android APK & Electron Desktop: `takt://auth` (registered in AndroidManifest & Electron protocol client)
- * - Web / PWA: `${window.location.origin}/` (never `/auth/callback` because Vite uses `base: './'`)
+ * Resolves the canonical web origin for OAuth redirects:
+ * - Uses `window.location.origin` on `klyxmusic.vercel.app`, localhost/127.0.0.1, or custom production domains
+ * - Ignores legacy `takt-music.vercel.app` / preview origins and falls back to `https://klyxmusic.vercel.app`
+ */
+export function getCanonicalWebOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    const host = window.location.hostname.toLowerCase();
+    if (
+      host === 'klyxmusic.vercel.app' ||
+      host === '127.0.0.1' ||
+      host === 'localhost' ||
+      (!host.endsWith('.vercel.app') && host !== 'takt-music.vercel.app')
+    ) {
+      return window.location.origin;
+    }
+  }
+  return DEFAULT_SPOTIFY_PRODUCTION_ORIGIN;
+}
+
+/**
+ * Returns the unified OAuth redirect URI per platform (Google & Spotify via Supabase):
+ * - Android APK & Electron Desktop: `takt://auth`
+ * - Web / PWA: `${canonicalOrigin}/auth/callback` (default `https://klyxmusic.vercel.app/auth/callback`)
  */
 export function getOAuthRedirectUri(
   isNative = Capacitor.isNativePlatform(),
   isElectron = isElectronDesktop()
 ): string {
   if (isNative || isElectron) return `${OAUTH_NATIVE_SCHEME}://auth`;
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/`;
-  }
-  return `${BRAND.internal.productionOrigin}/`;
+  return `${getCanonicalWebOrigin()}/auth/callback`;
+}
+
+/**
+ * Returns the Spotify Web API OAuth `redirect_uri` aligned with the Spotify Developer Dashboard:
+ * - Android APK & Electron Desktop: `takt://auth`
+ * - Explicit `VITE_SPOTIFY_REDIRECT_URI` override when provided
+ * - Local dev (`127.0.0.1` / `localhost`): `${window.location.origin}/auth/callback`
+ * - Production web: `https://klyxmusic.vercel.app/auth/callback`
+ */
+export function getSpotifyOAuthRedirectUri(
+  isNative = Capacitor.isNativePlatform(),
+  isElectron = isElectronDesktop(),
+  envOverride?: Record<string, string | undefined>
+): string {
+  if (isNative || isElectron) return `${OAUTH_NATIVE_SCHEME}://auth`;
+  const env =
+    envOverride ||
+    (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
+  const explicit = env.VITE_SPOTIFY_REDIRECT_URI?.trim();
+  if (explicit) return explicit;
+  return `${getCanonicalWebOrigin()}/auth/callback`;
 }
 
 async function openExternalOAuthUrl(url: string, isNative: boolean): Promise<{ ok: boolean; error?: string }> {
@@ -342,11 +390,12 @@ export async function startOAuthLogin(
     return {
       started: false,
       message:
-        'Login OAuth tidak tersedia pada URL Preview Vercel. Gunakan domain produksi takt-music.vercel.app atau masuk dengan Email OTP.',
+        'Login OAuth tidak tersedia pada URL Preview Vercel. Gunakan domain produksi klyxmusic.vercel.app atau masuk dengan Email OTP.',
     };
   }
 
   const redirectUri = getOAuthRedirectUri(isNative, isElectron);
+  const spotifyRedirectUri = getSpotifyOAuthRedirectUri(isNative, isElectron, env);
 
   if (provider === 'google') {
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
@@ -419,7 +468,7 @@ export async function startOAuthLogin(
     const res = await supabase.auth.signInWithOAuth({
       provider: 'spotify',
       options: {
-        redirectTo: redirectUri,
+        redirectTo: spotifyRedirectUri,
         scopes: 'playlist-read-private playlist-read-collaborative',
       },
     });
@@ -442,12 +491,16 @@ export async function startOAuthLogin(
     provider: 'spotify',
     verifier: pkce.verifier,
     state: pkce.state,
-    redirectTo: redirectUri,
+    redirectTo: spotifyRedirectUri,
     createdAt: Date.now(),
     kind: 'standalone',
   });
 
-  const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
+  const url = buildSpotifyOAuthUrl({
+    clientId: spotifyClientId,
+    redirectUri: spotifyRedirectUri,
+    pkce,
+  });
   const opened = await openExternalOAuthUrl(url, isNative);
   return opened.ok ? { started: true } : { started: false, message: opened.error };
 }
@@ -465,7 +518,7 @@ export async function startLinkProvider(
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
   const isNative = Capacitor.isNativePlatform();
   const isElectron = isElectronDesktop();
-  const redirectUri = getOAuthRedirectUri(isNative, isElectron);
+  const spotifyRedirectUri = getSpotifyOAuthRedirectUri(isNative, isElectron, env);
 
   if (provider === 'spotify') {
     const spotifyClientId = env.VITE_SPOTIFY_CLIENT_ID?.trim();
@@ -475,11 +528,15 @@ export async function startLinkProvider(
         provider: 'spotify',
         verifier: pkce.verifier,
         state: pkce.state,
-        redirectTo: redirectUri,
+        redirectTo: spotifyRedirectUri,
         createdAt: Date.now(),
         kind: 'standalone',
       });
-      const url = buildSpotifyOAuthUrl({ clientId: spotifyClientId, redirectUri, pkce });
+      const url = buildSpotifyOAuthUrl({
+        clientId: spotifyClientId,
+        redirectUri: spotifyRedirectUri,
+        pkce,
+      });
       const opened = await openExternalOAuthUrl(url, isNative);
       return opened.ok ? { started: true } : { started: false, message: opened.error };
     }

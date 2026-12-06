@@ -446,7 +446,18 @@ export default function App() {
     if (typeof window === 'undefined') return;
     const processOAuthUrl = (urlStr: string, cleanHistory: boolean) => {
       void handleOAuthCallback(urlStr).then((res) => {
-        if (!res.handled) return;
+        const landedOnCallback =
+          cleanHistory && window.location.pathname.endsWith('/auth/callback');
+        if (!res.handled) {
+          if (landedOnCallback) {
+            try {
+              window.history.replaceState({}, document.title, '/');
+            } catch {
+              // Ignore history restriction
+            }
+          }
+          return;
+        }
         if (res.profile) {
           setUserProfile(res.profile);
           if (res.profile.name) {

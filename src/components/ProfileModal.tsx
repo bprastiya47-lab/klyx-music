@@ -31,6 +31,7 @@ import {
   type ProfileVisibility,
 } from '../utils/appPreferences';
 import {
+  getSpotifyOAuthRedirectUri,
   signOutUser,
   startLinkProvider,
   updateUserAvatarFromGallery,
@@ -111,6 +112,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 }) => {
   const authState = useAuthState();
   const [spotifyStatus, setSpotifyStatus] = useState<SpotifyCatalogStatus | null>(null);
+  const [copiedRedirectUri, setCopiedRedirectUri] = useState(false);
+  const spotifyRedirectUri = getSpotifyOAuthRedirectUri();
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -783,6 +786,27 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               ? 'Akun Spotify Anda terhubung untuk pencarian katalog resmi & impor playlist.'
                               : 'Hubungkan akun Spotify Anda untuk memakai katalog resmi & impor playlist pribadi.'}
                         </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              void navigator.clipboard?.writeText(spotifyRedirectUri);
+                              setCopiedRedirectUri(true);
+                              window.setTimeout(() => setCopiedRedirectUri(false), 1800);
+                            } catch {
+                              // ignore clipboard restriction
+                            }
+                          }}
+                          title="Salin Redirect URI untuk Spotify Developer Dashboard"
+                          className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[10.5px] font-mono text-white/65 hover:text-white transition-colors cursor-pointer max-w-full"
+                        >
+                          <span className="truncate">
+                            Redirect URI: {spotifyRedirectUri}
+                          </span>
+                          <span className="text-[#B8F21D] font-sans font-semibold shrink-0">
+                            {copiedRedirectUri ? 'Disalin!' : 'Salin'}
+                          </span>
+                        </button>
                       </div>
                     </div>
                     <button
