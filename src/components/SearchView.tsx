@@ -53,6 +53,7 @@ import {
 } from '../services/sources/providers/radioAndPodcast';
 import { prefetchResolve, recognizeByLyrics } from '../services/musicEngine';
 import { TrackArtwork } from './TrackArtwork';
+import { XKilatLoader } from './XKilatLoader';
 
 interface SearchViewProps {
   query: string;
@@ -417,7 +418,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           <div className="flex items-center gap-2">
             {isLoading && results.length > 0 && (
               <span className="h-7 px-3 rounded-full bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/30 font-mono text-[10px] text-[var(--takt-accent)] inline-flex items-center gap-1.5">
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <XKilatLoader variant="mini" size={13} />
                 <span>Mencari sumber lain...</span>
               </span>
             )}
@@ -1135,7 +1136,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       }`}
                     >
                       {isDownloading ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />
+                        <XKilatLoader variant="mini" size={15} />
                       ) : isSaved ? (
                         <Check className="w-4 h-4" />
                       ) : (
@@ -1181,7 +1182,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               >
                 {isLoadingMore ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+                    <XKilatLoader variant="mini" size={14} />
                     <span>Memuat halaman berikutnya...</span>
                   </>
                 ) : (

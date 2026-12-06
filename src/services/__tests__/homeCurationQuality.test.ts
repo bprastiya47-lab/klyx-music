@@ -404,4 +404,69 @@ describe('Home Curation Quality & Non-Music Broadcast Filtering', () => {
       expect(curated.recommendedTracks[i].artist).not.toBe(curated.recommendedTracks[i - 1].artist);
     }
   });
+
+  it('blocks listicle/compilation spam (Top 10, Best Songs of 2025, MsMojo, YouQuiz) & enforces 60–540s guard + cross-shelf dedupe + 15s pre-resolve', async () => {
+    const { shouldPreResolveNextTrack, filterQueueAgainstListenHistory } = await import(
+      '../../player/queueController'
+    );
+
+    const listicles: Track[] = [
+      makeTrack({ id: 'l1', title: 'Top 10 Biggest Songs of 2025', artist: 'MsMojo', duration: 310 }),
+      makeTrack({ id: 'l2', title: 'Best Songs of 2025 Nonstop Mix', artist: 'YouQuiz', duration: 280 }),
+      makeTrack({ id: 'l3', title: '1 Hour Pop Hits Compilation', artist: 'HitsTV', duration: 3600 }),
+      makeTrack({ id: 'l4', title: 'Short Jingle Clip', artist: 'Random', duration: 35 }),
+      makeTrack({ id: 'l5', title: 'Extended 12 Minute Live Jam', artist: 'Band', duration: 720 }),
+    ];
+    for (const bad of listicles) {
+      expect(isCleanHomeTrack(bad)).toBe(false);
+      expect(isCompilationOrSpamTrack(bad)).toBe(true);
+    }
+
+    // Cross-shelf deduplication keeps each song in only one Home shelf
+    const shared = makeTrack({ id: 'shared-1', title: 'Tulus - Monokrom', artist: 'Tulus', duration: 214 });
+    const unique2 = makeTrack({ id: 'u2', title: 'Fauzana - Ciinan Bana', artist: 'Fauzana', duration: 276 });
+    const curated = buildHomeCuratedSections(
+      [
+        { id: 'shelf-1', title: 'Pop Indonesia', subtitle: 'Hits', tracks: [shared] },
+        { id: 'shelf-2', title: 'Pop Melayu', subtitle: 'Minang', tracks: [shared, unique2] },
+      ],
+      []
+    );
+    expect(curated.onlineShelves[0].tracks.map((t) => t.id)).toEqual(['shared-1']);
+    expect(curated.onlineShelves[1].tracks.map((t) => t.id)).toEqual(['u2']);
+
+    // Pre-resolve next queued track in the final 15 seconds of playback
+    expect(
+      shouldPreResolveNextTrack({
+        currentTimeSec: 180,
+        durationSec: 210,
+        isPlaying: true,
+        nextTrackId: 'next-1',
+      })
+    ).toBe(false);
+    expect(
+      shouldPreResolveNextTrack({
+        currentTimeSec: 196,
+        durationSec: 210,
+        isPlaying: true,
+        nextTrackId: 'next-1',
+      })
+    ).toBe(true);
+    expect(
+      shouldPreResolveNextTrack({
+        currentTimeSec: 196,
+        durationSec: 210,
+        isPlaying: true,
+        nextTrackId: 'next-1',
+        alreadyPreResolvedId: 'next-1',
+      })
+    ).toBe(false);
+
+    // Listen history deduplication
+    const filtered = filterQueueAgainstListenHistory(
+      [shared, unique2],
+      ['shared-1']
+    );
+    expect(filtered.map((t) => t.id)).toEqual(['u2']);
+  });
 });

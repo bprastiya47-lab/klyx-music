@@ -15,7 +15,6 @@ import {
   Gauge,
   Heart,
   ListMusic,
-  Loader2,
   Maximize2,
   MessageCircle,
   Moon,
@@ -42,6 +41,7 @@ import {
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import type { DownloadState, SleepTimerMinutes, Track } from '../types/music';
+import { XKilatLoader } from './XKilatLoader';
 import {
   getTranslations,
   triggerHaptic,
@@ -599,7 +599,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             onTouchStart={onMiniTouchStart}
             onTouchEnd={onMiniTouchEnd}
             style={{ bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)' }}
-            className="md:hidden fixed left-3 right-3 z-40 rounded-[36px] takt-island overflow-hidden"
+            className="md:hidden fixed left-3 right-3 z-40 rounded-full bg-[#101312]/72 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
           >
             <div className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2">
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
@@ -635,7 +635,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     triggerHaptic(6);
                     onSetExpanded(true);
                   }}
-                  className="w-11 h-11 ml-1 rounded-full overflow-hidden border border-white/15 bg-[#090909] shrink-0 cursor-pointer"
+                  className={`w-11 h-11 ml-1 rounded-xl overflow-hidden border bg-[#090909] shadow-md shrink-0 cursor-pointer transition-all ${
+                    player.isPlaying ? 'border-[#B8F21D]/55 ring-2 ring-[#B8F21D]/20' : 'border-white/15'
+                  }`}
                 >
                   <TrackArtwork
                     track={track}
@@ -680,17 +682,22 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    player.prevTrack();
-                  }}
-                  aria-label="Lagu sebelumnya"
-                  className="w-11 h-11 rounded-full text-white/80 hover:text-white flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-                >
-                  <SkipBack className="w-4 h-4 fill-current" />
-                </button>
+                {onToggleLike && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic(6);
+                      onToggleLike(track);
+                    }}
+                    aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer ${
+                      isLiked ? 'text-[#B8F21D]' : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+                  </button>
+                )}
                 {player.isLoading ? (
                   <button
                     type="button"
@@ -701,7 +708,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     aria-label="Batal memuat"
                     className="h-11 px-3 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-90 transition-transform cursor-pointer"
                   >
-                    <Loader2 className="w-3 h-3 animate-spin text-[var(--takt-accent)]" />
+                    <XKilatLoader variant="mini" size={14} />
                     <span>Batal</span>
                   </button>
                 ) : player.youtubeAutoplayBlocked ? (
@@ -712,7 +719,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.triggerManualYouTubePlay();
                     }}
                     aria-label="Putar"
-                    className="h-11 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                    className="h-11 px-3 rounded-full bg-[#B8F21D] text-[#060606] text-[11px] font-bold inline-flex items-center gap-1 active:scale-90 transition-transform cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Putar</span>
@@ -725,7 +732,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.togglePlayPause();
                     }}
                     aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                    className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                    className="w-12 h-12 rounded-full bg-[#B8F21D] text-[#060606] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                   >
                     {player.isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
@@ -739,7 +746,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     type="button"
                     onClick={() => onUpdateVideoMode('auto')}
                     aria-label="Tampilkan video"
-                    className="h-11 px-2.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[var(--takt-accent)] active:scale-90 transition-transform cursor-pointer"
+                    className="h-11 px-2.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[#B8F21D] active:scale-90 transition-transform cursor-pointer"
                   >
                     Tampilkan
                   </button>
@@ -758,10 +765,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               </div>
             </div>
 
-            {/* Razor-thin lime progress bar inside island */}
+            {/* Razor-thin #B8F21D progress bar inside Dock Island */}
             <div className="mx-6 mb-1.5 h-[2.5px] rounded-full bg-white/[0.12] overflow-hidden">
               <div
-                className="h-full bg-[var(--takt-accent)] transition-[width] duration-150 ease-linear"
+                className="h-full bg-[#B8F21D] transition-[width] duration-150 ease-linear"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -769,7 +776,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         )}
       </AnimatePresence>
 
-      {/* 1B. DESKTOP DOCKED TRANSPORT CONSOLE (md+) */}
+      {/* 1B. DESKTOP FLOATING TRANSPARENT DOCK ISLAND (md+) */}
       <AnimatePresence>
         {!expanded && (
           <motion.div
@@ -778,7 +785,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="hidden md:block fixed left-[236px] right-0 bottom-0 z-40 bg-[#141414]/95 backdrop-blur-xl border-t border-white/[0.06]"
+            className="hidden md:block fixed bottom-4 left-1/2 -translate-x-1/2 w-[540px] max-w-[calc(100vw-260px)] z-40 rounded-2xl bg-[#101312]/72 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
           >
             <div
               onClick={(e) => {
@@ -787,17 +794,17 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                 player.seekTo(ratio * player.duration);
               }}
-              className="relative h-[3px] w-full bg-white/[0.08] cursor-pointer"
+              className="relative h-[2.5px] w-full bg-white/[0.1] cursor-pointer"
               role="presentation"
             >
               <div
-                className="h-full bg-[var(--takt-accent)] transition-[width] duration-150 ease-linear"
+                className="h-full bg-[#B8F21D] transition-[width] duration-150 ease-linear"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
-            <div className="h-[76px] px-6 flex items-center justify-between gap-6">
-              <div className="flex items-center gap-3.5 min-w-0 w-[30%] group">
+            <div className="h-[68px] px-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1 group">
                 {/* 56x56px mini video pill docked near cover on desktop transport bar (never blocks lists!) */}
                 {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
                   <div className="relative w-[56px] h-[56px] rounded-2xl overflow-hidden border border-[var(--takt-accent)]/45 bg-black shrink-0">
@@ -888,7 +895,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       onClick={player.cancelPlaybackLoading}
                       className="h-10 px-4 rounded-full bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+                      <XKilatLoader variant="mini" size={15} />
                       <span>
                         Batal
                         {player.loadingRemainingSec !== null
@@ -1045,7 +1052,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 isolate bg-[#0B0D0C] bg-gradient-to-b from-[#141A17] via-[#0D100F] to-[#080909] opacity-100 flex flex-col overflow-hidden overscroll-contain"
+            className="fixed inset-0 z-50 isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col overflow-hidden overscroll-contain"
             role="dialog"
             aria-modal="true"
             aria-label={t.nowPlayingTitle}
@@ -1054,7 +1061,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             <header
               onTouchStart={onExpandedHeaderTouchStart}
               onTouchEnd={onExpandedHeaderTouchEnd}
-              className="relative z-10 shrink-0 px-5 pb-3 border-b border-white/[0.06] bg-[#141A17] flex items-center justify-between gap-2"
+              className="relative z-10 shrink-0 px-5 pb-3 border-b border-white/[0.08] bg-[#151C18] flex items-center justify-between gap-2"
               style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
             >
               <button
@@ -1153,8 +1160,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     {!(
                       player.youtubeVideoActive &&
                       videoMode !== 'hidden' &&
-                      (showExpandedVideo ||
-                        shouldForceVisibleYouTubeIframe(isIosDevice, player.youtubeVideoActive))
+                      showExpandedVideo
                     ) &&
                       (playerVisualMode === 'vinyl' ? (
                         <div className="w-full h-full flex items-center justify-center bg-[#0B0D0C] p-6">
@@ -1192,11 +1198,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         />
                       ))}
 
-                    {/* Video Mode strictly isolated to explicit toggle (or iOS foreground requirement) */}
+                    {/* Video Mode strictly isolated to explicit Mode Video toggle */}
                     {player.youtubeVideoActive &&
                       videoMode !== 'hidden' &&
-                      (showExpandedVideo ||
-                        shouldForceVisibleYouTubeIframe(isIosDevice, player.youtubeVideoActive)) && (
+                      showExpandedVideo && (
                         <div className="w-full h-full bg-black relative">
                           <div ref={ytExpandedHostRef} className="w-full h-full" />
                           <div className="absolute right-3 bottom-3 z-[52] flex items-center gap-1.5">
@@ -1273,7 +1278,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             aria-pressed={!showExpandedVideo}
                             className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                               !showExpandedVideo
-                                ? 'bg-[#C4F135] text-[#0B0D0C]'
+                                ? 'bg-[#B8F21D] text-[#060606]'
                                 : 'text-zinc-300 hover:text-white'
                             }`}
                           >
@@ -1322,7 +1327,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       </div>
                       {player.isLoading && (
                         <p className="text-xs text-zinc-300 mt-2 inline-flex items-center gap-1.5">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C4F135]" />
+                          <XKilatLoader variant="mini" size={15} />
                           <span>Menyiapkan audio...</span>
                         </p>
                       )}
@@ -1452,7 +1457,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       className="w-16 h-16 rounded-full bg-[#FFFFFF] hover:bg-[#FFFFFF] text-[#090909] shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                     >
                       {player.isLoading ? (
-                        <Loader2 className="w-7 h-7 animate-spin" />
+                        <XKilatLoader variant="mini" size={26} />
                       ) : player.isPlaying ? (
                         <Pause className="w-7 h-7 fill-current" />
                       ) : (
@@ -1551,7 +1556,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
 
                 {/* 7. SOLID ELEVATED LYRICS & CHORD CARD (Right Column) */}
                 <div className="lg:col-span-7">
-                  <div className="bg-[#141716] border border-white/10 rounded-2xl p-6 flex flex-col shadow-2xl">
+                  <div className="bg-[#131615] border border-white/10 rounded-2xl p-6 flex flex-col shadow-2xl">
                     {/* Card Header: Title + Chord/Capo + Visualizer + Fullscreen */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10">
                       <div className="flex items-center gap-2 min-w-0">
@@ -1577,7 +1582,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             aria-label="Tampilkan atau sembunyikan chord gitar"
                             className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                               showInlineChords
-                                ? 'bg-[#C4F135] text-[#0B0D0C]'
+                                ? 'bg-[#B8F21D] text-[#060606]'
                                 : 'text-zinc-200 hover:text-white'
                             }`}
                           >
@@ -1621,7 +1626,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           aria-label="Buka Visualizer"
                           className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                         >
-                          <AudioLines className="w-3.5 h-3.5 text-[#C4F135]" />
+                          <AudioLines className="w-3.5 h-3.5 text-[#B8F21D]" />
                           <span>Visualizer</span>
                         </button>
 
@@ -1643,7 +1648,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     <div className="max-h-[300px] lg:max-h-[400px] overflow-y-auto space-y-3 pr-2 no-scrollbar">
                       {player.lyricsLoading ? (
                         <div className="py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
-                          <Loader2 className="w-4 h-4 animate-spin text-[#C4F135]" />
+                          <XKilatLoader variant="mini" size={16} />
                           <span>Memuat lirik...</span>
                         </div>
                       ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
@@ -1670,7 +1675,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               }`}
                             >
                               {chords.length > 0 && (
-                                <span className="block font-mono text-[11px] font-semibold tracking-wide text-[#C4F135] mb-0.5">
+                                <span className="block font-mono text-[11px] font-semibold tracking-wide text-[#B8F21D] mb-0.5">
                                   {chords.join('   ')}
                                 </span>
                               )}

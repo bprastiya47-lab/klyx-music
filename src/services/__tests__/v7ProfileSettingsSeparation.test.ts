@@ -151,9 +151,9 @@ describe('Task 3 — Separate User Profile from Application Settings', () => {
     expect(src).toContain('Buka Profil & Akun');
     expect(src).toContain('Buka Pengaturan Aplikasi');
 
-    // Extract the Desktop Brand Plate section (between Brand Plate comment and Quick Catalog Search Field)
+    // Extract the Desktop Brand Plate section (between Brand Plate comment and Primary Navigation)
     const brandPlateMatch = src.match(
-      /\{\/\* Brand Plate \*\/\}([\s\S]*?)\{\/\* Quick Catalog Search Field \*\/\}/
+      /\{\/\* Brand Plate \*\/\}([\s\S]*?)\{\/\* Primary Navigation \*\/\}/
     );
     expect(brandPlateMatch).not.toBeNull();
     expect(brandPlateMatch![1]).not.toContain('<Settings');

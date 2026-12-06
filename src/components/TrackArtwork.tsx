@@ -139,6 +139,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [localArtUrl, setLocalArtUrl] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [isNonSquareImg, setIsNonSquareImg] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const remoteCandidates = useMemo(
@@ -182,13 +183,19 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     };
   }, [extraDataSaver, isOfflineSaved, track.id]);
 
+  const isLikelyYouTube16x9 = Boolean(
+    src && /(?:i\.ytimg\.com|img\.youtube\.com)\/vi\//i.test(src)
+  );
+
   // Immediately recognize browser-cached images so thumbnails never stay in loading shimmer
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
       setImgLoaded(true);
+      setIsNonSquareImg(el.naturalHeight > 0 && el.naturalWidth / el.naturalHeight > 1.2);
     } else {
       setImgLoaded(false);
+      setIsNonSquareImg(false);
     }
   }, [src]);
 
@@ -224,8 +231,10 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onLoad={() => {
+        onLoad={(e) => {
+          const el = e.currentTarget;
           setImgLoaded(true);
+          setIsNonSquareImg(el.naturalHeight > 0 && el.naturalWidth / el.naturalHeight > 1.2);
           if (!localArtUrl) {
             dataTracker.addArtworkLoad(src, preferHd ? 24000 : 12000);
           }
@@ -238,8 +247,8 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
           }
         }}
         className={`relative z-10 w-full h-full object-cover block transition-opacity duration-200 ${
-          imgLoaded ? 'opacity-100' : 'opacity-0'
-        }`}
+          isLikelyYouTube16x9 || isNonSquareImg ? 'scale-[1.35]' : ''
+        } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
       />
     </div>
   );

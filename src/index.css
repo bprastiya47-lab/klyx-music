@@ -360,7 +360,54 @@ input[type="range"].takt-range::-moz-range-thumb {
   animation: takt-wave-bar 0.62s ease-in-out 0.08s infinite;
 }
 
+@keyframes x-kilat-sweep {
+  0% {
+    transform: translate3d(-165%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  65% {
+    transform: translate3d(210%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(210%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes x-kilat-pulse {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+.x-kilat-sweep {
+  will-change: transform, opacity;
+  animation: x-kilat-sweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.x-kilat-pulse {
+  will-change: transform, opacity;
+  animation: x-kilat-pulse 1.05s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .x-kilat-sweep,
+  .x-kilat-pulse {
+    animation: none !important;
+    transform: none !important;
+  }
+  .x-kilat-sweep {
+    opacity: 0 !important;
+  }
   .takt-intro-point,
   .takt-intro-trail {
     animation: none !important;

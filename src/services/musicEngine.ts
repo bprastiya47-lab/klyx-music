@@ -662,19 +662,41 @@ export async function resolveFullPlayback(
 }
 
 const COMPILATION_SPAM_REGEX =
-  /(full\s*album|nonstop|non[\s-]*stop|1\s*jam|2\s*jam|3\s*jam|1\s*hour|2\s*hours|no\s*iklan|tanpa\s*iklan|\bplaylist\b|compilation|kompilasi|megamix|kumpulan\s*lagu|best\s*of\s*20\d\d|lagu\s*terbaru\s*20\d\d\s*full)/i;
+  /(full\s*album|nonstop|non[\s-]*stop|1\s*jam|2\s*jam|3\s*jam|1\s*hour|2\s*hours|no\s*iklan|tanpa\s*iklan|\bplaylist\b|compilation|kompilasi|megamix|kumpulan\s*lagu|best\s*(?:of|songs?\s*of)\s*20\d\d|biggest\s*songs?\b|\btop\s*\d{1,3}\b|\bmsmojo\b|\bwatchmojo\b|\byouquiz\b|lagu\s*terbaru\s*20\d\d\s*full)/i;
+
+const REGIONAL_CLUSTER_RULES: ReadonlyArray<[string, RegExp]> = [
+  ['musik-timur', /\b(near|toton\s*caribo|justy\s*aldrin|fresly\s*nikijuluw|doddie\s*latuharhary|mitha\s*talahatu|juan\s*reza|musik\s*timur|ambon|papua)\b/i],
+  ['pop-melayu-minang', /\b(fauzana|ipank|thomas\s*arya|rayola|st12|kangen\s*band|wali|armada|minang|melayu)\b/i],
+  ['jawa-sunda', /\b(didi\s*kempot|waldjinah|soimah|doel\s*sumbang|darso|yayan\s*jatnika|ade\s*astrid|azmy\s*z|ndarboy|sunda|jawa|campursari)\b/i],
+  ['rnb-soul', /\b(sza|frank\s*ocean|daniel\s*caesar|alicia\s*keys|usher|chris\s*brown|niki|rich\s*brian|r&b|rnb|soul)\b/i],
+  ['anime-game-ost', /\b(naruto|attack\s*on\s*titan|demon\s*slayer|jujutsu\s*kaisen|genshin|valorant|league\s*of\s*legends|anime|ost)\b/i],
+  ['lofi', /\b(lofi|lo-fi|nujabes|synthwave|study\s*beats|ambient)\b/i],
+];
+
+function detectNormalizedCluster(track: Track): string | null {
+  const hay = `${track.title} ${track.artist} ${track.genre || ''}`;
+  for (const [cluster, re] of REGIONAL_CLUSTER_RULES) {
+    if (re.test(hay)) return cluster;
+  }
+  return null;
+}
 
 const UNOFFICIAL_VERSION_REGEX =
   /\b(cover|remix|sped\s*up|slowed|reverb|nightcore|karaoke|8d\s*audio|lirik\s*video|lyrics?\s*video)\b/i;
 
 /**
- * Strict anti-spam filter: rejects compilation/long videos (>10 min) and preview-only items.
+ * Strict anti-spam filter: rejects listicles/compilations (`Top 10`, `Best Songs of 2025`, `MsMojo`,
+ * `YouQuiz`, `Nonstop`, `1 Hour`), tracks outside 60–540s (except valid remix clips), and preview-only items.
  */
 export function isCompilationOrSpamTrack(track: Track): boolean {
   if (track.isPreviewOnly) return true;
   if (track.source === 'archive' || isArchiveWaveformArtwork(track.artworkUrl)) return true;
-  if (typeof track.duration === 'number' && track.duration > 600) return true;
-  const hay = `${track.title} ${track.album || ''}`;
+  if (typeof track.duration === 'number' && track.duration > 0) {
+    if (track.duration > 540) return true;
+    const isRemixClip = track.badge === 'remix' || /\b(dj\b|remix|slowed|sped\s*up)\b/i.test(track.title);
+    if (!isRemixClip && track.duration < 60) return true;
+  }
+  const hay = `${track.title} ${track.artist || ''} ${track.channelName || ''} ${track.album || ''}`;
   if (COMPILATION_SPAM_REGEX.test(hay)) return true;
   if (isNonMusicBroadcastOrJunk(track)) return true;
   return false;
@@ -706,7 +728,12 @@ export function scoreSmartQueueCandidate(seed: Track, candidate: Track): number 
 
   let score = 0;
 
-  // 1. Language / cultural style match (highest weight)
+  // 1. Language / cultural style match + normalized regional/genre cluster affinity
+  const seedCluster = detectNormalizedCluster(seed);
+  const candCluster = detectNormalizedCluster(candidate);
+  if (seedCluster && candCluster && seedCluster === candCluster) {
+    score += 24;
+  }
   if (seedPsych.languageProfile === candPsych.languageProfile) {
     score += 48;
   } else if (

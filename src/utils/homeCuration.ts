@@ -7,7 +7,7 @@ import {
 } from './musicPsychology';
 
 const COMPILATION_TITLE_RE =
-  /full\s*album|no\s*iklan|tanpa\s*iklan|\b\d+\s*jam\b|\b\d+\s*hours?\b|non\s*stop|nonstop|kompilasi|compilation|megamix|kumpulan\s*lagu/i;
+  /full\s*album|no\s*iklan|tanpa\s*iklan|\b\d+\s*jam\b|\b\d+\s*hours?\b|non\s*stop|nonstop|kompilasi|compilation|megamix|kumpulan\s*lagu|\btop\s*\d{1,3}\b|best\s+songs?\s+of\s+20\d{2}|biggest\s+songs?\b|\bmsmojo\b|\bwatchmojo\b|\byouquiz\b/i;
 
 const SPAM_MP3_AGGREGATOR_RE =
   /\b(musikan\.net|stafaband|planetlagu|mp3juices?|uyeshare|metrolagu|gudanglagu|download\s+mp3\s+gratis)\b/i;
@@ -53,9 +53,13 @@ export function isNonMusicBroadcastOrJunk(
   return false;
 }
 
+export const HOME_MIN_DURATION_SEC = 60;
+export const HOME_MAX_DURATION_SEC = 540;
+
 /**
  * Filter kebersihan lagu untuk Beranda KLYX (Putar Cepat, Direkomendasikan, Baru Diputar, dan Rak Katalog):
- * Menyingkirkan kompilasi panjang (>15 menit), pratinjau 30 detik, siaran berita/VOA/wawancara,
+ * Menyingkirkan listicle/kompilasi (`Top 10`, `Best Songs of 2025`, `MsMojo`, `YouQuiz`, `Nonstop`, `1 Hour`),
+ * trek di luar rentang 60–540 dtk (kecuali remix pendek sah >=20 dtk), pratinjau 30 detik, siaran berita/VOA,
  * rip situs spam MP3, serta rekaman Internet Archive bergambar waveform.
  */
 export function isCleanHomeTrack(track: Track): boolean {
@@ -64,8 +68,13 @@ export function isCleanHomeTrack(track: Track): boolean {
   if (track.isPreviewOnly) return false;
   if (track.source === 'archive') return false;
   if (isArchiveWaveformArtwork(track.artworkUrl)) return false;
-  if (typeof track.duration === 'number' && track.duration > 900) return false;
-  if (COMPILATION_TITLE_RE.test(track.title)) return false;
+  if (typeof track.duration === 'number' && track.duration > 0) {
+    if (track.duration > HOME_MAX_DURATION_SEC) return false;
+    const isRemixClip = track.badge === 'remix' || /\b(dj\b|remix|slowed|sped\s*up)\b/i.test(track.title);
+    if (!isRemixClip && track.duration < HOME_MIN_DURATION_SEC) return false;
+  }
+  const metaHay = `${track.title} ${track.artist || ''} ${track.channelName || ''} ${track.album || ''}`;
+  if (COMPILATION_TITLE_RE.test(metaHay)) return false;
   if (isNonMusicBroadcastOrJunk(track)) return false;
   return true;
 }
@@ -413,12 +422,16 @@ export function buildHomeCuratedSections(
 
   const onlineShelves: HomeShelf[] = [];
   const studioShelves: HomeShelf[] = [];
+  const seenAcrossShelves: Track[] = [];
   for (const sh of shelves) {
     if (sh.isStudioShelf || sh.id === 'studio-builtin') {
       studioShelves.push(sh);
     } else {
-      const cleanTracks = dedupeHomeTracks(sh.tracks);
+      const cleanTracks = dedupeHomeTracks(sh.tracks).filter(
+        (tr) => !seenAcrossShelves.some((prev) => areTracksSameSong(prev, tr))
+      );
       if (cleanTracks.length > 0) {
+        seenAcrossShelves.push(...cleanTracks);
         onlineShelves.push({ ...sh, tracks: cleanTracks });
       }
     }

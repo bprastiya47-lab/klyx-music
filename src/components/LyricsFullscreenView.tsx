@@ -374,13 +374,13 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 24 }}
       transition={{ duration: 0.22 }}
-      className="fixed inset-0 z-[65] isolate bg-[#0B0D0C] bg-gradient-to-b from-[#141A17] via-[#0D100F] to-[#080909] opacity-100 flex flex-col text-[#FFFFFF] pt-safe pb-safe overscroll-contain"
+      className="fixed inset-0 z-[65] isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col text-[#FFFFFF] pt-safe pb-safe overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Lirik Karaoke dan Chord"
     >
       {/* Top Header */}
-      <div className="px-4 sm:px-6 pt-4 pb-3 bg-[#141A17] border-b border-white/10 shrink-0 space-y-3">
+      <div className="px-4 sm:px-6 pt-4 pb-3 bg-[#151C18] border-b border-white/10 shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
           <div className="min-w-0">
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF] truncate">

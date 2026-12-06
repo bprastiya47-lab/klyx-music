@@ -219,6 +219,55 @@ export function resolveTrackByMediaId(
   return { index: idx, track: items[idx] };
 }
 
+export const QUEUE_PRERESOLVE_WINDOW_SEC = 15;
+
+/**
+ * Returns true when playback enters the final 15 seconds of the active track so the
+ * next queued track can be pre-resolved for instant gapless transition.
+ */
+export function shouldPreResolveNextTrack(params: {
+  currentTimeSec: number;
+  durationSec: number;
+  isPlaying: boolean;
+  nextTrackId: string | null | undefined;
+  alreadyPreResolvedId?: string | null;
+}): boolean {
+  if (!params.isPlaying || !params.nextTrackId) return false;
+  if (params.alreadyPreResolvedId && params.alreadyPreResolvedId === params.nextTrackId) {
+    return false;
+  }
+  if (!Number.isFinite(params.durationSec) || params.durationSec <= 20) return false;
+  if (!Number.isFinite(params.currentTimeSec) || params.currentTimeSec < 0) return false;
+  const remainingSec = params.durationSec - params.currentTimeSec;
+  return remainingSec > 0 && remainingSec <= QUEUE_PRERESOLVE_WINDOW_SEC;
+}
+
+/**
+ * Deduplicates candidate auto-queued tracks against persisted listen history IDs & titles.
+ */
+export function filterQueueAgainstListenHistory(
+  candidates: Track[],
+  playedHistoryIds: Iterable<string>,
+  playedTitles: Iterable<string> = []
+): Track[] {
+  const seenIds = new Set<string>(playedHistoryIds);
+  const seenKeys = new Set<string>();
+  for (const t of playedTitles) {
+    const k = normalizeTrackMetadata(t, '').canonicalKey || canonicalTitleKey(t);
+    if (k.length >= 4) seenKeys.add(k);
+  }
+  const result: Track[] = [];
+  for (const tr of candidates) {
+    if (seenIds.has(tr.id)) continue;
+    const key = normalizeTrackMetadata(tr.title, tr.artist).canonicalKey || canonicalTitleKey(tr.title);
+    if (key.length >= 4 && seenKeys.has(key)) continue;
+    seenIds.add(tr.id);
+    if (key.length >= 4) seenKeys.add(key);
+    result.push(tr);
+  }
+  return result;
+}
+
 export function checkQueueParity(
   jsIds: string[],
   nativeIds: string[],

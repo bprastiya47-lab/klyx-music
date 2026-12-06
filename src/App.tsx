@@ -5,13 +5,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
 import { DynamicIslandPlayer } from './components/DynamicIslandPlayer';
-import { FloatingTopBar } from './components/FloatingTopBar';
+import { FloatingTopBar, type TopBarCategory } from './components/FloatingTopBar';
 import { HomeView, type SavedSessionResume } from './components/HomeView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SearchView } from './components/SearchView';
 import { SplashIntro } from './components/SplashIntro';
 import { EntryGateScreen } from './components/EntryGateScreen';
+import { XKilatLoader } from './components/XKilatLoader';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { BRAND, isAcceptedNativeScheme } from './brand/brand';
 import {
@@ -164,14 +165,11 @@ function ModalSuspenseFallback({ label = 'Memuat...' }: { label?: string }) {
       role="status"
       aria-live="polite"
       aria-label={label}
-      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/55 backdrop-blur-sm"
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-[#060606]/65 backdrop-blur-sm"
     >
-      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#141815]/95 px-4 py-3 shadow-2xl">
-        <span
-          className="h-4 w-4 animate-spin rounded-full border-2 border-[#C4F135]/30 border-t-[#C4F135]"
-          aria-hidden="true"
-        />
-        <span className="text-xs font-medium text-white/80">{label}</span>
+      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/90 px-4 py-3 shadow-2xl">
+        <XKilatLoader variant="mini" size={18} />
+        <span className="text-xs font-medium text-white/85">{label}</span>
       </div>
     </div>
   );
@@ -306,6 +304,8 @@ export default function App() {
   const playedHistoryIdsRef = useRef<string[]>(loadRecentlyPlayed().map((t) => t.id));
 
   // Full-Length Global Progressive Search State + Pagination
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [activeTopCategory, setActiveTopCategory] = useState<TopBarCategory>('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchFilterMode, setSearchFilterMode] = useState<SearchFilterMode>('all');
@@ -1873,10 +1873,10 @@ export default function App() {
     ];
   }, [handleUpdatePreferences, player, preferences.videoMode, showToast]);
 
-  // K14: Never flash Front Door while session is restoring; show dark obsidian splash/skeleton
+  // K14: Never flash Front Door while session is restoring; show pitch-black X Kilat loader
   if (entryView === 'splash_skeleton') {
     return (
-      <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
+      <div className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center">
         {showSplash ? (
           <SplashIntro
             key={splashKey}
@@ -1885,10 +1885,7 @@ export default function App() {
             onComplete={handleSplashComplete}
           />
         ) : (
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 rounded-full border-2 border-[#C4F135]/30 border-t-[#C4F135] animate-spin" />
-            <p className="text-xs font-mono text-white/55">Memulihkan sesi KLYX...</p>
-          </div>
+          <XKilatLoader variant="fullscreen" label="Memulihkan sesi KLYX..." />
         )}
       </div>
     );
@@ -1946,7 +1943,7 @@ export default function App() {
         />
       )}
 
-      {/* Desktop Left Studio Rail (236px) & Sub-tab Compact Mobile Header */}
+      {/* Desktop Compact Sidebar (228px / 68px) + Top Bar (h-14) + Mobile Sub-Tab Header */}
       <FloatingTopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -1959,6 +1956,24 @@ export default function App() {
           setSearchInput(val);
           if (activeTab !== 'search') setActiveTab('search');
         }}
+        activeCategory={activeTopCategory}
+        onSelectCategory={(cat) => {
+          setActiveTopCategory(cat);
+          if (cat === 'podcast') {
+            setSearchInput('npr tiny desk concert');
+            setActiveTab('search');
+          } else if (cat === 'radio') {
+            setSearchInput('lofi hip hop radio 24/7');
+            setActiveTab('search');
+          } else if (cat === 'music' || cat === 'all') {
+            if (activeTab === 'search' && (searchInput === 'npr tiny desk concert' || searchInput === 'lofi hip hop radio 24/7')) {
+              setSearchInput('');
+            }
+            setActiveTab('home');
+          }
+        }}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebarCollapse={() => setSidebarCollapsed((c) => !c)}
         isOnline={isOnline}
         offlineCount={offlineTracks.length}
         sessionBytes={totalSessionBytes}
@@ -1982,7 +1997,11 @@ export default function App() {
       />
 
       {/* Main Content Workspace */}
-      <div className="relative z-10 md:pl-[236px] flex-1 flex flex-col min-w-0">
+      <div
+        className={`relative z-10 md:pt-14 flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
+          sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-[228px]'
+        }`}
+      >
         {/* Offline Banner */}
         {!isOnline && (
           <div className="border-b border-white/[0.06] bg-[#141414]/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
@@ -2235,15 +2254,7 @@ export default function App() {
 
               {activeTab === 'playlists' && (
                 <Suspense
-                  fallback={
-                    <div className="space-y-4 py-4 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                        <div className="h-44 rounded-[24px] bg-[#141414]" />
-                        <div className="h-44 rounded-[24px] bg-[#141414]" />
-                      </div>
-                    </div>
-                  }
+                  fallback={<XKilatLoader variant="inline" label="Memuat Playlist..." />}
                 >
                   <PlaylistsView
                     playlists={playlists}
@@ -2278,12 +2289,7 @@ export default function App() {
 
               {activeTab === 'social' && (
                 <Suspense
-                  fallback={
-                    <div className="space-y-4 py-8 px-6 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
-                      <div className="h-64 rounded-[26px] bg-[#141414]" />
-                    </div>
-                  }
+                  fallback={<XKilatLoader variant="inline" label="Memuat KLYX Sosial..." />}
                 >
                   <SocialHubView
                     player={player}
@@ -2301,12 +2307,7 @@ export default function App() {
 
               {activeTab === 'offline' && (
                 <Suspense
-                  fallback={
-                    <div className="space-y-4 py-4 animate-pulse">
-                      <div className="h-8 w-44 rounded-full bg-[#141414]" />
-                      <div className="h-44 rounded-[26px] bg-[#141414]" />
-                    </div>
-                  }
+                  fallback={<XKilatLoader variant="inline" label="Memuat Offline Deck..." />}
                 >
                   <OfflineDeckView
                     offlineTracks={offlineTracks}
@@ -2388,6 +2389,13 @@ export default function App() {
         onOpenListen={() => setListenOpen(true)}
         offlineCount={offlineTracks.length}
         language={preferences.language}
+        eqEnabled={player.eqEnabled}
+        extraDataSaver={extraDataSaver}
+        onOpenStudio={() => setStudioOpen(true)}
+        onOpenCam={() => setCamOpen(true)}
+        onOpenEq={() => setEqOpen(true)}
+        onOpenDriving={() => setDrivingOpen(true)}
+        onToggleExtraDataSaver={handleToggleExtraDataSaver}
       />
 
       {/* TAKT Listen Acoustic Oscilloscope & Lyric Modal */}

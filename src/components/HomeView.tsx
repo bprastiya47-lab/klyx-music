@@ -62,6 +62,7 @@ import {
 import { cancelPrefetch } from '../services/sources/registry';
 import { CURATED_RADIO_STATIONS } from '../services/sources/providers/radioAndPodcast';
 import { TrackArtwork } from './TrackArtwork';
+import { XKilatLoader } from './XKilatLoader';
 
 export { isCleanHomeTrack };
 
@@ -970,13 +971,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         />
       )}
 
-      {/* COMPACT LOADING SHIMMER (Only when truly loading first time) */}
+      {/* COMPACT X KILAT LOADER (Only when truly loading first time) */}
       {isLoading && shelves.length === 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-12 rounded-lg bg-[#181818] animate-pulse" />
-          ))}
-        </div>
+        <XKilatLoader variant="inline" label="Menyiapkan Beranda KLYX..." />
       )}
 
       {/* DIREKOMENDASIKAN */}
