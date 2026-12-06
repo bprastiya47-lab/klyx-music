@@ -1,19 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" fill="none" role="img" aria-label="KLYX">
-  <g transform="translate(4, 4) scale(0.109375)">
-    <rect width="512" height="512" rx="112" fill="#0B0F0C" />
-    <rect x="104" y="88" width="60" height="336" rx="20" fill="#C4F135" />
-    <rect x="192" y="176" width="52" height="104" rx="18" fill="#C4F135" fill-opacity="0.95" />
-    <rect x="268" y="128" width="52" height="122" rx="18" fill="#C4F135" fill-opacity="0.88" />
-    <rect x="344" y="88" width="56" height="120" rx="18" fill="#C4F135" />
-    <rect x="192" y="294" width="52" height="62" rx="18" fill="#C4F135" fill-opacity="0.62" />
-    <rect x="268" y="274" width="52" height="114" rx="18" fill="#C4F135" fill-opacity="0.85" />
-    <rect x="344" y="304" width="56" height="120" rx="18" fill="#C4F135" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" fill="none" role="img" aria-label="KLYX">
+  <!-- 4-column sharp-cornered #B8F21D K-equalizer mark -->
+  <g transform="translate(6, 6) scale(0.1015625)">
+    <rect width="512" height="512" rx="112" fill="#060606" />
+    <rect x="64" y="72" width="72" height="368" fill="#B8F21D" />
+    <rect x="166" y="180" width="72" height="68" fill="#B8F21D" />
+    <rect x="166" y="264" width="72" height="68" fill="#B8F21D" />
+    <rect x="268" y="126" width="72" height="96" fill="#B8F21D" />
+    <rect x="268" y="290" width="72" height="96" fill="#B8F21D" />
+    <rect x="370" y="72" width="72" height="114" fill="#B8F21D" />
+    <rect x="370" y="326" width="72" height="114" fill="#B8F21D" />
   </g>
+  <!-- Wide geometric white K L Y + two-tone X (#B8F21D + #FFFFFF) -->
   <g transform="translate(74, 8)">
-    <path d="M8 8H16V21.5L31 8H42L24.5 23.6L43 40H31.8L16 25.8V40H8V8Z" fill="#F5F7F2" />
-    <path d="M56 8H64V33H86V40H56V8Z" fill="#F5F7F2" />
-    <path d="M98 8H107.2L118 22.8L128.8 8H138L122 29.2V40H114V29.2L98 8Z" fill="#F5F7F2" />
-    <path d="M154 10C164 10 169 20 179 24C189 28 194 38 204 38" stroke="#C4F135" stroke-width="6.5" stroke-linecap="round" />
-    <path d="M204 10C194 10 189 20 179 24C169 28 164 38 154 38" stroke="#F5F7F2" stroke-width="6.5" stroke-linecap="round" />
+    <path d="M4 8H13.5V21.5L32.5 8H45.5L24.5 23.2L46.5 40H33.2L13.5 25.4V40H4V8Z" fill="#FFFFFF" />
+    <path d="M58 8H67.5V32H96V40H58V8Z" fill="#FFFFFF" />
+    <path d="M106 8H117.5L133 23.4L148.5 8H160L137.8 29.8V40H128.2V29.8L106 8Z" fill="#FFFFFF" />
+    <polygon points="172,40 182.5,40 216,8 205.5,8" fill="#FFFFFF" />
+    <polygon points="172,8 182.5,8 216,40 205.5,40" fill="#B8F21D" />
   </g>
 </svg>

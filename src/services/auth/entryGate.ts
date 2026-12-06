@@ -1,4 +1,31 @@
 import type { AuthStatus } from './authState';
+import { BRAND } from '../../brand/brand';
+
+export const DEFAULT_ENTRY_BG_VIDEO_LOCAL = '/media/entry-bg.mp4';
+
+/**
+ * Resolves ordered background video sources for EntryGateScreen:
+ * 1. Local public media asset (`public/media/entry-bg.mp4` or `brand.json` override)
+ * 2. Optional remote fallback URL from `VITE_ENTRY_BG_VIDEO_URL` or `brand.json`
+ */
+export function resolveEntryBackgroundVideoSources(): string[] {
+  const sources: string[] = [];
+  const local = BRAND.media?.entryVideoLocal?.trim() || DEFAULT_ENTRY_BG_VIDEO_LOCAL;
+  if (local) sources.push(local);
+
+  const envFallback =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_ENTRY_BG_VIDEO_URL === 'string'
+      ? (import.meta as unknown as { env: Record<string, string> }).env.VITE_ENTRY_BG_VIDEO_URL.trim()
+      : '';
+  const brandFallback = BRAND.media?.entryVideoFallback?.trim() || '';
+  const fallback = envFallback || brandFallback;
+  if (fallback && !sources.includes(fallback)) {
+    sources.push(fallback);
+  }
+  return sources;
+}
 
 export type EntryChoice = 'unset' | 'account' | 'guest';
 export type EntryView = 'splash_skeleton' | 'front_door' | 'app';

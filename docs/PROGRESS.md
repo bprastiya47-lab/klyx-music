@@ -179,4 +179,16 @@
 | **T6.3** | Otomasi validasi & pembaruan manifest WinGet di `.github/workflows/build-installers.yml` & `docs/WINGET.md` | **DONE** | `.github/workflows/build-installers.yml`, `docs/WINGET.md`; `v7Task6CrossPlatform.test.ts` PASS |
 | **T6.4** | Eksekusi skrip verifikasi (`verify-windows.ps1`, `verify-android.sh`, `security-smoke.mjs`, `lint`, `vitest`, `build`, `build:server`) + pembaruan `CHANGELOG.md` & `docs/PROGRESS.md` | **DONE** *(otomatis)* · **BLOCKED (ENV)** *(`verify-android.sh` butuh APK & perangkat `adb` fisik)* | `verify-windows.ps1` exit 0 · `npm run security:smoke` 7/7 PASS · `npm run check:brand` PASS · `npm run android:check` PASS · `npm run lint` PASS · `v7Task6CrossPlatform` + `v7Task5Upgrades` + `v7ProfileSettingsSeparation` **15/15 PASS** · `npm run build` PASS · `npm run build:server` PASS · `CHANGELOG.md` & `docs/PROGRESS.md` diperbarui |
 
+---
+
+## K. KLYX Branded Splash Intro (`X -> KLYX` + Audio) & Transparent Video Entry Gate
+
+| ID | Item | Status | Bukti |
+|---|---|---|---|
+| **KLYX-1** | Konsistensi identitas SVG KLYX (4-kolom `#B8F21D` sharp-cornered K-equalizer, `K L Y` putih lebar, `X` dua-warna `#B8F21D` + `#FFFFFF`, latar `#060606`) + ekspor modular (`KlyxMark`, `KlyxGlyphX`, `KlyxWordmarkKLY`, `KlyxWordmark`) | **DONE** | `src/components/TaktLogo.tsx`, `public/brand/logo.svg`, `public/brand/lockup.svg`, `src/brand/brand.json` |
+| **KLYX-2** | Splash Intro 60fps GPU-composited (`transform`/`opacity` saja, 3 fase `0–550ms` X snap → `550–1150ms` glide + 4 bar stagger + KLY → `1150–2100ms` hold/crossfade) + synth audio Web Audio API (`82Hz→46Hz` sub-bass + akor `F#3, C#4, E4, G#4, B4` lowpass `1800Hz→420Hz`) + fallback `"Tap for sound"` | **DONE** *(kode/unit)* · **BELUM TERBUKTI** *(audio & 60fps perangkat fisik)* | `src/components/SplashIntro.tsx`, `src/audio/taktChime.ts`, `src/brand/introState.ts`, `src/utils/appPreferences.ts` |
+| **KLYX-3** | Transparent Video Entry Gate (`<video>` latar + `<canvas>` gelombang frekuensi monokrom/`#B8F21D` + vignette `bg-black/45` + kartu kaca `bg-[#0A0A0A]/40 backdrop-blur-2xl` + Google/Spotify/Email & Password/Guest) | **DONE** *(kode/unit)* · **BELUM TERBUKTI** *(uji visual & pemutaran video fisik)* | `src/components/EntryGateScreen.tsx`, `src/components/AuthPrompt.tsx`, `src/services/auth/entryGate.ts`, `src/services/social/supabaseClient.ts` |
+| **KLYX-4** | Uji otomatis (`v6BrandAndIntro`, `v6EntryAndBooster`, `v7SingleSessionAuth`), `tsc --noEmit`, dan `npm run build` | **DONE** | `vitest` **3/3 file, 21/21 tes PASS** · `npx tsc --noEmit` exit 0 · `npm run build` PASS (`✓ built in 9.37s`) |
+
+
 

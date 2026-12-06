@@ -964,6 +964,70 @@ export const supabase = {
     },
 
     /**
+     * Email & Password sign-in via Supabase GoTrue password grant.
+     */
+    async signInWithPassword(
+      email: string,
+      password: string,
+      env?: Record<string, string | undefined>
+    ): Promise<{ data: { session: SupabaseAuthSession | null }; error: string | null }> {
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        const msg = 'Supabase belum dikonfigurasi.';
+        recordAuthDiagError('signInWithPassword', 'NO_CONFIG', msg);
+        return { data: { session: null }, error: msg };
+      }
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { data: { session: null }, error: 'Masukkan alamat email yang valid.' };
+      }
+      if (!password || password.length < 6) {
+        return { data: { session: null }, error: 'Kata sandi minimal 6 karakter.' };
+      }
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ email: cleanEmail, password }),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          const msg =
+            res.status === 400 || res.status === 401
+              ? 'Email atau kata sandi salah.'
+              : text.slice(0, 140) || `Gagal masuk dengan email (HTTP ${res.status}).`;
+          recordAuthDiagError('signInWithPassword', `HTTP_${res.status}`, msg);
+          return { data: { session: null }, error: msg };
+        }
+        const session = (await res.json()) as SupabaseAuthSession;
+        if (!session?.access_token || !session?.user?.id) {
+          return { data: { session: null }, error: 'Respons login tidak lengkap.' };
+        }
+        if (!session.expires_at) {
+          session.expires_at = Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+        }
+        await persistSessionTokens(session);
+        clearAuthDiagError();
+        notifyAuthState('SIGNED_IN', session);
+        const meta = extractProfileMetaFromSession(session);
+        void upsertOwnProfile(meta.id, {
+          username: meta.username,
+          display_name: meta.name,
+          avatar_url: meta.avatarUrl,
+        });
+        return { data: { session }, error: null };
+      } catch {
+        const msg = 'Koneksi gagal saat masuk dengan email.';
+        recordAuthDiagError('signInWithPassword', 'NETWORK_ERROR', msg);
+        return { data: { session: null }, error: msg };
+      }
+    },
+
+    /**
      * Email 6-digit OTP login (R8 fallback for iPhone PWA & universal backup).
      */
     async signInWithOtp(

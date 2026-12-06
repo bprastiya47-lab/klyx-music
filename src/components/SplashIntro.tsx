@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Volume2 } from 'lucide-react';
 import { BRAND } from '../brand/brand';
 import {
   canSkipIntro,
@@ -6,7 +7,9 @@ import {
   INTRO_DURATION_MS,
   type ResolvedIntroMode,
 } from '../brand/introState';
+import { startKlyxIntroChime, type KlyxIntroChimeHandle } from '../audio/taktChime';
 import { triggerHaptic } from '../utils/appPreferences';
+import { KLYX_PITCH_BG_HEX, KlyxGlyphX, KlyxMark, KlyxWordmarkKLY } from './TaktLogo';
 
 interface SplashIntroProps {
   visible: boolean;
@@ -14,25 +17,29 @@ interface SplashIntroProps {
   onComplete: () => void;
 }
 
-const INTRO_BARS = [
-  { x: 104, y: 88, w: 60, h: 336, rx: 20, opacity: 1, delayMs: 0 },
-  { x: 192, y: 176, w: 52, h: 104, rx: 18, opacity: 0.95, delayMs: 40 },
-  { x: 268, y: 128, w: 52, h: 122, rx: 18, opacity: 0.88, delayMs: 80 },
-  { x: 344, y: 88, w: 56, h: 120, rx: 18, opacity: 1, delayMs: 120 },
-  { x: 192, y: 294, w: 52, h: 62, rx: 18, opacity: 0.62, delayMs: 160 },
-  { x: 268, y: 274, w: 52, h: 114, rx: 18, opacity: 0.85, delayMs: 200 },
-  { x: 344, y: 304, w: 56, h: 120, rx: 18, opacity: 1, delayMs: 240 },
-] as const;
+function clamp01(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
+}
+
+function easeOutCubic(t: number): number {
+  const p = clamp01(t);
+  return 1 - Math.pow(1 - p, 3);
+}
+
+function easeOutBack(t: number): number {
+  const p = clamp01(t);
+  const c1 = 1.45;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+}
 
 /**
- * KLYX v7.0 Three-Mode SVG + CSS Intro (K11, K12):
- * - Full (~3.0s): 0-0.35s accent line -> 0.35-1.10s 7 staggered spectrum K bars ->
- *   1.10-1.60s beat pulse + glow ring + warm backdrop + light haptic ->
- *   1.60-2.40s KLYX wordmark reveal + crossing waveform X stroke -> 2.40-3.00s tagline & cross-fade.
- * - Short (~1.2s): single bar pulse + wordmark.
- * - Reduced (~0.6s): static fade honoring prefers-reduced-motion.
- * - Off (0s): completes immediately without blocking.
- * Silent by default (respects browser autoplay policy). Skippable by tap after 0.4s.
+ * KLYX 60fps Hardware-Accelerated Branded Splash Intro (X -> KLYX + Web Audio Chime):
+ * - GPU-composited using ONLY `transform` and `opacity` on #060606 pitch-black background.
+ * - Phase 1 (0–550ms): Two-tone X (#B8F21D + #FFFFFF) snaps scale(1.22) -> scale(1) at center.
+ * - Phase 2 (550–1150ms): X glides right while 4 #B8F21D K-equalizer columns stagger left->right
+ *   and wide white K L Y letters slide/fade into place.
+ * - Phase 3 (1150–2100ms): Clean lockup hold, then crossfade into EntryGateScreen / app.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
@@ -42,12 +49,15 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
   const completedRef = useRef(false);
   const startTsRef = useRef<number>(0);
   const hapticFiredRef = useRef(false);
+  const chimeRef = useRef<KlyxIntroChimeHandle | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [audioBlocked, setAudioBlocked] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     completedRef.current = false;
     hapticFiredRef.current = false;
+    setAudioBlocked(false);
 
     const finish = () => {
       if (completedRef.current) return;
@@ -60,6 +70,29 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       return;
     }
 
+    // Start synchronized Web Audio startup chime (respects reduced-motion & mute preference)
+    let chimeHandle: KlyxIntroChimeHandle | null = null;
+    if (mode === 'full' || mode === 'short') {
+      chimeHandle = startKlyxIntroChime({
+        chordDelayMs: mode === 'short' ? 300 : 550,
+      });
+      chimeRef.current = chimeHandle;
+      if (chimeHandle.blocked) {
+        setAudioBlocked(true);
+      }
+    }
+
+    // Unlock audio on first pointer or key interaction without blocking the intro animation
+    const handleFirstInteraction = () => {
+      if (!chimeRef.current) return;
+      void chimeRef.current.unlock().then((ok) => {
+        if (ok) setAudioBlocked(false);
+      });
+    };
+
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true, passive: true });
+    window.addEventListener('keydown', handleFirstInteraction, { once: true, passive: true });
+
     const totalMs = INTRO_DURATION_MS[mode];
     startTsRef.current = performance.now();
     setElapsedMs(0);
@@ -69,11 +102,10 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       const dt = Math.max(0, now - startTsRef.current);
       setElapsedMs(dt);
 
-      // Trigger subtle haptic on Android/mobile at beat pulse moment (1.10s full / 0.15s short)
-      const pulseAt = mode === 'full' ? 1100 : mode === 'short' ? 150 : -1;
-      if (pulseAt > 0 && !hapticFiredRef.current && dt >= pulseAt) {
+      const revealAt = mode === 'full' ? 550 : mode === 'short' ? 300 : -1;
+      if (revealAt > 0 && !hapticFiredRef.current && dt >= revealAt) {
         hapticFiredRef.current = true;
-        triggerHaptic(10);
+        triggerHaptic(8);
       }
 
       if (dt >= totalMs) {
@@ -89,6 +121,10 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(safetyTimer);
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+      chimeRef.current?.stop();
+      chimeRef.current = null;
     };
   }, [mode, onComplete, visible]);
 
@@ -96,12 +132,13 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
 
   const phase = computeIntroPhase(elapsedMs, mode);
   const duration = INTRO_DURATION_MS[mode];
+
+  // Crossfade out during final 360ms (full) / 260ms (short) / 200ms (reduced)
+  const fadeWindowMs = mode === 'full' ? 360 : mode === 'short' ? 260 : 200;
   const fadeOut =
-    phase === 'settle'
-      ? Math.max(0, Math.min(1, (duration - elapsedMs) / 420))
-      : mode === 'reduced' && elapsedMs > 380
-        ? Math.max(0, (duration - elapsedMs) / 220)
-        : 1;
+    elapsedMs > duration - fadeWindowMs
+      ? clamp01((duration - elapsedMs) / fadeWindowMs)
+      : 1;
 
   const handleSkip = () => {
     if (completedRef.current) return;
@@ -111,205 +148,126 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     onComplete();
   };
 
-  // Phase animation progress helpers
-  const showLine = mode === 'full' && elapsedMs < 460;
-  const lineScaleX =
-    mode === 'full' ? Math.max(0.05, Math.min(1, elapsedMs / 300)) : 0;
-
-  const barsProgress = (delayMs: number): number => {
-    if (mode !== 'full') return 1;
-    const t = (elapsedMs - (350 + delayMs)) / 420;
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    // Ease-out-back subtle overshoot
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  const handleTapForSound = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic(6);
+    if (chimeRef.current) {
+      void chimeRef.current.unlock().then((ok) => {
+        if (ok) setAudioBlocked(false);
+      });
+    }
   };
 
-  const pulseT =
-    mode === 'full'
-      ? Math.max(0, Math.min(1, (elapsedMs - 1100) / 500))
-      : mode === 'short'
-        ? Math.max(0, Math.min(1, elapsedMs / 380))
-        : 0;
-  const pulseScale =
-    pulseT > 0 && pulseT < 1 ? 1 + Math.sin(pulseT * Math.PI) * 0.085 : 1;
-  const ringOpacity = pulseT > 0 && pulseT < 1 ? (1 - pulseT) * 0.55 : 0;
-  const ringScale = 0.75 + pulseT * 1.45;
-  const warmGlowOpacity =
-    mode === 'reduced'
-      ? 0.22
-      : mode === 'short'
-        ? 0.25
-        : Math.max(0, Math.min(0.32, (elapsedMs - 1050) / 800 * 0.32));
+  // Choreography timing constants (GPU transform & opacity ONLY)
+  const phase1End = mode === 'short' ? 300 : 550;
+  const phase2End = mode === 'short' ? 720 : 1150;
+  const phase2Span = phase2End - phase1End;
 
-  const wordmarkReveal =
-    mode === 'reduced'
-      ? 1
-      : mode === 'short'
-        ? Math.max(0, Math.min(1, (elapsedMs - 240) / 480))
-        : Math.max(0, Math.min(1, (elapsedMs - 1600) / 560));
+  // Phase 1: X snaps from scale(1.22) -> scale(1) at exact screen center (-95px from final lockup X position)
+  const xLandT = mode === 'reduced' ? 1 : easeOutCubic(elapsedMs / phase1End);
+  const xScale = mode === 'reduced' ? 1 : 1.22 - 0.22 * xLandT;
+  const xOpacity = mode === 'reduced' ? 1 : clamp01(elapsedMs / 120);
 
-  const xStrokeProgress =
-    mode === 'reduced'
-      ? 1
-      : mode === 'short'
-        ? Math.max(0, Math.min(1, (elapsedMs - 380) / 440))
-        : Math.max(0, Math.min(1, (elapsedMs - 1880) / 500));
+  // Phase 2: X glides smoothly right from -95px to 0px
+  const glideT =
+    mode === 'reduced' ? 1 : easeOutCubic((elapsedMs - phase1End) / (phase2Span * 0.78));
+  const xTranslateX = mode === 'reduced' ? 0 : -95 * (1 - glideT);
 
-  const taglineOpacity =
-    mode === 'reduced'
-      ? 0.75
-      : mode === 'short'
-        ? Math.max(0, Math.min(0.75, (elapsedMs - 650) / 260 * 0.75))
-        : Math.max(0, Math.min(0.8, (elapsedMs - 2350) / 360 * 0.8));
+  // 4 #B8F21D equalizer columns stagger left -> right inside Phase 2
+  const colDelayStep = mode === 'short' ? 50 : 85;
+  const colDur = mode === 'short' ? 200 : 280;
+  const makeColumnStyle = (colIndex: number): React.CSSProperties => {
+    if (mode === 'reduced') {
+      return { opacity: 1, transform: 'scaleY(1)', transformBox: 'fill-box', transformOrigin: '50% 100%' };
+    }
+    const raw = (elapsedMs - (phase1End + colIndex * colDelayStep)) / colDur;
+    const p = raw <= 0 ? 0 : raw >= 1 ? 1 : easeOutBack(raw);
+    return {
+      opacity: clamp01(raw * 1.8),
+      transformBox: 'fill-box',
+      transformOrigin: '50% 100%',
+      transform: `scaleY(${Math.max(0.01, p)})`,
+      willChange: 'transform, opacity',
+    };
+  };
 
-  const settleScale = phase === 'settle' ? 0.94 : 1;
+  const columnStyles = [
+    makeColumnStyle(0),
+    makeColumnStyle(1),
+    makeColumnStyle(2),
+    makeColumnStyle(3),
+  ] as const;
+
+  // Wide white K L Y letters slide & fade into place during Phase 2
+  const klyT =
+    mode === 'reduced' ? 1 : easeOutCubic((elapsedMs - (phase1End + 110)) / (phase2Span * 0.72));
+  const klyOpacity = mode === 'reduced' ? 1 : klyT;
+  const klyTranslateX = mode === 'reduced' ? 0 : -16 * (1 - klyT);
 
   return (
     <div
+      data-testid="klyx-splash-intro"
+      data-intro-phase={phase}
       onClick={handleSkip}
       role="presentation"
       aria-label={BRAND.name}
       style={{
         opacity: fadeOut,
-        backgroundColor: BRAND.colors.background,
-        transition: 'opacity 140ms linear',
+        backgroundColor: KLYX_PITCH_BG_HEX,
+        willChange: 'opacity',
       }}
       className="fixed inset-0 z-[120] flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer"
     >
-      {/* Warm muted lime radial backdrop that awakens on beat pulse */}
+      {/* Main GPU-composited X -> KLYX Lockup Stage */}
       <div
-        aria-hidden="true"
-        style={{
-          opacity: warmGlowOpacity,
-          background:
-            'radial-gradient(circle at 50% 46%, rgba(196, 241, 53, 0.28) 0%, rgba(18, 28, 19, 0.45) 42%, rgba(11, 15, 12, 0) 74%)',
-        }}
-        className="pointer-events-none absolute inset-0"
-      />
-
-      <div
-        style={{
-          transform: `scale(${settleScale})`,
-          transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-        className="relative z-10 flex flex-col items-center gap-5 px-6"
+        className="relative z-10 flex items-center justify-center"
+        style={{ willChange: 'transform, opacity' }}
       >
-        {/* Center stage: horizontal line -> 7 rising K bars -> single beat pulse + ring */}
-        <div className="relative flex items-center justify-center w-28 h-28">
-          {/* Expanding pulse ring */}
+        <div className="inline-flex items-center">
+          {/* 4-column sharp-cornered #B8F21D K-equalizer mark */}
+          <div className="mr-3 flex items-center">
+            <KlyxMark size={48} columnStyles={columnStyles} />
+          </div>
+
+          {/* Wide geometric white K L Y */}
           <div
-            aria-hidden="true"
             style={{
-              opacity: ringOpacity,
-              transform: `scale(${ringScale})`,
-              borderColor: BRAND.colors.accent,
+              opacity: klyOpacity,
+              transform: `translate3d(${klyTranslateX}px, 0, 0)`,
+              willChange: 'transform, opacity',
             }}
-            className="pointer-events-none absolute inset-2 rounded-full border-2"
-          />
-
-          {/* 0.00-0.35s accent line */}
-          {showLine && (
-            <div
-              aria-hidden="true"
-              style={{
-                width: '76px',
-                height: '3px',
-                backgroundColor: BRAND.colors.accent,
-                transform: `scaleX(${lineScaleX})`,
-                opacity: elapsedMs < 350 ? 1 : Math.max(0, 1 - (elapsedMs - 350) / 110),
-              }}
-              className="absolute rounded-full"
-            />
-          )}
-
-          {/* 7-bar K spectrum mark */}
-          <svg
-            width={92}
-            height={92}
-            viewBox="0 0 512 512"
-            fill="none"
-            aria-hidden="true"
-            style={{
-              transform: `scale(${pulseScale})`,
-            }}
+            className="flex items-center mr-1"
           >
-            {INTRO_BARS.map((bar, idx) => {
-              const p = barsProgress(bar.delayMs);
-              const clampedOpacity = p > 0 ? Math.min(1, p * 1.4) * bar.opacity : 0;
-              return (
-                <rect
-                  key={idx}
-                  x={bar.x}
-                  y={bar.y}
-                  width={bar.w}
-                  height={bar.h}
-                  rx={bar.rx}
-                  fill={BRAND.colors.accent}
-                  style={{
-                    opacity: clampedOpacity,
-                    transformBox: 'fill-box',
-                    transformOrigin: '50% 100%',
-                    transform: `scaleY(${Math.max(0.01, p)})`,
-                  }}
-                />
-              );
-            })}
-          </svg>
+            <KlyxWordmarkKLY height={36} />
+          </div>
+
+          {/* Modular Two-Tone X (#B8F21D + #FFFFFF) — lands at center then glides right */}
+          <div
+            data-testid="klyx-intro-x-glyph"
+            style={{
+              opacity: xOpacity,
+              transform: `translate3d(${xTranslateX}px, 0, 0) scale(${xScale})`,
+              willChange: 'transform, opacity',
+            }}
+            className="flex items-center"
+          >
+            <KlyxGlyphX height={36} />
+          </div>
         </div>
-
-        {/* Pure-SVG Wordmark KLYX with masked letter reveal + crossing waveform X stroke-dashoffset */}
-        <div
-          style={{
-            opacity: wordmarkReveal > 0 ? 1 : 0,
-            transform: `translateY(${(1 - wordmarkReveal) * 8}px)`,
-          }}
-        >
-          <svg width={172} height={38} viewBox="0 0 212 48" fill="none" aria-label={BRAND.name}>
-            <defs>
-              <clipPath id="klyx-wordmark-clip">
-                <rect x="0" y="0" width={Math.round(145 * wordmarkReveal)} height="48" />
-              </clipPath>
-            </defs>
-            <g clipPath="url(#klyx-wordmark-clip)">
-              <path d="M6 8H14V21.5L29 8H40L22.5 23.6L41 40H29.8L14 25.8V40H6V8Z" fill="#F5F7F2" />
-              <path d="M52 8H60V33H82V40H52V8Z" fill="#F5F7F2" />
-              <path d="M92 8H101.2L112 22.8L122.8 8H132L116 29.2V40H108V29.2L92 8Z" fill="#F5F7F2" />
-            </g>
-            {/* Crossing waveform X drawn via stroke-dashoffset */}
-            <path
-              d="M148 10C158 10 163 20 173 24C183 28 188 38 198 38"
-              stroke={BRAND.colors.accent}
-              strokeWidth="6.5"
-              strokeLinecap="round"
-              strokeDasharray="90"
-              strokeDashoffset={Math.round(90 * (1 - xStrokeProgress))}
-            />
-            <path
-              d="M198 10C188 10 183 20 173 24C163 28 158 38 148 38"
-              stroke="#F5F7F2"
-              strokeWidth="6.5"
-              strokeLinecap="round"
-              strokeDasharray="90"
-              strokeDashoffset={Math.round(90 * (1 - Math.max(0, (xStrokeProgress - 0.15) / 0.85)))}
-            />
-          </svg>
-        </div>
-
-        {/* Tagline */}
-        <p
-          style={{ opacity: taglineOpacity }}
-          className="text-xs sm:text-sm text-[#F5F7F2]/80 tracking-wide text-center max-w-xs"
-        >
-          {BRAND.tagline}
-        </p>
-
-        {canSkipIntro(elapsedMs) && mode === 'full' && (
-          <span className="mt-2 text-[11px] text-[#F5F7F2]/40">Ketuk layar untuk melewati</span>
-        )}
       </div>
+
+      {/* Subtle non-intrusive audio unlock pill when browser autoplay policy blocks sound */}
+      {audioBlocked && mode !== 'reduced' && (
+        <button
+          type="button"
+          onClick={handleTapForSound}
+          aria-label="Tap for sound"
+          className="fixed bottom-[max(24px,env(safe-area-inset-bottom,24px))] left-1/2 -translate-x-1/2 z-20 h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white/85 text-xs font-medium inline-flex items-center gap-1.5 backdrop-blur-md cursor-pointer transition-colors"
+        >
+          <Volume2 className="w-3.5 h-3.5 text-[#B8F21D]" aria-hidden="true" />
+          <span>Tap for sound</span>
+        </button>
+      )}
     </div>
   );
 };

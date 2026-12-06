@@ -15,12 +15,16 @@
     "wrapped": "Wrapped"
   },
   "colors": {
-    "accent": "#C4F135",
-    "accentHover": "#D5F766",
-    "background": "#0B0F0C",
-    "surface": "#141815",
-    "ink": "#090909",
-    "foreground": "#F5F7F2"
+    "accent": "#B8F21D",
+    "accentHover": "#CAFA45",
+    "background": "#060606",
+    "surface": "#101010",
+    "ink": "#060606",
+    "foreground": "#FFFFFF"
+  },
+  "media": {
+    "entryVideoLocal": "/media/entry-bg.mp4",
+    "entryVideoFallback": ""
   },
   "schemes": {
     "defaultOAuthScheme": "takt",

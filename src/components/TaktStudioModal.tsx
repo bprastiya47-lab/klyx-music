@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  ChevronDown,
   Download,
   Eraser,
   FileText,
@@ -132,6 +133,24 @@ interface TaktStudioModalProps {
   onOpenCam?: () => void;
   onClose: () => void;
 }
+
+const StudioFold: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-2xl border border-white/[0.08] bg-[var(--takt-surface)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="w-full h-11 px-3.5 flex items-center justify-between text-[13px] font-semibold text-[var(--takt-text)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--takt-accent)] rounded-2xl"
+      >
+        <span>{title}</span>
+        <ChevronDown className={`w-4 h-4 text-[var(--takt-text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="px-3.5 pb-3.5 space-y-3">{children}</div>}
+    </div>
+  );
+};
 
 type StudioDockTab = 'media' | 'tracks' | 'style' | 'cutout' | 'export';
 
@@ -1471,7 +1490,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="KLYX Studio Pro Max"
-      className="fixed inset-0 z-[92] bg-[#090909] text-[#FFFFFF] flex flex-col pt-safe pb-safe overflow-hidden select-none"
+      className="fixed inset-0 z-[92] bg-[#090909] text-[var(--takt-text)] flex flex-col pt-safe pb-safe overflow-hidden select-none"
     >
       {/* Hidden looping video source for Video Story backgrounds */}
       {videoUrl && (
@@ -1497,7 +1516,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup KLYX Studio"
-            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[var(--takt-text)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1537,7 +1556,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 }
               }}
               className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                videoAspect === r ? 'bg-[#FFFFFF] text-[#090909]' : 'text-white/65 hover:text-[#FFFFFF]'
+                videoAspect === r ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]' : 'text-white/65 hover:text-[var(--takt-text)]'
               }`}
             >
               {r}
@@ -1551,7 +1570,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             triggerHaptic(6);
             setDockTab('export');
           }}
-          className="h-8 px-3.5 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] hover:bg-[var(--takt-accent-hover)] text-[var(--takt-accent-fg)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Ekspor</span>
@@ -1567,7 +1586,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
             <button
               type="button"
               onClick={() => setBrushMode('off')}
-              className="px-2 py-0.5 rounded-full bg-[#FFFFFF] text-[#090909] font-bold cursor-pointer"
+              className="px-2 py-0.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] font-bold cursor-pointer"
             >
               Selesai
             </button>
@@ -1592,7 +1611,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.07] shrink-0 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-mono text-[12px] font-extrabold text-[#FFFFFF] shrink-0">
+              <span className="font-mono text-[12px] font-extrabold text-[var(--takt-text)] shrink-0">
                 {formatClipTime(startSec)} – {formatClipTime(endSec)}
               </span>
               <span className="text-[10px] text-white/45 truncate">Pilih part enak / reff</span>
@@ -1613,7 +1632,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   }}
                   className={`h-6 px-2 rounded-full text-[10.5px] font-bold border cursor-pointer disabled:opacity-45 ${
                     clipLength === len
-                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                      ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
                       : 'bg-[#090909] text-white/70 border-white/[0.12]'
                   }`}
                 >
@@ -1624,7 +1643,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 type="button"
                 onClick={() => void handlePlayPart()}
                 disabled={recordingVideo}
-                className="h-6 px-2.5 rounded-full bg-[#FFFFFF] text-[#090909] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                className="h-6 px-2.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 {partMode && playback?.isPlaying ? (
                   <Pause className="w-3 h-3" />
@@ -1733,7 +1752,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     setLyricsEditorMode('transcribe');
                     setLyricsEditorOpen(true);
                   }}
-                  className="h-8 px-3 rounded-lg bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Mic className="w-3.5 h-3.5" />
                   <span>Transkripsi otomatis</span>
@@ -1744,7 +1763,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     setLyricsEditorMode('paste');
                     setLyricsEditorOpen(true);
                   }}
-                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Tempel lirik</span>
@@ -1755,7 +1774,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                     setLyricsEditorMode('tap');
                     setLyricsEditorOpen(true);
                   }}
-                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[#FFFFFF] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Ketuk-sinkron</span>
@@ -1786,10 +1805,10 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   setDockTab(id);
                   if (id !== 'cutout') setBrushMode('off');
                 }}
-                className={`h-9 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                className={`h-11 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#FFFFFF] text-[#090909]'
-                    : 'text-white/60 hover:text-[#FFFFFF] hover:bg-white/[0.06]'
+                    ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
+                    : 'text-white/60 hover:text-[var(--takt-text)] hover:bg-white/[0.06]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1818,14 +1837,14 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       }}
                       className={`rounded-xl px-2 py-1.5 border text-left transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
                           : 'bg-[#090909] text-white/80 border-white/[0.10] hover:border-white/30'
                       }`}
                     >
                       <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
                       <p
                         className={`text-[9.5px] truncate ${
-                          active ? 'text-[#090909]/70' : 'text-white/45'
+                          active ? 'text-[var(--takt-accent-fg)]/70' : 'text-white/45'
                         }`}
                       >
                         {tpl.subtitle}
@@ -1848,7 +1867,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         )
                       }
                       placeholder="Pengirim notifikasi..."
-                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <input
                       type="text"
@@ -1859,7 +1878,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         )
                       }
                       placeholder="Isi notifikasi custom..."
-                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -1868,14 +1887,14 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       value={customClockText}
                       onChange={(e) => setCustomClockText(e.target.value)}
                       placeholder="Jam (mis. 22:30)"
-                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <input
                       type="text"
                       value={customDateLabel}
                       onChange={(e) => setCustomDateLabel(e.target.value)}
                       placeholder="Tanggal custom..."
-                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[#FFFFFF]"
+                      className="h-8 rounded-lg bg-[#141414] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <button
                       type="button"
@@ -1898,7 +1917,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       onClick={() => setParticleStyle(p.id)}
                       className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                         particleStyle === p.id
-                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
                           : 'bg-[#090909] text-white/70 border-white/[0.12]'
                       }`}
                     >
@@ -1911,7 +1930,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
               {reelsTemplate === 'multi-scene-reels' && (
                 <div className="space-y-2 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="h-7 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <label className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                       <span>+ Tambah Foto Klip ({extraScenes.length}/5)</span>
                       <input
                         type="file"
@@ -1929,7 +1948,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                           onClick={() => setBodyMotionFilter(f.id)}
                           className={`h-7 px-2.5 rounded-full text-[10px] font-bold border cursor-pointer ${
                             bodyMotionFilter === f.id
-                              ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                              ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
                               : 'bg-[#141414] text-white/70 border-white/[0.10]'
                           }`}
                         >
@@ -1946,7 +1965,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         onClick={() => setSceneTransition(tr.id)}
                         className={`shrink-0 h-7 px-2.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
                           sceneTransition === tr.id
-                            ? 'bg-white/20 text-[#FFFFFF] border-[#FFFFFF]'
+                            ? 'bg-white/20 text-[var(--takt-text)] border-[var(--takt-accent)]'
                             : 'bg-[#141414] text-white/60 border-white/[0.10]'
                         }`}
                       >
@@ -1959,46 +1978,48 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
               {/* Beat-Sync Jedag-Jedug Bar (active on Viral Reels templates) */}
               {reelsTemplate !== 'poster-3d' && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-semibold text-white/65">
-                      Beat-Sync Jedag-Jedug ({trackBpm} BPM)
-                    </span>
-                    <span className="font-mono text-[10.5px] text-[#FFFFFF]">{beatIntensity}%</span>
+                <StudioFold title="Beat-sync & adegan">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold text-white/65">
+                        Beat-Sync Jedag-Jedug ({trackBpm} BPM)
+                      </span>
+                      <span className="font-mono text-[10.5px] text-[var(--takt-text)]">{beatIntensity}%</span>
+                    </div>
+                    <div className="flex gap-1 overflow-x-auto no-scrollbar">
+                      {BEAT_SYNC_EFFECTS.map((fx) => (
+                        <button
+                          key={fx.id}
+                          type="button"
+                          onClick={() => setBeatEffect(fx.id)}
+                          className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                            beatEffect === fx.id
+                              ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                              : 'bg-[#090909] text-white/70 border-white/[0.12]'
+                          }`}
+                        >
+                          {fx.label}
+                        </button>
+                      ))}
+                    </div>
+                    {beatEffect !== 'none' && (
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={beatIntensity}
+                        onChange={(e) => setBeatIntensity(Number(e.target.value))}
+                        aria-label="Intensitas Beat-Sync"
+                        className="w-full takt-range"
+                      />
+                    )}
                   </div>
-                  <div className="flex gap-1 overflow-x-auto no-scrollbar">
-                    {BEAT_SYNC_EFFECTS.map((fx) => (
-                      <button
-                        key={fx.id}
-                        type="button"
-                        onClick={() => setBeatEffect(fx.id)}
-                        className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
-                          beatEffect === fx.id
-                            ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
-                            : 'bg-[#090909] text-white/70 border-white/[0.12]'
-                        }`}
-                      >
-                        {fx.label}
-                      </button>
-                    ))}
-                  </div>
-                  {beatEffect !== 'none' && (
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={beatIntensity}
-                      onChange={(e) => setBeatIntensity(Number(e.target.value))}
-                      aria-label="Intensitas Beat-Sync"
-                      className="w-full takt-range"
-                    />
-                  )}
-                </div>
+                </StudioFold>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <label className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className="h-8 px-3.5 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>{hasMedia ? 'Ganti Foto / Video' : 'Pilih Foto / Video'}</span>
                     <input
@@ -2031,82 +2052,84 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 </label>
               </div>
 
-              {/* 6 Analog Film LUTs */}
-              <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                {STUDIO_FILM_LUTS.map((lut) => {
-                  const active = filmLut === lut.id;
-                  return (
-                    <button
-                      key={lut.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(4);
-                        setFilmLut(lut.id);
-                      }}
-                      className={`shrink-0 w-20 rounded-xl p-1.5 border text-center space-y-1 transition-all cursor-pointer ${
-                        active
-                          ? 'border-[#FFFFFF] bg-white/[0.12]'
-                          : 'border-white/[0.10] bg-[#090909]'
-                      }`}
-                    >
-                      <div
-                        style={{ background: lut.previewGradient }}
-                        className="h-8 w-full rounded-lg border border-white/10"
-                      />
-                      <p className="text-[10px] font-semibold text-white/90 truncate">{lut.name}</p>
-                    </button>
-                  );
-                })}
-              </div>
+              <StudioFold title="Film, blur & efek">
+                {/* 6 Analog Film LUTs */}
+                <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  {STUDIO_FILM_LUTS.map((lut) => {
+                    const active = filmLut === lut.id;
+                    return (
+                      <button
+                        key={lut.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(4);
+                          setFilmLut(lut.id);
+                        }}
+                        className={`shrink-0 w-20 rounded-xl p-1.5 border text-center space-y-1 transition-all cursor-pointer ${
+                          active
+                            ? 'border-[var(--takt-accent)] bg-white/[0.12]'
+                            : 'border-white/[0.10] bg-[#090909]'
+                        }`}
+                      >
+                        <div
+                          style={{ background: lut.previewGradient }}
+                          className="h-8 w-full rounded-lg border border-white/10"
+                        />
+                        <p className="text-[10px] font-semibold text-white/90 truncate">{lut.name}</p>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* Blur / Vignette / Film Grain Sliders */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-white/60">
-                    <span>Blur</span>
-                    <span className="font-mono text-[#FFFFFF]">{bgBlur}%</span>
+                {/* Blur / Vignette / Film Grain Sliders */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>Blur</span>
+                      <span className="font-mono text-[var(--takt-text)]">{bgBlur}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={bgBlur}
+                      onChange={(e) => setBgBlur(Number(e.target.value))}
+                      aria-label="Background Blur"
+                      className="w-full takt-range"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={bgBlur}
-                    onChange={(e) => setBgBlur(Number(e.target.value))}
-                    aria-label="Background Blur"
-                    className="w-full takt-range"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-white/60">
-                    <span>Vignette</span>
-                    <span className="font-mono text-[#FFFFFF]">{vignette}%</span>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>Vignette</span>
+                      <span className="font-mono text-[var(--takt-text)]">{vignette}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={vignette}
+                      onChange={(e) => setVignette(Number(e.target.value))}
+                      aria-label="Vignette"
+                      className="w-full takt-range"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={vignette}
-                    onChange={(e) => setVignette(Number(e.target.value))}
-                    aria-label="Vignette"
-                    className="w-full takt-range"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-white/60">
-                    <span>Grain</span>
-                    <span className="font-mono text-[#FFFFFF]">{filmGrain}%</span>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>Grain</span>
+                      <span className="font-mono text-[var(--takt-text)]">{filmGrain}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={filmGrain}
+                      onChange={(e) => setFilmGrain(Number(e.target.value))}
+                      aria-label="Film Grain"
+                      className="w-full takt-range"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={filmGrain}
-                    onChange={(e) => setFilmGrain(Number(e.target.value))}
-                    aria-label="Film Grain"
-                    className="w-full takt-range"
-                  />
                 </div>
-              </div>
+              </StudioFold>
             </div>
           )}
 
@@ -2127,7 +2150,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       onClick={() => toggleTrackSelection(tr.id)}
                       className={`shrink-0 w-44 rounded-xl p-2 flex items-center gap-2 text-left border transition-colors cursor-pointer ${
                         picked
-                          ? 'bg-white/[0.14] border-[#FFFFFF]'
+                          ? 'bg-white/[0.14] border-[var(--takt-accent)]'
                           : 'bg-[#090909] border-white/[0.10]'
                       }`}
                     >
@@ -2137,12 +2160,12 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         className="w-9 h-9 rounded-lg shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-bold text-[#FFFFFF] truncate">{tr.title}</p>
+                        <p className="text-[11px] font-bold text-[var(--takt-text)] truncate">{tr.title}</p>
                         <p className="text-[10px] text-white/55 truncate">
                           {tr.artist} · {formatDuration(tr.duration)}
                         </p>
                       </div>
-                      {picked && <Check className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />}
+                      {picked && <Check className="w-3.5 h-3.5 text-[var(--takt-accent)] shrink-0" />}
                     </button>
                   );
                 })}
@@ -2153,7 +2176,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 value={lyricsText}
                 onChange={(e) => setLyricsText(e.target.value)}
                 placeholder="Kutipan lirik Editorial (aktif saat Lirik Editorial dicentang)..."
-                className="w-full rounded-xl bg-[#090909] border border-white/[0.12] px-3 py-2 text-xs text-[#FFFFFF] placeholder:text-white/35 focus:outline-none focus:border-[#FFFFFF]"
+                className="w-full rounded-xl bg-[#090909] border border-white/[0.12] px-3 py-2 text-xs text-[var(--takt-text)] placeholder:text-white/35 focus:outline-none focus:border-[var(--takt-accent)]"
               />
             </div>
           )}
@@ -2175,7 +2198,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                       }}
                       className={`h-8 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
+                          ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
                           : 'bg-[#090909] text-white/75 border-white/[0.10] hover:border-white/30'
                       }`}
                     >
@@ -2185,95 +2208,97 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 })}
               </div>
 
-              {/* 5 One-Click Layout Presets + Acak Komposisi Keren */}
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                <button
-                  type="button"
-                  onClick={handleRandomizeComposition}
-                  className="shrink-0 h-8 px-3 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Shuffle className="w-3 h-3" />
-                  <span>Acak Komposisi Keren</span>
-                </button>
-                {STUDIO_LAYOUT_PRESETS.map((preset) => {
-                  const active = layoutPreset === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(5);
-                        applyLayoutPreset(preset.id);
-                      }}
-                      className={`shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                        active
-                          ? 'bg-white/[0.16] text-[#FFFFFF] border-[#FFFFFF]'
-                          : 'bg-[#090909] text-white/65 border-white/[0.10]'
-                      }`}
-                    >
-                      {preset.name}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tilt & Scale Sliders for Selected Card */}
-              {activeTransform && (
-                <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-white/60">
-                      <span>Kemiringan #{selectedCardIndex + 1}</span>
-                      <span className="font-mono text-[#FFFFFF]">{activeTransform.tiltDeg}°</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-25}
-                      max={25}
-                      step={0.5}
-                      value={activeTransform.tiltDeg}
-                      onChange={(e) =>
-                        setCardTransforms((prev) =>
-                          applyCardTransformDelta(prev, selectedCardIndex, {
-                            tiltDeg: Number(e.target.value),
-                          })
-                        )
-                      }
-                      aria-label="Kemiringan Kartu"
-                      className="w-full takt-range"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-white/60">
-                      <span>Skala</span>
-                      <span className="font-mono text-[#FFFFFF]">{activeTransform.scale.toFixed(2)}x</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.6}
-                      max={1.35}
-                      step={0.02}
-                      value={activeTransform.scale}
-                      onChange={(e) =>
-                        setCardTransforms((prev) =>
-                          applyCardTransformDelta(prev, selectedCardIndex, {
-                            scale: Number(e.target.value),
-                          })
-                        )
-                      }
-                      aria-label="Skala Kartu"
-                      className="w-full takt-range"
-                    />
-                  </div>
+              <StudioFold title="Tata letak & transformasi">
+                {/* 5 One-Click Layout Presets + Acak Komposisi Keren */}
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                   <button
                     type="button"
-                    onClick={() => applyLayoutPreset(layoutPreset)}
-                    title="Reset Posisi Layout"
-                    className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
+                    onClick={handleRandomizeComposition}
+                    className="shrink-0 h-8 px-3 rounded-full bg-[var(--takt-accent)] hover:bg-[var(--takt-accent-hover)] text-[var(--takt-accent-fg)] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <Shuffle className="w-3 h-3" />
+                    <span>Acak Komposisi Keren</span>
                   </button>
+                  {STUDIO_LAYOUT_PRESETS.map((preset) => {
+                    const active = layoutPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(5);
+                          applyLayoutPreset(preset.id);
+                        }}
+                        className={`shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                          active
+                            ? 'bg-white/[0.16] text-[var(--takt-text)] border-[var(--takt-accent)]'
+                            : 'bg-[#090909] text-white/65 border-white/[0.10]'
+                        }`}
+                      >
+                        {preset.name}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+
+                {/* Tilt & Scale Sliders for Selected Card */}
+                {activeTransform && (
+                  <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[10px] text-white/60">
+                        <span>Kemiringan #{selectedCardIndex + 1}</span>
+                        <span className="font-mono text-[var(--takt-text)]">{activeTransform.tiltDeg}°</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-25}
+                        max={25}
+                        step={0.5}
+                        value={activeTransform.tiltDeg}
+                        onChange={(e) =>
+                          setCardTransforms((prev) =>
+                            applyCardTransformDelta(prev, selectedCardIndex, {
+                              tiltDeg: Number(e.target.value),
+                            })
+                          )
+                        }
+                        aria-label="Kemiringan Kartu"
+                        className="w-full takt-range"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[10px] text-white/60">
+                        <span>Skala</span>
+                        <span className="font-mono text-[var(--takt-text)]">{activeTransform.scale.toFixed(2)}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.6}
+                        max={1.35}
+                        step={0.02}
+                        value={activeTransform.scale}
+                        onChange={(e) =>
+                          setCardTransforms((prev) =>
+                            applyCardTransformDelta(prev, selectedCardIndex, {
+                              scale: Number(e.target.value),
+                            })
+                          )
+                        }
+                        aria-label="Skala Kartu"
+                        className="w-full takt-range"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => applyLayoutPreset(layoutPreset)}
+                      title="Reset Posisi Layout"
+                      className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/80 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </StudioFold>
             </div>
           )}
 
@@ -2285,7 +2310,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10px] text-white/60">
                     <span>Sensitivitas Cutout</span>
-                    <span className="font-mono text-[#FFFFFF]">{cutoutSensitivity}%</span>
+                    <span className="font-mono text-[var(--takt-text)]">{cutoutSensitivity}%</span>
                   </div>
                   <input
                     type="range"
@@ -2300,7 +2325,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10px] text-white/60">
                     <span>Kehalusan Tepi</span>
-                    <span className="font-mono text-[#FFFFFF]">{cutoutFeather}%</span>
+                    <span className="font-mono text-[var(--takt-text)]">{cutoutFeather}%</span>
                   </div>
                   <input
                     type="range"
@@ -2314,193 +2339,197 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 </div>
               </div>
 
-              {/* Refine Mask Brush Controls */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setBrushMode((m) => (m === 'add' ? 'off' : 'add'))}
-                  className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
-                    brushMode === 'add'
-                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
-                      : 'bg-[#090909] text-white/80 border-white/[0.12]'
-                  }`}
-                >
-                  <Paintbrush className="w-3 h-3" />
-                  <span>Tambah Subjek</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBrushMode((m) => (m === 'erase' ? 'off' : 'erase'))}
-                  className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
-                    brushMode === 'erase'
-                      ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
-                      : 'bg-[#090909] text-white/80 border-white/[0.12]'
-                  }`}
-                >
-                  <Eraser className="w-3 h-3" />
-                  <span>Hapus Area</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRefineStrokes([]);
-                    setBrushMode('off');
-                  }}
-                  className="h-8 px-3 rounded-full text-[11px] font-semibold bg-white/[0.06] text-white/70 hover:text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset</span>
-                </button>
-              </div>
-
-              {/* Editorial Stamp Toggles */}
-              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.07]">
-                {(
-                  [
-                    ['showMagazineMasthead', 'Cover Majalah'],
-                    ['showEditorialLyric', 'Lirik Editorial'],
-                    ['showDate', 'Tanggal'],
-                    ['showMoodBpm', 'Mood & BPM'],
-                    ['showLocation', 'Lokasi'],
-                    ['showStreak', `Streak 🔥 ${stamps.streakDays ?? 7}`],
-                    ['showListenTag', 'LISTEN ON KLYX'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const active = Boolean(stamps[key]);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(4);
-                        setStamps((prev) => ({ ...prev, [key]: !prev[key] }));
-                      }}
-                      className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
-                        active
-                          ? 'bg-[#FFFFFF] text-[#090909] border-[#FFFFFF]'
-                          : 'bg-[#090909] text-white/65 border-white/[0.12]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(stamps.showLocation || stamps.showMoodBpm) && (
-                <div className="grid grid-cols-2 gap-2">
-                  {stamps.showLocation && (
-                    <input
-                      type="text"
-                      value={stamps.locationText || ''}
-                      onChange={(e) =>
-                        setStamps((prev) => ({ ...prev, locationText: e.target.value }))
-                      }
-                      placeholder="Kota / Lokasi..."
-                      className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
-                    />
-                  )}
-                  {stamps.showMoodBpm && (
-                    <input
-                      type="text"
-                      value={stamps.moodBpmText || ''}
-                      onChange={(e) =>
-                        setStamps((prev) => ({ ...prev, moodBpmText: e.target.value }))
-                      }
-                      placeholder="NOIR · 118 BPM"
-                      className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
-                    />
-                  )}
+              <StudioFold title="Kuas halus & stempel">
+                {/* Refine Mask Brush Controls */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBrushMode((m) => (m === 'add' ? 'off' : 'add'))}
+                    className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
+                      brushMode === 'add'
+                        ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                        : 'bg-[#090909] text-white/80 border-white/[0.12]'
+                    }`}
+                  >
+                    <Paintbrush className="w-3 h-3" />
+                    <span>Tambah Subjek</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBrushMode((m) => (m === 'erase' ? 'off' : 'erase'))}
+                    className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
+                      brushMode === 'erase'
+                        ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                        : 'bg-[#090909] text-white/80 border-white/[0.12]'
+                    }`}
+                  >
+                    <Eraser className="w-3 h-3" />
+                    <span>Hapus Area</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRefineStrokes([]);
+                      setBrushMode('off');
+                    }}
+                    className="h-8 px-3 rounded-full text-[11px] font-semibold bg-white/[0.06] text-white/70 hover:text-[var(--takt-text)] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset</span>
+                  </button>
                 </div>
-              )}
+
+                {/* Editorial Stamp Toggles */}
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.07]">
+                  {(
+                    [
+                      ['showMagazineMasthead', 'Cover Majalah'],
+                      ['showEditorialLyric', 'Lirik Editorial'],
+                      ['showDate', 'Tanggal'],
+                      ['showMoodBpm', 'Mood & BPM'],
+                      ['showLocation', 'Lokasi'],
+                      ['showStreak', `Streak 🔥 ${stamps.streakDays ?? 7}`],
+                      ['showListenTag', 'LISTEN ON KLYX'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = Boolean(stamps[key]);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(4);
+                          setStamps((prev) => ({ ...prev, [key]: !prev[key] }));
+                        }}
+                        className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                          active
+                            ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
+                            : 'bg-[#090909] text-white/65 border-white/[0.12]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(stamps.showLocation || stamps.showMoodBpm) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {stamps.showLocation && (
+                      <input
+                        type="text"
+                        value={stamps.locationText || ''}
+                        onChange={(e) =>
+                          setStamps((prev) => ({ ...prev, locationText: e.target.value }))
+                        }
+                        placeholder="Kota / Lokasi..."
+                        className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
+                      />
+                    )}
+                    {stamps.showMoodBpm && (
+                      <input
+                        type="text"
+                        value={stamps.moodBpmText || ''}
+                        onChange={(e) =>
+                          setStamps((prev) => ({ ...prev, moodBpmText: e.target.value }))
+                        }
+                        placeholder="NOIR · 118 BPM"
+                        className="h-8 rounded-lg bg-[#090909] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
+                      />
+                    )}
+                  </div>
+                )}
+              </StudioFold>
             </div>
           )}
 
           {/* TAB 5: EKSPOR & BAGIKAN (TAKT v5 — Dengan/Tanpa Lagu + Klip hingga 1m) */}
           {dockTab === 'export' && (
             <div className="max-w-2xl mx-auto space-y-2.5">
-              {/* Explicit Audio Mode Toggle (R14) */}
-              <div className="rounded-xl bg-[#090909] border border-white/[0.10] p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-white/85">Isi audio</span>
-                  <div
-                    role="radiogroup"
-                    aria-label="Mode audio ekspor video"
-                    className="inline-flex rounded-full bg-white/[0.06] p-0.5 border border-white/[0.10]"
-                  >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={exportAudioMode === 'with-audio'}
-                      disabled={recordingVideo}
-                      onClick={() => {
-                        triggerHaptic(4);
-                        setExportAudioMode('with-audio');
-                        saveExportAudioPreference('with-audio');
-                        setAudioExportError(null);
-                      }}
-                      className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                        exportAudioMode === 'with-audio'
-                          ? 'bg-[#FFFFFF] text-[#090909]'
-                          : 'text-white/70 hover:text-[#FFFFFF]'
-                      }`}
+              <StudioFold title="Mode audio">
+                {/* Explicit Audio Mode Toggle (R14) */}
+                <div className="rounded-xl bg-[#090909] border border-white/[0.10] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-white/85">Isi audio</span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Mode audio ekspor video"
+                      className="inline-flex rounded-full bg-white/[0.06] p-0.5 border border-white/[0.10]"
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>Dengan lagu</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={exportAudioMode === 'silent'}
-                      disabled={recordingVideo}
-                      onClick={() => {
-                        triggerHaptic(4);
-                        setExportAudioMode('silent');
-                        saveExportAudioPreference('silent');
-                        setAudioExportError(null);
-                      }}
-                      className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                        exportAudioMode === 'silent'
-                          ? 'bg-[#FFFFFF] text-[#090909]'
-                          : 'text-white/70 hover:text-[#FFFFFF]'
-                      }`}
-                    >
-                      <VolumeX className="w-3.5 h-3.5" />
-                      <span>Tanpa lagu</span>
-                    </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={exportAudioMode === 'with-audio'}
+                        disabled={recordingVideo}
+                        onClick={() => {
+                          triggerHaptic(4);
+                          setExportAudioMode('with-audio');
+                          saveExportAudioPreference('with-audio');
+                          setAudioExportError(null);
+                        }}
+                        className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          exportAudioMode === 'with-audio'
+                            ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
+                            : 'text-white/70 hover:text-[var(--takt-text)]'
+                        }`}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Dengan lagu</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={exportAudioMode === 'silent'}
+                        disabled={recordingVideo}
+                        onClick={() => {
+                          triggerHaptic(4);
+                          setExportAudioMode('silent');
+                          saveExportAudioPreference('silent');
+                          setAudioExportError(null);
+                        }}
+                        className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          exportAudioMode === 'silent'
+                            ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)]'
+                            : 'text-white/70 hover:text-[var(--takt-text)]'
+                        }`}
+                      >
+                        <VolumeX className="w-3.5 h-3.5" />
+                        <span>Tanpa lagu</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-white/55">
-                  <span>
-                    {exportAudioMode === 'with-audio'
-                      ? 'Audio lagu ditanamkan langsung ke berkas video (sinkron dari dekoder terpisah).'
-                      : 'Video murni tanpa trek audio — siap diisi ulang audio di TikTok / Reels.'}
-                  </span>
-                  <span className="font-mono text-white/75 shrink-0">
-                    ~
-                    {estimateExportSizeMb(
-                      actualClipLenSec,
-                      selectAdaptiveBitrate(actualClipLenSec).videoBitsPerSecond,
-                      exportAudioMode === 'with-audio'
-                    )}{' '}
-                    MB · {Math.round(actualClipLenSec)}d
-                  </span>
-                </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-white/55">
+                    <span>
+                      {exportAudioMode === 'with-audio'
+                        ? 'Audio lagu ditanamkan langsung ke berkas video (sinkron dari dekoder terpisah).'
+                        : 'Video murni tanpa trek audio — siap diisi ulang audio di TikTok / Reels.'}
+                    </span>
+                    <span className="font-mono text-white/75 shrink-0">
+                      ~
+                      {estimateExportSizeMb(
+                        actualClipLenSec,
+                        selectAdaptiveBitrate(actualClipLenSec).videoBitsPerSecond,
+                        exportAudioMode === 'with-audio'
+                      )}{' '}
+                      MB · {Math.round(actualClipLenSec)}d
+                    </span>
+                  </div>
 
-                {exportAudioMode === 'with-audio' && (
-                  <label className="inline-flex items-center gap-2 text-[11px] text-white/75 cursor-pointer pt-0.5">
-                    <input
-                      type="checkbox"
-                      checked={monitorDuringExport}
-                      disabled={recordingVideo}
-                      onChange={(e) => setMonitorDuringExport(e.target.checked)}
-                      className="accent-[#FFFFFF]"
-                    />
-                    <span>Dengarkan audio saat merekam (default senyap)</span>
-                  </label>
-                )}
-              </div>
+                  {exportAudioMode === 'with-audio' && (
+                    <label className="inline-flex items-center gap-2 text-[11px] text-white/75 cursor-pointer pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={monitorDuringExport}
+                        disabled={recordingVideo}
+                        onChange={(e) => setMonitorDuringExport(e.target.checked)}
+                        className="accent-[#FFFFFF]"
+                      />
+                      <span>Dengarkan audio saat merekam (default senyap)</span>
+                    </label>
+                  )}
+                </div>
+              </StudioFold>
 
               {/* Strategy C: Explicit Classified Audio Failure Dialog (NEVER silent fallback!) */}
               {audioExportError && (
@@ -2526,7 +2555,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         setAudioExportError(null);
                         void handleExportVideoStory('silent');
                       }}
-                      className="h-9 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-extrabold cursor-pointer"
+                      className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-extrabold cursor-pointer"
                     >
                       Lanjut tanpa lagu
                     </button>
@@ -2536,7 +2565,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         setAudioExportError(null);
                         void handleExportVideoStory('with-audio');
                       }}
-                      className="h-9 px-3 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[#FFFFFF] text-[11px] font-bold cursor-pointer"
+                      className="h-9 px-3 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[var(--takt-text)] text-[11px] font-bold cursor-pointer"
                     >
                       Coba lagi
                     </button>
@@ -2555,7 +2584,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                 <button
                   type="button"
                   onClick={handleExportPng}
-                  className="h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 rounded-full bg-[var(--takt-accent)] hover:bg-[var(--takt-accent-hover)] text-[var(--takt-accent-fg)] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Simpan PNG HD</span>
@@ -2573,9 +2602,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleExportVideoStory()}
-                    className="h-11 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="h-11 rounded-full bg-white/[0.12] hover:bg-white/[0.20] text-[var(--takt-text)] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Film className="w-4 h-4 text-[#FFFFFF]" />
+                    <Film className="w-4 h-4 text-[var(--takt-text)]" />
                     <span>
                       Ekspor {Math.round(actualClipLenSec)}d (
                       {exportAudioMode === 'with-audio' ? 'Audio' : 'Senyap'})
@@ -2586,9 +2615,9 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   type="button"
                   disabled={recordingVideo}
                   onClick={() => void handleSharePoster()}
-                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-45 text-[#FFFFFF] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-45 text-[var(--takt-text)] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Share2 className="w-4 h-4 text-[#FFFFFF]" />
+                  <Share2 className="w-4 h-4 text-[var(--takt-text)]" />
                   <span>Bagikan IG / TikTok / WA</span>
                 </button>
               </div>
@@ -2607,7 +2636,7 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                         ? 'Selesai'
                         : `Mengekspor video ${exportAudioMode === 'with-audio' ? '+ audio' : '(tanpa lagu)'}`}
                     </span>
-                    <span className="font-mono text-[#FFFFFF]">{exportProgress}%</span>
+                    <span className="font-mono text-[var(--takt-text)]">{exportProgress}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-white/[0.12] overflow-hidden">
                     <div

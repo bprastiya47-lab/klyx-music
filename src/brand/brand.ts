@@ -24,6 +24,10 @@ export interface BrandConfig {
     readonly ink: string;
     readonly foreground: string;
   };
+  readonly media?: {
+    readonly entryVideoLocal: string;
+    readonly entryVideoFallback: string;
+  };
   readonly schemes: {
     readonly defaultOAuthScheme: string;
     readonly acceptedSchemes: readonly string[];

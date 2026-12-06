@@ -1,10 +1,11 @@
-import React, { useRef } from 'react';
-import { ShieldCheck, UserRound } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { UserRound } from 'lucide-react';
 import { BRAND } from '../brand/brand';
-import { KlyxMark, KlyxWordmark } from './TaktLogo';
+import { resolveEntryBackgroundVideoSources } from '../services/auth/entryGate';
 import type { UserAuthProfile } from '../services/auth/oauthManager';
 import { triggerHaptic } from '../utils/appPreferences';
 import { AuthPrompt } from './AuthPrompt';
+import { KLYX_PITCH_BG_HEX, KlyxLogo } from './TaktLogo';
 
 interface EntryGateScreenProps {
   onContinueGuest: () => void;
@@ -12,63 +13,171 @@ interface EntryGateScreenProps {
   authReason?: string | null;
 }
 
-const SPECTRUM_BARS = [14, 24, 18, 30, 22, 16, 26];
-
+/**
+ * KLYX Transparent Video Entry Gate:
+ * - Fullscreen ambient monochrome/#B8F21D frequency wave <canvas> fallback behind a
+ *   muted, autoplaying, looping <video> background layer with subtle bg-black/45 vignette.
+ * - Studio-grade translucent dark glass card (bg-[#0A0A0A]/40 backdrop-blur-2xl border-white/10 rounded-3xl).
+ * - Responsive across mobile portrait (safe-area insets) and desktop widescreen without scrollbars.
+ */
 export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
   onContinueGuest,
   onAuthenticated,
   authReason = null,
 }) => {
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoSources = useMemo(() => resolveEntryBackgroundVideoSources(), []);
+  const [videoIdx, setVideoIdx] = useState(0);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(videoSources.length === 0);
+
+  const activeVideoSrc = !videoFailed ? videoSources[videoIdx] ?? null : null;
+
+  // Lightweight monochrome + #B8F21D ambient frequency wave canvas behind <video>
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let width = 0;
+    let height = 0;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+
+    const drawFrame = (timeMs: number) => {
+      const t = timeMs * 0.00055;
+      ctx.fillStyle = KLYX_PITCH_BG_HEX;
+      ctx.fillRect(0, 0, width, height);
+
+      // Draw 3 subtle monochrome & #B8F21D frequency waves (zero purple/cyan gradients)
+      const waves = [
+        { amp: Math.min(54, height * 0.07), freq: 0.0042, speed: 1.0, yRatio: 0.44, color: 'rgba(184, 242, 29, 0.22)', lineWidth: 1.6 },
+        { amp: Math.min(40, height * 0.052), freq: 0.0058, speed: -0.75, yRatio: 0.52, color: 'rgba(255, 255, 255, 0.14)', lineWidth: 1.2 },
+        { amp: Math.min(28, height * 0.038), freq: 0.0031, speed: 0.55, yRatio: 0.60, color: 'rgba(184, 242, 29, 0.11)', lineWidth: 1.0 },
+      ];
+
+      for (const w of waves) {
+        ctx.beginPath();
+        const baseY = height * w.yRatio;
+        const step = Math.max(6, Math.floor(width / 120));
+        for (let x = 0; x <= width + step; x += step) {
+          const y =
+            baseY +
+            Math.sin(x * w.freq + t * w.speed) * w.amp +
+            Math.cos(x * w.freq * 0.45 - t * w.speed * 0.7) * (w.amp * 0.42);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = w.color;
+        ctx.lineWidth = w.lineWidth;
+        ctx.stroke();
+      }
+
+      // Subtle vertical equalizer pulse ticks along bottom horizon
+      const barCount = Math.min(36, Math.max(16, Math.floor(width / 36)));
+      const gap = width / barCount;
+      for (let i = 0; i < barCount; i++) {
+        const energy = 0.25 + 0.75 * Math.abs(Math.sin(t * 1.4 + i * 0.45));
+        const barH = energy * Math.min(42, height * 0.06);
+        const x = i * gap + gap * 0.35;
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(184, 242, 29, 0.14)' : 'rgba(255, 255, 255, 0.05)';
+        ctx.fillRect(x, height - barH - 12, 2, barH);
+      }
+    };
+
+    if (prefersReduced) {
+      drawFrame(1200);
+    } else {
+      const loop = (now: number) => {
+        drawFrame(now);
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  const handleVideoError = () => {
+    setVideoReady(false);
+    if (videoIdx + 1 < videoSources.length) {
+      setVideoIdx((prev) => prev + 1);
+    } else {
+      setVideoFailed(true);
+    }
+  };
 
   return (
     <main
       aria-label={`Pintu Depan ${BRAND.name}`}
-      className="min-h-screen w-full bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center px-4 py-8 sm:px-6 relative overflow-hidden"
+      style={{ backgroundColor: KLYX_PITCH_BG_HEX }}
+      className="relative h-[100dvh] min-h-[100dvh] w-full text-white flex flex-col items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 overflow-hidden"
     >
-      {/* Subtle ambient obsidian-green + muted lime radial glow */}
-      <div
+      {/* Layer 1: Ambient Monochrome / #B8F21D Frequency Wave Fallback Canvas */}
+      <canvas
+        ref={canvasRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 68% 48% at 50% 18%, rgba(196, 241, 53, 0.11), transparent 70%), radial-gradient(ellipse 55% 45% at 50% 95%, rgba(18, 28, 21, 0.9), transparent 72%)',
-        }}
+        className="pointer-events-none absolute inset-0 w-full h-full"
       />
 
-      <div className="relative z-10 w-full max-w-[400px] mx-auto flex flex-col items-center text-center space-y-6">
-        {/* Brand Identity + Subtle Decorative Spectrum */}
-        <div className="flex flex-col items-center space-y-3">
-          <div className="w-16 h-16 rounded-2xl bg-[#131915] border border-[#C4F135]/25 flex items-center justify-center shadow-[0_0_32px_rgba(196,241,53,0.14)]">
-            <KlyxMark size={44} />
-          </div>
-          <KlyxWordmark height={28} />
-          <div
-            aria-hidden="true"
-            className="flex items-end justify-center gap-1 h-4 opacity-55"
-          >
-            {SPECTRUM_BARS.map((h, i) => (
-              <span
-                key={i}
-                className="w-[3px] rounded-full bg-[#C4F135]"
-                style={{ height: `${Math.round(h * 0.45)}px`, opacity: 0.45 + (i % 3) * 0.2 }}
-              />
-            ))}
-          </div>
-        </div>
+      {/* Layer 2: Fullscreen Muted Looping Background Video */}
+      {activeVideoSrc && (
+        <video
+          key={activeVideoSrc}
+          src={activeVideoSrc}
+          playsInline
+          autoPlay
+          muted
+          loop
+          preload="auto"
+          aria-hidden="true"
+          onCanPlay={() => setVideoReady(true)}
+          onError={handleVideoError}
+          className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
 
-        {/* Hero Headline */}
-        <div className="space-y-1.5 px-1">
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#F4F7F4] leading-tight"
-          >
-            {BRAND.heroHeadline}
-          </h1>
-          <p className="text-xs sm:text-sm text-white/60 leading-relaxed">
-            {BRAND.tagline}. Masuk untuk sosial &amp; sinkronisasi, atau langsung dengarkan sebagai Tamu.
-          </p>
+      {/* Layer 3: Subtle Dark Vignette for Crisp Legibility */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-black/45"
+      />
+
+      {/* Layer 4: Studio-Grade Transparent Glass Card */}
+      <section className="relative z-10 w-full max-w-[400px] mx-auto bg-[#0A0A0A]/40 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-7 flex flex-col items-center text-center space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+        {/* Compact KLYX Lockup */}
+        <div className="flex flex-col items-center space-y-2.5">
+          <KlyxLogo size="md" />
+          <div className="space-y-1">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">
+              {BRAND.heroHeadline}
+            </h1>
+            <p className="text-xs text-white/65 leading-relaxed">
+              {BRAND.tagline}
+            </p>
+          </div>
         </div>
 
         {/* Single Shared AuthPrompt Controls (I18, I21) */}
@@ -80,32 +189,21 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
           />
         </div>
 
-        {/* Equally Prominent Guest Mode Button (K13, K14 — zero dark pattern!) */}
-        <div className="w-full space-y-2.5 pt-1">
-          <div className="flex items-center gap-3 text-[11px] text-white/35">
-            <span className="h-px flex-1 bg-white/10" />
-            <span>atau langsung putar</span>
-            <span className="h-px flex-1 bg-white/10" />
-          </div>
-
+        {/* Subtle Bottom Guest Mode Action (K13, K14) */}
+        <div className="w-full pt-1 border-t border-white/10">
           <button
             type="button"
             onClick={() => {
               triggerHaptic(8);
               onContinueGuest();
             }}
-            className="w-full min-h-[48px] h-12 px-4 rounded-2xl bg-[#131915] hover:bg-[#1B241E] border border-[#C4F135]/45 text-[#C4F135] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#C4F135]"
+            className="w-full min-h-[44px] h-11 px-4 rounded-2xl text-white/75 hover:text-white hover:bg-white/[0.06] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D]"
           >
-            <UserRound className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Lanjut tanpa akun (Tamu)</span>
+            <UserRound className="w-4 h-4 text-[#B8F21D] shrink-0" aria-hidden="true" />
+            <span>Continue as Guest</span>
           </button>
-
-          <p className="text-[11px] text-white/45 inline-flex items-center justify-center gap-1.5 leading-snug">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#C4F135]/80 shrink-0" aria-hidden="true" />
-            <span>Pemutar, offline, EQ, Booster, Studio &amp; Cam berjalan penuh tanpa akun.</span>
-          </p>
         </div>
-      </div>
+      </section>
     </main>
   );
 };

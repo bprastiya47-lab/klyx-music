@@ -599,9 +599,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             onTouchStart={onMiniTouchStart}
             onTouchEnd={onMiniTouchEnd}
             style={{ bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)' }}
-            className="md:hidden fixed left-4 right-4 z-40 rounded-full takt-glass shadow-[0_12px_36px_rgba(0,0,0,0.65)] overflow-hidden"
+            className="md:hidden fixed left-3 right-3 z-40 rounded-[36px] takt-island overflow-hidden"
           >
-            <div className="h-[62px] pl-1.5 pr-2 flex items-center justify-between gap-2.5">
+            <div className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2">
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
               {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
                 <div className="relative w-[56px] h-[56px] rounded-full overflow-hidden border border-[var(--takt-accent)]/45 bg-black shrink-0">
@@ -679,7 +679,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    player.prevTrack();
+                  }}
+                  aria-label="Lagu sebelumnya"
+                  className="w-11 h-11 rounded-full text-white/80 hover:text-white flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                >
+                  <SkipBack className="w-4 h-4 fill-current" />
+                </button>
                 {player.isLoading ? (
                   <button
                     type="button"
@@ -687,7 +698,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       triggerHaptic(8);
                       player.cancelPlaybackLoading();
                     }}
-                    className="h-9 px-3 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    aria-label="Batal memuat"
+                    className="h-11 px-3 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-90 transition-transform cursor-pointer"
                   >
                     <Loader2 className="w-3 h-3 animate-spin text-[var(--takt-accent)]" />
                     <span>Batal</span>
@@ -699,7 +711,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       triggerHaptic(10);
                       player.triggerManualYouTubePlay();
                     }}
-                    className="h-9 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                    aria-label="Putar"
+                    className="h-11 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 active:scale-90 transition-transform cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Putar</span>
@@ -712,7 +725,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.togglePlayPause();
                     }}
                     aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                    className="w-11 h-11 rounded-full bg-[var(--takt-accent)] text-[#090909] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                    className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                   >
                     {player.isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
@@ -725,7 +738,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => onUpdateVideoMode('auto')}
-                    className="h-8 px-2 rounded-full bg-white/[0.08] text-[10px] font-medium text-[var(--takt-accent)] cursor-pointer"
+                    aria-label="Tampilkan video"
+                    className="h-11 px-2.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[var(--takt-accent)] active:scale-90 transition-transform cursor-pointer"
                   >
                     Tampilkan
                   </button>
@@ -737,15 +751,15 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     player.nextTrack();
                   }}
                   aria-label="Lagu berikutnya"
-                  className="w-10 h-10 rounded-full text-white/80 hover:text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                  className="w-11 h-11 rounded-full text-white/80 hover:text-white flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                 >
-                  <SkipForward className="w-4 h-4" />
+                  <SkipForward className="w-4 h-4 fill-current" />
                 </button>
               </div>
             </div>
 
-            {/* Razor-thin lime progress bar along bottom of pill */}
-            <div className="h-[2.5px] w-full bg-white/[0.08]">
+            {/* Razor-thin lime progress bar inside island */}
+            <div className="mx-6 mb-1.5 h-[2.5px] rounded-full bg-white/[0.12] overflow-hidden">
               <div
                 className="h-full bg-[var(--takt-accent)] transition-[width] duration-150 ease-linear"
                 style={{ width: `${progressPct}%` }}

@@ -87,12 +87,13 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
   showEmailButton = true,
 }) => {
   const authState = useAuthState();
-  const [busyProvider, setBusyProvider] = useState<'google' | 'spotify' | 'otp' | null>(null);
+  const [busyProvider, setBusyProvider] = useState<'google' | 'spotify' | 'email' | 'otp' | null>(null);
   const [notice, setNotice] = useState<string | null>(authReason);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [emailStep, setEmailStep] = useState<'closed' | 'email' | 'code'>('closed');
+  const [emailStep, setEmailStep] = useState<'closed' | 'password' | 'email' | 'code'>('closed');
   const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -151,6 +152,39 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai proses masuk.');
+    } finally {
+      setBusyProvider(null);
+    }
+  };
+
+  const handlePasswordSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = emailInput.trim();
+    if (!cleaned || !cleaned.includes('@')) {
+      setErrorMsg('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (!passwordInput || passwordInput.length < 6) {
+      setErrorMsg('Kata sandi minimal 6 karakter.');
+      return;
+    }
+    triggerHaptic(8);
+    setErrorMsg(null);
+    setNotice('Memeriksa akun...');
+    setBusyProvider('email');
+    try {
+      const res = await supabase.auth.signInWithPassword(cleaned, passwordInput);
+      if (res.data.session) {
+        setPasswordInput('');
+        setNotice('Berhasil masuk!');
+        onAuthenticated?.();
+      } else {
+        setNotice(null);
+        setErrorMsg(res.error || 'Email atau kata sandi salah.');
+      }
+    } catch (err) {
+      setNotice(null);
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal masuk dengan email.');
     } finally {
       setBusyProvider(null);
     }
@@ -242,6 +276,8 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
   const resolvedFootnote =
     footnote ?? (feature !== 'front_door' ? DEFAULT_COPY[feature].footnote : undefined);
 
+  const isFrontDoor = feature === 'front_door';
+
   const controls = (
     <div className="space-y-2.5">
       {emailStep === 'closed' ? (
@@ -252,7 +288,7 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
               disabled={busyProvider !== null}
               aria-label="Masuk dengan Google"
               onClick={() => void handleOAuth('google')}
-              className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-[#F4F7F4] hover:bg-white disabled:opacity-60 text-[#0B0F0C] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#C4F135]"
+              className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-white/90 disabled:opacity-60 text-[#060606] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D]"
             >
               <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
                 <path
@@ -277,7 +313,9 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                   ? 'Membuka Google...'
                   : compact
                     ? 'Google'
-                    : 'Masuk dengan Google'}
+                    : isFrontDoor
+                      ? 'Continue with Google'
+                      : 'Masuk dengan Google'}
               </span>
             </button>
 
@@ -287,7 +325,7 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                 disabled={busyProvider !== null}
                 aria-label="Masuk dengan Spotify"
                 onClick={() => void handleOAuth('spotify')}
-                className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-[#131915] hover:bg-[#1B231E] disabled:opacity-60 border border-white/15 text-[#F4F7F4] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#C4F135]"
+                className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-white/10 hover:bg-white/15 disabled:opacity-60 border border-white/10 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D]"
               >
                 <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0 text-[#1DB954]" aria-hidden="true">
                   <path
@@ -300,7 +338,9 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                     ? 'Membuka Spotify...'
                     : compact
                       ? 'Spotify'
-                      : 'Masuk dengan Spotify'}
+                      : isFrontDoor
+                        ? 'Connect Spotify'
+                        : 'Masuk dengan Spotify'}
                 </span>
               </button>
             )}
@@ -315,19 +355,25 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                 triggerHaptic(6);
                 setErrorMsg(null);
                 setNotice(null);
-                setEmailStep('email');
+                setEmailStep('password');
               }}
-              className="w-full min-h-[44px] h-11 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/10 text-xs sm:text-sm font-semibold text-white/90 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#C4F135]"
+              className="w-full min-h-[44px] h-11 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/10 text-xs sm:text-sm font-semibold text-white/90 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D]"
             >
-              <Mail className="w-4 h-4 text-[#C4F135]" aria-hidden="true" />
-              <span>Masuk dengan Email (Kode 6 Digit)</span>
+              <Mail className="w-4 h-4 text-[#B8F21D]" aria-hidden="true" />
+              <span>{isFrontDoor ? 'Sign in with Email & Password' : 'Masuk dengan Email'}</span>
             </button>
           )}
         </>
       ) : (
         <form
-          onSubmit={(e) => void (emailStep === 'code' ? handleVerifyOtp(e) : handleSendOtp(e))}
-          className="rounded-2xl bg-[#101612] border border-white/12 p-4 space-y-3 text-left"
+          onSubmit={(e) =>
+            void (emailStep === 'password'
+              ? handlePasswordSignIn(e)
+              : emailStep === 'code'
+                ? handleVerifyOtp(e)
+                : handleSendOtp(e))
+          }
+          className="rounded-2xl bg-[#060606]/70 border border-white/10 p-4 space-y-3 text-left backdrop-blur-md"
         >
           <div className="flex items-center justify-between gap-2">
             <button
@@ -342,7 +388,17 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kembali</span>
             </button>
-            <span className="text-[11px] font-semibold text-[#C4F135]">Kode OTP Email</span>
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setNotice(null);
+                setEmailStep(emailStep === 'password' ? 'email' : 'password');
+              }}
+              className="text-[11px] font-semibold text-[#B8F21D] hover:underline cursor-pointer"
+            >
+              {emailStep === 'password' ? 'Pakai Kode OTP 6 Digit' : 'Pakai Kata Sandi'}
+            </button>
           </div>
 
           <div className="space-y-2">
@@ -357,8 +413,27 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               placeholder="nama@email.com"
-              className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-[#0B0F0C] border border-white/15 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
+              className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-[#060606]/80 border border-white/15 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#B8F21D] focus:ring-2 focus:ring-[#B8F21D]/40 transition-shadow"
             />
+
+            {emailStep === 'password' && (
+              <>
+                <label htmlFor={`klyx-auth-password-${feature}`} className="sr-only">
+                  Kata Sandi
+                </label>
+                <input
+                  id={`klyx-auth-password-${feature}`}
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="current-password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Kata sandi"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-[#060606]/80 border border-white/15 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#B8F21D] focus:ring-2 focus:ring-[#B8F21D]/40 transition-shadow"
+                />
+              </>
+            )}
 
             {emailStep === 'code' && (
               <>
@@ -375,7 +450,7 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                   value={otpInput}
                   onChange={(e) => setOtpInput(e.target.value)}
                   placeholder="Masukkan kode 6 digit"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-[#0B0F0C] border border-white/15 text-sm font-mono tracking-[0.25em] text-white placeholder:tracking-normal placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl bg-[#060606]/80 border border-white/15 text-sm font-mono tracking-[0.25em] text-white placeholder:tracking-normal placeholder:text-white/35 focus:outline-none focus:border-[#B8F21D] focus:ring-2 focus:ring-[#B8F21D]/40 transition-shadow"
                 />
               </>
             )}
@@ -384,13 +459,15 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
           <button
             type="submit"
             disabled={busyProvider !== null}
-            className="w-full min-h-[44px] h-11 rounded-xl bg-[#C4F135] hover:bg-[#D2F754] disabled:opacity-60 text-[#0B0F0C] text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+            className="w-full min-h-[44px] h-11 rounded-xl bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-60 text-[#060606] text-xs sm:text-sm font-bold cursor-pointer transition-colors"
           >
-            {busyProvider === 'otp'
+            {busyProvider === 'email' || busyProvider === 'otp'
               ? 'Memproses...'
-              : emailStep === 'code'
-                ? 'Verifikasi Kode'
-                : 'Kirim Kode ke Email'}
+              : emailStep === 'password'
+                ? 'Masuk'
+                : emailStep === 'code'
+                  ? 'Verifikasi Kode'
+                  : 'Kirim Kode ke Email'}
           </button>
 
           {emailStep === 'code' && (

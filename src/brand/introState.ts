@@ -2,13 +2,13 @@ import type { IntroMode } from '../utils/appPreferences';
 
 export type ResolvedIntroMode = 'full' | 'short' | 'reduced' | 'off';
 
-export type IntroTimelinePhase = 'line' | 'bars' | 'pulse' | 'wordmark' | 'settle' | 'done';
+export type IntroTimelinePhase = 'x-land' | 'klyx-reveal' | 'hold' | 'done';
 
 export const INTRO_VERSION_STORAGE_KEY = 'takt_intro_last_version_v1';
 export const INTRO_SKIP_UNLOCK_MS = 400;
 
 export const INTRO_DURATION_MS: Record<ResolvedIntroMode, number> = {
-  full: 3000,
+  full: 2100,
   short: 1200,
   reduced: 600,
   off: 0,
@@ -19,7 +19,7 @@ export const INTRO_DURATION_MS: Record<ResolvedIntroMode, number> = {
  * - 'off' preference -> 'off' (skip immediately)
  * - prefers-reduced-motion -> 'reduced' (600ms static fade)
  * - 'short' preference -> 'short' (1200ms)
- * - First launch or version upgrade -> 'full' (3000ms)
+ * - First launch or version upgrade -> 'full' (2100ms)
  * - Subsequent launches on same version -> 'short' (1200ms)
  */
 export function resolveStartupIntroMode(opts: {
@@ -52,29 +52,25 @@ export function canSkipIntro(elapsedMs: number): boolean {
 }
 
 /**
- * Deterministic timeline phase for the 3-mode KLYX intro (K11).
- * Full mode (3.00s):
- *   0.00–0.35s: 'line'     (single horizontal accent line)
- *   0.35–1.10s: 'bars'     (7 bars rise staggered 40ms into K silhouette)
- *   1.10–1.60s: 'pulse'    (single beat pulse + glow ring + warm backdrop)
- *   1.60–2.40s: 'wordmark' (KLYX reveal + crossing waveform X draw)
- *   2.40–3.00s: 'settle'   (tagline fade + scale settle)
+ * Deterministic 3-phase timeline for the KLYX (X -> KLYX) 60fps intro:
+ * Full mode (2.10s):
+ *   0.00–0.55s: 'x-land'      (two-tone X snaps scale(1.22) -> scale(1) at center)
+ *   0.55–1.15s: 'klyx-reveal' (X glides right, 4 #B8F21D bars stagger in, KLY slides in)
+ *   1.15–2.10s: 'hold'        (clean lockup hold + crossfade out)
  */
 export function computeIntroPhase(elapsedMs: number, mode: ResolvedIntroMode): IntroTimelinePhase {
   if (mode === 'off') return 'done';
   const duration = INTRO_DURATION_MS[mode];
   if (elapsedMs >= duration) return 'done';
-  if (mode === 'reduced') return 'wordmark';
+  if (mode === 'reduced') return 'hold';
   if (mode === 'short') {
-    if (elapsedMs < 380) return 'pulse';
-    if (elapsedMs < 920) return 'wordmark';
-    return 'settle';
+    if (elapsedMs < 300) return 'x-land';
+    if (elapsedMs < 720) return 'klyx-reveal';
+    return 'hold';
   }
-  if (elapsedMs < 350) return 'line';
-  if (elapsedMs < 1100) return 'bars';
-  if (elapsedMs < 1600) return 'pulse';
-  if (elapsedMs < 2400) return 'wordmark';
-  return 'settle';
+  if (elapsedMs < 550) return 'x-land';
+  if (elapsedMs < 1150) return 'klyx-reveal';
+  return 'hold';
 }
 
 export function loadLastIntroVersion(): string | null {

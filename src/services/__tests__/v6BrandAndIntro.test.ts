@@ -168,19 +168,25 @@ describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
     ).toBe('short');
   });
 
-  it('unlocks tap-to-skip after 400ms and advances intro phases monotonically', () => {
+  it('unlocks tap-to-skip after 400ms and advances X -> KLYX intro phases monotonically', () => {
     expect(canSkipIntro(0)).toBe(false);
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS - 1)).toBe(false);
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS)).toBe(true);
 
-    expect(computeIntroPhase(100, 'full')).toBe('line');
-    expect(computeIntroPhase(800, 'full')).toBe('bars');
-    expect(computeIntroPhase(1300, 'full')).toBe('pulse');
-    expect(computeIntroPhase(1900, 'full')).toBe('wordmark');
-    expect(computeIntroPhase(2700, 'full')).toBe('settle');
-    expect(computeIntroPhase(3050, 'full')).toBe('done');
+    // Phase 1 (0–550ms): X lands at center
+    expect(computeIntroPhase(100, 'full')).toBe('x-land');
+    // Phase 2 (550–1150ms): X glides right, 4 #B8F21D bars + KLY reveal
+    expect(computeIntroPhase(800, 'full')).toBe('klyx-reveal');
+    // Phase 3 (1150–2100ms): Hold clean lockup & crossfade
+    expect(computeIntroPhase(1500, 'full')).toBe('hold');
+    expect(computeIntroPhase(2150, 'full')).toBe('done');
 
+    expect(computeIntroPhase(150, 'short')).toBe('x-land');
+    expect(computeIntroPhase(500, 'short')).toBe('klyx-reveal');
+    expect(computeIntroPhase(950, 'short')).toBe('hold');
     expect(computeIntroPhase(1250, 'short')).toBe('done');
+
+    expect(computeIntroPhase(300, 'reduced')).toBe('hold');
     expect(computeIntroPhase(650, 'reduced')).toBe('done');
     expect(computeIntroPhase(0, 'off')).toBe('done');
   });

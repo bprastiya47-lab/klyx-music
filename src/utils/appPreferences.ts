@@ -138,6 +138,7 @@ export interface AppPreferences {
   discordRpcEnabled?: boolean;
   safeListeningEnabled?: boolean;
   introMode: IntroMode;
+  introSoundEnabled?: boolean;
   boostRemember: boolean;
   boostPreferBoostableSource: boolean;
 }
@@ -169,6 +170,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   discordRpcEnabled: true,
   safeListeningEnabled: true,
   introMode: 'full',
+  introSoundEnabled: true,
   boostRemember: false,
   boostPreferBoostableSource: false,
 };

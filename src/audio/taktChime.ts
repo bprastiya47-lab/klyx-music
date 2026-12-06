@@ -1,73 +1,239 @@
+import { loadAppPreferences } from '../utils/appPreferences';
+
 /**
- * TAKT v4.0 "OMEGA" Procedural Signature Audio Jingle (~0.9s).
- * Warm analog sub-bass pulse (65.41 Hz C2) + crystalline harmonic triad (C5-E5-G5-B5).
- * Zero asset bytes, 0ms load, respects user mute & introSoundEnabled preference.
+ * KLYX Branded Startup Audio Chime (Zero-Dependency Web Audio API):
+ * - Phase 1 (X lands): Warm sub-bass thump (82Hz -> 46Hz triangle + sine)
+ * - Phase 2 (KLYX reveals): Warm analog chord (F#3, C#4, E4, G#4, B4)
+ *   through a lowpass filter sweep (1800Hz -> 420Hz)
+ * - Gracefully handles browser autoplay restrictions & respects prefers-reduced-motion / mute.
  */
 
-export function playTaktIntroChime(options?: { enabled?: boolean; volume?: number }): boolean {
-  if (options?.enabled === false) return false;
-  if (typeof window === 'undefined') return false;
+// F#3, C#4, E4, G#4, B4 (F#m11 warm analog voicing)
+const ANALOG_CHORD_HZ = [185.0, 277.18, 329.63, 415.3, 493.88] as const;
 
-  const prefersReduced =
+export interface KlyxIntroChimeOptions {
+  enabled?: boolean;
+  volume?: number;
+  /** Delay in ms before the warm analog chord blooms (synchronized with Phase 2 reveal). */
+  chordDelayMs?: number;
+}
+
+export interface KlyxIntroChimeHandle {
+  started: boolean;
+  blocked: boolean;
+  unlock: () => Promise<boolean>;
+  stop: () => void;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReduced) return false;
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
-  const AudioCtx =
+function getAudioContextCtor(): typeof AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  return (
     window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return false;
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ||
+    null
+  );
+}
+
+function scheduleKlyxSynth(ctx: AudioContext, volume: number, chordDelaySec: number): void {
+  const now = ctx.currentTime + 0.015;
+  const masterGain = ctx.createGain();
+  const vol = Math.max(0.05, Math.min(0.4, volume));
+
+  masterGain.gain.setValueAtTime(0.0001, now);
+  masterGain.gain.linearRampToValueAtTime(vol, now + 0.025);
+  masterGain.gain.setValueAtTime(vol, now + chordDelaySec + 0.95);
+  masterGain.gain.exponentialRampToValueAtTime(0.0001, now + chordDelaySec + 1.55);
+  masterGain.connect(ctx.destination);
+
+  // 1. Warm sub-bass thump (82Hz -> 46Hz triangle + sine) when X lands
+  const subTri = ctx.createOscillator();
+  const subSine = ctx.createOscillator();
+  const subGain = ctx.createGain();
+  const subFilter = ctx.createBiquadFilter();
+
+  subFilter.type = 'lowpass';
+  subFilter.frequency.setValueAtTime(220, now);
+  subFilter.frequency.exponentialRampToValueAtTime(90, now + 0.38);
+
+  subTri.type = 'triangle';
+  subTri.frequency.setValueAtTime(82, now);
+  subTri.frequency.exponentialRampToValueAtTime(46, now + 0.34);
+
+  subSine.type = 'sine';
+  subSine.frequency.setValueAtTime(82, now);
+  subSine.frequency.exponentialRampToValueAtTime(46, now + 0.34);
+
+  subGain.gain.setValueAtTime(0.0001, now);
+  subGain.gain.linearRampToValueAtTime(0.72, now + 0.015);
+  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+  subTri.connect(subFilter);
+  subSine.connect(subFilter);
+  subFilter.connect(subGain);
+  subGain.connect(masterGain);
+
+  subTri.start(now);
+  subSine.start(now);
+  subTri.stop(now + 0.48);
+  subSine.stop(now + 0.48);
+
+  // 2. Warm analog chord (F#3, C#4, E4, G#4, B4) with lowpass sweep (1800Hz -> 420Hz)
+  const chordStart = now + Math.max(0, chordDelaySec);
+  const chordBus = ctx.createGain();
+  const chordFilter = ctx.createBiquadFilter();
+  chordFilter.type = 'lowpass';
+  chordFilter.Q.setValueAtTime(1.1, chordStart);
+  chordFilter.frequency.setValueAtTime(1800, chordStart);
+  chordFilter.frequency.exponentialRampToValueAtTime(420, chordStart + 1.15);
+
+  chordBus.gain.setValueAtTime(0.0001, chordStart);
+  chordBus.gain.linearRampToValueAtTime(0.55, chordStart + 0.08);
+  chordBus.gain.exponentialRampToValueAtTime(0.0001, chordStart + 1.38);
+
+  chordFilter.connect(chordBus);
+  chordBus.connect(masterGain);
+
+  ANALOG_CHORD_HZ.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const voiceGain = ctx.createGain();
+    const detuneCents = (idx - 2) * 3.5;
+
+    osc.type = idx < 2 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, chordStart);
+    osc.detune.setValueAtTime(detuneCents, chordStart);
+
+    const voiceLevel = 0.28 / (1 + idx * 0.14);
+    voiceGain.gain.setValueAtTime(0.0001, chordStart);
+    voiceGain.gain.linearRampToValueAtTime(voiceLevel, chordStart + 0.04 + idx * 0.018);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, chordStart + 1.32);
+
+    osc.connect(voiceGain);
+    voiceGain.connect(chordFilter);
+
+    osc.start(chordStart);
+    osc.stop(chordStart + 1.36);
+  });
+}
+
+export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroChimeHandle {
+  const noopHandle: KlyxIntroChimeHandle = {
+    started: false,
+    blocked: false,
+    unlock: async () => false,
+    stop: () => {},
+  };
+
+  if (options?.enabled === false) return noopHandle;
+  if (prefersReducedMotion()) return noopHandle;
+
+  try {
+    const prefs = loadAppPreferences();
+    if (prefs.introSoundEnabled === false) return noopHandle;
+  } catch {
+    // Ignore storage read errors
+  }
+
+  const AudioCtx = getAudioContextCtor();
+  if (!AudioCtx) return noopHandle;
+
+  const volume = options?.volume ?? 0.24;
+  const chordDelaySec = Math.max(0, (options?.chordDelayMs ?? 550) / 1000);
 
   try {
     const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') {
-      // Auto-unlock only when allowed by browser autoplay policy; never throw
-      ctx.resume().catch(() => {});
+    let scheduled = false;
+    let closed = false;
+    let closeTimer: number | null = null;
+
+    const closeSoon = (delayMs: number) => {
+      if (closeTimer !== null) window.clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(() => {
+        if (!closed) {
+          closed = true;
+          ctx.close().catch(() => {});
+        }
+      }, delayMs);
+    };
+
+    const triggerPlayback = (overrideChordDelaySec?: number) => {
+      if (scheduled || closed) return;
+      scheduled = true;
+      const delay = overrideChordDelaySec ?? chordDelaySec;
+      scheduleKlyxSynth(ctx, volume, delay);
+      closeSoon(Math.round((delay + 1.75) * 1000));
+    };
+
+    const stop = () => {
+      if (closeTimer !== null) {
+        window.clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      if (!closed) {
+        closed = true;
+        ctx.close().catch(() => {});
+      }
+    };
+
+    if (ctx.state === 'running') {
+      triggerPlayback();
+      return {
+        started: true,
+        blocked: false,
+        unlock: async () => true,
+        stop,
+      };
     }
 
-    const now = ctx.currentTime + 0.02;
-    const masterGain = ctx.createGain();
-    const vol = Math.max(0.05, Math.min(0.4, options?.volume ?? 0.22));
-    masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.exponentialRampToValueAtTime(vol, now + 0.04);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.92);
-    masterGain.connect(ctx.destination);
+    // Attempt automatic resume; if browser autoplay policy blocks it, remain ready for 1-tap unlock
+    let isBlocked = true;
+    ctx
+      .resume()
+      .then(() => {
+        if (!closed && ctx.state === 'running') {
+          isBlocked = false;
+          triggerPlayback();
+        }
+      })
+      .catch(() => {
+        isBlocked = true;
+      });
 
-    // 1. Warm analog sub-bass pulse (C2 -> C2 gentle warmth)
-    const subOsc = ctx.createOscillator();
-    const subGain = ctx.createGain();
-    subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(65.41, now);
-    subOsc.frequency.exponentialRampToValueAtTime(61.74, now + 0.45);
-    subGain.gain.setValueAtTime(0.65, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-    subOsc.connect(subGain);
-    subGain.connect(masterGain);
-    subOsc.start(now);
-    subOsc.stop(now + 0.55);
+    const unlock = async (): Promise<boolean> => {
+      if (closed) return false;
+      try {
+        await ctx.resume();
+        if (ctx.state === 'running') {
+          isBlocked = false;
+          // Play with tighter chord bloom when unlocked mid-intro
+          triggerPlayback(0.12);
+          return true;
+        }
+      } catch {
+        // Still blocked
+      }
+      return false;
+    };
 
-    // 2. Crystalline harmonic maj7 arpeggio triad (C5, E5, G5, B5)
-    const notes = [523.25, 659.25, 783.99, 987.77];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      const start = now + 0.06 + idx * 0.055;
-      osc.type = idx === 3 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(0.24 / (idx * 0.25 + 1), start + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.65);
-      osc.connect(g);
-      g.connect(masterGain);
-      osc.start(start);
-      osc.stop(start + 0.68);
-    });
-
-    window.setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 1100);
-    return true;
+    return {
+      started: false,
+      blocked: isBlocked,
+      unlock,
+      stop,
+    };
   } catch {
-    return false;
+    return noopHandle;
   }
+}
+
+export function playTaktIntroChime(options?: KlyxIntroChimeOptions): boolean {
+  const handle = startKlyxIntroChime(options);
+  return handle.started || handle.blocked;
 }
