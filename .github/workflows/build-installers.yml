@@ -137,6 +137,24 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+
+      - name: Configure Gradle Maven Central mirror (prevents 429 Too Many Requests)
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          EOF
 
       - name: Verify Android signing secrets (hard fail if missing)
         shell: bash
@@ -204,11 +222,18 @@ jobs:
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
           cd android
           chmod +x gradlew
-          ./gradlew testDebugUnitTest lintRelease assembleRelease || {
-            echo "=== Android Lint Report ==="
-            cat app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt 2>/dev/null || true
-            exit 1
-          }
+          for attempt in 1 2; do
+            if ./gradlew --max-workers=2 testDebugUnitTest lintRelease assembleRelease; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "=== Android Lint Report ==="
+              cat app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt 2>/dev/null || true
+              exit 1
+            fi
+            echo "Gradle build attempt $attempt failed (possibly Maven 429), retrying in 15s..."
+            sleep 15
+          done
           APK_OUT="../KLYX-v7.0.${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
           rm -f /tmp/takt-release.jks
