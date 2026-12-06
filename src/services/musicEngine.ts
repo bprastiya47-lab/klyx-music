@@ -41,6 +41,7 @@ import {
   isArchiveWaveformArtwork,
   isNonMusicBroadcastOrJunk,
 } from '../utils/homeCuration';
+import { normalizeTrackKey } from './sources/normalize';
 import { audiusProvider } from './sources/providers/audius';
 import {
   findAlternateVersions,
@@ -55,6 +56,7 @@ export interface LazyShelfSpec {
   title: string;
   subtitle: string;
   query: string;
+  seeds?: readonly string[];
   mode: SearchFilterMode;
 }
 
@@ -64,6 +66,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'K-Pop & Korean Hits',
     subtitle: 'Idol pop, K-R&B, dan OST Korea populer',
     query: 'kpop hits korean pop music',
+    seeds: [
+      'BTS - Dynamite',
+      'BLACKPINK - How You Like That',
+      'NewJeans - Super Shy',
+      'ROSÉ & Bruno Mars - APT.',
+      'IU - Lilac',
+      'aespa - Supernova',
+      'IVE - LOVE DIVE',
+      'LE SSERAFIM - ANTIFRAGILE',
+      'SEVENTEEN - Super',
+      'Jungkook - Seven',
+    ],
     mode: 'all',
   },
   {
@@ -71,6 +85,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'J-Pop & City Pop',
     subtitle: 'Pop Jepang, anime OST, dan city pop klasik',
     query: 'jpop city pop anime hits music',
+    seeds: [
+      'YOASOBI - Idol',
+      'Kenshi Yonezu - Lemon',
+      'Fujii Kaze - Shinunoga E-Wa',
+      'Miki Matsubara - Stay With Me',
+      'Mariya Takeuchi - Plastic Love',
+      'Official HIGE DANdism - Pretender',
+      'LiSA - Gurenge',
+      'Ado - Usseewa',
+      'Creepy Nuts - Bling-Bang-Bang-Born',
+      'RADWIMPS - Sparkle',
+    ],
     mode: 'all',
   },
   {
@@ -78,6 +104,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Latin & Reggaeton',
     subtitle: 'Ritme Latin, reggaeton, dan pop Spanyol global',
     query: 'latin pop reggaeton hits musica',
+    seeds: [
+      'Luis Fonsi - Despacito',
+      'Bad Bunny - Tití Me Preguntó',
+      'Karol G - TQG',
+      'J Balvin - Mi Gente',
+      'Daddy Yankee - Gasolina',
+      'Shakira - Hips Don t Lie',
+      'Rauw Alejandro - Todo De Ti',
+      'Feid - Feliz Cumpleaños Ferxxo',
+      'Maluma - Hawái',
+      'Ozuna - Se Preparó',
+    ],
     mode: 'all',
   },
   {
@@ -85,6 +123,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Afrobeats & Amapiano',
     subtitle: 'Groove Afrika modern paling dicari di dunia',
     query: 'afrobeats amapiano top songs',
+    seeds: [
+      'Burna Boy - Last Last',
+      'Wizkid - Essence',
+      'Rema - Calm Down',
+      'Tems - Free Mind',
+      'Asake - Lonely At The Top',
+      'Tyla - Water',
+      'Ayra Starr - Rush',
+      'Davido - Unavailable',
+      'CKay - Love Nwantiti',
+      'Omah Lay - Soso',
+    ],
     mode: 'all',
   },
   {
@@ -92,6 +142,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Bollywood & Indi-Pop',
     subtitle: 'Musik film India, Hindi, dan Punjabi terpopuler',
     query: 'bollywood hindi punjabi top songs',
+    seeds: [
+      'Arijit Singh - Kesariya',
+      'Arijit Singh - Tum Hi Ho',
+      'AP Dhillon - Excuses',
+      'A.R. Rahman - Chaiyya Chaiyya',
+      'Shreya Ghoshal - Teri Ore',
+      'Atif Aslam - Tera Hone Laga Hoon',
+      'Pritam - Kalank',
+      'Diljit Dosanjh - Lover',
+      'Jubin Nautiyal - Raataan Lambiyan',
+      'Anuv Jain - Husn',
+    ],
     mode: 'all',
   },
   {
@@ -99,6 +161,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Arab & Khaleeji',
     subtitle: 'Pop Timur Tengah dan musik Arab modern populer',
     query: 'arabic pop music hits',
+    seeds: [
+      'Amr Diab - Tamally Maak',
+      'Nancy Ajram - Ah W Noss',
+      'Maher Zain - Rahmatun Lil Alameen',
+      'Fairuz - Kifik Inta',
+      'Hussain Al Jassmi - Boshret Kheir',
+      'Tamer Hosny - Helw El Makan',
+      'Elissa - Bastanak',
+      'Saad Lamjarred - Lm3allem',
+      'Sherine - Sabry Aalil',
+      'Mohamed Hamaki - Ahla Haga Fiki',
+    ],
     mode: 'all',
   },
   {
@@ -106,6 +180,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Rock, Alt & Metal',
     subtitle: 'Gitar distorsi, alternative rock, dan anthems klasik',
     query: 'rock alternative metal classic hits',
+    seeds: [
+      'Queen - Bohemian Rhapsody',
+      'Linkin Park - Numb',
+      'Nirvana - Smells Like Teen Spirit',
+      'Arctic Monkeys - Do I Wanna Know',
+      'Coldplay - Yellow',
+      'Green Day - Boulevard of Broken Dreams',
+      'Radiohead - Creep',
+      'Metallica - Nothing Else Matters',
+      'Dewa 19 - Separuh Nafas',
+      'Oasis - Wonderwall',
+    ],
     mode: 'all',
   },
   {
@@ -113,6 +199,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Hip-Hop & R&B',
     subtitle: 'Rap global, R&B kontemporer, dan soul',
     query: 'hip hop rnb soul top songs',
+    seeds: [
+      'SZA - Kill Bill',
+      'Frank Ocean - Pink + White',
+      'Daniel Caesar - Best Part',
+      'NIKI - lowkey',
+      'Kendrick Lamar - HUMBLE.',
+      'Travis Scott - SICKO MODE',
+      'Drake - God s Plan',
+      'Post Malone - Circles',
+      'Rich Brian - Edamame',
+      'Joji - Glimpse of Us',
+    ],
     mode: 'all',
   },
   {
@@ -120,6 +218,18 @@ export const LAZY_GLOBAL_SHELF_SPECS: readonly LazyShelfSpec[] = [
     title: 'Jazz & Klasik',
     subtitle: 'Komposisi piano, saksofon jazz, dan orkestra hangat',
     query: 'smooth jazz piano classical relaxing music',
+    seeds: [
+      'Yiruma - River Flows In You',
+      'Ludovico Einaudi - Nuvole Bianche',
+      'Joe Hisaishi - Merry-Go-Round of Life',
+      'Laufey - From The Start',
+      'Norah Jones - Don t Know Why',
+      'Frank Sinatra - Fly Me To The Moon',
+      'Bill Evans - Waltz for Debby',
+      'Miles Davis - Blue in Green',
+      'Chet Baker - Almost Blue',
+      'Ryuichi Sakamoto - Merry Christmas Mr Lawrence',
+    ],
     mode: 'instrumental',
   },
 ];
@@ -156,7 +266,7 @@ export async function fetchHomeShelves(
   regionCode: RegionCode = 'ID',
   onBackgroundRefresh?: (fresh: HomeShelvesResult) => void
 ): Promise<HomeShelvesResult> {
-  const cacheKey = `takt_global_shelves_v7:${regionCode}`;
+  const cacheKey = `takt_global_shelves_v8:${regionCode}`;
   const studioShelf = buildStudioBuiltInShelf();
 
   const cached = getCachedApiResponse<{ shelves: HomeShelf[]; updatedAt: number }>(cacheKey);
@@ -201,6 +311,10 @@ export async function fetchHomeShelves(
           'Hindia - Evaluasi',
           'Juicy Luicy - Lantas',
           'Sal Priadi - Gala Bunga Matahari',
+          'Nadin Amizah - Bertaut',
+          'Sheila On 7 - Dan',
+          'Noah - Separuh Aku',
+          'Lyodra - Sang Dewi',
         ],
         mode: 'all',
       },
@@ -216,6 +330,10 @@ export async function fetchHomeShelves(
           'Didi Kempot - Pamer Bojo',
           'Near - Kar Na Su Sayang',
           'Fauzana - Ciinan Bana',
+          'Ndarboy Genk - Mendung Tanpo Udan',
+          'Guyon Waton - Korban Janji',
+          'Juan Reza - Pica Pica',
+          'Denny Caknan - Kartonyono Medot Janji',
         ],
         mode: 'all',
       },
@@ -231,6 +349,10 @@ export async function fetchHomeShelves(
           'Taylor Swift - Cruel Summer',
           'Dua Lipa - Levitating',
           'Sabrina Carpenter - Espresso',
+          'Ed Sheeran - Shape of You',
+          'Harry Styles - As It Was',
+          'Adele - Easy On Me',
+          'Coldplay - Viva La Vida',
         ],
         mode: 'all',
       },
@@ -246,6 +368,10 @@ export async function fetchHomeShelves(
           'ROSÉ & Bruno Mars - APT.',
           'IU - Lilac',
           'aespa - Supernova',
+          'IVE - LOVE DIVE',
+          'LE SSERAFIM - ANTIFRAGILE',
+          'SEVENTEEN - Super',
+          'Jungkook - Seven',
         ],
         mode: 'all',
       },
@@ -261,6 +387,10 @@ export async function fetchHomeShelves(
           'NIKI - lowkey',
           'Kendrick Lamar - HUMBLE.',
           'Travis Scott - SICKO MODE',
+          'Drake - God s Plan',
+          'Post Malone - Circles',
+          'Joji - Glimpse of Us',
+          'Rich Brian - Edamame',
         ],
         mode: 'all',
       },
@@ -275,6 +405,11 @@ export async function fetchHomeShelves(
           'Rema - Calm Down',
           'Tems - Free Mind',
           'Asake - Lonely At The Top',
+          'Tyla - Water',
+          'Ayra Starr - Rush',
+          'Davido - Unavailable',
+          'CKay - Love Nwantiti',
+          'Omah Lay - Soso',
         ],
         mode: 'all',
       },
@@ -287,7 +422,13 @@ export async function fetchHomeShelves(
           'Arijit Singh - Kesariya',
           'Arijit Singh - Tum Hi Ho',
           'AP Dhillon - Excuses',
-          'Dil Se - Chaiyya Chaiyya',
+          'A.R. Rahman - Chaiyya Chaiyya',
+          'Shreya Ghoshal - Teri Ore',
+          'Atif Aslam - Tera Hone Laga Hoon',
+          'Diljit Dosanjh - Lover',
+          'Jubin Nautiyal - Raataan Lambiyan',
+          'Anuv Jain - Husn',
+          'Pritam - Kalank',
         ],
         mode: 'all',
       },
@@ -301,6 +442,12 @@ export async function fetchHomeShelves(
           'Nancy Ajram - Ah W Noss',
           'Maher Zain - Rahmatun Lil Alameen',
           'Fairuz - Kifik Inta',
+          'Hussain Al Jassmi - Boshret Kheir',
+          'Tamer Hosny - Helw El Makan',
+          'Elissa - Bastanak',
+          'Saad Lamjarred - Lm3allem',
+          'Sherine - Sabry Aalil',
+          'Mohamed Hamaki - Ahla Haga Fiki',
         ],
         mode: 'all',
       },
@@ -320,7 +467,7 @@ export async function fetchHomeShelves(
 
         // If primary query returned fewer than 8 real tracks, concurrently hydrate from concrete Artist - Track seeds
         if (collected.length < 8 && spec.seedQueries.length > 0) {
-          const seedSettled = await Promise.allSettled(
+          const batch1 = await Promise.allSettled(
             spec.seedQueries.slice(0, 6).map((sq) =>
               searchAllSources(sq, {
                 mode: spec.mode,
@@ -333,26 +480,59 @@ export async function fetchHomeShelves(
             )
           );
           const extra: Track[] = [];
-          for (const s of seedSettled) {
+          for (const s of batch1) {
             if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
               extra.push(...s.value.tracks);
             }
           }
           collected = dedupeHomeTracks([...collected, ...extra]);
+
+          // Second backfill pass with remaining real corpus seeds if still under 8 tracks
+          if (collected.length < 8 && spec.seedQueries.length > 6) {
+            const batch2 = await Promise.allSettled(
+              spec.seedQueries.slice(6, 10).map((sq) =>
+                searchAllSources(sq, {
+                  mode: spec.mode,
+                  limit: 3,
+                  regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+                  language: reg.lang,
+                  expandUnofficial: false,
+                  excludeArchive: true,
+                })
+              )
+            );
+            const extra2: Track[] = [];
+            for (const s of batch2) {
+              if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
+                extra2.push(...s.value.tracks);
+              }
+            }
+            collected = dedupeHomeTracks([...collected, ...extra2]);
+          }
         }
 
         return { spec, tracks: collected.slice(0, 12) };
       })
     );
 
+    // Enforce cross-shelf deduplication via normalized (title + artist) keys
+    const seenGlobalKeys = new Set<string>();
     const onlineShelves: HomeShelf[] = [];
     for (const { spec, tracks } of results) {
-      if (tracks.length > 0) {
+      const uniqueShelfTracks = tracks.filter((tr) => {
+        const key = normalizeTrackKey(tr.title, tr.artist);
+        if (!key) return true;
+        if (seenGlobalKeys.has(key)) return false;
+        seenGlobalKeys.add(key);
+        return true;
+      });
+      const finalTracks = uniqueShelfTracks.length >= 4 ? uniqueShelfTracks : tracks;
+      if (finalTracks.length > 0) {
         onlineShelves.push({
           id: spec.id,
           title: spec.title,
           subtitle: spec.subtitle,
-          tracks,
+          tracks: finalTracks.slice(0, 12),
           query: spec.query,
           mode: spec.mode,
           regionCode,
@@ -407,9 +587,9 @@ export async function fetchLazyHomeShelf(
   spec: LazyShelfSpec,
   regionCode: RegionCode = 'ID'
 ): Promise<HomeShelf | null> {
-  const cacheKey = `takt_lazy_shelf_v3:${spec.id}`;
+  const cacheKey = `takt_lazy_shelf_v4:${spec.id}`;
   const cached = getCachedApiResponse<HomeShelf>(cacheKey);
-  if (cached && cached.data.tracks.length > 0) {
+  if (cached && cached.data.tracks.length >= 6) {
     return { ...cached.data, tracks: dedupeHomeTracks(cached.data.tracks), lazyLoaded: true };
   }
 
@@ -421,14 +601,37 @@ export async function fetchLazyHomeShelf(
     excludeArchive: true,
   });
 
-  const cleanTracks = dedupeHomeTracks(outcome.tracks);
+  let cleanTracks = dedupeHomeTracks(outcome.tracks);
+
+  // Hydrate with concrete Artist - Track corpus seeds whenever initial search yields < 8 real tracks
+  if (cleanTracks.length < 8 && spec.seeds && spec.seeds.length > 0) {
+    const seedSettled = await Promise.allSettled(
+      spec.seeds.slice(0, 8).map((sq) =>
+        searchAllSources(sq, {
+          mode: spec.mode,
+          limit: 3,
+          regionCode: regionCode === 'GLOBAL' ? undefined : regionCode,
+          expandUnofficial: false,
+          excludeArchive: true,
+        })
+      )
+    );
+    const extra: Track[] = [];
+    for (const s of seedSettled) {
+      if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
+        extra.push(...s.value.tracks);
+      }
+    }
+    cleanTracks = dedupeHomeTracks([...cleanTracks, ...extra]).slice(0, 12);
+  }
+
   if (cleanTracks.length === 0) return null;
 
   const shelf: HomeShelf = {
     id: spec.id,
     title: spec.title,
     subtitle: spec.subtitle,
-    tracks: cleanTracks,
+    tracks: cleanTracks.slice(0, 12),
     query: spec.query,
     mode: spec.mode,
     lazyLoaded: true,

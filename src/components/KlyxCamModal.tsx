@@ -897,8 +897,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       aria-label="KLYX Cam — Kamera Lirik Mengambang"
       className="fixed inset-0 z-[90] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-hidden"
     >
-      {/* Hidden raw camera video source fed into unified renderCamFrame compositor */}
-      <video ref={videoRef} playsInline muted className="hidden" />
+      {/* Always-mounted raw camera video source fed into unified renderCamFrame compositor */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className="sr-only w-px h-px opacity-0 pointer-events-none"
+      />
 
       {/* Top HUD */}
       <div className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent">

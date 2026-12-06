@@ -201,7 +201,7 @@ export function classifyCameraError(err: unknown, isSecureContext = true): Class
       title: 'Izin kamera ditolak',
       message:
         'Aktifkan izin Kamera (dan Mikrofon jika merekam suara) di pengaturan browser atau perangkat Anda.',
-      actionLabel: 'Coba Minta Izin Lagi',
+      actionLabel: 'Aktifkan Kamera / Coba Minta Izin Lagi',
     };
   }
 
@@ -307,7 +307,33 @@ export async function openCameraWithLadder(
       }
     }
   }
-  throw lastError ?? new Error('Gagal membuka kamera.');
+  // Final ultra-compatible fallback: bare { video: true, audio: false }
+  try {
+    const fallbackStream = await gum({ video: true, audio: false });
+    if (includeMic) {
+      try {
+        const micStream = await gum({
+          video: false,
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        for (const audioTrack of micStream.getAudioTracks()) {
+          fallbackStream.addTrack(audioTrack);
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+    const videoTrack = fallbackStream.getVideoTracks()[0];
+    const settings =
+      videoTrack && typeof videoTrack.getSettings === 'function' ? videoTrack.getSettings() : null;
+    return {
+      stream: fallbackStream,
+      tier: 'default',
+      qualityLabel: formatRealCameraQuality(settings),
+    };
+  } catch (fallbackErr) {
+    throw lastError ?? fallbackErr ?? new Error('Gagal membuka kamera.');
+  }
 }
 
 /**
