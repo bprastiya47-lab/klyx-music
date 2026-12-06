@@ -106,6 +106,8 @@ import { triggerHaptic } from '../utils/appPreferences';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
+import { searchAllSources } from '../services/sources/registry';
+import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 
 /** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
 export interface StudioPlaybackBridge {
@@ -253,15 +255,26 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const [vignette, setVignette] = useState(50);
   const [filmGrain, setFilmGrain] = useState(26);
 
+  // Integrated Studio Song Picker + Song Section Chopper
+  const [studioSongPickerOpen, setStudioSongPickerOpen] = useState(false);
+  const [studioSongQuery, setStudioSongQuery] = useState('');
+  const [studioSongResults, setStudioSongResults] = useState<Track[]>([]);
+  const [studioSongSearching, setStudioSongSearching] = useState(false);
+  const [pickedStudioTracks, setPickedStudioTracks] = useState<Track[]>([]);
+  const [activeSegment, setActiveSegment] = useState<'intro' | 'verse' | 'chorus' | 'bridge' | 'outro'>('chorus');
+
   // Layer 2: Tracks, Lyrics, 4 Card Formats, 5 Layout Presets & Interactive Transforms
   const trackPool = useMemo(() => {
     const map = new Map<string, Track>();
-    if (currentTrack) map.set(currentTrack.id, currentTrack);
+    for (const tr of pickedStudioTracks) {
+      if (!map.has(tr.id)) map.set(tr.id, tr);
+    }
+    if (currentTrack && !map.has(currentTrack.id)) map.set(currentTrack.id, currentTrack);
     for (const tr of availableTracks) {
       if (!map.has(tr.id)) map.set(tr.id, tr);
     }
-    return Array.from(map.values()).slice(0, 24);
-  }, [availableTracks, currentTrack]);
+    return Array.from(map.values()).slice(0, 28);
+  }, [availableTracks, currentTrack, pickedStudioTracks]);
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>(() =>
     trackPool.slice(0, Math.min(4, Math.max(1, trackPool.length))).map((t) => t.id)
@@ -1523,6 +1536,18 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90">
             KLYX STUDIO
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(5);
+              setStudioSongPickerOpen((v) => !v);
+            }}
+            aria-label="Pilih lagu di KLYX Studio"
+            className="h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-[11px] font-semibold text-white/90 inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-[220px] cursor-pointer"
+          >
+            <ListMusic className="w-3.5 h-3.5 text-[#B8F21D] shrink-0" />
+            <span className="truncate">{pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}</span>
+          </button>
           {onOpenCam && (
             <button
               type="button"
@@ -1577,6 +1602,65 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </button>
       </header>
 
+      {/* Integrated Studio Song Picker Dropdown */}
+      {studioSongPickerOpen && (
+        <div className="relative z-30 px-3 sm:px-5 py-2.5 bg-[#0D0F0E] border-b border-white/10 space-y-2 shrink-0">
+          <div className="max-w-2xl mx-auto flex items-center gap-2">
+            <input
+              type="search"
+              value={studioSongQuery}
+              onChange={(e) => {
+                const q = e.target.value;
+                setStudioSongQuery(q);
+                if (q.trim().length < 2) {
+                  setStudioSongResults([]);
+                  return;
+                }
+                setStudioSongSearching(true);
+                void searchAllSources(q.trim(), { limit: 8, expandUnofficial: false })
+                  .then((res) =>
+                    setStudioSongResults(
+                      res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6)
+                    )
+                  )
+                  .catch(() => setStudioSongResults(BUILTIN_STUDIO_TRACKS.slice(0, 6)))
+                  .finally(() => setStudioSongSearching(false));
+              }}
+              placeholder="Cari lagu untuk Poster 3D / Viral Motion..."
+              className="flex-1 h-9 px-3 rounded-xl bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setStudioSongPickerOpen(false)}
+              className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="max-w-2xl mx-auto flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {(studioSongResults.length > 0 ? studioSongResults : trackPool.slice(0, 8)).map((tr) => (
+              <button
+                key={tr.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  setPickedStudioTracks((prev) => [tr, ...prev.filter((x) => x.id !== tr.id)]);
+                  setSelectedTrackIds([tr.id]);
+                  setStudioSongPickerOpen(false);
+                }}
+                className="shrink-0 max-w-[200px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-left cursor-pointer"
+              >
+                <p className="text-[11px] font-bold text-white truncate">{tr.title}</p>
+                <p className="text-[10px] text-white/55 truncate">{tr.artist}</p>
+              </button>
+            ))}
+            {studioSongSearching && (
+              <span className="text-[11px] text-white/55 self-center px-2">Mencari...</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* CENTER INTERACTIVE PREVIEW STAGE (~65%) */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 bg-[#090909] overflow-hidden">
         {/* Brush Mode Floating Pill */}
@@ -1607,8 +1691,66 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
 
       {/* CLEAN BOTTOM DOCK (~35%): 5 ICON TABS */}
       <div className="shrink-0 max-h-[46vh] bg-[#111111] border-t border-white/[0.10] rounded-t-[24px] flex flex-col">
-        {/* AUDIO CLIP TRIMMER — "Ambil Part Enak / Reff" (always visible on every template) */}
+        {/* AUDIO CLIP TRIMMER — Song Section Chopper (Intro/Verse/Chorus/Bridge/Outro) + Viral Motion Quick Presets */}
         <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.07] shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1 shrink-0">
+              {(
+                [
+                  ['intro', 'Intro', 0.0],
+                  ['verse', 'Verse', 0.18],
+                  ['chorus', 'Chorus', 0.38],
+                  ['bridge', 'Bridge', 0.62],
+                  ['outro', 'Outro', 0.8],
+                ] as const
+              ).map(([segId, segLabel, ratio]) => (
+                <button
+                  key={segId}
+                  type="button"
+                  disabled={recordingVideo}
+                  onClick={() => {
+                    triggerHaptic(4);
+                    setActiveSegment(segId);
+                    const targetSec = Math.max(0, Math.min(Math.max(0, songDuration - clipLength), Math.round(songDuration * ratio)));
+                    setClipStartSec(targetSec);
+                    playback?.seekTo(targetSec);
+                  }}
+                  className={`h-6 px-2.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                    activeSegment === segId
+                      ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                      : 'bg-[#090909] text-white/70 border-white/[0.12] hover:text-white'
+                  }`}
+                >
+                  {segLabel}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {(
+                [
+                  ['poster-3d', 'Poster 3D'],
+                  ['lockscreen-lyrics', 'iOS Lockscreen & Dynamic Island'],
+                  ['coding-lyrics-3d', '3D Tilted IDE Code Lyric'],
+                ] as const
+              ).map(([tplId, tplLabel]) => (
+                <button
+                  key={tplId}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(5);
+                    setReelsTemplate(tplId);
+                  }}
+                  className={`h-6 px-2.5 rounded-full text-[10px] font-bold border whitespace-nowrap cursor-pointer transition-colors ${
+                    reelsTemplate === tplId
+                      ? 'bg-[#B8F21D]/20 text-[#B8F21D] border-[#B8F21D]/60'
+                      : 'bg-white/[0.04] text-white/65 border-white/10 hover:text-white'
+                  }`}
+                >
+                  {tplLabel}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-mono text-[12px] font-extrabold text-[var(--takt-text)] shrink-0">

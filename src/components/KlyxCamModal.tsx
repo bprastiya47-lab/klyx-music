@@ -49,16 +49,21 @@ import {
   type CamColorPresetId,
 } from '../services/cam/camCompositor';
 import {
+  CAM_ASPECT_RATIOS,
   camRecordReducer,
   classifyCameraError,
   evaluateCamPerformance,
+  getCamAspectDimensions,
   inspectCameraCapabilities,
   openCameraWithLadder,
   stopMediaStream,
+  type CamAspectRatio,
   type CameraCapabilitiesInfo,
   type CameraFacingMode,
   type ClassifiedCameraError,
 } from '../services/cam/cameraCapture';
+import { searchAllSources } from '../services/sources/registry';
+import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 import {
   getOnDeviceFaceTrackerStatus,
   LocalFaceTracker,
@@ -120,8 +125,20 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   player,
   fallbackTrack = null,
 }) => {
-  const activeTrack = player.currentTrack || fallbackTrack;
+  const [selectedCamTrack, setSelectedCamTrack] = useState<Track | null>(null);
+  const activeTrack = selectedCamTrack || player.currentTrack || fallbackTrack;
   const [recordState, dispatchRecord] = useReducer(camRecordReducer, 'idle');
+
+  // Aspect ratio, integrated song picker, Hand Pose trigger & Viral iPhone Auto-Filter
+  const [aspectRatio, setAspectRatio] = useState<CamAspectRatio>('9:16');
+  const [songPickerOpen, setSongPickerOpen] = useState(false);
+  const [songSearchQuery, setSongSearchQuery] = useState('');
+  const [songSearchResults, setSongSearchResults] = useState<Track[]>([]);
+  const [songSearching, setSongSearching] = useState(false);
+  const [viralIphoneFilter, setViralIphoneFilter] = useState(false);
+  const [poseLineOffset, setPoseLineOffset] = useState(0);
+  const [poseFeedback, setPoseFeedback] = useState<string | null>(null);
+  const poseBurstRef = useRef<{ kind: 'palm' | 'point'; triggeredAt: number } | null>(null);
 
   // Camera state
   const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
@@ -255,7 +272,41 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         if (!cancelled) setLyricLoading(false);
       }
     })();
-    return () => {
+    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const currentAspectMeta =
+    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
+
+  return () => {
       cancelled = true;
     };
   }, [open, activeTrack?.id, activeTrack?.title, activeTrack?.artist, activeTrack?.duration]);
@@ -362,7 +413,41 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => {
+    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const currentAspectMeta =
+    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
+
+  return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       stopCamera();
     };
@@ -404,9 +489,10 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         setPerfWarning(perf.warningMessage);
       }
 
-      if (canvas.width !== perf.targetWidth || canvas.height !== perf.targetHeight) {
-        canvas.width = perf.targetWidth;
-        canvas.height = perf.targetHeight;
+      const targetDims = getCamAspectDimensions(aspectRatio, perf.level);
+      if (canvas.width !== targetDims.width || canvas.height !== targetDims.height) {
+        canvas.width = targetDims.width;
+        canvas.height = targetDims.height;
       }
 
       const ctx = canvas.getContext('2d');
@@ -457,7 +543,25 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           });
       }
 
-      const lyricInput = selectActiveLyricInput(enhancedLines, tMs);
+      const baseLyricInput = selectActiveLyricInput(enhancedLines, tMs);
+      const offsetIdx =
+        poseLineOffset > 0 && enhancedLines.length > 0
+          ? poseLineOffset % enhancedLines.length
+          : -1;
+      const lyricInput =
+        offsetIdx >= 0
+          ? {
+              ...baseLyricInput,
+              activeLine: enhancedLines[offsetIdx]?.text || baseLyricInput.activeLine,
+              nextLine: enhancedLines[(offsetIdx + 1) % enhancedLines.length]?.text || baseLyricInput.nextLine,
+            }
+          : baseLyricInput;
+
+      const burst = poseBurstRef.current;
+      const poseBurst =
+        burst && now - burst.triggeredAt < 750
+          ? { kind: burst.kind, ageMs: now - burst.triggeredAt }
+          : null;
 
       renderCamFrame(
         ctx,
@@ -468,8 +572,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           sourceWidth: video.videoWidth || 1280,
           sourceHeight: video.videoHeight || 720,
           mirror: shouldMirror,
-          colorPreset,
-          enableGrainAndVignette: perf.enableBloomAndGrain,
+          colorPreset: viralIphoneFilter ? 'viral-iphone' : colorPreset,
+          enableGrainAndVignette: perf.enableBloomAndGrain || viralIphoneFilter,
           showGridGuide: showGrid && recordState !== 'recording',
           lyricFilter: activeFilter,
           lyricInput,
@@ -478,13 +582,53 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           beatEnergy,
           faceAnchor: faceAnchorRef.current,
           particleMultiplier: perf.particleMultiplier,
+          viralIphoneBanner: {
+            active: viralIphoneFilter,
+            title: activeTrack?.title || 'KLYX Cam',
+            artist: activeTrack?.artist || 'Viral iPhone Mode',
+          },
+          poseBurst,
         },
         tMs
       );
     };
 
     rafRef.current = requestAnimationFrame(drawLoop);
-    return () => {
+    const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const currentAspectMeta =
+    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
+
+  return () => {
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -712,6 +856,40 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
   if (!open) return null;
 
+  const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const currentAspectMeta =
+    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
+
   return (
     <div
       role="dialog"
@@ -789,9 +967,11 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         </div>
       </div>
 
-      {/* Center Stage: Live 9:16 Unified Canvas OR Recorded Preview Video */}
+      {/* Center Stage: Live Multi-Aspect Unified Canvas OR Recorded Preview Video */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center px-3">
-        <div className="relative h-full max-h-[68dvh] aspect-[9/16] rounded-3xl overflow-hidden bg-[#060907] border border-white/10 shadow-2xl">
+        <div
+          className={`relative rounded-3xl overflow-hidden bg-[#060907] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
+        >
           {recordState === 'preview' && recordedBlobUrl ? (
             <video
               src={recordedBlobUrl}
@@ -805,18 +985,83 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             <canvas ref={canvasRef} className="w-full h-full object-cover" />
           )}
 
-          {/* Lyric Origin Badge — UI ONLY, never burned into exported video (K28) */}
-          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-            <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10.5px] font-semibold text-white/85 truncate max-w-[65%]">
-              <Music2 className="w-3 h-3 inline mr-1 text-[#C4F135]" />
-              {activeTrack ? `${activeTrack.title} — ${activeTrack.artist}` : 'Tanpa lagu aktif'}
-            </span>
+          {/* Clickable Song Picker Bar + Lyric Origin Badge — UI ONLY, never burned into exported video */}
+          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                setSongPickerOpen((v) => !v);
+              }}
+              aria-label="Pilih lagu di KLYX Cam"
+              className="px-2.5 py-1 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md border border-white/15 text-[10.5px] font-semibold text-white/90 truncate max-w-[68%] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Music2 className="w-3 h-3 shrink-0 text-[#B8F21D]" />
+              <span className="truncate">
+                {activeTrack ? `${activeTrack.title} — ${activeTrack.artist}` : 'Pilih Lagu'}
+              </span>
+            </button>
             {lyricOrigin && (
-              <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-mono text-[#C4F135]">
+              <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-mono text-[#B8F21D] pointer-events-none">
                 {formatLyricOriginLabel(lyricOrigin)}
               </span>
             )}
           </div>
+
+          {/* Integrated Song Picker Overlay */}
+          {songPickerOpen && (
+            <div className="absolute inset-x-3 top-12 z-30 rounded-2xl bg-[#0A0C0B]/95 backdrop-blur-xl border border-white/15 p-3 space-y-2 shadow-2xl">
+              <div className="flex items-center gap-2">
+                <input
+                  type="search"
+                  value={songSearchQuery}
+                  onChange={(e) => void handleCamSongSearch(e.target.value)}
+                  placeholder="Cari lagu untuk KLYX Cam..."
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSongPickerOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="max-h-44 overflow-y-auto space-y-1 no-scrollbar">
+                {(songSearchResults.length > 0 ? songSearchResults : BUILTIN_STUDIO_TRACKS.slice(0, 6)).map(
+                  (tr) => (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setSelectedCamTrack(tr);
+                        setPoseLineOffset(0);
+                        setSongPickerOpen(false);
+                        void player.playTrack(tr);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">{tr.title}</p>
+                        <p className="text-[10px] text-white/55 truncate">{tr.artist}</p>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#B8F21D] shrink-0">Pilih</span>
+                    </button>
+                  )
+                )}
+                {songSearching && (
+                  <p className="text-[10px] text-white/55 text-center py-1">Mencari katalog...</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {poseFeedback && (
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#B8F21D] text-[#060606] text-[10.5px] font-bold shadow-lg whitespace-nowrap">
+              {poseFeedback}
+            </div>
+          )}
 
           {/* Recording Progress Pill */}
           {recordState === 'recording' && (
@@ -946,12 +1191,97 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           </div>
         ) : (
           <>
+            {/* Aspect Ratio Switcher + Hand Pose Triggers + Viral iPhone Auto-Filter */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {CAM_ASPECT_RATIOS.map((ar) => (
+                <button
+                  key={ar.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(5);
+                    setAspectRatio(ar.id);
+                  }}
+                  className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                    aspectRatio === ar.id
+                      ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                      : 'bg-white/[0.06] text-white/75 border-white/10 hover:text-white'
+                  }`}
+                >
+                  {ar.label}
+                </button>
+              ))}
+              <span className="h-4 w-px bg-white/15 shrink-0 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => triggerHandPose('palm')}
+                className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-[10.5px] font-semibold text-white cursor-pointer"
+              >
+                Buka Tangan
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerHandPose('point')}
+                className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-[10.5px] font-semibold text-white cursor-pointer"
+              >
+                Menunjuk
+              </button>
+              <button
+                type="button"
+                aria-pressed={viralIphoneFilter}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setViralIphoneFilter((v) => !v);
+                }}
+                className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                  viralIphoneFilter
+                    ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                    : 'bg-white/[0.06] text-white/80 border-white/12'
+                }`}
+              >
+                Filter iPhone Viral
+              </button>
+            </div>
+
             {/* 12 Floating Lyric Filter Picker */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
               {LYRIC_FILTERS.map((f) => {
                 const selected = activeFilter === f.id;
                 const avail = getFilterAvailability(f.id, faceAnchor, faceTrackingEnabled);
-                return (
+                const triggerHandPose = useCallback((kind: 'palm' | 'point') => {
+    triggerHaptic(10);
+    poseBurstRef.current = { kind, triggeredAt: performance.now() };
+    if (kind === 'palm') {
+      setViralIphoneFilter(true);
+      setPoseFeedback('Pose Buka Tangan: Lirik burst + Filter iPhone Viral aktif');
+    } else {
+      setPoseLineOffset((v) => v + 1);
+      setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
+    }
+    window.setTimeout(() => setPoseFeedback(null), 2200);
+  }, []);
+
+  const handleCamSongSearch = useCallback(async (q: string) => {
+    setSongSearchQuery(q);
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setSongSearchResults([]);
+      return;
+    }
+    setSongSearching(true);
+    try {
+      const res = await searchAllSources(trimmed, { limit: 8, expandUnofficial: false });
+      setSongSearchResults(res.tracks.length > 0 ? res.tracks : BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } catch {
+      setSongSearchResults(BUILTIN_STUDIO_TRACKS.slice(0, 6));
+    } finally {
+      setSongSearching(false);
+    }
+  }, []);
+
+  const currentAspectMeta =
+    CAM_ASPECT_RATIOS.find((a) => a.id === aspectRatio) ?? CAM_ASPECT_RATIOS[0];
+
+  return (
                   <button
                     key={f.id}
                     type="button"

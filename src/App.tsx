@@ -2301,6 +2301,8 @@ export default function App() {
                     onPlayTrack={(t) => void player.playTrack(t)}
                     onOpenAuthSettings={() => setProfileOpen(true)}
                     onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+                    onOpenStudio={() => setStudioOpen(true)}
+                    onOpenCam={() => setCamOpen(true)}
                   />
                 </Suspense>
               )}

@@ -677,8 +677,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-6">
-      {/* SPOTIFY-GRADE CLEAN HEADER: Circular Profile Avatar + Filter Pills (Semua · Musik · Podcast · Radio) */}
-      <header className="flex items-center gap-2.5 pt-safe md:pr-[250px]">
+      {/* MOBILE-ONLY HOME HEADER (Desktop uses FloatingTopBar so there is ZERO duplicate row on md+) */}
+      <header className="md:hidden flex items-center gap-2.5 pt-safe">
         <button
           type="button"
           onClick={() => {

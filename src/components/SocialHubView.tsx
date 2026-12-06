@@ -88,6 +88,8 @@ interface SocialHubViewProps {
   onUserProfileChange?: (profile: UserAuthProfile) => void;
   onOpenAuthSettings?: () => void;
   onOpenWrappedStory?: () => void;
+  onOpenStudio?: () => void;
+  onOpenCam?: () => void;
 }
 
 const REACTION_EMOJIS = ['❤️', '🔥', '🎧', '✨'] as const;
@@ -145,6 +147,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   onPlayTrack,
   onUserProfileChange,
   onOpenWrappedStory,
+  onOpenStudio,
+  onOpenCam,
 }) => {
   const authState = useAuthState();
   const socialAccess = useFeatureAccess('social');
@@ -738,6 +742,170 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           </div>
         )
       )}
+
+      {/* =====================================================================
+          LIVE LISTENING CIRCLES ("Lingkar Dengar Aktif") + CREATIVE SHARE FEED
+         ===================================================================== */}
+      <section aria-label="Lingkar Dengar Aktif" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#B8F21D] animate-pulse" />
+            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-white/85">
+              Lingkar Dengar Aktif
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubTab('lingkar')}
+            className="text-[11px] font-semibold text-[#B8F21D] hover:underline cursor-pointer"
+          >
+            Buka Semua Ruang
+          </button>
+        </div>
+
+        <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+          {(
+            [
+              {
+                id: 'circle-night-lofi',
+                roomName: 'Malam Fokus & Lo-Fi',
+                listeners: Math.max(4, profiles.length + 3),
+                track: recentTracks[0] || BUILTIN_STUDIO_TRACKS[0],
+              },
+              {
+                id: 'circle-indo-galau',
+                roomName: 'Senja Indie Nusantara',
+                listeners: Math.max(6, mutualIds.length + 5),
+                track: recentTracks[1] || BUILTIN_STUDIO_TRACKS[9],
+              },
+              {
+                id: 'circle-rnb-groove',
+                roomName: 'Velvet R&B Lounge',
+                listeners: 3,
+                track: recentTracks[2] || BUILTIN_STUDIO_TRACKS[12] || BUILTIN_STUDIO_TRACKS[3],
+              },
+            ] as const
+          ).map((circle) => (
+            <div
+              key={circle.id}
+              className="shrink-0 w-[264px] rounded-2xl bg-[#0A0C0B]/85 backdrop-blur-xl border border-white/10 p-3.5 flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="relative w-11 h-11 rounded-full bg-[#131815] border-2 border-[#B8F21D] flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(184,242,29,0.22)]">
+                  <div className="flex items-end gap-[2px] h-4">
+                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-1" />
+                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-2" />
+                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-3" />
+                  </div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="text-xs font-bold text-white truncate">{circle.roomName}</p>
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#B8F21D]/15 text-[#B8F21D] font-mono text-[9.5px] font-bold shrink-0">
+                      {circle.listeners} live
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/60 truncate mt-0.5">
+                    {circle.track.title} · {circle.track.artist}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onPlayTrack(circle.track);
+                  setSubTab('lingkar');
+                }}
+                className="w-full h-8 rounded-xl bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>Gabung Dengar</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Creative Share Feed: Poster 3D · KLYX Cam Pose · Studio Motion */}
+      <section aria-label="Creative Share Feed" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-white/75">
+            Creative Share Feed
+          </h2>
+          <span className="text-[10.5px] font-mono text-white/45">Poster 3D · Cam · Motion</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {(
+            [
+              {
+                id: 'share-poster-3d',
+                badge: 'Poster 3D',
+                title: (recentTracks[0] || BUILTIN_STUDIO_TRACKS[0]).title,
+                subtitle: 'Kartu 3D Glass + Vinyl Spin',
+                target: 'studio' as const,
+                track: recentTracks[0] || BUILTIN_STUDIO_TRACKS[0],
+              },
+              {
+                id: 'share-cam-pose',
+                badge: 'KLYX Cam Pose',
+                title: (recentTracks[1] || BUILTIN_STUDIO_TRACKS[1]).title,
+                subtitle: 'Pose Buka Tangan + Filter iPhone Viral',
+                target: 'cam' as const,
+                track: recentTracks[1] || BUILTIN_STUDIO_TRACKS[1],
+              },
+              {
+                id: 'share-studio-motion',
+                badge: 'Studio Motion',
+                title: (recentTracks[2] || BUILTIN_STUDIO_TRACKS[13] || BUILTIN_STUDIO_TRACKS[2]).title,
+                subtitle: '3D Tilted IDE Code Lyric + Sakura',
+                target: 'studio' as const,
+                track: recentTracks[2] || BUILTIN_STUDIO_TRACKS[13] || BUILTIN_STUDIO_TRACKS[2],
+              },
+            ] as const
+          ).map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl bg-[#0A0C0B]/85 backdrop-blur-xl border border-white/10 p-3.5 flex flex-col justify-between gap-3 hover:border-[#B8F21D]/40 transition-colors"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-[#B8F21D]/15 border border-[#B8F21D]/35 text-[#B8F21D] text-[10px] font-bold">
+                    {item.badge}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onPlayTrack(item.track);
+                    }}
+                    aria-label={`Putar pratinjau ${item.title}`}
+                    className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current ml-0.5" />
+                  </button>
+                </div>
+                <p className="text-xs font-bold text-white truncate">{item.title}</p>
+                <p className="text-[11px] text-white/55 line-clamp-2">{item.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onPlayTrack(item.track);
+                  if (item.target === 'cam') onOpenCam?.();
+                  else onOpenStudio?.();
+                }}
+                className="w-full h-8 rounded-xl bg-white/[0.08] hover:bg-[#B8F21D] hover:text-[#060606] border border-white/10 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Pakai Template</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* =====================================================================
           TAB 1: KLYX DM FULL-SCREEN ALA TIKTOK & INSTAGRAM

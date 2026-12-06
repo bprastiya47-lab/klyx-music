@@ -1,4 +1,5 @@
 import type { HomeShelf, Track } from '../types/music';
+import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 import {
   canonicalTitleKey,
   computeListenerCircumplexState,
@@ -435,6 +436,24 @@ export function buildHomeCuratedSections(
         onlineShelves.push({ ...sh, tracks: cleanTracks });
       }
     }
+  }
+
+  // Backfill from BUILTIN_STUDIO_TRACKS when online catalog is sparse so every shelf fills grid columns cleanly (8–12 tracks)
+  for (let i = 0; i < onlineShelves.length; i++) {
+    const sh = onlineShelves[i];
+    if (sh.tracks.length >= 8) {
+      onlineShelves[i] = { ...sh, tracks: sh.tracks.slice(0, 12) };
+      continue;
+    }
+    const filled = [...sh.tracks];
+    for (const fallback of BUILTIN_STUDIO_TRACKS) {
+      if (filled.length >= 8) break;
+      if (filled.some((t) => areTracksSameSong(t, fallback))) continue;
+      if (seenAcrossShelves.some((prev) => areTracksSameSong(prev, fallback))) continue;
+      filled.push(fallback);
+      seenAcrossShelves.push(fallback);
+    }
+    onlineShelves[i] = { ...sh, tracks: filled.slice(0, 12) };
   }
 
   const sourceShelves = onlineShelves.length > 0 ? onlineShelves : studioShelves;

@@ -16,7 +16,13 @@ import {
   type LyricFontStyle,
 } from './lyricFilters';
 
-export type CamColorPresetId = 'natural' | 'warm-film' | 'cool-night' | 'bw-hifi' | 'emerald-glow';
+export type CamColorPresetId =
+  | 'natural'
+  | 'viral-iphone'
+  | 'warm-film'
+  | 'cool-night'
+  | 'bw-hifi'
+  | 'emerald-glow';
 
 export interface CamColorPreset {
   id: CamColorPresetId;
@@ -29,10 +35,11 @@ export interface CamColorPreset {
 
 export const CAM_COLOR_PRESETS: readonly CamColorPreset[] = [
   { id: 'natural', label: 'Asli', tint: null, vignetteAlpha: 0.16, grainAlpha: 0 },
+  { id: 'viral-iphone', label: 'iPhone Viral', tint: 'rgba(255, 214, 153, 0.10)', vignetteAlpha: 0.24, grainAlpha: 0.025 },
   { id: 'warm-film', label: 'Film Hangat', tint: 'rgba(255, 168, 76, 0.12)', vignetteAlpha: 0.32, grainAlpha: 0.05 },
   { id: 'cool-night', label: 'Malam Dingin', tint: 'rgba(56, 189, 248, 0.13)', vignetteAlpha: 0.34, grainAlpha: 0.04 },
   { id: 'bw-hifi', label: 'Monokrom', tint: 'rgba(11, 15, 12, 0.22)', vignetteAlpha: 0.38, grainAlpha: 0.06, monochrome: true },
-  { id: 'emerald-glow', label: 'KLYX Lime', tint: 'rgba(196, 241, 53, 0.08)', vignetteAlpha: 0.28, grainAlpha: 0.03 },
+  { id: 'emerald-glow', label: 'KLYX Lime', tint: 'rgba(184, 242, 29, 0.08)', vignetteAlpha: 0.28, grainAlpha: 0.03 },
 ];
 
 export interface CamFrameState {
@@ -52,6 +59,78 @@ export interface CamFrameState {
   beatEnergy: number;
   faceAnchor: FaceAnchorPoint | null;
   particleMultiplier?: number;
+  /** Optional Viral iPhone Dynamic Island music banner drawn cleanly at top of frame */
+  viralIphoneBanner?: {
+    active: boolean;
+    title: string;
+    artist: string;
+  };
+  /** Optional Hand Pose burst animation state */
+  poseBurst?: {
+    kind: 'palm' | 'point';
+    ageMs: number;
+  } | null;
+}
+
+function drawViralIphoneDynamicIsland(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  title: string,
+  artist: string,
+  beatEnergy: number,
+  tMs: number
+): void {
+  ctx.save();
+  const pillW = Math.min(w * 0.78, 620);
+  const pillH = Math.max(54, Math.round(Math.min(w, h) * 0.072));
+  const x = (w - pillW) / 2;
+  const y = Math.max(26, Math.round(h * 0.038));
+  const r = pillH / 2;
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + pillW - r, y);
+  ctx.quadraticCurveTo(x + pillW, y, x + pillW, y + r);
+  ctx.quadraticCurveTo(x + pillW, y + pillH, x + pillW - r, y + pillH);
+  ctx.lineTo(x + r, y + pillH);
+  ctx.quadraticCurveTo(x, y + pillH, x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(6, 6, 6, 0.86)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Lime artwork badge dot on left
+  const badgeSize = pillH - 18;
+  ctx.fillStyle = '#B8F21D';
+  ctx.fillRect(x + 12, y + 9, badgeSize, badgeSize);
+
+  // Title & Artist
+  const textX = x + 22 + badgeSize;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 ${Math.round(pillH * 0.28)}px system-ui, -apple-system, sans-serif`;
+  ctx.fillText((title || 'KLYX Audio').slice(0, 26), textX, y + pillH * 0.37);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.font = `500 ${Math.round(pillH * 0.22)}px system-ui, -apple-system, sans-serif`;
+  ctx.fillText((artist || 'Now Playing').slice(0, 28), textX, y + pillH * 0.68);
+
+  // Live animated #B8F21D waveform bars on right
+  const bars = 4;
+  const barW = 4;
+  const barGap = 4;
+  const startBarsX = x + pillW - 18 - bars * (barW + barGap);
+  for (let i = 0; i < bars; i++) {
+    const wave = 0.35 + 0.65 * Math.abs(Math.sin(tMs * 0.008 + i * 1.15 + beatEnergy * 3));
+    const bh = Math.max(6, Math.round(pillH * 0.45 * wave));
+    ctx.fillStyle = '#B8F21D';
+    ctx.fillRect(startBarsX + i * (barW + barGap), y + (pillH - bh) / 2, barW, bh);
+  }
+  ctx.restore();
 }
 
 function drawDeterministicGrain(
@@ -172,11 +251,44 @@ export function renderCamFrame(
     drawRuleOfThirdsGrid(ctx, width, height);
   }
 
+  // 4b. Optional Viral iPhone Dynamic Island music banner
+  if (state.viralIphoneBanner?.active) {
+    drawViralIphoneDynamicIsland(
+      ctx,
+      width,
+      height,
+      state.viralIphoneBanner.title,
+      state.viralIphoneBanner.artist,
+      state.beatEnergy,
+      tMs
+    );
+  }
+
+  // 4c. Optional Hand Pose spring burst ring
+  if (state.poseBurst && state.poseBurst.ageMs < 750) {
+    const progress = state.poseBurst.ageMs / 750;
+    const radius = Math.min(width, height) * (0.14 + progress * 0.32);
+    ctx.save();
+    ctx.strokeStyle =
+      state.poseBurst.kind === 'palm'
+        ? `rgba(184, 242, 29, ${(1 - progress) * 0.7})`
+        : `rgba(255, 255, 255, ${(1 - progress) * 0.65})`;
+    ctx.lineWidth = 4 * (1 - progress * 0.6);
+    ctx.beginPath();
+    ctx.rect(width * 0.5 - radius, height * 0.5 - radius * 0.5, radius * 2, radius);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 5. Floating lyric filter overlay (always upright, never mirrored!)
+  const burstScale =
+    state.poseBurst && state.poseBurst.ageMs < 520
+      ? 1 + Math.sin((state.poseBurst.ageMs / 520) * Math.PI) * 0.14
+      : 1;
   const lyricResult = renderLyricFilter(ctx, state.lyricFilter, state.lyricInput, tMs, {
     width,
     height,
-    sizeScale: state.lyricSizeScale,
+    sizeScale: state.lyricSizeScale * burstScale,
     fontStyle: state.lyricFontStyle,
     accentColor: state.lyricAccentColor,
     beatEnergy: state.beatEnergy,

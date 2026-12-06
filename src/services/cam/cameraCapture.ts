@@ -5,6 +5,37 @@
 
 export type CameraFacingMode = 'user' | 'environment';
 export type CameraConstraintTier = '1080p' | '720p' | 'default';
+export type CamAspectRatio = '9:16' | '4:5' | '1:1' | '16:9';
+
+export const CAM_ASPECT_RATIOS: ReadonlyArray<{
+  id: CamAspectRatio;
+  label: string;
+  hint: string;
+  cssClass: string;
+}> = [
+  { id: '9:16', label: '9:16', hint: 'Reels/TikTok', cssClass: 'aspect-[9/16] h-full max-h-[64dvh]' },
+  { id: '4:5', label: '4:5', hint: 'IG Feed', cssClass: 'aspect-[4/5] h-full max-h-[64dvh]' },
+  { id: '1:1', label: '1:1', hint: 'Square', cssClass: 'aspect-square h-full max-h-[56dvh]' },
+  { id: '16:9', label: '16:9', hint: 'Landscape', cssClass: 'aspect-video w-full max-w-[680px]' },
+];
+
+export function getCamAspectDimensions(
+  aspect: CamAspectRatio,
+  level: 'full' | 'balanced' | 'eco' = 'full'
+): { width: number; height: number } {
+  const eco = level === 'eco';
+  switch (aspect) {
+    case '4:5':
+      return eco ? { width: 720, height: 900 } : { width: 1080, height: 1350 };
+    case '1:1':
+      return eco ? { width: 720, height: 720 } : { width: 1080, height: 1080 };
+    case '16:9':
+      return eco ? { width: 1280, height: 720 } : { width: 1920, height: 1080 };
+    case '9:16':
+    default:
+      return eco ? { width: 720, height: 1280 } : { width: 1080, height: 1920 };
+  }
+}
 
 export type CameraErrorCode =
   | 'PERMISSION_DENIED'
@@ -243,7 +274,21 @@ export async function openCameraWithLadder(
   let lastError: unknown = null;
   for (const tier of CAM_CONSTRAINT_LADDER) {
     try {
-      const stream = await gum(buildCameraConstraints(facingMode, tier, includeMic));
+      // ALWAYS request video-only first (`audio: false`) so blocked/missing mic NEVER triggers false camera denial
+      const stream = await gum(buildCameraConstraints(facingMode, tier, false));
+      if (includeMic) {
+        try {
+          const micStream = await gum({
+            video: false,
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+          for (const audioTrack of micStream.getAudioTracks()) {
+            stream.addTrack(audioTrack);
+          }
+        } catch {
+          // Non-fatal: keep live video feed running even if microphone is unavailable/denied
+        }
+      }
       const videoTrack = stream.getVideoTracks()[0];
       const settings = videoTrack && typeof videoTrack.getSettings === 'function'
         ? videoTrack.getSettings()
