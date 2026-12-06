@@ -137,22 +137,28 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
 
       - name: Configure Gradle Maven Central mirror (prevents 429 Too Many Requests)
         shell: bash
         run: |
           mkdir -p ~/.gradle/init.d
           cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
-          allprojects {
-            buildscript {
-              repositories {
-                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+          def rewriteRepos = { RepositoryHandler repos ->
+            repos.all { ArtifactRepository repo ->
+              if (repo instanceof MavenArtifactRepository) {
+                def u = repo.url.toString()
+                if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                  repo.setUrl(mirrorUrl)
+                }
               }
             }
-            repositories {
-              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+          }
+          allprojects {
+            buildscript {
+              rewriteRepos(repositories)
             }
+            rewriteRepos(repositories)
           }
           EOF
 
