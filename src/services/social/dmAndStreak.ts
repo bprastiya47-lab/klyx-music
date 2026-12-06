@@ -29,7 +29,13 @@ export interface MusicNote {
 }
 
 const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
-const ALLOWED_DM_LINK_HOSTS = new Set(['takt-music.vercel.app', 'open.spotify.com', 'www.youtube.com', 'youtu.be']);
+const ALLOWED_DM_LINK_HOSTS = new Set([
+  'klyxmusic.vercel.app',
+  'takt-music.vercel.app',
+  'open.spotify.com',
+  'www.youtube.com',
+  'youtu.be',
+]);
 
 /**
  * S17: Sanitizes DM & Music Note text (plain text ONLY; strips HTML, blocks phishing/untrusted links).

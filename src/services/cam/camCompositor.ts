@@ -34,11 +34,11 @@ export interface CamColorPreset {
 }
 
 export const CAM_COLOR_PRESETS: readonly CamColorPreset[] = [
-  { id: 'natural', label: 'Asli', tint: null, vignetteAlpha: 0.16, grainAlpha: 0 },
-  { id: 'viral-iphone', label: 'iPhone Viral', tint: 'rgba(255, 214, 153, 0.10)', vignetteAlpha: 0.24, grainAlpha: 0.025 },
-  { id: 'warm-film', label: 'Film Hangat', tint: 'rgba(255, 168, 76, 0.12)', vignetteAlpha: 0.32, grainAlpha: 0.05 },
-  { id: 'cool-night', label: 'Malam Dingin', tint: 'rgba(56, 189, 248, 0.13)', vignetteAlpha: 0.34, grainAlpha: 0.04 },
-  { id: 'bw-hifi', label: 'Monokrom', tint: 'rgba(11, 15, 12, 0.22)', vignetteAlpha: 0.38, grainAlpha: 0.06, monochrome: true },
+  { id: 'natural', label: 'Clean Natural', tint: null, vignetteAlpha: 0.16, grainAlpha: 0 },
+  { id: 'viral-iphone', label: 'iPhone 16 Pro Vivid', tint: 'rgba(255, 214, 153, 0.11)', vignetteAlpha: 0.24, grainAlpha: 0.025 },
+  { id: 'warm-film', label: 'Warm Sunset', tint: 'rgba(255, 168, 76, 0.13)', vignetteAlpha: 0.32, grainAlpha: 0.045 },
+  { id: 'cool-night', label: 'Cyber Noir', tint: 'rgba(56, 189, 248, 0.14)', vignetteAlpha: 0.36, grainAlpha: 0.04 },
+  { id: 'bw-hifi', label: 'Monokrom Hi-Fi', tint: 'rgba(11, 15, 12, 0.22)', vignetteAlpha: 0.38, grainAlpha: 0.06, monochrome: true },
   { id: 'emerald-glow', label: 'KLYX Lime', tint: 'rgba(184, 242, 29, 0.08)', vignetteAlpha: 0.28, grainAlpha: 0.03 },
 ];
 

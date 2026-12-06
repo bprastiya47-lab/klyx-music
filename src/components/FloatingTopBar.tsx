@@ -24,7 +24,7 @@ import type { NavTab } from '../types/music';
 import type { RegionCode } from '../utils/appPreferences';
 import { formatBytes } from '../utils/dataTracker';
 import { PWAInstallButton } from './PWAInstallButton';
-import { KlyxMark, TaktLogo } from './TaktLogo';
+import { KlyxLogo, KlyxMark } from './KlyxLogo';
 
 export type TopBarCategory = 'all' | 'music' | 'podcast' | 'radio';
 
@@ -197,7 +197,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             aria-label="Kembali ke Beranda KLYX"
             className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
           >
-            <TaktLogo compact />
+            <KlyxLogo compact />
           </button>
 
           <div className="flex items-center gap-1.5">
@@ -395,7 +395,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             aria-label="Kembali ke Beranda KLYX"
             className="flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
           >
-            {sidebarCollapsed ? <KlyxMark size={24} /> : <TaktLogo compact />}
+            {sidebarCollapsed ? <KlyxMark size={24} /> : <KlyxLogo compact />}
           </button>
 
           {!sidebarCollapsed && (

@@ -5,7 +5,7 @@ import { resolveEntryBackgroundVideoSources } from '../services/auth/entryGate';
 import type { UserAuthProfile } from '../services/auth/oauthManager';
 import { triggerHaptic } from '../utils/appPreferences';
 import { AuthPrompt } from './AuthPrompt';
-import { KLYX_PITCH_BG_HEX, KlyxLogo } from './TaktLogo';
+import { KLYX_PITCH_BG_HEX, KlyxLogo } from './KlyxLogo';
 
 interface EntryGateScreenProps {
   onContinueGuest: () => void;

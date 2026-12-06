@@ -7,9 +7,9 @@ import {
   INTRO_DURATION_MS,
   type ResolvedIntroMode,
 } from '../brand/introState';
-import { startKlyxIntroChime, type KlyxIntroChimeHandle } from '../audio/taktChime';
+import { startKlyxIntroChime, type KlyxIntroChimeHandle } from '../audio/klyxChime';
 import { triggerHaptic } from '../utils/appPreferences';
-import { KLYX_PITCH_BG_HEX, KlyxGlyphX, KlyxMark, KlyxWordmarkKLY } from './TaktLogo';
+import { KLYX_PITCH_BG_HEX, KlyxGlyphX, KlyxMark, KlyxWordmarkKLY } from './KlyxLogo';
 
 interface SplashIntroProps {
   visible: boolean;

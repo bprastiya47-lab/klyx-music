@@ -6,7 +6,7 @@
 
 export const DEFAULT_CLOUD_API_BASE =
   (typeof import.meta.env.VITE_API_BASE_URL === 'string' && import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')) ||
-  'https://takt-music.vercel.app';
+  'https://klyxmusic.vercel.app';
 
 export interface TaktDesktopBridge {
   platform: string;

@@ -33,7 +33,7 @@ import {
   type LyricsResult,
 } from './types';
 
-const LRCLIB_CLIENT_HEADER = 'TAKT-Music/6.2.0 (https://takt-music.vercel.app)';
+const LRCLIB_CLIENT_HEADER = 'KLYX-Music/7.0.0 (https://klyxmusic.vercel.app)';
 const EXPERIMENTAL_FLAG_KEY = 'takt_enable_experimental_lyric_providers';
 
 export function isExperimentalLyricProvidersEnabled(): boolean {

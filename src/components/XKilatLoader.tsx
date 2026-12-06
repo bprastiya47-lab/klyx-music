@@ -1,5 +1,5 @@
 import React from 'react';
-import { KLYX_ACCENT_HEX, KLYX_WHITE_HEX } from './TaktLogo';
+import { KLYX_ACCENT_HEX, KLYX_WHITE_HEX } from './KlyxLogo';
 
 export type XKilatLoaderVariant = 'fullscreen' | 'overlay' | 'inline' | 'mini';
 

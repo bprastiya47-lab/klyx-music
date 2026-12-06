@@ -39,7 +39,7 @@ import type { DownloadState, RecognitionMatch, Track } from '../types/music';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
 
-interface TaktListenModalProps {
+interface KlyxListenModalProps {
   open: boolean;
   extraDataSaver: boolean;
   currentTrack: Track | null;
@@ -69,7 +69,7 @@ interface BrowserSpeechRecognition {
 const LISTEN_DURATION_SEC = 6;
 const VU_SEGMENTS = 28;
 
-export const TaktListenModal: React.FC<TaktListenModalProps> = ({
+export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
   open,
   extraDataSaver,
   currentTrack,

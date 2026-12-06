@@ -37,8 +37,10 @@ import { resolveLyrics } from '../services/lyrics/providers';
 import {
   cleanLyricQueryTitle,
   computeEffectiveLyricTimeSec,
+  formatOffsetLabel,
   isLikelyRemixTrack,
   loadTrackLyricOffsetMs,
+  saveTrackLyricOffsetMs,
 } from '../services/lyricsEngine';
 import {
   formatLyricOriginLabel,
@@ -130,7 +132,7 @@ export interface StudioPlaybackBridge {
   getActiveChannel?: () => 'dsp' | 'direct' | 'youtube' | 'native';
 }
 
-interface TaktStudioModalProps {
+interface KlyxStudioModalProps {
   open: boolean;
   trackTitle: string;
   artist: string;
@@ -222,7 +224,7 @@ async function loadCanvasSafeCover(
  * TAKT Studio Pro Max v5.3 — Full-Screen Pure Monochrome (#090909 + #FFFFFF)
  * Creative Poster & Video Story Editor.
  */
-export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
+export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   open,
   trackTitle,
   artist,
@@ -504,27 +506,41 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
   const syncedLyrics = effectiveSyncedLyrics;
   const hasTimestampedLyrics = effectiveSyncedLyrics.length > 0;
 
-  const activeTrackOffsetMs = useMemo(
-    () => loadTrackLyricOffsetMs(activeTrackId),
+  const [studioLyricOffsetMs, setStudioLyricOffsetMs] = useState<number>(() =>
+    loadTrackLyricOffsetMs(activeTrackId)
+  );
+
+  useEffect(() => {
+    setStudioLyricOffsetMs(loadTrackLyricOffsetMs(activeTrackId));
+  }, [activeTrackId]);
+
+  const adjustStudioLyricOffset = useCallback(
+    (deltaMs: number) => {
+      setStudioLyricOffsetMs((prev) => saveTrackLyricOffsetMs(activeTrackId, prev + deltaMs));
+    },
     [activeTrackId]
   );
+
+  const resetStudioLyricOffset = useCallback(() => {
+    setStudioLyricOffsetMs(saveTrackLyricOffsetMs(activeTrackId, 0));
+  }, [activeTrackId]);
 
   const clipLines = useMemo(
     () =>
       extractClipLyrics(
         syncedLyrics,
-        Math.max(0, computeEffectiveLyricTimeSec(startSec, activeTrackOffsetMs)),
-        Math.max(0, computeEffectiveLyricTimeSec(endSec, activeTrackOffsetMs))
+        Math.max(0, computeEffectiveLyricTimeSec(startSec, studioLyricOffsetMs)),
+        Math.max(0, computeEffectiveLyricTimeSec(endSec, studioLyricOffsetMs))
       ),
-    [activeTrackOffsetMs, endSec, startSec, syncedLyrics]
+    [studioLyricOffsetMs, endSec, startSec, syncedLyrics]
   );
   const previewLyric = useMemo(
     () =>
       getLyricPreviewAt(
         syncedLyrics,
-        Math.max(0, computeEffectiveLyricTimeSec(startSec, activeTrackOffsetMs))
+        Math.max(0, computeEffectiveLyricTimeSec(startSec, studioLyricOffsetMs))
       ),
-    [activeTrackOffsetMs, startSec, syncedLyrics]
+    [studioLyricOffsetMs, startSec, syncedLyrics]
   );
   const waveform = useMemo(
     () => buildPseudoWaveform(currentTrack?.id || trackTitle, 96, syncedLyrics, songDuration),
@@ -1665,8 +1681,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
         </div>
       </header>
 
-      {/* 2-COLUMN STUDIO WORKSPACE (Desktop: Left 340px Sidebar + Enlarged Center Stage; Mobile: Stage Top + Scrollable Controls Below) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[340px_1fr] overflow-y-auto lg:overflow-hidden">
+      {/* 2-COLUMN STUDIO WORKSPACE (Desktop: Left 360px Sidebar + Enlarged Center Stage; Mobile: Stage Top + Scrollable Controls Below) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] overflow-y-auto lg:overflow-hidden">
         {/* RIGHT / TOP: ENLARGED CENTER PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
         <section className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-4 lg:p-6 bg-[#060606] min-w-0 lg:h-full lg:overflow-hidden gap-3">
           {/* Large Hero Preview Canvas */}
@@ -1708,7 +1724,45 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
                   Geser jendela part lagu
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {/* Per-track lyric offset calibration right on timeline */}
+                <div className="inline-flex items-center gap-0.5 rounded-full bg-[#060606] border border-white/10 px-1 py-0.5 text-[10px] font-mono tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      adjustStudioLyricOffset(-500);
+                    }}
+                    aria-label="Majukan lirik Studio 0.5 detik"
+                    className="px-1.5 py-0.5 rounded-full hover:bg-white/15 text-white/80 cursor-pointer"
+                  >
+                    -0.5s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      resetStudioLyricOffset();
+                    }}
+                    title="Reset offset lirik ke 0.0s"
+                    className={`px-1.5 py-0.5 rounded-full font-bold cursor-pointer ${
+                      studioLyricOffsetMs !== 0 ? 'bg-[#B8F21D] text-[#060606]' : 'text-white/75'
+                    }`}
+                  >
+                    Sync {formatOffsetLabel(studioLyricOffsetMs)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      adjustStudioLyricOffset(500);
+                    }}
+                    aria-label="Tunda lirik Studio 0.5 detik"
+                    className="px-1.5 py-0.5 rounded-full hover:bg-white/15 text-white/80 cursor-pointer"
+                  >
+                    +0.5s
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -1863,8 +1917,8 @@ export const TaktStudioModal: React.FC<TaktStudioModalProps> = ({
           </div>
         </section>
 
-        {/* LEFT CONTROL SIDEBAR (Desktop: 340px scrollable column; Mobile: scrollable control sheet below stage) */}
-        <aside className="order-2 lg:order-1 w-full lg:w-[340px] border-t lg:border-t-0 lg:border-r border-white/10 bg-[#0B0D0C] flex flex-col lg:h-full lg:overflow-y-auto p-4 space-y-4 no-scrollbar">
+        {/* LEFT CONTROL SIDEBAR (Desktop: 360px scrollable column; Mobile: scrollable control sheet below stage) */}
+        <aside className="order-2 lg:order-1 w-full lg:w-[360px] border-t lg:border-t-0 lg:border-r border-white/10 bg-[#0B0D0C] flex flex-col lg:h-full lg:overflow-y-auto p-4 space-y-4 no-scrollbar">
           {/* 1. Active Song Picker & Camera Switcher */}
           <div className="space-y-2">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">

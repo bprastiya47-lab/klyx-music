@@ -36,6 +36,6 @@
     "nsisGuid": "b8c4e7a1-6d3f-4c8b-9f21-7a5c8d0e3f42",
     "notificationChannelId": "takt_playback",
     "storagePrefix": "takt_",
-    "productionOrigin": "https://takt-music.vercel.app"
+    "productionOrigin": "https://klyxmusic.vercel.app"
   }
 }

@@ -162,11 +162,11 @@ const ProfileModal = lazy(() =>
 const SocialHubView = lazy(() =>
   import('./components/SocialHubView').then((m) => ({ default: m.SocialHubView }))
 );
-const TaktListenModal = lazy(() =>
-  import('./components/TaktListenModal').then((m) => ({ default: m.TaktListenModal }))
+const KlyxListenModal = lazy(() =>
+  import('./components/KlyxListenModal').then((m) => ({ default: m.KlyxListenModal }))
 );
-const TaktStudioModal = lazy(() =>
-  import('./components/TaktStudioModal').then((m) => ({ default: m.TaktStudioModal }))
+const KlyxStudioModal = lazy(() =>
+  import('./components/KlyxStudioModal').then((m) => ({ default: m.KlyxStudioModal }))
 );
 const VolumeBoosterModal = lazy(() =>
   import('./components/VolumeBoosterModal').then((m) => ({ default: m.VolumeBoosterModal }))
@@ -2571,7 +2571,7 @@ export default function App() {
       {/* TAKT Listen Acoustic Oscilloscope & Lyric Modal */}
       {listenOpen && (
         <Suspense fallback={null}>
-          <TaktListenModal
+          <KlyxListenModal
             open={listenOpen}
             extraDataSaver={extraDataSaver}
             currentTrack={player.currentTrack}
@@ -2799,7 +2799,7 @@ export default function App() {
       {/* TAKT v4.3: TAKT Studio (Kartu Lirik, Poster 1-5 Lagu, Foto Depth Cutout, 15s Video) */}
       {studioOpen && (
         <Suspense fallback={<ModalSuspenseFallback label={`Memuat ${BRAND.features.studio}...`} />}>
-          <TaktStudioModal
+          <KlyxStudioModal
             open={studioOpen}
             trackTitle={player.currentTrack?.title || `${BRAND.name} Audio`}
             artist={player.currentTrack?.artist || `Pendengar ${BRAND.name}`}

@@ -125,7 +125,7 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     if (typeof cap.nativePromise === 'function') {
       return cap.nativePromise<T>('TaktPlayer', method, opts);
     }
-    return Promise.reject(new Error(`Capacitor nativePromise unavailable for TaktPlayer.${method}`));
+    return Promise.reject(new Error(`Capacitor nativePromise unavailable for KlyxPlayer.${method}`));
   };
 
   return {
@@ -347,7 +347,7 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
   constructor(plugin?: TaktPlayerCapacitorPlugin) {
     const resolved = plugin || getNativePlugin();
     if (!resolved) {
-      throw new Error('TaktPlayer Capacitor plugin is not available.');
+      throw new Error('KlyxPlayer Capacitor plugin is not available.');
     }
     this.plugin = resolved;
     this.bindNativeEvents();

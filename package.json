@@ -1,5 +1,5 @@
 {
-  "name": "takt-music",
+  "name": "klyx-music",
   "private": true,
   "version": "7.0.0",
   "description": "KLYX — Musik Apa Pun, Gratis, di Semua Perangkat",
@@ -28,7 +28,7 @@
   },
   "build": {
     "appId": "id.my.ohternyatapedia.takt",
-    "productName": "KLYX",
+    "productName": "KLYX Music",
     "copyright": "Copyright © 2026 OHTERNYATAPEDIA",
     "extraMetadata": {
       "author": "OHTERNYATAPEDIA"
@@ -39,7 +39,7 @@
     "publish": {
       "provider": "github",
       "owner": "bprastiya47-lab",
-      "repo": "takt-music"
+      "repo": "klyx-music"
     },
     "files": [
       "dist/**/*",

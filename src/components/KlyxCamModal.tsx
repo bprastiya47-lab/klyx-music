@@ -36,6 +36,7 @@ import {
   type LyricLine,
   type LyricOrigin,
 } from '../services/lyrics/types';
+import { formatOffsetLabel } from '../services/lyricsEngine';
 import {
   buildExportFileName,
   loadExportAudioPreference,
@@ -161,6 +162,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   );
   const [includeMic, setIncludeMic] = useState(false); // default OFF (K28)
   const [countdownVal, setCountdownVal] = useState<number>(0);
+  const [timerSeconds, setTimerSeconds] = useState<0 | 3 | 5 | 10>(3);
+  const [photoFlash, setPhotoFlash] = useState(false);
   const [recordedSec, setRecordedSec] = useState<number>(0);
   const [recordedBlobUrl, setRecordedBlobUrl] = useState<string | null>(null);
   const [recordedMime, setRecordedMime] = useState<string>('video/webm');
@@ -744,12 +747,39 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     [exportAudioMode, recordedBlobUrl, player, clipSec, activeTrack?.videoId, includeMic]
   );
 
+  const handleCapturePhoto = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    triggerHaptic(10);
+    setPhotoFlash(true);
+    window.setTimeout(() => setPhotoFlash(false), 180);
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `klyx-cam-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setStatusBanner('Foto tersimpan (PNG HD)!');
+      window.setTimeout(() => setStatusBanner(null), 2000);
+    } catch {
+      setStatusBanner('Gagal mengambil foto dari kanvas.');
+    }
+  }, []);
+
   const handleStartCountdown = (modeOverride?: StudioAudioExportMode) => {
     if (recordState !== 'ready') return;
     triggerHaptic(10);
+    if (timerSeconds === 0) {
+      dispatchRecord({ type: 'START_COUNTDOWN' });
+      dispatchRecord({ type: 'COUNTDOWN_DONE' });
+      void beginMediaRecording(modeOverride);
+      return;
+    }
     dispatchRecord({ type: 'START_COUNTDOWN' });
-    setCountdownVal(3);
-    let remaining = 3;
+    setCountdownVal(timerSeconds);
+    let remaining = timerSeconds;
     countdownTimerRef.current = window.setInterval(() => {
       remaining -= 1;
       if (remaining <= 0) {
@@ -762,7 +792,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       } else {
         setCountdownVal(remaining);
       }
-    }, 800);
+    }, 850);
   };
 
   const handleToggleTorch = async () => {
@@ -903,28 +933,148 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             <canvas ref={canvasRef} className="w-full h-full object-cover" />
           )}
 
-          {/* Clickable Song Picker Bar + Lyric Origin Badge — UI ONLY, never burned into exported video */}
-          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+          {/* Top Floating Dynamic Song Pill + Live Sync Nudges — UI ONLY, never burned into exported video */}
+          <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(5);
                 setSongPickerOpen((v) => !v);
               }}
-              aria-label="Pilih lagu di KLYX Cam"
-              className="px-2.5 py-1 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md border border-white/15 text-[10.5px] font-semibold text-white/90 truncate max-w-[68%] inline-flex items-center gap-1 cursor-pointer"
+              aria-label="Ganti lagu di KLYX Cam"
+              className="pl-1.5 pr-3 py-1 rounded-full bg-black/75 hover:bg-black/90 backdrop-blur-xl border border-white/15 text-[10.5px] font-semibold text-white/95 truncate max-w-[66%] inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
             >
-              <Music2 className="w-3 h-3 shrink-0 text-[#B8F21D]" />
+              {activeTrack?.artworkUrl ? (
+                <img
+                  src={activeTrack.artworkUrl}
+                  alt={activeTrack.title}
+                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/20"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Music2 className="w-3.5 h-3.5 shrink-0 text-[#B8F21D] ml-1" />
+              )}
               <span className="truncate">
-                {activeTrack ? `${activeTrack.title} — ${activeTrack.artist}` : 'Pilih Lagu'}
+                {activeTrack ? `${activeTrack.title}` : 'Pilih Lagu'}
               </span>
+              <span className="text-[9.5px] font-bold text-[#B8F21D] shrink-0">Ganti Lagu</span>
             </button>
-            {lyricOrigin && (
-              <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-mono text-[#B8F21D] pointer-events-none">
-                {formatLyricOriginLabel(lyricOrigin)}
-              </span>
-            )}
+
+            <div className="inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-xl border border-white/15 px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(4);
+                  player.adjustLyricOffset(-500);
+                }}
+                aria-label="Majukan lirik 0.5 detik"
+                className="px-1.5 py-0.5 rounded-full hover:bg-white/15 text-white/85 cursor-pointer"
+              >
+                -0.5s
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(4);
+                  player.resetLyricOffset();
+                }}
+                className={`px-1.5 py-0.5 rounded-full font-bold cursor-pointer ${
+                  player.lyricOffsetMs !== 0 ? 'bg-[#B8F21D] text-[#060606]' : 'text-white/80'
+                }`}
+              >
+                {formatOffsetLabel(player.lyricOffsetMs)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(4);
+                  player.adjustLyricOffset(500);
+                }}
+                aria-label="Tunda lirik 0.5 detik"
+                className="px-1.5 py-0.5 rounded-full hover:bg-white/15 text-white/85 cursor-pointer"
+              >
+                +0.5s
+              </button>
+            </div>
           </div>
+
+          {/* Right Vertical Glassmorphic Creator Rail */}
+          {recordState !== 'preview' && (
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
+                title="Balik Kamera"
+                aria-label="Balik kamera"
+                className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-xl border border-white/15 text-white flex items-center justify-center cursor-pointer"
+              >
+                <FlipHorizontal2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(4);
+                  const order: Array<0 | 3 | 5 | 10> = [0, 3, 5, 10];
+                  setTimerSeconds(order[(order.indexOf(timerSeconds) + 1) % order.length]);
+                }}
+                title="Timer Hitung Mundur"
+                aria-label="Ubah timer hitung mundur"
+                className={`w-9 h-9 rounded-full backdrop-blur-xl border text-[10px] font-mono font-bold flex items-center justify-center cursor-pointer ${
+                  timerSeconds > 0
+                    ? 'bg-[#B8F21D]/20 border-[#B8F21D]/50 text-[#B8F21D]'
+                    : 'bg-black/60 border-white/15 text-white/75'
+                }`}
+              >
+                {timerSeconds === 0 ? 'OFF' : `${timerSeconds}s`}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  const idx = CAM_COLOR_PRESETS.findIndex((p) => p.id === colorPreset);
+                  const next = CAM_COLOR_PRESETS[(idx + 1) % CAM_COLOR_PRESETS.length];
+                  setColorPreset(next.id);
+                  setViralIphoneFilter(next.id === 'viral-iphone');
+                }}
+                title="LUT Warna"
+                aria-label="Ganti preset warna LUT"
+                className={`w-9 h-9 rounded-full backdrop-blur-xl border flex items-center justify-center cursor-pointer ${
+                  colorPreset !== 'natural' || viralIphoneFilter
+                    ? 'bg-[#B8F21D]/20 border-[#B8F21D]/50 text-[#B8F21D]'
+                    : 'bg-black/60 border-white/15 text-white/85'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerHandPose('palm')}
+                title="Efek Gestur Tangan & Partikel Lirik"
+                aria-label="Picu efek gestur tangan"
+                className="w-9 h-9 rounded-full bg-black/60 hover:bg-[#B8F21D]/20 backdrop-blur-xl border border-white/15 text-white hover:text-[#B8F21D] text-xs font-bold flex items-center justify-center cursor-pointer"
+              >
+                ✋
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeMic((v) => !v)}
+                title={includeMic ? 'Audio: Lagu + Mic' : 'Audio: Lagu Saja'}
+                aria-label="Toggle mikrofon"
+                className={`w-9 h-9 rounded-full backdrop-blur-xl border flex items-center justify-center cursor-pointer ${
+                  includeMic
+                    ? 'bg-[#B8F21D] border-[#B8F21D] text-[#060606]'
+                    : 'bg-black/60 border-white/15 text-white/80'
+                }`}
+              >
+                {includeMic ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+              </button>
+            </div>
+          )}
+
+          {/* Subtle shutter flash overlay on photo capture */}
+          {photoFlash && (
+            <div className="pointer-events-none absolute inset-0 z-30 bg-white/70 transition-opacity" />
+          )}
 
           {/* Integrated Song Picker Overlay */}
           {songPickerOpen && (
@@ -1343,16 +1493,50 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               </button>
             </div>
 
-            {/* Record / Stop Shutter Row */}
-            <div className="flex items-center justify-center pt-1">
+            {/* Animated Shutter Row: Tap-to-Photo + Circular SVG Progress Shutter + Duration Selector */}
+            <div className="flex items-center justify-center gap-6 pt-1">
+              <button
+                type="button"
+                disabled={recordState === 'recording' || Boolean(cameraError)}
+                onClick={handleCapturePhoto}
+                aria-label="Ambil Foto PNG"
+                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <span>Foto</span>
+              </button>
+
               {recordState === 'recording' ? (
                 <button
                   type="button"
                   onClick={stopRecording}
                   aria-label="Hentikan rekaman"
-                  className="w-16 h-16 rounded-full bg-red-500 border-4 border-white flex items-center justify-center shadow-lg cursor-pointer"
+                  className="relative w-[72px] h-[72px] rounded-full bg-black/60 flex items-center justify-center shadow-lg cursor-pointer"
                 >
-                  <Square className="w-6 h-6 fill-white text-white" />
+                  <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 72 72">
+                    <circle
+                      cx="36"
+                      cy="36"
+                      r="32"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth="4"
+                    />
+                    <circle
+                      cx="36"
+                      cy="36"
+                      r="32"
+                      fill="none"
+                      stroke="#B8F21D"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeDasharray={2 * Math.PI * 32}
+                      strokeDashoffset={
+                        2 * Math.PI * 32 * (1 - Math.min(1, recordedSec / Math.max(1, clipSec)))
+                      }
+                    />
+                  </svg>
+                  <span className="w-6 h-6 rounded-md bg-red-500 shadow" />
                 </button>
               ) : (
                 <button
@@ -1360,11 +1544,25 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   disabled={recordState !== 'ready' || Boolean(cameraError)}
                   onClick={() => handleStartCountdown()}
                   aria-label="Mulai rekam KLYX Cam"
-                  className="w-16 h-16 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-lg transition-transform active:scale-95 cursor-pointer"
+                  className="w-[72px] h-[72px] rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#0B0F0C]" />
+                  <span className="w-6 h-6 rounded-full bg-[#060606]" />
                 </button>
               )}
+
+              <button
+                type="button"
+                disabled={recordState === 'recording'}
+                onClick={() => {
+                  triggerHaptic(4);
+                  const durs: Array<15 | 30 | 60> = [15, 30, 60];
+                  setClipSec(durs[(durs.indexOf(clipSec) + 1) % durs.length]);
+                }}
+                aria-label="Ubah durasi klip"
+                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 font-mono text-xs font-bold text-[#B8F21D] cursor-pointer"
+              >
+                {clipSec}d
+              </button>
             </div>
           </>
         )}

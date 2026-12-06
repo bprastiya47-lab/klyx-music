@@ -240,7 +240,3 @@ export const KlyxLogo: React.FC<KlyxLogoProps> = ({
     </div>
   );
 };
-
-// Backward-compatible internal aliases so existing imports keep working cleanly
-export const TaktBeatMark = KlyxMark;
-export const TaktLogo = KlyxLogo;
