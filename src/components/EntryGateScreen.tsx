@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { UserRound } from 'lucide-react';
 import { BRAND } from '../brand/brand';
+import { useAuthState } from '../services/auth/authState';
 import { resolveEntryBackgroundVideoSources } from '../services/auth/entryGate';
 import type { UserAuthProfile } from '../services/auth/oauthManager';
 import { triggerHaptic } from '../utils/appPreferences';
@@ -25,6 +26,7 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
   onAuthenticated,
   authReason = null,
 }) => {
+  const authState = useAuthState();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoSources = useMemo(() => resolveEntryBackgroundVideoSources(), []);
   const [videoIdx, setVideoIdx] = useState(0);
@@ -126,6 +128,23 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
       setVideoFailed(true);
     }
   };
+
+  // Guard against flashing front-door controls while TokenVault silently restores/refreshes session
+  if (authState.status === 'restoring') {
+    return (
+      <main
+        aria-label={`Memulihkan sesi ${BRAND.name}`}
+        aria-busy="true"
+        style={{ backgroundColor: KLYX_PITCH_BG_HEX }}
+        className="relative h-[100dvh] min-h-[100dvh] w-full text-white flex flex-col items-center justify-center px-6 overflow-hidden"
+      >
+        <div className="flex flex-col items-center gap-4 animate-pulse">
+          <KlyxLogo size="md" />
+          <p className="text-xs font-medium text-white/60">Memulihkan sesi tersimpan...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main

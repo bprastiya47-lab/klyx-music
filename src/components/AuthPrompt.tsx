@@ -147,7 +147,10 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
     const label = provider === 'google' ? 'Google' : 'Discord';
     try {
       const res = await startOAuthLogin(provider);
-      if (!res.started) {
+      if (res.completed && res.profile) {
+        setNotice(`Berhasil masuk sebagai ${res.profile.name}.`);
+        onAuthenticated?.(res.profile);
+      } else if (!res.started) {
         setErrorMsg(
           res.message ||
             `Masuk dengan ${label} belum tersedia di perangkat ini.`

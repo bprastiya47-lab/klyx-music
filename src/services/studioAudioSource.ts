@@ -89,6 +89,33 @@ export function saveExportAudioPreference(mode: StudioAudioExportMode): void {
 }
 
 /**
+ * Safely disconnects any Studio WebAudio nodes and optionally closes a temporary AudioContext.
+ * Called inside `disposeStudioResources()` when switching presets or closing KLYX Studio.
+ */
+export function disconnectStudioAudioNodes(
+  nodes?: ReadonlyArray<AudioNode | null | undefined>,
+  audioCtx?: AudioContext | null
+): void {
+  if (nodes && nodes.length > 0) {
+    for (const node of nodes) {
+      if (!node) continue;
+      try {
+        node.disconnect();
+      } catch {
+        // Node may already be disconnected
+      }
+    }
+  }
+  if (audioCtx && audioCtx.state !== 'closed') {
+    try {
+      void audioCtx.close().catch(() => {});
+    } catch {
+      // Ignore close errors
+    }
+  }
+}
+
+/**
  * Pure schedule calculator for AudioBufferSourceNode.start(when, offset, duration).
  * Ensures offset and duration stay safely within [0, bufferDurationSec].
  */

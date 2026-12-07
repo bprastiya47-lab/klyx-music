@@ -5,7 +5,11 @@ import {
   supabase,
   type SupabaseAuthSession,
 } from '../social/supabaseClient';
-import { getOAuthToken, getVaultDiagnostics } from './tokenVault';
+import {
+  getOAuthToken,
+  getVaultDiagnostics,
+  restoreAndRefreshSupabaseToken,
+} from './tokenVault';
 
 /**
  * KLYX Authoritative Auth State Machine (R3, R4, I15–I22).
@@ -282,7 +286,18 @@ export async function bootstrapAuthState(
     standaloneSignedIn: false,
   });
 
-  const stored = await getOAuthToken('supabase').catch(() => null);
+  // Silent startup restore + proactive token refresh from encrypted TokenVault before EntryGateScreen renders
+  const vaultRestore = await restoreAndRefreshSupabaseToken(async () => {
+    const refreshed = await supabase.auth.refreshSession(env);
+    if (!refreshed.session?.access_token) return null;
+    const s = refreshed.session;
+    return {
+      accessToken: s.access_token,
+      refreshToken: s.refresh_token,
+      expiresAtMs: s.expires_at ? s.expires_at * 1000 : Date.now() + (s.expires_in || 3600) * 1000,
+    };
+  });
+  const stored = vaultRestore.token;
   if (!stored) {
     emit({
       status: 'signedOut',

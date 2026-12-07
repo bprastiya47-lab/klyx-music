@@ -252,7 +252,8 @@ export function patchManifestContent(content) {
     next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
   }
 
-  // Inject custom scheme deep-links `takt://auth` (default) & `klyx://auth` (additional, K5) into MainActivity
+  // Inject custom scheme deep-links `takt://auth` (default), `klyx://auth` (K5),
+  // and `com.klyx.music://auth/callback` (OAuth Web/Discord fallback) into MainActivity
   if (!next.includes('android:scheme="takt"') && next.includes('</activity>')) {
     const deepLinkFilter = `            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -260,14 +261,23 @@ export function patchManifestContent(content) {
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="takt" android:host="auth" />
                 <data android:scheme="klyx" android:host="auth" />
+                <data android:scheme="com.klyx.music" android:host="auth" android:pathPrefix="/callback" />
             </intent-filter>
         </activity>`;
     next = next.replace('</activity>', deepLinkFilter);
-  } else if (next.includes('android:scheme="takt"') && !next.includes('android:scheme="klyx"')) {
-    next = next.replace(
-      '<data android:scheme="takt" android:host="auth" />',
-      '<data android:scheme="takt" android:host="auth" />\n                <data android:scheme="klyx" android:host="auth" />'
-    );
+  } else {
+    if (next.includes('android:scheme="takt"') && !next.includes('android:scheme="klyx"')) {
+      next = next.replace(
+        '<data android:scheme="takt" android:host="auth" />',
+        '<data android:scheme="takt" android:host="auth" />\n                <data android:scheme="klyx" android:host="auth" />'
+      );
+    }
+    if (next.includes('android:scheme="klyx"') && !next.includes('android:scheme="com.klyx.music"')) {
+      next = next.replace(
+        '<data android:scheme="klyx" android:host="auth" />',
+        '<data android:scheme="klyx" android:host="auth" />\n                <data android:scheme="com.klyx.music" android:host="auth" android:pathPrefix="/callback" />'
+      );
+    }
   }
 
   return next;

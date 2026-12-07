@@ -973,6 +973,169 @@ export const supabase = {
     },
 
     /**
+     * Native One-Tap Sign-In with Google ID Token (Android Credential Manager / iOS Google Sign-In SDK).
+     * Exchanges the native OIDC `idToken` directly with Supabase GoTrue without opening Chrome Custom Tabs.
+     */
+    async signInWithIdToken(
+      params: {
+        provider: 'google' | 'apple';
+        token: string;
+        nonce?: string;
+        access_token?: string;
+      },
+      env?: Record<string, string | undefined>
+    ): Promise<{ data: { session: SupabaseAuthSession | null }; error: string | null }> {
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        const msg = 'Supabase belum dikonfigurasi pada build ini.';
+        recordAuthDiagError('signInWithIdToken', 'NO_CONFIG', msg);
+        return { data: { session: null }, error: msg };
+      }
+      const cleanToken = params.token?.trim();
+      if (!cleanToken) {
+        const msg = 'ID token Google tidak valid.';
+        recordAuthDiagError('signInWithIdToken', 'MISSING_ID_TOKEN', msg);
+        return { data: { session: null }, error: msg };
+      }
+
+      try {
+        const body: Record<string, string> = {
+          provider: params.provider,
+          id_token: cleanToken,
+        };
+        if (params.nonce) body.nonce = params.nonce;
+        if (params.access_token) body.access_token = params.access_token;
+
+        const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=id_token`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const msg = errText.slice(0, 160) || `Gagal masuk dengan ID token (HTTP ${res.status}).`;
+          recordAuthDiagError('signInWithIdToken', `HTTP_${res.status}`, msg);
+          return { data: { session: null }, error: msg };
+        }
+        const session = (await res.json()) as SupabaseAuthSession;
+        if (!session?.access_token || !session?.user?.id) {
+          const msg = 'Respons sesi Supabase tidak lengkap.';
+          recordAuthDiagError('signInWithIdToken', 'INCOMPLETE_SESSION', msg);
+          return { data: { session: null }, error: msg };
+        }
+        if (!session.expires_at) {
+          session.expires_at = Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+        }
+        await persistSessionTokens(session, params.provider === 'google' ? 'google' : undefined);
+        clearAuthDiagError();
+        notifyAuthState('SIGNED_IN', session);
+        const meta = extractProfileMetaFromSession(session);
+        void upsertOwnProfile(meta.id, {
+          username: meta.username,
+          display_name: meta.name,
+          avatar_url: meta.avatarUrl,
+        });
+        return { data: { session }, error: null };
+      } catch {
+        const msg = 'Koneksi gagal saat verifikasi ID token Google.';
+        recordAuthDiagError('signInWithIdToken', 'NETWORK_ERROR', msg);
+        return { data: { session: null }, error: msg };
+      }
+    },
+
+    /**
+     * Links an external OAuth identity to an existing Supabase user/guest session (GoTrue Identity Linking).
+     */
+    async linkIdentity(
+      params: {
+        provider: 'google' | 'discord' | 'spotify';
+        options?: {
+          redirectTo?: string;
+          scopes?: string;
+          queryParams?: Record<string, string>;
+          skipBrowserRedirect?: boolean;
+        };
+      },
+      env?: Record<string, string | undefined>
+    ): Promise<{ data: { url: string; provider: string } | null; error: string | null }> {
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        return { data: null, error: 'Supabase belum dikonfigurasi pada build ini.' };
+      }
+      const accessToken = await getValidAccessToken(env);
+      if (!accessToken) {
+        return { data: null, error: 'Tidak ada sesi aktif untuk ditautkan.' };
+      }
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo =
+        params.options?.redirectTo ||
+        (isNative ? 'com.klyx.music://auth/callback' : 'https://klyxmusic.vercel.app/auth/callback');
+
+      const pkce = await createSupabasePkce();
+      await savePendingPkce({
+        verifier: pkce.verifier,
+        state: pkce.state,
+        provider: params.provider,
+        redirectTo,
+        createdAt: Date.now(),
+        kind: 'supabase',
+      });
+
+      const query = new URLSearchParams({
+        provider: params.provider,
+        redirect_to: redirectTo,
+        code_challenge: pkce.challenge,
+        code_challenge_method: 's256',
+        state: pkce.state,
+        skip_http_redirect: 'true',
+      });
+      if (params.options?.scopes) query.set('scopes', params.options.scopes);
+      if (params.options?.queryParams) {
+        for (const [k, v] of Object.entries(params.options.queryParams)) {
+          if (v) query.set(k, v);
+        }
+      }
+
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/user/identities/authorize?${query.toString()}`, {
+          method: 'GET',
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${accessToken}`,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          const msg = text.slice(0, 160) || `Gagal menautkan akun (HTTP ${res.status}).`;
+          recordAuthDiagError('linkIdentity', `HTTP_${res.status}`, msg);
+          return { data: null, error: msg };
+        }
+        const json = (await res.json().catch(() => null)) as { url?: string } | null;
+        const url = json?.url;
+        if (!url) {
+          return { data: null, error: 'URL penautan identitas tidak dikembalikan server.' };
+        }
+        if (!params.options?.skipBrowserRedirect && typeof window !== 'undefined') {
+          if (isNative) {
+            await Browser.open({ url, presentationStyle: 'popover' });
+          } else {
+            window.location.assign(url);
+          }
+        }
+        return { data: { url, provider: params.provider }, error: null };
+      } catch {
+        const msg = 'Koneksi gagal saat menautkan akun.';
+        recordAuthDiagError('linkIdentity', 'NETWORK_ERROR', msg);
+        return { data: null, error: msg };
+      }
+    },
+
+    /**
      * Email & Password sign-in via Supabase GoTrue password grant.
      */
     async signInWithPassword(

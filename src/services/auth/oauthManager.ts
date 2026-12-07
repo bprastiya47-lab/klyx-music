@@ -1,4 +1,5 @@
-import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../social/supabaseClient';
 import { scanImageFileMagicBytes } from '../security/mediaFileGuard';
 import { clearAllVaultTokens, saveOAuthToken } from './tokenVault';
-import { notifyAuthProviderLinked } from './authState';
+import { getAuthStateSnapshot, notifyAuthProviderLinked } from './authState';
 import { BRAND, isAcceptedNativeScheme, OAUTH_NATIVE_SCHEME } from '../../brand/brand';
 
 /**
@@ -289,6 +290,188 @@ function isElectronDesktop(): boolean {
 
 export const DEFAULT_SPOTIFY_PRODUCTION_ORIGIN = 'https://klyxmusic.vercel.app';
 export const DEFAULT_SPOTIFY_PRODUCTION_REDIRECT_URI = `${DEFAULT_SPOTIFY_PRODUCTION_ORIGIN}/auth/callback`;
+export const NATIVE_OAUTH_DEEP_LINK_URI = 'com.klyx.music://auth/callback';
+
+interface NativeGoogleCredentialPlugin {
+  signIn?(options?: { clientId?: string; nonce?: string; scopes?: string[] }): Promise<{
+    idToken?: string;
+    authentication?: { idToken?: string; accessToken?: string };
+    accessToken?: string;
+    email?: string;
+    name?: string;
+    imageUrl?: string;
+  }>;
+  signInWithGoogleIdToken?(options?: { clientId?: string; nonce?: string }): Promise<{
+    idToken?: string;
+    accessToken?: string;
+  }>;
+}
+
+const NativeGoogleAuthPlugin = registerPlugin<NativeGoogleCredentialPlugin>('GoogleAuth');
+const NativeKlyxGoogleAuthPlugin = registerPlugin<NativeGoogleCredentialPlugin>('KlyxGoogleAuth');
+
+/**
+ * Checks whether a callback URL belongs to KLYX's accepted native deep-link schemes
+ * (`com.klyx.music://auth/callback`, `klyx://auth`, `takt://auth`) or web `/auth/callback`.
+ */
+export function isAcceptedOAuthDeepLink(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+    if (scheme === 'com.klyx.music') {
+      return parsed.hostname === 'auth' && (parsed.pathname === '/callback' || parsed.pathname === '' || parsed.pathname === '/');
+    }
+    if (isAcceptedNativeScheme(scheme)) {
+      return parsed.hostname === 'auth' || parsed.pathname.endsWith('/auth/callback');
+    }
+    return parsed.pathname.endsWith('/auth/callback');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Invokes Native Google Credential Manager / Google Auth SDK on Android/iOS to retrieve
+ * an OIDC `idToken` without launching an external Chrome Custom Tab.
+ */
+export async function requestNativeGoogleIdToken(options?: {
+  clientId?: string;
+  nonce?: string;
+}): Promise<{ idToken: string; accessToken?: string } | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+
+  const tryPlugin = async (
+    plugin: NativeGoogleCredentialPlugin | null | undefined,
+    pluginName: string
+  ): Promise<{ idToken: string; accessToken?: string } | null> => {
+    if (!plugin) return null;
+    try {
+      if (typeof Capacitor.isPluginAvailable === 'function' && !Capacitor.isPluginAvailable(pluginName)) {
+        return null;
+      }
+      if (typeof plugin.signIn === 'function') {
+        const res = await plugin.signIn({
+          clientId: options?.clientId,
+          nonce: options?.nonce,
+          scopes: ['profile', 'email'],
+        });
+        const idToken = res?.idToken || res?.authentication?.idToken;
+        if (idToken && idToken.trim()) {
+          return {
+            idToken: idToken.trim(),
+            accessToken: res?.accessToken || res?.authentication?.accessToken,
+          };
+        }
+      }
+      if (typeof plugin.signInWithGoogleIdToken === 'function') {
+        const res = await plugin.signInWithGoogleIdToken({
+          clientId: options?.clientId,
+          nonce: options?.nonce,
+        });
+        if (res?.idToken && res.idToken.trim()) {
+          return { idToken: res.idToken.trim(), accessToken: res.accessToken };
+        }
+      }
+    } catch {
+      // Native Credential Manager canceled or unavailable
+    }
+    return null;
+  };
+
+  // Prefer Capacitor GoogleAuth / Credential Manager plugin, then custom KlyxGoogleAuth bridge
+  const fromGoogleAuth = await tryPlugin(NativeGoogleAuthPlugin, 'GoogleAuth');
+  if (fromGoogleAuth) return fromGoogleAuth;
+
+  const fromKlyxAuth = await tryPlugin(NativeKlyxGoogleAuthPlugin, 'KlyxGoogleAuth');
+  if (fromKlyxAuth) return fromKlyxAuth;
+
+  // Fallback to window.Capacitor.Plugins bridge if injected directly by native shell
+  if (typeof window !== 'undefined') {
+    const capPlugins = (
+      window as unknown as { Capacitor?: { Plugins?: Record<string, NativeGoogleCredentialPlugin> } }
+    ).Capacitor?.Plugins;
+    if (capPlugins) {
+      for (const name of ['GoogleAuth', 'KlyxGoogleAuth', 'TaktPlayer']) {
+        const p = capPlugins[name];
+        if (!p) continue;
+        try {
+          const fn = p.signInWithGoogleIdToken || p.signIn;
+          if (typeof fn === 'function') {
+            const res = await fn({ clientId: options?.clientId, nonce: options?.nonce });
+            const idToken =
+              (res as { idToken?: string; authentication?: { idToken?: string } })?.idToken ||
+              (res as { authentication?: { idToken?: string } })?.authentication?.idToken;
+            if (idToken && idToken.trim()) {
+              return { idToken: idToken.trim(), accessToken: (res as { accessToken?: string })?.accessToken };
+            }
+          }
+        } catch {
+          // Continue probing next bridge
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Direct Native One-Tap Google login: obtains an `idToken` from Android Credential Manager /
+ * iOS Google Auth SDK and exchanges it directly with `supabase.auth.signInWithIdToken`
+ * without opening an external Chrome Custom Tab.
+ */
+export async function signInWithNativeGoogleOneTap(
+  envOverride?: Record<string, string | undefined>
+): Promise<{
+  completed: boolean;
+  profile?: UserAuthProfile;
+  error?: string;
+  unavailable?: boolean;
+}> {
+  const env =
+    envOverride ||
+    (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
+  if (!Capacitor.isNativePlatform()) {
+    return { completed: false, unavailable: true };
+  }
+  if (!isSupabaseConfigured(env)) {
+    return { completed: false, unavailable: true };
+  }
+
+  const clientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
+  const nativeToken = await requestNativeGoogleIdToken({ clientId });
+  if (!nativeToken?.idToken) {
+    return { completed: false, unavailable: true };
+  }
+
+  const { data, error } = await supabase.auth.signInWithIdToken(
+    {
+      provider: 'google',
+      token: nativeToken.idToken,
+      access_token: nativeToken.accessToken,
+    },
+    env
+  );
+
+  if (error || !data.session) {
+    return {
+      completed: false,
+      error: error || 'Gagal verifikasi One-Tap Google dengan Supabase.',
+    };
+  }
+
+  const existingProfile = loadUserAuthProfile();
+  const meta = extractProfileMetaFromSession(data.session);
+  const nextProfile: UserAuthProfile = {
+    name: meta.name,
+    email: meta.email,
+    avatarUrl: meta.avatarUrl,
+    providers: { ...(existingProfile?.providers || {}), google: true },
+    syncedAt: Date.now(),
+  };
+  saveUserAuthProfile(nextProfile);
+  return { completed: true, profile: nextProfile };
+}
 
 /**
  * Only returns true on Vercel branch preview subdomains (`*-git-*.vercel.app`).
@@ -383,7 +566,7 @@ async function openExternalOAuthUrl(url: string, isNative: boolean): Promise<{ o
 export async function startOAuthLogin(
   provider: 'google' | 'discord' | 'spotify',
   options?: { googleExtraScope?: 'locker' | 'youtube' }
-): Promise<{ started: boolean; message?: string }> {
+): Promise<{ started: boolean; completed?: boolean; profile?: UserAuthProfile; message?: string }> {
   const env =
     typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {};
   const isNative = Capacitor.isNativePlatform();
@@ -398,11 +581,29 @@ export async function startOAuthLogin(
   }
 
   const redirectUri = getOAuthRedirectUri(isNative, isElectron);
+  const nativeCallbackUri = isNative ? NATIVE_OAUTH_DEEP_LINK_URI : redirectUri;
   const spotifyRedirectUri = getSpotifyOAuthRedirectUri(isNative, isElectron, env);
 
   if (provider === 'google') {
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
     const supabaseReady = isSupabaseConfigured(env);
+
+    // 1. NATIVE ONE-TAP FIRST (Android/iOS): Use Native Google Credential Manager / Auth SDK
+    // directly with `supabase.auth.signInWithIdToken` — eliminates Chrome Custom Tab redirect loops.
+    if (isNative && supabaseReady && !options?.googleExtraScope) {
+      const oneTap = await signInWithNativeGoogleOneTap(env);
+      if (oneTap.completed && oneTap.profile) {
+        return {
+          started: true,
+          completed: true,
+          profile: oneTap.profile,
+          message: `Berhasil masuk sebagai ${oneTap.profile.name}.`,
+        };
+      }
+      if (oneTap.error && !oneTap.unavailable) {
+        return { started: false, message: oneTap.error };
+      }
+    }
 
     let loginHint: string | undefined;
     if (isNative) {
@@ -428,7 +629,7 @@ export async function startOAuthLogin(
       const res = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: redirectUri,
+          redirectTo: isNative ? nativeCallbackUri : redirectUri,
           scopes: scopes.join(' '),
           queryParams,
         },
@@ -451,14 +652,14 @@ export async function startOAuthLogin(
       provider: 'google',
       verifier: pkce.verifier,
       state: pkce.state,
-      redirectTo: redirectUri,
+      redirectTo: isNative ? nativeCallbackUri : redirectUri,
       createdAt: Date.now(),
       kind: 'standalone',
     });
 
     const url = buildGoogleOAuthUrl({
       clientId: googleClientId,
-      redirectUri,
+      redirectUri: isNative ? nativeCallbackUri : redirectUri,
       pkce,
       extraScope: options?.googleExtraScope,
       loginHint,
@@ -477,7 +678,7 @@ export async function startOAuthLogin(
     const res = await supabase.auth.signInWithOAuth({
       provider: 'discord',
       options: {
-        redirectTo: redirectUri,
+        redirectTo: isNative ? nativeCallbackUri : redirectUri,
         scopes: 'identify email',
       },
     });
@@ -569,7 +770,141 @@ export async function startLinkProvider(
 }
 
 /**
- * Handles OAuth redirects from root `/`, `/auth/callback`, Android Custom Tabs `takt://auth`,
+ * Upgrades a Guest user to a full KLYX account using `supabase.auth.linkIdentity()`
+ * when an anonymous/active Supabase session exists, or seamless Native One-Tap / OAuth fallback,
+ * then emits `klyx:guest-upgraded` so local playlists & listening history sync immediately.
+ */
+export async function upgradeGuestToAccount(
+  provider: 'google' | 'discord' | 'spotify',
+  options?: {
+    onLocalDataSync?: () => Promise<void> | void;
+    envOverride?: Record<string, string | undefined>;
+  }
+): Promise<{
+  upgraded: boolean;
+  started: boolean;
+  linkedViaIdentity?: boolean;
+  profile?: UserAuthProfile;
+  message?: string;
+}> {
+  const env =
+    options?.envOverride ||
+    (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
+  const isNative = Capacitor.isNativePlatform();
+  const redirectTo = isNative ? NATIVE_OAUTH_DEEP_LINK_URI : getOAuthRedirectUri(false, isElectronDesktop());
+
+  const triggerLocalSync = async () => {
+    try {
+      await options?.onLocalDataSync?.();
+    } catch {
+      // Non-fatal; local guest data remains safely stored in localStorage/IndexedDB
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('klyx:guest-upgraded', {
+          detail: { provider, upgradedAt: Date.now() },
+        })
+      );
+    }
+  };
+
+  // Attempt Supabase identity linking if an active session (e.g. anonymous guest session) exists
+  const authSnap = getAuthStateSnapshot();
+  if (isSupabaseConfigured(env) && authSnap.session?.access_token) {
+    const linked = await supabase.auth.linkIdentity(
+      {
+        provider,
+        options: { redirectTo },
+      },
+      env
+    );
+    if (!linked.error && linked.data?.url) {
+      await triggerLocalSync();
+      return {
+        upgraded: true,
+        started: true,
+        linkedViaIdentity: true,
+        message: 'Akun tamu ditautkan — playlist & riwayat lokal segera disinkronkan.',
+      };
+    }
+  }
+
+  // Otherwise run normal login (Native Google One-Tap on Android/iOS or PKCE OAuth)
+  const res = await startOAuthLogin(provider);
+  if (res.completed && res.profile) {
+    await triggerLocalSync();
+    return {
+      upgraded: true,
+      started: true,
+      profile: res.profile,
+      message: `Akun tamu ditingkatkan ke ${res.profile.name} — playlist & riwayat lokal disinkronkan.`,
+    };
+  }
+  if (res.started) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('klyx:guest-upgrade-pending', {
+          detail: { provider, startedAt: Date.now() },
+        })
+      );
+    }
+    return {
+      upgraded: false,
+      started: true,
+      message: res.message || 'Melanjutkan penautan akun tamu...',
+    };
+  }
+
+  return {
+    upgraded: false,
+    started: false,
+    message: res.message || 'Gagal meningkatkan akun tamu.',
+  };
+}
+
+/**
+ * Registers a native Capacitor `appUrlOpen` + cold-start `getLaunchUrl` listener
+ * that intercepts `com.klyx.music://auth/callback`, `klyx://auth`, and `takt://auth`
+ * callbacks, extracts tokens/PKCE code, and automatically closes Chrome Custom Tabs.
+ */
+export function registerNativeAuthDeepLinkListener(
+  onHandled: (result: { handled: boolean; profile?: UserAuthProfile; message?: string; error?: boolean }) => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => {};
+
+  const dispatch = (url?: string | null) => {
+    if (!url) return;
+    if (!isAcceptedOAuthDeepLink(url) && !url.includes('code=') && !url.includes('access_token=')) {
+      return;
+    }
+    void handleOAuthCallback(url).then((res) => {
+      if (res.handled) onHandled(res);
+    });
+  };
+
+  void CapApp.getLaunchUrl()
+    .then((launch) => dispatch(launch?.url))
+    .catch(() => {});
+
+  let handle: { remove: () => Promise<void> } | null = null;
+  let disposed = false;
+  void CapApp.addListener('appUrlOpen', ({ url }) => dispatch(url)).then((h) => {
+    if (disposed) {
+      void h.remove();
+    } else {
+      handle = h;
+    }
+  });
+
+  return () => {
+    disposed = true;
+    void handle?.remove();
+  };
+}
+
+/**
+ * Handles OAuth redirects from root `/`, `/auth/callback`, Android/iOS Custom Tabs
+ * (`com.klyx.music://auth/callback`, `klyx://auth`, `takt://auth`),
  * and Electron custom protocol `takt://auth`.
  * Enforces PKCE verifier & state checks (R7, R8, R26).
  */
@@ -585,12 +920,16 @@ export async function handleOAuthCallback(
   }
 
   const isCallbackPath =
-    parsedUrl.pathname.endsWith('/auth/callback') || isAcceptedNativeScheme(parsedUrl.protocol);
+    parsedUrl.pathname.endsWith('/auth/callback') ||
+    isAcceptedOAuthDeepLink(urlStr) ||
+    isAcceptedNativeScheme(parsedUrl.protocol);
   const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
   const queryParams = parsedUrl.searchParams;
 
-  const accessTokenFromHash = hashParams.get('access_token');
-  const code = queryParams.get('code');
+  // Support access_token & refresh_token in either URL hash or query parameters (deep-link callbacks)
+  const accessTokenFromHash = hashParams.get('access_token') || queryParams.get('access_token');
+  const effectiveTokenParams = hashParams.get('access_token') ? hashParams : queryParams;
+  const code = queryParams.get('code') || hashParams.get('code');
   const state = queryParams.get('state') || hashParams.get('state');
   const oauthError = queryParams.get('error') || hashParams.get('error');
 
@@ -640,10 +979,10 @@ export async function handleOAuthCallback(
     (typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : {});
   const existingProfile = loadUserAuthProfile();
 
-  // Case 1: Supabase / Implicit hash access_token (#access_token=...)
+  // Case 1: Supabase / Implicit hash or deep-link query access_token (#access_token=... or ?access_token=...)
   if (accessTokenFromHash) {
     if (isSupabaseConfigured(env)) {
-      const { data, error } = await supabase.auth.setSessionFromHash(hashParams, env);
+      const { data, error } = await supabase.auth.setSessionFromHash(effectiveTokenParams, env);
       if (data.session) {
         const meta = extractProfileMetaFromSession(data.session);
         const nextProfile: UserAuthProfile = {

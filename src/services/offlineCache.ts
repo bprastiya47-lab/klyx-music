@@ -498,3 +498,184 @@ export async function downloadAudioWithMirrorRotation(
     mirrorUsed: 'metadata-lyrics-fallback',
   };
 }
+
+// =============================================================================
+// PREDICTIVE SMART OFFLINE CACHE (AUTO-CACHE TOP 10 MOST PLAYED ON WI-FI)
+// =============================================================================
+
+export interface PlayFrequencyRecord {
+  track: Track;
+  playCount: number;
+  lastPlayedAtMs?: number;
+}
+
+export interface PredictiveCacheResult {
+  started: boolean;
+  skippedReason?: 'not-wifi' | 'save-data' | 'empty-history' | 'aborted';
+  evaluatedCount: number;
+  cachedTrackIds: string[];
+  alreadyCachedIds: string[];
+  failedTrackIds: string[];
+}
+
+interface NetworkInfoLike {
+  type?: string;
+  effectiveType?: string;
+  saveData?: boolean;
+}
+
+/**
+ * Checks whether the current network is Wi-Fi / Ethernet (unmetered) and Data Saver is OFF.
+ */
+export function isWifiOrUnmeteredConnection(
+  navOverride?: { onLine?: boolean; connection?: NetworkInfoLike }
+): boolean {
+  const nav =
+    navOverride ??
+    (typeof navigator !== 'undefined'
+      ? (navigator as unknown as { onLine?: boolean; connection?: NetworkInfoLike })
+      : undefined);
+  if (!nav) return false;
+  if (nav.onLine === false) return false;
+  const conn = nav.connection;
+  if (!conn) return true; // Desktop/Safari without Network Information API assumes unmetered when online
+  if (conn.saveData) return false;
+  if (conn.type) {
+    return conn.type === 'wifi' || conn.type === 'ethernet';
+  }
+  // When only `effectiveType` is exposed (e.g. Chrome desktop), allow 4g when saveData is false
+  return conn.effectiveType === '4g' || !conn.effectiveType;
+}
+
+/**
+ * Ranks user play history and returns the top N (default 10) most frequently played tracks.
+ */
+export function selectTopFrequentTracks(
+  history: ReadonlyArray<PlayFrequencyRecord>,
+  maxCount = 10
+): Track[] {
+  const safeLimit = Math.max(1, Math.min(25, Math.floor(maxCount)));
+  const merged = new Map<string, { track: Track; score: number; lastPlayedAtMs: number }>();
+
+  for (const item of history) {
+    if (!item?.track?.id) continue;
+    const prev = merged.get(item.track.id);
+    const count = Math.max(1, Number(item.playCount) || 1);
+    const recency = Number(item.lastPlayedAtMs) || 0;
+    if (prev) {
+      prev.score += count;
+      prev.lastPlayedAtMs = Math.max(prev.lastPlayedAtMs, recency);
+    } else {
+      merged.set(item.track.id, { track: item.track, score: count, lastPlayedAtMs: recency });
+    }
+  }
+
+  return Array.from(merged.values())
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.lastPlayedAtMs - a.lastPlayedAtMs;
+    })
+    .slice(0, safeLimit)
+    .map((entry) => entry.track);
+}
+
+/**
+ * Background Predictive Smart Offline Cache runner:
+ * Automatically caches up to Top 10 most-played tracks sequentially when connected to Wi-Fi,
+ * skipping tracks already present in Offline Deck and aborting cleanly if network drops.
+ */
+export async function runPredictiveWifiOfflineCache(options: {
+  playHistory: ReadonlyArray<PlayFrequencyRecord>;
+  maxTracks?: number;
+  quality?: AudioQuality;
+  signal?: AbortSignal;
+  isAlreadyCached: (trackId: string) => Promise<boolean>;
+  persistTrack: (track: Track, result: OfflineAudioDownloadResult) => Promise<void>;
+  downloader?: typeof downloadAudioWithMirrorRotation;
+  networkOverride?: { onLine?: boolean; connection?: NetworkInfoLike };
+  onTrackProgress?: (track: Track, percent: number) => void;
+}): Promise<PredictiveCacheResult> {
+  if (options.signal?.aborted) {
+    return {
+      started: false,
+      skippedReason: 'aborted',
+      evaluatedCount: 0,
+      cachedTrackIds: [],
+      alreadyCachedIds: [],
+      failedTrackIds: [],
+    };
+  }
+
+  const nav = options.networkOverride;
+  if (nav?.connection?.saveData) {
+    return {
+      started: false,
+      skippedReason: 'save-data',
+      evaluatedCount: 0,
+      cachedTrackIds: [],
+      alreadyCachedIds: [],
+      failedTrackIds: [],
+    };
+  }
+
+  if (!isWifiOrUnmeteredConnection(nav)) {
+    return {
+      started: false,
+      skippedReason: 'not-wifi',
+      evaluatedCount: 0,
+      cachedTrackIds: [],
+      alreadyCachedIds: [],
+      failedTrackIds: [],
+    };
+  }
+
+  const candidates = selectTopFrequentTracks(options.playHistory, options.maxTracks ?? 10);
+  if (candidates.length === 0) {
+    return {
+      started: false,
+      skippedReason: 'empty-history',
+      evaluatedCount: 0,
+      cachedTrackIds: [],
+      alreadyCachedIds: [],
+      failedTrackIds: [],
+    };
+  }
+
+  const cachedTrackIds: string[] = [];
+  const alreadyCachedIds: string[] = [];
+  const failedTrackIds: string[] = [];
+  const dl = options.downloader ?? downloadAudioWithMirrorRotation;
+  const quality: AudioQuality = options.quality ?? 'normal';
+
+  for (const track of candidates) {
+    if (options.signal?.aborted) break;
+    if (!isWifiOrUnmeteredConnection(nav)) break;
+
+    const exists = await options.isAlreadyCached(track.id).catch(() => false);
+    if (exists) {
+      alreadyCachedIds.push(track.id);
+      continue;
+    }
+
+    try {
+      const result = await dl(
+        track,
+        quality,
+        (pct) => options.onTrackProgress?.(track, pct),
+        options.signal
+      );
+      await options.persistTrack(track, result);
+      cachedTrackIds.push(track.id);
+    } catch {
+      failedTrackIds.push(track.id);
+    }
+  }
+
+  return {
+    started: true,
+    evaluatedCount: candidates.length,
+    cachedTrackIds,
+    alreadyCachedIds,
+    failedTrackIds,
+  };
+}

@@ -1,8 +1,10 @@
 package __TAKT_PACKAGE__;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -161,6 +163,31 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent == null) return;
+        setIntent(intent);
+        Uri data = intent.getData();
+        if (data != null && isKlyxAuthDeepLink(data)) {
+            Log.i(TAG, "Captured OAuth deep-link callback scheme=" + data.getScheme());
+            if (this.bridge != null) {
+                this.bridge.onNewIntent(intent);
+            }
+        }
+    }
+
+    private static boolean isKlyxAuthDeepLink(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) return false;
+        if (!"auth".equalsIgnoreCase(host)) return false;
+        return "com.klyx.music".equalsIgnoreCase(scheme)
+            || "klyx".equalsIgnoreCase(scheme)
+            || "takt".equalsIgnoreCase(scheme);
     }
 
     @Override

@@ -490,6 +490,54 @@ export async function deleteOAuthToken(provider: TokenProvider): Promise<void> {
   await deleteRawVaultEntry(provider);
 }
 
+/**
+ * Restores persisted Supabase token from the encrypted vault at startup and triggers
+ * an automatic silent refresh when the access token is expired or within `refreshMarginMs`
+ * of expiration — ensuring sessions stay alive before `EntryGateScreen` renders.
+ */
+export async function restoreAndRefreshSupabaseToken(
+  refreshFn: () => Promise<{ accessToken: string; refreshToken?: string; expiresAtMs: number } | null>,
+  refreshMarginMs = 60_000
+): Promise<{
+  token: StoredOAuthToken | null;
+  refreshed: boolean;
+  offlinePreserved: boolean;
+}> {
+  const stored = await getOAuthToken('supabase').catch(() => null);
+  if (!stored) {
+    return { token: null, refreshed: false, offlinePreserved: false };
+  }
+
+  const needsRefresh = stored.expiresAtMs <= Date.now() + refreshMarginMs;
+  if (!needsRefresh) {
+    return { token: stored, refreshed: false, offlinePreserved: false };
+  }
+
+  if (!stored.refreshToken) {
+    if (stored.expiresAtMs > Date.now()) {
+      return { token: stored, refreshed: false, offlinePreserved: false };
+    }
+    return { token: null, refreshed: false, offlinePreserved: false };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { token: stored, refreshed: false, offlinePreserved: true };
+  }
+
+  try {
+    const next = await refreshFn();
+    if (next?.accessToken) {
+      await saveOAuthToken('supabase', next);
+      return { token: next, refreshed: true, offlinePreserved: false };
+    }
+  } catch {
+    // Preserve stored refreshable token on transient network failures
+    return { token: stored, refreshed: false, offlinePreserved: true };
+  }
+
+  return { token: stored, refreshed: false, offlinePreserved: false };
+}
+
 export async function clearAllVaultTokens(): Promise<void> {
   memoryVault.clear();
   const primary = resolvePrimaryBackend();

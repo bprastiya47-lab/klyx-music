@@ -1085,7 +1085,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col overflow-hidden overscroll-contain"
+            className="fixed inset-0 z-50 isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col overflow-hidden overflow-x-hidden max-w-[100vw] w-full overscroll-contain overscroll-x-none"
             role="dialog"
             aria-modal="true"
             aria-label={t.nowPlayingTitle}
@@ -1152,8 +1152,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               </button>
             </header>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar px-5 sm:px-6 py-6 pb-12">
-              <div className="max-w-[460px] lg:max-w-[1040px] mx-auto lg:grid lg:grid-cols-12 lg:gap-10 lg:items-start space-y-6 lg:space-y-0">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none max-w-full w-full no-scrollbar px-5 sm:px-6 py-6 pb-12">
+              <div className="max-w-[460px] lg:max-w-[1040px] mx-auto w-full min-w-0 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-start space-y-6 lg:space-y-0">
                 {/* LEFT COLUMN: Clean Square Artwork + Title/Like + Seekbar + Transport + 4-Icon Bar */}
                 <div className="lg:col-span-5 space-y-6">
                   {/* 2. Large Square Artwork (Audio Mode renders ONLY crisp high-res artwork, zero YouTube controls) */}
@@ -1635,24 +1635,61 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 </div>
 
                 {/* 7. SOLID ELEVATED LYRICS & CHORD CARD (Right Column) */}
-                <div className="lg:col-span-7">
-                  <div className="bg-[#131615] border border-white/10 rounded-2xl p-6 flex flex-col shadow-2xl">
-                    {/* Card Header: Title + Chord/Capo + Visualizer + Fullscreen */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 whitespace-nowrap">
-                          Lirik &amp; Chord
-                        </h3>
-                        {enhancedSampleLineCount > 0 && (
-                          <span className="text-[11px] font-medium text-zinc-400 whitespace-nowrap">
-                            · Karaoke
-                          </span>
-                        )}
+                <div className="lg:col-span-7 min-w-0 w-full">
+                  <div className="bg-[#131615] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col shadow-2xl min-w-0 w-full overflow-hidden">
+                    {/* Card Header — 2-Row Anti-Overflow Structure */}
+                    <div className="flex flex-col gap-3 pb-4 mb-4 border-b border-white/10 min-w-0 w-full">
+                      {/* Row 1 (Static): LIRIK & CHORD title left · Visualizer & Layar Penuh right */}
+                      <div className="flex justify-between items-center gap-2 min-w-0 w-full">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 whitespace-nowrap">
+                            Lirik &amp; Chord
+                          </h3>
+                          {enhancedSampleLineCount > 0 && (
+                            <span className="text-[11px] font-medium text-zinc-400 whitespace-nowrap truncate">
+                              · Karaoke
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              setVisualizerFullscreen(true);
+                            }}
+                            aria-label="Buka Visualizer"
+                            className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                          >
+                            <AudioLines className="w-3.5 h-3.5 text-[#B8F21D]" />
+                            <span>Visualizer</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              setLyricsFullscreen(true);
+                            }}
+                            aria-label="Perluas lirik layar penuh"
+                            className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                          >
+                            <Maximize2 className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Layar Penuh</span>
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {/* Row 2 (Internal Horizontal Scroll Strip): Sync (-0.5s / Sync / +0.5s) + Chord & Capo */}
+                      <div
+                        className="flex items-center gap-2 overflow-x-auto no-scrollbar overscroll-x-contain w-full min-w-0 pb-0.5"
+                        style={{ touchAction: 'pan-x' }}
+                        role="toolbar"
+                        aria-label="Kontrol sinkronisasi lirik dan chord"
+                      >
                         {/* Per-Track Lyric Sync Calibration Pills (-0.5s / Sync 0.0s / +0.5s) */}
-                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-1.5 py-1 text-[11px] font-mono tabular-nums">
+                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-1.5 py-1 text-[11px] font-mono tabular-nums shrink-0">
                           <button
                             type="button"
                             onClick={() => {
@@ -1660,7 +1697,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               player.adjustLyricOffset(-500);
                             }}
                             aria-label="Majukan lirik 0.5 detik"
-                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer"
+                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
                           >
                             -0.5s
                           </button>
@@ -1672,7 +1709,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             }}
                             title="Reset offset lirik ke 0.0s"
                             aria-label="Reset offset lirik"
-                            className={`px-2 h-6 rounded-md font-bold cursor-pointer whitespace-nowrap ${
+                            className={`px-2 h-6 rounded-md font-bold cursor-pointer whitespace-nowrap shrink-0 ${
                               player.lyricOffsetMs !== 0
                                 ? 'bg-[#B8F21D] text-[#060606]'
                                 : 'text-zinc-200 hover:text-white'
@@ -1687,13 +1724,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               player.adjustLyricOffset(500);
                             }}
                             aria-label="Tunda lirik 0.5 detik"
-                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer"
+                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
                           >
                             +0.5s
                           </button>
                         </div>
 
-                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-2 py-1 text-[11px] font-mono tabular-nums">
+                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-2 py-1 text-[11px] font-mono tabular-nums shrink-0">
                           <button
                             type="button"
                             onClick={() => {
@@ -1702,7 +1739,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             }}
                             aria-pressed={showInlineChords}
                             aria-label="Tampilkan atau sembunyikan chord gitar"
-                            className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                            className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                               showInlineChords
                                 ? 'bg-[#B8F21D] text-[#060606]'
                                 : 'text-zinc-200 hover:text-white'
@@ -1718,7 +1755,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               setChordTranspose((v) => v - 1);
                             }}
                             aria-label="Turunkan setengah nada"
-                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer"
+                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
                           >
                             −
                           </button>
@@ -1730,39 +1767,14 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               setChordTranspose((v) => v + 1);
                             }}
                             aria-label="Naikkan setengah nada"
-                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer"
+                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
                           >
                             +
                           </button>
-                          <span className="px-1.5 text-zinc-400 whitespace-nowrap">
+                          <span className="px-1.5 text-zinc-400 whitespace-nowrap shrink-0">
                             Capo {currentCapoFret}
                           </span>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(6);
-                            setVisualizerFullscreen(true);
-                          }}
-                          aria-label="Buka Visualizer"
-                          className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                        >
-                          <AudioLines className="w-3.5 h-3.5 text-[#B8F21D]" />
-                          <span>Visualizer</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(6);
-                            setLyricsFullscreen(true);
-                          }}
-                          aria-label="Perluas lirik layar penuh"
-                          className="w-8 h-8 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-zinc-200 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                        >
-                          <Maximize2 className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
 

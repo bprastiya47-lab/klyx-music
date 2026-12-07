@@ -81,6 +81,87 @@ export function computeSyncedPositionSec(
   return Number((safePos + Math.min(elapsedSec, 15)).toFixed(2));
 }
 
+export const EXPANDED_LINGKAR_REACTIONS = ['❤️', '🔥', '🙌', '🎵', '⚡', '🥹'] as const;
+
+export interface LingkarVoteSkipState {
+  trackId: string;
+  voterIds: string[];
+  requiredVotes: number;
+  triggered: boolean;
+}
+
+/**
+ * Adds a track to the collaborative queue without duplicating an existing queued track ID.
+ */
+export function addCollaborativeQueueItem(
+  queue: readonly LingkarQueueItem[],
+  track: Track,
+  addedBy: string
+): LingkarQueueItem[] {
+  if (queue.some((q) => q.track.id === track.id)) {
+    return [...queue];
+  }
+  return [...queue, trackToLingkarQueueItem(track, addedBy)];
+}
+
+/**
+ * Removes an item from the collaborative queue (allowed for Host/DJ or the member who added it).
+ */
+export function removeCollaborativeQueueItem(
+  queue: readonly LingkarQueueItem[],
+  itemId: string
+): LingkarQueueItem[] {
+  return queue.filter((item) => item.id !== itemId);
+}
+
+/**
+ * Reorders a collaborative queue item from `fromIndex` to `toIndex`.
+ */
+export function reorderCollaborativeQueueItem(
+  queue: readonly LingkarQueueItem[],
+  fromIndex: number,
+  toIndex: number
+): LingkarQueueItem[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= queue.length ||
+    toIndex < 0 ||
+    toIndex >= queue.length ||
+    fromIndex === toIndex
+  ) {
+    return [...queue];
+  }
+  const next = [...queue];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+/**
+ * Toggles a member's vote-skip for the active track and evaluates majority quorum (>= 50% of active listeners).
+ */
+export function toggleVoteSkip(
+  current: LingkarVoteSkipState | null,
+  trackId: string,
+  userId: string,
+  activeMemberCount: number
+): LingkarVoteSkipState {
+  const safeMembers = Math.max(1, activeMemberCount);
+  const requiredVotes = Math.max(1, Math.ceil(safeMembers / 2));
+  const baseVoters = current && current.trackId === trackId ? current.voterIds : [];
+  const hasVoted = baseVoters.includes(userId);
+  const voterIds = hasVoted
+    ? baseVoters.filter((id) => id !== userId)
+    : [...baseVoters, userId];
+
+  return {
+    trackId,
+    voterIds,
+    requiredVotes,
+    triggered: voterIds.length >= requiredVotes,
+  };
+}
+
 /**
  * Adds or toggles an upvote on a shared queue item and sorts descending by votes (FIFO tiebreaker).
  */
@@ -112,6 +193,7 @@ export function computeAutoDuckedVolume(baseVolume: number, anyPeerSpeaking: boo
 export interface LingkarRoomClient {
   broadcastPlayback: (payload: LingkarPlaybackSyncPayload) => void;
   broadcastQueue: (queue: LingkarQueueItem[]) => void;
+  broadcastVoteSkip: (state: LingkarVoteSkipState) => void;
   sendChat: (senderName: string, text: string) => { ok: boolean; error?: string };
   sendReaction: (emoji: string, senderName: string) => void;
   sendVoiceSignal: (signal: Record<string, unknown>) => void;
@@ -126,6 +208,7 @@ export function createLingkarRoomClient(options: {
   onPresence?: (members: LingkarMemberPresence[]) => void;
   onPlaybackSync?: (payload: LingkarPlaybackSyncPayload) => void;
   onQueueSync?: (queue: LingkarQueueItem[]) => void;
+  onVoteSkip?: (state: LingkarVoteSkipState) => void;
   onChat?: (msg: LingkarChatMessage) => void;
   onReaction?: (reaction: LingkarFloatingReaction) => void;
   onVoiceSignal?: (signal: Record<string, unknown>) => void;
@@ -175,6 +258,8 @@ export function createLingkarRoomClient(options: {
           senderName: String(payload.senderName || 'Teman').slice(0, 28),
           createdAtMs: Date.now(),
         });
+      } else if (event === 'vote-skip' && payload.trackId) {
+        options.onVoteSkip?.(payload as unknown as LingkarVoteSkipState);
       } else if (event === 'voice-signal') {
         options.onVoiceSignal?.(payload);
       }
@@ -187,6 +272,9 @@ export function createLingkarRoomClient(options: {
     },
     broadcastQueue: (queue) => {
       channel.sendBroadcast('queue-sync', { queue });
+    },
+    broadcastVoteSkip: (state) => {
+      channel.sendBroadcast('vote-skip', state as unknown as Record<string, unknown>);
     },
     sendChat: (senderName, text) => {
       const checked = sanitizeDmText(text, 280);

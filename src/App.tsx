@@ -514,6 +514,8 @@ export default function App() {
     const isNativeAuthUrl = (u: string): boolean => {
       try {
         const parsed = new URL(u);
+        const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+        if (scheme === 'com.klyx.music' && parsed.hostname === 'auth') return true;
         return isAcceptedNativeScheme(parsed.protocol) && parsed.hostname === 'auth';
       } catch {
         return false;

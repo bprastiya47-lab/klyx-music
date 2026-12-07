@@ -15,5 +15,15 @@
     "backgroundColor": "#0C100D",
     "contentInset": "automatic",
     "allowsLinkPreview": false
+  },
+  "plugins": {
+    "App": {
+      "customUrlSchemes": ["com.klyx.music", "klyx", "takt"],
+      "oauthRedirectUri": "com.klyx.music://auth/callback"
+    },
+    "GoogleAuth": {
+      "scopes": ["profile", "email"],
+      "forceCodeForRefreshToken": false
+    }
   }
 }

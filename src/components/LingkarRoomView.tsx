@@ -24,16 +24,20 @@ import {
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import { generateLingkarRoomCode } from '../services/lingkarProtocol';
 import {
+  addCollaborativeQueueItem,
   computeAutoDuckedVolume,
   computeSyncedPositionSec,
   createLingkarRoomClient,
-  trackToLingkarQueueItem,
+  EXPANDED_LINGKAR_REACTIONS,
+  removeCollaborativeQueueItem,
+  toggleVoteSkip,
   upvoteQueueItem,
   type LingkarChatMessage,
   type LingkarFloatingReaction,
   type LingkarMemberPresence,
   type LingkarQueueItem,
   type LingkarRoomClient,
+  type LingkarVoteSkipState,
 } from '../services/social/lingkarRealtime';
 import { createLingkarRoomDb } from '../services/social/supabaseClient';
 import type { Track } from '../types/music';
@@ -50,7 +54,7 @@ interface LingkarRoomViewProps {
   onInviteFromDm?: (roomCode: string, roomTitle: string) => void;
 }
 
-const FLOAT_EMOJIS = ['❤️', '🔥', '🙌', '🎵'] as const;
+const FLOAT_EMOJIS = EXPANDED_LINGKAR_REACTIONS;
 
 export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
   selfUserId,
@@ -71,6 +75,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
 
   const [members, setMembers] = useState<LingkarMemberPresence[]>([]);
   const [sharedQueue, setSharedQueue] = useState<LingkarQueueItem[]>([]);
+  const [voteSkipState, setVoteSkipState] = useState<LingkarVoteSkipState | null>(null);
   const [chatMessages, setChatMessages] = useState<LingkarChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
@@ -157,6 +162,13 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
         }
       },
       onQueueSync: setSharedQueue,
+      onVoteSkip: (nextSkip) => {
+        setVoteSkipState(nextSkip);
+        if (nextSkip.triggered && isHost) {
+          player.nextTrack();
+          setVoteSkipState(null);
+        }
+      },
       onChat: (msg) => {
         setChatMessages((prev) => [...prev.slice(-60), msg]);
       },
@@ -283,8 +295,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
   };
 
   const handleAddTrackToRoomQueue = (track: Track) => {
-    const item = trackToLingkarQueueItem(track, selfDisplayName);
-    const next = [...sharedQueue, item];
+    const next = addCollaborativeQueueItem(sharedQueue, track, selfDisplayName);
     setSharedQueue(next);
     clientRef.current?.broadcastQueue(next);
   };
@@ -641,16 +652,48 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               <ListMusic className="w-4 h-4 text-[#FFFFFF]" />
               Antrean Bersama ({sharedQueue.length})
             </span>
-            {isHost && sharedQueue.length > 0 && (
-              <button
-                type="button"
-                onClick={handlePlayNextFromQueue}
-                className="h-7 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <SkipForward className="w-3 h-3" />
-                <span>Putar Teratas</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5">
+              {player.currentTrack && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    const nextSkip = toggleVoteSkip(
+                      voteSkipState,
+                      player.currentTrack!.id,
+                      selfUserId,
+                      Math.max(1, members.length)
+                    );
+                    setVoteSkipState(nextSkip);
+                    clientRef.current?.broadcastVoteSkip(nextSkip);
+                    if (nextSkip.triggered && isHost) {
+                      player.nextTrack();
+                      setVoteSkipState(null);
+                    }
+                  }}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    voteSkipState?.voterIds.includes(selfUserId)
+                      ? 'bg-[#B8F21D] text-[#060606]'
+                      : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
+                  }`}
+                >
+                  <SkipForward className="w-3 h-3" />
+                  <span>
+                    Vote Skip ({voteSkipState?.trackId === player.currentTrack.id ? voteSkipState.voterIds.length : 0}/{Math.max(1, Math.ceil(Math.max(1, members.length) / 2))})
+                  </span>
+                </button>
+              )}
+              {isHost && sharedQueue.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handlePlayNextFromQueue}
+                  className="h-7 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <SkipForward className="w-3 h-3" />
+                  <span>Putar Teratas</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -674,18 +717,37 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                         {item.track.artist} · oleh {item.addedBy}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleUpvote(item.id)}
-                      className={`h-8 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                        voted
-                          ? 'bg-[#FFFFFF] text-[#090909]'
-                          : 'bg-white/[0.08] text-white/75 hover:text-[#FFFFFF]'
-                      }`}
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                      <span>{item.votes.length}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleUpvote(item.id)}
+                        className={`h-8 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                          voted
+                            ? 'bg-[#FFFFFF] text-[#090909]'
+                            : 'bg-white/[0.08] text-white/75 hover:text-[#FFFFFF]'
+                        }`}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                        <span>{item.votes.length}</span>
+                      </button>
+                      {(isHost || item.addedBy === selfDisplayName) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(5);
+                            setSharedQueue((prev) => {
+                              const next = removeCollaborativeQueueItem(prev, item.id);
+                              clientRef.current?.broadcastQueue(next);
+                              return next;
+                            });
+                          }}
+                          aria-label={`Hapus ${item.track.title} dari antrean`}
+                          className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-rose-500/25 text-white/60 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })

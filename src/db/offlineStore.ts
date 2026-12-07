@@ -6,9 +6,32 @@ import {
 } from '../services/lyrics/lyricsStore';
 
 const DB_NAME = 'takt_offline_deck_v2';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_META = 'tracks_meta';
 const STORE_BLOBS = 'tracks_blobs';
+const STORE_STUDIO_DRAFTS = 'studio_drafts';
+
+export interface StudioDraftRecord {
+  id: string;
+  trackId: string;
+  trackTitle: string;
+  artist: string;
+  reelsTemplate: string;
+  aspect: string;
+  videoAspect: string;
+  cardFormat: string;
+  layoutPreset: string;
+  filmLut: string;
+  bgBlur: number;
+  vignette: number;
+  filmGrain: number;
+  beatEffect: string;
+  beatIntensity: number;
+  clipLength: 15 | 30 | 60;
+  clipStartSec: number;
+  lyricsText: string;
+  updatedAt: number;
+}
 
 export interface OfflineBlobRecord {
   id: string;
@@ -36,6 +59,9 @@ function openOfflineDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_BLOBS)) {
         db.createObjectStore(STORE_BLOBS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_STUDIO_DRAFTS)) {
+        db.createObjectStore(STORE_STUDIO_DRAFTS, { keyPath: 'id' });
       }
     };
 
@@ -269,5 +295,86 @@ export async function updateOfflineTrackMetadata(
     });
   } catch {
     return false;
+  }
+}
+
+// =============================================================================
+// AUTO-SAVE KLYX STUDIO DRAFTS (IndexedDB `studio_drafts` + memory fallback)
+// =============================================================================
+
+const studioDraftMemoryFallback = new Map<string, StudioDraftRecord>();
+
+export function buildStudioDraftId(trackId: string): string {
+  return `draft:${trackId || 'default'}`;
+}
+
+export async function saveStudioDraft(draft: StudioDraftRecord): Promise<boolean> {
+  const normalized: StudioDraftRecord = {
+    ...draft,
+    id: draft.id || buildStudioDraftId(draft.trackId),
+    updatedAt: Date.now(),
+  };
+  studioDraftMemoryFallback.set(normalized.id, normalized);
+  try {
+    const db = await openOfflineDB();
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction([STORE_STUDIO_DRAFTS], 'readwrite');
+      tx.objectStore(STORE_STUDIO_DRAFTS).put(normalized);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return true;
+  }
+}
+
+export async function loadStudioDraft(trackId: string): Promise<StudioDraftRecord | null> {
+  const id = buildStudioDraftId(trackId);
+  try {
+    const db = await openOfflineDB();
+    const record = await new Promise<StudioDraftRecord | null>((resolve) => {
+      const tx = db.transaction([STORE_STUDIO_DRAFTS], 'readonly');
+      const req = tx.objectStore(STORE_STUDIO_DRAFTS).get(id);
+      req.onsuccess = () => resolve((req.result as StudioDraftRecord) || null);
+      req.onerror = () => resolve(null);
+    });
+    if (record) {
+      studioDraftMemoryFallback.set(id, record);
+      return record;
+    }
+  } catch {
+    // Fallback to in-memory copy
+  }
+  return studioDraftMemoryFallback.get(id) || null;
+}
+
+export async function listStudioDrafts(): Promise<StudioDraftRecord[]> {
+  try {
+    const db = await openOfflineDB();
+    const list = await new Promise<StudioDraftRecord[]>((resolve) => {
+      const tx = db.transaction([STORE_STUDIO_DRAFTS], 'readonly');
+      const req = tx.objectStore(STORE_STUDIO_DRAFTS).getAll();
+      req.onsuccess = () => resolve(((req.result as StudioDraftRecord[]) || []).sort((a, b) => b.updatedAt - a.updatedAt));
+      req.onerror = () => resolve([]);
+    });
+    return list;
+  } catch {
+    return Array.from(studioDraftMemoryFallback.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+}
+
+export async function deleteStudioDraft(trackId: string): Promise<void> {
+  const id = buildStudioDraftId(trackId);
+  studioDraftMemoryFallback.delete(id);
+  try {
+    const db = await openOfflineDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction([STORE_STUDIO_DRAFTS], 'readwrite');
+      tx.objectStore(STORE_STUDIO_DRAFTS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore IDB errors
   }
 }

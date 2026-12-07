@@ -71,6 +71,7 @@ import {
   formatCameraDate,
   getDefaultCardTransforms,
   getStudioDimensions,
+  getStudioPreviewDimensions,
   hitTestStudioCard,
   renderStudioPosterToCanvas,
   STUDIO_CARD_FORMATS,
@@ -94,6 +95,7 @@ import {
   clampClipWindow,
   CODING_PARTICLE_STYLES,
   DEFAULT_LOCKSCREEN_NOTIFICATIONS,
+  disposeStudioResources,
   extractClipLyrics,
   formatClipTime,
   getLyricPreviewAt,
@@ -106,10 +108,16 @@ import {
   type CodingParticleStyle,
   type CustomNotificationItem,
   type ReelsSceneItem,
+  type ReelsStudioConfig,
   type ReelsTemplateId,
   type SceneTransitionId,
   type StudioVideoAspect,
 } from '../services/studioVideoEngine';
+import {
+  buildStudioDraftId,
+  loadStudioDraft,
+  saveStudioDraft,
+} from '../db/offlineStore';
 import type { SyncedLyricLine, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
@@ -219,6 +227,176 @@ async function loadCanvasSafeCover(
   }
   return null;
 }
+
+interface StudioPreviewLiveSnapshot {
+  buildReelsConfig: (forExport?: boolean) => ReelsStudioConfig;
+  buildRenderConfig: (forExport?: boolean) => StudioPosterConfig;
+  playback?: StudioPlaybackBridge;
+  startSec: number;
+  actualClipLenSec: number;
+  partMode: boolean;
+  reelsTemplate: ReelsTemplateId;
+  videoReady: boolean;
+  songDuration: number;
+}
+
+interface StudioPreviewCanvasProps {
+  open: boolean;
+  recordingVideo: boolean;
+  reelsTemplate: ReelsTemplateId;
+  brushMode: StudioBrushMode;
+  canvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
+  playheadRef: React.MutableRefObject<HTMLDivElement | null>;
+  liveRef: React.MutableRefObject<StudioPreviewLiveSnapshot>;
+  simBaseRef: React.MutableRefObject<number>;
+  lastSeekRef: React.MutableRefObject<number>;
+  staticDrawNonce: number;
+  onPointerDown: (e: React.PointerEvent<HTMLCanvasElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLCanvasElement>) => void;
+  onPointerUp: (e: React.PointerEvent<HTMLCanvasElement>) => void;
+}
+
+/**
+ * Isolated 60fps Studio Preview Canvas (`React.memo`).
+ * Keeps all `requestAnimationFrame` & audio clock polling strictly inside refs so parent
+ * controls, sliders, and preset buttons NEVER re-render on every animation frame.
+ * Caps interactive preview resolution to 540x960 (dpr = 1) and calls `disposeStudioResources()`
+ * whenever preset changes or the modal closes.
+ */
+const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
+  ({
+    open,
+    recordingVideo,
+    reelsTemplate,
+    brushMode,
+    canvasRef,
+    playheadRef,
+    liveRef,
+    simBaseRef,
+    lastSeekRef,
+    staticDrawNonce,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+  }) => {
+    const playbackTimeRef = useRef(0);
+    const lowPowerAutoRef = useRef(false);
+    const activeRafIdRef = useRef<number>(0);
+
+    // Isolated 60fps render loop — zero parent React state updates per frame
+    useEffect(() => {
+      if (!open || recordingVideo) return;
+      let lastFrameMs = performance.now();
+      let slowFrames = 0;
+      simBaseRef.current = lastFrameMs;
+
+      const loop = () => {
+        const canvas = canvasRef.current;
+        const L = liveRef.current;
+        const nowMs = performance.now();
+        const frameDelta = nowMs - lastFrameMs;
+        lastFrameMs = nowMs;
+
+        if (frameDelta > 38 && frameDelta < 500) {
+          slowFrames += 1;
+          if (slowFrames >= 24) {
+            lowPowerAutoRef.current = true;
+            slowFrames = 0;
+          }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
+
+        const len = Math.max(1, L.actualClipLenSec);
+        const pb = L.playback;
+        let elapsedSec = ((nowMs - simBaseRef.current) / 1000) % len;
+        let live = false;
+
+        if (pb?.isPlaying) {
+          const t = pb.getPlaybackTime();
+          playbackTimeRef.current = t;
+          const inRange = t >= L.startSec - 0.25 && t < L.startSec + len;
+          if (inRange) {
+            elapsedSec = Math.max(0, t - L.startSec);
+            live = true;
+          } else if (L.partMode && nowMs - lastSeekRef.current > 900) {
+            lastSeekRef.current = nowMs;
+            pb.seekTo(L.startSec);
+          }
+        }
+
+        if (playheadRef.current) {
+          playheadRef.current.style.opacity = live ? '1' : '0';
+          if (live) {
+            playheadRef.current.style.left = `${((L.startSec + elapsedSec) / L.songDuration) * 100}%`;
+          }
+        }
+
+        if (canvas) {
+          if (L.reelsTemplate !== 'poster-3d') {
+            renderReelsVideoFrame(
+              canvas,
+              {
+                ...L.buildReelsConfig(false),
+                previewMode: true,
+                lowPowerPreview: lowPowerAutoRef.current || L.buildReelsConfig(false).lowPowerPreview,
+                analyserNode: live ? pb?.getAnalyserNode() ?? null : null,
+              },
+              elapsedSec * 1000
+            );
+          } else if (live || L.videoReady) {
+            renderStudioPosterToCanvas(
+              canvas,
+              { ...L.buildRenderConfig(false), previewMode: true },
+              elapsedSec * 1000
+            );
+          }
+        }
+
+        activeRafIdRef.current = window.requestAnimationFrame(loop);
+      };
+
+      activeRafIdRef.current = window.requestAnimationFrame(loop);
+
+      return () => {
+        const rafToCancel = activeRafIdRef.current;
+        activeRafIdRef.current = 0;
+        // Strict disposal on preset change, modal close, or unmount (cancels rAF, loses WebGL context, zeroes canvas)
+        disposeStudioResources({
+          rafIds: [rafToCancel],
+          canvas: recordingVideo ? null : canvasRef.current,
+        });
+      };
+    }, [open, recordingVideo, reelsTemplate, canvasRef, liveRef, playheadRef, simBaseRef, lastSeekRef]);
+
+    // Static poster redraw when idle (preview resolution 540x960, dpr = 1)
+    useEffect(() => {
+      if (!open || !canvasRef.current || recordingVideo) return;
+      const L = liveRef.current;
+      if (L.reelsTemplate === 'poster-3d' && !L.videoReady) {
+        renderStudioPosterToCanvas(
+          canvasRef.current,
+          { ...L.buildRenderConfig(false), previewMode: true },
+          0
+        );
+      }
+    }, [open, recordingVideo, reelsTemplate, staticDrawNonce, canvasRef, liveRef]);
+
+    return (
+      <canvas
+        ref={canvasRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        className={`h-full max-h-[620px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+          brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+        }`}
+      />
+    );
+  }
+);
+StudioPreviewCanvas.displayName = 'StudioPreviewCanvas';
 
 /**
  * TAKT Studio Pro Max v5.3 — Full-Screen Pure Monochrome (#090909 + #FFFFFF)
@@ -747,6 +925,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       beatTimeOffsetMs: startSec * 1000,
       reducedMotion: forExport ? false : reducedMotion,
       lowPowerPreview: forExport ? false : lowPowerPreview,
+      previewMode: !forExport,
     }),
     [
       activeCoverImg,
@@ -790,10 +969,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     [aspect, selectedStudioTracks.length]
   );
 
-  // Precompute foreground cutout canvas for static photos (60fps card drag!)
+  // Precompute foreground cutout canvas at preview resolution (540x960 max) to prevent mobile WebView OOM
   const cachedPhotoCutout = useMemo<HTMLCanvasElement | null>(() => {
     if (!photoImg || !depthCutout) return null;
-    const { width, height } = getStudioDimensions(aspect);
+    const { width, height } = getStudioPreviewDimensions(aspect);
     return createForegroundCutoutCanvas(
       photoImg,
       width,
@@ -824,11 +1003,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       selectedCardIndex: forExport || brushMode !== 'off' ? -1 : selectedCardIndex,
       activeSnapGuides: forExport ? null : activeSnapGuides,
       isExporting: forExport,
+      previewMode: !forExport,
       enableDepthCutout: depthCutout,
       cutoutSensitivity,
       cutoutFeather,
       refineStrokes,
-      externalCutoutCanvas: videoReady ? null : cachedPhotoCutout,
+      externalCutoutCanvas: videoReady || forExport ? null : cachedPhotoCutout,
       stamps,
     }),
     [
@@ -884,77 +1064,113 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     };
   });
 
-  // LIVE PREVIEW: real audio clock when playing, simulated clock otherwise + adaptive >=30fps throttling
+  // Restore saved Studio project draft when opening for a track
+  const draftHydratedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !activeTrackId) return;
+    if (draftHydratedRef.current === activeTrackId) return;
+    draftHydratedRef.current = activeTrackId;
+    let cancelled = false;
+    void loadStudioDraft(activeTrackId).then((draft) => {
+      if (cancelled || !draft) return;
+      if (draft.reelsTemplate) setReelsTemplate(draft.reelsTemplate as ReelsTemplateId);
+      if (draft.aspect === '9:16' || draft.aspect === '1:1') setAspect(draft.aspect);
+      if (
+        draft.videoAspect === '9:16' ||
+        draft.videoAspect === '16:9' ||
+        draft.videoAspect === '1:1' ||
+        draft.videoAspect === '4:3'
+      ) {
+        setVideoAspect(draft.videoAspect);
+      }
+      if (draft.cardFormat) setCardFormat(draft.cardFormat as StudioCardFormat);
+      if (draft.layoutPreset) setLayoutPreset(draft.layoutPreset as StudioLayoutPresetId);
+      if (draft.filmLut) setFilmLut(draft.filmLut as StudioFilmLutId);
+      if (typeof draft.bgBlur === 'number') setBgBlur(draft.bgBlur);
+      if (typeof draft.vignette === 'number') setVignette(draft.vignette);
+      if (typeof draft.filmGrain === 'number') setFilmGrain(draft.filmGrain);
+      if (draft.beatEffect) setBeatEffect(draft.beatEffect as BeatSyncEffectId);
+      if (typeof draft.beatIntensity === 'number') setBeatIntensity(draft.beatIntensity);
+      if (draft.clipLength === 15 || draft.clipLength === 30 || draft.clipLength === 60) {
+        setClipLength(draft.clipLength);
+      }
+      if (typeof draft.clipStartSec === 'number' && draft.clipStartSec >= 0) {
+        setClipStartSec(draft.clipStartSec);
+      }
+      if (draft.lyricsText && draft.lyricsText.trim()) {
+        setLyricsText(draft.lyricsText);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, activeTrackId]);
+
+  // Debounced Auto-Save Studio Draft into IndexedDB (`studio_drafts`)
+  useEffect(() => {
+    if (!open || !activeTrackId) return;
+    const timer = window.setTimeout(() => {
+      void saveStudioDraft({
+        id: buildStudioDraftId(activeTrackId),
+        trackId: activeTrackId,
+        trackTitle: activeStudioTitle,
+        artist: activeStudioArtist,
+        reelsTemplate,
+        aspect,
+        videoAspect,
+        cardFormat,
+        layoutPreset,
+        filmLut,
+        bgBlur,
+        vignette,
+        filmGrain,
+        beatEffect,
+        beatIntensity,
+        clipLength,
+        clipStartSec,
+        lyricsText,
+        updatedAt: Date.now(),
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [
+    open,
+    activeTrackId,
+    activeStudioTitle,
+    activeStudioArtist,
+    reelsTemplate,
+    aspect,
+    videoAspect,
+    cardFormat,
+    layoutPreset,
+    filmLut,
+    bgBlur,
+    vignette,
+    filmGrain,
+    beatEffect,
+    beatIntensity,
+    clipLength,
+    clipStartSec,
+    lyricsText,
+  ]);
+
+  // Trigger a single static poster redraw whenever buildRenderConfig changes while idle
+  const [staticDrawNonce, setStaticDrawNonce] = useState(0);
   useEffect(() => {
     if (!open || recordingVideo) return;
-    let rafId = 0;
-    let lastFrameMs = performance.now();
-    let slowFrames = 0;
-    simBaseRef.current = lastFrameMs;
-    const loop = () => {
-      const canvas = canvasRef.current;
-      const L = liveRef.current;
-      const nowMs = performance.now();
-      const frameDelta = nowMs - lastFrameMs;
-      lastFrameMs = nowMs;
-      if (frameDelta > 38 && frameDelta < 500) {
-        slowFrames += 1;
-        if (slowFrames >= 24) {
-          setLowPowerPreview(true);
-          slowFrames = 0;
-        }
-      } else {
-        slowFrames = Math.max(0, slowFrames - 1);
-      }
-
-      const len = Math.max(1, L.actualClipLenSec);
-      const pb = L.playback;
-      let elapsedSec = ((nowMs - simBaseRef.current) / 1000) % len;
-      let live = false;
-
-      if (pb?.isPlaying) {
-        const t = pb.getPlaybackTime();
-        const inRange = t >= L.startSec - 0.25 && t < L.startSec + len;
-        if (inRange) {
-          elapsedSec = Math.max(0, t - L.startSec);
-          live = true;
-        } else if (L.partMode && nowMs - lastSeekRef.current > 900) {
-          lastSeekRef.current = nowMs;
-          pb.seekTo(L.startSec);
-        }
-      }
-
-      if (playheadRef.current) {
-        playheadRef.current.style.opacity = live ? '1' : '0';
-        if (live) {
-          playheadRef.current.style.left = `${((L.startSec + elapsedSec) / L.songDuration) * 100}%`;
-        }
-      }
-
-      if (canvas) {
-        if (L.reelsTemplate !== 'poster-3d') {
-          renderReelsVideoFrame(
-            canvas,
-            { ...L.buildReelsConfig(false), analyserNode: live ? pb?.getAnalyserNode() ?? null : null },
-            elapsedSec * 1000
-          );
-        } else if (live || L.videoReady) {
-          renderStudioPosterToCanvas(canvas, L.buildRenderConfig(false), elapsedSec * 1000);
-        }
-      }
-      rafId = window.requestAnimationFrame(loop);
-    };
-    rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [open, recordingVideo]);
-
-  // Static poster frame when idle
-  useEffect(() => {
-    if (!open || !canvasRef.current || recordingVideo) return;
     if (reelsTemplate === 'poster-3d' && !videoReady) {
-      renderStudioPosterToCanvas(canvasRef.current, buildRenderConfig(false), 0);
+      setStaticDrawNonce((n) => n + 1);
     }
   }, [buildRenderConfig, open, recordingVideo, reelsTemplate, videoReady]);
+
+  // Dispose offscreen cutout canvas when replaced or modal closed
+  useEffect(() => {
+    return () => {
+      if (cachedPhotoCutout) {
+        disposeStudioResources({ extraCanvases: [cachedPhotoCutout] });
+      }
+    };
+  }, [cachedPhotoCutout]);
 
   if (!open) return null;
 
@@ -1701,15 +1917,20 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               </div>
             )}
 
-            <canvas
-              ref={canvasRef}
+            <StudioPreviewCanvas
+              open={open}
+              recordingVideo={recordingVideo}
+              reelsTemplate={reelsTemplate}
+              brushMode={brushMode}
+              canvasRef={canvasRef}
+              playheadRef={playheadRef}
+              liveRef={liveRef}
+              simBaseRef={simBaseRef}
+              lastSeekRef={lastSeekRef}
+              staticDrawNonce={staticDrawNonce}
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
-              onPointerCancel={handleCanvasPointerUp}
-              className={`h-full max-h-[620px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
-                brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
-              }`}
             />
           </div>
 

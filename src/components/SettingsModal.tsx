@@ -16,12 +16,14 @@ import {
   HardDrive,
   Info,
   Palette,
+  QrCode,
   Radio,
   RefreshCw,
   RotateCcw,
   Server,
   Shield,
   Sliders,
+  Smartphone,
   Sparkles,
   Trash2,
   Volume2,
@@ -49,6 +51,12 @@ import { isDesktopElectronRuntime } from '../lib/api';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import { useAuthState } from '../services/auth/authState';
 import { evaluateAllFeatureAccess } from '../services/auth/featureAccess';
+import {
+  buildQrVisualMatrix,
+  createQrLoginSession,
+  getDefaultConnectDeviceName,
+  type QrLoginSession,
+} from '../services/auth/klyxConnect';
 import {
   getAuthDiagnostics,
   type AuthDiagnosticsSnapshot,
@@ -931,6 +939,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </section>
 
+              {/* 4B. KLYX CONNECT & QR QUICK LOGIN */}
+              <KlyxConnectSettingsSection />
+
               {/* 5. TENTANG & LANJUTAN */}
               <section className="space-y-3">
                 <h3 className="px-1 text-sm font-semibold text-white/90">Tentang</h3>
@@ -1184,5 +1195,101 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+};
+
+const KlyxConnectSettingsSection: React.FC = () => {
+  const [qrOpen, setQrOpen] = useState(false);
+  const [session, setSession] = useState<QrLoginSession | null>(null);
+  const [copiedPairCode, setCopiedPairCode] = useState(false);
+
+  const handleOpenOrRefreshQr = () => {
+    triggerHaptic(6);
+    setSession(createQrLoginSession());
+    setQrOpen(true);
+    setCopiedPairCode(false);
+  };
+
+  const matrix = session ? buildQrVisualMatrix(session.deepLinkUrl, 21) : null;
+
+  return (
+    <section className="space-y-3">
+      <h3 className="px-1 text-sm font-semibold text-white/90">
+        KLYX Connect &amp; QR Quick Login
+      </h3>
+      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Smartphone className="w-4 h-4 text-[#C4F135] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">Perangkat Aktif: {getDefaultConnectDeviceName()}</p>
+              <p className="text-xs text-white/50">
+                Hubungkan pemutaran lintas perangkat atau pindai QR untuk masuk cepat di TV / Desktop
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenOrRefreshQr}
+            className="h-9 px-3.5 rounded-lg bg-[#242424] hover:bg-[#2E2E2E] border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5 text-[#C4F135]" />
+            <span>{qrOpen ? 'Perbarui QR' : 'Tampilkan QR'}</span>
+          </button>
+        </div>
+
+        {qrOpen && session && matrix && (
+          <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#131313]">
+            <div className="p-2.5 rounded-xl bg-white shrink-0" aria-label={`Kode QR KLYX Connect ${session.pairingCode}`}>
+              <svg
+                viewBox={`0 0 ${matrix.length} ${matrix.length}`}
+                className="w-28 h-28 block"
+                role="img"
+                aria-label={`QR Pairing ${session.pairingCode}`}
+              >
+                <rect width={matrix.length} height={matrix.length} fill="#FFFFFF" />
+                {matrix.map((row, r) =>
+                  row.map((on, c) =>
+                    on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#090909" /> : null
+                  )
+                )}
+              </svg>
+            </div>
+
+            <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+              <p className="text-[11px] uppercase tracking-wider font-semibold text-white/50">
+                Kode Pemasangan Cepat (3 menit)
+              </p>
+              <p className="font-mono text-2xl font-extrabold tracking-[0.22em] text-[#C4F135]">
+                {session.pairingCode}
+              </p>
+              <p className="text-xs text-white/55 leading-relaxed">
+                Buka aplikasi KLYX di ponsel lalu pindai kode QR atau masukkan kode pemasangan ini untuk meneruskan sesi tanpa mengetik kata sandi.
+              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(session.pairingCode).catch(() => {});
+                    setCopiedPairCode(true);
+                    window.setTimeout(() => setCopiedPairCode(false), 1800);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-white cursor-pointer"
+                >
+                  {copiedPairCode ? 'Kode Disalin' : 'Salin Kode'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrOpen(false)}
+                  className="h-8 px-3 rounded-lg text-xs text-white/55 hover:text-white cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 };

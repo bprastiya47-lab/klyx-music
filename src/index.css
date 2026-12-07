@@ -109,7 +109,8 @@
 
 @layer base {
   html,
-  body {
+  body,
+  #root {
     background-color: var(--takt-bg);
     background-image: none;
     color: var(--takt-text);
@@ -117,6 +118,8 @@
     letter-spacing: 0.005em;
     -webkit-tap-highlight-color: transparent;
     overflow-x: hidden;
+    max-width: 100vw;
+    overscroll-behavior-x: none;
   }
 
   h1,

@@ -395,7 +395,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 24 }}
       transition={{ duration: 0.22 }}
-      className="fixed inset-0 z-[65] isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col text-[#FFFFFF] pt-safe pb-safe overscroll-contain"
+      className="fixed inset-0 z-[65] isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col text-[#FFFFFF] pt-safe pb-safe overflow-x-hidden max-w-[100vw] w-full overscroll-contain overscroll-x-none"
       role="dialog"
       aria-modal="true"
       aria-label="Lirik Karaoke dan Chord"
@@ -419,8 +419,11 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
           </button>
         </div>
 
-        {/* Clean Feature Toggles */}
-        <div className="flex flex-wrap items-center gap-2 max-w-3xl mx-auto w-full">
+        {/* Clean Feature Toggles — Internal Horizontal Scroll Strip (touch-action: pan-x) */}
+        <div
+          className="flex items-center gap-2 max-w-3xl mx-auto w-full min-w-0 overflow-x-auto no-scrollbar overscroll-x-contain pb-0.5 [&>*]:shrink-0"
+          style={{ touchAction: 'pan-x' }}
+        >
           <button
             type="button"
             onClick={() => {

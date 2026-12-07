@@ -16,6 +16,7 @@
  */
 
 import { formatLyricOriginLabel, type LyricOrigin } from './lyrics/types';
+import { disconnectStudioAudioNodes } from './studioAudioSource';
 
 export type StudioVideoAspect = '9:16' | '16:9' | '1:1' | '4:3';
 export type ReelsTemplateId =
@@ -125,6 +126,8 @@ export interface ReelsStudioConfig {
   // Preview performance & accessibility flags
   reducedMotion?: boolean;
   lowPowerPreview?: boolean;
+  /** When true (interactive preview), caps internal canvas resolution to max 540x960 (dpr=1). */
+  previewMode?: boolean;
 }
 
 export const REELS_TEMPLATES: readonly { id: ReelsTemplateId; label: string; subtitle: string }[] = [
@@ -214,11 +217,121 @@ export const DEFAULT_CODING_DIAGNOSTIC_RULES: CodingDiagnosticRule[] = [
   },
 ];
 
+export const STUDIO_VIDEO_PREVIEW_MAX_WIDTH = 540;
+export const STUDIO_VIDEO_PREVIEW_MAX_HEIGHT = 960;
+
 export function getVideoCanvasDimensions(aspect: StudioVideoAspect): { width: number; height: number } {
   if (aspect === '16:9') return { width: 1920, height: 1080 };
   if (aspect === '4:3') return { width: 1440, height: 1080 };
   if (aspect === '1:1') return { width: 1080, height: 1080 };
   return { width: 1080, height: 1920 };
+}
+
+/**
+ * Interactive preview canvas dimensions locked to max 540x960 (dpr = 1) on mobile/WebView.
+ * Export continues to use full HD `getVideoCanvasDimensions()` (e.g. 1080x1920).
+ */
+export function getVideoPreviewCanvasDimensions(aspect: StudioVideoAspect): { width: number; height: number } {
+  if (aspect === '16:9') return { width: 540, height: 304 };
+  if (aspect === '4:3') return { width: 540, height: 405 };
+  if (aspect === '1:1') return { width: 540, height: 540 };
+  return { width: STUDIO_VIDEO_PREVIEW_MAX_WIDTH, height: STUDIO_VIDEO_PREVIEW_MAX_HEIGHT };
+}
+
+export interface StudioDisposableResources {
+  rafIds?: ReadonlyArray<number | null | undefined>;
+  canvas?: HTMLCanvasElement | null;
+  extraCanvases?: ReadonlyArray<HTMLCanvasElement | null | undefined>;
+  gl?: WebGLRenderingContext | WebGL2RenderingContext | null;
+  audioNodes?: ReadonlyArray<AudioNode | null | undefined>;
+  audioCtx?: AudioContext | null;
+}
+
+/**
+ * Strict KLYX Studio GPU/WebGL/Audio/Canvas resource disposal.
+ * Must be invoked on every preset switch (`poster-3d`, `lockscreen-lyrics`, `coding-lyrics-3d`, `multi-scene-reels`)
+ * and whenever `KlyxStudioModal` unmounts or closes to prevent WebView OOM / force-close.
+ */
+export function disposeStudioResources(resources: StudioDisposableResources): void {
+  // 1. Cancel every scheduled requestAnimationFrame
+  if (resources.rafIds && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    for (const id of resources.rafIds) {
+      if (typeof id === 'number' && id > 0) {
+        window.cancelAnimationFrame(id);
+      }
+    }
+  }
+
+  // 2. Explicitly lose WebGL context if active
+  if (resources.gl) {
+    try {
+      resources.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Ignore context loss errors
+    }
+  }
+
+  // 3. Disconnect temporary WebAudio nodes / AudioContext
+  disconnectStudioAudioNodes(resources.audioNodes, resources.audioCtx);
+
+  // 4. Release canvas GPU backing buffers (width = 0, height = 0)
+  const canvases: Array<HTMLCanvasElement | null | undefined> = [
+    resources.canvas,
+    ...(resources.extraCanvases || []),
+  ];
+  for (const c of canvases) {
+    if (!c) continue;
+    try {
+      const maybeGl =
+        (c.getContext?.('webgl2') as WebGL2RenderingContext | null) ||
+        (c.getContext?.('webgl') as WebGLRenderingContext | null);
+      if (maybeGl && typeof maybeGl.getExtension === 'function') {
+        maybeGl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch {
+      // Canvas was 2D-only; safe to ignore WebGL probe
+    }
+    try {
+      c.width = 0;
+      c.height = 0;
+    } catch {
+      // Ignore readonly/detached canvas
+    }
+  }
+}
+
+/**
+ * Lightweight downsampled waveform peak calculator (O(n) single pass, zero main-thread blocking).
+ */
+export function computeWaveformPeaksDownsampled(
+  samples: ArrayLike<number>,
+  targetBars = 96
+): number[] {
+  const safeBars = Math.max(8, Math.min(256, Math.floor(targetBars)));
+  const total = samples.length;
+  if (total === 0) {
+    return Array.from({ length: safeBars }, () => 0.2);
+  }
+  const step = Math.max(1, Math.floor(total / safeBars));
+  const peaks: number[] = new Array(safeBars);
+  let maxPeak = 0.0001;
+  for (let i = 0; i < safeBars; i++) {
+    const start = Math.min(total - 1, Math.floor((i / safeBars) * total));
+    const end = Math.min(total, start + step);
+    // Stride inside each bucket so even 5M-sample PCM arrays finish in <2ms
+    const stride = Math.max(1, Math.floor((end - start) / 64));
+    let peak = 0;
+    for (let j = start; j < end; j += stride) {
+      const v = Math.abs(samples[j] || 0);
+      if (v > peak) peak = v;
+    }
+    peaks[i] = peak;
+    if (peak > maxPeak) maxPeak = peak;
+  }
+  for (let i = 0; i < safeBars; i++) {
+    peaks[i] = Math.max(0.1, Math.min(1, peaks[i] / maxPeak));
+  }
+  return peaks;
 }
 
 // =============================================================================
@@ -744,21 +857,27 @@ export function buildPseudoWaveform(
     return ((h >>> 0) % 10000) / 10000;
   };
   const dur = Math.max(10, durationSec || 210);
-  const out: number[] = [];
+  const out: number[] = new Array(bars);
+  let lyricCursor = 0;
+  const lyricLen = synced?.length ?? 0;
   for (let i = 0; i < bars; i++) {
     const t = (i / bars) * dur;
     let sung = 0;
-    if (synced && synced.length > 0) {
-      for (let k = 0; k < synced.length; k++) {
-        const next = synced[k + 1]?.time ?? synced[k].time + 4;
-        if (t >= synced[k].time && t < Math.min(next, synced[k].time + 6)) {
-          sung = 1;
-          break;
-        }
+    if (synced && lyricLen > 0) {
+      while (
+        lyricCursor + 1 < lyricLen &&
+        Math.min(synced[lyricCursor + 1].time, synced[lyricCursor].time + 6) <= t
+      ) {
+        lyricCursor += 1;
+      }
+      const cur = synced[lyricCursor];
+      const next = synced[lyricCursor + 1]?.time ?? cur.time + 4;
+      if (t >= cur.time && t < Math.min(next, cur.time + 6)) {
+        sung = 1;
       }
     }
     const section = 0.5 + 0.5 * Math.sin((i / bars) * Math.PI * 7 + rand());
-    out.push(Math.max(0.1, Math.min(1, 0.16 + rand() * 0.3 + section * 0.22 + sung * 0.28)));
+    out[i] = Math.max(0.1, Math.min(1, 0.16 + rand() * 0.3 + section * 0.22 + sung * 0.28));
   }
   return out;
 }
@@ -1421,14 +1540,17 @@ export function renderReelsVideoFrame(
   animTimeMs = 0
 ): void {
   const { width, height } = getVideoCanvasDimensions(config.aspect);
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
+  const target = config.previewMode ? getVideoPreviewCanvasDimensions(config.aspect) : { width, height };
+  if (canvas.width !== target.width) canvas.width = target.width;
+  if (canvas.height !== target.height) canvas.height = target.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const scaleX = target.width / width;
+  const scaleY = target.height / height;
+  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = config.lowPowerPreview ? 'medium' : 'high';
+  ctx.imageSmoothingQuality = config.previewMode || config.lowPowerPreview ? 'medium' : 'high';
 
   const beatEnergy = config.reducedMotion
     ? 0

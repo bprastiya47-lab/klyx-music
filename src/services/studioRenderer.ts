@@ -103,6 +103,8 @@ export interface StudioPosterConfig {
   selectedCardIndex?: number;
   activeSnapGuides?: { verticalLines: number[]; horizontalLines: number[] } | null;
   isExporting?: boolean;
+  /** When true (interactive preview), caps internal canvas resolution to max 540x960 (dpr=1) to prevent WebView OOM. */
+  previewMode?: boolean;
 
   // Layer 3 — Real Foreground Cutout & Refine Brush
   enableDepthCutout?: boolean;
@@ -360,8 +362,21 @@ export function buildLutCanvasFilter(lutId: StudioFilmLutId, bgBlur = 0): string
   return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
+export const STUDIO_PREVIEW_MAX_WIDTH = 540;
+export const STUDIO_PREVIEW_MAX_HEIGHT = 960;
+
 export function getStudioDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
   return aspect === '9:16' ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
+}
+
+/**
+ * Interactive preview dimensions capped at 540x960 (dpr = 1) to prevent WebView OOM / GPU stalls.
+ * Full 1080x1920 resolution is reserved exclusively for final image/video export.
+ */
+export function getStudioPreviewDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
+  return aspect === '9:16'
+    ? { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_HEIGHT }
+    : { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_WIDTH };
 }
 
 export function formatCameraDate(date: Date = new Date()): string {
@@ -2100,14 +2115,25 @@ export function renderStudioPosterToCanvas(
   animTimeMs = 0
 ): void {
   const { width, height } = getStudioDimensions(config.aspect);
-  canvas.width = width;
-  canvas.height = height;
+  const usePreviewCap = Boolean(config.previewMode && !config.isExporting);
+  const target = usePreviewCap ? getStudioPreviewDimensions(config.aspect) : { width, height };
+
+  if (canvas.width !== target.width) canvas.width = target.width;
+  if (canvas.height !== target.height) canvas.height = target.height;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const scaleX = target.width / width;
+  const scaleY = target.height / height;
+  if (typeof ctx.setTransform === 'function') {
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  } else if ((scaleX !== 1 || scaleY !== 1) && typeof ctx.scale === 'function') {
+    ctx.scale(scaleX, scaleY);
+  }
+  ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = usePreviewCap ? 'medium' : 'high';
 
   const media = config.backgroundMedia || config.backgroundPhoto || null;
   const stamps: StudioStampsConfig = {
