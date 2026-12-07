@@ -68,8 +68,8 @@ export interface SpotifyPlaylistItemsResult {
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-const MAX_PLAYLIST_PAGES = 20;
-const MAX_ITEM_PAGES = 50;
+const MAX_PLAYLIST_PAGES = 40;
+const MAX_ITEM_PAGES = 100; // Up to 10,000 tracks (100 items/page) — full >500-track playlist pagination
 
 function isAllowedSpotifyApiUrl(rawUrl: string): boolean {
   try {
@@ -308,6 +308,8 @@ export async function fetchSpotifyPlaylistItems(
   options?: {
     accessToken?: string;
     fetchFn?: FetchLike;
+    signal?: AbortSignal;
+    onProgress?: (fetched: number, totalReported: number) => void;
   }
 ): Promise<SpotifyPlaylistItemsResult> {
   const cleanId = sanitizeImportField(playlistId, 120).replace(/[^A-Za-z0-9_-]/g, '');
@@ -351,16 +353,30 @@ export async function fetchSpotifyPlaylistItems(
   let truncatedByLimit = false;
   let pages = 0;
 
-  // Strictly use 2026 `/items` endpoint (NOT `/tracks`)
-  let nextUrl: string | null = `${SPOTIFY_API_BASE}/playlists/${encodeURIComponent(cleanId)}/items?limit=100`;
+  // Strictly use 2026 `/items` endpoint (NOT `/tracks`) with full offset pagination (>500 tracks supported)
+  let nextUrl: string | null = `${SPOTIFY_API_BASE}/playlists/${encodeURIComponent(cleanId)}/items?limit=100&offset=0`;
+  let rawSeenOffset = 0;
 
   while (nextUrl && pages < MAX_ITEM_PAGES) {
+    if (options?.signal?.aborted) {
+      return {
+        ok: false,
+        totalReported,
+        fetchedCount: entries.length,
+        skippedEpisodes,
+        skippedLocal,
+        error: {
+          code: 'NETWORK',
+          message: 'Sinkronisasi playlist Spotify dibatalkan.',
+        },
+      };
+    }
     if (!isAllowedSpotifyApiUrl(nextUrl)) break;
     pages++;
 
     let res: Response;
     try {
-      res = await doFetch(nextUrl, { headers });
+      res = await doFetch(nextUrl, { headers, signal: options?.signal });
     } catch {
       return {
         ok: false,
@@ -455,6 +471,13 @@ export async function fetchSpotifyPlaylistItems(
           ? (media.album as Record<string, unknown>)
           : null;
       const album = albumObj ? sanitizeImportField(albumObj.name) || undefined : undefined;
+      const albumImages = Array.isArray(albumObj?.images)
+        ? (albumObj.images as Array<{ url?: string }>)
+        : [];
+      const artworkUrl =
+        albumImages[0]?.url && /^https:\/\//i.test(albumImages[0].url)
+          ? albumImages[0].url
+          : undefined;
       const durationMs = typeof media.duration_ms === 'number' ? media.duration_ms : undefined;
       const durationSec =
         typeof durationMs === 'number' && durationMs > 0 ? Math.round(durationMs / 1000) : undefined;
@@ -472,12 +495,23 @@ export async function fetchSpotifyPlaylistItems(
         durationSec,
         isrc,
         externalUri,
+        artworkUrl,
         sourceIndex: entries.length,
       });
     }
 
+    rawSeenOffset += data.items.length;
+    options?.onProgress?.(entries.length, Math.max(totalReported, entries.length));
+
     if (truncatedByLimit) break;
-    nextUrl = typeof data.next === 'string' && data.next.length > 0 ? data.next : null;
+    if (typeof data.next === 'string' && data.next.length > 0) {
+      nextUrl = data.next;
+    } else if (totalReported > rawSeenOffset && data.items.length > 0 && entries.length < MAX_IMPORT_LINES) {
+      // Fallback explicit offset pagination if Spotify omits `next` while `total > fetched`
+      nextUrl = `${SPOTIFY_API_BASE}/playlists/${encodeURIComponent(cleanId)}/items?limit=100&offset=${rawSeenOffset}`;
+    } else {
+      nextUrl = null;
+    }
   }
 
   if (skippedEpisodes > 0) {
@@ -503,5 +537,133 @@ export async function fetchSpotifyPlaylistItems(
       totalRowsSeen: Math.max(totalReported, entries.length),
       truncatedByLimit,
     },
+  };
+}
+
+export interface SpotifyResyncDiffResult {
+  ok: boolean;
+  addedEntries: ImportedTrackEntry[];
+  removedTrackIds: string[];
+  unchangedCount: number;
+  totalReported: number;
+  fetchedCount: number;
+  syncedAt: number;
+  bundle?: ParsedPlaylistBundle;
+  error?: SpotifyApiError;
+}
+
+function buildSyncTrackFingerprint(item: {
+  title: string;
+  artist: string;
+  durationSec?: number;
+  isrc?: string;
+  externalUri?: string;
+}): string {
+  const isrc = sanitizeIsrc(item.isrc);
+  if (isrc) return `isrc:${isrc}`;
+  if (item.externalUri && item.externalUri.trim()) {
+    return `uri:${item.externalUri.trim().toLowerCase()}`;
+  }
+  const cleanTitle = sanitizeImportField(item.title, 160)
+    .toLowerCase()
+    .replace(/\s*\([^)]*(remaster|live|feat|ft\.|version|edit)[^)]*\)/gi, '')
+    .replace(/[^a-z0-9\u00c0-\u024f\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff\u0600-\u06ff]+/gi, ' ')
+    .trim();
+  const cleanArtist = sanitizeImportField(item.artist, 120)
+    .toLowerCase()
+    .split(/,|&|feat\.|ft\./i)[0]
+    .replace(/[^a-z0-9\u00c0-\u024f\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff\u0600-\u06ff]+/gi, ' ')
+    .trim();
+  const durBucket =
+    typeof item.durationSec === 'number' && item.durationSec > 0
+      ? Math.round(item.durationSec / 4)
+      : 0;
+  return `meta:${cleanTitle}::${cleanArtist}::${durBucket}`;
+}
+
+/**
+ * Re-syncs an existing imported Spotify playlist against the live Spotify API (`Sinkronkan Ulang`),
+ * matching by ISRC + URI + normalized title/artist/duration so existing matched tracks stay intact
+ * while new additions & removals are detected accurately.
+ */
+export async function resyncSpotifyPlaylist(
+  playlistId: string,
+  playlistName: string,
+  existingTracks: ReadonlyArray<{
+    id: string;
+    title: string;
+    artist: string;
+    duration?: number;
+    importMeta?: { isrc?: string; externalUri?: string };
+  }>,
+  options?: {
+    accessToken?: string;
+    fetchFn?: FetchLike;
+    signal?: AbortSignal;
+    onProgress?: (fetched: number, totalReported: number) => void;
+  }
+): Promise<SpotifyResyncDiffResult> {
+  const fetched = await fetchSpotifyPlaylistItems(playlistId, playlistName, options);
+  if (!fetched.ok || !fetched.bundle) {
+    return {
+      ok: false,
+      addedEntries: [],
+      removedTrackIds: [],
+      unchangedCount: existingTracks.length,
+      totalReported: fetched.totalReported,
+      fetchedCount: fetched.fetchedCount,
+      syncedAt: Date.now(),
+      error: fetched.error,
+    };
+  }
+
+  const existingByKey = new Map<string, string>();
+  for (const t of existingTracks) {
+    const key = buildSyncTrackFingerprint({
+      title: t.title,
+      artist: t.artist,
+      durationSec: t.duration,
+      isrc: t.importMeta?.isrc,
+      externalUri: t.importMeta?.externalUri,
+    });
+    existingByKey.set(key, t.id);
+  }
+
+  const incomingKeys = new Set<string>();
+  const addedEntries: ImportedTrackEntry[] = [];
+  let unchangedCount = 0;
+
+  for (const entry of fetched.bundle.entries) {
+    const key = buildSyncTrackFingerprint({
+      title: entry.title,
+      artist: entry.artist,
+      durationSec: entry.durationSec,
+      isrc: entry.isrc,
+      externalUri: entry.externalUri,
+    });
+    incomingKeys.add(key);
+    if (existingByKey.has(key)) {
+      unchangedCount++;
+    } else {
+      addedEntries.push(entry);
+    }
+  }
+
+  const removedTrackIds: string[] = [];
+  for (const [key, id] of existingByKey.entries()) {
+    if (!incomingKeys.has(key)) {
+      removedTrackIds.push(id);
+    }
+  }
+
+  return {
+    ok: true,
+    addedEntries,
+    removedTrackIds,
+    unchangedCount,
+    totalReported: fetched.totalReported,
+    fetchedCount: fetched.fetchedCount,
+    syncedAt: Date.now(),
+    bundle: fetched.bundle,
   };
 }

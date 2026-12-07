@@ -47,6 +47,7 @@ import {
   type RegionCode,
 } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { extractDominantColor } from '../utils/colorAndLyrics';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
   buildFestivalShelfSpec,
@@ -645,6 +646,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const t = getTranslations(language);
   const homeFilter = activeTopCategory;
   const [dismissedFestivalId, setDismissedFestivalId] = useState<string | null>(null);
+  const [albumAccentRgb, setAlbumAccentRgb] = useState<string>('196, 241, 53');
 
   const festivalShelfSpec = useMemo<LazyShelfSpec | null>(
     () => (activeFestival ? buildFestivalShelfSpec(activeFestival) : null),
@@ -662,6 +664,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
     () => buildHomeCuratedSections(shelves, recentlyPlayed),
     [shelves, recentlyPlayed]
   );
+
+  const spotlightTrack = currentTrack || cleanRecent[0] || recommendedTracks[0] || quickPicks[0] || null;
+  const activeRegionMeta =
+    REGION_OPTIONS.find((r) => r.code === regionCode) || REGION_OPTIONS[0];
+
+  // Extract editorial accent color directly from the active album cover
+  useEffect(() => {
+    let active = true;
+    if (!spotlightTrack) return;
+    void extractDominantColor(spotlightTrack.artworkUrl, spotlightTrack.id).then((rgb) => {
+      if (active && rgb) setAlbumAccentRgb(rgb);
+    });
+    return () => {
+      active = false;
+    };
+  }, [spotlightTrack?.artworkUrl, spotlightTrack?.id]);
 
   const radioTracks = useMemo<Track[]>(
     () =>
@@ -850,8 +868,211 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* SPOTIFY-STYLE 2-COLUMN QUICK PICKS GRID ("Putar Cepat") */}
-      {quickPicks.length > 0 && homeFilter !== 'radio' && (
+      {/* EDITORIAL ASYMMETRIC KLYX HUB MASTHEAD & FEATURED STAGE (Anti-AI Slop · OLED Obsidian + Album Accent) */}
+      {spotlightTrack && homeFilter !== 'radio' && (
+        <section
+          aria-label="KLYX Editorial Hub"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-3"
+        >
+          {/* Left 7 cols: Asymmetric Editorial Lead Feature */}
+          <div
+            className="lg:col-span-7 relative rounded-[24px] bg-[#101110] border p-5 sm:p-6 flex flex-col justify-between gap-5 overflow-hidden transition-colors"
+            style={{
+              borderColor: `rgba(${albumAccentRgb}, 0.26)`,
+              backgroundImage: `radial-gradient(circle at 92% 12%, rgba(${albumAccentRgb}, 0.14), transparent 52%)`,
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.16em] text-white/55">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: `rgb(${albumAccentRgb})` }}
+                  />
+                  <span>{getTimePhaseShort()}</span>
+                  <span>·</span>
+                  <span>{activeRegionMeta.label}</span>
+                  <span>·</span>
+                  <span>{psychState.preferredBpm} BPM</span>
+                </div>
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F6F6F3] leading-[1.08] truncate">
+                  {t.greetingPrefix}, {listenerName}
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onGoExplore();
+                  }}
+                  aria-label="Eksplorasi cepat"
+                  className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11.5px] font-semibold text-white/85 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.navSearch}</span>
+                </button>
+                {onOpenProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      onOpenProfile();
+                    }}
+                    aria-label="Buka profil"
+                    className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] overflow-hidden flex items-center justify-center text-xs font-bold text-white cursor-pointer"
+                  >
+                    {userAvatarUrl ? (
+                      <img
+                        src={userAvatarUrl}
+                        alt={listenerName}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span>{listenerName.slice(0, 1).toUpperCase()}</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4 pt-1">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#090909] border border-white/10 shrink-0 shadow-xl">
+                <TrackArtwork
+                  track={spotlightTrack}
+                  extraDataSaver={extraDataSaver}
+                  isOfflineSaved={offlineIds.has(spotlightTrack.id)}
+                  isActive={currentTrack?.id === spotlightTrack.id}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/50 block">
+                  {currentTrack?.id === spotlightTrack.id
+                    ? t.nowPlayingTitle
+                    : t.featuredTitle}
+                </span>
+                <p className="font-display text-lg sm:text-xl font-bold text-white truncate leading-tight">
+                  {spotlightTrack.title}
+                </p>
+                <p className="text-xs text-white/60 truncate">{spotlightTrack.artist}</p>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      if (currentTrack?.id === spotlightTrack.id) onTogglePlayPause();
+                      else onPlayTrack(spotlightTrack, recommendedTracks);
+                    }}
+                    className="h-9 px-4 rounded-full bg-[#F6F6F3] hover:bg-white text-[#0B0C0B] text-xs font-extrabold inline-flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
+                  >
+                    {currentTrack?.id === spotlightTrack.id && isPlaying ? (
+                      <Pause className="w-3.5 h-3.5 fill-current" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                    )}
+                    <span>
+                      {currentTrack?.id === spotlightTrack.id && isPlaying ? 'Jeda' : 'Putar Sekarang'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenContextMenu(spotlightTrack)}
+                    aria-label="Opsi lagu unggulan"
+                    className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-white/75 flex items-center justify-center cursor-pointer"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right 5 cols: Tactile Quick-Play Stack & Mood Strip */}
+          <div className="lg:col-span-5 rounded-[24px] bg-[#101110] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between px-1">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.15em] text-white/50">
+                Putar Cepat · Editorial
+              </span>
+              <span className="font-mono text-[10.5px] text-white/40">
+                {formatUpdatedAgo(updatedAt) || (fromCache ? 'Cache' : 'Langsung')}
+              </span>
+            </div>
+
+            <div className="divide-y divide-white/[0.06]">
+              {quickPicks.slice(0, 4).map((track, idx) => {
+                const active = currentTrack?.id === track.id;
+                return (
+                  <button
+                    key={`ed-qp-${track.id}`}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(7);
+                      if (active) onTogglePlayPause();
+                      else onPlayTrack(track, quickPicks);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      onOpenContextMenu(track);
+                    }}
+                    className="w-full py-2 px-1 flex items-center gap-3 text-left hover:bg-white/[0.04] rounded-lg transition-colors cursor-pointer group"
+                  >
+                    <span className="font-mono text-[11px] text-white/35 w-5 text-center shrink-0">
+                      0{idx + 1}
+                    </span>
+                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#090909] shrink-0">
+                      <TrackArtwork
+                        track={track}
+                        extraDataSaver={extraDataSaver}
+                        isOfflineSaved={offlineIds.has(track.id)}
+                        isActive={active}
+                        size="sm"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[13px] font-semibold truncate ${
+                          active ? 'text-[#C4F135]' : 'text-[#F5F5F2]'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                      <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
+                    </div>
+                    <span className="font-mono text-[10.5px] text-white/40 tabular-nums shrink-0">
+                      {formatDuration(track.duration)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {onSelectMoodActivity && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                {MOOD_ACTIVITIES.slice(0, 5).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      onSelectMoodActivity(m.query, m.mode);
+                    }}
+                    className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-medium text-white/75 hover:text-white cursor-pointer"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SPOTIFY-STYLE 2-COLUMN QUICK PICKS GRID ("Putar Cepat") — shown when spotlight isn't rendered */}
+      {quickPicks.length > 0 && homeFilter === 'music' && !currentTrack && cleanRecent.length === 0 && false && (
         <section aria-label="Putar Cepat" className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
           {quickPicks.map((track) => {
             const active = currentTrack?.id === track.id;

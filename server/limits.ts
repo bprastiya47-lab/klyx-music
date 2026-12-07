@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { Request } from 'express';
 
 export interface RateLimitResult {
@@ -8,6 +9,249 @@ export interface RateLimitResult {
 
 export interface RateLimitStore {
   consume(key: string, maxRequests: number, windowMs: number): Promise<RateLimitResult>;
+}
+
+export interface TokenBucketConfig {
+  capacity: number;
+  refillPerSec: number;
+  cost?: number;
+}
+
+interface TokenBucketEntry {
+  tokens: number;
+  lastRefillMs: number;
+  violations: number;
+  blockedUntilMs: number;
+}
+
+/**
+ * Production-grade Token-Bucket Rate Limiter supporting dual per-IP & per-user throttling
+ * with smooth refill and escalating abuse cooldown.
+ */
+export class TokenBucketRateLimiter {
+  private buckets = new Map<string, TokenBucketEntry>();
+  private readonly maxBuckets: number;
+
+  constructor(maxBuckets = 6000) {
+    this.maxBuckets = maxBuckets;
+  }
+
+  public consume(key: string, config: TokenBucketConfig, nowMs = Date.now()): RateLimitResult {
+    const capacity = Math.max(1, config.capacity);
+    const refillPerSec = Math.max(0.01, config.refillPerSec);
+    const cost = Math.max(1, config.cost ?? 1);
+
+    if (this.buckets.size > this.maxBuckets) {
+      for (const [k, v] of this.buckets.entries()) {
+        if (nowMs - v.lastRefillMs > 300_000 && nowMs > v.blockedUntilMs) {
+          this.buckets.delete(k);
+        }
+      }
+    }
+
+    const existing = this.buckets.get(key);
+    if (!existing) {
+      const remaining = Math.max(0, capacity - cost);
+      this.buckets.set(key, {
+        tokens: remaining,
+        lastRefillMs: nowMs,
+        violations: 0,
+        blockedUntilMs: 0,
+      });
+      return { allowed: true, remaining: Math.floor(remaining), retryAfterSec: 0 };
+    }
+
+    if (nowMs < existing.blockedUntilMs) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSec: Math.max(1, Math.ceil((existing.blockedUntilMs - nowMs) / 1000)),
+      };
+    }
+
+    const elapsedSec = Math.max(0, (nowMs - existing.lastRefillMs) / 1000);
+    const refilled = Math.min(capacity, existing.tokens + elapsedSec * refillPerSec);
+    existing.lastRefillMs = nowMs;
+
+    if (refilled < cost) {
+      existing.tokens = refilled;
+      existing.violations = Math.min(6, existing.violations + 1);
+      const neededTokens = cost - refilled;
+      let retrySec = Math.max(1, Math.ceil(neededTokens / refillPerSec));
+      if (existing.violations >= 4) {
+        const penaltySec = Math.min(120, existing.violations * 5);
+        retrySec = Math.max(retrySec, penaltySec);
+        existing.blockedUntilMs = nowMs + penaltySec * 1000;
+      }
+      return { allowed: false, remaining: 0, retryAfterSec: retrySec };
+    }
+
+    existing.tokens = refilled - cost;
+    existing.violations = Math.max(0, existing.violations - 1);
+    return {
+      allowed: true,
+      remaining: Math.floor(existing.tokens),
+      retryAfterSec: 0,
+    };
+  }
+
+  /**
+   * Enforces BOTH per-IP and per-user token buckets simultaneously so neither an IP flood
+   * nor a distributed compromised account can exhaust API resources.
+   */
+  public consumePerIpAndUser(
+    ip: string,
+    userId: string | null | undefined,
+    ipConfig: TokenBucketConfig,
+    userConfig?: TokenBucketConfig,
+    nowMs = Date.now()
+  ): RateLimitResult {
+    const ipRes = this.consume(`ip:${ip || 'unknown'}`, ipConfig, nowMs);
+    if (!ipRes.allowed) return ipRes;
+    if (userId && userId.trim()) {
+      const uRes = this.consume(
+        `usr:${userId.trim()}`,
+        userConfig ?? { capacity: Math.round(ipConfig.capacity * 1.25), refillPerSec: ipConfig.refillPerSec },
+        nowMs
+      );
+      if (!uRes.allowed) return uRes;
+      return {
+        allowed: true,
+        remaining: Math.min(ipRes.remaining, uRes.remaining),
+        retryAfterSec: 0,
+      };
+    }
+    return ipRes;
+  }
+
+  public reset(): void {
+    this.buckets.clear();
+  }
+}
+
+export interface JwtValidationResult {
+  valid: boolean;
+  userId?: string;
+  email?: string;
+  exp?: number;
+  reason?: string;
+}
+
+function decodeBase64UrlJson<T>(segment: string): T | null {
+  try {
+    const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+    const jsonStr = Buffer.from(`${normalized}${pad}`, 'base64').toString('utf8');
+    return JSON.parse(jsonStr) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Strict JWT validator:
+ * - Rejects malformed tokens, `alg: "none"`, expired `exp`, future `nbf`, or missing `sub`.
+ * - Verifies HMAC-SHA256 signature with `timingSafeEqual` whenever `secret` / `SUPABASE_JWT_SECRET` is present.
+ */
+export function validateBearerJwt(
+  authHeader: string | undefined | null,
+  options?: { secret?: string; nowSec?: number }
+): JwtValidationResult {
+  if (!authHeader || typeof authHeader !== 'string') {
+    return { valid: false, reason: 'MISSING_AUTH_HEADER' };
+  }
+  const match = authHeader.trim().match(/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
+  if (!match) {
+    return { valid: false, reason: 'MALFORMED_BEARER_TOKEN' };
+  }
+  const token = match[1];
+  const [headerB64, payloadB64, sigB64] = token.split('.');
+  const header = decodeBase64UrlJson<{ alg?: string; typ?: string }>(headerB64);
+  const payload = decodeBase64UrlJson<{ sub?: string; email?: string; exp?: number; nbf?: number }>(payloadB64);
+  if (!header || !payload || typeof header.alg !== 'string') {
+    return { valid: false, reason: 'INVALID_JWT_ENCODING' };
+  }
+  if (header.alg.toLowerCase() === 'none') {
+    return { valid: false, reason: 'DISALLOWED_ALG_NONE' };
+  }
+  const nowSec = options?.nowSec ?? Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    return { valid: false, reason: 'MISSING_EXP' };
+  }
+  if (payload.exp <= nowSec) {
+    return { valid: false, reason: 'TOKEN_EXPIRED' };
+  }
+  if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 30) {
+    return { valid: false, reason: 'TOKEN_NOT_YET_VALID' };
+  }
+  if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.trim().length < 2) {
+    return { valid: false, reason: 'MISSING_SUBJECT' };
+  }
+
+  const secret = options?.secret ?? process.env.SUPABASE_JWT_SECRET?.trim();
+  if (secret && header.alg === 'HS256') {
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(`${headerB64}.${payloadB64}`)
+      .digest();
+    const normSig = sigB64.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = normSig.length % 4 === 0 ? '' : '='.repeat(4 - (normSig.length % 4));
+    const provided = Buffer.from(`${normSig}${pad}`, 'base64');
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
+      return { valid: false, reason: 'INVALID_SIGNATURE' };
+    }
+  }
+
+  return {
+    valid: true,
+    userId: payload.sub.trim(),
+    email: typeof payload.email === 'string' ? payload.email : undefined,
+    exp: payload.exp,
+  };
+}
+
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9_.:-]{8,128}$/;
+
+/**
+ * Guards mutating API requests (chat, playlists) via `X-Idempotency-Key` header.
+ */
+export class IdempotencyKeyGuard {
+  private seen = new Map<string, number>();
+  private readonly ttlMs: number;
+
+  constructor(ttlMs = 10 * 60 * 1000) {
+    this.ttlMs = ttlMs;
+  }
+
+  public isValidFormat(key: string): boolean {
+    return IDEMPOTENCY_KEY_REGEX.test(key.trim());
+  }
+
+  /**
+   * Returns `true` if the key is fresh and recorded, or `false` if it is a duplicate replay.
+   */
+  public claim(scope: string, key: string, nowMs = Date.now()): { accepted: boolean; reason?: string } {
+    const clean = key.trim();
+    if (!this.isValidFormat(clean)) {
+      return { accepted: false, reason: 'INVALID_IDEMPOTENCY_KEY' };
+    }
+    if (this.seen.size > 5000) {
+      for (const [k, exp] of this.seen.entries()) {
+        if (nowMs > exp) this.seen.delete(k);
+      }
+    }
+    const composite = `${scope}:${clean}`;
+    const existingExp = this.seen.get(composite);
+    if (existingExp && nowMs <= existingExp) {
+      return { accepted: false, reason: 'DUPLICATE_IDEMPOTENCY_KEY' };
+    }
+    this.seen.set(composite, nowMs + this.ttlMs);
+    return { accepted: true };
+  }
+
+  public reset(): void {
+    this.seen.clear();
+  }
 }
 
 /**

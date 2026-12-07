@@ -83,6 +83,32 @@ const ARABIC_MAP: Record<string, string> = {
   ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: 'w', ي: 'y', ى: 'a', ة: 'h',
 };
 
+const MANDARIN_PINYIN_MAP: Record<string, string> = {
+  我: 'wǒ', 你: 'nǐ', 他: 'tā', 她: 'tā', 们: 'men', 的: 'de', 是: 'shì', 不: 'bù',
+  在: 'zài', 有: 'yǒu', 爱: 'ài', 心: 'xīn', 梦: 'mèng', 夜: 'yè', 星: 'xīng', 月: 'yuè',
+  光: 'guāng', 风: 'fēng', 雨: 'yǔ', 花: 'huā', 海: 'hǎi', 天: 'tiān', 空: 'kōng', 云: 'yún',
+  想: 'xiǎng', 念: 'niàn', 等: 'děng', 待: 'dài', 说: 'shuō', 再: 'zài', 见: 'jiàn', 来: 'lái',
+  去: 'qù', 回: 'huí', 忆: 'yì', 笑: 'xiào', 泪: 'lèi', 痛: 'tòng', 歌: 'gē', 声: 'shēng',
+  人: 'rén', 生: 'shēng', 世: 'shì', 界: 'jiè', 时: 'shí', 间: 'jiān', 永: 'yǒng', 远: 'yuǎn',
+  一: 'yī', 起: 'qǐ', 走: 'zǒu', 吧: 'ba', 了: 'le', 吗: 'ma', 好: 'hǎo', 美: 'měi',
+  丽: 'lì', 黑: 'hēi', 白: 'bái', 蓝: 'lán', 红: 'hóng', 听: 'tīng', 看: 'kàn', 忘: 'wàng',
+  记: 'jì', 给: 'gěi', 会: 'huì', 要: 'yào', 能: 'néng', 就: 'jiù', 都: 'dōu', 和: 'hé',
+};
+
+export function romanizeMandarinPinyin(text: string): string {
+  const parts: string[] = [];
+  for (const ch of text) {
+    if (MANDARIN_PINYIN_MAP[ch]) {
+      parts.push(MANDARIN_PINYIN_MAP[ch]);
+    } else if (/[\u4e00-\u9fff]/.test(ch)) {
+      parts.push(ch);
+    } else if (ch.trim()) {
+      parts.push(ch);
+    }
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 export function detectLyricScript(text: string): DetectedLyricScript {
   if (/[\u3040-\u309f\u30a0-\u30ff]/.test(text)) return 'ja';
   if (/[\uac00-\ud7af\u1100-\u11ff]/.test(text)) return 'ko';
@@ -171,7 +197,233 @@ export function romanizeLyricLine(text: string): string | null {
   if (script === 'ja') return romanizeJapaneseKana(trimmed);
   if (script === 'ko') return romanizeKoreanHangul(trimmed);
   if (script === 'ar') return romanizeArabicText(trimmed);
+  if (script === 'zh') return romanizeMandarinPinyin(trimmed);
   return null;
+}
+
+// ============================================================================
+// Language Learning via Songs — Word Dictionary, Flashcard Deck & A-B Loop
+// ============================================================================
+
+export const LANGUAGE_PRACTICE_SPEEDS = [0.75, 0.85, 1] as const;
+export type LanguagePracticeSpeed = (typeof LANGUAGE_PRACTICE_SPEEDS)[number];
+
+export interface VocabFlashcard {
+  id: string;
+  word: string;
+  phonetic: string | null;
+  meaning: string;
+  exampleLine: string;
+  trackTitle: string;
+  script: DetectedLyricScript;
+  savedAt: number;
+  reviewCount: number;
+}
+
+const VOCAB_DECK_STORAGE_KEY = 'klyx_vocab_flashcard_deck_v1';
+let memoryVocabDeck: VocabFlashcard[] = [];
+
+const MULTILINGUAL_WORD_GLOSSARY: Record<string, { id: string; en: string; phonetic?: string }> = {
+  // English -> ID/EN
+  love: { id: 'cinta / mencintai', en: 'affection / to love' },
+  night: { id: 'malam', en: 'evening / darkness' },
+  star: { id: 'bintang', en: 'celestial star' },
+  stars: { id: 'bintang-bintang', en: 'stars' },
+  heart: { id: 'hati / jantung', en: 'heart / emotion' },
+  dream: { id: 'mimpi / impian', en: 'dream / vision' },
+  forever: { id: 'selamanya', en: 'for all time' },
+  remember: { id: 'mengingat', en: 'to recall' },
+  tonight: { id: 'malam ini', en: 'this night' },
+  light: { id: 'cahaya', en: 'light / glow' },
+  rain: { id: 'hujan', en: 'rain' },
+  smile: { id: 'senyuman', en: 'smile' },
+  world: { id: 'dunia', en: 'world' },
+  time: { id: 'waktu', en: 'time' },
+  stay: { id: 'tinggal / tetap di sini', en: 'to remain' },
+  // Japanese
+  愛: { id: 'cinta', en: 'love', phonetic: 'ai' },
+  あい: { id: 'cinta', en: 'love', phonetic: 'ai' },
+  夢: { id: 'mimpi', en: 'dream', phonetic: 'yume' },
+  ゆめ: { id: 'mimpi', en: 'dream', phonetic: 'yume' },
+  心: { id: 'hati', en: 'heart', phonetic: 'kokoro' },
+  こころ: { id: 'hati', en: 'heart', phonetic: 'kokoro' },
+  星: { id: 'bintang', en: 'star', phonetic: 'hoshi' },
+  ほし: { id: 'bintang', en: 'star', phonetic: 'hoshi' },
+  夜: { id: 'malam', en: 'night', phonetic: 'yoru' },
+  よる: { id: 'malam', en: 'night', phonetic: 'yoru' },
+  ありがとう: { id: 'terima kasih', en: 'thank you', phonetic: 'arigatou' },
+  さよなら: { id: 'selamat tinggal', en: 'goodbye', phonetic: 'sayonara' },
+  // Korean
+  사랑: { id: 'cinta', en: 'love', phonetic: 'sarang' },
+  사랑해: { id: 'aku mencintaimu', en: 'I love you', phonetic: 'saranghae' },
+  마음: { id: 'hati / perasaan', en: 'heart / mind', phonetic: 'maeum' },
+  별: { id: 'bintang', en: 'star', phonetic: 'byeol' },
+  밤: { id: 'malam', en: 'night', phonetic: 'bam' },
+  꿈: { id: 'mimpi', en: 'dream', phonetic: 'kkum' },
+  기억: { id: 'kenangan / ingatan', en: 'memory', phonetic: 'gieok' },
+  // Mandarin Simplified (distinct from shared CJK Kanji above)
+  爱: { id: 'cinta', en: 'love', phonetic: 'ài' },
+  梦: { id: 'mimpi', en: 'dream', phonetic: 'mèng' },
+  月: { id: 'bulan', en: 'moon', phonetic: 'yuè' },
+  // Spanish
+  amor: { id: 'cinta', en: 'love' },
+  corazón: { id: 'hati', en: 'heart' },
+  noche: { id: 'malam', en: 'night' },
+  siempre: { id: 'selamanya', en: 'always' },
+  // Arabic
+  حب: { id: 'cinta', en: 'love', phonetic: 'hubb' },
+  قلب: { id: 'hati', en: 'heart', phonetic: 'qalb' },
+  ليل: { id: 'malam', en: 'night', phonetic: 'layl' },
+};
+
+export interface WordMeaningLookup {
+  word: string;
+  phonetic: string | null;
+  meaning: string;
+  script: DetectedLyricScript;
+}
+
+export function lookupLyricWordMeaning(
+  rawWord: string,
+  targetLang: BilingualTargetLang = 'id'
+): WordMeaningLookup {
+  const cleaned = rawWord.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
+  const key = cleaned.toLowerCase();
+  const script = detectLyricScript(cleaned);
+  const direct = MULTILINGUAL_WORD_GLOSSARY[cleaned] || MULTILINGUAL_WORD_GLOSSARY[key];
+  const phonetic = direct?.phonetic ?? romanizeLyricLine(cleaned);
+  if (direct) {
+    return {
+      word: cleaned || rawWord,
+      phonetic,
+      meaning: direct[targetLang],
+      script,
+    };
+  }
+  const translated = translateLyricLine(cleaned, targetLang);
+  const meaning =
+    translated && translated.toLowerCase() !== key
+      ? translated
+      : targetLang === 'id'
+        ? `Kosakata "${cleaned}" — simpan ke Dek Flashcard untuk ditinjau`
+        : `Vocabulary "${cleaned}" — save to Flashcard Deck to review`;
+  return {
+    word: cleaned || rawWord,
+    phonetic,
+    meaning,
+    script,
+  };
+}
+
+export function loadVocabDeck(): VocabFlashcard[] {
+  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+    try {
+      const raw = localStorage.getItem(VOCAB_DECK_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as VocabFlashcard[];
+        if (Array.isArray(parsed)) {
+          memoryVocabDeck = parsed;
+          return [...parsed];
+        }
+      }
+    } catch {
+      // Fall through to memory deck
+    }
+  }
+  return [...memoryVocabDeck];
+}
+
+function persistVocabDeck(deck: VocabFlashcard[]): VocabFlashcard[] {
+  const trimmed = deck.slice(0, 200);
+  memoryVocabDeck = [...trimmed];
+  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+    try {
+      localStorage.setItem(VOCAB_DECK_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // Ignore storage quota / restricted environment errors
+    }
+  }
+  return trimmed;
+}
+
+export function saveVocabFlashcard(input: {
+  word: string;
+  phonetic: string | null;
+  meaning: string;
+  exampleLine: string;
+  trackTitle: string;
+  script?: DetectedLyricScript;
+}): VocabFlashcard[] {
+  const deck = loadVocabDeck();
+  const cleanWord = input.word.trim();
+  if (!cleanWord) return deck;
+  const existingIdx = deck.findIndex(
+    (c) => c.word.toLowerCase() === cleanWord.toLowerCase()
+  );
+  if (existingIdx >= 0) {
+    deck[existingIdx] = {
+      ...deck[existingIdx],
+      meaning: input.meaning,
+      phonetic: input.phonetic ?? deck[existingIdx].phonetic,
+      exampleLine: input.exampleLine || deck[existingIdx].exampleLine,
+    };
+  } else {
+    deck.unshift({
+      id: `voc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      word: cleanWord,
+      phonetic: input.phonetic,
+      meaning: input.meaning,
+      exampleLine: input.exampleLine,
+      trackTitle: input.trackTitle,
+      script: input.script ?? detectLyricScript(cleanWord),
+      savedAt: Date.now(),
+      reviewCount: 0,
+    });
+  }
+  return persistVocabDeck(deck);
+}
+
+export function deleteVocabFlashcard(id: string): VocabFlashcard[] {
+  const next = loadVocabDeck().filter((c) => c.id !== id);
+  return persistVocabDeck(next);
+}
+
+export function markVocabReviewed(id: string): VocabFlashcard[] {
+  const next = loadVocabDeck().map((c) =>
+    c.id === id ? { ...c, reviewCount: c.reviewCount + 1 } : c
+  );
+  return persistVocabDeck(next);
+}
+
+/**
+ * Computes A-B Verse Loop timestamps (`startSec`, `endSec`) around the active lyric line
+ * (spanning 2 consecutive lines or minimum 4 seconds for natural pronunciation practice).
+ */
+export function computeVerseLoopBounds(
+  lines: ReadonlyArray<{ time?: number; startSec?: number }>,
+  activeIndex: number,
+  durationSec: number
+): { startSec: number; endSec: number } | null {
+  if (!lines.length || activeIndex < 0 || activeIndex >= lines.length) return null;
+  const lineStart = (idx: number) => {
+    const item = lines[idx];
+    return typeof item?.time === 'number' ? item.time : (item?.startSec ?? 0);
+  };
+  const startSec = Math.max(0, lineStart(activeIndex));
+  const nextLineTime =
+    activeIndex + 2 < lines.length
+      ? lineStart(activeIndex + 2)
+      : activeIndex + 1 < lines.length
+        ? lineStart(activeIndex + 1) + 3.5
+        : Math.max(startSec + 5, durationSec || startSec + 6);
+  const endSec = Math.min(
+    durationSec > 0 ? durationSec : nextLineTime,
+    Math.max(startSec + 4, nextLineTime)
+  );
+  return {
+    startSec: Number(startSec.toFixed(2)),
+    endSec: Number(endSec.toFixed(2)),
+  };
 }
 
 const bilingualLineCache = new Map<string, string | null>();

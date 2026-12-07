@@ -129,6 +129,184 @@ export interface FaceAnchorPoint {
   mouthY: number;
   /** Normalized face width 0..1 */
   scale: number;
+  /** Estimated head pitch (nod up/down) in degrees (-35..35) */
+  pitchDeg?: number;
+  /** Estimated head yaw (turn left/right) in degrees (-45..45) */
+  yawDeg?: number;
+  /** Estimated head roll (tilt) in degrees (-35..35) */
+  rollDeg?: number;
+  /** Normalized camera distance estimate (0 = close, 1 = far) */
+  distanceNorm?: number;
+  /** Lip-sync mouth openness / vocal activity estimate (0..1) */
+  mouthOpen?: number;
+  /** Normalized left/right shoulder anchor points (0..1) */
+  shoulderLeftX?: number;
+  shoulderLeftY?: number;
+  shoulderRightX?: number;
+  shoulderRightY?: number;
+}
+
+export type ArLyricPlacementMode =
+  | 'static'
+  | 'head-orbit'
+  | 'shoulder-side'
+  | 'head-tilt-3d'
+  | 'mouth-beat-pulse';
+
+export interface ArLyricPlacementMeta {
+  id: ArLyricPlacementMode;
+  label: string;
+  description: string;
+}
+
+export const AR_LYRIC_PLACEMENTS: readonly ArLyricPlacementMeta[] = [
+  { id: 'static', label: 'Standar', description: 'Posisi seimbang aman di layar' },
+  { id: 'head-orbit', label: 'Orbit Kepala', description: 'Lirik mengorbit halus di atas kepala' },
+  { id: 'shoulder-side', label: 'Bahu / Samping', description: 'Mengikuti bahu & sisi wajah dinamis' },
+  { id: 'head-tilt-3d', label: '3D Perspektif', description: 'Perspektif 3D mengikuti pitch, yaw & roll kepala' },
+  { id: 'mouth-beat-pulse', label: 'Lip-Sync Pulse', description: 'Membesar reaktif saat lip-sync & ketukan beat' },
+];
+
+export interface ArLyricTransform {
+  anchorX: number;
+  anchorY: number;
+  rotationRad: number;
+  skewX: number;
+  skewY: number;
+  scaleX: number;
+  scaleY: number;
+  mode: ArLyricPlacementMode;
+}
+
+/**
+ * Computes deterministic Face-Tracked AR lyric placement transform (position, 3D skew/tilt,
+ * shoulder tracking, head orbit, or mouth-beat lip-sync pulse).
+ */
+export function computeArLyricTransform(
+  mode: ArLyricPlacementMode,
+  anchor: FaceAnchorPoint | null | undefined,
+  width: number,
+  height: number,
+  beatEnergy: number,
+  tMs: number
+): ArLyricTransform {
+  const safe = computeSafeAreaBox(width, height);
+  const beat = Math.max(0, Math.min(1, beatEnergy));
+  const tSec = tMs / 1000;
+
+  // Fallback baseline when no face anchor or static mode
+  const fallbackX = anchor ? anchor.x * width : width * 0.5;
+  const fallbackY = anchor
+    ? Math.max(safe.top + 36, (anchor.y - 0.14) * height)
+    : height * 0.62;
+
+  if (mode === 'static') {
+    return {
+      anchorX: fallbackX,
+      anchorY: fallbackY,
+      rotationRad: 0,
+      skewX: 0,
+      skewY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      mode,
+    };
+  }
+
+  const fx = anchor ? anchor.x : 0.5;
+  const fy = anchor ? anchor.y : 0.48;
+  const fScale = anchor ? Math.max(0.12, Math.min(0.65, anchor.scale)) : 0.25;
+  const pitchRad = ((anchor?.pitchDeg ?? 0) * Math.PI) / 180;
+  const yawRad = ((anchor?.yawDeg ?? 0) * Math.PI) / 180;
+  const rollRad = ((anchor?.rollDeg ?? 0) * Math.PI) / 180;
+  const distScale = anchor?.distanceNorm !== undefined
+    ? Math.max(0.82, Math.min(1.22, 1.18 - anchor.distanceNorm * 0.36))
+    : 1;
+  const mouthOpen = Math.max(0, Math.min(1, anchor?.mouthOpen ?? beat * 0.6));
+
+  switch (mode) {
+    case 'head-orbit': {
+      // Elliptical halo orbiting above the crown of the head
+      const orbitRx = Math.max(width * 0.09, fScale * width * 0.55);
+      const orbitRy = Math.max(height * 0.024, fScale * height * 0.09);
+      const orbitAngle = tSec * 1.45 + yawRad * 1.6;
+      const crownY = (fy - fScale * 0.92) * height;
+      const rawX = fx * width + Math.cos(orbitAngle) * orbitRx;
+      const rawY = crownY + Math.sin(orbitAngle) * orbitRy;
+      const clamped = clampPointToSafeArea(rawX, rawY, safe, safe.width * 0.14, 48);
+      const depthScale = (0.94 + 0.12 * (0.5 + 0.5 * Math.sin(orbitAngle))) * distScale;
+      return {
+        anchorX: clamped.x,
+        anchorY: clamped.y,
+        rotationRad: rollRad * 0.55 + Math.cos(orbitAngle) * 0.04,
+        skewX: Math.sin(orbitAngle) * 0.06,
+        skewY: 0,
+        scaleX: depthScale,
+        scaleY: depthScale,
+        mode,
+      };
+    }
+
+    case 'shoulder-side': {
+      // Automatically picks the open side of the frame relative to face X
+      const useRightShoulder = fx <= 0.52;
+      const sx = useRightShoulder
+        ? (anchor?.shoulderRightX ?? Math.min(0.86, fx + fScale * 0.92))
+        : (anchor?.shoulderLeftX ?? Math.max(0.14, fx - fScale * 0.92));
+      const sy = useRightShoulder
+        ? (anchor?.shoulderRightY ?? Math.min(0.78, fy + fScale * 0.72))
+        : (anchor?.shoulderLeftY ?? Math.min(0.78, fy + fScale * 0.72));
+      const floatY = Math.sin(tSec * 2.2) * 8;
+      const clamped = clampPointToSafeArea(sx * width, sy * height + floatY, safe, safe.width * 0.18, 52);
+      return {
+        anchorX: clamped.x,
+        anchorY: clamped.y,
+        rotationRad: rollRad * 0.35 + (useRightShoulder ? -0.03 : 0.03),
+        skewX: 0,
+        skewY: 0,
+        scaleX: 0.92 * distScale,
+        scaleY: 0.92 * distScale,
+        mode,
+      };
+    }
+
+    case 'head-tilt-3d': {
+      // 3D perspective shear & roll driven by real-time head pitch, yaw, roll, and camera distance
+      const rawX = (fx + Math.sin(yawRad) * 0.12) * width;
+      const rawY = (fy - fScale * 0.72 + Math.sin(pitchRad) * 0.08) * height;
+      const clamped = clampPointToSafeArea(rawX, rawY, safe, safe.width * 0.15, 56);
+      const foreshortenX = Math.max(0.78, Math.cos(yawRad * 0.85));
+      const foreshortenY = Math.max(0.84, Math.cos(pitchRad * 0.85));
+      return {
+        anchorX: clamped.x,
+        anchorY: clamped.y,
+        rotationRad: rollRad,
+        skewX: Math.max(-0.34, Math.min(0.34, Math.sin(yawRad) * 0.36)),
+        skewY: Math.max(-0.22, Math.min(0.22, Math.sin(pitchRad) * 0.24)),
+        scaleX: foreshortenX * distScale,
+        scaleY: foreshortenY * distScale,
+        mode,
+      };
+    }
+
+    case 'mouth-beat-pulse': {
+      // Anchors near mouth/lower chin and pulses energetically during lip-sync + bass beat
+      const mx = (anchor?.mouthX ?? fx) * width;
+      const my = ((anchor?.mouthY ?? fy + 0.08) + 0.085) * height;
+      const clamped = clampPointToSafeArea(mx, my, safe, safe.width * 0.14, 52);
+      const pulse = 1 + mouthOpen * 0.26 + beat * 0.22;
+      return {
+        anchorX: clamped.x,
+        anchorY: clamped.y,
+        rotationRad: rollRad * 0.4,
+        skewX: 0,
+        skewY: 0,
+        scaleX: Math.min(1.42, pulse * distScale),
+        scaleY: Math.min(1.42, pulse * distScale),
+        mode,
+      };
+    }
+  }
 }
 
 export interface ActiveLyricInput {
@@ -153,6 +331,8 @@ export interface LyricFilterRenderOptions {
   beatEnergy?: number;
   /** Optional smoothed face anchor in normalized 0..1 canvas coordinates */
   faceAnchor?: FaceAnchorPoint | null;
+  /** Optional Face-Tracked AR lyric placement mode */
+  arPlacementMode?: ArLyricPlacementMode;
   /** Particle multiplier (for thermal/FPS eco mode) */
   particleMultiplier?: number;
 }
@@ -439,15 +619,45 @@ export function renderLyricFilter(
     };
   }
 
-  // Anchor coordinates (defaults to visually balanced lower-mid safe band)
-  const rawAnchorX = options.faceAnchor ? options.faceAnchor.x * width : width * 0.5;
-  const rawAnchorY = options.faceAnchor
-    ? Math.max(safe.top + baseFontSize, (options.faceAnchor.y - 0.14) * height)
-    : height * 0.62;
+  // Anchor coordinates & optional Face-Tracked AR placement transform
+  const arMode: ArLyricPlacementMode = options.arPlacementMode ?? 'static';
+  const arTransform = computeArLyricTransform(
+    arMode,
+    options.faceAnchor,
+    width,
+    height,
+    beat,
+    tMs
+  );
+  const rawAnchorX = arTransform.anchorX;
+  const rawAnchorY = arTransform.anchorY;
 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+
+  // Apply 3D head-pose / AR transform around anchor point when an AR mode is active
+  if (
+    arMode !== 'static' &&
+    (Math.abs(arTransform.rotationRad) > 0.001 ||
+      Math.abs(arTransform.skewX) > 0.001 ||
+      Math.abs(arTransform.skewY) > 0.001 ||
+      Math.abs(arTransform.scaleX - 1) > 0.005 ||
+      Math.abs(arTransform.scaleY - 1) > 0.005)
+  ) {
+    ctx.translate(rawAnchorX, rawAnchorY);
+    if (Math.abs(arTransform.rotationRad) > 0.001) {
+      ctx.rotate(arTransform.rotationRad);
+    }
+    if (
+      typeof ctx.transform === 'function' &&
+      (Math.abs(arTransform.skewX) > 0.001 || Math.abs(arTransform.skewY) > 0.001)
+    ) {
+      ctx.transform(1, arTransform.skewY, arTransform.skewX, 1, 0, 0);
+    }
+    ctx.scale(arTransform.scaleX, arTransform.scaleY);
+    ctx.translate(-rawAnchorX, -rawAnchorY);
+  }
 
   switch (filterId) {
     case 'melayang': {

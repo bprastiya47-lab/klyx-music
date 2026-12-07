@@ -47,6 +47,7 @@ import {
 } from '../services/studioAudioSource';
 import {
   CAM_COLOR_PRESETS,
+  CamWebGLColorGrader,
   renderCamFrame,
   type CamColorPresetId,
 } from '../services/cam/camCompositor';
@@ -54,15 +55,24 @@ import {
   CAM_ASPECT_RATIOS,
   camRecordReducer,
   classifyCameraError,
+  computeLipSyncLyricClockMs,
+  computeLipSyncMuxStartSec,
+  computeLipSyncWallDurationSec,
+  detectAudioOutputLatencyEstimate,
   evaluateCamPerformance,
   getCamAspectDimensions,
   inspectCameraCapabilities,
+  LIP_SYNC_SPEEDS,
+  LIVE_PHOTO_POST_MS,
+  LivePhotoRingBuffer,
   openCameraWithLadder,
   stopMediaStream,
+  type BluetoothLatencyEstimate,
   type CamAspectRatio,
   type CameraCapabilitiesInfo,
   type CameraFacingMode,
   type ClassifiedCameraError,
+  type LipSyncSpeedRate,
 } from '../services/cam/cameraCapture';
 import { searchAllSources } from '../services/sources/registry';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
@@ -71,9 +81,11 @@ import {
   LocalFaceTracker,
 } from '../services/cam/faceTracker';
 import {
+  AR_LYRIC_PLACEMENTS,
   getFilterAvailability,
   LYRIC_FILTERS,
   selectActiveLyricInput,
+  type ArLyricPlacementMode,
   type FaceAnchorPoint,
   type LyricFilterId,
   type LyricFontStyle,
@@ -142,8 +154,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   const [poseFeedback, setPoseFeedback] = useState<string | null>(null);
   const poseBurstRef = useRef<{ kind: 'palm' | 'point'; triggeredAt: number } | null>(null);
 
-  // Camera state
+  // Camera state (1080p HD with 60fps / 30fps toggle)
   const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
+  const [prefer60Fps, setPrefer60Fps] = useState<boolean>(false);
   const [qualityLabel, setQualityLabel] = useState<string>('Menyiapkan kamera...');
   const [capabilities, setCapabilities] = useState<CameraCapabilitiesInfo>({
     torchSupported: false,
@@ -154,6 +167,26 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   const [cameraError, setCameraError] = useState<ClassifiedCameraError | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [mirrorExport, setMirrorExport] = useState(false); // default OFF (K25)
+
+  // Capture mode: Video, Lip-Sync Studio (0.5x / 1x / 1.5x + Bluetooth latency), or HD Live Photo (1.5s + 1.5s)
+  const [captureMode, setCaptureMode] = useState<'video' | 'lipsync' | 'livephoto'>('video');
+  const [lipSyncSpeed, setLipSyncSpeed] = useState<LipSyncSpeedRate>(1);
+  const [btLatencyInfo, setBtLatencyInfo] = useState<BluetoothLatencyEstimate>({
+    latencyMs: 35,
+    source: 'default',
+    isLikelyBluetooth: false,
+    label: 'Speaker / Kabel (~35 ms)',
+  });
+  const [btLatencyMs, setBtLatencyMs] = useState<number>(35);
+  const [livePhotoCapturing, setLivePhotoCapturing] = useState<boolean>(false);
+  const [livePhotoPreview, setLivePhotoPreview] = useState<{
+    stillDataUrl: string;
+    videoUrl: string;
+    videoMime: string;
+    preDurationMs: number;
+    postDurationMs: number;
+  } | null>(null);
+  const [arPlacementMode, setArPlacementMode] = useState<ArLyricPlacementMode>('static');
 
   // Audio & clip settings
   const [clipSec, setClipSec] = useState<(typeof CLIP_DURATIONS)[number]>(15);
@@ -209,6 +242,11 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   const faceTrackerRef = useRef<LocalFaceTracker | null>(null);
   const faceAnchorRef = useRef<FaceAnchorPoint | null>(null);
   faceAnchorRef.current = faceAnchor;
+  const webglGraderRef = useRef<CamWebGLColorGrader | null>(null);
+  const livePhotoBufferRef = useRef<LivePhotoRingBuffer | null>(null);
+  const livePhotoRecorderRef = useRef<MediaRecorder | null>(null);
+  const livePhotoStreamRef = useRef<MediaStream | null>(null);
+  const livePhotoPostTimerRef = useRef<number | null>(null);
 
   const enhancedLines = useMemo(() => toEnhancedLines(lyricLines), [lyricLines]);
   const filterAvailability = useMemo(
@@ -362,11 +400,34 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     micStreamRef.current = null;
   }, []);
 
+  const stopLivePhotoRing = useCallback(() => {
+    if (livePhotoPostTimerRef.current) {
+      window.clearTimeout(livePhotoPostTimerRef.current);
+      livePhotoPostTimerRef.current = null;
+    }
+    if (livePhotoRecorderRef.current && livePhotoRecorderRef.current.state !== 'inactive') {
+      try {
+        livePhotoRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    livePhotoRecorderRef.current = null;
+    stopMediaStream(livePhotoStreamRef.current);
+    livePhotoStreamRef.current = null;
+    if (livePhotoBufferRef.current) {
+      livePhotoBufferRef.current.dispose();
+      livePhotoBufferRef.current = null;
+    }
+    setLivePhotoCapturing(false);
+  }, []);
+
   const stopCamera = useCallback(() => {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    stopLivePhotoRing();
     cleanupRecordingResources();
     stopMediaStream(streamRef.current);
     streamRef.current = null;
@@ -377,14 +438,22 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       faceTrackerRef.current.dispose();
       faceTrackerRef.current = null;
     }
+    if (webglGraderRef.current) {
+      webglGraderRef.current.dispose();
+      webglGraderRef.current = null;
+    }
+    if (canvasRef.current) {
+      canvasRef.current.width = 0;
+      canvasRef.current.height = 0;
+    }
     setTorchOn(false);
-  }, [cleanupRecordingResources]);
+  }, [cleanupRecordingResources, stopLivePhotoRing]);
 
   const startCamera = useCallback(
-    async (targetFacing: CameraFacingMode) => {
+    async (targetFacing: CameraFacingMode, target60Fps = prefer60Fps) => {
       stopCamera();
       setCameraError(null);
-      setQualityLabel('Membuka kamera...');
+      setQualityLabel('Membuka kamera 1080p HD...');
       dispatchRecord({ type: 'RESET' });
 
       const secure = typeof window === 'undefined' ? true : window.isSecureContext !== false;
@@ -394,9 +463,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
 
       try {
-        const result = await openCameraWithLadder(targetFacing, false, undefined, '720p');
+        // Request full 1080p HD first (falls back cleanly to 720p -> default)
+        const result = await openCameraWithLadder(targetFacing, false, undefined, '1080p', target60Fps);
         streamRef.current = result.stream;
         setQualityLabel(result.qualityLabel);
+
+        if (!webglGraderRef.current) {
+          webglGraderRef.current = new CamWebGLColorGrader();
+        }
 
         const videoTrack = result.stream.getVideoTracks()[0];
         setCapabilities(inspectCameraCapabilities(videoTrack));
@@ -414,10 +488,24 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         setQualityLabel('Kamera tidak aktif');
       }
     },
-    [stopCamera]
+    [prefer60Fps, stopCamera]
   );
 
-  // Open camera on modal open; stop tracks immediately on close or visibilitychange (K24)
+  // Detect Bluetooth / audio output latency automatically when modal opens
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void detectAudioOutputLatencyEstimate().then((est) => {
+      if (!active) return;
+      setBtLatencyInfo(est);
+      setBtLatencyMs(est.latencyMs);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  // Open camera on modal open; stop tracks & WebGL textures immediately on close or visibilitychange (K24)
   useEffect(() => {
     if (!open) {
       stopCamera();
@@ -425,9 +513,13 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         URL.revokeObjectURL(recordedBlobUrl);
         setRecordedBlobUrl(null);
       }
+      if (livePhotoPreview?.videoUrl) {
+        URL.revokeObjectURL(livePhotoPreview.videoUrl);
+        setLivePhotoPreview(null);
+      }
       return;
     }
-    void startCamera(facingMode);
+    void startCamera(facingMode, prefer60Fps);
 
     const onVisibility = () => {
       if (document.hidden) {
@@ -439,7 +531,50 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
       stopCamera();
     };
-  }, [open, facingMode, startCamera, stopCamera]);
+  }, [open, facingMode, prefer60Fps, startCamera, stopCamera]);
+
+  // Maintain rolling 1.5s pre-shutter buffer while in HD Live Photo mode
+  useEffect(() => {
+    if (!open || captureMode !== 'livephoto' || recordState !== 'ready' || Boolean(livePhotoPreview)) {
+      stopLivePhotoRing();
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas || typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+      return;
+    }
+    try {
+      const mimeType = pickSupportedRecorderMime();
+      const ring = new LivePhotoRingBuffer(mimeType, 1500, LIVE_PHOTO_POST_MS);
+      livePhotoBufferRef.current = ring;
+      const cStream = canvas.captureStream(30);
+      const tracks: MediaStreamTrack[] = [...cStream.getVideoTracks()];
+      const liveAudioStream = player.getAudioCaptureStream?.();
+      if (liveAudioStream) {
+        for (const t of liveAudioStream.getAudioTracks()) {
+          tracks.push(t);
+        }
+      }
+      const combined = new MediaStream(tracks);
+      livePhotoStreamRef.current = cStream;
+      const rec = new MediaRecorder(combined, {
+        mimeType,
+        videoBitsPerSecond: 6_000_000,
+      });
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          ring.pushChunk(ev.data, performance.now());
+        }
+      };
+      livePhotoRecorderRef.current = rec;
+      rec.start(250);
+    } catch {
+      stopLivePhotoRing();
+    }
+    return () => {
+      stopLivePhotoRing();
+    };
+  }, [open, captureMode, recordState, livePhotoPreview, player, stopLivePhotoRing]);
 
   // Unified preview + export compositor RAF loop (K25, K27, K31)
   useEffect(() => {
@@ -486,15 +621,21 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Determine master clock tMs (audio clock when recording with audio, else player/wall clock)
+      // Determine master clock tMs (Lip-Sync latency-compensated & speed-scaled when in Lip-Sync mode)
       let tMs = 0;
+      const effectiveTargetDurationSec =
+        captureMode === 'lipsync' ? computeLipSyncWallDurationSec(clipSec, lipSyncSpeed) : clipSec;
       if (recordState === 'recording') {
-        tMs = preparedAudioRef.current
+        const rawElapsedMs = preparedAudioRef.current
           ? preparedAudioRef.current.getElapsedMs()
           : Math.max(0, now - recordStartPerfRef.current);
-        const recSec = tMs / 1000;
-        setRecordedSec(recSec);
-        if (recSec >= clipSec) {
+        tMs =
+          captureMode === 'lipsync'
+            ? computeLipSyncLyricClockMs(rawElapsedMs, btLatencyMs, lipSyncSpeed)
+            : rawElapsedMs;
+        const wallSec = Math.max(0, (now - recordStartPerfRef.current) / 1000);
+        setRecordedSec(wallSec);
+        if (wallSec >= effectiveTargetDurationSec) {
           stopRecording();
           return;
         }
@@ -526,7 +667,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
       if (faceTrackingEnabled && faceTrackerRef.current?.isSupported() && video.readyState >= 2) {
         void faceTrackerRef.current
-          .detectFrame(video, canvas.width, canvas.height, shouldMirror, now)
+          .detectFrame(video, canvas.width, canvas.height, shouldMirror, now, beatEnergy)
           .then((res) => {
             if (res.anchor) setFaceAnchor(res.anchor);
             else if (res.lost) setFaceAnchor(null);
@@ -559,10 +700,10 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         canvas.height,
         {
           videoSource: video.readyState >= 2 ? video : null,
-          sourceWidth: video.videoWidth || 1280,
-          sourceHeight: video.videoHeight || 720,
+          sourceWidth: video.videoWidth || 1920,
+          sourceHeight: video.videoHeight || 1080,
           mirror: shouldMirror,
-          colorPreset: viralIphoneFilter ? 'viral-iphone' : colorPreset,
+          colorPreset: viralIphoneFilter ? 'iphone-vivid-warm' : colorPreset,
           enableGrainAndVignette: perf.enableBloomAndGrain || viralIphoneFilter,
           showGridGuide: showGrid && recordState !== 'recording',
           lyricFilter: activeFilter,
@@ -571,6 +712,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           lyricFontStyle: fontStyle,
           beatEnergy,
           faceAnchor: faceAnchorRef.current,
+          arPlacementMode,
+          webglGrader: webglGraderRef.current,
           particleMultiplier: perf.particleMultiplier,
           viralIphoneBanner: {
             active: viralIphoneFilter,
@@ -602,6 +745,10 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     fontStyle,
     enhancedLines,
     faceTrackingEnabled,
+    arPlacementMode,
+    captureMode,
+    lipSyncSpeed,
+    btLatencyMs,
     clipSec,
     player,
     perfWarning,
@@ -632,11 +779,19 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
       let preparedAudio: PreparedStudioAudio | null = null;
       if (effectiveMode === 'with-audio') {
-        setStatusBanner('Menyiapkan audio lagu...');
+        setStatusBanner(
+          captureMode === 'lipsync'
+            ? `Menyiapkan Lip-Sync ${lipSyncSpeed}x (kompensasi ${btLatencyMs}ms)...`
+            : 'Menyiapkan audio lagu...'
+        );
         const isWebPlatform = !Capacitor.isNativePlatform();
+        const startSec =
+          captureMode === 'lipsync'
+            ? computeLipSyncMuxStartSec(Math.max(0, player.getPlaybackTime()), btLatencyMs, lipSyncSpeed)
+            : Math.max(0, player.getPlaybackTime());
         const res = await prepareStudioExportAudio({
-          startSec: Math.max(0, player.getPlaybackTime()),
-          lenSec: clipSec,
+          startSec,
+          lenSec: captureMode === 'lipsync' ? computeLipSyncWallDurationSec(clipSec, lipSyncSpeed) : clipSec,
           audioUrl: player.getActiveAudioUrl(),
           activeChannel: player.getActiveChannel(),
           videoId: activeTrack?.videoId || null,
@@ -676,8 +831,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         }
       }
 
-      // Assemble final video + audio MediaStream
-      const canvasStream = canvas.captureStream(30);
+      // Assemble final video + audio MediaStream (supports 60fps or 30fps HD capture)
+      const canvasStream = canvas.captureStream(prefer60Fps ? 60 : 30);
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
       const songAudioTracks = preparedAudio?.stream.getAudioTracks() || [];
@@ -744,8 +899,67 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
       recorder.start(250);
     },
-    [exportAudioMode, recordedBlobUrl, player, clipSec, activeTrack?.videoId, includeMic]
+    [
+      exportAudioMode,
+      recordedBlobUrl,
+      player,
+      clipSec,
+      activeTrack?.videoId,
+      includeMic,
+      captureMode,
+      lipSyncSpeed,
+      btLatencyMs,
+      prefer60Fps,
+    ]
   );
+
+  const handleCaptureLivePhoto = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || livePhotoCapturing) return;
+    triggerHaptic(12);
+    setPhotoFlash(true);
+    window.setTimeout(() => setPhotoFlash(false), 180);
+
+    let stillDataUrl = '';
+    try {
+      stillDataUrl = canvas.toDataURL('image/png');
+    } catch {
+      setStatusBanner('Gagal menangkap bingkai HD Live Photo.');
+      return;
+    }
+
+    const shutterMs = performance.now();
+    setLivePhotoCapturing(true);
+    setStatusBanner('LIVE · Merekam 1.5d sebelum + 1.5d sesudah rana...');
+
+    livePhotoPostTimerRef.current = window.setTimeout(() => {
+      livePhotoPostTimerRef.current = null;
+      const ring = livePhotoBufferRef.current;
+      if (ring) {
+        const assembled = ring.assembleWindow(shutterMs);
+        const videoMime = ring.getMimeType();
+        const videoUrl = URL.createObjectURL(assembled.blob);
+        setLivePhotoPreview({
+          stillDataUrl,
+          videoUrl,
+          videoMime,
+          preDurationMs: assembled.preDurationMs,
+          postDurationMs: assembled.postDurationMs,
+        });
+      } else {
+        setLivePhotoPreview({
+          stillDataUrl,
+          videoUrl: '',
+          videoMime: 'video/webm',
+          preDurationMs: 0,
+          postDurationMs: 0,
+        });
+      }
+      setLivePhotoCapturing(false);
+      setStatusBanner('Live Photo HD siap disimpan (Foto PNG + Loop 3d)!');
+      window.setTimeout(() => setStatusBanner(null), 2400);
+    }, LIVE_PHOTO_POST_MS);
+  }, [livePhotoCapturing]);
 
   const handleCapturePhoto = useCallback(() => {
     const canvas = canvasRef.current;
@@ -880,6 +1094,22 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            disabled={recordState === 'recording'}
+            onClick={() => {
+              triggerHaptic(5);
+              setPrefer60Fps((v) => !v);
+            }}
+            aria-label="Ubah frame rate 1080p 60fps atau 30fps"
+            className={`h-10 px-2.5 rounded-full border font-mono text-[10.5px] font-bold flex items-center justify-center cursor-pointer disabled:opacity-40 ${
+              prefer60Fps
+                ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                : 'bg-black/55 border-white/15 text-white'
+            }`}
+          >
+            {prefer60Fps ? '60 FPS' : '30 FPS'}
+          </button>
+          <button
+            type="button"
             onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
             aria-label="Balik kamera depan/belakang"
             className="w-10 h-10 rounded-full bg-black/55 border border-white/15 flex items-center justify-center text-white cursor-pointer"
@@ -920,7 +1150,30 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         <div
           className={`relative rounded-3xl overflow-hidden bg-[#060907] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
         >
-          {recordState === 'preview' && recordedBlobUrl ? (
+          {livePhotoPreview ? (
+            <div className="relative w-full h-full">
+              {livePhotoPreview.videoUrl ? (
+                <video
+                  src={livePhotoPreview.videoUrl}
+                  poster={livePhotoPreview.stillDataUrl}
+                  autoPlay
+                  loop
+                  playsInline
+                  controls
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={livePhotoPreview.stillDataUrl}
+                  alt="KLYX Live Photo HD"
+                  className="w-full h-full object-cover"
+                />
+              )}
+              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-400/95 text-[#0B0F0C] font-mono text-[10px] font-extrabold tracking-wider shadow-lg">
+                LIVE PHOTO HD · {((livePhotoPreview.preDurationMs + livePhotoPreview.postDurationMs) / 1000).toFixed(1)}s
+              </div>
+            </div>
+          ) : recordState === 'preview' && recordedBlobUrl ? (
             <video
               src={recordedBlobUrl}
               controls
@@ -1131,12 +1384,22 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             </div>
           )}
 
+          {/* Live Photo 1.5s post-shutter capture indicator */}
+          {livePhotoCapturing && (
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-400 text-[#0B0F0C] font-mono text-xs font-extrabold flex items-center gap-2 shadow-lg">
+              <span className="w-2 h-2 rounded-full bg-[#0B0F0C] animate-ping" />
+              <span>LIVE · 3.0s HD</span>
+            </div>
+          )}
+
           {/* Recording Progress Pill */}
           {recordState === 'recording' && (
             <div className="absolute top-12 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-red-600/90 text-white font-mono text-xs font-bold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
               <span>
-                {recordedSec.toFixed(1)}s / {clipSec}s
+                {captureMode === 'lipsync' ? `LIP-SYNC ${lipSyncSpeed}x · ` : ''}
+                {recordedSec.toFixed(1)}s /{' '}
+                {captureMode === 'lipsync' ? computeLipSyncWallDurationSec(clipSec, lipSyncSpeed) : clipSec}s
               </span>
             </div>
           )}
@@ -1230,9 +1493,60 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         </div>
       )}
 
-      {/* Bottom Dock: 12 Filters + Options + Shutter / Preview Export Controls */}
-      <div className="relative z-20 bg-[#111612] border-t border-white/10 px-4 pt-3 pb-4 pb-safe space-y-3">
-        {recordState === 'preview' ? (
+      {/* Bottom Dock: LUTs + AR Placement + 12 Filters + Lip-Sync / Live Photo Controls */}
+      <div className="relative z-20 bg-[#111612] border-t border-white/10 px-4 pt-3 pb-4 pb-safe space-y-2.5">
+        {livePhotoPreview ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-lg mx-auto">
+            <button
+              type="button"
+              onClick={() => {
+                if (livePhotoPreview.videoUrl) {
+                  URL.revokeObjectURL(livePhotoPreview.videoUrl);
+                }
+                setLivePhotoPreview(null);
+              }}
+              className="min-h-[44px] px-4 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Ambil Ulang</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(10);
+                const a = document.createElement('a');
+                a.href = livePhotoPreview.stillDataUrl;
+                a.download = `klyx-live-photo-hd-${Date.now()}.png`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+              }}
+              className="flex-1 min-h-[44px] px-4 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5 text-[#C4F135]" />
+              <span>Simpan Foto HD (PNG)</span>
+            </button>
+            {livePhotoPreview.videoUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  const ext = livePhotoPreview.videoMime.includes('mp4') ? 'mp4' : 'webm';
+                  const a = document.createElement('a');
+                  a.href = livePhotoPreview.videoUrl;
+                  a.download = `klyx-live-loop-3s-${Date.now()}.${ext}`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                }}
+                className="flex-1 min-h-[44px] px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Simpan Live Loop (3d)</span>
+              </button>
+            )}
+          </div>
+        ) : recordState === 'preview' ? (
           <div className="flex items-center justify-center gap-3 max-w-md mx-auto">
             <button
               type="button"
@@ -1259,6 +1573,144 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           </div>
         ) : (
           <>
+            {/* Capture Mode Selector: Video | Lip-Sync Studio | Live Photo HD */}
+            <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+              <div className="inline-flex items-center rounded-full bg-white/[0.06] p-0.5 border border-white/10 shrink-0">
+                {(
+                  [
+                    { id: 'video', label: 'Video HD' },
+                    { id: 'lipsync', label: 'Lip-Sync Studio' },
+                    { id: 'livephoto', label: 'Live Photo 3d' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={recordState === 'recording' || livePhotoCapturing}
+                    onClick={() => {
+                      triggerHaptic(5);
+                      setCaptureMode(m.id);
+                      if (m.id === 'lipsync' && timerSeconds === 0) {
+                        setTimerSeconds(3);
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold cursor-pointer transition-colors ${
+                      captureMode === m.id
+                        ? m.id === 'livephoto'
+                          ? 'bg-amber-400 text-[#0B0F0C]'
+                          : 'bg-[#C4F135] text-[#0B0F0C]'
+                        : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Lip-Sync Studio speed & Bluetooth latency compensation controls */}
+              {captureMode === 'lipsync' && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="inline-flex items-center rounded-full bg-white/[0.06] p-0.5 border border-white/10">
+                    {LIP_SYNC_SPEEDS.map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        disabled={recordState === 'recording'}
+                        onClick={() => {
+                          triggerHaptic(4);
+                          setLipSyncSpeed(spd);
+                        }}
+                        className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold cursor-pointer ${
+                          lipSyncSpeed === spd ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/75'
+                        }`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+                  <div className="inline-flex items-center gap-1 rounded-full bg-black/50 border border-white/12 px-2 py-0.5 text-[10px] font-mono text-white/85">
+                    <button
+                      type="button"
+                      onClick={() => setBtLatencyMs((v) => Math.max(0, v - 25))}
+                      aria-label="Kurangi kompensasi latensi 25ms"
+                      className="px-1 hover:text-[#C4F135] cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span title={btLatencyInfo.label}>
+                      {btLatencyInfo.isLikelyBluetooth ? 'BT' : 'Sync'} {btLatencyMs}ms
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBtLatencyMs((v) => Math.min(450, v + 25))}
+                      aria-label="Tambah kompensasi latensi 25ms"
+                      className="px-1 hover:text-[#C4F135] cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Viral iPhone & Cinema WebGL LUT Color Grading Presets */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-white/45 shrink-0 pr-1">
+                LUT HD
+              </span>
+              {CAM_COLOR_PRESETS.map((preset) => {
+                const active = (viralIphoneFilter ? 'iphone-vivid-warm' : colorPreset) === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      setColorPreset(preset.id);
+                      setViralIphoneFilter(preset.id === 'viral-iphone');
+                    }}
+                    className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135] font-bold'
+                        : 'bg-white/[0.06] text-white/80 border-white/10 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Face-Tracked AR Motion Lyric Placement Modes (One-Euro Head Pose) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-white/45 shrink-0 pr-1">
+                AR Lirik
+              </span>
+              {AR_LYRIC_PLACEMENTS.map((ar) => {
+                const active = arPlacementMode === ar.id;
+                return (
+                  <button
+                    key={ar.id}
+                    type="button"
+                    title={ar.description}
+                    onClick={() => {
+                      triggerHaptic(5);
+                      setArPlacementMode(ar.id);
+                      if (ar.id !== 'static' && faceTrackerStatus.supported && !faceTrackingEnabled) {
+                        setFaceTrackingEnabled(true);
+                      }
+                    }}
+                    className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-emerald-400/20 text-[#C4F135] border-[#C4F135]/60 font-bold'
+                        : 'bg-white/[0.05] text-white/75 border-white/10 hover:bg-white/[0.11]'
+                    }`}
+                  >
+                    {ar.label}
+                  </button>
+                );
+              })}
+            </div>
             {/* Aspect Ratio Switcher + Hand Pose Triggers + Viral iPhone Auto-Filter */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {CAM_ASPECT_RATIOS.map((ar) => (
@@ -1506,7 +1958,21 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 <span>Foto</span>
               </button>
 
-              {recordState === 'recording' ? (
+              {captureMode === 'livephoto' ? (
+                <button
+                  type="button"
+                  disabled={recordState !== 'ready' || Boolean(cameraError) || livePhotoCapturing}
+                  onClick={handleCaptureLivePhoto}
+                  aria-label="Ambil Live Photo HD 3 detik"
+                  className={`w-[72px] h-[72px] rounded-full border-4 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
+                    livePhotoCapturing
+                      ? 'bg-amber-400 border-amber-200 animate-pulse'
+                      : 'bg-amber-400 hover:bg-amber-300 border-white/95'
+                  }`}
+                >
+                  <span className="font-mono text-[11px] font-black text-[#060606]">LIVE</span>
+                </button>
+              ) : recordState === 'recording' ? (
                 <button
                   type="button"
                   onClick={stopRecording}
@@ -1532,7 +1998,20 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       strokeLinecap="round"
                       strokeDasharray={2 * Math.PI * 32}
                       strokeDashoffset={
-                        2 * Math.PI * 32 * (1 - Math.min(1, recordedSec / Math.max(1, clipSec)))
+                        2 *
+                        Math.PI *
+                        32 *
+                        (1 -
+                          Math.min(
+                            1,
+                            recordedSec /
+                              Math.max(
+                                1,
+                                captureMode === 'lipsync'
+                                  ? computeLipSyncWallDurationSec(clipSec, lipSyncSpeed)
+                                  : clipSec
+                              )
+                          ))
                       }
                     />
                   </svg>

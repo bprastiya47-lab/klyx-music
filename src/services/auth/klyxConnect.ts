@@ -193,3 +193,86 @@ export function buildConnectDeviceSnapshot(input: {
     updatedAtMs: Date.now(),
   };
 }
+
+export interface ConnectedDeviceEntry {
+  deviceId: string;
+  deviceName: string;
+  platform: ConnectDeviceHandoff['platform'];
+  isCurrent: boolean;
+  lastActiveAt: number;
+}
+
+const CONNECTED_DEVICES_KEY = 'klyx_connect_devices_v1';
+const CURRENT_DEVICE_ID_KEY = 'klyx_current_device_id_v1';
+
+export function getOrCreateCurrentDeviceId(): string {
+  if (typeof localStorage === 'undefined') return 'dev-local';
+  try {
+    const existing = localStorage.getItem(CURRENT_DEVICE_ID_KEY);
+    if (existing && existing.length >= 6) return existing;
+    const next = `dev-${randomString(10, 'abcdefghijklmnopqrstuvwxyz0123456789')}`;
+    localStorage.setItem(CURRENT_DEVICE_ID_KEY, next);
+    return next;
+  } catch {
+    return 'dev-local';
+  }
+}
+
+export function loadConnectedDevices(): ConnectedDeviceEntry[] {
+  const currentId = getOrCreateCurrentDeviceId();
+  const currentEntry: ConnectedDeviceEntry = {
+    deviceId: currentId,
+    deviceName: getDefaultConnectDeviceName(),
+    platform: detectConnectPlatform(),
+    isCurrent: true,
+    lastActiveAt: Date.now(),
+  };
+  if (typeof localStorage === 'undefined') return [currentEntry];
+  try {
+    const raw = localStorage.getItem(CONNECTED_DEVICES_KEY);
+    const parsed = raw ? (JSON.parse(raw) as ConnectedDeviceEntry[]) : [];
+    const others = Array.isArray(parsed)
+      ? parsed.filter((d) => d && d.deviceId && d.deviceId !== currentId).map((d) => ({ ...d, isCurrent: false }))
+      : [];
+    const merged = [currentEntry, ...others].slice(0, 8);
+    localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return [currentEntry];
+  }
+}
+
+export function registerPairedDevice(name: string, platform: ConnectDeviceHandoff['platform']): ConnectedDeviceEntry[] {
+  const list = loadConnectedDevices();
+  const entry: ConnectedDeviceEntry = {
+    deviceId: `dev-${randomString(8, 'abcdefghijklmnopqrstuvwxyz0123456789')}`,
+    deviceName: name.trim().slice(0, 40) || 'Perangkat KLYX',
+    platform,
+    isCurrent: false,
+    lastActiveAt: Date.now(),
+  };
+  const next = [list[0], entry, ...list.slice(1)].slice(0, 8);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  }
+  return next;
+}
+
+export function revokeConnectedDevice(deviceId: string): ConnectedDeviceEntry[] {
+  const currentId = getOrCreateCurrentDeviceId();
+  const next = loadConnectedDevices().filter(
+    (d) => d.deviceId === currentId || d.deviceId !== deviceId
+  );
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  }
+  return next;
+}

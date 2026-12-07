@@ -38,6 +38,14 @@ export function generateBrownNoiseSamples(length: number): Float32Array {
   return out;
 }
 
+export function generateWhiteNoiseSamples(length: number): Float32Array {
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    out[i] = (Math.random() * 2 - 1) * 0.28;
+  }
+  return out;
+}
+
 export function generateCrackleSamples(length: number): Float32Array {
   const out = new Float32Array(length);
   for (let i = 0; i < length; i++) {
@@ -228,6 +236,20 @@ export class AmbienceSynthesizer {
       src.start();
       sources.push(src);
       nodes.push(lp);
+    } else if (id === 'white-noise') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.buildAudioBuffer(ctx, generateWhiteNoiseSamples(len));
+      src.loop = true;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 6400;
+
+      src.connect(lp);
+      lp.connect(masterGain);
+      src.start();
+      sources.push(src);
+      nodes.push(lp);
     } else {
       // pink-noise
       const src = ctx.createBufferSource();
@@ -313,3 +335,86 @@ export class AmbienceSynthesizer {
 }
 
 export const ambienceSynth = new AmbienceSynthesizer();
+
+// ============================================================================
+// Study Mode — Pomodoro 25/5 Focus Timer + Ambience Synth + Social Blocker
+// ============================================================================
+
+export const POMODORO_FOCUS_SEC = 25 * 60;
+export const POMODORO_BREAK_SEC = 5 * 60;
+
+export type StudyPhase = 'focus' | 'break';
+
+export interface StudyModeStatus {
+  active: boolean;
+  phase: StudyPhase;
+  remainingSec: number;
+  completedSessions: number;
+  blockSocialNotifications: boolean;
+  ambiencePreset: 'rain' | 'cafe' | 'white-noise' | 'silent';
+}
+
+const studyListeners = new Set<(status: StudyModeStatus) => void>();
+
+let studyStatus: StudyModeStatus = {
+  active: false,
+  phase: 'focus',
+  remainingSec: POMODORO_FOCUS_SEC,
+  completedSessions: 0,
+  blockSocialNotifications: true,
+  ambiencePreset: 'rain',
+};
+
+export function getStudyModeStatus(): StudyModeStatus {
+  return { ...studyStatus };
+}
+
+/**
+ * Returns `true` when Study Mode is actively suppressing social notifications & DMs.
+ */
+export function isSocialNotificationsBlockedByStudyMode(): boolean {
+  return studyStatus.active && studyStatus.blockSocialNotifications;
+}
+
+export function updateStudyModeStatus(patch: Partial<StudyModeStatus>): StudyModeStatus {
+  studyStatus = { ...studyStatus, ...patch };
+  for (const fn of studyListeners) {
+    try {
+      fn({ ...studyStatus });
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+  return { ...studyStatus };
+}
+
+export function advanceStudyPomodoroTick(): StudyModeStatus {
+  if (!studyStatus.active) return getStudyModeStatus();
+  if (studyStatus.remainingSec > 1) {
+    return updateStudyModeStatus({ remainingSec: studyStatus.remainingSec - 1 });
+  }
+  // Phase transition: Focus (25m) -> Break (5m) -> Focus (25m)
+  if (studyStatus.phase === 'focus') {
+    return updateStudyModeStatus({
+      phase: 'break',
+      remainingSec: POMODORO_BREAK_SEC,
+      completedSessions: studyStatus.completedSessions + 1,
+    });
+  }
+  return updateStudyModeStatus({
+    phase: 'focus',
+    remainingSec: POMODORO_FOCUS_SEC,
+  });
+}
+
+export function subscribeStudyMode(listener: (status: StudyModeStatus) => void): () => void {
+  studyListeners.add(listener);
+  listener({ ...studyStatus });
+  return () => {
+    studyListeners.delete(listener);
+  };
+}
+
+export function getSharedAmbienceSynth(): AmbienceSynthesizer {
+  return ambienceSynth;
+}

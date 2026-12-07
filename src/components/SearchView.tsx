@@ -1261,41 +1261,65 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       )}
 
-      {/* Discovery Mood Grid (when search input is empty) */}
+      {/* Asymmetric Editorial Discovery Grid (Anti-AI Slop · OLED Obsidian + Warm Charcoal) */}
       {!query.trim() && (
-        <section className="space-y-3.5">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--takt-accent)]" />
-            <h2 className="font-display text-[17px] font-semibold text-[#FFFFFF]">
-              {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
-            </h2>
+        <section className="space-y-4">
+          <div className="flex items-end justify-between border-b border-white/[0.08] pb-2.5">
+            <div>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/45 block">
+                KLYX Editorial Index
+              </span>
+              <h2 className="font-display text-xl font-extrabold tracking-tight text-[#F6F6F3] mt-0.5">
+                {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
+              </h2>
+            </div>
+            <span className="font-mono text-[11px] text-white/40 tabular-nums">
+              0{EXPLORE_CURATIONS.length} KOLEKSI
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {EXPLORE_CURATIONS.map((item) => (
-              <button
-                key={item.title}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(6);
-                  onQuickExploreMood(item.query, item.mode);
-                }}
-                className="group text-left rounded-[22px] bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 transition-all cursor-pointer"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="h-6 px-2.5 rounded-full bg-[var(--takt-accent-soft)] text-[var(--takt-accent)] font-mono text-[10px] font-semibold inline-flex items-center tracking-[0.08em]">
-                    {item.tag}
-                  </span>
-                  <Clock className="w-3.5 h-3.5 text-white/30 group-hover:text-[var(--takt-accent)] transition-colors" />
-                </div>
-                <p className="font-display text-[16px] font-semibold text-[#FFFFFF] leading-snug">
-                  {item.title}
-                </p>
-                <p className="text-[12px] text-[#A1A1AA] mt-1 leading-relaxed">
-                  {item.subtitle}
-                </p>
-              </button>
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            {EXPLORE_CURATIONS.map((item, idx) => {
+              // Asymmetric editorial proportions: 7 + 5 lead row, then 4 + 4 + 4 + full/compact cadence
+              const spanClass =
+                idx === 0
+                  ? 'md:col-span-7 bg-[#111211]'
+                  : idx === 1
+                    ? 'md:col-span-5 bg-[#141413]'
+                    : 'md:col-span-4 bg-[#101110]';
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onQuickExploreMood(item.query, item.mode);
+                  }}
+                  className={`group text-left rounded-[20px] ${spanClass} hover:bg-[#191B19] border border-white/[0.08] hover:border-white/25 p-5 flex flex-col justify-between min-h-[144px] transition-all active:scale-[0.99] cursor-pointer`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.1] text-white/80">
+                      {item.tag}
+                    </span>
+                    <span className="font-mono text-xs text-white/30 group-hover:text-[#C4F135] transition-colors">
+                      0{idx + 1}
+                    </span>
+                  </div>
+                  <div className="pt-4">
+                    <p
+                      className={`font-display font-extrabold text-[#F6F6F3] leading-snug tracking-tight ${
+                        idx === 0 ? 'text-xl sm:text-2xl' : 'text-[16px]'
+                      }`}
+                    >
+                      {item.title}
+                    </p>
+                    <p className="text-[12px] text-white/55 mt-1 leading-relaxed">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

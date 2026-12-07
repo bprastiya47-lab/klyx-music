@@ -105,6 +105,8 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
   const [spotifyError, setSpotifyError] = useState<string | null>(null);
   const [spotifyPlaylists, setSpotifyPlaylists] = useState<SpotifyPlaylistSummary[] | null>(null);
   const [importingSpotifyId, setImportingSpotifyId] = useState<string | null>(null);
+  const [spotifyProgress, setSpotifyProgress] = useState<{ fetched: number; total: number } | null>(null);
+  const [syncedSpotifyIds, setSyncedSpotifyIds] = useState<Record<string, number>>({});
 
   if (!open) return null;
 
@@ -196,19 +198,31 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
     setSpotifyPlaylists(res.playlists);
   };
 
-  const handleImportSpotifyPlaylist = async (pl: SpotifyPlaylistSummary) => {
+  const handleImportSpotifyPlaylist = async (pl: SpotifyPlaylistSummary, isResync = false) => {
     if (!pl.ownedOrCollaborative || importingSpotifyId) return;
     setImportingSpotifyId(pl.id);
+    setSpotifyProgress({ fetched: 0, total: pl.totalItems });
     setSpotifyError(null);
-    const res = await fetchSpotifyPlaylistItems(pl.id, pl.name);
+    const res = await fetchSpotifyPlaylistItems(pl.id, pl.name, {
+      onProgress: (fetched, total) => setSpotifyProgress({ fetched, total }),
+    });
     setImportingSpotifyId(null);
+    setSpotifyProgress(null);
     if (!res.ok || !res.bundle) {
       setSpotifyError(res.error?.message || 'Gagal mengambil daftar lagu playlist Spotify.');
       return;
     }
+    setSyncedSpotifyIds((prev) => ({ ...prev, [pl.id]: Date.now() }));
     triggerHaptic(8);
-    onImportBundles([res.bundle]);
-    onClose();
+    onImportBundles([
+      {
+        ...res.bundle,
+        originLabel: isResync
+          ? 'Disinkronkan Ulang dari Spotify (ISRC + Metadata)'
+          : res.bundle.originLabel,
+      },
+    ]);
+    if (!isResync) onClose();
   };
 
   const handleLinkSpotifyAccount = async () => {
@@ -694,18 +708,47 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                                   : `${pl.totalItems} lagu · ${pl.collaborative ? 'Kolaborasi' : 'Milikmu'}`}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              disabled={!pl.ownedOrCollaborative || importingSpotifyId !== null}
-                              onClick={() => void handleImportSpotifyPlaylist(pl)}
-                              className="h-9 px-3.5 rounded-full bg-white/10 hover:bg-[#C4F135] hover:text-[#0B0F0C] disabled:opacity-35 text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              {importingSpotifyId === pl.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <span>{pl.ownedOrCollaborative ? 'Impor' : 'Terkunci'}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {pl.ownedOrCollaborative && (
+                                <button
+                                  type="button"
+                                  disabled={importingSpotifyId !== null}
+                                  onClick={() => void handleImportSpotifyPlaylist(pl, true)}
+                                  title="Sinkronkan perubahan lagu terbaru dari Spotify"
+                                  className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 disabled:opacity-35 text-[11px] font-semibold text-white/85 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <RefreshCw
+                                    className={`w-3 h-3 ${importingSpotifyId === pl.id ? 'animate-spin' : ''}`}
+                                  />
+                                  <span>Sinkronkan Ulang</span>
+                                </button>
                               )}
-                            </button>
+                              <button
+                                type="button"
+                                disabled={!pl.ownedOrCollaborative || importingSpotifyId !== null}
+                                onClick={() => void handleImportSpotifyPlaylist(pl, false)}
+                                className="h-9 px-3.5 rounded-full bg-white/10 hover:bg-[#C4F135] hover:text-[#0B0F0C] disabled:opacity-35 text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {importingSpotifyId === pl.id ? (
+                                  <>
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    {spotifyProgress && spotifyProgress.total > 0 && (
+                                      <span className="font-mono text-[10px]">
+                                        {spotifyProgress.fetched}/{spotifyProgress.total}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span>
+                                    {!pl.ownedOrCollaborative
+                                      ? 'Terkunci'
+                                      : syncedSpotifyIds[pl.id]
+                                        ? 'Tersinkron'
+                                        : 'Impor'}
+                                  </span>
+                                )}
+                              </button>
+                            </div>
                           </div>
                         ))
                       )}

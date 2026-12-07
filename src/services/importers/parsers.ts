@@ -44,6 +44,36 @@ export function sanitizeIsrc(raw: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Builds a canonical deduplication & re-sync key combining ISRC (highest priority),
+ * normalized title + primary artist, and ±4s duration bucket.
+ */
+export function buildCanonicalImportKey(entry: {
+  title: string;
+  artist: string;
+  durationSec?: number;
+  isrc?: string;
+}): string {
+  const isrc = sanitizeIsrc(entry.isrc);
+  if (isrc) return `isrc:${isrc}`;
+  const normTitle = sanitizeImportField(entry.title, 180)
+    .toLowerCase()
+    .replace(/\s*\([^)]*(remaster|feat|ft\.|official|video|audio|lyric|edit)[^)]*\)/gi, '')
+    .replace(/\s*-\s*(remaster|radio edit|acoustic|live).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normArtist = sanitizeImportField(entry.artist, 140)
+    .toLowerCase()
+    .split(/,|&|feat\.|ft\./i)[0]
+    .replace(/\s+/g, ' ')
+    .trim();
+  const durBucket =
+    typeof entry.durationSec === 'number' && entry.durationSec > 0
+      ? Math.round(entry.durationSec / 5)
+      : 0;
+  return `norm:${normTitle}::${normArtist}::${durBucket}`;
+}
+
 export function stripUtf8Bom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }

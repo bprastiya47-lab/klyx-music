@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeSonicAura } from '../services/sonicAura';
+import { shareMediaFileOnly } from '../services/social/audioShareExporter';
 import {
   computeWrappedSummary,
   inferMusicalGenreLabel,
@@ -72,6 +73,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const [progress, setProgress] = useState(0);
   const [animatedMinutes, setAnimatedMinutes] = useState(0);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const [sharingMedia, setSharingMedia] = useState(false);
 
   const autoPlayedSlideRef = useRef(false);
 
@@ -243,109 +245,238 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [goNext, goPrev, onClose, open]);
 
-  const handleDownload916Card = useCallback(() => {
-    try {
+  /**
+   * Renders an editorial magazine-grade 9:16 HD Wrapped card (1080x1920) onto a canvas
+   * with dynamic Sonic Aura accent palette (Top Artist, Menit Dengar, Aura Musik, Puncak Mood, Lagu Paling Diulang).
+   */
+  const renderWrapped916Canvas = useCallback(
+    (animPhase = 0): HTMLCanvasElement | null => {
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!ctx) return null;
 
+      const accent = aura.primaryHex || '#B8F21D';
+      const secondary = aura.secondaryHex || '#F4F4EE';
+      const topTrackPlays = topTrackEntry?.plays ?? Math.max(1, Math.round(displayPlays * 0.28));
+      const moodPeakLabel =
+        nocturnalRatioPct >= 55
+          ? `Nocturnal · ${peakHourLabel}`
+          : `Daytime Groove · ${peakHourLabel}`;
+
+      // High-contrast editorial obsidian base with subtle dynamic accent wash
       const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
-      grad.addColorStop(0, '#0E1510');
-      grad.addColorStop(0.5, '#070908');
-      grad.addColorStop(1, '#050505');
+      grad.addColorStop(0, '#0C0F0D');
+      grad.addColorStop(0.55, '#070808');
+      grad.addColorStop(1, '#040505');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      // Editorial grid lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      // Subtle dynamic aura glow orb (moves softly during 9:16 video clip export)
+      const orbX = 820 + Math.sin(animPhase * Math.PI * 2) * 45;
+      const orbY = 260 + Math.cos(animPhase * Math.PI * 2) * 35;
+      const orb = ctx.createRadialGradient(orbX, orbY, 20, orbX, orbY, 540);
+      orb.addColorStop(0, `${accent}38`);
+      orb.addColorStop(0.55, `${accent}10`);
+      orb.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = orb;
+      ctx.fillRect(0, 0, 1080, 1920);
+
+      // Crisp Swiss editorial hairline frame
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(56, 56, 968, 1808);
+      ctx.strokeRect(52, 52, 976, 1816);
 
-      ctx.fillStyle = '#B8F21D';
-      ctx.font = '800 32px system-ui, -apple-system, sans-serif';
-      ctx.fillText('KLYX WRAPPED · EDISI 2026', 100, 150);
+      // Magazine Masthead
+      ctx.fillStyle = accent;
+      ctx.font = '800 28px monospace';
+      ctx.fillText('KLYX WRAPPED · EDISI EDITORIAL 2026', 96, 134);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '600 24px monospace';
+      ctx.fillText(`@${listenerName.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'pendengar'}`, 96, 174);
 
+      // Divider rule
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(96, 206, 888, 2);
+
+      // 1. Menit Dengar (Big Editorial Numerals)
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.font = '700 24px monospace';
+      ctx.fillText('MENIT DENGAR', 96, 268);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 112px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`${displayMinutes.toLocaleString('id-ID')} MNT`, 100, 340);
+      ctx.font = '900 124px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`${displayMinutes.toLocaleString('id-ID')}`, 96, 392);
+      ctx.fillStyle = accent;
+      ctx.font = '800 32px monospace';
+      ctx.fillText(`MENIT · ${displayHours} JAM · ${displayPlays} PUTARAN · STREAK ${displayStreak}H`, 96, 444);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.font = '600 34px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`${listenerName} · ${displayPlays} Putaran · Streak ${displayStreak} Hari`, 100, 410);
-
-      // Anthem #1 block
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(100, 500, 880, 260);
-      ctx.fillStyle = '#B8F21D';
-      ctx.font = '700 26px monospace';
-      ctx.fillText('ANTHEM #1', 140, 565);
+      // 2. Lagu Paling Diulang (Most Repeated Anthem Card)
+      ctx.fillStyle = '#121513';
+      ctx.fillRect(96, 496, 888, 250);
+      ctx.strokeStyle = `${accent}66`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(96, 496, 888, 250);
+      ctx.fillStyle = accent;
+      ctx.font = '800 24px monospace';
+      ctx.fillText(`LAGU PALING DIULANG · ${topTrackPlays}× PUTAR`, 136, 554);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 50px system-ui, -apple-system, sans-serif';
-      ctx.fillText((topTrackObject?.title || 'Belum Ada Anthem').slice(0, 28), 140, 640);
+      ctx.font = '900 50px system-ui, -apple-system, sans-serif';
+      ctx.fillText((topTrackObject?.title || 'Belum Ada Anthem').slice(0, 26), 136, 628);
       ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.font = '600 34px system-ui, -apple-system, sans-serif';
-      ctx.fillText((topTrackObject?.artist || 'KLYX').slice(0, 34), 140, 705);
+      ctx.font = '600 32px system-ui, -apple-system, sans-serif';
+      ctx.fillText((topTrackObject?.artist || 'KLYX').slice(0, 34), 136, 688);
 
-      // Headliner & Genres
-      ctx.fillStyle = '#B8F21D';
-      ctx.font = '700 26px monospace';
-      ctx.fillText('HEADLINER & GENRE DNA', 100, 875);
+      // 3. Top Artist & Genre DNA Bars
+      ctx.fillStyle = accent;
+      ctx.font = '800 24px monospace';
+      ctx.fillText('TOP ARTIST & GENRE DNA', 96, 834);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 68px system-ui, -apple-system, sans-serif';
-      ctx.fillText((lineupArtists[0] || 'Eksplorator Musik').slice(0, 22), 100, 965);
+      ctx.font = '900 66px system-ui, -apple-system, sans-serif';
+      ctx.fillText((lineupArtists[0] || 'Eksplorator Musik').slice(0, 22), 96, 916);
 
       realTopGenres.slice(0, 3).forEach((g, idx) => {
-        const y = 1070 + idx * 96;
-        ctx.fillStyle = 'rgba(255,255,255,0.88)';
-        ctx.font = '700 34px system-ui, -apple-system, sans-serif';
-        ctx.fillText(g.genre, 100, y);
-        ctx.fillStyle = '#B8F21D';
-        ctx.font = '700 34px monospace';
-        ctx.fillText(`${g.pct}%`, 880, y);
+        const y = 1004 + idx * 94;
+        ctx.fillStyle = 'rgba(255,255,255,0.90)';
+        ctx.font = '700 32px system-ui, -apple-system, sans-serif';
+        ctx.fillText(g.genre, 96, y);
+        ctx.fillStyle = accent;
+        ctx.font = '800 32px monospace';
+        ctx.fillText(`${g.pct}%`, 884, y);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.fillRect(100, y + 18, 880, 14);
-        ctx.fillStyle = '#B8F21D';
-        ctx.fillRect(100, y + 18, Math.round((880 * g.pct) / 100), 14);
+        ctx.fillRect(96, y + 18, 888, 12);
+        ctx.fillStyle = idx === 0 ? accent : secondary;
+        ctx.fillRect(96, y + 18, Math.round((888 * g.pct) / 100), 12);
       });
 
-      // Sonic Receipt stamp
+      // 4. Aura Musik & Puncak Mood (Editorial Receipt Block — ZERO URL links!)
       ctx.fillStyle = '#F4F4EE';
-      ctx.fillRect(100, 1420, 880, 280);
+      ctx.fillRect(96, 1344, 888, 370);
       ctx.fillStyle = '#090909';
-      ctx.font = '800 30px monospace';
-      ctx.fillText(`SONIC RECEIPT · ${aura.label.toUpperCase()}`, 140, 1490);
-      ctx.font = '600 28px monospace';
-      ctx.fillText(`TEMPO: ${aura.avgBpm} BPM   JAM PUNCAK: ${peakHourLabel}`, 140, 1555);
-      ctx.fillText(`NOCTURNAL: ${nocturnalRatioPct}%   DAYTIME: ${100 - nocturnalRatioPct}%`, 140, 1615);
-      ctx.fillText('klyxmusic.vercel.app', 140, 1670);
+      ctx.font = '900 30px monospace';
+      ctx.fillText(`AURA MUSIK · ${aura.label.toUpperCase()}`, 136, 1418);
+      ctx.fillStyle = 'rgba(9,9,9,0.78)';
+      ctx.font = '700 26px monospace';
+      ctx.fillText(`PUNCAK MOOD : ${moodPeakLabel.toUpperCase()}`, 136, 1484);
+      ctx.fillText(`TEMPO RATA  : ${aura.avgBpm} BPM`, 136, 1540);
+      ctx.fillText(`NOCTURNAL   : ${nocturnalRatioPct}%  |  DAYTIME : ${100 - nocturnalRatioPct}%`, 136, 1596);
+      ctx.fillStyle = '#090909';
+      ctx.fillRect(136, 1636, 808, 2);
+      ctx.font = '800 24px monospace';
+      ctx.fillText('KLYX EDITORIAL ARCHIVE · MEDIA SIAP TAYANG', 136, 1682);
 
-      const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `klyx-wrapped-${listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'card'}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setExportMsg('Kartu Story 9:16 tersimpan (PNG HD)!');
-      window.setTimeout(() => setExportMsg(null), 2600);
+      return canvas;
+    },
+    [
+      aura.avgBpm,
+      aura.label,
+      aura.primaryHex,
+      aura.secondaryHex,
+      displayHours,
+      displayMinutes,
+      displayPlays,
+      displayStreak,
+      lineupArtists,
+      listenerName,
+      nocturnalRatioPct,
+      peakHourLabel,
+      realTopGenres,
+      topTrackEntry?.plays,
+      topTrackObject,
+    ]
+  );
+
+  /**
+   * Shares Wrapped directly as a real 9:16 HD PNG image File via Web Share API / Capacitor Share
+   * (STRICTLY media file — NEVER raw text/URL link!).
+   */
+  const handleShareWrappedImageFile = useCallback(async () => {
+    setSharingMedia(true);
+    try {
+      const canvas = renderWrapped916Canvas(0);
+      if (!canvas) {
+        setExportMsg('Gagal merender kartu media Wrapped.');
+        return;
+      }
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) {
+        setExportMsg('Gagal mengonversi kartu ke PNG HD.');
+        return;
+      }
+      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
+      const file = new File([blob], `klyx-wrapped-${slug}.png`, { type: 'image/png' });
+      const res = await shareMediaFileOnly(file, `${listenerName} — KLYX Wrapped 2026`);
+      setExportMsg(res.message);
+      window.setTimeout(() => setExportMsg(null), 3200);
     } catch {
-      setExportMsg('Gagal membuat kartu PNG.');
+      setExportMsg('Gagal membagikan file gambar Wrapped.');
+    } finally {
+      setSharingMedia(false);
     }
-  }, [
-    aura.avgBpm,
-    aura.label,
-    displayMinutes,
-    displayPlays,
-    displayStreak,
-    lineupArtists,
-    listenerName,
-    nocturnalRatioPct,
-    peakHourLabel,
-    realTopGenres,
-    topTrackObject,
-  ]);
+  }, [listenerName, renderWrapped916Canvas]);
+
+  /**
+   * Renders & shares a vertical 9:16 HD animated video clip (MP4/WebM) directly as a media File.
+   */
+  const handleShareWrappedVideoFile = useCallback(async () => {
+    setSharingMedia(true);
+    setExportMsg('Merender klip video 9:16 HD...');
+    try {
+      const baseCanvas = renderWrapped916Canvas(0);
+      if (
+        !baseCanvas ||
+        typeof MediaRecorder === 'undefined' ||
+        typeof baseCanvas.captureStream !== 'function'
+      ) {
+        // Fallback to real 9:16 PNG image file (never a link!)
+        await handleShareWrappedImageFile();
+        return;
+      }
+      const stream = baseCanvas.captureStream(30);
+      const mimeType =
+        ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) =>
+          MediaRecorder.isTypeSupported(m)
+        ) || 'video/webm';
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const chunks: BlobPart[] = [];
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const done = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+      });
+      recorder.start(200);
+
+      const ctx = baseCanvas.getContext('2d');
+      const totalFrames = 90; // 3 seconds smooth 30fps loop clip
+      for (let f = 0; f < totalFrames; f++) {
+        const frameCanvas = renderWrapped916Canvas(f / totalFrames);
+        if (ctx && frameCanvas) {
+          ctx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+          ctx.drawImage(frameCanvas, 0, 0);
+        }
+        await new Promise((r) => window.setTimeout(r, 33));
+      }
+      recorder.stop();
+      const videoBlob = await done;
+      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
+      const file = new File([videoBlob], `klyx-wrapped-${slug}.${ext}`, { type: mimeType });
+      const res = await shareMediaFileOnly(file, `${listenerName} — KLYX Wrapped Video`);
+      setExportMsg(res.message);
+      window.setTimeout(() => setExportMsg(null), 3200);
+    } catch {
+      setExportMsg('Gagal merender video; mencoba file gambar HD...');
+      await handleShareWrappedImageFile();
+    } finally {
+      setSharingMedia(false);
+    }
+  }, [handleShareWrappedImageFile, listenerName, renderWrapped916Canvas]);
+
+  const handleDownload916Card = useCallback(() => {
+    void handleShareWrappedImageFile();
+  }, [handleShareWrappedImageFile]);
 
   if (!open) return null;
 
@@ -832,17 +963,32 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     <span>Posting ke KLYX Story (Dengan Cuplikan Lagu)</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      handleDownload916Card();
-                    }}
-                    className="w-full h-10 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#B8F21D]" />
-                    <span>Unduh Kartu Story (9:16 PNG)</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={sharingMedia}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        handleDownload916Card();
+                      }}
+                      className="h-10 rounded-full bg-white/12 hover:bg-white/20 disabled:opacity-50 border border-white/15 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-[#B8F21D]" />
+                      <span>Bagikan PNG HD (WA/IG)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sharingMedia}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        void handleShareWrappedVideoFile();
+                      }}
+                      className="h-10 rounded-full bg-white/12 hover:bg-white/20 disabled:opacity-50 border border-white/15 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#B8F21D]" />
+                      <span>Bagikan Video 9:16</span>
+                    </button>
+                  </div>
 
                   {onShareToSocial && (
                     <button

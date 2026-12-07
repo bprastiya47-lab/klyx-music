@@ -11,13 +11,20 @@ import {
   Plus,
   RotateCcw,
   Scissors,
+  Sparkles,
   Trash2,
   Undo2,
   Redo2,
   Upload,
   X,
 } from 'lucide-react';
-import { alignPastedLyricsToWords, cleanPastedLyricsLines } from '../services/lyrics/aligner';
+import {
+  alignPastedLyricsToWords,
+  applyFineSyncOffset,
+  autoSyncPastedLyricsWithRmsOnsets,
+  cleanPastedLyricsLines,
+} from '../services/lyrics/aligner';
+import { extractAudioBufferForVocalSync } from '../services/studioAudioSource';
 import {
   formatLrcTimestamp,
   MAX_LRC_IMPORT_BYTES,
@@ -122,10 +129,14 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
   const [lastAsrWords, setLastAsrWords] = useState<LyricWord[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Paste + align state (R38)
+  // Paste + align state (R38) & One-Click RMS Vocal Onset Auto-Sync
   const [pastedText, setPastedText] = useState(() =>
     initialLines.map((l) => l.text).join('\n')
   );
+  const [rmsSyncing, setRmsSyncing] = useState(false);
+  const [rmsBaseLines, setRmsBaseLines] = useState<LyricLine[] | null>(null);
+  const [rmsFineOffsetMs, setRmsFineOffsetMs] = useState(0);
+  const [rmsDetectedPeaks, setRmsDetectedPeaks] = useState<number | null>(null);
 
   // Tap-to-sync state (R39)
   const [tapIndex, setTapIndex] = useState(0);
@@ -254,6 +265,60 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
     setConsentDialogOpen(false);
     setPendingActionAfterConsent(null);
     void executeWhisper(target, true);
+  };
+
+  const handleAutoSyncRmsVocalOnsets = async () => {
+    const clean = cleanPastedLyricsLines(pastedText);
+    if (clean.length === 0) {
+      setErrorMsg('Tempel setidaknya satu baris lirik terlebih dahulu.');
+      return;
+    }
+    setErrorMsg(null);
+    setRmsSyncing(true);
+    setRmsFineOffsetMs(0);
+
+    try {
+      const audioUrl = playback?.getActiveAudioUrl?.() ?? null;
+      const extracted = await extractAudioBufferForVocalSync(
+        audioUrl,
+        clipStartSec,
+        clipEndSec
+      );
+      const syncRes = autoSyncPastedLyricsWithRmsOnsets(
+        pastedText,
+        extracted?.pcm ?? null,
+        extracted?.sampleRate ?? 44100,
+        {
+          startSec: clipStartSec,
+          endSec: clipEndSec,
+          fineOffsetMs: 0,
+        }
+      );
+      if (syncRes.lines.length === 0) {
+        setErrorMsg('Tidak ada baris lirik valid untuk disinkronkan.');
+        return;
+      }
+      setRmsBaseLines(syncRes.lines);
+      setRmsDetectedPeaks(syncRes.detectedOnsetsCount);
+      pushDraft(syncRes.lines, 'pasted-aligned');
+      setStatusMsg(
+        syncRes.usedAudioEnergy
+          ? `Auto-Sync RMS berhasil! ${syncRes.lines.length} baris dipetakan ke ${syncRes.detectedOnsetsCount} puncak energi vokal. Gunakan slider penyesuaian halus bila perlu.`
+          : `Auto-Sync selesai (${syncRes.lines.length} baris dipetakan proporsional ke tempo klip). Gunakan slider penyesuaian halus untuk presisi ekstra.`
+      );
+    } catch {
+      setErrorMsg('Gagal menganalisis puncak vokal audio. Coba lagi atau gunakan Ketuk-sinkron.');
+    } finally {
+      setRmsSyncing(false);
+    }
+  };
+
+  const handleRmsFineOffsetChange = (nextOffsetMs: number) => {
+    setRmsFineOffsetMs(nextOffsetMs);
+    if (rmsBaseLines && rmsBaseLines.length > 0) {
+      const adjusted = applyFineSyncOffset(rmsBaseLines, nextOffsetMs);
+      setDraftLines(adjusted);
+    }
   };
 
   const handleAlignWithCachedWordsOrFallback = () => {
@@ -618,27 +683,40 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
             </div>
           )}
 
-          {/* TAB 2: PASTE LYRICS + FORCED ALIGNMENT (R38) */}
+          {/* TAB 2: PASTE LYRICS + ONE-CLICK RMS VOCAL ONSET AUTO-SYNC & DP ALIGNMENT */}
           {mode === 'paste' && (
             <div className="space-y-3">
               <p className="text-xs text-white/65">
-                Tempel teks lirik (satu baris per frasa). Anda bisa menyelaraskannya otomatis ke audio klip (memakai Whisper DP) atau langsung menandainya secara manual dengan Ketuk-sinkron.
+                Tempel teks lirik polos (satu baris per kalimat). Klik <strong className="text-white">Tempel Lirik &amp; Sinkronkan Otomatis</strong> untuk mendeteksi puncak energi vokal (RMS onset) dari audio secara instan tanpa mengunduh model, lalu geser slider penyesuaian halus jika diperlukan.
               </p>
               <textarea
-                rows={9}
+                rows={8}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                placeholder="Tempel lirik di sini, satu baris per kalimat..."
+                placeholder="Tempel lirik polos di sini, satu baris per kalimat..."
                 className="w-full rounded-xl bg-[#090909] border border-white/[0.14] p-3 text-xs leading-relaxed text-white placeholder:text-white/35 focus:outline-none focus:border-white"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={transcribing}
+                  disabled={rmsSyncing || transcribing}
+                  onClick={() => void handleAutoSyncRmsVocalOnsets()}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#B8F21D] hover:bg-[#c8ff34] text-[#060606] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {rmsSyncing
+                      ? 'Mendeteksi Puncak Vokal...'
+                      : 'Tempel Lirik & Sinkronkan Otomatis'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={transcribing || rmsSyncing}
                   onClick={handleAlignWithCachedWordsOrFallback}
                   className="min-h-[44px] px-4 rounded-xl bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
-                  Selaraskan Otomatis (DP)
+                  Selaraskan (Whisper DP)
                 </button>
                 <button
                   type="button"
@@ -648,6 +726,54 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
                   Lanjut ke Ketuk-sinkron
                 </button>
               </div>
+
+              {/* Fine-Tuning Offset Slider after One-Click RMS Auto-Sync */}
+              {rmsBaseLines && rmsBaseLines.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-[#090909] border border-[#B8F21D]/35 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-white">
+                      Penyesuaian Halus Timestamp
+                      {rmsDetectedPeaks !== null && rmsDetectedPeaks > 0
+                        ? ` · ${rmsDetectedPeaks} puncak vokal`
+                        : ''}
+                    </span>
+                    <span className="font-mono tabular-nums font-bold text-[#B8F21D]">
+                      {rmsFineOffsetMs >= 0 ? '+' : ''}
+                      {(rmsFineOffsetMs / 1000).toFixed(2)}s
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-3000}
+                    max={3000}
+                    step={50}
+                    value={rmsFineOffsetMs}
+                    onChange={(e) => handleRmsFineOffsetChange(Number(e.target.value))}
+                    aria-label="Penyesuaian halus sinkronisasi lirik"
+                    className="w-full accent-[#B8F21D] cursor-pointer"
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-white/50">
+                    <span>Lebih awal (-3.0s)</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRmsFineOffsetChange(0)}
+                      className="text-white/75 hover:text-white underline cursor-pointer"
+                    >
+                      Reset 0.00s
+                    </button>
+                    <span>Lebih lambat (+3.0s)</span>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setMode('editor')}
+                      className="h-9 px-3.5 rounded-xl bg-white/[0.12] hover:bg-white/[0.18] text-xs font-bold text-white cursor-pointer"
+                    >
+                      Tinjau {draftLines.length} Baris di Editor
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

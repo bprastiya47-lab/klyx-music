@@ -116,6 +116,75 @@ export function disconnectStudioAudioNodes(
 }
 
 /**
+ * Fetches & decodes a clip window from the active track audio URL into a mono PCM Float32Array
+ * for instant on-device RMS vocal onset auto-sync (zero external AI model download required).
+ */
+export async function extractAudioBufferForVocalSync(
+  audioUrl: string | null | undefined,
+  startSec: number,
+  endSec: number,
+  signal?: AbortSignal
+): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
+  if (!audioUrl || typeof window === 'undefined') return null;
+  const AudioCtxCtor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtxCtor) return null;
+
+  const candidateUrls =
+    audioUrl.startsWith('blob:') || audioUrl.startsWith('data:') || audioUrl.startsWith('/api/')
+      ? [audioUrl]
+      : [mediaProxyUrl(audioUrl), audioUrl];
+
+  let arrayBuffer: ArrayBuffer | null = null;
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetch(url, { signal });
+      if (!res.ok) continue;
+      const len = Number(res.headers.get('content-length') || 0);
+      if (len > MAX_EXPORT_AUDIO_BYTES) continue;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > 1024) {
+        arrayBuffer = buf;
+        break;
+      }
+    } catch {
+      if (signal?.aborted) return null;
+    }
+  }
+
+  if (!arrayBuffer) return null;
+
+  const ctx = new AudioCtxCtor();
+  try {
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    const sr = decoded.sampleRate || 44100;
+    const ch0 = decoded.getChannelData(0);
+    const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : null;
+
+    const startSample = Math.max(0, Math.min(decoded.length - 1, Math.floor(startSec * sr)));
+    const endSample = Math.max(
+      startSample + 1,
+      Math.min(decoded.length, Math.ceil(Math.max(endSec, startSec + 1) * sr))
+    );
+    const len = endSample - startSample;
+    const mono = new Float32Array(len);
+
+    // Center-channel mono sum emphasizes lead vocals cleanly for RMS onset detection
+    for (let i = 0; i < len; i++) {
+      const idx = startSample + i;
+      mono[i] = ch1 ? (ch0[idx] + ch1[idx]) * 0.5 : ch0[idx];
+    }
+
+    return { pcm: mono, sampleRate: sr };
+  } catch {
+    return null;
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
+/**
  * Pure schedule calculator for AudioBufferSourceNode.start(when, offset, duration).
  * Ensures offset and duration stay safely within [0, bufferDurationSec].
  */

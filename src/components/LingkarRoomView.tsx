@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { formatRichPresenceLabel } from '../services/social/dmAndStreak';
 import { generateLingkarRoomCode } from '../services/lingkarProtocol';
 import {
   addCollaborativeQueueItem,
@@ -109,6 +110,8 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
       role: isHost ? 'host' : 'listener',
       speaking: micActive,
       listening: true,
+      currentTrackTitle: player.currentTrack?.title,
+      positionSec: Math.floor(player.currentTime || 0),
     };
 
     setMembers([selfPresence]);
@@ -512,12 +515,23 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
         </div>
       </div>
 
-      {/* Discord-Style Stage Avatar Grid */}
-      <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-white/60">
-            Panggung Suara &amp; Pendengar
-          </span>
+      {/* Discord-Style Voice & Listening Stage Avatar Grid + Rich Presence */}
+      <div className="rounded-3xl bg-[#131615] border border-white/[0.08] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-white/60">
+              Voice &amp; Listening Stage
+            </span>
+            {player.currentTrack && (
+              <p className="text-xs font-semibold text-[#B8F21D] truncate mt-0.5">
+                {formatRichPresenceLabel(
+                  player.currentTrack.title,
+                  player.currentTime,
+                  player.isPlaying
+                )}
+              </p>
+            )}
+          </div>
           {duckedRef.current && (
             <span className="text-[11px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1">
               <Volume2 className="w-3.5 h-3.5" />

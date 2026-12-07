@@ -18,6 +18,8 @@ export interface LingkarMemberPresence {
   role: 'host' | 'dj' | 'listener';
   speaking: boolean;
   listening: boolean;
+  currentTrackTitle?: string;
+  positionSec?: number;
 }
 
 export interface LingkarQueueItem {

@@ -30,6 +30,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  APP_LANGUAGE_OPTIONS,
+  applyDocumentLanguage,
   REGION_OPTIONS,
   triggerHaptic,
   type AccentTheme,
@@ -549,13 +551,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <select
                         aria-label="Bahasa"
                         value={preferences.language}
-                        onChange={(e) =>
-                          onUpdatePreferences({ language: e.target.value as AppLanguage })
-                        }
+                        onChange={(e) => {
+                          const nextLang = e.target.value as AppLanguage;
+                          applyDocumentLanguage(nextLang);
+                          onUpdatePreferences({ language: nextLang });
+                        }}
                         className="h-9 px-3 rounded-lg bg-[#121212] border border-white/12 text-xs text-white"
                       >
-                        <option value="id">Indonesia</option>
-                        <option value="en">English</option>
+                        {APP_LANGUAGE_OPTIONS.map((langOpt) => (
+                          <option key={langOpt.code} value={langOpt.code}>
+                            {langOpt.nativeLabel}
+                          </option>
+                        ))}
                       </select>
                       <select
                         aria-label="Wilayah"

@@ -79,11 +79,13 @@ export const CAM_CONSTRAINT_LADDER: readonly CameraConstraintTier[] = ['1080p', 
 
 /**
  * Pure constraint builder for the 1080p -> 720p -> default capture fallback ladder (K24).
+ * Supports full 1080p HD at 60fps or 30fps without degrading facial sharpness.
  */
 export function buildCameraConstraints(
   facingMode: CameraFacingMode,
   tier: CameraConstraintTier,
-  includeMic = false
+  includeMic = false,
+  prefer60Fps = false
 ): MediaStreamConstraints {
   const audio: boolean | MediaTrackConstraints = includeMic
     ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -95,7 +97,7 @@ export function buildCameraConstraints(
         facingMode: { ideal: facingMode },
         width: { ideal: 1920 },
         height: { ideal: 1080 },
-        frameRate: { ideal: 30, max: 60 },
+        frameRate: prefer60Fps ? { ideal: 60, max: 60 } : { ideal: 30, max: 60 },
       },
       audio,
     };
@@ -106,7 +108,7 @@ export function buildCameraConstraints(
         facingMode: { ideal: facingMode },
         width: { ideal: 1280 },
         height: { ideal: 720 },
-        frameRate: { ideal: 30 },
+        frameRate: prefer60Fps ? { ideal: 60, max: 60 } : { ideal: 30 },
       },
       audio,
     };
@@ -258,7 +260,8 @@ export async function openCameraWithLadder(
   facingMode: CameraFacingMode,
   includeMic = false,
   getUserMediaFn?: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
-  startTier: CameraConstraintTier = '1080p'
+  startTier: CameraConstraintTier = '1080p',
+  prefer60Fps = false
 ): Promise<{ stream: MediaStream; tier: CameraConstraintTier; qualityLabel: string }> {
   const gum =
     getUserMediaFn ??
@@ -279,7 +282,7 @@ export async function openCameraWithLadder(
   for (const tier of tiersToTry) {
     try {
       // ALWAYS request video-only first (`audio: false`) so blocked/missing mic NEVER triggers false camera denial
-      const stream = await gum(buildCameraConstraints(facingMode, tier, false));
+      const stream = await gum(buildCameraConstraints(facingMode, tier, false, prefer60Fps));
       if (includeMic) {
         try {
           const micStream = await gum({
@@ -457,4 +460,261 @@ export function evaluateCamPerformance(measuredFps: number, recordingDurationSec
     particleMultiplier: 1,
     warningMessage: null,
   };
+}
+
+// ============================================================================
+// Lip-Sync Studio Mode — Bluetooth Latency Compensation & Speed Rate Math
+// ============================================================================
+
+export type LipSyncSpeedRate = 0.5 | 1 | 1.5;
+export const LIP_SYNC_SPEEDS: readonly LipSyncSpeedRate[] = [0.5, 1, 1.5];
+
+export interface BluetoothLatencyEstimate {
+  latencyMs: number;
+  source: 'audio-context' | 'bluetooth-heuristic' | 'default';
+  isLikelyBluetooth: boolean;
+  label: string;
+}
+
+const BLUETOOTH_DEVICE_REGEX =
+  /(bluetooth|airpods|buds|tws|headset|hands-free|a2dp|sony\s?(wh|wf)|bose|jbl|anker|beats|marshall|jabra|sennheiser|freebuds|earbuds)/i;
+
+/**
+ * Estimates hardware audio output latency (including Bluetooth A2DP delay) using
+ * WebAudio `outputLatency + baseLatency` and optional audio output device labels.
+ */
+export function estimateAudioOutputLatencyMs(
+  audioCtx?: Partial<Pick<AudioContext, 'outputLatency' | 'baseLatency'>> | null,
+  audioDeviceLabel?: string
+): BluetoothLatencyEstimate {
+  const labelText = (audioDeviceLabel || '').trim();
+  const isBtLabel = Boolean(labelText && BLUETOOTH_DEVICE_REGEX.test(labelText));
+
+  const rawOutSec =
+    typeof audioCtx?.outputLatency === 'number' && Number.isFinite(audioCtx.outputLatency) && audioCtx.outputLatency > 0
+      ? audioCtx.outputLatency
+      : 0;
+  const rawBaseSec =
+    typeof audioCtx?.baseLatency === 'number' && Number.isFinite(audioCtx.baseLatency) && audioCtx.baseLatency > 0
+      ? audioCtx.baseLatency
+      : 0;
+
+  if (rawOutSec > 0) {
+    const measuredMs = Math.round(Math.min(500, Math.max(10, (rawOutSec + rawBaseSec) * 1000)));
+    const isLikelyBluetooth = isBtLabel || measuredMs >= 110;
+    return {
+      latencyMs: measuredMs,
+      source: 'audio-context',
+      isLikelyBluetooth,
+      label: isLikelyBluetooth
+        ? `Bluetooth terdeteksi (~${measuredMs} ms)`
+        : `Output audio (~${measuredMs} ms)`,
+    };
+  }
+
+  if (isBtLabel) {
+    return {
+      latencyMs: 145,
+      source: 'bluetooth-heuristic',
+      isLikelyBluetooth: true,
+      label: 'Kompensasi Bluetooth (~145 ms)',
+    };
+  }
+
+  const fallbackMs = rawBaseSec > 0 ? Math.round(Math.max(25, rawBaseSec * 1000 + 20)) : 35;
+  return {
+    latencyMs: fallbackMs,
+    source: 'default',
+    isLikelyBluetooth: false,
+    label: `Speaker / Kabel (~${fallbackMs} ms)`,
+  };
+}
+
+/**
+ * Probes `navigator.mediaDevices.enumerateDevices()` safely for active Bluetooth audio outputs.
+ */
+export async function detectAudioOutputLatencyEstimate(
+  audioCtx?: Partial<Pick<AudioContext, 'outputLatency' | 'baseLatency'>> | null
+): Promise<BluetoothLatencyEstimate> {
+  let activeLabel = '';
+  try {
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const btOutput = devices.find(
+        (d) => d.kind === 'audiooutput' && BLUETOOTH_DEVICE_REGEX.test(d.label || '')
+      );
+      if (btOutput) {
+        activeLabel = btOutput.label;
+      } else {
+        const defaultOut = devices.find((d) => d.kind === 'audiooutput' && d.label);
+        if (defaultOut) activeLabel = defaultOut.label;
+      }
+    }
+  } catch {
+    // Permission or sandbox restricted; fall back to AudioContext estimate
+  }
+  return estimateAudioOutputLatencyMs(audioCtx, activeLabel);
+}
+
+/**
+ * Computes the latency-compensated & speed-scaled lyric/song clock during Lip-Sync recording.
+ * When Bluetooth delays speaker output by `latencyMs`, the visual lyric cue stays synchronized
+ * with what the singer actually hears so lip movement matches the muxed original track.
+ */
+export function computeLipSyncLyricClockMs(
+  rawElapsedMs: number,
+  latencyCompensationMs: number,
+  speedRate: LipSyncSpeedRate = 1
+): number {
+  const safeSpeed = speedRate > 0 ? speedRate : 1;
+  const clampedLatency = Math.max(0, Math.min(600, latencyCompensationMs));
+  return Math.max(0, rawElapsedMs * safeSpeed - clampedLatency);
+}
+
+/**
+ * Computes the exact wall-clock capture duration required to cover `targetClipSec` of song
+ * at the chosen Lip-Sync recording speed (`0.5x`, `1x`, `1.5x`).
+ */
+export function computeLipSyncWallDurationSec(
+  targetClipSec: number,
+  speedRate: LipSyncSpeedRate = 1
+): number {
+  const safeSpeed = speedRate > 0 ? speedRate : 1;
+  return Number((Math.max(1, targetClipSec) / safeSpeed).toFixed(2));
+}
+
+/**
+ * Computes frame-accurate song start offset (in seconds) for audio muxing after Lip-Sync capture.
+ */
+export function computeLipSyncMuxStartSec(
+  songStartSec: number,
+  latencyCompensationMs: number,
+  speedRate: LipSyncSpeedRate = 1
+): number {
+  const safeSpeed = speedRate > 0 ? speedRate : 1;
+  const clampedLatencySec = Math.max(0, Math.min(0.6, latencyCompensationMs / 1000));
+  return Math.max(0, Number((songStartSec + clampedLatencySec * (safeSpeed >= 1 ? 1 : safeSpeed)).toFixed(3)));
+}
+
+// ============================================================================
+// HD Live Photo — 1.5s Pre-Shutter + 1.5s Post-Shutter Rolling Ring Buffer
+// ============================================================================
+
+export const LIVE_PHOTO_PRE_MS = 1500;
+export const LIVE_PHOTO_POST_MS = 1500;
+export const LIVE_PHOTO_TOTAL_MS = LIVE_PHOTO_PRE_MS + LIVE_PHOTO_POST_MS;
+
+export interface LivePhotoChunk {
+  blob: Blob;
+  timestampMs: number;
+  isHeader?: boolean;
+}
+
+export interface LivePhotoCaptureResult {
+  stillDataUrl: string;
+  stillBlob: Blob | null;
+  videoBlob: Blob;
+  videoMime: string;
+  durationMs: number;
+  preDurationMs: number;
+  postDurationMs: number;
+  chunkCount: number;
+}
+
+/**
+ * Rolling ring buffer for HD Live Photos:
+ * - Retains the WebM/MP4 initialization header chunk (chunk 0) plus the last `1500ms` of chunks.
+ * - On shutter press, locks the pre-shutter chunks, waits `1500ms` for post-shutter motion+audio,
+ *   and seals a complete 3-second looping video alongside the crisp HD still image.
+ */
+export class LivePhotoRingBuffer {
+  private headerChunk: LivePhotoChunk | null = null;
+  private rollingChunks: LivePhotoChunk[] = [];
+  private readonly preWindowMs: number;
+  private readonly postWindowMs: number;
+  private readonly mimeType: string;
+  private disposed = false;
+
+  constructor(
+    mimeType = 'video/webm',
+    preWindowMs = LIVE_PHOTO_PRE_MS,
+    postWindowMs = LIVE_PHOTO_POST_MS
+  ) {
+    this.mimeType = mimeType;
+    this.preWindowMs = Math.max(300, preWindowMs);
+    this.postWindowMs = Math.max(300, postWindowMs);
+  }
+
+  pushChunk(blob: Blob, timestampMs: number): void {
+    if (this.disposed || !blob || blob.size === 0) return;
+    if (!this.headerChunk) {
+      this.headerChunk = { blob, timestampMs, isHeader: true };
+      return;
+    }
+    this.rollingChunks.push({ blob, timestampMs });
+    this.prune(timestampMs);
+  }
+
+  private prune(nowMs: number): void {
+    // Retain full pre + post Live Photo span so post-shutter chunks never evict the 1.5s pre-shutter window
+    const cutoff = nowMs - (this.preWindowMs + this.postWindowMs + 300);
+    while (this.rollingChunks.length > 0 && this.rollingChunks[0].timestampMs < cutoff) {
+      this.rollingChunks.shift();
+    }
+    // Hard cap to prevent runaway RAM if timestamps stall
+    if (this.rollingChunks.length > 64) {
+      this.rollingChunks.splice(0, this.rollingChunks.length - 64);
+    }
+  }
+
+  /**
+   * Returns all chunks covering `[shutterMs - preWindowMs, shutterMs + postWindowMs]`,
+   * always prefixed by the container header chunk so the resulting video Blob is playable.
+   */
+  assembleWindow(shutterMs: number): {
+    blob: Blob;
+    chunkCount: number;
+    preDurationMs: number;
+    postDurationMs: number;
+  } {
+    const minTs = shutterMs - this.preWindowMs;
+    const maxTs = shutterMs + this.postWindowMs;
+    const inWindow = this.rollingChunks.filter((c) => c.timestampMs >= minTs && c.timestampMs <= maxTs);
+
+    const parts: Blob[] = [];
+    if (this.headerChunk) {
+      parts.push(this.headerChunk.blob);
+    }
+    for (const c of inWindow) {
+      parts.push(c.blob);
+    }
+
+    const earliest = inWindow.length > 0 ? inWindow[0].timestampMs : shutterMs;
+    const latest = inWindow.length > 0 ? inWindow[inWindow.length - 1].timestampMs : shutterMs;
+
+    return {
+      blob: new Blob(parts, { type: this.mimeType }),
+      chunkCount: parts.length,
+      preDurationMs: Math.max(0, Math.min(this.preWindowMs, Math.round(shutterMs - earliest))),
+      postDurationMs: Math.max(0, Math.min(this.postWindowMs, Math.round(latest - shutterMs))),
+    };
+  }
+
+  getBufferedCount(): number {
+    return (this.headerChunk ? 1 : 0) + this.rollingChunks.length;
+  }
+
+  getMimeType(): string {
+    return this.mimeType;
+  }
+
+  clear(): void {
+    this.headerChunk = null;
+    this.rollingChunks = [];
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clear();
+  }
 }

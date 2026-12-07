@@ -44,6 +44,8 @@ export interface SocialProfile {
     artist: string;
     artworkUrl?: string | null;
     videoId?: string;
+    positionSec?: number;
+    isPlaying?: boolean;
   } | null;
   privacy_show_listening: boolean;
   updated_at: string;
@@ -67,7 +69,7 @@ export interface SupabaseMusicNoteRow {
 }
 
 export interface DmAttachment {
-  kind: 'track' | 'moment' | 'voice' | 'studio' | 'lingkar';
+  kind: 'track' | 'moment' | 'voice' | 'studio' | 'lingkar' | 'photo' | 'audio-file';
   track?: {
     id: string;
     title: string;
@@ -79,6 +81,15 @@ export interface DmAttachment {
   momentSec?: number;
   voiceDataUrl?: string;
   voiceDurationSec?: number;
+  voiceWaveform?: number[];
+  photoDataUrl?: string;
+  photoCaption?: string;
+  audioDataUrl?: string;
+  audioFileName?: string;
+  audioMime?: string;
+  audioDurationSec?: number;
+  audioSizeBytes?: number;
+  audioMode?: 'clip' | 'full';
   roomCode?: string;
   roomTitle?: string;
 }

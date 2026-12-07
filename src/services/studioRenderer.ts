@@ -105,6 +105,10 @@ export interface StudioPosterConfig {
   isExporting?: boolean;
   /** When true (interactive preview), caps internal canvas resolution to max 540x960 (dpr=1) to prevent WebView OOM. */
   previewMode?: boolean;
+  /** Enables Ultra-HD purple-indigo radial vortex + rim lighting behind floating 3D cards (default true). */
+  ultraHdVortex?: boolean;
+  /** Motion lyric animation style applied to Poster 3D editorial lyric overlay. */
+  motionLyricStyle?: string;
 
   // Layer 3 — Real Foreground Cutout & Refine Brush
   enableDepthCutout?: boolean;
@@ -983,6 +987,135 @@ export function createForegroundCutoutCanvas(
 // LAYER 1: BACKGROUND + ANALOG FILM LUT + BLUR + VIGNETTE + FILM GRAIN
 // =============================================================================
 
+/**
+ * Ultra-HD Purple-Indigo Radial Vortex backdrop for Poster 3D.
+ * Renders a luminous swirling violet/indigo energy vortex with volumetric depth rings
+ * and central rim light behind the 4 floating 3D glassmorphism cards.
+ */
+function drawUltraHdRadialVortex(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  animTimeMs: number,
+  isLowPower: boolean
+): void {
+  const cx = width * 0.5;
+  const cy = height * 0.48;
+  const maxR = Math.max(width, height) * 0.78;
+  const phase = animTimeMs * 0.00045;
+
+  // Deep obsidian -> indigo -> royal violet radial field
+  const vortexGrad = ctx.createRadialGradient(cx, cy, maxR * 0.04, cx, cy, maxR);
+  vortexGrad.addColorStop(0, 'rgba(139, 92, 246, 0.52)');
+  vortexGrad.addColorStop(0.28, 'rgba(79, 70, 229, 0.36)');
+  vortexGrad.addColorStop(0.62, 'rgba(49, 46, 129, 0.22)');
+  vortexGrad.addColorStop(1, 'rgba(7, 7, 14, 0.96)');
+  ctx.fillStyle = vortexGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Swirling spiral light arcs
+  const armCount = isLowPower ? 6 : 10;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(phase);
+  for (let i = 0; i < armCount; i++) {
+    const baseAngle = (i / armCount) * Math.PI * 2;
+    ctx.save();
+    ctx.rotate(baseAngle);
+    const armGrad = ctx.createLinearGradient(0, 0, maxR * 0.85, 0);
+    armGrad.addColorStop(0, 'rgba(196, 181, 253, 0.28)');
+    armGrad.addColorStop(0.45, 'rgba(124, 58, 237, 0.14)');
+    armGrad.addColorStop(1, 'rgba(49, 46, 129, 0)');
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(maxR * 0.34, maxR * 0.24, maxR * 0.82, maxR * 0.06);
+    ctx.quadraticCurveTo(maxR * 0.42, maxR * 0.10, 0, 0);
+    ctx.closePath();
+    ctx.fillStyle = armGrad;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Concentric vortex energy rings
+  const ringCount = isLowPower ? 3 : 5;
+  for (let r = 1; r <= ringCount; r++) {
+    const rad = (r / (ringCount + 0.4)) * maxR * 0.65;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.strokeStyle =
+      r === 1
+        ? 'rgba(216, 180, 254, 0.26)'
+        : `rgba(129, 140, 248, ${(0.18 - r * 0.025).toFixed(3)})`;
+    ctx.lineWidth = r === 1 ? 2.4 : 1.3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Center Hero Subject Avatar/Artwork Medallion with sharp indigo/white rim light,
+ * surrounded by 4 floating 3D perspective glassmorphism player cards.
+ */
+function drawPoster3dCenterFocus(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  track: StudioTrackItem,
+  animTimeMs: number
+): void {
+  const cx = width * 0.5;
+  const cy = height * 0.48;
+  const radius = Math.min(width, height) * 0.165;
+  const pulse = animTimeMs > 0 ? 1 + Math.sin(animTimeMs * 0.0032) * 0.025 : 1;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+
+  // Outer indigo-violet rim light aura
+  const rimAura = ctx.createRadialGradient(0, 0, radius * 0.82, 0, 0, radius * 1.48);
+  rimAura.addColorStop(0, 'rgba(196, 181, 253, 0.55)');
+  rimAura.addColorStop(0.45, 'rgba(124, 58, 237, 0.26)');
+  rimAura.addColorStop(1, 'rgba(79, 70, 229, 0)');
+  ctx.fillStyle = rimAura;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 1.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Circular HD artwork / avatar core
+  ctx.save();
+  ctx.shadowColor = 'rgba(124, 58, 237, 0.72)';
+  ctx.shadowBlur = 46;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#11101C';
+  ctx.fill();
+  ctx.clip();
+  if (track.coverImage && track.coverImage.naturalWidth > 0) {
+    const img = track.coverImage;
+    const minSide = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - minSide) / 2;
+    const sy = (img.naturalHeight - minSide) / 2;
+    ctx.drawImage(img, sx, sy, minSide, minSide, -radius, -radius, radius * 2, radius * 2);
+  } else {
+    drawArtworkOrFallback(ctx, null, -radius, -radius, radius * 2, `${track.title}-${track.artist}`, radius);
+  }
+  ctx.restore();
+
+  // Sharp dual specular rim light stroke
+  const rimStroke = ctx.createLinearGradient(-radius, -radius, radius, radius);
+  rimStroke.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  rimStroke.addColorStop(0.45, 'rgba(196, 181, 253, 0.80)');
+  rimStroke.addColorStop(1, 'rgba(99, 102, 241, 0.45)');
+  ctx.beginPath();
+  ctx.arc(0, 0, radius + 1.5, 0, Math.PI * 2);
+  ctx.strokeStyle = rimStroke;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawLayer1Background(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -998,12 +1131,16 @@ function drawLayer1Background(
   const vignetteAmt = config.vignette ?? 52;
   const grainAmt = config.filmGrain ?? 28;
 
-  // Base pure monochrome obsidian canvas
+  // Base obsidian canvas
   const baseGrad = ctx.createLinearGradient(0, 0, width, height);
-  baseGrad.addColorStop(0, '#090909');
-  baseGrad.addColorStop(1, '#141414');
+  baseGrad.addColorStop(0, '#090910');
+  baseGrad.addColorStop(1, '#121022');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, width, height);
+
+  if (config.ultraHdVortex !== false && !media) {
+    drawUltraHdRadialVortex(ctx, width, height, animTimeMs, Boolean(config.previewMode));
+  }
 
   if (media && dims.w > 0 && dims.h > 0) {
     const scale = Math.max(width / dims.w, height / dims.h) * (bgBlur > 0 ? 1.06 : 1);
@@ -1255,13 +1392,15 @@ function drawGlassCard(
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
+  // Sharp specular rim-light edge (indigo-white rim highlight for Ultra-HD Poster 3D)
   drawRoundedRect(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, r - 0.8);
-  const rimGrad = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.55);
-  rimGrad.addColorStop(0, 'rgba(255,255,255,0.68)');
-  rimGrad.addColorStop(0.32, 'rgba(255,255,255,0.22)');
+  const rimGrad = ctx.createLinearGradient(x, y, x + w * 0.78, y + h * 0.65);
+  rimGrad.addColorStop(0, 'rgba(255,255,255,0.84)');
+  rimGrad.addColorStop(0.35, 'rgba(196,181,253,0.48)');
+  rimGrad.addColorStop(0.7, 'rgba(129,140,248,0.18)');
   rimGrad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.strokeStyle = rimGrad;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 2.0;
   ctx.stroke();
 
   // Subtle top-left glass reflection sheen inside card
@@ -2184,16 +2323,25 @@ export function renderStudioPosterToCanvas(
     drawEditorialLyricOverlay(ctx, width, height, config.lyricLines, animTimeMs);
   }
 
+  // Ultra-HD Poster 3D Center Avatar/Focal Medallion surrounded by 4 floating glass cards
+  if (!media && layoutPreset === 'four-corners-3d' && trackList[0]) {
+    drawPoster3dCenterFocus(ctx, width, height, trackList[0], animTimeMs);
+  }
+
   transforms.forEach((rawT, idx) => {
     const t = clampCardTransform(rawT);
     const track = trackList[idx % trackList.length];
 
-    // Gentle floating breathing animation during 15s Video Story export
+    // Gentle floating 3D breathing & perspective shear animation
     const floatY = animTimeMs > 0 ? Math.sin(animTimeMs / 850 + idx * 1.4) * 11 : 0;
-    const floatTilt = animTimeMs > 0 ? Math.sin(animTimeMs / 1200 + idx * 0.9) * 0.9 : 0;
+    const floatTilt = animTimeMs > 0 ? Math.sin(animTimeMs / 1200 + idx * 0.9) * 1.2 : 0;
+    const perspectiveShearY = layoutPreset === 'four-corners-3d' ? (idx % 2 === 0 ? -0.055 : 0.055) : 0;
 
     ctx.save();
     ctx.translate(t.x * width, t.y * height + floatY);
+    if (perspectiveShearY !== 0 && typeof ctx.transform === 'function') {
+      ctx.transform(0.96, perspectiveShearY, 0, 1, 0, 0);
+    }
     ctx.rotate(((t.tiltDeg + floatTilt) * Math.PI) / 180);
     ctx.scale(t.scale, t.scale);
 

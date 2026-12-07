@@ -2,15 +2,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
   Download,
+  FileAudio,
   Image as ImageIcon,
   Music2,
   Pause,
   Play,
   Search,
   Send,
+  Share2,
   Sparkles,
   X,
 } from 'lucide-react';
+import {
+  exportAudioTrackFile,
+  shareMediaFileOnly,
+} from '../services/social/audioShareExporter';
 import {
   postKlyxStory,
   type KlyxStoryItem,
@@ -79,6 +85,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
   const [songQuery, setSongQuery] = useState('');
   const [songResults, setSongResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
+  const [exportingAudio, setExportingAudio] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const searchTimerRef = useRef<number | null>(null);
 
@@ -143,7 +150,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
     reader.readAsDataURL(file);
   };
 
-  const handleDownload916 = () => {
+  const handleDownload916 = async () => {
     if (!selectedTrack) return;
     try {
       const canvas = document.createElement('canvas');
@@ -187,17 +194,51 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
         140,
         1060
       );
-      ctx.fillText(`@${authorName} · klyxmusic.vercel.app`, 90, 1790);
+      ctx.fillText(`@${authorName} · KLYX STORY MEDIA`, 90, 1790);
 
-      const a = document.createElement('a');
-      a.href = canvas.toDataURL('image/png');
-      a.download = `klyx-story-${selectedTrack.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setFeedback('Kartu Story 9:16 siap dibagikan ke IG / TikTok!');
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) {
+        setFeedback('Gagal merender file gambar Story.');
+        return;
+      }
+      const fileName = `klyx-story-${selectedTrack.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      const res = await shareMediaFileOnly(file, `${selectedTrack.title} — KLYX Story`);
+      setFeedback(res.message);
     } catch {
-      setFeedback('Gagal mengunduh kartu Story.');
+      setFeedback('Gagal membagikan file kartu Story.');
+    }
+  };
+
+  const handleShareRealAudioFile = async (mode: 'clip' | 'full') => {
+    if (!selectedTrack) return;
+    setExportingAudio(true);
+    setFeedback(
+      mode === 'clip'
+        ? `Menyiapkan file audio ${clipDurationSec}d (fade-in/out + metadata ID3)...`
+        : 'Menyiapkan file audio penuh + metadata ID3...'
+    );
+    try {
+      const exported = await exportAudioTrackFile({
+        track: selectedTrack,
+        mode,
+        startSec: safeStart,
+        clipDurationSec,
+        fadeSec: 1.2,
+      });
+      if (!exported) {
+        setFeedback('Audio lagu perlu diunduh/diputar dulu agar bisa diekspor sebagai file asli.');
+        return;
+      }
+      const res = await shareMediaFileOnly(
+        exported.file,
+        `${selectedTrack.title} — ${selectedTrack.artist}`
+      );
+      setFeedback(res.message);
+    } catch {
+      setFeedback('Gagal mengekspor file audio asli.');
+    } finally {
+      setExportingAudio(false);
     }
   };
 
@@ -547,26 +588,48 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
 
           {feedback && <p className="text-xs font-semibold text-[#B8F21D]">{feedback}</p>}
 
-          {/* Primary Actions */}
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <button
-              type="button"
-              disabled={!selectedTrack}
-              onClick={handlePost}
-              className="flex-1 h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-45 text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span>Posting ke KLYX Story</span>
-            </button>
-            <button
-              type="button"
-              disabled={!selectedTrack}
-              onClick={handleDownload916}
-              className="h-11 px-4 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-45 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-[#B8F21D]" />
-              <span>Unduh 9:16 (IG / TikTok)</span>
-            </button>
+          {/* Primary Actions: Story + Media-Only File Share + Real Audio File Share (ZERO Links!) */}
+          <div className="space-y-2 pt-1">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                disabled={!selectedTrack}
+                onClick={handlePost}
+                className="flex-1 h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-45 text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>Posting ke KLYX Story</span>
+              </button>
+              <button
+                type="button"
+                disabled={!selectedTrack}
+                onClick={() => void handleDownload916()}
+                className="h-11 px-4 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-45 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-4 h-4 text-[#B8F21D]" />
+                <span>Bagikan PNG 9:16 (WA/IG)</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!selectedTrack || exportingAudio}
+                onClick={() => void handleShareRealAudioFile('clip')}
+                className="h-10 px-3 rounded-full bg-[#141715] hover:bg-white/12 disabled:opacity-45 border border-white/12 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <FileAudio className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <span>Kirim Klip Audio {clipDurationSec}d</span>
+              </button>
+              <button
+                type="button"
+                disabled={!selectedTrack || exportingAudio}
+                onClick={() => void handleShareRealAudioFile('full')}
+                className="h-10 px-3 rounded-full bg-[#141715] hover:bg-white/12 disabled:opacity-45 border border-white/12 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <span>Kirim Full Lagu (File)</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

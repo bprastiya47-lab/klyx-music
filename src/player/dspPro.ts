@@ -176,7 +176,14 @@ export function generateImpulseResponseSamples(
   return { left, right, length };
 }
 
-export type AmbienceId = 'rain' | 'cafe' | 'fireplace' | 'ocean' | 'brown-noise' | 'pink-noise';
+export type AmbienceId =
+  | 'rain'
+  | 'cafe'
+  | 'fireplace'
+  | 'ocean'
+  | 'brown-noise'
+  | 'pink-noise'
+  | 'white-noise';
 
 export interface AmbienceMixState {
   volumes: Record<AmbienceId, number>; // 0..100
@@ -190,6 +197,7 @@ export const DEFAULT_AMBIENCE_MIX: AmbienceMixState = {
     ocean: 0,
     'brown-noise': 0,
     'pink-noise': 0,
+    'white-noise': 0,
   },
 };
 

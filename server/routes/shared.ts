@@ -133,6 +133,9 @@ export function resolveAllowedCorsOrigin(req: Request): string | null {
     'https://localhost',
     'capacitor://localhost',
     'ionic://localhost',
+    'https://klyx.app',
+    'https://www.klyx.app',
+    'https://klyx-music.vercel.app',
     'https://takt-music.vercel.app',
   ]);
 
@@ -158,6 +161,67 @@ export function resolveAllowedCorsOrigin(req: Request): string | null {
   }
 
   return null;
+}
+
+/**
+ * Retries transient async operations using exponential backoff with full jitter.
+ * Honors `AbortSignal` immediately so rapid user navigation never piles up stale retries.
+ */
+export async function withExponentialBackoffJitter<T>(
+  operation: (attempt: number) => Promise<T>,
+  options?: {
+    maxAttempts?: number;
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+    signal?: AbortSignal;
+    shouldRetry?: (error: unknown, attempt: number) => boolean;
+    randomFn?: () => number;
+  }
+): Promise<T> {
+  const maxAttempts = Math.max(1, options?.maxAttempts ?? 3);
+  const baseDelayMs = Math.max(20, options?.baseDelayMs ?? 150);
+  const maxDelayMs = Math.max(baseDelayMs, options?.maxDelayMs ?? 4000);
+  const randomFn = options?.randomFn ?? Math.random;
+  const shouldRetry =
+    options?.shouldRetry ??
+    ((err: unknown) => {
+      if (options?.signal?.aborted) return false;
+      const msg = err instanceof Error ? err.message : String(err);
+      return !/400|401|403|404|413|415/.test(msg);
+    });
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (options?.signal?.aborted) {
+      throw new Error('Aborted');
+    }
+    try {
+      return await operation(attempt);
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxAttempts || !shouldRetry(err, attempt)) {
+        throw err;
+      }
+      const cap = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt - 1));
+      const jitterDelay = Math.max(10, Math.round(randomFn() * cap));
+      await new Promise<void>((resolve, reject) => {
+        if (options?.signal?.aborted) {
+          reject(new Error('Aborted'));
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new Error('Aborted'));
+        };
+        const timer = setTimeout(() => {
+          options?.signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, jitterDelay);
+        options?.signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+  }
+  throw lastError;
 }
 
 export function extractJsonBetweenMarkers(

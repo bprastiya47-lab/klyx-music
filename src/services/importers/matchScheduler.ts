@@ -4,6 +4,7 @@ import { invidiousProvider } from '../sources/providers/invidious';
 import { pipedProvider } from '../sources/providers/piped';
 import { serverCatalogProvider } from '../sources/providers/serverCatalog';
 import { withTimeout } from '../sources/timeout';
+import { DebouncedDiskWriter } from '../auth/securityResilience';
 import type { Track, TrackImportReviewCandidate } from '../../types/music';
 import {
   MATCH_AUTO_THRESHOLD,
@@ -97,6 +98,26 @@ export async function saveMatchJobState(state: PersistedMatchJobState): Promise<
       resolve();
     }
   });
+}
+
+const debouncedJobWriter = new DebouncedDiskWriter<PersistedMatchJobState>(
+  async (_key, state) => {
+    await saveMatchJobState(state);
+  },
+  300
+);
+
+/**
+ * Debounced IndexedDB state writer for large (>500 track) Spotify sync jobs,
+ * preventing disk I/O thrashing during rapid batch matching.
+ */
+export function scheduleDebouncedMatchJobSave(state: PersistedMatchJobState): void {
+  memoryFallbackStore.set(state.playlistId, state);
+  debouncedJobWriter.schedule(state.playlistId, state);
+}
+
+export async function flushDebouncedMatchJobSaves(playlistId?: string): Promise<void> {
+  await debouncedJobWriter.flush(playlistId);
 }
 
 export async function loadMatchJobState(

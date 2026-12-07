@@ -5,13 +5,16 @@ import {
   Camera,
   Check,
   CheckCheck,
+  FileAudio,
   Flame,
   Gamepad2,
   Headphones,
   Heart,
+  Image as ImageIcon,
   MessageCircle,
   Mic,
   Music2,
+  Paperclip,
   Play,
   Plus,
   QrCode,
@@ -19,6 +22,7 @@ import {
   Reply,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   Snowflake,
   Sparkles,
@@ -37,12 +41,24 @@ import {
 import { useAuthState } from '../services/auth/authState';
 import { useFeatureAccess } from '../services/auth/featureAccess';
 import { AuthPrompt } from './AuthPrompt';
-import { scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
+import {
+  scanAudioFileMagicBytes,
+  scanImageFileMagicBytes,
+} from '../services/security/mediaFileGuard';
+import {
+  blobToDataUrl,
+  exportAudioTrackFile,
+  shareMediaFileOnly,
+} from '../services/social/audioShareExporter';
 import {
   buildMusicCalendar,
+  formatRichPresenceLabel,
   generateQuizRound,
   getStreakTierBadge,
+  loadChatWallpaper,
   sanitizeDmText,
+  saveChatWallpaper,
+  type ChatWallpaperConfig,
   type QuizQuestion,
   type StreakTier,
 } from '../services/social/dmAndStreak';
@@ -96,7 +112,7 @@ interface SocialHubViewProps {
   onOpenStoryViewer?: (index: number) => void;
 }
 
-const REACTION_EMOJIS = ['❤️', '🔥', '🎧', '✨'] as const;
+const REACTION_EMOJIS = ['❤️', '🔥', '🎧', '✨', '😂', '👏'] as const;
 
 function renderSimpleQrSvg(seed: string): React.ReactNode {
   const cells = 11;
@@ -184,12 +200,18 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   const [dmError, setDmError] = useState<string | null>(null);
   const [peerTyping, setPeerTyping] = useState(false);
 
-  // Voice Note Recording (max 30s, S16 magic-byte validated)
+  // Voice Note Recording (max 30s, S16 magic-byte validated + waveform)
   const [recordingVoice, setRecordingVoice] = useState(false);
   const [voiceSec, setVoiceSec] = useState(0);
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceTimerRef = useRef<number | null>(null);
   const dmChannelRef = useRef<RealtimeChannelHandle | null>(null);
+
+  // WhatsApp-style Custom Chat Wallpaper (gallery photo + blur & brightness) + Swipe-to-Reply + Audio File Export
+  const [chatWallpaper, setChatWallpaper] = useState<ChatWallpaperConfig>(() => loadChatWallpaper());
+  const [wallpaperDrawerOpen, setWallpaperDrawerOpen] = useState(false);
+  const [sendingMediaBusy, setSendingMediaBusy] = useState(false);
+  const swipeStartRef = useRef<{ msgId: string; x: number; y: number } | null>(null);
 
   // Mutual Search & QR
   const [searchUserQuery, setSearchUserQuery] = useState('');
@@ -388,8 +410,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     setNotes(updated);
   };
 
-  const handleSendDm = async (e: React.FormEvent, customAttachment?: DmAttachment) => {
-    e.preventDefault();
+  const handleSendDm = async (e?: React.FormEvent, customAttachment?: DmAttachment) => {
+    e?.preventDefault();
     if (!sessionUserId || !activeThreadId || !activePeer) return;
     const bodyText = customAttachment && !draft.trim() ? '' : draft;
     const res = await sendDirectMessage({
@@ -484,6 +506,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 kind: 'voice',
                 voiceDataUrl: dataUrl,
                 voiceDurationSec: Math.max(1, elapsed),
+                voiceWaveform: Array.from({ length: 18 }, (_, i) =>
+                  Number((0.28 + 0.68 * Math.abs(Math.sin(i * 0.7 + elapsed))).toFixed(2))
+                ),
               }
             );
           }
@@ -506,6 +531,179 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       }, 1000);
     } catch {
       setDmError('Izin mikrofon diperlukan untuk mengirim pesan suara.');
+    }
+  };
+
+  /** Picks an HD photo from gallery, validates magic bytes, downscales cleanly, and sends in DM. */
+  const handleSendHdPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeThreadId || !sessionUserId) return;
+    setDmError(null);
+    setSendingMediaBusy(true);
+    try {
+      const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+      const scan = scanImageFileMagicBytes(head);
+      if (!scan.safe) {
+        setDmError(scan.reason || 'Format foto tidak didukung.');
+        return;
+      }
+      const objUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Gagal memuat foto.'));
+          el.src = objUrl;
+        });
+        const maxDim = 1080;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const cw = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+        const ch = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        await handleSendDm(undefined, {
+          kind: 'photo',
+          photoDataUrl: dataUrl,
+          photoCaption: draft.trim() || undefined,
+        });
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    } catch {
+      setDmError('Gagal mengirim foto HD.');
+    } finally {
+      setSendingMediaBusy(false);
+    }
+  };
+
+  /** Picks a local audio file (.mp3/.m4a/.wav) and sends it as a real audio file attachment in DM. */
+  const handleSendLocalAudioFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeThreadId || !sessionUserId) return;
+    setDmError(null);
+    if (file.size > 12 * 1024 * 1024) {
+      setDmError('Ukuran file audio maksimal 12 MB.');
+      return;
+    }
+    setSendingMediaBusy(true);
+    try {
+      const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+      const scan = scanAudioFileMagicBytes(head);
+      if (!scan.safe) {
+        setDmError(scan.reason || 'Format audio tidak valid.');
+        return;
+      }
+      const dataUrl = await blobToDataUrl(file);
+      await handleSendDm(undefined, {
+        kind: 'audio-file',
+        audioDataUrl: dataUrl,
+        audioFileName: file.name,
+        audioMime: file.type || 'audio/mpeg',
+        audioSizeBytes: file.size,
+        audioMode: 'full',
+      });
+    } catch {
+      setDmError('Gagal mengirim file audio.');
+    } finally {
+      setSendingMediaBusy(false);
+    }
+  };
+
+  /** Exports active playing song as a real audio clip/full file (with ID3 metadata) and sends in DM (NO links!). */
+  const handleSendCurrentTrackAsRealAudio = async (mode: 'clip' | 'full') => {
+    if (!player.currentTrack || !activeThreadId || !sessionUserId) return;
+    setDmError(null);
+    setSendingMediaBusy(true);
+    try {
+      const tr = player.currentTrack;
+      const exported = await exportAudioTrackFile({
+        track: tr,
+        mode,
+        startSec: Math.max(0, Math.floor(player.currentTime || 0)),
+        clipDurationSec: 20,
+        fadeSec: 1.2,
+      });
+      if (exported && exported.sizeBytes <= 8 * 1024 * 1024) {
+        const dataUrl = await blobToDataUrl(exported.blob);
+        await handleSendDm(undefined, {
+          kind: 'audio-file',
+          audioDataUrl: dataUrl,
+          audioFileName: exported.file.name,
+          audioMime: exported.mimeType,
+          audioDurationSec: exported.durationSec,
+          audioSizeBytes: exported.sizeBytes,
+          audioMode: mode,
+          track: {
+            id: tr.id,
+            videoId: tr.videoId,
+            title: tr.title,
+            artist: tr.artist,
+            artworkUrl: tr.artworkUrl,
+            duration: tr.duration,
+          },
+        });
+      } else {
+        // Fallback to inline playable track card if stream is not locally decodable yet (still zero external URL links!)
+        await handleSendDm(undefined, {
+          kind: 'track',
+          track: {
+            id: tr.id,
+            videoId: tr.videoId,
+            title: tr.title,
+            artist: tr.artist,
+            artworkUrl: tr.artworkUrl,
+            duration: tr.duration,
+          },
+        });
+      }
+    } catch {
+      setDmError('Gagal mengekspor audio lagu saat ini.');
+    } finally {
+      setSendingMediaBusy(false);
+    }
+  };
+
+  /** Picks a custom gallery photo for the DM Chat Wallpaper. */
+  const handleSelectWallpaperFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    const scan = scanImageFileMagicBytes(head);
+    if (!scan.safe) {
+      setDmError(scan.reason || 'Format gambar wallpaper tidak valid.');
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Gagal memuat gambar.'));
+        el.src = objUrl;
+      });
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      const next = saveChatWallpaper({ ...chatWallpaper, imageDataUrl: dataUrl });
+      setChatWallpaper(next);
+    } catch {
+      setDmError('Gagal menerapkan wallpaper chat.');
+    } finally {
+      URL.revokeObjectURL(objUrl);
     }
   };
 
@@ -1133,7 +1331,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                         </p>
                         <p className="text-xs text-white/55 truncate">
                           {listening
-                            ? `Sedang memutar: ${peer.current_track_json!.title}`
+                            ? formatRichPresenceLabel(
+                                peer.current_track_json!.title,
+                                peer.current_track_json!.positionSec ?? 0,
+                                peer.current_track_json!.isPlaying !== false
+                              )
                             : `@${peer.username}`}
                         </p>
                       </div>
@@ -1155,18 +1357,19 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       )}
 
       {/* =====================================================================
-          FULL-SCREEN DM CHAT ROOM (TIKTOK / INSTAGRAM STYLE)
+          FULL-SCREEN DM CHAT ROOM (WHATSAPP + DISCORD GRADE, CUSTOM WALLPAPER)
          ===================================================================== */}
       {isLoggedInSocial && subTab === 'dm' && activePeer && (
-        <div className="rounded-3xl bg-[#141414] border border-white/[0.08] overflow-hidden flex flex-col min-h-[540px] max-h-[72vh]">
-          {/* Chat Header */}
-          <div className="px-4 py-3.5 bg-[#141414] border-b border-white/[0.07] flex items-center justify-between gap-3">
+        <div className="relative rounded-3xl bg-[#0B0D0C] border border-white/[0.10] overflow-hidden flex flex-col min-h-[560px] max-h-[75vh]">
+          {/* Chat Header + Rich Presence + Custom Wallpaper Trigger */}
+          <div className="relative z-10 px-4 py-3.5 bg-[#131615] border-b border-white/[0.08] flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   setActivePeer(null);
                   setActiveThreadId(null);
+                  setWallpaperDrawerOpen(false);
                 }}
                 aria-label="Kembali ke inbox"
                 className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
@@ -1175,11 +1378,15 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               </button>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-[#FFFFFF] truncate">{activePeer.display_name}</p>
-                <p className="text-[11px] text-[#FFFFFF] truncate">
+                <p className="text-[11px] text-[#B8F21D] font-medium truncate">
                   {peerTyping
                     ? 'sedang mengetik...'
                     : activePeer.current_track_json
-                      ? `Mendengarkan ${activePeer.current_track_json.title}`
+                      ? formatRichPresenceLabel(
+                          activePeer.current_track_json.title,
+                          activePeer.current_track_json.positionSec ?? 0,
+                          activePeer.current_track_json.isPlaying !== false
+                        )
                       : `@${activePeer.username}`}
                 </p>
               </div>
@@ -1188,12 +1395,25 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             {(() => {
               const st = getStreakForPeer(activePeer.id);
               return (
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {st && (
-                    <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-xs font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/12 text-[#FFFFFF] text-xs font-bold">
                       {getStreakTierBadge(st.tier as StreakTier)} {st.current_count}
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setWallpaperDrawerOpen((v) => !v)}
+                    title="Atur Wallpaper Ruang Obrolan"
+                    aria-label="Atur wallpaper chat"
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                      wallpaperDrawerOpen || chatWallpaper.imageDataUrl
+                        ? 'bg-[#B8F21D]/15 border-[#B8F21D]/45 text-[#B8F21D]'
+                        : 'bg-white/[0.06] border-white/10 text-white/75 hover:text-white'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  </button>
                   {st && st.freeze_remaining > 0 && (
                     <button
                       type="button"
@@ -1212,11 +1432,105 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             })()}
           </div>
 
-          {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {/* Custom Chat Wallpaper Settings Drawer (Gallery Photo + Blur + Brightness) */}
+          {wallpaperDrawerOpen && (
+            <div className="relative z-10 px-4 py-3 bg-[#101312] border-b border-white/[0.08] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white">Custom Chat Wallpaper</span>
+                <div className="flex items-center gap-2">
+                  <label className="h-8 px-3 rounded-full bg-[#B8F21D] text-[#060606] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Pilih Foto Galeri</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleSelectWallpaperFile(e)}
+                      className="hidden"
+                    />
+                  </label>
+                  {chatWallpaper.imageDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleared = saveChatWallpaper({
+                          ...chatWallpaper,
+                          imageDataUrl: null,
+                        });
+                        setChatWallpaper(cleared);
+                      }}
+                      className="h-8 px-3 rounded-full bg-white/[0.08] text-[11px] font-semibold text-white/80 hover:text-white cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                <label className="space-y-1">
+                  <div className="flex justify-between text-white/70">
+                    <span>Blur Latar</span>
+                    <span className="font-mono text-[#B8F21D]">{chatWallpaper.blurPx}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    value={chatWallpaper.blurPx}
+                    onChange={(e) => {
+                      const next = saveChatWallpaper({
+                        ...chatWallpaper,
+                        blurPx: Number(e.target.value),
+                      });
+                      setChatWallpaper(next);
+                    }}
+                    className="w-full accent-[#B8F21D] cursor-pointer"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <div className="flex justify-between text-white/70">
+                    <span>Kecerahan</span>
+                    <span className="font-mono text-[#B8F21D]">{chatWallpaper.brightnessPct}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20}
+                    max={100}
+                    value={chatWallpaper.brightnessPct}
+                    onChange={(e) => {
+                      const next = saveChatWallpaper({
+                        ...chatWallpaper,
+                        brightnessPct: Number(e.target.value),
+                      });
+                      setChatWallpaper(next);
+                    }}
+                    className="w-full accent-[#B8F21D] cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Messages Stream with Optional Custom Chat Wallpaper Layer */}
+          <div className="relative flex-1 overflow-y-auto p-4 space-y-3">
+            {chatWallpaper.imageDataUrl && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none sticky top-0 h-0 overflow-visible"
+              >
+                <img
+                  src={chatWallpaper.imageDataUrl}
+                  alt=""
+                  className="fixed sm:absolute inset-0 w-full h-[520px] object-cover -z-0 opacity-90"
+                  style={{
+                    filter: `blur(${chatWallpaper.blurPx}px) brightness(${chatWallpaper.brightnessPct / 100})`,
+                  }}
+                />
+              </div>
+            )}
+            <div className="relative z-10 space-y-3">
             {messages.length === 0 ? (
-              <p className="text-xs text-white/45 text-center py-12">
-                Mulai obrolan atau kirim lagu yang sedang kamu dengarkan!
+              <p className="text-xs text-white/55 text-center py-12">
+                Mulai obrolan, kirim foto HD, voice note, atau kirim file audio asli!
               </p>
             ) : (
               messages.map((m) => {
@@ -1229,23 +1543,88 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 return (
                   <div
                     key={m.id}
+                    onTouchStart={(e) => {
+                      const t = e.touches[0];
+                      if (t) swipeStartRef.current = { msgId: m.id, x: t.clientX, y: t.clientY };
+                    }}
+                    onTouchEnd={(e) => {
+                      const st = swipeStartRef.current;
+                      swipeStartRef.current = null;
+                      const t = e.changedTouches[0];
+                      if (!st || st.msgId !== m.id || !t) return;
+                      const dx = t.clientX - st.x;
+                      const dy = Math.abs(t.clientY - st.y);
+                      if (dx > 48 && dy < 40) {
+                        triggerHaptic(6);
+                        setReplyTo(m);
+                      }
+                    }}
                     className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
                     <div
                       onDoubleClick={() => void handleReactMessage(m, '❤️')}
-                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 space-y-1.5 select-text ${
+                      className={`max-w-[84%] rounded-2xl px-3.5 py-2.5 space-y-1.5 select-text backdrop-blur-md ${
                         isMine
-                          ? 'bg-[#FFFFFF]/18 border border-[#FFFFFF]/35 text-[#FFFFFF]'
-                          : 'bg-white/[0.06] border border-white/[0.08] text-[#FFFFFF]'
+                          ? 'bg-[#1D241C]/90 border border-[#B8F21D]/30 text-[#FFFFFF]'
+                          : 'bg-[#161918]/90 border border-white/[0.10] text-[#FFFFFF]'
                       }`}
                     >
                       {repliedMsg && (
-                        <div className="px-2.5 py-1 rounded-lg bg-black/30 border-l-2 border-[#FFFFFF] text-[11px] text-white/60 truncate">
-                          {repliedMsg.body || 'Lampiran'}
+                        <div className="px-2.5 py-1 rounded-lg bg-black/35 border-l-2 border-[#B8F21D] text-[11px] text-white/65 truncate">
+                          {repliedMsg.body || 'Lampiran Media'}
                         </div>
                       )}
 
                       {m.body && <p className="text-xs sm:text-sm leading-relaxed">{m.body}</p>}
+
+                      {/* HD Photo Bubble */}
+                      {m.attachment?.kind === 'photo' && m.attachment.photoDataUrl && (
+                        <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                          <img
+                            src={m.attachment.photoDataUrl}
+                            alt={m.attachment.photoCaption || 'Foto HD'}
+                            className="max-h-64 w-full object-cover"
+                          />
+                        </div>
+                      )}
+
+                      {/* Real Audio File Bubble (Playable + Shareable as Real Audio File — ZERO Links!) */}
+                      {m.attachment?.kind === 'audio-file' && m.attachment.audioDataUrl && (
+                        <div className="rounded-xl bg-[#0B0D0C]/90 border border-[#B8F21D]/30 p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileAudio className="w-4 h-4 text-[#B8F21D] shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">
+                                  {m.attachment.track?.title || m.attachment.audioFileName || 'Audio KLYX'}
+                                </p>
+                                <p className="text-[10.5px] text-white/55 truncate">
+                                  {m.attachment.track?.artist || 'File Audio Asli'}
+                                  {m.attachment.audioMode === 'clip' ? ' · Potongan Audio' : ' · Full Audio'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(m.attachment!.audioDataUrl!);
+                                const blob = await res.blob();
+                                const fname = m.attachment!.audioFileName || 'klyx-audio.wav';
+                                const file = new File([blob], fname, {
+                                  type: m.attachment!.audioMime || blob.type || 'audio/mp4',
+                                });
+                                await shareMediaFileOnly(file, m.attachment!.track?.title || fname);
+                              }}
+                              aria-label="Bagikan file audio asli"
+                              className="h-7 px-2.5 rounded-full bg-[#B8F21D] text-[#060606] text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <Share2 className="w-3 h-3" />
+                              <span>Kirim File</span>
+                            </button>
+                          </div>
+                          <audio controls src={m.attachment.audioDataUrl} className="h-8 w-full max-w-[260px]" />
+                        </div>
+                      )}
 
                       {/* Playable Inline Track Card */}
                       {m.attachment?.kind === 'track' && m.attachment.track && (
@@ -1281,9 +1660,28 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                         </div>
                       )}
 
-                      {/* Voice Note Player */}
+                      {/* Voice Note Player with Visual Waveform */}
                       {m.attachment?.kind === 'voice' && m.attachment.voiceDataUrl && (
-                        <audio controls src={m.attachment.voiceDataUrl} className="h-8 max-w-[220px]" />
+                        <div className="space-y-1.5">
+                          <div className="flex items-end gap-[2px] h-5 px-1" aria-hidden="true">
+                            {(
+                              m.attachment.voiceWaveform ||
+                              [0.35, 0.7, 0.5, 0.9, 0.6, 0.85, 0.45, 0.75, 0.55, 0.9, 0.5, 0.4]
+                            ).map((bar, bi) => (
+                              <span
+                                key={bi}
+                                style={{ height: `${Math.round(bar * 100)}%` }}
+                                className="w-1 rounded-full bg-[#B8F21D]/80"
+                              />
+                            ))}
+                            {m.attachment.voiceDurationSec && (
+                              <span className="ml-2 font-mono text-[10px] text-white/60">
+                                {m.attachment.voiceDurationSec}d
+                              </span>
+                            )}
+                          </div>
+                          <audio controls src={m.attachment.voiceDataUrl} className="h-8 max-w-[230px]" />
+                        </div>
                       )}
 
                       {/* Lingkar Room Invite Card */}
@@ -1306,11 +1704,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                         </button>
                       )}
 
-                      {/* Meta, Quick Reactions & Reply */}
+                      {/* Meta, Read Receipts, Quick Reactions & Reply */}
                       <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] text-white/45">
                         <span className="inline-flex items-center gap-1">
                           {formatShortTime(m.created_at)}
-                          {isMine && <CheckCheck className="w-3 h-3 text-[#FFFFFF]" />}
+                          {isMine && <CheckCheck className="w-3 h-3 text-[#B8F21D]" />}
                         </span>
                         <div className="flex items-center gap-1">
                           {REACTION_EMOJIS.map((em) => (
@@ -1336,7 +1734,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     </div>
 
                     {reactionList.length > 0 && (
-                      <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#141414] border border-white/10 text-xs">
+                      <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#131615] border border-white/10 text-xs">
                         {reactionList.join(' ')}
                       </div>
                     )}
@@ -1344,61 +1742,83 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 );
               })
             )}
+            </div>
           </div>
 
-          {/* Composer Footer */}
-          <div className="p-3 bg-[#141414] border-t border-white/[0.07] space-y-2">
+          {/* Composer Footer (HD Photo · Local Audio/Doc · Real Song Clip Audio · Voice Note Waveform · Text) */}
+          <div className="relative z-10 p-3 bg-[#131615] border-t border-white/[0.08] space-y-2">
             {dmError && <p className="text-xs text-rose-400 px-1">{dmError}</p>}
 
             {replyTo && (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.06] text-xs text-white/75">
-                <span className="truncate">Membalas: {replyTo.body || 'Lampiran'}</span>
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.06] border-l-2 border-[#B8F21D] text-xs text-white/80">
+                <span className="truncate">Membalas: {replyTo.body || 'Lampiran Media'}</span>
                 <button type="button" onClick={() => setReplyTo(null)} className="cursor-pointer">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {/* HD Photo Upload */}
+              <label
+                title="Kirim Foto HD"
+                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <ImageIcon className="w-4 h-4" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={sendingMediaBusy}
+                  onChange={(e) => void handleSendHdPhoto(e)}
+                  className="hidden"
+                />
+              </label>
+
+              {/* Local Audio / Document File */}
+              <label
+                title="Kirim File Audio / Dokumen (.mp3/.m4a/.wav)"
+                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Paperclip className="w-4 h-4" />
+                <input
+                  type="file"
+                  accept="audio/*"
+                  disabled={sendingMediaBusy}
+                  onChange={(e) => void handleSendLocalAudioFile(e)}
+                  className="hidden"
+                />
+              </label>
+
+              {/* Send Active Track as Real Audio File (Clip 20d) */}
               {player.currentTrack && (
                 <button
                   type="button"
-                  onClick={(e) =>
-                    void handleSendDm(e, {
-                      kind: 'track',
-                      track: {
-                        id: player.currentTrack!.id,
-                        videoId: player.currentTrack!.videoId,
-                        title: player.currentTrack!.title,
-                        artist: player.currentTrack!.artist,
-                        artworkUrl: player.currentTrack!.artworkUrl,
-                        duration: player.currentTrack!.duration,
-                      },
-                    })
-                  }
-                  title={`Kirim lagu: ${player.currentTrack.title}`}
-                  className="h-10 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  disabled={sendingMediaBusy}
+                  onClick={() => void handleSendCurrentTrackAsRealAudio('clip')}
+                  title={`Kirim file audio asli: ${player.currentTrack.title}`}
+                  className="h-9 px-2.5 rounded-full bg-white/[0.08] hover:bg-[#B8F21D] hover:text-[#060606] text-[#FFFFFF] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  <Music2 className="w-4 h-4" />
-                  <span className="hidden sm:inline">Kirim Lagu</span>
+                  <FileAudio className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Audio</span>
                 </button>
               )}
 
+              {/* Voice Note Recorder */}
               <button
                 type="button"
                 onClick={() => void handleToggleVoiceRecord()}
                 aria-label={recordingVoice ? 'Hentikan rekaman suara' : 'Rekam pesan suara'}
-                className={`h-10 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                className={`h-9 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   recordingVoice
                     ? 'bg-rose-500 text-white animate-pulse'
                     : 'bg-white/[0.08] hover:bg-white/[0.14] text-white/80'
                 }`}
               >
                 {recordingVoice ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
-                {recordingVoice && <span>{voiceSec}d</span>}
+                {recordingVoice && <span className="font-mono">{voiceSec}d</span>}
               </button>
 
-              <form onSubmit={(e) => void handleSendDm(e)} className="flex-1 flex gap-2">
+              <form onSubmit={(e) => void handleSendDm(e)} className="flex-1 flex gap-1.5 min-w-0">
                 <input
                   type="text"
                   value={draft}
@@ -1406,15 +1826,15 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     setDraft(e.target.value);
                     dmChannelRef.current?.sendBroadcast('dm-typing', { senderId: sessionUserId });
                   }}
-                  placeholder="Tulis pesan..."
-                  className="flex-1 h-10 px-4 rounded-full bg-[#090909] border border-white/[0.10] text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                  placeholder={sendingMediaBusy ? 'Memproses file media...' : 'Tulis pesan...'}
+                  className="flex-1 min-w-0 h-9 px-3.5 rounded-full bg-[#090B0A] border border-white/[0.12] text-xs text-[#FFFFFF] focus:outline-none focus:border-[#B8F21D]"
                 />
                 <button
                   type="submit"
                   aria-label="Kirim pesan"
-                  className="h-10 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  className="h-9 px-3.5 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-3.5 h-3.5" />
                 </button>
               </form>
             </div>

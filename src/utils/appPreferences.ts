@@ -3,7 +3,33 @@ import type { FestivalPreviewMode } from './festivalThemes';
 
 export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
-export type AppLanguage = 'id' | 'en';
+export type AppLanguage = 'id' | 'en' | 'ja' | 'ko' | 'zh' | 'ar' | 'es';
+
+export interface AppLanguageOption {
+  code: AppLanguage;
+  nativeLabel: string;
+  englishLabel: string;
+  dir: 'ltr' | 'rtl';
+}
+
+export const APP_LANGUAGE_OPTIONS: readonly AppLanguageOption[] = [
+  { code: 'id', nativeLabel: 'Bahasa Indonesia', englishLabel: 'Indonesian', dir: 'ltr' },
+  { code: 'en', nativeLabel: 'English', englishLabel: 'English', dir: 'ltr' },
+  { code: 'ja', nativeLabel: '日本語', englishLabel: 'Japanese', dir: 'ltr' },
+  { code: 'ko', nativeLabel: '한국어', englishLabel: 'Korean', dir: 'ltr' },
+  { code: 'zh', nativeLabel: '中文 (简体)', englishLabel: 'Mandarin', dir: 'ltr' },
+  { code: 'ar', nativeLabel: 'العربية', englishLabel: 'Arabic', dir: 'rtl' },
+  { code: 'es', nativeLabel: 'Español', englishLabel: 'Spanish', dir: 'ltr' },
+];
+
+const VALID_LANGUAGES = new Set<AppLanguage>(APP_LANGUAGE_OPTIONS.map((l) => l.code));
+
+export function applyDocumentLanguage(lang: AppLanguage): void {
+  if (typeof document === 'undefined') return;
+  const opt = APP_LANGUAGE_OPTIONS.find((l) => l.code === lang) ?? APP_LANGUAGE_OPTIONS[0];
+  document.documentElement.lang = opt.code;
+  document.documentElement.dir = opt.dir;
+}
 export type AccentTheme = 'lime' | 'white';
 export type SurfaceTheme = 'warm' | 'amoled' | 'high-contrast' | 'light';
 export type VideoModePreference = 'auto' | 'now-playing' | 'hidden';
@@ -241,7 +267,10 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.crossfadeSec === 'number' && Number.isFinite(parsed.crossfadeSec)
           ? Math.max(0, Math.min(12, Math.round(parsed.crossfadeSec)))
           : DEFAULT_PREFERENCES.crossfadeSec,
-      language: parsed.language === 'en' ? 'en' : 'id',
+      language:
+        typeof parsed.language === 'string' && VALID_LANGUAGES.has(parsed.language as AppLanguage)
+          ? (parsed.language as AppLanguage)
+          : 'id',
       accentTheme: parsed.accentTheme === 'white' ? 'white' : 'lime',
       surfaceTheme:
         parsed.surfaceTheme === 'amoled' ||
@@ -460,6 +489,146 @@ export const I18N_DICTIONARY: Record<AppLanguage, TranslationStrings> = {
     changePhoto: 'Change Photo',
     exportShare: 'Export & Share',
     smartQueueLabel: 'Up Next',
+  },
+  ja: {
+    greetingPrefix: 'こんにちは',
+    featuredTitle: 'あなたへのおすすめ',
+    seeAll: 'すべて見る',
+    recommendedTitle: 'ピックアップ',
+    recentlyPlayedTitle: '最近再生した曲',
+    searchPlaceholder: '曲名、アーティスト、ジャンル、ムードを検索...',
+    nowPlayingTitle: '再生中',
+    addToPlaylist: 'プレイリストに追加',
+    saveOffline: 'オフライン保存',
+    savedOffline: 'オフライン保存済み',
+    settingsTitle: '設定',
+    navHome: 'ホーム',
+    navSearch: '探索',
+    navPlaylists: 'プレイリスト',
+    navOffline: 'オフライン',
+    navSocial: 'ソーシャル',
+    lyricsTitle: '歌詞・コード',
+    queueTitle: '再生キュー',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} ソーシャル`,
+    equalizerTitle: 'イコライザー Pro',
+    signInGoogle: 'Googleでログイン',
+    signOut: 'ログアウト',
+    changePhoto: '写真を変更',
+    exportShare: '書き出し・共有',
+    smartQueueLabel: '次に再生',
+  },
+  ko: {
+    greetingPrefix: '안녕하세요',
+    featuredTitle: '맞춤 추천',
+    seeAll: '모두 보기',
+    recommendedTitle: '추천 음악',
+    recentlyPlayedTitle: '최근 재생한 곡',
+    searchPlaceholder: '노래, 아티스트, 장르, 무드 검색...',
+    nowPlayingTitle: '지금 재생 중',
+    addToPlaylist: '플레이리스트에 추가',
+    saveOffline: '오프라인 저장',
+    savedOffline: '오프라인 저장됨',
+    settingsTitle: '설정',
+    navHome: '홈',
+    navSearch: '탐색',
+    navPlaylists: '플레이리스트',
+    navOffline: '오프라인',
+    navSocial: '소셜',
+    lyricsTitle: '가사 및 코드',
+    queueTitle: '재생 대기열',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} 소셜`,
+    equalizerTitle: '이퀄라이저 Pro',
+    signInGoogle: 'Google로 로그인',
+    signOut: '로그아웃',
+    changePhoto: '사진 변경',
+    exportShare: '내보내기 및 공유',
+    smartQueueLabel: '다음 재생',
+  },
+  zh: {
+    greetingPrefix: '你好',
+    featuredTitle: '为你精选',
+    seeAll: '查看全部',
+    recommendedTitle: '每日推荐',
+    recentlyPlayedTitle: '最近播放',
+    searchPlaceholder: '搜索歌曲、歌手、流派或心情...',
+    nowPlayingTitle: '正在播放',
+    addToPlaylist: '添加到歌单',
+    saveOffline: '离线缓存',
+    savedOffline: '已离线缓存',
+    settingsTitle: '设置',
+    navHome: '首页',
+    navSearch: '发现',
+    navPlaylists: '歌单',
+    navOffline: '离线',
+    navSocial: '社区',
+    lyricsTitle: '歌词与和弦',
+    queueTitle: '播放队列',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} 社区`,
+    equalizerTitle: '专业均衡器',
+    signInGoogle: '使用 Google 登录',
+    signOut: '退出登录',
+    changePhoto: '更换头像',
+    exportShare: '导出与分享',
+    smartQueueLabel: '接下来播放',
+  },
+  ar: {
+    greetingPrefix: 'مرحباً',
+    featuredTitle: 'مختارات لك',
+    seeAll: 'عرض الكل',
+    recommendedTitle: 'موصى به',
+    recentlyPlayedTitle: 'استمعت مؤخراً',
+    searchPlaceholder: 'ابحث عن أغنية أو فنان أو نوع أو مزاج...',
+    nowPlayingTitle: 'قيد التشغيل',
+    addToPlaylist: 'إضافة إلى قائمة التشغيل',
+    saveOffline: 'حفظ بدون إنترنت',
+    savedOffline: 'محفوظ بدون إنترنت',
+    settingsTitle: 'الإعدادات',
+    navHome: 'الرئيسية',
+    navSearch: 'استكشاف',
+    navPlaylists: 'القوائم',
+    navOffline: 'بدون إنترنت',
+    navSocial: 'اجتماعي',
+    lyricsTitle: 'الكلمات والأوتار',
+    queueTitle: 'قائمة الانتظار',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} اجتماعي`,
+    equalizerTitle: 'معادل الصوت Pro',
+    signInGoogle: 'تسجيل الدخول عبر Google',
+    signOut: 'تسجيل الخروج',
+    changePhoto: 'تغيير الصورة',
+    exportShare: 'تصدير ومشاركة',
+    smartQueueLabel: 'التالي',
+  },
+  es: {
+    greetingPrefix: 'Hola',
+    featuredTitle: 'Destacado Para Ti',
+    seeAll: 'Ver todo',
+    recommendedTitle: 'Recomendado',
+    recentlyPlayedTitle: 'Reproducido Recientemente',
+    searchPlaceholder: 'Buscar canciones, artistas, géneros o ambiente...',
+    nowPlayingTitle: 'Reproduciendo Ahora',
+    addToPlaylist: 'Añadir a Playlist',
+    saveOffline: 'Guardar Sin Conexión',
+    savedOffline: 'Guardado Sin Conexión',
+    settingsTitle: 'Ajustes',
+    navHome: 'Inicio',
+    navSearch: 'Explorar',
+    navPlaylists: 'Playlists',
+    navOffline: 'Offline',
+    navSocial: 'Social',
+    lyricsTitle: 'Letras y Acordes',
+    queueTitle: 'Cola de Reproducción',
+    studioTitle: BRAND.features.studio,
+    socialTitle: `${BRAND.name} Social`,
+    equalizerTitle: 'Ecualizador Pro',
+    signInGoogle: 'Iniciar sesión con Google',
+    signOut: 'Cerrar sesión',
+    changePhoto: 'Cambiar Foto',
+    exportShare: 'Exportar y Compartir',
+    smartQueueLabel: 'A Continuación',
   },
 };
 

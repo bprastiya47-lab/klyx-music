@@ -100,6 +100,7 @@ import {
   formatClipTime,
   getLyricPreviewAt,
   getVideoCanvasDimensions,
+  MOTION_LYRIC_STYLES,
   REELS_TEMPLATES,
   renderReelsVideoFrame,
   SCENE_TRANSITIONS,
@@ -107,6 +108,7 @@ import {
   type BodyMotionFilterId,
   type CodingParticleStyle,
   type CustomNotificationItem,
+  type MotionLyricStyleId,
   type ReelsSceneItem,
   type ReelsStudioConfig,
   type ReelsTemplateId,
@@ -424,13 +426,14 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   const [beatIntensity, setBeatIntensity] = useState(65);
   const [sceneTransition, setSceneTransition] = useState<SceneTransitionId>('zoom-whip');
   const [bodyMotionFilter, setBodyMotionFilter] = useState<BodyMotionFilterId>('none');
-  const [particleStyle, setParticleStyle] = useState<CodingParticleStyle>('hearts');
+  const [particleStyle, setParticleStyle] = useState<CodingParticleStyle>('petals');
+  const [motionLyricStyle, setMotionLyricStyle] = useState<MotionLyricStyleId>('blur-focus');
   const [customNotifs, setCustomNotifs] = useState<CustomNotificationItem[]>(
     DEFAULT_LOCKSCREEN_NOTIFICATIONS
   );
   const [customClockText, setCustomClockText] = useState('');
   const [customDateLabel, setCustomDateLabel] = useState('');
-  const [lockscreenIntroSec, setLockscreenIntroSec] = useState<2.5 | 4>(4);
+  const [lockscreenIntroSec, setLockscreenIntroSec] = useState<2 | 4>(2);
   const [extraScenes, setExtraScenes] = useState<ReelsSceneItem[]>([]);
 
   // Layer 1: Photo / Video + 6 Analog Film LUTs + Blur/Vignette/Grain
@@ -910,7 +913,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       lockscreenTiming: {
         clipDurationSec: actualClipLenSec,
         lockscreenEndMs: lockscreenIntroSec * 1000,
-        morphDurationMs: lockscreenIntroSec >= 4 ? 2000 : 800,
+        morphDurationMs: 2000,
       },
       hasSyncedLyrics,
       particleStyle,
@@ -918,6 +921,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       beatIntensity,
       transition: sceneTransition,
       bodyMotionFilter,
+      motionLyricStyle,
       startSec,
       clipDurationSec: actualClipLenSec,
       songDurationSec: songDuration,
@@ -943,6 +947,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       hasSyncedLyrics,
       lockscreenIntroSec,
       lowPowerPreview,
+      motionLyricStyle,
       parsedLines,
       particleStyle,
       photoImg,
@@ -1004,6 +1009,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       activeSnapGuides: forExport ? null : activeSnapGuides,
       isExporting: forExport,
       previewMode: !forExport,
+      ultraHdVortex: true,
+      motionLyricStyle,
       enableDepthCutout: depthCutout,
       cutoutSensitivity,
       cutoutFeather,
@@ -1028,6 +1035,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       filmGrain,
       filmLut,
       layoutPreset,
+      motionLyricStyle,
       parsedLines,
       photoImg,
       refineStrokes,
@@ -1633,7 +1641,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         return;
       }
 
-      const targetFps = lenSec >= 45 ? 30 : 60;
+      // Full supersampling 1080x1920 @ 60fps reserved exclusively for final Export
+      const targetFps = 60;
       const videoStream = canvas.captureStream(targetFps);
       const audioTracks =
         includeAudio && preparedAudio ? preparedAudio.stream.getAudioTracks() : [];
@@ -2450,7 +2459,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     />
                     <button
                       type="button"
-                      onClick={() => setLockscreenIntroSec((v) => (v === 4 ? 2.5 : 4))}
+                      onClick={() => setLockscreenIntroSec((v) => (v === 2 ? 4 : 2))}
                       className="h-8 rounded-lg bg-[#141414] border border-white/[0.14] px-2 text-[11px] font-bold text-white/85 cursor-pointer"
                     >
                       Intro: {lockscreenIntroSec}d
@@ -2458,6 +2467,38 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* 8 Motion Lyric Styles Picker */}
+              <div className="space-y-1.5 p-2.5 rounded-xl bg-[#090909] border border-white/[0.10]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
+                    Motion Lyric ({MOTION_LYRIC_STYLES.length} Gaya)
+                  </span>
+                  <span className="text-[10px] text-[#B8F21D] font-semibold">
+                    {MOTION_LYRIC_STYLES.find((m) => m.id === motionLyricStyle)?.label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOTION_LYRIC_STYLES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(4);
+                        setMotionLyricStyle(m.id);
+                      }}
+                      title={m.description}
+                      className={`h-8 px-2.5 rounded-lg text-[10.5px] font-bold border text-left truncate transition-colors cursor-pointer ${
+                        motionLyricStyle === m.id
+                          ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
+                          : 'bg-[#141414] text-white/75 border-white/[0.10] hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {reelsTemplate === 'coding-lyrics-3d' && (
                 <div className="flex flex-wrap items-center gap-1.5">

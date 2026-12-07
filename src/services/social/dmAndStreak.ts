@@ -224,3 +224,83 @@ export function buildMusicCalendar(events: ListenEvent[]): MusicCalendarDay[] {
       };
     });
 }
+
+// =============================================================================
+// CUSTOM CHAT WALLPAPER & DISCORD-STYLE RICH PRESENCE HELPERS
+// =============================================================================
+
+export interface ChatWallpaperConfig {
+  imageDataUrl: string | null;
+  blurPx: number; // 0..24
+  brightnessPct: number; // 20..100
+}
+
+const CHAT_WALLPAPER_KEY = 'takt_dm_chat_wallpaper_v1';
+
+export const DEFAULT_CHAT_WALLPAPER: ChatWallpaperConfig = {
+  imageDataUrl: null,
+  blurPx: 4,
+  brightnessPct: 55,
+};
+
+export function sanitizeChatWallpaper(raw: Partial<ChatWallpaperConfig> | null | undefined): ChatWallpaperConfig {
+  const url =
+    typeof raw?.imageDataUrl === 'string' &&
+    (raw.imageDataUrl.startsWith('data:image/jpeg;base64,') ||
+      raw.imageDataUrl.startsWith('data:image/png;base64,') ||
+      raw.imageDataUrl.startsWith('data:image/webp;base64,')) &&
+    raw.imageDataUrl.length <= 1_800_000
+      ? raw.imageDataUrl
+      : null;
+  const blurPx = Math.max(0, Math.min(24, Math.round(Number(raw?.blurPx ?? DEFAULT_CHAT_WALLPAPER.blurPx))));
+  const brightnessPct = Math.max(
+    20,
+    Math.min(100, Math.round(Number(raw?.brightnessPct ?? DEFAULT_CHAT_WALLPAPER.brightnessPct)))
+  );
+  return { imageDataUrl: url, blurPx, brightnessPct };
+}
+
+export function loadChatWallpaper(): ChatWallpaperConfig {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_CHAT_WALLPAPER };
+    const raw = localStorage.getItem(CHAT_WALLPAPER_KEY);
+    if (!raw) return { ...DEFAULT_CHAT_WALLPAPER };
+    return sanitizeChatWallpaper(JSON.parse(raw) as Partial<ChatWallpaperConfig>);
+  } catch {
+    return { ...DEFAULT_CHAT_WALLPAPER };
+  }
+}
+
+export function saveChatWallpaper(config: ChatWallpaperConfig): ChatWallpaperConfig {
+  const clean = sanitizeChatWallpaper(config);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (!clean.imageDataUrl) {
+        localStorage.removeItem(CHAT_WALLPAPER_KEY);
+      } else {
+        localStorage.setItem(CHAT_WALLPAPER_KEY, JSON.stringify(clean));
+      }
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+  return clean;
+}
+
+/**
+ * Formats Discord-style Rich Presence listening label:
+ * `"Sedang mendengarkan [Judul Lagu] • 01:24"`
+ */
+export function formatRichPresenceLabel(
+  trackTitle: string | null | undefined,
+  positionSec = 0,
+  isPlaying = true
+): string | null {
+  const title = (trackTitle || '').trim();
+  if (!title) return null;
+  const safeSec = Math.max(0, Math.floor(Number.isFinite(positionSec) ? positionSec : 0));
+  const mm = String(Math.floor(safeSec / 60)).padStart(2, '0');
+  const ss = String(safeSec % 60).padStart(2, '0');
+  const prefix = isPlaying ? 'Sedang mendengarkan' : 'Dijeda';
+  return `${prefix} ${title.slice(0, 36)} • ${mm}:${ss}`;
+}

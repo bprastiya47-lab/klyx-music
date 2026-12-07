@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Award,
   Cake,
   Camera,
   Check,
@@ -11,12 +12,15 @@ import {
   Eye,
   Flame,
   Globe2,
+  Laptop,
   Lock,
   LogOut,
   Music2,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
+  Trash2,
   User,
   Users,
   X,
@@ -48,6 +52,14 @@ import { mergeCloudSnapshots } from '../services/cloudSync';
 import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedStore';
 import { AURA_PRESET_OPTIONS, resolveUserSonicAura } from '../services/sonicAura';
 import { computeStreakTier, getStreakTierBadge } from '../services/social/dmAndStreak';
+import {
+  createQrLoginSession,
+  loadConnectedDevices,
+  revokeConnectedDevice,
+  type ConnectedDeviceEntry,
+  type QrLoginSession,
+} from '../services/auth/klyxConnect';
+import { loadVocabDeck } from '../services/lyrics/bilingualEngine';
 import { SonicAuraAvatar } from './SonicAuraAvatar';
 import { AuthPrompt } from './AuthPrompt';
 
@@ -127,6 +139,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     preferences.profileVisibility || 'friends'
   );
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+  const [connectedDevices, setConnectedDevices] = useState<ConnectedDeviceEntry[]>([]);
+  const [connectQrSession, setConnectQrSession] = useState<QrLoginSession | null>(null);
+  const [liveSessionMins, setLiveSessionMins] = useState<number>(0);
 
   useEffect(() => {
     if (!open) return;
@@ -136,6 +151,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setDraftAura(preferences.auraPreset || 'auto');
     setDraftVisibility(preferences.profileVisibility || 'friends');
     setProfileSavedMsg(null);
+    setConnectedDevices(loadConnectedDevices());
+    setConnectQrSession(null);
     void fetchSpotifyCatalogStatus().then(setSpotifyStatus);
   }, [
     open,
@@ -152,6 +169,43 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     () => computeWrappedSummary(wrappedEvents, 'all'),
     [wrappedEvents]
   );
+
+  // Live listening ticker while modal is open
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setInterval(() => setLiveSessionMins((m) => m + 1), 60_000);
+    return () => window.clearInterval(t);
+  }, [open]);
+
+  const achievementBadges = useMemo(() => {
+    const vocabCount = open ? loadVocabDeck().length : 0;
+    return [
+      {
+        id: 'collector',
+        label: 'Kolektor Nada',
+        detail: `${wrappedSummary.totalPlays} putaran`,
+        unlocked: wrappedSummary.totalPlays >= 5 || recentTracks.length >= 3,
+      },
+      {
+        id: 'streak',
+        label: 'Streak Api',
+        detail: `${wrappedSummary.dailyStreak} hari beruntun`,
+        unlocked: wrappedSummary.dailyStreak >= 3,
+      },
+      {
+        id: 'audiophile',
+        label: 'Audiophile Hi-Res',
+        detail: `${wrappedSummary.totalMinutes + liveSessionMins} menit dengar`,
+        unlocked: wrappedSummary.totalMinutes >= 30 || preferences.audioQuality === 'high',
+      },
+      {
+        id: 'polyglot',
+        label: 'Penjelajah Bahasa',
+        detail: `${vocabCount} kartu kosakata`,
+        unlocked: vocabCount >= 1,
+      },
+    ];
+  }, [liveSessionMins, open, preferences.audioQuality, recentTracks.length, wrappedSummary]);
 
   const activeAura = useMemo(
     () =>
@@ -270,14 +324,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[86] bg-[#121212] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[86] bg-[#0B0C0B] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Profil & Akun KLYX"
         >
           {/* Sticky Header */}
           <header
-            className="shrink-0 px-5 pb-4 border-b border-white/[0.08] bg-[#121212]/95 backdrop-blur-xl flex items-center justify-between gap-3"
+            className="shrink-0 px-5 pb-4 border-b border-white/[0.08] bg-[#0B0C0B]/95 backdrop-blur-xl flex items-center justify-between gap-3"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="flex items-center gap-3">
@@ -565,16 +619,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <p className="text-[11px] text-white/50 truncate">{streakTierBadge}</p>
                   </div>
 
-                  <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-4 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[11px] text-white/55">
-                      <Clock className="w-3.5 h-3.5 text-white/70" />
-                      <span>Total Dengar</span>
+                  <div className="rounded-xl bg-[#131413] border border-white/[0.07] p-4 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-white/55">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-white/70" />
+                        <span>Waktu Dengar</span>
+                      </span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135] animate-pulse" title="Real-time" />
                     </div>
                     <p className="font-display text-lg font-bold text-white tabular-nums">
-                      {wrappedSummary.totalMinutes} mnt
+                      {wrappedSummary.totalMinutes + liveSessionMins} mnt
                     </p>
                     <p className="text-[11px] text-white/50 truncate">
-                      {wrappedSummary.totalPlays} lagu diputar
+                      {wrappedSummary.totalPlays} lagu diputar · live
                     </p>
                   </div>
 
@@ -590,6 +647,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       ~{activeAura.avgBpm} BPM
                     </p>
                   </div>
+                </div>
+
+                {/* Lencana Pencapaian (Achievement Badges) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {achievementBadges.map((b) => (
+                    <div
+                      key={b.id}
+                      className={`rounded-xl border p-3 space-y-1 transition-colors ${
+                        b.unlocked
+                          ? 'bg-[#131513] border-[#C4F135]/30'
+                          : 'bg-[#101110] border-white/[0.06] opacity-55'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <Award
+                          className={`w-4 h-4 ${b.unlocked ? 'text-[#C4F135]' : 'text-white/35'}`}
+                        />
+                        <span className="font-mono text-[9.5px] uppercase tracking-wider text-white/45">
+                          {b.unlocked ? 'Aktif' : 'Terkunci'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-white truncate">{b.label}</p>
+                      <p className="text-[10.5px] text-white/55 truncate">{b.detail}</p>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Triggers to Wrapped Story & Time Capsule */}
@@ -647,6 +729,120 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
                     </button>
                   )}
+                </div>
+              </section>
+
+              {/* 2b. KLYX CONNECT — PERANGKAT TERHUBUNG & PRIVASI CEPAT */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-sm font-semibold text-white/90">
+                    KLYX Connect · Perangkat Terhubung
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setConnectQrSession((prev) => (prev ? null : createQrLoginSession()));
+                    }}
+                    className="h-7 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    {connectQrSession ? 'Tutup Kode' : 'Tautkan Perangkat'}
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-[#131413] border border-white/[0.07] divide-y divide-white/[0.06]">
+                  {connectQrSession && (
+                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/[0.02]">
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-white">
+                          Kode Pairing KLYX Connect (berlaku 3 menit)
+                        </p>
+                        <p className="text-[11px] text-white/55">
+                          Masukkan kode ini di KLYX Desktop / Android untuk sinkronisasi instan.
+                        </p>
+                      </div>
+                      <span className="px-3.5 py-1.5 rounded-xl bg-[#0B0C0B] border border-[#C4F135]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#C4F135] shrink-0 text-center">
+                        {connectQrSession.pairingCode}
+                      </span>
+                    </div>
+                  )}
+
+                  {connectedDevices.map((dev) => (
+                    <div
+                      key={dev.deviceId}
+                      className="px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-white/[0.06] text-white/80 flex items-center justify-center shrink-0">
+                          {dev.platform === 'desktop' || dev.platform === 'web' ? (
+                            <Laptop className="w-4 h-4" />
+                          ) : (
+                            <Smartphone className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">
+                            {dev.deviceName}{' '}
+                            {dev.isCurrent && (
+                              <span className="ml-1 font-mono text-[10px] text-[#C4F135]">
+                                · Perangkat ini
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[10.5px] text-white/45 uppercase font-mono">
+                            {dev.platform}
+                          </p>
+                        </div>
+                      </div>
+                      {!dev.isCurrent && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            setConnectedDevices(revokeConnectedDevice(dev.deviceId));
+                          }}
+                          aria-label={`Putuskan ${dev.deviceName}`}
+                          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-[11px] text-white/70 hover:text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Putuskan</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Direct 1-Tap Account Privacy Switcher */}
+                <div className="rounded-xl bg-[#131413] border border-white/[0.07] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white">Privasi Akun &amp; Aktivitas</span>
+                    <span className="font-mono text-[10px] text-white/45 uppercase">
+                      {visibilityInfo.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {VISIBILITY_OPTIONS.map((opt) => {
+                      const active = (preferences.profileVisibility || 'friends') === opt.id;
+                      return (
+                        <button
+                          key={`quick-priv-${opt.id}`}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(5);
+                            onUpdatePreferences({ profileVisibility: opt.id });
+                          }}
+                          className={`h-9 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0C0B]'
+                              : 'bg-[#0B0C0B] border-white/[0.08] text-white/70 hover:text-white'
+                          }`}
+                        >
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </section>
 

@@ -2,22 +2,48 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDown,
+  BellOff,
   Bookmark,
+  BookOpen,
   Check,
+  Clock,
   Guitar,
   Languages,
   ListFilter,
   MessageCircle,
   Pause,
   Play,
+  Repeat,
   SkipBack,
   SkipForward,
   Sparkles,
   Trash2,
   Type,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import {
+  advanceStudyPomodoroTick,
+  getSharedAmbienceSynth,
+  getStudyModeStatus,
+  POMODORO_FOCUS_SEC,
+  subscribeStudyMode,
+  updateStudyModeStatus,
+  type StudyModeStatus,
+} from '../audio/ambienceSynth';
+import {
+  computeVerseLoopBounds,
+  deleteVocabFlashcard,
+  LANGUAGE_PRACTICE_SPEEDS,
+  loadVocabDeck,
+  lookupLyricWordMeaning,
+  markVocabReviewed,
+  romanizeLyricLine,
+  saveVocabFlashcard,
+  type VocabFlashcard,
+  type WordMeaningLookup,
+} from '../services/lyrics/bilingualEngine';
 import {
   buildKaraokeLinesFromLyrics,
   computeCapoFret,
@@ -230,6 +256,31 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   const [translationLang, setTranslationLang] = useState<'id' | 'en'>('id');
   const [showRomanization, setShowRomanization] = useState(false);
 
+  // Language Learning Mode (Tap-Word Dictionary + Flashcards + A-B Verse Loop + Pitch-Preserved Tempo)
+  const [languageLearnMode, setLanguageLearnMode] = useState(false);
+  const [tappedWordInfo, setTappedWordInfo] = useState<
+    (WordMeaningLookup & { exampleLine: string }) | null
+  >(null);
+  const [vocabDeck, setVocabDeck] = useState<VocabFlashcard[]>(() => loadVocabDeck());
+  const [vocabDrawerOpen, setVocabDrawerOpen] = useState(false);
+  const [abLoop, setAbLoop] = useState<{ startSec: number; endSec: number; lineIndex: number } | null>(null);
+
+  // Study Mode (Pomodoro 25/5 + Ambience Synth + Social Notification Blocker)
+  const [studyPanelOpen, setStudyPanelOpen] = useState(false);
+  const [studyStatus, setStudyStatus] = useState<StudyModeStatus>(() => getStudyModeStatus());
+
+  useEffect(() => {
+    return subscribeStudyMode(setStudyStatus);
+  }, []);
+
+  useEffect(() => {
+    if (!studyStatus.active) return;
+    const timer = window.setInterval(() => {
+      advanceStudyPomodoroTick();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [studyStatus.active]);
+
   // Line selection (1..5 lines) for TAKT Studio
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
@@ -266,6 +317,14 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     return () => window.clearInterval(interval);
   }, [open, player, player.isPlaying]);
 
+  // Enforce A-B Verse Loop during playback when active
+  useEffect(() => {
+    if (!open || !abLoop || !player.isPlaying) return;
+    if (liveTimeSec >= abLoop.endSec) {
+      player.seekTo(abLoop.startSec);
+    }
+  }, [abLoop, liveTimeSec, open, player, player.isPlaying]);
+
   useEffect(() => {
     setTranspose(initialTranspose);
   }, [initialTranspose]);
@@ -280,6 +339,8 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     setVersionPickerOpen(false);
     setManualQuery(cleanLyricQueryTitle(track.title, track.artist));
     setManualSearchFeedback(null);
+    setAbLoop(null);
+    setTappedWordInfo(null);
   }, [open, track]);
 
   useEffect(() => {
@@ -485,6 +546,52 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             type="button"
             onClick={() => {
               triggerHaptic(6);
+              setLanguageLearnMode((v) => {
+                const next = !v;
+                if (next) {
+                  setShowRomanization(true);
+                  setShowTranslation(true);
+                } else {
+                  setAbLoop(null);
+                  setTappedWordInfo(null);
+                }
+                return next;
+              });
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              languageLearnMode
+                ? 'bg-[#C4F135] text-[#0B0F0C]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Belajar Bahasa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
+              setStudyPanelOpen((v) => !v);
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              studyStatus.active || studyPanelOpen
+                ? 'bg-[#C4F135]/20 border border-[#C4F135]/50 text-[#C4F135]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>
+              {studyStatus.active
+                ? `Fokus ${Math.floor(studyStatus.remainingSec / 60)}:${String(studyStatus.remainingSec % 60).padStart(2, '0')}`
+                : 'Mode Belajar'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
               setSelectMode((v) => {
                 if (v) setSelectedIndices([]);
                 return !v;
@@ -586,6 +693,290 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             </div>
           )}
         </div>
+
+        {/* Language Learning Interactive Toolbar: A-B Verse Loop, Pitch-Preserved Tempo & Flashcards */}
+        {languageLearnMode && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#101412] border border-[#C4F135]/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  if (abLoop) {
+                    setAbLoop(null);
+                    return;
+                  }
+                  const targetIdx = activeLineIndex >= 0 ? activeLineIndex : 0;
+                  const bounds = computeVerseLoopBounds(karaokeLines, targetIdx, player.duration);
+                  if (bounds) {
+                    setAbLoop({ ...bounds, lineIndex: targetIdx });
+                    player.seekTo(bounds.startSec);
+                  }
+                }}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  abLoop
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'bg-white/[0.08] text-white/85 hover:bg-white/[0.14]'
+                }`}
+              >
+                <Repeat className="w-3 h-3" />
+                <span>
+                  {abLoop
+                    ? `Loop A-B (${formatDuration(abLoop.startSec)}–${formatDuration(abLoop.endSec)})`
+                    : 'Ulangi Bait (A-B)'}
+                </span>
+              </button>
+
+              <div className="inline-flex items-center rounded-full bg-white/[0.06] p-0.5 border border-white/10">
+                {LANGUAGE_PRACTICE_SPEEDS.map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      player.setPlaybackRate(spd);
+                    }}
+                    title="Perlambat tempo tanpa mengubah nada (pitch-preserved)"
+                    className={`px-2 py-0.5 rounded-full font-mono text-[10.5px] font-bold cursor-pointer ${
+                      Math.abs(player.playbackRate - spd) < 0.02
+                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        : 'text-white/75 hover:text-white'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(5);
+                setVocabDrawerOpen((v) => !v);
+              }}
+              className="h-7 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Bookmark className="w-3 h-3 text-[#C4F135]" />
+              <span>Dek Kosakata ({vocabDeck.length})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Study Mode Panel: Pomodoro 25/5 + Ambience Synth (Rain/Cafe/White Noise) + Social Blocker */}
+        {studyPanelOpen && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#111513] border border-white/12 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-[#C4F135]/15 text-[#C4F135] font-mono text-[10px] font-bold uppercase">
+                  {studyStatus.phase === 'focus' ? 'Pomodoro Fokus 25m' : 'Istirahat 5m'}
+                </span>
+                <span className="font-mono text-base font-extrabold text-white tabular-nums">
+                  {String(Math.floor(studyStatus.remainingSec / 60)).padStart(2, '0')}:
+                  {String(studyStatus.remainingSec % 60).padStart(2, '0')}
+                </span>
+                <span className="text-[10.5px] text-white/50">
+                  Sesi selesai: {studyStatus.completedSessions}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    const synth = getSharedAmbienceSynth();
+                    const nextActive = !studyStatus.active;
+                    updateStudyModeStatus({ active: nextActive });
+                    if (nextActive && studyStatus.ambiencePreset !== 'silent') {
+                      synth.setChannelVolume(studyStatus.ambiencePreset, 45);
+                    } else if (!nextActive) {
+                      synth.stopAll();
+                    }
+                  }}
+                  className="h-7 px-3 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+                >
+                  {studyStatus.active ? 'Jeda' : 'Mulai Fokus'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    getSharedAmbienceSynth().stopAll();
+                    updateStudyModeStatus({
+                      active: false,
+                      phase: 'focus',
+                      remainingSec: POMODORO_FOCUS_SEC,
+                    });
+                  }}
+                  className="h-7 px-2.5 rounded-full bg-white/10 text-white/80 text-[11px] font-semibold cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Volume2 className="w-3.5 h-3.5 text-white/50" />
+                {(
+                  [
+                    { id: 'rain', label: 'Hujan' },
+                    { id: 'cafe', label: 'Kafe' },
+                    { id: 'white-noise', label: 'White Noise' },
+                    { id: 'silent', label: 'Hening' },
+                  ] as const
+                ).map((amb) => (
+                  <button
+                    key={amb.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(4);
+                      const synth = getSharedAmbienceSynth();
+                      synth.stopAll();
+                      updateStudyModeStatus({ ambiencePreset: amb.id });
+                      if (amb.id !== 'silent') {
+                        synth.setChannelVolume(amb.id, 45);
+                      }
+                    }}
+                    className={`h-7 px-2.5 rounded-full text-[10.5px] font-semibold border cursor-pointer ${
+                      studyStatus.ambiencePreset === amb.id
+                        ? 'bg-white text-[#0B0F0C] border-white'
+                        : 'bg-white/[0.05] text-white/75 border-white/10'
+                    }`}
+                  >
+                    {amb.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  updateStudyModeStatus({
+                    blockSocialNotifications: !studyStatus.blockSocialNotifications,
+                  })
+                }
+                className={`h-7 px-2.5 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 border cursor-pointer ${
+                  studyStatus.blockSocialNotifications
+                    ? 'bg-amber-400/15 border-amber-300/40 text-amber-200'
+                    : 'bg-white/[0.05] border-white/10 text-white/60'
+                }`}
+              >
+                <BellOff className="w-3 h-3" />
+                <span>
+                  {studyStatus.blockSocialNotifications
+                    ? 'Notifikasi Sosial Diblokir'
+                    : 'Notifikasi Sosial Aktif'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Tap-a-Word Meaning & Flashcard Save Popover */}
+        {tappedWordInfo && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#161B17] border border-[#C4F135]/40 p-3 flex flex-wrap items-center justify-between gap-2 shadow-xl">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm font-bold text-white">
+                  {tappedWordInfo.word}
+                </span>
+                {tappedWordInfo.phonetic && (
+                  <span className="font-mono text-xs text-[#C4F135]">
+                    /{tappedWordInfo.phonetic}/
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-white/75">{tappedWordInfo.meaning}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  const updated = saveVocabFlashcard({
+                    word: tappedWordInfo.word,
+                    phonetic: tappedWordInfo.phonetic,
+                    meaning: tappedWordInfo.meaning,
+                    exampleLine: tappedWordInfo.exampleLine,
+                    trackTitle: track.title,
+                    script: tappedWordInfo.script,
+                  });
+                  setVocabDeck(updated);
+                  setTappedWordInfo(null);
+                }}
+                className="h-8 px-3 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+              >
+                Simpan ke Flashcard
+              </button>
+              <button
+                type="button"
+                onClick={() => setTappedWordInfo(null)}
+                className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Saved Vocabulary Flashcard Deck Drawer */}
+        {vocabDrawerOpen && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#111513] border border-white/12 p-3 space-y-2 max-h-48 overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white">
+                Dek Kosakata / Flashcard ({vocabDeck.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setVocabDrawerOpen(false)}
+                className="text-[11px] text-white/60 hover:text-white cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+            {vocabDeck.length === 0 ? (
+              <p className="text-[11px] text-white/50">
+                Ketuk kata apa saja pada lirik saat mode Belajar Bahasa aktif untuk menyimpan kosakata baru.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {vocabDeck.slice(0, 12).map((card) => (
+                  <div
+                    key={card.id}
+                    className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-2.5 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {card.word}{' '}
+                        {card.phonetic && (
+                          <span className="font-mono text-[10px] text-[#C4F135]">
+                            ({card.phonetic})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-white/70 truncate">{card.meaning}</p>
+                      <button
+                        type="button"
+                        onClick={() => setVocabDeck(markVocabReviewed(card.id))}
+                        className="mt-1 text-[10px] font-mono text-[#C4F135] hover:underline cursor-pointer"
+                      >
+                        Tinjau ✓ ({card.reviewCount}x)
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setVocabDeck(deleteVocabFlashcard(card.id))}
+                      aria-label="Hapus flashcard"
+                      className="text-white/40 hover:text-rose-300 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {/* LRCLIB Alternate Lyrics Version Switcher */}
         {versionPickerOpen && player.lyrics?.candidates && player.lyrics.candidates.length > 1 && (
           <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#141414] border border-white/[0.12] p-2.5 space-y-1.5">
@@ -776,34 +1167,50 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                             : 'text-lg sm:text-2xl font-medium text-zinc-400'
                       }`}
                     >
-                      {isActive && line.words.length > 0
-                        ? line.words.map((w, wi) => {
-                            const lit = effectiveLyricTime >= w.startSec;
-                            const activeWord =
-                              effectiveLyricTime >= w.startSec && effectiveLyricTime <= w.endSec + 0.15;
-                            return (
-                              <span
-                                key={`w-${wi}`}
-                                className={`inline-block mr-[0.28em] transition-all duration-150 ${
-                                  activeWord
-                                    ? 'text-[#FFFFFF] scale-[1.03] drop-shadow-[0_0_14px_rgba(255, 255, 255,0.45)]'
-                                    : lit
-                                      ? 'text-[#FFFFFF]'
-                                      : 'text-white/45'
-                                }`}
-                              >
-                                {w.word}
-                              </span>
-                            );
-                          })
-                        : line.text}
+                      {languageLearnMode
+                        ? line.text.split(/\s+/).filter(Boolean).map((tok, wi) => (
+                            <button
+                              key={`learn-w-${wi}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                triggerHaptic(5);
+                                const info = lookupLyricWordMeaning(tok, translationLang);
+                                setTappedWordInfo({ ...info, exampleLine: line.text });
+                              }}
+                              className="inline-block mr-[0.28em] rounded px-1 -mx-0.5 hover:bg-[#C4F135]/20 hover:text-[#C4F135] transition-colors cursor-pointer"
+                            >
+                              {tok}
+                            </button>
+                          ))
+                        : isActive && line.words.length > 0
+                          ? line.words.map((w, wi) => {
+                              const lit = effectiveLyricTime >= w.startSec;
+                              const activeWord =
+                                effectiveLyricTime >= w.startSec && effectiveLyricTime <= w.endSec + 0.15;
+                              return (
+                                <span
+                                  key={`w-${wi}`}
+                                  className={`inline-block mr-[0.28em] transition-all duration-150 ${
+                                    activeWord
+                                      ? 'text-[#FFFFFF] scale-[1.03] drop-shadow-[0_0_14px_rgba(255, 255, 255,0.45)]'
+                                      : lit
+                                        ? 'text-[#FFFFFF]'
+                                        : 'text-white/45'
+                                  }`}
+                                >
+                                  {w.word}
+                                </span>
+                              );
+                            })
+                          : line.text}
                     </p>
                   </div>
 
-                  {/* Romanization */}
-                  {showRomanization && line.romanization && (
-                    <p className="mt-1 text-xs sm:text-sm italic text-[#FFFFFF]/80">
-                      {line.romanization}
+                  {/* Phonetic Transliteration (Romaji / Pinyin / Korean / Arabic Romanization) */}
+                  {showRomanization && (line.romanization || romanizeLyricLine(line.text)) && (
+                    <p className="mt-1 text-xs sm:text-sm italic text-[#C4F135]/85 font-mono">
+                      {line.romanization || romanizeLyricLine(line.text)}
                     </p>
                   )}
 
