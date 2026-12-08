@@ -10,6 +10,14 @@
  *          & Live Kinetic Waveform for 15s 30FPS Story Video Export.
  */
 
+import {
+  ensureValidCanvasSize,
+  isDrawableCanvasSource,
+  safeDrawImage,
+} from './studioCanvasGuard';
+
+export { ensureValidCanvasSize, isDrawableCanvasSource, safeDrawImage };
+
 export type StudioAspectRatio = '9:16' | '1:1' | '16:9';
 export type StudioCreationMode = 'lyric-card' | 'multi-track' | 'photo-depth';
 export type StudioCardFormat = 'glass' | 'vinyl' | 'cassette' | 'ticket' | 'cd' | 'polaroid';
@@ -113,6 +121,8 @@ export interface StudioPosterConfig {
   ultraHdVortex?: boolean;
   /** Motion lyric animation style applied to Poster 3D editorial lyric overlay. */
   motionLyricStyle?: string;
+  /** Custom glowing nameplate label displayed beneath the central subject in 3D Poster preset. */
+  nameplateText?: string;
 
   // Layer 3 — Real Foreground Cutout & Refine Brush
   enableDepthCutout?: boolean;
@@ -936,7 +946,7 @@ function drawArtworkOrFallback(
   ctx.fill();
   ctx.restore();
 
-  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+  if (isDrawableCanvasSource(img) && img.naturalWidth > 0 && img.naturalHeight > 0) {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -945,7 +955,7 @@ function drawArtworkOrFallback(
     const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
     const dw = img.naturalWidth * scale;
     const dh = img.naturalHeight * scale;
-    ctx.drawImage(img, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
+    safeDrawImage(ctx, img, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
     ctx.restore();
     return;
   }
@@ -1143,7 +1153,9 @@ export function createForegroundCutoutCanvas(
   const segScale = Math.max(segW / dims.w, segH / dims.h);
   const segDw = dims.w * segScale;
   const segDh = dims.h * segScale;
-  mctx.drawImage(media, (segW - segDw) / 2, (segH - segDh) / 2, segDw, segDh);
+  if (!safeDrawImage(mctx, media, (segW - segDw) / 2, (segH - segDh) / 2, segDw, segDh)) {
+    return null;
+  }
 
   try {
     const imgData = mctx.getImageData(0, 0, segW, segH);
@@ -1167,8 +1179,7 @@ export function createForegroundCutoutCanvas(
 
     // Composite FULL-RESOLUTION 1080p original photo through the high-res alpha mask
     const hdOut = document.createElement('canvas');
-    hdOut.width = targetW;
-    hdOut.height = targetH;
+    const safeOut = ensureValidCanvasSize(hdOut, targetW, targetH);
     const hctx = hdOut.getContext('2d');
     if (!hctx) return maskCanvas;
 
@@ -1181,7 +1192,7 @@ export function createForegroundCutoutCanvas(
     if (typeof hctx.filter === 'string') {
       hctx.filter = `blur(${featherPx}px)`;
     }
-    hctx.drawImage(maskCanvas, 0, 0, targetW, targetH);
+    safeDrawImage(hctx, maskCanvas, 0, 0, safeOut.width, safeOut.height);
     hctx.restore();
 
     // Draw razor-sharp 1080p original subject clipped strictly inside the alpha mask
@@ -1193,10 +1204,17 @@ export function createForegroundCutoutCanvas(
     if (typeof hctx.filter === 'string' && lutFilter !== 'none') {
       hctx.filter = lutFilter;
     }
-    const fullScale = Math.max(targetW / dims.w, targetH / dims.h);
+    const fullScale = Math.max(safeOut.width / dims.w, safeOut.height / dims.h);
     const fullDw = dims.w * fullScale;
     const fullDh = dims.h * fullScale;
-    hctx.drawImage(media, (targetW - fullDw) / 2, (targetH - fullDh) / 2, fullDw, fullDh);
+    safeDrawImage(
+      hctx,
+      media,
+      (safeOut.width - fullDw) / 2,
+      (safeOut.height - fullDh) / 2,
+      fullDw,
+      fullDh
+    );
     hctx.restore();
 
     return hdOut;
@@ -1223,20 +1241,21 @@ function drawUltraHdRadialVortex(
 ): void {
   const cx = width * 0.5;
   const cy = height * 0.48;
-  const maxR = Math.max(width, height) * 0.78;
-  const phase = animTimeMs * 0.00045;
+  const maxR = Math.max(width, height) * 0.82;
+  const phase = animTimeMs * 0.00052;
 
-  // Deep obsidian -> indigo -> royal violet radial field
-  const vortexGrad = ctx.createRadialGradient(cx, cy, maxR * 0.04, cx, cy, maxR);
-  vortexGrad.addColorStop(0, 'rgba(139, 92, 246, 0.52)');
-  vortexGrad.addColorStop(0.28, 'rgba(79, 70, 229, 0.36)');
-  vortexGrad.addColorStop(0.62, 'rgba(49, 46, 129, 0.22)');
-  vortexGrad.addColorStop(1, 'rgba(7, 7, 14, 0.96)');
+  // Deep obsidian -> royal indigo -> electric violet radial field
+  const vortexGrad = ctx.createRadialGradient(cx, cy, maxR * 0.02, cx, cy, maxR);
+  vortexGrad.addColorStop(0, 'rgba(167, 139, 250, 0.58)');
+  vortexGrad.addColorStop(0.24, 'rgba(124, 58, 237, 0.44)');
+  vortexGrad.addColorStop(0.55, 'rgba(67, 56, 202, 0.28)');
+  vortexGrad.addColorStop(0.84, 'rgba(24, 16, 48, 0.84)');
+  vortexGrad.addColorStop(1, 'rgba(6, 6, 12, 0.98)');
   ctx.fillStyle = vortexGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Swirling spiral light arcs
-  const armCount = isLowPower ? 6 : 10;
+  // Swirling violet-indigo radial energy rays (matching reference 3D Poster vortex)
+  const armCount = isLowPower ? 8 : 14;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(phase);
@@ -1244,14 +1263,15 @@ function drawUltraHdRadialVortex(
     const baseAngle = (i / armCount) * Math.PI * 2;
     ctx.save();
     ctx.rotate(baseAngle);
-    const armGrad = ctx.createLinearGradient(0, 0, maxR * 0.85, 0);
-    armGrad.addColorStop(0, 'rgba(196, 181, 253, 0.28)');
-    armGrad.addColorStop(0.45, 'rgba(124, 58, 237, 0.14)');
+    const armGrad = ctx.createLinearGradient(0, 0, maxR * 0.92, 0);
+    armGrad.addColorStop(0, 'rgba(233, 213, 255, 0.36)');
+    armGrad.addColorStop(0.38, 'rgba(139, 92, 246, 0.22)');
+    armGrad.addColorStop(0.75, 'rgba(79, 70, 229, 0.08)');
     armGrad.addColorStop(1, 'rgba(49, 46, 129, 0)');
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(maxR * 0.34, maxR * 0.24, maxR * 0.82, maxR * 0.06);
-    ctx.quadraticCurveTo(maxR * 0.42, maxR * 0.10, 0, 0);
+    ctx.quadraticCurveTo(maxR * 0.36, maxR * 0.22, maxR * 0.88, maxR * 0.04);
+    ctx.quadraticCurveTo(maxR * 0.44, maxR * 0.07, 0, 0);
     ctx.closePath();
     ctx.fillStyle = armGrad;
     ctx.fill();
@@ -1259,83 +1279,271 @@ function drawUltraHdRadialVortex(
   }
 
   // Concentric vortex energy rings
-  const ringCount = isLowPower ? 3 : 5;
+  const ringCount = isLowPower ? 3 : 6;
   for (let r = 1; r <= ringCount; r++) {
-    const rad = (r / (ringCount + 0.4)) * maxR * 0.65;
+    const rad = (r / (ringCount + 0.35)) * maxR * 0.68;
     ctx.beginPath();
     ctx.arc(0, 0, rad, 0, Math.PI * 2);
     ctx.strokeStyle =
       r === 1
-        ? 'rgba(216, 180, 254, 0.26)'
-        : `rgba(129, 140, 248, ${(0.18 - r * 0.025).toFixed(3)})`;
-    ctx.lineWidth = r === 1 ? 2.4 : 1.3;
+        ? 'rgba(233, 213, 255, 0.34)'
+        : `rgba(139, 92, 246, ${(0.22 - r * 0.025).toFixed(3)})`;
+    ctx.lineWidth = r === 1 ? 2.6 : 1.4;
     ctx.stroke();
+  }
+  ctx.restore();
+
+  // Floating luminous light particles drifting upward around the vortex
+  const particleCount = isLowPower ? 18 : 36;
+  ctx.save();
+  for (let i = 0; i < particleCount; i++) {
+    const seed = (i * 1973 + 911) % 1000;
+    const px = ((seed * 1.37 + Math.sin(animTimeMs * 0.0008 + i) * 36) % width + width) % width;
+    const driftY = (seed * 2.13 - animTimeMs * (0.04 + (i % 5) * 0.012)) % height;
+    const py = (driftY + height) % height;
+    const radius = 2 + (i % 4) * 1.6;
+    const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(animTimeMs * 0.0025 + i * 1.1));
+
+    const pGrad = ctx.createRadialGradient(px, py, 0, px, py, radius * 3.4);
+    pGrad.addColorStop(0, `rgba(255, 255, 255, ${(twinkle * 0.92).toFixed(3)})`);
+    pGrad.addColorStop(0.45, `rgba(196, 181, 253, ${(twinkle * 0.52).toFixed(3)})`);
+    pGrad.addColorStop(1, 'rgba(139, 92, 246, 0)');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, radius * 3.4, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
 
 /**
- * Center Hero Subject Avatar/Artwork Medallion with sharp indigo/white rim light,
- * surrounded by 4 floating 3D perspective glassmorphism player cards.
+ * Draws the glowing nameplate badge + ReFourX watermark below the center subject (Reference Video 1).
+ */
+function drawPoster3dNameplateAndWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  nameplateText: string,
+  animTimeMs: number
+): void {
+  const isStory = height > width;
+  const cx = width * 0.5;
+  const plateY = isStory ? height * 0.79 : height * 0.78;
+  const plateW = Math.min(width * 0.54, isStory ? 440 : 380);
+  const plateH = isStory ? 68 : 54;
+  const glowPulse = 0.85 + 0.15 * Math.sin(animTimeMs * 0.004);
+
+  ctx.save();
+  // Ground pedestal radial spotlight under subject
+  const floorGlow = ctx.createRadialGradient(cx, plateY - 12, 12, cx, plateY - 12, plateW * 0.72);
+  floorGlow.addColorStop(0, `rgba(196, 241, 53, ${(0.30 * glowPulse).toFixed(3)})`);
+  floorGlow.addColorStop(0.45, `rgba(139, 92, 246, ${(0.28 * glowPulse).toFixed(3)})`);
+  floorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = floorGlow;
+  ctx.beginPath();
+  ctx.ellipse(cx, plateY - 8, plateW * 0.68, plateH * 0.95, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Metallic dark-gold / obsidian glowing nameplate banner
+  const px = cx - plateW / 2;
+  const py = plateY - plateH / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
+  ctx.shadowBlur = 24 * glowPulse;
+  drawRoundedRect(ctx, px, py, plateW, plateH, 14);
+  const plateGrad = ctx.createLinearGradient(px, py, px + plateW, py + plateH);
+  plateGrad.addColorStop(0, 'rgba(38, 30, 20, 0.94)');
+  plateGrad.addColorStop(0.5, 'rgba(56, 44, 24, 0.96)');
+  plateGrad.addColorStop(1, 'rgba(28, 22, 16, 0.94)');
+  ctx.fillStyle = plateGrad;
+  ctx.fill();
+
+  const borderGrad = ctx.createLinearGradient(px, py, px + plateW, py);
+  borderGrad.addColorStop(0, 'rgba(250, 204, 21, 0.35)');
+  borderGrad.addColorStop(0.5, 'rgba(254, 240, 138, 0.95)');
+  borderGrad.addColorStop(1, 'rgba(250, 204, 21, 0.35)');
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.restore();
+
+  // Decorative side wing chevrons on nameplate
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.78)';
+  ctx.fillRect(px + 14, py + 12, 4, plateH - 24);
+  ctx.fillRect(px + plateW - 18, py + 12, 4, plateH - 24);
+
+  // Nameplate label text
+  ctx.fillStyle = '#FEF9C3';
+  ctx.font = `800 ${isStory ? 28 : 23}px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(250, 204, 21, 0.5)';
+  ctx.shadowBlur = 10;
+  ctx.fillText((nameplateText || 'ReFourX').slice(0, 22), cx, plateY + 1, plateW - 56);
+  ctx.restore();
+
+  // Bottom centered ReFourX X mark + watermark (like reference bottom logo)
+  const wmY = isStory ? height * 0.925 : height * 0.92;
+  ctx.save();
+  ctx.translate(cx, wmY);
+  const badgeR = isStory ? 22 : 18;
+  ctx.beginPath();
+  ctx.arc(-78, 0, badgeR, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 20, 16, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(196, 241, 53, 0.65)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Crisp X glyph inside badge
+  ctx.strokeStyle = '#C4F135';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-85, -7);
+  ctx.lineTo(-71, 7);
+  ctx.moveTo(-71, -7);
+  ctx.lineTo(-85, 7);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#F4F7F4';
+  ctx.font = `800 ${isStory ? 34 : 26}px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 14;
+  ctx.fillText('ReFourX', -46, 1);
+  ctx.restore();
+}
+
+/**
+ * Center Hero Subject Avatar standing proudly in the middle of the 3D Poster
+ * (used when no custom subject photo is uploaded, with rim-lit figure + album medallion).
  */
 function drawPoster3dCenterFocus(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   track: StudioTrackItem,
-  animTimeMs: number
+  animTimeMs: number,
+  nameplateText?: string
 ): void {
   const cx = width * 0.5;
-  const cy = height * 0.48;
-  const radius = Math.min(width, height) * 0.165;
-  const pulse = animTimeMs > 0 ? 1 + Math.sin(animTimeMs * 0.0032) * 0.025 : 1;
+  const cy = height * 0.49;
+  const scaleBase = Math.min(width, height);
+  const breathe = animTimeMs > 0 ? Math.sin(animTimeMs * 0.0028) * 6 : 0;
 
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(pulse, pulse);
+  ctx.translate(cx, cy + breathe);
 
-  // Outer indigo-violet rim light aura
-  const rimAura = ctx.createRadialGradient(0, 0, radius * 0.82, 0, 0, radius * 1.48);
-  rimAura.addColorStop(0, 'rgba(196, 181, 253, 0.55)');
-  rimAura.addColorStop(0.45, 'rgba(124, 58, 237, 0.26)');
+  // Volumetric violet-indigo backlight halo behind standing avatar
+  const auraR = scaleBase * 0.42;
+  const rimAura = ctx.createRadialGradient(0, -scaleBase * 0.04, auraR * 0.12, 0, 0, auraR);
+  rimAura.addColorStop(0, 'rgba(216, 180, 254, 0.52)');
+  rimAura.addColorStop(0.45, 'rgba(124, 58, 237, 0.28)');
   rimAura.addColorStop(1, 'rgba(79, 70, 229, 0)');
   ctx.fillStyle = rimAura;
   ctx.beginPath();
-  ctx.arc(0, 0, radius * 1.48, 0, Math.PI * 2);
+  ctx.arc(0, 0, auraR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Circular HD artwork / avatar core
+  // Stylized standing cyber-streetwear listener avatar silhouette with headphones & glowing trim
+  const figH = scaleBase * 0.58;
+  const figW = scaleBase * 0.28;
+  const headR = figH * 0.115;
+  const headY = -figH * 0.36;
+
+  // Rim-lit drop shadow
   ctx.save();
-  ctx.shadowColor = 'rgba(124, 58, 237, 0.72)';
-  ctx.shadowBlur = 46;
+  ctx.shadowColor = 'rgba(139, 92, 246, 0.75)';
+  ctx.shadowBlur = 34;
+
+  // Torso jacket (modern streetwear vest with electric-cyan/lime rim)
   ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.moveTo(-figW * 0.46, headY + headR * 1.25);
+  ctx.quadraticCurveTo(0, headY + headR * 0.9, figW * 0.46, headY + headR * 1.25);
+  ctx.lineTo(figW * 0.36, figH * 0.14);
+  ctx.lineTo(-figW * 0.36, figH * 0.14);
+  ctx.closePath();
+  const jacketGrad = ctx.createLinearGradient(-figW * 0.5, headY, figW * 0.5, figH * 0.15);
+  jacketGrad.addColorStop(0, '#1E293B');
+  jacketGrad.addColorStop(0.5, '#0F172A');
+  jacketGrad.addColorStop(1, '#312E81');
+  ctx.fillStyle = jacketGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(196, 241, 53, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Legs stance
+  ctx.fillStyle = '#0B0F17';
+  drawRoundedRect(ctx, -figW * 0.32, figH * 0.12, figW * 0.26, figH * 0.36, 18);
+  ctx.fill();
+  drawRoundedRect(ctx, figW * 0.06, figH * 0.12, figW * 0.26, figH * 0.36, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Head + glowing studio headphones
+  ctx.beginPath();
+  ctx.arc(0, headY, headR, 0, Math.PI * 2);
+  ctx.fillStyle = '#181826';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244, 247, 244, 0.85)';
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  // Headphone band & glowing earcups
+  ctx.beginPath();
+  ctx.arc(0, headY, headR * 1.18, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.strokeStyle = '#C4F135';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  drawRoundedRect(ctx, -headR * 1.32, headY - headR * 0.4, headR * 0.36, headR * 0.82, 8);
+  ctx.fillStyle = '#C4F135';
+  ctx.fill();
+  drawRoundedRect(ctx, headR * 0.96, headY - headR * 0.4, headR * 0.36, headR * 0.82, 8);
+  ctx.fill();
+  ctx.restore();
+
+  // Circular HD Album Medallion embedded on avatar chest/emblem
+  const medR = figW * 0.34;
+  const medY = -figH * 0.08;
+  ctx.save();
+  ctx.shadowColor = 'rgba(196, 241, 53, 0.55)';
+  ctx.shadowBlur = 24;
+  ctx.beginPath();
+  ctx.arc(0, medY, medR, 0, Math.PI * 2);
   ctx.fillStyle = '#11101C';
   ctx.fill();
   ctx.clip();
-  if (track.coverImage && track.coverImage.naturalWidth > 0) {
+  if (isDrawableCanvasSource(track.coverImage) && track.coverImage.naturalWidth > 0) {
     const img = track.coverImage;
     const minSide = Math.min(img.naturalWidth, img.naturalHeight);
     const sx = (img.naturalWidth - minSide) / 2;
     const sy = (img.naturalHeight - minSide) / 2;
-    ctx.drawImage(img, sx, sy, minSide, minSide, -radius, -radius, radius * 2, radius * 2);
+    safeDrawImage(ctx, img, sx, sy, minSide, minSide, -medR, medY - medR, medR * 2, medR * 2);
   } else {
-    drawArtworkOrFallback(ctx, null, -radius, -radius, radius * 2, `${track.title}-${track.artist}`, radius);
+    drawArtworkOrFallback(ctx, null, -medR, medY - medR, medR * 2, `${track.title}-${track.artist}`, medR);
   }
   ctx.restore();
 
-  // Sharp dual specular rim light stroke
-  const rimStroke = ctx.createLinearGradient(-radius, -radius, radius, radius);
-  rimStroke.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-  rimStroke.addColorStop(0.45, 'rgba(196, 181, 253, 0.80)');
-  rimStroke.addColorStop(1, 'rgba(99, 102, 241, 0.45)');
   ctx.beginPath();
-  ctx.arc(0, 0, radius + 1.5, 0, Math.PI * 2);
-  ctx.strokeStyle = rimStroke;
-  ctx.lineWidth = 4;
+  ctx.arc(0, medY, medR + 2, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 3;
   ctx.stroke();
 
   ctx.restore();
+
+  drawPoster3dNameplateAndWatermark(
+    ctx,
+    width,
+    height,
+    nameplateText || track.artist || 'ReFourX',
+    animTimeMs
+  );
 }
 
 function drawLayer1Background(
@@ -1360,11 +1568,11 @@ function drawLayer1Background(
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, width, height);
 
-  if (config.ultraHdVortex !== false && !media) {
+  if (config.ultraHdVortex !== false) {
     drawUltraHdRadialVortex(ctx, width, height, animTimeMs, Boolean(config.previewMode));
   }
 
-  if (media && dims.w > 0 && dims.h > 0) {
+  if (media && dims.w > 0 && dims.h > 0 && isDrawableCanvasSource(media)) {
     const scale = Math.max(width / dims.w, height / dims.h) * (bgBlur > 0 ? 1.06 : 1);
     const dw = dims.w * scale;
     const dh = dims.h * scale;
@@ -1372,10 +1580,14 @@ function drawLayer1Background(
     const dy = (height - dh) / 2;
 
     ctx.save();
+    if (config.layoutPreset === 'four-corners-3d' && config.enableDepthCutout !== false) {
+      // Keep purple-indigo vortex visible behind cutout subject
+      ctx.globalAlpha = 0.42;
+    }
     if (typeof ctx.filter === 'string') {
       ctx.filter = buildLutCanvasFilter(filmLut, bgBlur);
     }
-    ctx.drawImage(media, dx, dy, dw, dh);
+    safeDrawImage(ctx, media, dx, dy, dw, dh);
     ctx.restore();
 
     if (lut.overlayColor !== 'rgba(0,0,0,0)') {
@@ -1386,33 +1598,20 @@ function drawLayer1Background(
       ctx.restore();
     }
   } else {
-    // Pure monochrome studio backdrop with optional desaturated blurred album atmosphere
+    // Subtle atmospheric album glow blended softly over vortex
     const coverImg = config.coverImage || config.tracks?.[0]?.coverImage || null;
-    if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
+    if (isDrawableCanvasSource(coverImg) && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
       ctx.save();
       if (typeof ctx.filter === 'string') {
         const blurPx = 44 + Math.round((bgBlur / 100) * 38);
-        ctx.filter = `grayscale(1) blur(${blurPx}px) contrast(1.15) brightness(0.42)`;
+        ctx.filter = `blur(${blurPx}px) saturate(1.15) brightness(0.36)`;
       }
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.34;
       const scale = Math.max(width / coverImg.naturalWidth, height / coverImg.naturalHeight) * 1.15;
       const dw = coverImg.naturalWidth * scale;
       const dh = coverImg.naturalHeight * scale;
-      ctx.drawImage(coverImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
+      safeDrawImage(ctx, coverImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
       ctx.restore();
-    } else {
-      const glow = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.36,
-        30,
-        width * 0.5,
-        height * 0.36,
-        width * 0.85
-      );
-      glow.addColorStop(0, 'rgba(255,255,255,0.09)');
-      glow.addColorStop(1, 'rgba(9,9,9,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
     }
   }
 
@@ -1530,7 +1729,7 @@ function sampleSoftCoverGlowRgb(img: HTMLImageElement | null | undefined): strin
     c.height = 8;
     const octx = c.getContext('2d');
     if (!octx) return '255, 255, 255';
-    octx.drawImage(img, 0, 0, 8, 8);
+    if (!safeDrawImage(octx, img, 0, 0, 8, 8)) return '255, 255, 255';
     const { data } = octx.getImageData(0, 0, 8, 8);
     let r = 0;
     let g = 0;
@@ -2525,14 +2724,13 @@ export function renderStudioPosterToCanvas(
         )
       : { width, height };
 
-  if (canvas.width !== target.width) canvas.width = target.width;
-  if (canvas.height !== target.height) canvas.height = target.height;
+  const safeTarget = ensureValidCanvasSize(canvas, target.width, target.height);
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const scaleX = target.width / width;
-  const scaleY = target.height / height;
+  const scaleX = safeTarget.width / width;
+  const scaleY = safeTarget.height / height;
   if (typeof ctx.setTransform === 'function') {
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
   } else if ((scaleX !== 1 || scaleY !== 1) && typeof ctx.scale === 'function') {
@@ -2627,11 +2825,6 @@ export function renderStudioPosterToCanvas(
     );
   }
 
-  // Ultra-HD Poster 3D Center Avatar/Focal Medallion surrounded by 4 floating glass cards
-  if (!media && layoutPreset === 'four-corners-3d' && trackList[0]) {
-    drawPoster3dCenterFocus(ctx, width, height, trackList[0], animTimeMs);
-  }
-
   transforms.forEach((rawT, idx) => {
     const t = clampCardTransform(rawT);
     const track = trackList[idx % trackList.length];
@@ -2639,12 +2832,12 @@ export function renderStudioPosterToCanvas(
     // Gentle floating 3D breathing & perspective shear animation
     const floatY = animTimeMs > 0 ? Math.sin(animTimeMs / 850 + idx * 1.4) * 11 : 0;
     const floatTilt = animTimeMs > 0 ? Math.sin(animTimeMs / 1200 + idx * 0.9) * 1.2 : 0;
-    const perspectiveShearY = layoutPreset === 'four-corners-3d' ? (idx % 2 === 0 ? -0.055 : 0.055) : 0;
+    const perspectiveShearY = layoutPreset === 'four-corners-3d' ? (idx % 2 === 0 ? -0.068 : 0.068) : 0;
 
     ctx.save();
     ctx.translate(t.x * width, t.y * height + floatY);
     if (perspectiveShearY !== 0 && typeof ctx.transform === 'function') {
-      ctx.transform(0.96, perspectiveShearY, 0, 1, 0, 0);
+      ctx.transform(0.94, perspectiveShearY, 0, 1, 0, 0);
     }
     ctx.rotate(((t.tiltDeg + floatTilt) * Math.PI) / 180);
     ctx.scale(t.scale, t.scale);
@@ -2675,7 +2868,8 @@ export function renderStudioPosterToCanvas(
   }
 
   // ---------------------------------------------------------------------------
-  // LAYER 3: Real Foreground Subject Cutout (Subject IN FRONT of cards & text!)
+  // LAYER 3: Real Foreground Subject Cutout OR Stylized Center Avatar + Nameplate
+  //          (Subject ALWAYS renders IN FRONT of the 4 tilted 3D glass cards!)
   // ---------------------------------------------------------------------------
   if (media && config.enableDepthCutout !== false) {
     const cutoutCanvas =
@@ -2689,13 +2883,31 @@ export function renderStudioPosterToCanvas(
         config.refineStrokes,
         config.filmLut || 'original'
       );
-    if (cutoutCanvas) {
+    if (cutoutCanvas && isDrawableCanvasSource(cutoutCanvas)) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(cutoutCanvas, 0, 0, width, height);
+      safeDrawImage(ctx, cutoutCanvas, 0, 0, width, height);
       ctx.restore();
     }
+    if (layoutPreset === 'four-corners-3d') {
+      drawPoster3dNameplateAndWatermark(
+        ctx,
+        width,
+        height,
+        config.nameplateText || trackList[0]?.artist || 'ReFourX',
+        animTimeMs
+      );
+    }
+  } else if (!media && layoutPreset === 'four-corners-3d' && trackList[0]) {
+    drawPoster3dCenterFocus(
+      ctx,
+      width,
+      height,
+      trackList[0],
+      animTimeMs,
+      config.nameplateText
+    );
   }
 
   // ---------------------------------------------------------------------------

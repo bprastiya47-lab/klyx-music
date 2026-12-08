@@ -22,13 +22,25 @@ import {
   buildBeatSyncAutoCutPlan,
   resolveBeatSyncSceneAtTime,
 } from '../features/v9/studio/beatSyncAutoCut';
+import {
+  ensureValidCanvasSize,
+  isDrawableCanvasSource,
+  safeDrawImage,
+} from './studioCanvasGuard';
+import {
+  isViralExtraTemplate,
+  renderViralExtraTemplate,
+  VIRAL_EXTRA_TEMPLATES,
+  type ViralExtraTemplateId,
+} from './studioViralPresets';
 
 export type StudioVideoAspect = '9:16' | '16:9' | '1:1' | '4:3';
 export type ReelsTemplateId =
   | 'poster-3d'
   | 'lockscreen-lyrics'
   | 'coding-lyrics-3d'
-  | 'multi-scene-reels';
+  | 'multi-scene-reels'
+  | ViralExtraTemplateId;
 export type BeatSyncEffectId =
   | 'none'
   | 'zoom-punch'
@@ -168,10 +180,15 @@ export interface ReelsStudioConfig {
 }
 
 export const REELS_TEMPLATES: readonly { id: ReelsTemplateId; label: string; subtitle: string }[] = [
-  { id: 'poster-3d', label: 'Poster 3D', subtitle: 'Depth 3D + 6 Kartu' },
+  { id: 'poster-3d', label: 'Poster 3D', subtitle: 'Avatar + 4 Kartu 3D' },
   { id: 'lockscreen-lyrics', label: 'Lockscreen', subtitle: 'Layar Kunci → Lirik' },
   { id: 'coding-lyrics-3d', label: '3D Coding', subtitle: 'IDE Lirik Estetik' },
   { id: 'multi-scene-reels', label: 'Reels Klip', subtitle: 'Multi-Foto + Motion' },
+];
+
+export const ALL_REELS_TEMPLATES: readonly { id: ReelsTemplateId; label: string; subtitle: string }[] = [
+  ...REELS_TEMPLATES,
+  ...VIRAL_EXTRA_TEMPLATES,
 ];
 
 export const BEAT_SYNC_EFFECTS: readonly { id: BeatSyncEffectId; label: string }[] = [
@@ -692,16 +709,15 @@ export function ensureContrastColor(
 const coverColorCache = new WeakMap<HTMLImageElement, RgbTuple>();
 
 function sampleCoverDominantColor(img?: HTMLImageElement | null): RgbTuple {
-  if (!img || !img.naturalWidth || typeof document === 'undefined') return [36, 30, 56];
+  if (!isDrawableCanvasSource(img) || typeof document === 'undefined') return [36, 30, 56];
   const cached = coverColorCache.get(img);
   if (cached) return cached;
   try {
     const off = document.createElement('canvas');
-    off.width = 24;
-    off.height = 24;
+    ensureValidCanvasSize(off, 24, 24);
     const octx = off.getContext('2d', { willReadFrequently: true });
     if (!octx) return [36, 30, 56];
-    octx.drawImage(img, 0, 0, 24, 24);
+    if (!safeDrawImage(octx, img, 0, 0, 24, 24)) return [36, 30, 56];
     const data = octx.getImageData(0, 0, 24, 24).data;
     const rgb = extractDominantColorRgb(data);
     coverColorCache.set(img, rgb);
@@ -1603,6 +1619,7 @@ function drawCoverFitMedia(
   offsetX = 0,
   offsetY = 0
 ): void {
+  if (!isDrawableCanvasSource(media)) return;
   const mw =
     typeof HTMLVideoElement !== 'undefined' && media instanceof HTMLVideoElement
       ? media.videoWidth
@@ -1615,7 +1632,7 @@ function drawCoverFitMedia(
   const scale = Math.max(width / mw, height / mh) * extraScale;
   const dw = mw * scale;
   const dh = mh * scale;
-  ctx.drawImage(media, (width - dw) / 2 + offsetX, (height - dh) / 2 + offsetY, dw, dh);
+  safeDrawImage(ctx, media, (width - dw) / 2 + offsetX, (height - dh) / 2 + offsetY, dw, dh);
 }
 
 /** Procedural dark abstract swirl wallpaper for Phase 1 Lockscreen when no custom photo is set. */
@@ -1853,12 +1870,13 @@ function sampleVideoMotion(
   const w = 64;
   const h = 64;
   const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
+  ensureValidCanvasSize(off, w, h);
   const octx = off.getContext('2d', { willReadFrequently: true });
   if (!octx) return { motionRatio: 0, centroidX: 0.5, centroidY: 0.5, hotspots: [] };
   try {
-    octx.drawImage(media, 0, 0, w, h);
+    if (!safeDrawImage(octx, media, 0, 0, w, h)) {
+      return { motionRatio: 0, centroidX: 0.5, centroidY: 0.5, hotspots: [] };
+    }
     const curr = octx.getImageData(0, 0, w, h).data;
     const map =
       motionScratchPrev && motionScratchW === w && motionScratchH === h
@@ -1878,6 +1896,7 @@ export function renderReelsVideoFrame(
   config: ReelsStudioConfig,
   animTimeMs = 0
 ): void {
+  if (!canvas) return;
   const { width, height } = getVideoCanvasDimensions(config.aspect);
   const target = config.isExporting
     ? getVideoExportCanvasDimensions(config.aspect)
@@ -1889,12 +1908,11 @@ export function renderReelsVideoFrame(
           config.dpr
         )
       : { width, height };
-  if (canvas.width !== target.width) canvas.width = target.width;
-  if (canvas.height !== target.height) canvas.height = target.height;
+  const safeTarget = ensureValidCanvasSize(canvas, target.width, target.height);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const scaleX = target.width / width;
-  const scaleY = target.height / height;
+  const scaleX = safeTarget.width / width;
+  const scaleY = safeTarget.height / height;
   if (typeof ctx.setTransform === 'function') {
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
   }
@@ -1939,6 +1957,25 @@ export function renderReelsVideoFrame(
     renderLockscreenSplitLyrics(ctx, width, height, config, animTimeMs);
   } else if (config.template === 'coding-lyrics-3d') {
     renderCodingLyrics3D(ctx, width, height, config, animTimeMs, beatEnergy);
+  } else if (isViralExtraTemplate(config.template)) {
+    const clipLines = resolveClipLyrics(config);
+    const elapsedSec = Math.max(0, animTimeMs / 1000);
+    const activeIdx = getActiveClipLyricIndex(clipLines, elapsedSec);
+    const curStart = clipLines[activeIdx]?.t ?? 0;
+    const nextStart = clipLines[activeIdx + 1]?.t ?? curStart + 2.8;
+    const lineProgress = clamp01((elapsedSec - curStart) / Math.max(0.4, nextStart - curStart));
+    renderViralExtraTemplate({
+      ctx,
+      width,
+      height,
+      config,
+      animTimeMs,
+      beatEnergy,
+      clipLines,
+      activeIdx,
+      lineProgress,
+      renderMotionLine: (params: MotionLyricRenderParams) => renderMotionLyricLine(ctx, params),
+    });
   } else {
     renderMultiSceneReels(ctx, width, height, config, animTimeMs);
   }
@@ -1952,12 +1989,12 @@ export function renderReelsVideoFrame(
     ctx.restore();
   }
 
-  if (!config.lowPowerPreview && beatFx.rgbSplitPx >= 2) {
+  if (!config.lowPowerPreview && beatFx.rgbSplitPx >= 2 && isDrawableCanvasSource(canvas)) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.24;
-    ctx.drawImage(canvas, -beatFx.rgbSplitPx, 0);
-    ctx.drawImage(canvas, beatFx.rgbSplitPx, 0);
+    safeDrawImage(ctx, canvas, -beatFx.rgbSplitPx, 0, width, height);
+    safeDrawImage(ctx, canvas, beatFx.rgbSplitPx, 0, width, height);
     ctx.restore();
   }
 }
@@ -2024,14 +2061,21 @@ function renderLockscreenSplitLyrics(
   const [dr, dg, db] = contrasted.rgb;
   const darkerRgb: RgbTuple = [Math.round(dr * 0.45), Math.round(dg * 0.45), Math.round(db * 0.52)];
 
-  // Layer 0: Phase 1 dark swirl wallpaper (or user media)
+  // Layer 0: Phase 1 full blurred album art wallpaper (or user background media / dark swirl)
   if (tl.morphProgress < 0.99) {
-    if (config.backgroundMedia) {
+    const wallpaperMedia = isDrawableCanvasSource(config.backgroundMedia)
+      ? config.backgroundMedia
+      : isDrawableCanvasSource(config.coverImage)
+        ? config.coverImage
+        : null;
+    if (wallpaperMedia) {
+      drawDarkSwirlWallpaper(ctx, width, height, animTimeMs, config.reducedMotion);
       ctx.save();
+      ctx.globalAlpha = 0.84;
       if (typeof ctx.filter === 'string') {
-        ctx.filter = `blur(${Math.round(6 + tl.morphProgress * 22)}px) brightness(0.46)`;
+        ctx.filter = `blur(${Math.round(18 + tl.morphProgress * 22)}px) saturate(1.18) brightness(0.56)`;
       }
-      drawCoverFitMedia(ctx, config.backgroundMedia, width, height, 1.08);
+      drawCoverFitMedia(ctx, wallpaperMedia, width, height, 1.14);
       ctx.restore();
     } else {
       drawDarkSwirlWallpaper(ctx, width, height, animTimeMs, config.reducedMotion);
@@ -2116,11 +2160,11 @@ function renderLockscreenSplitLyrics(
       ctx.stroke();
 
       const artSz = 132;
-      if (config.coverImage && config.coverImage.naturalWidth > 0) {
+      if (isDrawableCanvasSource(config.coverImage)) {
         ctx.save();
         drawRounded(ctx, cardX + 24, cardY + 24, artSz, artSz, 18);
         ctx.clip();
-        ctx.drawImage(config.coverImage, cardX + 24, cardY + 24, artSz, artSz);
+        safeDrawImage(ctx, config.coverImage, cardX + 24, cardY + 24, artSz, artSz);
         ctx.restore();
       } else {
         drawRounded(ctx, cardX + 24, cardY + 24, artSz, artSz, 18);
@@ -2196,11 +2240,11 @@ function renderLockscreenSplitLyrics(
 
       const artThumb = isSquare ? 132 : 144;
       const thumbPad = Math.round((cardH - artThumb) / 2);
-      if (config.coverImage && config.coverImage.naturalWidth > 0) {
+      if (isDrawableCanvasSource(config.coverImage)) {
         ctx.save();
         drawRounded(ctx, cardX + 24, cardY + thumbPad, artThumb, artThumb, 20);
         ctx.clip();
-        ctx.drawImage(config.coverImage, cardX + 24, cardY + thumbPad, artThumb, artThumb);
+        safeDrawImage(ctx, config.coverImage, cardX + 24, cardY + thumbPad, artThumb, artThumb);
         ctx.restore();
       } else {
         drawRounded(ctx, cardX + 24, cardY + thumbPad, artThumb, artThumb, 20);
@@ -2289,11 +2333,11 @@ function renderLockscreenSplitLyrics(
     drawRounded(ctx, -artSz3d / 2, -artSz3d / 2, artSz3d, artSz3d, 28);
     ctx.fillStyle = '#18181B';
     ctx.fill();
-    if (config.coverImage && config.coverImage.naturalWidth > 0) {
+    if (isDrawableCanvasSource(config.coverImage)) {
       ctx.save();
       drawRounded(ctx, -artSz3d / 2, -artSz3d / 2, artSz3d, artSz3d, 28);
       ctx.clip();
-      ctx.drawImage(config.coverImage, -artSz3d / 2, -artSz3d / 2, artSz3d, artSz3d);
+      safeDrawImage(ctx, config.coverImage, -artSz3d / 2, -artSz3d / 2, artSz3d, artSz3d);
       ctx.restore();
     }
     ctx.strokeStyle = 'rgba(255,255,255,0.48)';
@@ -2332,11 +2376,11 @@ function renderLockscreenSplitLyrics(
     ctx.fillStyle = '#18181B';
     ctx.fill();
     ctx.restore();
-    if (config.coverImage && config.coverImage.naturalWidth > 0) {
+    if (isDrawableCanvasSource(config.coverImage)) {
       ctx.save();
       drawRounded(ctx, leftX, leftY, artSize, artSize, 26);
       ctx.clip();
-      ctx.drawImage(config.coverImage, leftX, leftY, artSize, artSize);
+      safeDrawImage(ctx, config.coverImage, leftX, leftY, artSize, artSize);
       ctx.restore();
     }
 
@@ -2344,33 +2388,31 @@ function renderLockscreenSplitLyrics(
     const metaW = isLandscape ? Math.min(artSize + 36, leftW) : width - (pad + 16) * 2;
     const metaY = safe.metaY;
 
-    // Title + Artist + 2 circular action buttons (Favorite star + More)
-    ctx.textAlign = isLandscape ? 'left' : 'center';
-    const textAnchorX = isLandscape ? metaX : width / 2;
+    // Title + Artist + 2 circular action buttons (Favorite star + Info/More)
+    ctx.textAlign = isLandscape ? 'left' : 'left';
+    const textAnchorX = isLandscape ? metaX : metaX;
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 ${isSquare ? 30 : 36}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(config.trackTitle.slice(0, 26), textAnchorX, metaY, metaW - (isLandscape ? 92 : 0));
+    ctx.fillText(config.trackTitle.slice(0, 26), textAnchorX, metaY, metaW - 104);
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = `500 ${isSquare ? 21 : 24}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(config.artist.slice(0, 30), textAnchorX, metaY + 32, metaW - (isLandscape ? 92 : 0));
+    ctx.fillText(config.artist.slice(0, 30), textAnchorX, metaY + 32, metaW - 104);
 
-    if (isLandscape) {
-      // 2 small circular action buttons on right of title row
-      [0, 1].forEach((bIdx) => {
-        const bx = metaX + metaW - 22 - bIdx * 48;
-        const by = metaY - 6;
-        ctx.beginPath();
-        ctx.arc(bx, by, 19, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 18px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(bIdx === 0 ? '•••' : '★', bx, by + 1);
-      });
-      ctx.textBaseline = 'alphabetic';
-    }
+    // 2 small circular action buttons on right of title row (star + info/more)
+    [0, 1].forEach((bIdx) => {
+      const bx = metaX + metaW - 22 - bIdx * 48;
+      const by = metaY - 6;
+      ctx.beginPath();
+      ctx.arc(bx, by, 19, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(bIdx === 0 ? '•••' : '★', bx, by + 1);
+    });
+    ctx.textBaseline = 'alphabetic';
 
     // Progress bar with elapsed (left) & -remaining (right)
     const barW = isLandscape ? metaW : Math.min(560, metaW);
@@ -2473,7 +2515,7 @@ function renderLockscreenSplitLyrics(
       const isLineActive = Math.abs(dist) < 0.45;
 
       renderMotionLyricLine(ctx, {
-        text: line.text.slice(0, 46),
+        text: line.text,
         x: lAnchor,
         y: ly,
         maxWidth: lyricAreaW,
@@ -2488,6 +2530,7 @@ function renderLockscreenSplitLyrics(
         motionStyle: activeMotionStyle,
         align: isLandscape ? 'left' : 'center',
         reducedMotion: Boolean(config.reducedMotion),
+        maxLines: 2,
       });
     });
     ctx.restore();
@@ -2539,6 +2582,87 @@ export interface MotionLyricRenderParams {
   motionStyle: MotionLyricStyleId;
   align: CanvasTextAlign;
   reducedMotion?: boolean;
+  maxLines?: number;
+}
+
+export interface WrappedMotionLyricLayout {
+  lines: string[];
+  fontPx: number;
+  lineHeight: number;
+}
+
+/**
+ * Multi-line anti-clipping word wrapper + dynamic font-size auto-fitter.
+ * Guarantees long lyrics wrap cleanly across 9:16, 1:1, 16:9, and 4:3 without clipping.
+ */
+export function wrapMotionLyricLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  fontPx: number,
+  weight: number,
+  maxLines = 2
+): WrappedMotionLyricLayout {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const safeMaxW = Math.max(80, maxWidth);
+  const limitLines = Math.max(1, Math.min(4, maxLines));
+  if (!clean) {
+    return { lines: [], fontPx, lineHeight: Math.round(fontPx * 1.24) };
+  }
+
+  const measure = (str: string, size: number): number => {
+    ctx.font = `${weight} ${size.toFixed(1)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    return typeof ctx.measureText === 'function' ? ctx.measureText(str).width : str.length * size * 0.54;
+  };
+
+  const tryWrap = (size: number): string[] => {
+    const words = clean.split(' ');
+    const out: string[] = [];
+    let current = '';
+    for (const w of words) {
+      const candidate = current ? `${current} ${w}` : w;
+      if (measure(candidate, size) <= safeMaxW || !current) {
+        current = candidate;
+      } else {
+        out.push(current);
+        current = w;
+      }
+    }
+    if (current) out.push(current);
+    return out;
+  };
+
+  let chosenSize = Math.max(14, fontPx);
+  let wrapped = tryWrap(chosenSize);
+
+  // Shrink font smoothly if line count exceeds maxLines or a single word overflows maxWidth
+  let guard = 0;
+  while (
+    guard < 12 &&
+    chosenSize > 15 &&
+    (wrapped.length > limitLines || wrapped.some((ln) => measure(ln, chosenSize) > safeMaxW * 1.02))
+  ) {
+    chosenSize = Math.max(15, chosenSize * 0.9);
+    wrapped = tryWrap(chosenSize);
+    guard += 1;
+  }
+
+  // Clamp gracefully if still exceeding limitLines
+  if (wrapped.length > limitLines) {
+    const head = wrapped.slice(0, limitLines - 1);
+    const tail = wrapped.slice(limitLines - 1).join(' ');
+    let trimmed = tail;
+    while (trimmed.length > 4 && measure(`${trimmed}…`, chosenSize) > safeMaxW) {
+      trimmed = trimmed.slice(0, -1).trimEnd();
+    }
+    wrapped = [...head, `${trimmed}…`];
+  }
+
+  return {
+    lines: wrapped,
+    fontPx: chosenSize,
+    lineHeight: Math.round(chosenSize * 1.24),
+  };
 }
 
 export function renderMotionLyricLine(
@@ -2561,133 +2685,228 @@ export function renderMotionLyricLine(
     motionStyle,
     align,
     reducedMotion = false,
+    maxLines = 2,
   } = p;
   if (!text) return;
 
   ctx.save();
   ctx.textAlign = align;
-  ctx.font = `${weight} ${fontPx.toFixed(1)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.globalAlpha *= opacity;
 
-  if (!isActive || reducedMotion || motionStyle === 'blur-focus') {
+  const layout = wrapMotionLyricLines(ctx, text, maxWidth, fontPx, weight, maxLines);
+  const { lines, fontPx: fitPx, lineHeight } = layout;
+  if (lines.length === 0) {
+    ctx.restore();
+    return;
+  }
+  ctx.font = `${weight} ${fitPx.toFixed(1)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+
+  const totalBlockH = (lines.length - 1) * lineHeight;
+  const startY = y - totalBlockH / 2;
+
+  // Non-active or reduced motion: crisp Apple Music optical blur-focus
+  if (!isActive || reducedMotion) {
     if (blurPx > 0.25 && typeof ctx.filter === 'string') {
       ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
     }
     ctx.fillStyle = '#FFFFFF';
     if (isActive) {
-      ctx.shadowColor = 'rgba(255,255,255,0.40)';
+      ctx.shadowColor = 'rgba(255,255,255,0.44)';
       ctx.shadowBlur = 18;
     }
-    ctx.fillText(text, x, y, maxWidth);
+    lines.forEach((ln, li) => {
+      ctx.fillText(ln, x, startY + li * lineHeight, maxWidth);
+    });
     ctx.restore();
     return;
   }
 
   const prog = clamp01(lineProgress);
+  const allWords = lines.flatMap((ln) => ln.split(' ').filter(Boolean));
+  const totalWords = Math.max(1, allWords.length);
+  const spaceW = typeof ctx.measureText === 'function' ? ctx.measureText(' ').width : fitPx * 0.28;
+
+  // Helper to compute exact horizontal left anchor for a wrapped line
+  const lineStartX = (ln: string): number => {
+    const w = typeof ctx.measureText === 'function' ? Math.min(maxWidth, ctx.measureText(ln).width) : maxWidth;
+    return align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  };
+
+  if (motionStyle === 'blur-focus') {
+    // Apple Music per-word optical glow progression (word-level highlight + silky lift)
+    let wordCounter = 0;
+    ctx.textAlign = 'left';
+    lines.forEach((ln, li) => {
+      const ly = startY + li * lineHeight;
+      const words = ln.split(' ').filter(Boolean);
+      let cx = lineStartX(ln);
+      words.forEach((w) => {
+        const wW = typeof ctx.measureText === 'function' ? ctx.measureText(w).width : w.length * fitPx * 0.54;
+        const wStart = wordCounter / totalWords;
+        const wEnd = (wordCounter + 1) / totalWords;
+        const wProg = clamp01((prog - wStart) / Math.max(0.06, wEnd - wStart));
+        const eased = easeOutCubic(wProg);
+        const liftY = (1 - eased) * 4 - (wProg > 0 && wProg < 1 ? 2.5 : 0);
+        ctx.save();
+        ctx.globalAlpha *= 0.44 + 0.56 * eased;
+        ctx.fillStyle = '#FFFFFF';
+        if (wProg > 0.05) {
+          ctx.shadowColor = `rgba(255,255,255,${(0.28 + eased * 0.34).toFixed(2)})`;
+          ctx.shadowBlur = 14 + eased * 10;
+        }
+        ctx.fillText(w, cx, ly + liftY);
+        ctx.restore();
+        cx += wW + spaceW;
+        wordCounter += 1;
+      });
+    });
+    ctx.restore();
+    return;
+  }
 
   if (motionStyle === 'kinetic-typewriter') {
-    const visibleChars = Math.max(1, Math.ceil(text.length * Math.min(1, prog * 1.28)));
-    const typed = text.slice(0, visibleChars);
-    const cursor = Math.floor(animTimeMs / 320) % 2 === 0 ? '▍' : '';
+    const fullText = lines.join('\n');
+    const visibleChars = Math.max(1, Math.ceil(fullText.length * Math.min(1, prog * 1.24)));
+    let consumed = 0;
+    const cursor = Math.floor(animTimeMs / 300) % 2 === 0 ? '▍' : '';
     ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(184,242,29,0.48)';
+    ctx.shadowColor = 'rgba(184,242,29,0.52)';
     ctx.shadowBlur = 16;
-    ctx.fillText(`${typed}${visibleChars < text.length ? cursor : ''}`, x, y, maxWidth);
+    lines.forEach((ln, li) => {
+      const sliceLen = Math.max(0, Math.min(ln.length, visibleChars - consumed));
+      const typed = ln.slice(0, sliceLen);
+      const isCursorLine = visibleChars >= consumed && visibleChars <= consumed + ln.length;
+      consumed += ln.length + 1;
+      if (typed.length > 0 || isCursorLine) {
+        ctx.fillText(
+          `${typed}${isCursorLine && visibleChars < fullText.length ? cursor : ''}`,
+          x,
+          startY + li * lineHeight,
+          maxWidth
+        );
+      }
+    });
     ctx.restore();
     return;
   }
 
   if (motionStyle === 'spring-bounce') {
-    const entry = clamp01(prog / 0.35);
+    const entry = clamp01(prog / 0.34);
     const spring = easeOutBack(entry);
-    const yOffset = (1 - spring) * 28 - beatEnergy * 6;
+    const yOffset = (1 - spring) * 26 - beatEnergy * 6;
     ctx.translate(x, y + yOffset);
-    ctx.scale(0.88 + 0.12 * spring + beatEnergy * 0.04, 0.88 + 0.12 * spring + beatEnergy * 0.04);
+    const sc = 0.88 + 0.12 * spring + beatEnergy * 0.04;
+    ctx.scale(sc, sc);
     ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(255,255,255,0.45)';
+    ctx.shadowColor = 'rgba(255,255,255,0.48)';
     ctx.shadowBlur = 20;
-    ctx.fillText(text, 0, 0, maxWidth);
+    lines.forEach((ln, li) => {
+      ctx.fillText(ln, 0, -totalBlockH / 2 + li * lineHeight, maxWidth);
+    });
     ctx.restore();
     return;
   }
 
   if (motionStyle === 'karaoke-sweep') {
-    const measured = Math.min(maxWidth, ctx.measureText(text).width);
-    const leftEdge = align === 'center' ? x - measured / 2 : align === 'right' ? x - measured : x;
-    // Unfilled dim base
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    ctx.fillText(text, x, y, maxWidth);
-    // Swept filled highlight clip
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(leftEdge - 4, y - fontPx * 1.2, (measured + 8) * prog, fontPx * 1.7);
-    ctx.clip();
-    ctx.fillStyle = '#B8F21D';
-    ctx.shadowColor = 'rgba(184,242,29,0.55)';
-    ctx.shadowBlur = 16;
-    ctx.fillText(text, x, y, maxWidth);
-    ctx.restore();
+    const totalChars = Math.max(1, lines.reduce((acc, ln) => acc + ln.length, 0));
+    let charOffset = 0;
+    lines.forEach((ln, li) => {
+      const ly = startY + li * lineHeight;
+      const lineStartFrac = charOffset / totalChars;
+      const lineEndFrac = (charOffset + ln.length) / totalChars;
+      const localProg = clamp01((prog - lineStartFrac) / Math.max(0.05, lineEndFrac - lineStartFrac));
+      charOffset += ln.length;
+
+      const measured =
+        typeof ctx.measureText === 'function' ? Math.min(maxWidth, ctx.measureText(ln).width) : maxWidth;
+      const leftEdge = lineStartX(ln);
+      // Unfilled dim base
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillText(ln, x, ly, maxWidth);
+      // Swept filled highlight clip
+      if (localProg > 0.005) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(leftEdge - 4, ly - fitPx * 1.15, (measured + 8) * localProg, fitPx * 1.65);
+        ctx.clip();
+        ctx.fillStyle = '#B8F21D';
+        ctx.shadowColor = 'rgba(184,242,29,0.58)';
+        ctx.shadowBlur = 16;
+        ctx.fillText(ln, x, ly, maxWidth);
+        ctx.restore();
+      }
+    });
     ctx.restore();
     return;
   }
 
   if (motionStyle === 'flip-3d-line') {
-    const flip = clamp01(prog / 0.32);
+    const flip = clamp01(prog / 0.34);
     const scaleY = Math.max(0.08, Math.sin(flip * Math.PI * 0.5));
-    const skewX = (1 - flip) * 0.32;
+    const skewX = (1 - flip) * 0.3;
     ctx.translate(x, y);
     ctx.transform(1, 0, skewX, scaleY, 0, (1 - flip) * -18);
     ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(167,139,250,0.52)';
+    ctx.shadowColor = 'rgba(167,139,250,0.55)';
     ctx.shadowBlur = 20;
-    ctx.fillText(text, 0, 0, maxWidth);
+    lines.forEach((ln, li) => {
+      ctx.fillText(ln, 0, -totalBlockH / 2 + li * lineHeight, maxWidth);
+    });
     ctx.restore();
     return;
   }
 
   if (motionStyle === 'neon-wave') {
-    const words = text.split(/\s+/).filter(Boolean);
-    const totalW = Math.min(maxWidth, ctx.measureText(text).width);
-    let cursorX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+    let wi = 0;
     ctx.textAlign = 'left';
-    const spaceW = ctx.measureText(' ').width;
-    words.forEach((w, wi) => {
-      const waveY = Math.sin(animTimeMs * 0.0065 + wi * 0.75) * (6 + beatEnergy * 7);
-      const hueColor = wi % 2 === 0 ? '#FFFFFF' : '#E9D5FF';
-      ctx.fillStyle = hueColor;
-      ctx.shadowColor = wi % 2 === 0 ? '#A855F7' : '#38BDF8';
-      ctx.shadowBlur = 18 + beatEnergy * 16;
-      ctx.fillText(w, cursorX, y + waveY);
-      cursorX += ctx.measureText(w).width + spaceW;
+    lines.forEach((ln, li) => {
+      const ly = startY + li * lineHeight;
+      let cursorX = lineStartX(ln);
+      const words = ln.split(' ').filter(Boolean);
+      words.forEach((w) => {
+        const waveY = Math.sin(animTimeMs * 0.0065 + wi * 0.72) * (5 + beatEnergy * 7);
+        const wProg = clamp01((prog * totalWords - wi) * 1.3);
+        ctx.fillStyle = wProg > 0.25 ? (wi % 2 === 0 ? '#FFFFFF' : '#E9D5FF') : 'rgba(255,255,255,0.52)';
+        ctx.shadowColor = wi % 2 === 0 ? '#A855F7' : '#38BDF8';
+        ctx.shadowBlur = 16 + beatEnergy * 16;
+        ctx.fillText(w, cursorX, ly + waveY);
+        const wW = typeof ctx.measureText === 'function' ? ctx.measureText(w).width : w.length * fitPx * 0.54;
+        cursorX += wW + spaceW;
+        wi += 1;
+      });
     });
     ctx.restore();
     return;
   }
 
   if (motionStyle === 'split-word-pop') {
-    const words = text.split(/\s+/).filter(Boolean);
-    const activeWordIdx = Math.min(words.length - 1, Math.floor(prog * words.length));
-    const totalW = Math.min(maxWidth, ctx.measureText(text).width);
-    let cursorX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+    const activeWordIdx = Math.min(totalWords - 1, Math.floor(prog * totalWords));
+    let wi = 0;
     ctx.textAlign = 'left';
-    const spaceW = ctx.measureText(' ').width;
-    words.forEach((w, wi) => {
-      const wWidth = ctx.measureText(w).width;
-      const appeared = wi <= activeWordIdx;
-      const isCurrentWord = wi === activeWordIdx;
-      ctx.save();
-      ctx.globalAlpha *= appeared ? 1 : 0.25;
-      const scale = isCurrentWord ? 1.12 + beatEnergy * 0.06 : 1;
-      ctx.translate(cursorX + wWidth / 2, y);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = isCurrentWord ? '#B8F21D' : '#FFFFFF';
-      if (isCurrentWord) {
-        ctx.shadowColor = 'rgba(184,242,29,0.5)';
-        ctx.shadowBlur = 14;
-      }
-      ctx.fillText(w, -wWidth / 2, 0);
-      ctx.restore();
-      cursorX += wWidth + spaceW;
+    lines.forEach((ln, li) => {
+      const ly = startY + li * lineHeight;
+      let cursorX = lineStartX(ln);
+      const words = ln.split(' ').filter(Boolean);
+      words.forEach((w) => {
+        const wWidth = typeof ctx.measureText === 'function' ? ctx.measureText(w).width : w.length * fitPx * 0.54;
+        const appeared = wi <= activeWordIdx;
+        const isCurrentWord = wi === activeWordIdx;
+        const wordLocalProg = clamp01(prog * totalWords - wi);
+        const popScale = isCurrentWord ? 1 + easeOutBack(wordLocalProg) * 0.12 + beatEnergy * 0.05 : 1;
+        ctx.save();
+        ctx.globalAlpha *= appeared ? 1 : 0.26;
+        ctx.translate(cursorX + wWidth / 2, ly);
+        ctx.scale(popScale, popScale);
+        ctx.fillStyle = isCurrentWord ? '#B8F21D' : '#FFFFFF';
+        if (isCurrentWord) {
+          ctx.shadowColor = 'rgba(184,242,29,0.55)';
+          ctx.shadowBlur = 16;
+        }
+        ctx.fillText(w, -wWidth / 2, 0);
+        ctx.restore();
+        cursorX += wWidth + spaceW;
+        wi += 1;
+      });
     });
     ctx.restore();
     return;
@@ -2695,17 +2914,20 @@ export function renderMotionLyricLine(
 
   // 'glitch-beat': RGB chromatic split burst synced to beat energy
   const jitter = (beatEnergy > 0.22 ? 4 + beatEnergy * 9 : 1.5) * (Math.sin(animTimeMs * 0.045) >= 0 ? 1 : -1);
-  ctx.save();
-  ctx.globalAlpha *= 0.72;
-  ctx.fillStyle = '#22D3EE';
-  ctx.fillText(text, x - jitter, y - 1, maxWidth);
-  ctx.fillStyle = '#F43F5E';
-  ctx.fillText(text, x + jitter, y + 1, maxWidth);
-  ctx.restore();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(255,255,255,0.45)';
-  ctx.shadowBlur = 14;
-  ctx.fillText(text, x, y, maxWidth);
+  lines.forEach((ln, li) => {
+    const ly = startY + li * lineHeight;
+    ctx.save();
+    ctx.globalAlpha *= 0.72;
+    ctx.fillStyle = '#22D3EE';
+    ctx.fillText(ln, x - jitter, ly - 1, maxWidth);
+    ctx.fillStyle = '#F43F5E';
+    ctx.fillText(ln, x + jitter, ly + 1, maxWidth);
+    ctx.restore();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(255,255,255,0.45)';
+    ctx.shadowBlur = 14;
+    ctx.fillText(ln, x, ly, maxWidth);
+  });
   ctx.restore();
 }
 
@@ -2796,11 +3018,10 @@ function renderCodingLyrics3D(
   );
 
   // 2. Offscreen VS Code IDE Window (traffic lights, tabs *.js + koplo.css, breadcrumbs)
-  const winW = Math.floor(isLandscape ? width * 0.72 : width * 0.9);
-  const winH = Math.floor(isLandscape ? height * 0.80 : Math.min(height * 0.54, winW * 1.12));
+  const winW = Math.max(320, Math.floor(isLandscape ? width * 0.72 : width * 0.9));
+  const winH = Math.max(240, Math.floor(isLandscape ? height * 0.80 : Math.min(height * 0.54, winW * 1.12)));
   if (!ideScratch) ideScratch = document.createElement('canvas');
-  if (ideScratch.width !== winW) ideScratch.width = winW;
-  if (ideScratch.height !== winH) ideScratch.height = winH;
+  ensureValidCanvasSize(ideScratch, winW, winH);
   const ictx = ideScratch.getContext('2d');
   if (!ictx) return;
   ictx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3041,22 +3262,28 @@ function renderCodingLyrics3D(
       ictx.fillText(s.label.slice(0, 24), px + 12 + fontPx * 0.9, ry + rowH * 0.72, popW - fontPx * 1.8);
     });
 
-    // Hover Tooltip card beside IntelliSense showing translation / meaning of active line
-    if (px + popW + tipW + 12 < winW) {
-      const tx = px + popW + 8;
-      const tipH = rowH * 2 + 12;
-      drawRounded(ictx, tx, py, tipW, tipH, 10);
+    // Hover Tooltip card positioned ABOVE active identifier (fallback beside if near top)
+    const tipH = rowH * 2 + 12;
+    const anchorX = activeTokenBox ? activeTokenBox.x : px;
+    const aboveY = (activeTokenBox ? activeTokenBox.y : cursorY - fontPx) - tipH - 10;
+    const canPlaceAbove = aboveY >= topHeaderH + 4;
+    const tx = canPlaceAbove
+      ? Math.max(gutterW, Math.min(winW - tipW - 16, anchorX))
+      : px + popW + 8;
+    const ty = canPlaceAbove ? aboveY : py;
+    if (canPlaceAbove || tx + tipW + 8 < winW) {
+      drawRounded(ictx, tx, ty, tipW, tipH, 10);
       ictx.fillStyle = '#121524';
       ictx.fill();
-      ictx.strokeStyle = 'rgba(125,211,252,0.42)';
-      ictx.lineWidth = 1.3;
+      ictx.strokeStyle = 'rgba(125,211,252,0.48)';
+      ictx.lineWidth = 1.4;
       ictx.stroke();
       ictx.fillStyle = '#7DD3FC';
       ictx.font = `700 ${Math.round(fontPx * 0.50)}px monospace`;
-      ictx.fillText(`hover · ${sugg[selected].type}`, tx + 10, py + rowH * 0.62, tipW - 20);
+      ictx.fillText(`(const) ${sugg[selected].label.slice(0, 16)} · translate`, tx + 10, ty + rowH * 0.62, tipW - 20);
       ictx.fillStyle = '#F8FAFC';
       ictx.font = `600 ${Math.round(fontPx * 0.54)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ictx.fillText(activeLine.hoverMeaning || activeLine.intellisenseHint, tx + 10, py + rowH * 1.48, tipW - 20);
+      ictx.fillText(activeLine.hoverMeaning || activeLine.intellisenseHint, tx + 10, ty + rowH * 1.48, tipW - 20);
     }
   }
 
@@ -3138,22 +3365,44 @@ function renderCodingLyrics3D(
   ctx.restore();
 
   const step = config.lowPowerPreview ? 8 : 4;
-  for (let sx = 0; sx < winW; sx += step) {
-    const a = proj(sx - winW / 2);
-    const b = proj(sx + step - winW / 2);
-    ctx.drawImage(
-      ideScratch,
-      sx,
-      0,
-      step,
-      winH,
-      a.sx,
-      (-winH / 2) * a.s,
-      b.sx - a.sx + 0.8,
-      winH * a.s
-    );
+  if (isDrawableCanvasSource(ideScratch)) {
+    for (let sx = 0; sx < winW; sx += step) {
+      const sliceW = Math.min(step, winW - sx);
+      if (sliceW <= 0) break;
+      const a = proj(sx - winW / 2);
+      const b = proj(sx + sliceW - winW / 2);
+      safeDrawImage(
+        ctx,
+        ideScratch,
+        sx,
+        0,
+        sliceW,
+        winH,
+        a.sx,
+        (-winH / 2) * a.s,
+        b.sx - a.sx + 0.8,
+        winH * a.s
+      );
+    }
   }
   ctx.restore();
+
+  // Subtle foreground pink sakura petals / bokeh drifting over the tilted 3D IDE
+  if (!config.lowPowerPreview && !config.reducedMotion) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    drawFloatingCodingParticles(
+      ctx,
+      width,
+      height,
+      config.particleStyle || 'petals',
+      animTimeMs * 1.25 + 900,
+      beatEnergy,
+      true,
+      0
+    );
+    ctx.restore();
+  }
 
   // Depth-of-field edge blur vignette + subtle chromatic edge glow
   const dofTop = ctx.createLinearGradient(0, 0, 0, height * 0.16);
@@ -3330,12 +3579,31 @@ function renderMultiSceneReels(
   ctx.fillRect(0, height * 0.62, width, height * 0.38);
 
   const clipLyrics = resolveClipLyrics(config);
-  const activeLyric = clipLyrics[getActiveClipLyricIndex(clipLyrics, animTimeMs / 1000)]?.text || '';
+  const elapsedSec = Math.max(0, animTimeMs / 1000);
+  const activeIdx = getActiveClipLyricIndex(clipLyrics, elapsedSec);
+  const activeLyric = clipLyrics[activeIdx]?.text || '';
   if (activeLyric) {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 ${isLandscape ? 46 : 42}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(activeLyric.slice(0, 44), width / 2, lyricY, width - 120);
+    const curStart = clipLyrics[activeIdx]?.t ?? 0;
+    const nextStart = clipLyrics[activeIdx + 1]?.t ?? curStart + 2.8;
+    const lineProgress = clamp01((elapsedSec - curStart) / Math.max(0.4, nextStart - curStart));
+    renderMotionLyricLine(ctx, {
+      text: activeLyric,
+      x: width / 2,
+      y: lyricY,
+      maxWidth: width - 120,
+      fontPx: isLandscape ? 46 : 42,
+      weight: 800,
+      opacity: 1,
+      blurPx: 0,
+      isActive: true,
+      lineProgress,
+      animTimeMs,
+      beatEnergy: 0.25,
+      motionStyle: config.motionLyricStyle || 'karaoke-sweep',
+      align: 'center',
+      reducedMotion: Boolean(config.reducedMotion),
+      maxLines: 2,
+    });
   }
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.font = '700 22px monospace';
@@ -3471,8 +3739,7 @@ export async function exportStudioVideoSmart(
     previewMode: false,
   };
   const exportDims = getVideoExportCanvasDimensions(exportConfig.aspect);
-  if (canvas.width !== exportDims.width) canvas.width = exportDims.width;
-  if (canvas.height !== exportDims.height) canvas.height = exportDims.height;
+  ensureValidCanvasSize(canvas, exportDims.width, exportDims.height);
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Canvas 2D tidak tersedia untuk ekspor video.');

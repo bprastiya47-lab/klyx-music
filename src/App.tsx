@@ -158,6 +158,7 @@ import {
   stopVoiceFeedback,
 } from './features/v10/voiceBot/voiceFeedback';
 import { parseVoiceIntent, type ParsedVoiceIntent } from './features/v10/voiceBot/intentParser';
+import { generateCurhatReply } from './features/v10/voiceBot/curhatEngine';
 import {
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
@@ -165,7 +166,10 @@ import {
   subscribeNativeVoiceCommands,
   subscribeNativeVoiceStatus,
 } from './features/v10/voiceBot/nativeVoiceBridge';
-import { VoiceOrbOverlay } from './features/v10/voiceBot/VoiceOrbOverlay';
+import {
+  VoiceOrbOverlay,
+  type CurhatCompanionState,
+} from './features/v10/voiceBot/VoiceOrbOverlay';
 import { DesktopMiniWidget } from './components/DesktopMiniWidget';
 import {
   DEFAULT_WIDGET_MOODS,
@@ -2404,6 +2408,7 @@ export default function App() {
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
   const [voiceFeedbackText, setVoiceFeedbackText] = useState<string>('');
   const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
+  const [curhatCompanion, setCurhatCompanion] = useState<CurhatCompanionState | null>(null);
   const [voiceAudioRoute, setVoiceAudioRoute] = useState<VoiceAudioRouteInfo>({
     kind: 'speaker',
     label: 'Speaker Perangkat',
@@ -2629,6 +2634,74 @@ export default function App() {
             await speakAndRestore(
               buildVoiceConfirmationText(intent.type, intent.language, { found: false })
             );
+          }
+          return;
+        }
+        case 'curhat': {
+          const userMsg = intent.cleanedCommand || intent.rawTranscript;
+          const reply = generateCurhatReply(userMsg, intent.language, intent.curhatCategory);
+          setCurhatCompanion({
+            active: true,
+            userMessage: userMsg,
+            reply,
+            therapyTracks: [],
+            isSearchingTherapy: true,
+          });
+
+          // Speak warm empathetic reply immediately while resolving 5 healing/therapy tracks in parallel
+          const ttsPromise = speakAndRestore(reply.ttsText);
+          const collected: Track[] = [];
+          const seenIds = new Set<string>();
+
+          for (const q of reply.therapyQueries) {
+            if (collected.length >= 5) break;
+            try {
+              const res = await searchFullCatalog(q, 'all', {
+                limit: 8,
+                regionCode: preferences.regionCode,
+                language: preferences.language,
+              });
+              const safe = filterBlockedTracks(res.tracks);
+              for (const tr of safe) {
+                if (!seenIds.has(tr.id)) {
+                  seenIds.add(tr.id);
+                  collected.push(tr);
+                  if (collected.length >= 5) break;
+                }
+              }
+            } catch {
+              // Continue with next therapy query or offline fallback
+            }
+          }
+
+          if (collected.length < 5) {
+            const localFallback = filterBlockedTracks([
+              ...recentlyPlayed,
+              ...shelves.flatMap((s) => s.tracks),
+            ]);
+            for (const tr of localFallback) {
+              if (!seenIds.has(tr.id)) {
+                seenIds.add(tr.id);
+                collected.push(tr);
+                if (collected.length >= 5) break;
+              }
+            }
+          }
+
+          const therapyQueue = collected.slice(0, 5);
+          setCurhatCompanion((prev) =>
+            prev && prev.active
+              ? {
+                  ...prev,
+                  therapyTracks: therapyQueue,
+                  isSearchingTherapy: false,
+                }
+              : prev
+          );
+
+          await ttsPromise;
+          if (therapyQueue.length > 0) {
+            await player.playTrack(therapyQueue[0], therapyQueue);
           }
           return;
         }
@@ -4219,7 +4292,7 @@ export default function App() {
         />
       )}
 
-      {/* ReFourX v10: Global Hands-Free Voice Assistant "X" Orb & Soundwave Pill */}
+      {/* ReFourX v10: Global Hands-Free Voice Assistant "X" Orb, Soundwave Pill & Empathetic Curhat Companion */}
       <VoiceOrbOverlay
         status={voiceStatus}
         handsFreeEnabled={handsFreeVoice}
@@ -4231,11 +4304,21 @@ export default function App() {
         audioRoute={voiceAudioRoute}
         duckingActive={player.voiceDuckingActive}
         recognitionSupported={voiceRecognitionSupported}
+        curhatCompanion={curhatCompanion}
+        currentTrack={player.currentTrack}
+        isPlaying={player.isPlaying}
         onActivateListening={handleActivateVoiceX}
         onCancelListening={handleCancelVoiceX}
         onToggleHandsFree={handleToggleHandsFreeVoiceX}
         onToggleTts={handleToggleVoiceTts}
         onSubmitTypedCommand={handleSubmitTypedVoiceCommand}
+        onDismissCompanion={() => setCurhatCompanion(null)}
+        onPlayTherapyTrack={(track, queue) => {
+          void player.playTrack(track, queue);
+        }}
+        onTogglePlayPause={() => {
+          void player.togglePlayPause();
+        }}
       />
 
       {/* Floating Glass Toast Notification */}

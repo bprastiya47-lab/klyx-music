@@ -255,7 +255,7 @@ public class TaktPlaybackService extends MediaSessionService {
             } catch (Throwable t) {
                 Log.w(TAG, "Failed inspecting media button event", t);
             }
-            return super.onMediaButtonEvent(session, controllerInfo, intent);
+            return MediaSession.Callback.super.onMediaButtonEvent(session, controllerInfo, intent);
         }
     }
 

@@ -127,14 +127,78 @@ interface HomeViewProps {
   onOpenBirthdayCard?: () => void;
 }
 
-const MOOD_ACTIVITIES: { id: string; label: string; query: string; mode: SearchFilterMode }[] = [
-  { id: 'focus', label: 'Fokus', query: 'chill pop rnb instrumental focus', mode: 'all' },
-  { id: 'workout', label: 'Olahraga', query: 'workout gym high energy electronic hip hop mix', mode: 'remix' },
-  { id: 'chill', label: 'Santai', query: 'chill pop indie rnb vibes', mode: 'all' },
-  { id: 'drive', label: 'Perjalanan', query: 'road trip night drive synthwave pop hits', mode: 'all' },
-  { id: 'sleep', label: 'Tidur', query: 'soft calm pop ballad relaxing night music', mode: 'all' },
-  { id: 'party', label: 'Pesta', query: 'dance club party remix hits 2025', mode: 'remix' },
-  { id: 'galau', label: 'Galau', query: 'lagu galau sedih pop indonesia populer', mode: 'all' },
+const MOOD_ACTIVITIES: {
+  id: string;
+  label: string;
+  tagline: string;
+  accent: string;
+  keywords: string[];
+  query: string;
+  mode: SearchFilterMode;
+}[] = [
+  {
+    id: 'focus',
+    label: 'Fokus',
+    tagline: 'Deep flow',
+    accent: '#38BDF8',
+    keywords: ['focus', 'chill', 'lo-fi', 'lofi', 'piano', 'acoustic', 'instrumental'],
+    query: 'chill pop rnb instrumental focus',
+    mode: 'all',
+  },
+  {
+    id: 'workout',
+    label: 'Olahraga',
+    tagline: 'High BPM',
+    accent: '#C4F135',
+    keywords: ['remix', 'gym', 'workout', 'hip', 'rap', 'dance', 'party', 'club', 'dj'],
+    query: 'workout gym high energy electronic hip hop mix',
+    mode: 'remix',
+  },
+  {
+    id: 'chill',
+    label: 'Santai',
+    tagline: 'Indie & R&B',
+    accent: '#34D399',
+    keywords: ['chill', 'indie', 'r&b', 'rnb', 'santai', 'pop', 'soul'],
+    query: 'chill pop indie rnb vibes',
+    mode: 'all',
+  },
+  {
+    id: 'drive',
+    label: 'Perjalanan',
+    tagline: 'Night drive',
+    accent: '#A78BFA',
+    keywords: ['night', 'drive', 'synth', 'road', 'malam', 'pop', 'rock'],
+    query: 'road trip night drive synthwave pop hits',
+    mode: 'all',
+  },
+  {
+    id: 'sleep',
+    label: 'Tidur',
+    tagline: 'Tenang malam',
+    accent: '#818CF8',
+    keywords: ['sleep', 'calm', 'ballad', 'soft', 'malam', 'acoustic', 'slow'],
+    query: 'soft calm pop ballad relaxing night music',
+    mode: 'all',
+  },
+  {
+    id: 'party',
+    label: 'Pesta',
+    tagline: 'Drop & vibe',
+    accent: '#F472B6',
+    keywords: ['party', 'dance', 'remix', 'club', 'hits', 'electronic', 'house'],
+    query: 'dance club party remix hits 2025',
+    mode: 'remix',
+  },
+  {
+    id: 'galau',
+    label: 'Galau',
+    tagline: 'Healing sendu',
+    accent: '#FB7185',
+    keywords: ['galau', 'sedih', 'rindu', 'cinta', 'hati', 'ballad', 'indonesia', 'sad'],
+    query: 'lagu galau sedih pop indonesia populer',
+    mode: 'all',
+  },
 ];
 
 function getCategoryIcon(mode: SearchFilterMode): React.ReactNode {
@@ -711,196 +775,247 @@ export const HomeView: React.FC<HomeViewProps> = ({
     []
   );
 
+  // Pool of real unique tracks with artwork for Visual Mood Cards 3-album mini-collages
+  const visualMoodCollages = useMemo(() => {
+    const pool = dedupeHomeTracks([
+      ...recommendedTracks,
+      ...quickPicks,
+      ...cleanRecent,
+      ...onlineShelves.flatMap((s) => s.tracks),
+      ...studioShelves.flatMap((s) => s.tracks),
+    ]);
+    const withArt = pool.filter((tr) => Boolean(tr.artworkHdUrl || tr.artworkUrl));
+    const sourcePool = withArt.length >= 3 ? withArt : pool;
+
+    return MOOD_ACTIVITIES.map((mood, mIdx) => {
+      const matched = sourcePool.filter((tr) => {
+        const hay = `${tr.title} ${tr.artist} ${tr.genre || ''} ${tr.album || ''}`.toLowerCase();
+        return mood.keywords.some((kw) => hay.includes(kw));
+      });
+      const picked: Track[] = [];
+      for (const tr of matched) {
+        if (!picked.some((p) => p.id === tr.id)) picked.push(tr);
+        if (picked.length >= 3) break;
+      }
+      if (picked.length < 3 && sourcePool.length > 0) {
+        const startOffset = (mIdx * 3) % sourcePool.length;
+        for (let i = 0; i < sourcePool.length && picked.length < 3; i++) {
+          const candidate = sourcePool[(startOffset + i) % sourcePool.length];
+          if (candidate && !picked.some((p) => p.id === candidate.id)) {
+            picked.push(candidate);
+          }
+        }
+      }
+      return { mood, tracks: picked.slice(0, 3) };
+    });
+  }, [cleanRecent, onlineShelves, quickPicks, recommendedTracks, studioShelves]);
+
+  const heroArtUrl = !extraDataSaver
+    ? spotlightTrack?.artworkHdUrl || spotlightTrack?.artworkUrl || null
+    : null;
+
   return (
-    <div className="w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-6">
-      {/* Session Resume Banner (F9) */}
-      {activeFestival && dismissedFestivalId !== activeFestival.id && (
+    <div className="relative w-full pt-1 sm:pt-2 pb-36 md:pb-24 space-y-4">
+      {/* DYNAMIC BLURRED ALBUM-ART HERO BACKDROP (#0B0F0C Vignette) */}
+      {spotlightTrack && homeFilter !== 'radio' && (
         <div
-          style={{
-            background: activeFestival.bannerGradient,
-            borderColor: `${activeFestival.accentHex}55`,
-          }}
-          className="relative rounded-[24px] border p-4 sm:p-5 overflow-hidden shadow-lg"
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute -top-4 -left-4 -right-4 sm:-left-6 sm:-right-6 h-[360px] sm:h-[400px] overflow-hidden -z-10"
         >
-          {/* Subtle seasonal particle shimmer */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            {[10, 26, 44, 62, 78, 91].map((leftPct, i) => (
-              <span
-                key={i}
-                className="klyx-festival-particle absolute top-0 rounded-full"
+          {heroArtUrl && (
+            <img
+              src={heroArtUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover blur-3xl scale-125 opacity-40 saturate-150 transition-all duration-700"
+            />
+          )}
+          <div
+            className="absolute inset-0 transition-all duration-700"
+            style={{
+              background: `radial-gradient(ellipse 75% 65% at 50% 10%, rgba(${albumAccentRgb}, 0.24), transparent 68%)`,
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0F0C]/30 via-[#0B0F0C]/75 to-[#0B0F0C]" />
+          <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0B0F0C] to-transparent" />
+        </div>
+      )}
+      {/* COMPACT EDITORIAL STRIPS: CELEBRATION + LANJUTKAN + SONG MEMORY PIN */}
+      <div className="space-y-2">
+        {activeFestival && dismissedFestivalId !== activeFestival.id && (
+          <div
+            style={{
+              background: activeFestival.bannerGradient,
+              borderColor: `${activeFestival.accentHex}55`,
+            }}
+            className="relative rounded-2xl border px-3 py-2 overflow-hidden shadow-md flex items-center justify-between gap-2.5"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 relative z-10">
+              <div
                 style={{
-                  left: `${leftPct}%`,
-                  width: i % 2 === 0 ? '5px' : '4px',
-                  height: i % 2 === 0 ? '5px' : '4px',
-                  backgroundColor: i % 2 === 0 ? activeFestival.accentHex : activeFestival.secondaryHex,
-                  ['--fp-delay' as string]: `${i * 0.6}s`,
-                  ['--fp-dur' as string]: `${3.8 + (i % 3) * 0.8}s`,
-                }}
-              />
-            ))}
-          </div>
-
-          <div className="relative z-10 flex items-start justify-between gap-3">
-            <div className="space-y-1.5 min-w-0">
-              <span
-                style={{
-                  backgroundColor: `${activeFestival.accentHex}22`,
+                  backgroundColor: `${activeFestival.accentHex}24`,
+                  borderColor: `${activeFestival.accentHex}55`,
                   color: activeFestival.accentHex,
-                  borderColor: `${activeFestival.accentHex}44`,
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-widest"
+                className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
               >
-                <Sparkles className="w-3 h-3" />
-                <span>{activeFestival.badgeLabel}</span>
-              </span>
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white leading-snug">
-                {activeFestival.greeting}
-              </h2>
-              <p className="text-xs text-white/75 leading-relaxed max-w-xl">
-                {activeFestival.subtitle}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {activeFestival.id === 'birthday' && onOpenBirthdayCard && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      onOpenBirthdayCard();
-                    }}
-                    className="h-8 px-3.5 rounded-full bg-[#B8F21D] text-[#060606] text-xs font-extrabold cursor-pointer"
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    style={{ color: activeFestival.accentHex }}
+                    className="text-[10px] font-extrabold uppercase tracking-wider shrink-0"
                   >
-                    Buka Kartu &amp; Soundtrack Ulang Tahun
-                  </button>
-                )}
-                {onSelectMoodActivity && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      onSelectMoodActivity(activeFestival.shelfSeeds[0] || activeFestival.shelfTitle, 'all');
-                    }}
-                    className="h-8 px-3.5 rounded-full bg-white/10 hover:bg-white/16 border border-white/15 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    Jelajahi {activeFestival.shelfTitle}
-                  </button>
-                )}
+                    {activeFestival.badgeLabel}
+                  </span>
+                  <span className="text-white/30 text-[10px]">·</span>
+                  <p className="text-xs font-bold text-white truncate">{activeFestival.greeting}</p>
+                </div>
+                <p className="text-[11px] text-white/70 truncate">{activeFestival.subtitle}</p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setDismissedFestivalId(activeFestival.id)}
-              aria-label="Tutup banner perayaan"
-              className="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-white/75 hover:text-white shrink-0 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {savedSession && !currentTrack && onResumeSavedSession && (
-        <div className="rounded-[22px] bg-[#141414] border border-[var(--takt-accent)]/30 p-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <TrackArtwork
-              track={savedSession.track}
-              extraDataSaver={extraDataSaver}
-              className="w-11 h-11 rounded-2xl shrink-0"
-            />
-            <div className="min-w-0">
-              <p className="text-[11px] font-mono text-[var(--takt-accent)] uppercase tracking-wider">
-                Lanjutkan dari {formatDuration(savedSession.positionSec)}
-              </p>
-              <p className="text-[13.5px] font-semibold text-white truncate">
-                {savedSession.track.title}
-              </p>
-              <p className="text-[11.5px] text-[#A1A1AA] truncate">{savedSession.track.artist}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                onResumeSavedSession();
-              }}
-              className="h-9 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Lanjutkan</span>
-            </button>
-            {onDismissSavedSession && (
+            <div className="flex items-center gap-1.5 shrink-0 relative z-10">
+              {activeFestival.id === 'birthday' && onOpenBirthdayCard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    onOpenBirthdayCard();
+                  }}
+                  className="h-7 px-2.5 rounded-full bg-[#B8F21D] text-[#060606] text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  Kartu Ultah
+                </button>
+              )}
+              {onSelectMoodActivity && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onSelectMoodActivity(activeFestival.shelfSeeds[0] || activeFestival.shelfTitle, 'all');
+                  }}
+                  className="h-7 px-2.5 rounded-full bg-white/12 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  Jelajahi
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onDismissSavedSession}
-                aria-label="Tutup banner lanjutkan"
-                className="w-9 h-9 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center cursor-pointer"
+                onClick={() => setDismissedFestivalId(activeFestival.id)}
+                aria-label="Tutup banner perayaan"
+                className="w-7 h-7 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* HONEST ONLINE CATALOG FAILURE STATE (D1 fix — NEVER masks failure with synthetic Studio tracks!) */}
-      {onlineFailed && onlineShelves.length === 0 && !isLoading && (
-        <div className="rounded-[24px] bg-amber-500/10 border border-amber-400/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-display text-base font-bold text-white">
-                Katalog dunia belum bisa dijangkau
-              </h2>
-              <p className="text-xs text-amber-100/80 mt-0.5 leading-relaxed">
-                {isOnline
-                  ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik untuk melihat status tiap sumber. Katalog ReFourX Studio (Bawaan) tetap tersedia di bawah.'
-                  : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan ReFourX Studio di bawah.'}
-              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Coba lagi</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenSettings?.('diagnostics')}
-              className="h-10 px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Activity className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-              <span>Diagnostik</span>
-            </button>
+        )}
+
+        {savedSession && !currentTrack && onResumeSavedSession && (
+          <div className="rounded-2xl bg-[#111512]/85 backdrop-blur-md border border-[var(--takt-accent)]/30 px-3 py-2 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <TrackArtwork
+                track={savedSession.track}
+                extraDataSaver={extraDataSaver}
+                size="sm"
+                className="w-9 h-9 rounded-lg shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[10px] font-mono text-[var(--takt-accent)] uppercase tracking-wider leading-tight">
+                  Lanjutkan · {formatDuration(savedSession.positionSec)}
+                </p>
+                <p className="text-xs font-semibold text-white truncate leading-tight mt-0.5">
+                  {savedSession.track.title}{' '}
+                  <span className="font-normal text-white/55">— {savedSession.track.artist}</span>
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onResumeSavedSession();
+                }}
+                className="h-8 px-3 rounded-full bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Lanjutkan</span>
+              </button>
+              {onDismissSavedSession && (
+                <button
+                  type="button"
+                  onClick={onDismissSavedSession}
+                  aria-label="Tutup banner lanjutkan"
+                  className="w-7 h-7 rounded-full hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* v9 SAPAAN MOOD & CUACA 1-KETUK + OPT-IN PREDICTIVE WI-FI TOP-10 CACHE */}
-      {onSelectMoodActivity && homeFilter !== 'radio' && (
-        <div className="space-y-3">
-          <MoodWeatherGreetingStrip
-            recentTracks={recentlyPlayed}
-            offlineIds={offlineIds}
-            onSelectMoodPreset={(query, mode) => {
-              triggerHaptic(6);
-              setSelectedQuickMood(query);
-              onSelectMoodActivity(query, mode);
-            }}
-            onDownloadTrack={_onDownloadTrack}
-          />
-          <SongMemoryPinInlineBar track={currentTrack || spotlightTrack} />
-        </div>
-      )}
+        {/* HONEST ONLINE CATALOG FAILURE STATE */}
+        {onlineFailed && onlineShelves.length === 0 && !isLoading && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-display text-sm font-bold text-white">
+                  Katalog dunia belum bisa dijangkau
+                </h2>
+                <p className="text-xs text-amber-100/80 mt-0.5 leading-relaxed">
+                  {isOnline
+                    ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik.'
+                    : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan ReFourX Studio di bawah.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="h-9 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Coba lagi</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenSettings?.('diagnostics')}
+                className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                <span>Diagnostik</span>
+              </button>
+            </div>
+          </div>
+        )}
 
-      {/* EDITORIAL ASYMMETRIC KLYX HUB MASTHEAD & FEATURED STAGE (Anti-AI Slop · OLED Obsidian + Album Accent) */}
+        {/* COMPACT MOOD & WEATHER + SONG MEMORY PIN EDITORIAL STRIP */}
+        {onSelectMoodActivity && homeFilter !== 'radio' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+            <MoodWeatherGreetingStrip
+              recentTracks={recentlyPlayed}
+              offlineIds={offlineIds}
+              onSelectMoodPreset={(query, mode) => {
+                triggerHaptic(6);
+                setSelectedQuickMood(query);
+                onSelectMoodActivity(query, mode);
+              }}
+              onDownloadTrack={_onDownloadTrack}
+            />
+            <SongMemoryPinInlineBar track={currentTrack || spotlightTrack} />
+          </div>
+        )}
+      </div>
+
+      {/* EDITORIAL ASYMMETRIC REFOURX HUB MASTHEAD & FEATURED STAGE (Translucent Obsidian over Dynamic Art Backdrop) */}
       {spotlightTrack && homeFilter !== 'radio' && (
         <section
           aria-label="ReFourX Editorial Hub"
@@ -908,14 +1023,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           {/* Left 7 cols: Asymmetric Editorial Lead Feature */}
           <div
-            className="lg:col-span-7 relative rounded-[24px] bg-[#101110] border p-5 sm:p-6 flex flex-col justify-between gap-5 overflow-hidden transition-colors"
+            className="lg:col-span-7 relative rounded-[24px] bg-[#101210]/78 backdrop-blur-xl border p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden transition-colors"
             style={{
-              borderColor: `rgba(${albumAccentRgb}, 0.26)`,
-              backgroundImage: `radial-gradient(circle at 92% 12%, rgba(${albumAccentRgb}, 0.14), transparent 52%)`,
+              borderColor: `rgba(${albumAccentRgb}, 0.28)`,
+              backgroundImage: `radial-gradient(circle at 92% 12%, rgba(${albumAccentRgb}, 0.16), transparent 55%)`,
             }}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.16em] text-white/55">
                   <span
                     className="w-1.5 h-1.5 rounded-full"
@@ -927,7 +1042,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span>·</span>
                   <span>{psychState.preferredBpm} BPM</span>
                 </div>
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F6F6F3] leading-[1.08] truncate">
+                <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#F6F6F3] leading-tight truncate">
                   {t.greetingPrefix}, {listenerName}
                 </h1>
               </div>
@@ -940,7 +1055,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     onGoExplore();
                   }}
                   aria-label="Eksplorasi cepat"
-                  className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11.5px] font-semibold text-white/85 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] text-[11px] font-semibold text-white/90 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Compass className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{t.navSearch}</span>
@@ -953,7 +1068,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       onOpenProfile();
                     }}
                     aria-label="Buka profil"
-                    className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] overflow-hidden flex items-center justify-center text-xs font-bold text-white cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.12] overflow-hidden flex items-center justify-center text-xs font-bold text-white cursor-pointer"
                   >
                     {userAvatarUrl ? (
                       <img
@@ -970,8 +1085,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-4 pt-1">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#090909] border border-white/10 shrink-0 shadow-xl">
+            <div className="flex items-center gap-3.5">
+              <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#090909] border border-white/15 shrink-0 shadow-2xl">
                 <TrackArtwork
                   track={spotlightTrack}
                   extraDataSaver={extraDataSaver}
@@ -980,16 +1095,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="w-full h-full object-cover"
                 />
               </div>
-              <div className="min-w-0 flex-1 space-y-2">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/50 block">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/55 block">
                   {currentTrack?.id === spotlightTrack.id
                     ? t.nowPlayingTitle
                     : t.featuredTitle}
                 </span>
-                <p className="font-display text-lg sm:text-xl font-bold text-white truncate leading-tight">
+                <p className="font-display text-base sm:text-lg font-bold text-white truncate leading-tight">
                   {spotlightTrack.title}
                 </p>
-                <p className="text-xs text-white/60 truncate">{spotlightTrack.artist}</p>
+                <p className="text-xs text-white/65 truncate">{spotlightTrack.artist}</p>
                 <div className="flex items-center gap-2 pt-0.5">
                   <button
                     type="button"
@@ -998,7 +1113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       if (currentTrack?.id === spotlightTrack.id) onTogglePlayPause();
                       else onPlayTrack(spotlightTrack, recommendedTracks);
                     }}
-                    className="h-9 px-4 rounded-full bg-[#F6F6F3] hover:bg-white text-[#0B0C0B] text-xs font-extrabold inline-flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
+                    className="h-8 px-3.5 rounded-full bg-[#F6F6F3] hover:bg-white text-[#0B0C0B] text-xs font-extrabold inline-flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
                   >
                     {currentTrack?.id === spotlightTrack.id && isPlaying ? (
                       <Pause className="w-3.5 h-3.5 fill-current" />
@@ -1013,7 +1128,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     type="button"
                     onClick={() => onOpenContextMenu(spotlightTrack)}
                     aria-label="Opsi lagu unggulan"
-                    className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-white/75 flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] text-white/80 flex items-center justify-center cursor-pointer"
                   >
                     <MoreHorizontal className="w-4 h-4" />
                   </button>
@@ -1022,19 +1137,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Right 5 cols: Tactile Quick-Play Stack & Mood Strip */}
-          <div className="lg:col-span-5 rounded-[24px] bg-[#101110] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+          {/* Right 5 cols: Tactile Quick-Play Stack */}
+          <div className="lg:col-span-5 rounded-[24px] bg-[#101210]/78 backdrop-blur-xl border border-white/[0.09] p-3.5 flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between px-1">
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.15em] text-white/50">
+              <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-white/55">
                 Putar Cepat · Editorial
               </span>
-              <span className="font-mono text-[10.5px] text-white/40">
+              <span className="font-mono text-[10px] text-white/45">
                 {formatUpdatedAgo(updatedAt) || (fromCache ? 'Cache' : 'Langsung')}
               </span>
             </div>
 
             <div className="divide-y divide-white/[0.06]">
-              {quickPicks.slice(0, 4).map((track, idx) => {
+              {quickPicks.slice(0, 3).map((track, idx) => {
                 const active = currentTrack?.id === track.id;
                 return (
                   <button
@@ -1049,12 +1164,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       e.preventDefault();
                       onOpenContextMenu(track);
                     }}
-                    className="w-full py-2 px-1 flex items-center gap-3 text-left hover:bg-white/[0.04] rounded-lg transition-colors cursor-pointer group"
+                    className="w-full py-1.5 px-1 flex items-center gap-2.5 text-left hover:bg-white/[0.04] rounded-lg transition-colors cursor-pointer group"
                   >
-                    <span className="font-mono text-[11px] text-white/35 w-5 text-center shrink-0">
+                    <span className="font-mono text-[11px] text-white/35 w-4 text-center shrink-0">
                       0{idx + 1}
                     </span>
-                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#090909] shrink-0">
+                    <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#090909] shrink-0">
                       <TrackArtwork
                         track={track}
                         extraDataSaver={extraDataSaver}
@@ -1066,7 +1181,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-[13px] font-semibold truncate ${
+                        className={`text-[12.5px] font-semibold truncate ${
                           active ? 'text-[#C4F135]' : 'text-[#F5F5F2]'
                         }`}
                       >
@@ -1074,31 +1189,89 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </p>
                       <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
                     </div>
-                    <span className="font-mono text-[10.5px] text-white/40 tabular-nums shrink-0">
+                    <span className="font-mono text-[10.5px] text-white/40 tabular-nums shrink-0 pr-1">
                       {formatDuration(track.duration)}
                     </span>
                   </button>
                 );
               })}
             </div>
+          </div>
+        </section>
+      )}
 
-            {onSelectMoodActivity && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-                {MOOD_ACTIVITIES.slice(0, 5).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(5);
-                      onSelectMoodActivity(m.query, m.mode);
-                    }}
-                    className="shrink-0 h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-medium text-white/75 hover:text-white cursor-pointer"
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            )}
+      {/* VISUAL MOOD CARDS WITH 3-ALBUM REAL-TRACK MINI-COLLAGE & SMOOTH ZOOM */}
+      {onSelectMoodActivity && homeFilter !== 'radio' && (
+        <section aria-label="Suasana & Mood Visual" className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight text-white">
+              Pilih Mood Visual
+            </h2>
+            <span className="font-mono text-[10.5px] text-white/45 uppercase tracking-wider">
+              Kolase Album Asli
+            </span>
+          </div>
+          <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0">
+            {visualMoodCollages.map(({ mood, tracks: collageTracks }) => {
+              const isSelected = selectedQuickMood === mood.query;
+              return (
+                <button
+                  key={mood.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedQuickMood(mood.query);
+                    onSelectMoodActivity(mood.query, mood.mode);
+                  }}
+                  className={`group relative snap-start shrink-0 w-[156px] sm:w-[174px] h-[82px] rounded-2xl overflow-hidden border text-left cursor-pointer transition-all duration-200 active:scale-[0.98] ${
+                    isSelected
+                      ? 'border-[#C4F135] ring-1 ring-[#C4F135]/60'
+                      : 'border-white/[0.1] hover:border-white/25'
+                  }`}
+                >
+                  {/* 3-Album Real-Track Mini-Collage Background */}
+                  <div className="absolute inset-0 grid grid-cols-3 gap-[1.5px] bg-[#0B0F0C] transition-transform duration-300 ease-out group-hover:scale-108">
+                    {[0, 1, 2].map((slot) => {
+                      const tr = collageTracks[slot];
+                      return tr ? (
+                        <div key={`${mood.id}-art-${slot}`} className="w-full h-full overflow-hidden bg-[#141714]">
+                          <TrackArtwork
+                            track={tr}
+                            extraDataSaver={extraDataSaver}
+                            size="sm"
+                            className="w-full h-full object-cover rounded-none"
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          key={`${mood.id}-ph-${slot}`}
+                          className="w-full h-full"
+                          style={{
+                            background: `linear-gradient(135deg, ${mood.accent}33, #0B0F0C)`,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Rich Obsidian Scrim for Crisp Typography */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F0C]/92 via-[#0B0F0C]/55 to-[#0B0F0C]/25 group-hover:via-[#0B0F0C]/45 transition-colors" />
+
+                  <div className="relative z-10 h-full p-2.5 flex flex-col justify-between">
+                    <span
+                      className="w-2 h-2 rounded-full shadow-sm"
+                      style={{ backgroundColor: mood.accent }}
+                    />
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-white leading-tight truncate">
+                        {mood.label}
+                      </p>
+                      <p className="text-[10.5px] text-white/65 truncate">{mood.tagline}</p>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

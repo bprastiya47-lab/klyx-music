@@ -1,3 +1,5 @@
+import { detectCurhatInput, type CurhatCategory } from './curhatEngine';
+
 export type VoiceCommandLanguage = 'id-ID' | 'en-US';
 
 export type VoiceIntentType =
@@ -16,6 +18,7 @@ export type VoiceIntentType =
   | 'search'
   | 'play_playlist'
   | 'play_mood'
+  | 'curhat'
   | 'wake_only'
   | 'unknown';
 
@@ -29,6 +32,7 @@ export interface ParsedVoiceIntent {
   playlistName?: string;
   moodKey?: 'santai' | 'semangat' | 'fokus' | 'galau' | 'tidur' | 'pesta';
   moodQuery?: string;
+  curhatCategory?: CurhatCategory;
   isOfflineCapable: boolean;
 }
 
@@ -287,6 +291,19 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
   // 13. Plain Play / Resume (offline)
   if (/^(?:play|putar|lanjutkan|resume|mulai|putar\s+lagu|play\s+music)$/i.test(lower)) {
     return { ...base, type: 'play', isOfflineCapable: true };
+  }
+
+  // 14. 100% Local Empathetic Curhat & Friendly Companion Chat (ID & EN)
+  const curhat = detectCurhatInput(cmd, language);
+  if (curhat.isCurhat) {
+    return {
+      ...base,
+      language: curhat.language,
+      type: 'curhat',
+      curhatCategory: curhat.category,
+      query: cmd,
+      isOfflineCapable: true,
+    };
   }
 
   return {

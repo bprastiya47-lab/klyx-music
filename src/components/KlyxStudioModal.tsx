@@ -90,6 +90,11 @@ import {
   type StudioTrackItem,
 } from '../services/studioRenderer';
 import {
+  ensureValidCanvasSize,
+  STUDIO_DEFAULT_CANVAS_HEIGHT,
+  STUDIO_DEFAULT_CANVAS_WIDTH,
+} from '../services/studioCanvasGuard';
+import {
   BEAT_SYNC_EFFECTS,
   BODY_MOTION_FILTERS,
   buildPseudoWaveform,
@@ -101,8 +106,8 @@ import {
   formatClipTime,
   getLyricPreviewAt,
   getVideoExportCanvasDimensions,
+  ALL_REELS_TEMPLATES,
   MOTION_LYRIC_STYLES,
-  REELS_TEMPLATES,
   renderReelsVideoFrame,
   SCENE_TRANSITIONS,
   type BeatSyncEffectId,
@@ -342,6 +347,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
       (elapsedMs = 0) => {
         const canvas = canvasRef.current;
         if (!canvas || recordingVideo) return;
+        ensureValidCanvasSize(canvas, canvas.width || STUDIO_DEFAULT_CANVAS_WIDTH, canvas.height || STUDIO_DEFAULT_CANVAS_HEIGHT);
         const L = liveRef.current;
         const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
         const containerSize = containerSizeRef.current;
@@ -471,7 +477,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
               },
               elapsedSec * 1000
             );
-          } else if (live || L.videoReady) {
+          } else {
             renderStudioPosterToCanvas(
               canvas,
               {
@@ -525,6 +531,8 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
     return (
       <canvas
         ref={canvasRef}
+        width={STUDIO_DEFAULT_CANVAS_WIDTH}
+        height={STUDIO_DEFAULT_CANVAS_HEIGHT}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -603,6 +611,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     for (const tr of availableTracks) {
       if (!map.has(tr.id)) map.set(tr.id, tr);
     }
+    if (map.size < 4) {
+      for (const tr of BUILTIN_STUDIO_TRACKS) {
+        if (!map.has(tr.id)) map.set(tr.id, tr);
+        if (map.size >= 4) break;
+      }
+    }
     return Array.from(map.values());
   }, [availableTracks, currentTrack, pickedStudioTracks]);
 
@@ -623,11 +637,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
 
   const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'ReFourX Audio';
   const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar ReFourX';
+  const [nameplateText, setNameplateText] = useState('');
   const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 4).join('\n'));
   const [cardFormat, setCardFormat] = useState<StudioCardFormat>('glass');
-  const [layoutPreset, setLayoutPreset] = useState<StudioLayoutPresetId>('hero-center');
+  const [layoutPreset, setLayoutPreset] = useState<StudioLayoutPresetId>('four-corners-3d');
   const [cardTransforms, setCardTransforms] = useState<StudioCardTransform[]>(() =>
-    getDefaultCardTransforms('hero-center', '9:16', 1)
+    getDefaultCardTransforms('four-corners-3d', '9:16', 4)
   );
   const [selectedCardIndex, setSelectedCardIndex] = useState(0);
   const [activeSnapGuides, setActiveSnapGuides] = useState<{
@@ -1215,6 +1230,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         refineStrokes,
         externalCutoutCanvas: videoReady || forExport ? null : cachedPhotoCutout,
         stamps,
+        nameplateText: nameplateText.trim() || undefined,
       };
     },
     [
@@ -1235,6 +1251,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       filmLut,
       layoutPreset,
       motionLyricStyle,
+      nameplateText,
       parsedLines,
       photoImg,
       refineStrokes,
@@ -1866,8 +1883,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         reelsTemplate !== 'poster-3d'
           ? getVideoExportCanvasDimensions(videoAspect)
           : getStudioExportDimensions(aspect);
-      canvas.width = dims.width;
-      canvas.height = dims.height;
+      ensureValidCanvasSize(canvas, dims.width, dims.height);
 
       // Prepare audio source ONLY when "Dengan lagu" is selected (R14, R15, R16)
       if (includeAudio) {
@@ -2024,6 +2040,13 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           ? `Merekam ${dims.width}×${dims.height} ${targetFps}FPS + audio · ${Math.round(lenSec)} detik...`
           : `Merekam ${dims.width}×${dims.height} ${targetFps}FPS (tanpa lagu) · ${Math.round(lenSec)} detik...`
       );
+
+      // Render frame 0 synchronously before MediaRecorder starts so HD export is never blank
+      if (reelsTemplate !== 'poster-3d') {
+        renderReelsVideoFrame(canvas, reelsExportConfig, 0);
+      } else {
+        renderStudioPosterToCanvas(canvas, exportConfig, 0);
+      }
 
       // 1-second timeslice keeps memory bounded on 60s exports (R17)
       recorder.start(1000);
@@ -2557,13 +2580,18 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Studio Mode / Motion Preset (Poster 3D · iOS Lockscreen · 3D IDE Code · Reels Klip) */}
+          {/* 3. Studio Mode / Motion Preset (14 Presets: 3 Reference + Reels + 10 Viral) */}
           <div className="space-y-1.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
-              Mode Studio &amp; Preset
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {REELS_TEMPLATES.map((tpl) => {
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+                Mode Studio &amp; Preset
+              </p>
+              <span className="text-[10px] font-semibold text-[#B8F21D]">
+                {ALL_REELS_TEMPLATES.length} Preset
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 max-h-[248px] overflow-y-auto pr-1">
+              {ALL_REELS_TEMPLATES.map((tpl) => {
                 const active = reelsTemplate === tpl.id;
                 return (
                   <button
@@ -2593,6 +2621,27 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                 );
               })}
             </div>
+            {reelsTemplate === 'poster-3d' && (
+              <div className="pt-1.5 flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={nameplateText}
+                  onChange={(e) => setNameplateText(e.target.value)}
+                  maxLength={24}
+                  placeholder={`Nameplate (${activeStudioArtist.slice(0, 14)})`}
+                  className="flex-1 min-w-0 h-8 rounded-lg bg-[#090909] border border-white/[0.12] px-2.5 text-[11px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#B8F21D]"
+                />
+                {photoImg && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoImg(null)}
+                    className="h-8 px-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-[10.5px] font-semibold text-white/85 whitespace-nowrap cursor-pointer"
+                  >
+                    Avatar Default
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 4. Song Section / Segment Chopper + Duration + Play Part */}

@@ -21,6 +21,7 @@ import {
   saveSongMemoryPin,
   type MoodWeatherPreset,
 } from './smartDiscoveryEngine';
+import { TrackArtwork } from '../../../components/TrackArtwork';
 
 /**
  * Warm Obsidian Editorial Mood & Weather 1-Tap Strip + Opt-in Predictive Wi-Fi Top-10 Cache
@@ -83,48 +84,52 @@ export const MoodWeatherGreetingStrip: React.FC<{
   return (
     <section
       aria-label="Sapaan Mood dan Cuaca"
-      className="border-y border-white/[0.09] py-5 space-y-4"
+      className="rounded-2xl border border-white/[0.08] bg-[#111512]/80 backdrop-blur-md px-3.5 py-2.5 flex flex-col gap-2"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-xs text-[#A1A8A3] flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#C4F135]/12 border border-[#C4F135]/25 flex items-center justify-center shrink-0">
             {activePreset.id === 'hujan-sore' ? (
-              <CloudRain className="w-3.5 h-3.5 text-[#C4F135]" />
+              <CloudRain className="w-4 h-4 text-[#C4F135]" />
             ) : (
-              <Sun className="w-3.5 h-3.5 text-[#C4F135]" />
+              <Sun className="w-4 h-4 text-[#C4F135]" />
             )}
-            <span>{activePreset.weatherLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span>Kurasi 1-Ketuk</span>
-          </p>
-          <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F7F4] [text-wrap:balance]">
-            {activePreset.title}
-          </h2>
-          <p className="text-sm text-[#A1A8A3] max-w-xl">{activePreset.subtitle}</p>
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#A1A8A3]">
+              <span className="truncate">{activePreset.weatherLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#C4F135] shrink-0">Kurasi 1-Ketuk</span>
+            </div>
+            <p className="text-[13px] font-semibold text-[#F4F7F4] truncate leading-tight">
+              {activePreset.title}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            disabled={cachingNow}
-            onClick={() => void handleToggleWifiCache()}
-            className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              wifiOptIn
-                ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                : 'bg-[#151B16] text-[#F4F7F4] border-white/[0.12] hover:border-white/[0.25]'
-            }`}
-          >
-            <Wifi className="w-3.5 h-3.5" />
-            <span>{wifiOptIn ? 'Auto-Cache Wi-Fi: Aktif' : 'Auto-Cache Top 10 Wi-Fi'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={cachingNow}
+          onClick={() => void handleToggleWifiCache()}
+          className={`h-8 px-3 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            wifiOptIn
+              ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
+              : 'bg-white/[0.04] text-[#F4F7F4] border-white/[0.12] hover:border-white/[0.25]'
+          }`}
+        >
+          <Wifi className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">
+            {wifiOptIn ? 'Auto-Cache Wi-Fi: Aktif' : 'Auto-Cache Top 10'}
+          </span>
+          <span className="sm:hidden">{wifiOptIn ? 'Wi-Fi ON' : 'Top 10'}</span>
+        </button>
       </div>
 
       {wifiStatus && (
-        <p className="text-xs font-mono tabular-nums text-[#A1A8A3]">{wifiStatus}</p>
+        <p className="text-[11px] font-mono tabular-nums text-[#A1A8A3]">{wifiStatus}</p>
       )}
 
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         {MOOD_WEATHER_GREETINGS.map((preset) => {
           const selected = preset.id === activeId;
           return (
@@ -132,10 +137,10 @@ export const MoodWeatherGreetingStrip: React.FC<{
               key={preset.id}
               type="button"
               onClick={() => handleSelectMood(preset)}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+              className={`h-7 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                 selected
                   ? 'bg-[#1E2620] text-[#C4F135] border-[#C4F135]/50'
-                  : 'bg-transparent text-[#A1A8A3] border-white/[0.08] hover:text-[#F4F7F4] hover:border-white/[0.18]'
+                  : 'bg-transparent text-[#A1A8A3] border-white/[0.07] hover:text-[#F4F7F4] hover:border-white/[0.18]'
               }`}
             >
               {preset.title}
@@ -269,33 +274,42 @@ export const SongMemoryPinInlineBar: React.FC<{
   };
 
   return (
-    <div className="border border-white/[0.09] bg-[#151B16] rounded-xl px-4 py-3 flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Bookmark className="w-4 h-4 text-[#C4F135] shrink-0" />
+    <div className="border border-white/[0.08] bg-[#111512]/80 backdrop-blur-md rounded-2xl px-3 py-2 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="relative w-8 h-8 rounded-lg overflow-hidden bg-[#090909] border border-white/[0.1] shrink-0">
+            <TrackArtwork track={track} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
+            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#0B0F0C] flex items-center justify-center">
+              <Bookmark className="w-2.5 h-2.5 text-[#C4F135]" />
+            </span>
+          </div>
           <div className="min-w-0">
-            <p className="text-xs text-[#A1A8A3] truncate">
-              Song Memory Pin · {track.title}
+            <p className="text-[10.5px] text-[#A1A8A3] truncate leading-tight">
+              Kenangan Lagu · <span className="text-white/80 font-medium">{track.title}</span>
             </p>
-            {savedPin && !editing && (
-              <p className="text-sm text-[#F4F7F4] truncate">{savedPin}</p>
+            {savedPin && !editing ? (
+              <p className="text-xs font-medium text-[#F4F7F4] truncate leading-tight mt-0.5">{savedPin}</p>
+            ) : (
+              <p className="text-[11px] text-white/45 truncate leading-tight mt-0.5">
+                Simpan catatan momen pribadi untuk lagu ini
+              </p>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="min-h-[36px] px-3 rounded-lg border border-white/[0.12] text-xs font-medium text-[#F4F7F4] hover:border-[#C4F135]/60 cursor-pointer whitespace-nowrap"
+            className="h-8 px-2.5 rounded-lg border border-white/[0.12] bg-white/[0.04] text-[11px] font-semibold text-[#F4F7F4] hover:border-[#C4F135]/60 cursor-pointer whitespace-nowrap"
           >
-            {editing ? 'Batal' : savedPin ? 'Ubah Catatan' : 'Sematkan Kenangan'}
+            {editing ? 'Batal' : savedPin ? 'Ubah' : 'Sematkan'}
           </button>
           {savedPin && !editing && (
             <button
               type="button"
               onClick={handleDelete}
               aria-label="Hapus Song Memory Pin"
-              className="min-h-[36px] min-w-[36px] rounded-lg border border-white/[0.1] flex items-center justify-center text-[#A1A8A3] hover:text-rose-400 cursor-pointer"
+              className="h-8 w-8 rounded-lg border border-white/[0.1] flex items-center justify-center text-[#A1A8A3] hover:text-rose-400 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -311,12 +325,12 @@ export const SongMemoryPinInlineBar: React.FC<{
             onChange={(e) => setNote(e.target.value)}
             maxLength={240}
             placeholder="Tulis kenangan pribadi untuk lagu ini..."
-            className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#0B0F0C] border border-white/[0.12] text-sm text-[#F4F7F4] placeholder:text-[#717A74] focus:outline-none focus:border-[#C4F135]"
+            className="flex-1 h-9 px-3 rounded-lg bg-[#0B0F0C] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#717A74] focus:outline-none focus:border-[#C4F135]"
           />
           <button
             type="submit"
             disabled={!note.trim()}
-            className="min-h-[40px] px-4 rounded-lg bg-[#C4F135] disabled:opacity-40 text-[#0B0F0C] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="h-9 px-3.5 rounded-lg bg-[#C4F135] disabled:opacity-40 text-[#0B0F0C] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             Simpan Pin
           </button>

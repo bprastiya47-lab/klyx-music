@@ -94,10 +94,14 @@ export function buildVoiceConfirmationText(
       return isEn
         ? `Playing ${ctx.moodKey || 'curated'} mood music.`
         : `Memutar lagu mood ${ctx.moodKey || 'pilihan'}.`;
+    case 'curhat':
+      return isEn
+        ? 'I am right here listening. Let me play something comforting for you.'
+        : 'X di sini kok buat dengerin kamu. Biar X puterin lagu yang pas buat nemenin ya.';
     default:
       return isEn
         ? 'Sorry, I did not catch that command.'
-        : 'Maaf, perintah belum dikenali. Coba ucapkan lanjut, jeda, atau putar lagu.';
+        : 'Maaf, perintah belum dikenali. Coba ucapkan lanjut, jeda, atau cerita ke X.';
   }
 }
 
@@ -161,8 +165,8 @@ export function speakVoiceFeedback(
       const voice = selectPreferredVoice(lang);
       if (voice) utterance.voice = voice;
 
-      // Safety timer in case mobile Safari/WebView drops onend
-      const maxMs = Math.min(7500, Math.max(2200, text.length * 85));
+      // Safety timer in case mobile Safari/WebView drops onend (supports warm curhat replies up to 14.5s)
+      const maxMs = Math.min(14500, Math.max(2400, text.length * 95));
       const guard = window.setTimeout(done, maxMs);
 
       utterance.onstart = () => {
