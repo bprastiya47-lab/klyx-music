@@ -27,6 +27,7 @@ interface QueueDrawerProps {
   refreshingSmartQueue?: boolean;
   onRefreshSmartQueue?: () => void;
   onToast?: (msg: string) => void;
+  onUndoToast?: (msg: string, onUndo: () => void) => void;
   onClose: () => void;
 }
 
@@ -39,6 +40,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   refreshingSmartQueue = false,
   onRefreshSmartQueue,
   onToast,
+  onUndoToast,
   onClose,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -209,7 +211,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic(6);
+                const removed = track;
                 player.removeFromQueue(idx);
+                onUndoToast?.(`"${removed.title}" dihapus dari antrean.`, () => {
+                  player.playNextInQueue(removed);
+                });
               }}
               aria-label={`Hapus ${track.title} dari antrean`}
               className="w-7 h-7 rounded-full hover:bg-white/[0.12] flex items-center justify-center text-white/45 hover:text-[#FFFFFF] cursor-pointer"

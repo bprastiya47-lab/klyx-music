@@ -35,7 +35,6 @@ import {
 import {
   computeVerseLoopBounds,
   deleteVocabFlashcard,
-  LANGUAGE_PRACTICE_SPEEDS,
   loadVocabDeck,
   lookupLyricWordMeaning,
   markVocabReviewed,
@@ -44,6 +43,14 @@ import {
   type VocabFlashcard,
   type WordMeaningLookup,
 } from '../services/lyrics/bilingualEngine';
+import { saveUserTrackLyrics } from '../services/lyrics/lyricsStore';
+import {
+  computeBpmAutoScrollPxPerSec,
+  getPianoChordDiagram,
+  oneClickPasteAutoSyncFromUrl,
+  V9_SPEED_TRAINER_PRESETS,
+} from '../features/v9/learning/chordAndLanguageTrainer';
+import { PianoChordDiagramSvg } from '../features/v9/learning/PianoChordDiagramSvg';
 import {
   buildKaraokeLinesFromLyrics,
   computeCapoFret,
@@ -64,6 +71,12 @@ import {
   formatOffsetLabel,
   isLikelyRemixTrack,
 } from '../services/lyricsEngine';
+import {
+  deleteSongMemoryPin,
+  getSongMemoryPin,
+  saveSongMemoryPin,
+  type SongMemoryPin,
+} from '../player/dspPro';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 
@@ -252,6 +265,13 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   const [chordMode, setChordMode] = useState(false);
   const [transpose, setTranspose] = useState(initialTranspose);
   const [selectedChord, setSelectedChord] = useState<string | null>(null);
+  const [chordInstrument, setChordInstrument] = useState<'guitar' | 'piano'>('guitar');
+  const [bpmAutoScroll, setBpmAutoScroll] = useState(false);
+  const [sideBySideBilingual, setSideBySideBilingual] = useState(false);
+  const [pastedLyricsDraft, setPastedLyricsDraft] = useState('');
+  const [autoSyncBusy, setAutoSyncBusy] = useState(false);
+  const [locallySyncedLrc, setLocallySyncedLrc] = useState<string | null>(null);
+  const lyricsStreamRef = useRef<HTMLDivElement | null>(null);
   const [showTranslation, setShowTranslation] = useState(false);
   const [translationLang, setTranslationLang] = useState<'id' | 'en'>('id');
   const [showRomanization, setShowRomanization] = useState(false);
@@ -268,6 +288,11 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   // Study Mode (Pomodoro 25/5 + Ambience Synth + Social Notification Blocker)
   const [studyPanelOpen, setStudyPanelOpen] = useState(false);
   const [studyStatus, setStudyStatus] = useState<StudyModeStatus>(() => getStudyModeStatus());
+
+  // Song Memory Pin (personal note pinned directly to the active track)
+  const [memoryPin, setMemoryPin] = useState<SongMemoryPin | null>(null);
+  const [memoryPinOpen, setMemoryPinOpen] = useState(false);
+  const [memoryPinDraft, setMemoryPinDraft] = useState('');
 
   useEffect(() => {
     return subscribeStudyMode(setStudyStatus);
@@ -341,6 +366,12 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     setManualSearchFeedback(null);
     setAbLoop(null);
     setTappedWordInfo(null);
+    setLocallySyncedLrc(null);
+    setPastedLyricsDraft('');
+    const existingPin = getSongMemoryPin(track.id);
+    setMemoryPin(existingPin);
+    setMemoryPinDraft(existingPin?.note || '');
+    setMemoryPinOpen(false);
   }, [open, track]);
 
   useEffect(() => {
@@ -351,8 +382,34 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
 
   const karaokeLines = useMemo(() => {
     if (!track) return [];
-    return buildKaraokeLinesFromLyrics(player.lyrics, player.duration, `${track.id}-${track.title}`);
-  }, [player.duration, player.lyrics, track]);
+    const effectiveLyrics = locallySyncedLrc
+      ? {
+          ...(player.lyrics || { plain: null, instrumental: false, source: 'user-paste' }),
+          rawLrc: locallySyncedLrc,
+          synced: locallySyncedLrc
+            .split(/\r?\n/)
+            .map((ln) => {
+              const m = ln.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+              return m ? { time: Number(m[1]) * 60 + Number(m[2]), text: m[3] } : null;
+            })
+            .filter((x): x is { time: number; text: string } => Boolean(x && x.text)),
+        }
+      : player.lyrics;
+    return buildKaraokeLinesFromLyrics(effectiveLyrics, player.duration, `${track.id}-${track.title}`);
+  }, [locallySyncedLrc, player.duration, player.lyrics, track]);
+
+  // BPM-synchronized smooth auto-scroll for guitar/piano chord playing
+  useEffect(() => {
+    if (!open || !bpmAutoScroll || !player.isPlaying || userScrolling) return;
+    const el = lyricsStreamRef.current;
+    if (!el) return;
+    const timer = window.setInterval(() => {
+      const scrollable = Math.max(120, el.scrollHeight - el.clientHeight);
+      const pxPerSec = computeBpmAutoScrollPxPerSec(112, scrollable, player.duration || 180);
+      el.scrollTop = Math.min(scrollable, el.scrollTop + pxPerSec * 0.1);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [bpmAutoScroll, open, player.duration, player.isPlaying, userScrolling]);
 
   const effectiveLyricTime = computeEffectiveLyricTimeSec(liveTimeSec, player.lyricOffsetMs);
 
@@ -572,6 +629,22 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             type="button"
             onClick={() => {
               triggerHaptic(6);
+              setMemoryPinOpen((v) => !v);
+            }}
+            className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              memoryPin || memoryPinOpen
+                ? 'bg-[var(--klyx-accent-primary,#C4F135)]/20 border border-[var(--klyx-accent-primary,#C4F135)]/50 text-[var(--klyx-accent-primary,#C4F135)]'
+                : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+            }`}
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>{memoryPin ? 'Pin Memori ✓' : 'Pin Memori'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(6);
               setStudyPanelOpen((v) => !v);
             }}
             className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -669,6 +742,18 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
 
           {chordMode && (
             <div className="ml-auto inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-black/40 border border-white/10 text-xs font-mono">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setBpmAutoScroll((v) => !v);
+                }}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer ${
+                  bpmAutoScroll ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/70 hover:text-white'
+                }`}
+              >
+                Auto-Scroll BPM
+              </button>
               <span className="text-white/60">Nada</span>
               <button
                 type="button"
@@ -693,6 +778,71 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             </div>
           )}
         </div>
+
+        {/* Song Memory Pin Banner / Editor */}
+        {(memoryPinOpen || memoryPin) && (
+          <div className="max-w-3xl mx-auto w-full rounded-2xl bg-[#111513] border border-[var(--klyx-accent-primary,#C4F135)]/30 p-3 space-y-2">
+            {memoryPinOpen ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={memoryPinDraft}
+                  onChange={(e) => setMemoryPinDraft(e.target.value.slice(0, 200))}
+                  placeholder="Tulis catatan memori pribadi untuk lagu ini..."
+                  className="flex-1 min-w-[180px] h-8 px-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--klyx-accent-primary,#C4F135)]"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const saved = saveSongMemoryPin(track.id, memoryPinDraft);
+                      setMemoryPin(saved);
+                      setMemoryPinOpen(false);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    const saved = saveSongMemoryPin(track.id, memoryPinDraft);
+                    setMemoryPin(saved);
+                    setMemoryPinOpen(false);
+                  }}
+                  className="h-8 px-3 rounded-full bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+                >
+                  Simpan Pin
+                </button>
+                {memoryPin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteSongMemoryPin(track.id);
+                      setMemoryPin(null);
+                      setMemoryPinDraft('');
+                      setMemoryPinOpen(false);
+                    }}
+                    className="h-8 px-2.5 rounded-full bg-white/10 text-rose-300 text-[11px] font-semibold cursor-pointer"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            ) : (
+              memoryPin && (
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-white/85 italic truncate">
+                    &ldquo;{memoryPin.note}&rdquo;
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setMemoryPinOpen(true)}
+                    className="text-[11px] font-semibold text-[var(--klyx-accent-primary,#C4F135)] shrink-0 cursor-pointer"
+                  >
+                    Ubah Pin
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        )}
 
         {/* Language Learning Interactive Toolbar: A-B Verse Loop, Pitch-Preserved Tempo & Flashcards */}
         {languageLearnMode && (
@@ -728,7 +878,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               </button>
 
               <div className="inline-flex items-center rounded-full bg-white/[0.06] p-0.5 border border-white/10">
-                {LANGUAGE_PRACTICE_SPEEDS.map((spd) => (
+                {V9_SPEED_TRAINER_PRESETS.map((spd) => (
                   <button
                     key={spd}
                     type="button"
@@ -736,7 +886,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                       triggerHaptic(4);
                       player.setPlaybackRate(spd);
                     }}
-                    title="Perlambat tempo tanpa mengubah nada (pitch-preserved)"
+                    title="Ubah kecepatan tanpa mengubah nada (pitch-preserved 0.6x–1.25x)"
                     className={`px-2 py-0.5 rounded-full font-mono text-[10.5px] font-bold cursor-pointer ${
                       Math.abs(player.playbackRate - spd) < 0.02
                         ? 'bg-[#C4F135] text-[#0B0F0C]'
@@ -747,6 +897,22 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setSideBySideBilingual((v) => !v);
+                  setShowTranslation(true);
+                }}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer ${
+                  sideBySideBilingual
+                    ? 'bg-white text-[#0B0F0C] font-bold'
+                    : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
+                }`}
+              >
+                Bilingual Sejajar
+              </button>
             </div>
 
             <button
@@ -1021,6 +1187,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
 
       {/* Main Synced Word-by-Word Karaoke Lyrics Stream */}
       <div
+        ref={lyricsStreamRef}
         onWheel={handleManualScrollIntent}
         onTouchMove={handleManualScrollIntent}
         className="relative flex-1 overflow-y-auto px-5 sm:px-8 py-8 no-scrollbar"
@@ -1076,6 +1243,64 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               {manualSearchFeedback && (
                 <p className="text-xs text-amber-300">{manualSearchFeedback}</p>
               )}
+
+              {/* Feature 21: 1-Click Paste-to-Auto-Sync Lyrics (RMS Vocal Onset Detection) */}
+              {!player.lyrics?.instrumental && (
+                <div className="rounded-2xl bg-[#111612] border border-white/12 p-3.5 text-left space-y-2.5">
+                  <p className="text-xs font-bold text-[#F4F7F4]">
+                    Tempel Lirik Mentah → Auto-Sync Vokal 1-Klik
+                  </p>
+                  <textarea
+                    rows={4}
+                    value={pastedLyricsDraft}
+                    onChange={(e) => setPastedLyricsDraft(e.target.value)}
+                    placeholder="Tempel teks lirik lagu di sini (tanpa timestamp), sistem akan mendeteksi puncak vokal otomatis..."
+                    className="w-full rounded-xl bg-[#0B0F0C] border border-white/12 p-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#C4F135]"
+                  />
+                  <button
+                    type="button"
+                    disabled={autoSyncBusy || pastedLyricsDraft.trim().length < 8}
+                    onClick={async () => {
+                      triggerHaptic(8);
+                      setAutoSyncBusy(true);
+                      try {
+                        const syncedRes = await oneClickPasteAutoSyncFromUrl(pastedLyricsDraft, {
+                          audioUrl: player.getActiveAudioUrl(),
+                          durationSec: player.duration || 180,
+                        });
+                        if (syncedRes.lines.length > 0) {
+                          await saveUserTrackLyrics(
+                            track.id,
+                            player.duration || track.duration,
+                            {
+                              lines: syncedRes.lines,
+                              plainText: pastedLyricsDraft,
+                              syncedRaw: syncedRes.lrcText,
+                              origin: 'pasted-aligned',
+                              originLabel: 'Tempel & Auto-Sync Vokal',
+                              confidence: syncedRes.usedAudioEnergy ? 'high' : 'medium',
+                              isSynced: true,
+                              isApproximate: !syncedRes.usedAudioEnergy,
+                            }
+                          );
+                          setLocallySyncedLrc(syncedRes.lrcText);
+                          setManualSearchFeedback(
+                            syncedRes.usedAudioEnergy
+                              ? `Berhasil menyinkronkan ${syncedRes.lines.length} baris dari puncak energi vokal!`
+                              : `Berhasil menyinkronkan ${syncedRes.lines.length} baris otomatis!`
+                          );
+                        }
+                      } finally {
+                        setAutoSyncBusy(false);
+                      }
+                    }}
+                    className="w-full h-9 rounded-xl bg-[#C4F135] disabled:opacity-45 text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                  >
+                    {autoSyncBusy ? 'Mendeteksi Vokal & Menyinkronkan...' : 'Auto-Sync Timestamp 1-Klik'}
+                  </button>
+                </div>
+              )}
+
               <p className="text-xs text-white/45">
                 Kamu tetap bisa menandai momen favorit di bawah.
               </p>
@@ -1207,18 +1432,29 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     </p>
                   </div>
 
-                  {/* Phonetic Transliteration (Romaji / Pinyin / Korean / Arabic Romanization) */}
-                  {showRomanization && (line.romanization || romanizeLyricLine(line.text)) && (
-                    <p className="mt-1 text-xs sm:text-sm italic text-[#C4F135]/85 font-mono">
-                      {line.romanization || romanizeLyricLine(line.text)}
-                    </p>
-                  )}
-
-                  {/* Translation (ID / EN) */}
-                  {showTranslation && (
-                    <p className="mt-1 text-xs sm:text-sm text-white/60 leading-relaxed">
-                      {translateLyricLine(line.text, translationLang)}
-                    </p>
+                  {/* Phonetic Transliteration & Side-by-Side / Stacked Bilingual Translation */}
+                  {sideBySideBilingual && showTranslation ? (
+                    <div className="mt-2 pt-2 border-t border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm">
+                      <p className="italic text-[#C4F135]/90 font-mono">
+                        {line.romanization || romanizeLyricLine(line.text) || line.text}
+                      </p>
+                      <p className="text-white/75 leading-relaxed sm:text-right">
+                        {translateLyricLine(line.text, translationLang)}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {showRomanization && (line.romanization || romanizeLyricLine(line.text)) && (
+                        <p className="mt-1 text-xs sm:text-sm italic text-[#C4F135]/85 font-mono">
+                          {line.romanization || romanizeLyricLine(line.text)}
+                        </p>
+                      )}
+                      {showTranslation && (
+                        <p className="mt-1 text-xs sm:text-sm text-white/60 leading-relaxed">
+                          {translateLyricLine(line.text, translationLang)}
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               );
@@ -1453,27 +1689,56 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] text-white/55">Diagram Jari Gitar</p>
+                  <p className="text-[11px] text-white/55">
+                    {chordInstrument === 'guitar' ? 'Diagram Jari Gitar' : 'Diagram Tuts Piano'}
+                  </p>
                   <h3 className="font-display text-2xl font-bold text-[#FFFFFF]">
                     {activeChordDiagram.name}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedChord(null)}
-                  aria-label="Tutup diagram chord"
-                  className="w-8 h-8 rounded-full bg-white/10 text-white/80 flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <div className="inline-flex rounded-full bg-white/[0.07] p-0.5 border border-white/10 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setChordInstrument('guitar')}
+                      className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                        chordInstrument === 'guitar' ? 'bg-white text-[#090909] font-bold' : 'text-white/70'
+                      }`}
+                    >
+                      Gitar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChordInstrument('piano')}
+                      className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                        chordInstrument === 'piano' ? 'bg-white text-[#090909] font-bold' : 'text-white/70'
+                      }`}
+                    >
+                      Piano
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChord(null)}
+                    aria-label="Tutup diagram chord"
+                    className="w-8 h-8 rounded-full bg-white/10 text-white/80 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              <ChordDiagramSvg diagram={activeChordDiagram} />
-
-              <div className="flex items-center justify-between text-[11px] text-white/55 pt-1 border-t border-white/[0.08]">
-                <span>× Senar mati · ○ Lepas</span>
-                <span>Angka = Jari (1–4)</span>
-              </div>
+              {chordInstrument === 'guitar' ? (
+                <>
+                  <ChordDiagramSvg diagram={activeChordDiagram} />
+                  <div className="flex items-center justify-between text-[11px] text-white/55 pt-1 border-t border-white/[0.08]">
+                    <span>× Senar mati · ○ Lepas</span>
+                    <span>Angka = Jari (1–4)</span>
+                  </div>
+                </>
+              ) : (
+                <PianoChordDiagramSvg diagram={getPianoChordDiagram(activeChordDiagram.name)} />
+              )}
             </motion.div>
           </motion.div>
         )}

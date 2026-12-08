@@ -230,3 +230,4 @@ create policy "lingkar_select_discoverable" on public.lingkar_rooms
 drop policy if exists "quiz_host_manage" on public.quiz_sessions;
 create policy "quiz_host_manage" on public.quiz_sessions
   for all to authenticated using (auth.uid() = host_id) with check (auth.uid() = host_id);
+

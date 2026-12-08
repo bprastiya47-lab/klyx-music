@@ -647,6 +647,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const homeFilter = activeTopCategory;
   const [dismissedFestivalId, setDismissedFestivalId] = useState<string | null>(null);
   const [albumAccentRgb, setAlbumAccentRgb] = useState<string>('196, 241, 53');
+  const [selectedQuickMood, setSelectedQuickMood] = useState<string | null>(null);
 
   const festivalShelfSpec = useMemo<LazyShelfSpec | null>(
     () => (activeFestival ? buildFestivalShelfSpec(activeFestival) : null),
@@ -866,6 +867,59 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* QUICK MOOD CHECK-IN — 1-Tap Personal Mood Selector at Top of HomeView */}
+      {onSelectMoodActivity && homeFilter !== 'radio' && (
+        <section
+          aria-label="Quick Mood Check-In"
+          className="rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors"
+          style={{
+            backgroundColor: 'var(--klyx-surface-card, #141514)',
+            borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--klyx-accent-primary, #C4F135)' }}
+            />
+            <p className="text-xs font-semibold text-white/90 truncate">
+              {selectedQuickMood
+                ? `Suasana aktif: ${selectedQuickMood}`
+                : 'Quick Mood Check-In · Bagaimana suasanamu sekarang?'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'focus', label: 'Fokus', query: 'chill pop rnb instrumental focus', mode: 'all' as SearchFilterMode },
+              { id: 'chill', label: 'Santai', query: 'chill pop indie rnb vibes', mode: 'all' as SearchFilterMode },
+              { id: 'energy', label: 'Berenergi', query: 'upbeat pop electronic dance hits', mode: 'remix' as SearchFilterMode },
+              { id: 'night', label: 'Malam Tenang', query: 'soft calm acoustic night ballad', mode: 'acoustic' as SearchFilterMode },
+              { id: 'galau', label: 'Galau', query: 'lagu galau sedih pop indonesia populer', mode: 'all' as SearchFilterMode },
+            ].map((mood) => {
+              const active = selectedQuickMood === mood.label;
+              return (
+                <button
+                  key={mood.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedQuickMood(mood.label);
+                    onSelectMoodActivity(mood.query, mood.mode);
+                  }}
+                  className={`shrink-0 h-7 px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent'
+                      : 'bg-white/[0.05] hover:bg-white/[0.12] text-white/80 border-white/[0.08]'
+                  }`}
+                >
+                  {mood.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* EDITORIAL ASYMMETRIC KLYX HUB MASTHEAD & FEATURED STAGE (Anti-AI Slop · OLED Obsidian + Album Accent) */}

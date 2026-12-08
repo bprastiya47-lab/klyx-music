@@ -17,10 +17,12 @@ import { TrackContextMenu } from './components/TrackContextMenu';
 import { BRAND, isAcceptedNativeScheme } from './brand/brand';
 import { startVersionAutoCheck } from './services/autoUpdater';
 import {
+  applyFullAppFestivalTheme,
   hasBirthdayCelebratedThisYear,
   isBirthdayToday,
   markBirthdayCelebratedThisYear,
   resolveActiveFestivalTheme,
+  shouldEnableCelebrationParticles,
 } from './utils/festivalThemes';
 import {
   loadLastIntroVersion,
@@ -67,10 +69,15 @@ import {
 } from './types/music';
 import {
   applyAccentTheme,
+  applyNightComfortAttribute,
   loadAppPreferences,
   saveAppPreferences,
   type AppPreferences,
 } from './utils/appPreferences';
+import {
+  getLongTrackResumePosition,
+  saveLongTrackResumePosition,
+} from './player/dspPro';
 import {
   clearApiCache,
   dataTracker,
@@ -114,7 +121,20 @@ import {
   extractProfileMetaFromSession,
   supabase,
 } from './services/social/supabaseClient';
-import { TAKT_HUB_ICONS, type CommandAction } from './components/CommandPalette';
+import { TAKT_HUB_ICONS, type CommandAction } from './features/v9/core/commandTypes';
+import {
+  applyDynamicAlbumAppTheme,
+  enforceGlobalViewportLock,
+  evaluateSmartPowerAndNetworkState,
+  subscribeSmartPowerAndNetwork,
+} from './features/v9/core/themeAndPowerEngine';
+import {
+  loadCrashRecoverySnapshot,
+  markCleanSessionExit,
+  movePlaylistToTrash,
+  restorePlaylistFromTrash,
+  saveCrashRecoverySnapshot,
+} from './features/v9/core/ergonomicsEngine';
 
 // Perceptual performance: code-split secondary views & heavy modals
 const ArtistProfileView = lazy(() =>
@@ -304,6 +324,21 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => shouldShowOnboarding());
   const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
+  const [batteryState, setBatteryState] = useState<{ level: number | null; charging: boolean | null }>({
+    level: null,
+    charging: null,
+  });
+  const [undoToast, setUndoToast] = useState<{ message: string; onUndo: () => void } | null>(null);
+  const undoToastTimerRef = useRef<number | null>(null);
+
+  const showUndoToast = useCallback((message: string, onUndo: () => void) => {
+    if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
+    setUndoToast({ message, onUndo });
+    undoToastTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoToastTimerRef.current = null;
+    }, 5000);
+  }, []);
 
   const activeFestival = useMemo(
     () =>
@@ -322,6 +357,47 @@ export default function App() {
       simulateBirthdayActive,
       userProfile?.name,
     ]
+  );
+
+  // Pillar 1 & 3: Inject Full-App Celebration Theme tokens + Night Comfort Mode + Native StatusBar
+  useEffect(() => {
+    const nightDimmed = applyNightComfortAttribute(preferences.nightComfortMode ?? 'auto');
+    applyFullAppFestivalTheme(activeFestival, {
+      surfaceTheme: preferences.surfaceTheme,
+      nightDimmed,
+    });
+  }, [activeFestival, preferences.nightComfortMode, preferences.surfaceTheme]);
+
+  // Monitor battery & cellular network state for Smart Battery & Network Saver (v9 Feature 3)
+  const [networkSnapshot, setNetworkSnapshot] = useState<{
+    effectiveConnectionType: string | null;
+    downlinkMbps: number | null;
+    saveData: boolean;
+  }>({ effectiveConnectionType: null, downlinkMbps: null, saveData: false });
+
+  useEffect(() => {
+    enforceGlobalViewportLock();
+    return subscribeSmartPowerAndNetwork((snap) => {
+      setBatteryState({ level: snap.batteryLevel, charging: snap.batteryCharging });
+      setNetworkSnapshot({
+        effectiveConnectionType: snap.effectiveConnectionType,
+        downlinkMbps: snap.downlinkMbps,
+        saveData: snap.saveData,
+      });
+    });
+  }, []);
+
+  const smartPowerDecision = useMemo(
+    () =>
+      evaluateSmartPowerAndNetworkState({
+        batteryLevel: batteryState.level,
+        batteryCharging: batteryState.charging,
+        effectiveConnectionType: networkSnapshot.effectiveConnectionType,
+        downlinkMbps: networkSnapshot.downlinkMbps,
+        saveData: networkSnapshot.saveData,
+        userPreferredQuality: preferences.audioQuality,
+      }),
+    [batteryState.charging, batteryState.level, networkSnapshot, preferences.audioQuality]
   );
 
   // Automatic once-per-year birthday celebration trigger
@@ -743,9 +819,14 @@ export default function App() {
     [buildSmartQueueContext, showToast]
   );
 
+  const effectiveStreamingQuality =
+    preferences.smartBatteryNetworkSaver !== false
+      ? smartPowerDecision.recommendedQuality
+      : preferences.audioQuality;
+
   const player = useAudioPlayer({
-    extraDataSaver,
-    audioQuality: preferences.audioQuality,
+    extraDataSaver: extraDataSaver || (preferences.smartBatteryNetworkSaver !== false && smartPowerDecision.saverActive),
+    audioQuality: effectiveStreamingQuality,
     crossfadeSec: preferences.crossfadeSec,
     skipSilenceEnabled: preferences.skipSilenceEnabled,
     loadTimeoutSec: preferences.loadTimeoutSec,
@@ -754,6 +835,43 @@ export default function App() {
     onTrackStarted: handleTrackStarted,
     onQueueEnded: handleQueueEnded,
   });
+
+  // Feature 2: Dynamic Album-Art Full-App Theme when mode === 'album-dynamic'
+  useEffect(() => {
+    if (preferences.festivalThemePreview === 'album-dynamic') {
+      applyDynamicAlbumAppTheme(player.ambientColor);
+    }
+  }, [player.ambientColor, preferences.festivalThemePreview]);
+
+  // Feature 7: Crash Auto-Recovery (periodic checkpoint + pagehide clean exit + startup restore)
+  useEffect(() => {
+    if (!savedSession) {
+      const recovered = loadCrashRecoverySnapshot();
+      if (recovered && !recovered.cleanExit && recovered.positionSec > 3) {
+        setSavedSession({
+          track: recovered.currentTrack,
+          positionSec: recovered.positionSec,
+          queue: recovered.queue,
+          savedAt: recovered.savedAt,
+        });
+      }
+    }
+    const onPageHide = () => markCleanSessionExit();
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, []);
+
+  useEffect(() => {
+    if (!player.currentTrack) return;
+    saveCrashRecoverySnapshot({
+      currentTrack: player.currentTrack,
+      queue: player.queue,
+      queueIndex: player.queueIndex,
+      positionSec: player.currentTime,
+      wasPlaying: player.isPlaying,
+      cleanExit: false,
+    });
+  }, [player.currentTrack, player.currentTime, player.isPlaying, player.queue, player.queueIndex]);
 
   // Infinite Personalized Smart Queue: whenever remaining tracks <= 2 (or initial single-track play),
   // continuously fetch & append 8-10 unique real tracks (NEVER inside a Playlist/Offline Deck!).
@@ -1629,16 +1747,64 @@ export default function App() {
 
   const handleRemoveTrackFromPlaylist = useCallback(
     (playlistId: string, trackId: string) => {
+      let removedTrack: Track | null = null;
+      let removedIdx = -1;
+      let targetPlaylistName = '';
       updatePlaylists((prev) =>
-        prev.map((pl) =>
-          pl.id === playlistId
-            ? { ...pl, tracks: pl.tracks.filter((t) => t.id !== trackId), updatedAt: Date.now() }
-            : pl
-        )
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const idx = pl.tracks.findIndex((t) => t.id === trackId);
+          if (idx >= 0) {
+            removedTrack = pl.tracks[idx];
+            removedIdx = idx;
+            targetPlaylistName = pl.name;
+          }
+          return { ...pl, tracks: pl.tracks.filter((t) => t.id !== trackId), updatedAt: Date.now() };
+        })
       );
+      if (removedTrack) {
+        const trackSnapshot = removedTrack as Track;
+        showUndoToast(
+          `"${trackSnapshot.title}" dihapus dari ${targetPlaylistName || 'playlist'}.`,
+          () => {
+            updatePlaylists((prev) =>
+              prev.map((pl) => {
+                if (pl.id !== playlistId) return pl;
+                if (pl.tracks.some((t) => t.id === trackSnapshot.id)) return pl;
+                const restored = [...pl.tracks];
+                const insertAt = Math.max(0, Math.min(restored.length, removedIdx));
+                restored.splice(insertAt, 0, trackSnapshot);
+                return { ...pl, tracks: restored, updatedAt: Date.now() };
+              })
+            );
+          }
+        );
+      }
     },
-    [updatePlaylists]
+    [showUndoToast, updatePlaylists]
   );
+
+  // Pillar 3: Auto-Resume for Long Tracks (>15 min) — save progress periodically & restore on track load
+  const lastLongResumeTrackRef = useRef<string | null>(null);
+  useEffect(() => {
+    const cur = player.currentTrack;
+    if (!cur || !player.isPlaying) return;
+    if (player.duration >= 900) {
+      saveLongTrackResumePosition(cur.id, player.currentTime, player.duration);
+    }
+  }, [player.currentTrack, player.currentTime, player.duration, player.isPlaying]);
+
+  useEffect(() => {
+    const cur = player.currentTrack;
+    if (!cur || lastLongResumeTrackRef.current === cur.id) return;
+    if (player.duration >= 900) {
+      lastLongResumeTrackRef.current = cur.id;
+      const savedPos = getLongTrackResumePosition(cur.id);
+      if (savedPos && savedPos > 15 && player.currentTime < 8) {
+        player.seekTo(savedPos);
+      }
+    }
+  }, [player, player.currentTrack, player.duration, player.currentTime]);
 
   const handleReorderPlaylistTrack = useCallback(
     (playlistId: string, fromIdx: number, toIdx: number) => {
@@ -1861,9 +2027,36 @@ export default function App() {
 
   const handleDeletePlaylist = useCallback(
     (playlistId: string) => {
-      updatePlaylists((prev) => prev.filter((pl) => pl.id !== playlistId || pl.isSystemLiked));
+      let deletedPl: CustomPlaylist | null = null;
+      updatePlaylists((prev) => {
+        const found = prev.find((pl) => pl.id === playlistId && !pl.isSystemLiked) || null;
+        if (found) deletedPl = found;
+        return prev.filter((pl) => pl.id !== playlistId || pl.isSystemLiked);
+      });
       setSelectedPlaylistId(null);
-      showToast('Playlist dihapus.');
+      if (deletedPl) {
+        const snapshot = deletedPl as CustomPlaylist;
+        movePlaylistToTrash(snapshot);
+        showUndoToast(
+          `Playlist "${snapshot.name}" dipindahkan ke Tempat Sampah (7 hari).`,
+          () => {
+            restorePlaylistFromTrash(snapshot.id);
+            updatePlaylists((prev) =>
+              prev.some((p) => p.id === snapshot.id) ? prev : [snapshot, ...prev]
+            );
+          }
+        );
+      }
+    },
+    [showUndoToast, updatePlaylists]
+  );
+
+  const handleRestoreTrashedPlaylist = useCallback(
+    (restored: CustomPlaylist) => {
+      updatePlaylists((prev) =>
+        prev.some((p) => p.id === restored.id) ? prev : [restored, ...prev]
+      );
+      showToast(`Playlist "${restored.name}" dipulihkan dari Tempat Sampah.`);
     },
     [showToast, updatePlaylists]
   );
@@ -2159,7 +2352,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-hidden">
       {/* Subtle Ambient Dark-Green Radial Atmosphere */}
       <div
         aria-hidden="true"
@@ -2523,6 +2716,7 @@ export default function App() {
                     onOpenContextMenu={setContextTrack}
                     showCreateModal={showCreatePlaylistModal}
                     onSetShowCreateModal={setShowCreatePlaylistModal}
+                    onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
                   />
                 </Suspense>
               )}
@@ -2729,12 +2923,62 @@ export default function App() {
         refreshingSmartQueue={refreshingSmartQueue}
         onRefreshSmartQueue={() => void handleRefreshSmartQueue()}
         onToast={showToast}
+        onUndoToast={showUndoToast}
         onClose={() => setQueueOpen(false)}
       />
 
+      {/* Ultra-Lightweight GPU Ambient Celebration Particles (<2% CPU, auto-off on low battery/data saver) */}
+      {shouldEnableCelebrationParticles({
+        hasActiveFestival: Boolean(activeFestival),
+        extraDataSaver,
+        batteryLevel: batteryState.level,
+        batteryCharging: batteryState.charging,
+      }) &&
+        activeFestival && (
+          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1] overflow-hidden">
+            {[8, 22, 37, 52, 68, 83, 94].map((leftPct, i) => (
+              <span
+                key={`amb-p-${i}`}
+                className="klyx-ambient-particle"
+                style={{
+                  left: `${leftPct}%`,
+                  width: i % 2 === 0 ? '4px' : '3px',
+                  height: i % 2 === 0 ? '4px' : '3px',
+                  backgroundColor:
+                    i % 2 === 0 ? activeFestival.accentHex : activeFestival.secondaryHex,
+                  ['--kp-delay' as string]: `${i * 1.4}s`,
+                  ['--kp-dur' as string]: `${10 + (i % 3) * 2.5}s`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+      {/* 5-Second Undo Toast when removing tracks from queue or playlist */}
+      {undoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 z-[95] bottom-[154px] md:bottom-24 px-4 py-2.5 rounded-full bg-[#141715]/95 backdrop-blur-xl border border-white/15 shadow-2xl flex items-center gap-3 max-w-[92vw]"
+        >
+          <span className="text-xs font-medium text-white/90 truncate">{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
+              undoToast.onUndo();
+              setUndoToast(null);
+            }}
+            className="h-7 px-3 rounded-full bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] text-[11px] font-extrabold shrink-0 cursor-pointer"
+          >
+            Urungkan
+          </button>
+        </div>
+      )}
+
       {/* KLYX Wrapped 5-Slide Editorial Story Showcase */}
       {wrappedStoryOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalSuspenseFallback label="Memuat KLYX Wrapped..." />}>
           <WrappedStoryModal
             open={wrappedStoryOpen}
             listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}

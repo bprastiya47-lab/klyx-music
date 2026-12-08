@@ -201,6 +201,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [chordTranspose, setChordTranspose] = useState(0);
   const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
   const [miniPopoutOpen, setMiniPopoutOpen] = useState(false);
+  const [miniDismissed, setMiniDismissed] = useState(false);
+
+  useEffect(() => {
+    setMiniDismissed(false);
+  }, [player.currentTrack?.id, player.isPlaying]);
   const [viewportBucket, setViewportBucket] = useState<'mobile' | 'tablet' | 'desktop'>(
     getViewportBucket
   );
@@ -503,7 +508,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
           ? `${player.sleepTimerMinutes}m`
           : 'Sleep';
 
-  // Mini player touch gestures: swipe left/right = next/prev, swipe up = expand
+  // Mini player touch gestures: swipe left/right = next/prev, swipe up = expand, swipe down = dismiss
   const onMiniTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
     if (touch) miniTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -519,7 +524,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
     if (dy < -42 && Math.abs(dy) > Math.abs(dx)) {
       triggerHaptic(8);
       onSetExpanded(true);
-    } else if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy)) {
+    } else if (dy > 44 && Math.abs(dy) > Math.abs(dx)) {
+      triggerHaptic(6);
+      if (player.isPlaying) player.togglePlayPause();
+      setMiniDismissed(true);
+    } else if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy)) {
       triggerHaptic(8);
       if (dx < 0) player.nextTrack();
       else player.prevTrack();
@@ -620,19 +629,23 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         </div>
       )}
 
-      {/* 1A. MOBILE FLOATING GLASS MINI PLAYER PILL (12px above floating bottom nav) */}
+      {/* 1A. MOBILE FLOATING GLASS MINI PLAYER PILL (swipe left/right = prev/next, up = expand, down = close) */}
       <AnimatePresence>
-        {!expanded && (
+        {!expanded && !miniDismissed && (
           <motion.div
             key="takt-mobile-mini-pill"
             initial={{ y: 24, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 16, opacity: 0 }}
+            exit={{ y: 20, opacity: 0 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             onTouchStart={onMiniTouchStart}
             onTouchEnd={onMiniTouchEnd}
-            style={{ bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)' }}
-            className="md:hidden fixed left-3 right-3 z-40 rounded-full bg-[#101312]/72 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
+            style={{
+              bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)',
+              backgroundColor: 'color-mix(in srgb, var(--klyx-bg-elevated, #101312) 82%, transparent)',
+              borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.15))',
+            }}
+            className="md:hidden fixed left-3 right-3 z-40 rounded-full backdrop-blur-2xl border shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
           >
             <div className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2">
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
@@ -1634,9 +1647,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   </div>
                 </div>
 
-                {/* 7. SOLID ELEVATED LYRICS & CHORD CARD (Right Column) */}
-                <div className="lg:col-span-7 min-w-0 w-full">
-                  <div className="bg-[#131615] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col shadow-2xl min-w-0 w-full overflow-hidden">
+                {/* 7. SOLID ELEVATED LYRICS & CHORD CARD (Right Column — Viewport-Locked 2-Row Header) */}
+                <div className="lg:col-span-7 min-w-0 max-w-full w-full">
+                  <div className="bg-[var(--klyx-surface-card,#131615)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.10))] rounded-2xl p-4 sm:p-6 flex flex-col shadow-2xl min-w-0 max-w-full w-full overflow-hidden">
                     {/* Card Header — 2-Row Anti-Overflow Structure */}
                     <div className="flex flex-col gap-3 pb-4 mb-4 border-b border-white/10 min-w-0 w-full">
                       {/* Row 1 (Static): LIRIK & CHORD title left · Visualizer & Layar Penuh right */}

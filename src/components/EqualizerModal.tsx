@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Activity,
+  Bookmark,
   Clock,
   EyeOff,
   Headphones,
@@ -16,6 +18,14 @@ import {
   X,
 } from 'lucide-react';
 import { ambienceSynth } from '../audio/ambienceSynth';
+import {
+  addLongTrackBookmark,
+  deleteLongTrackBookmark,
+  getLongTrackBookmarks,
+  isLongFormTrack,
+  type LongTrackChapterBookmark,
+} from '../features/v9/audio/comfortAndSignalEngine';
+import { SignalPathInspectorModal } from '../features/v9/audio/SignalPathInspectorModal';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import {
   AUTO_EQ_HEADPHONE_PRESETS,
@@ -102,6 +112,12 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
   const [ambienceVolumes, setAmbienceVolumes] = useState<Record<AmbienceId, number>>(() =>
     ambienceSynth.getVolumes()
   );
+  const [signalInspectorOpen, setSignalInspectorOpen] = useState(false);
+  const [btSavedNotice, setBtSavedNotice] = useState<string | null>(null);
+  const [chapterLabelDraft, setChapterLabelDraft] = useState('');
+  const [chapterBookmarks, setChapterBookmarks] = useState<LongTrackChapterBookmark[]>(() =>
+    player.currentTrack ? getLongTrackBookmarks(player.currentTrack.id) : []
+  );
 
   if (!open) return null;
 
@@ -175,6 +191,19 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic(6);
+                  setSignalInspectorOpen(true);
+                }}
+                aria-label="Buka Inspektur Jalur Sinyal Audio"
+                className="h-9 px-3 rounded-full bg-[#141414] hover:bg-white/[0.10] border border-white/[0.10] text-xs font-semibold text-white/85 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#C4F135)]" />
+                <span className="hidden sm:inline">Signal Path</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   triggerHaptic(8);
                   player.setEqEnabled(!player.eqEnabled);
                 }}
@@ -239,6 +268,59 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
              =============================================================== */}
           {activeTab === 'eq' && (
             <div className="space-y-5">
+              {/* Bluetooth Per-Device Auto-EQ + Smart LUFS & Night Comfort Bar */}
+              <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#FFFFFF] truncate">
+                    Perangkat Aktif: {player.activeAudioDeviceLabel}
+                  </p>
+                  <p className="text-[11px] text-white/55">
+                    {btSavedNotice || 'Simpan kurva EQ & Booster khusus untuk perangkat Bluetooth/output ini'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setSmartLevelingEnabled(!player.smartLevelingEnabled);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      player.smartLevelingEnabled
+                        ? 'bg-[var(--klyx-accent-primary,#C4F135)]/15 border-[var(--klyx-accent-primary,#C4F135)]/40 text-[var(--klyx-accent-primary,#C4F135)]'
+                        : 'bg-white/[0.05] border-white/10 text-white/65'
+                    }`}
+                  >
+                    LUFS -14: {player.smartLevelingEnabled ? 'Aktif' : 'Mati'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setNightComfortActive(!player.nightComfortActive);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      player.nightComfortActive
+                        ? 'bg-amber-400/15 border-amber-300/40 text-amber-200'
+                        : 'bg-white/[0.05] border-white/10 text-white/65'
+                    }`}
+                  >
+                    Night Comfort: {player.nightComfortActive ? 'Aktif' : 'Mati'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      const saved = player.saveCurrentDeviceEqProfile();
+                      setBtSavedNotice(`Profil "${saved.deviceLabel}" disimpan!`);
+                    }}
+                    className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold cursor-pointer"
+                  >
+                    Simpan Profil BT
+                  </button>
+                </div>
+              </div>
+
               {/* AutoEQ Headphone Presets */}
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-white/75 inline-flex items-center gap-1.5">
@@ -443,12 +525,13 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     aria-label="Reverb"
                     className="w-full takt-range"
                   />
-                  <div className="flex gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-1.5 pt-1">
                     {(
                       [
-                        ['room', 'Room'],
-                        ['hall', 'Hall'],
                         ['studio', 'Studio'],
+                        ['hall', 'Concert Hall'],
+                        ['car-cabin', 'Car Cabin'],
+                        ['room', 'Room'],
                       ] as Array<[ReverbRoomType, string]>
                     ).map(([rm, lbl]) => (
                       <button
@@ -656,15 +739,15 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 )}
               </div>
 
-              {/* Real Sleep Timer with 5s Fade-Out */}
+              {/* Real Smart Sleep Timer with 30s S-Curve Fade-Out + Accelerometer Motion Wake */}
               <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Moon className="w-4 h-4 text-[#FFFFFF]" />
                     <div>
-                      <p className="text-sm font-bold text-[#FFFFFF]">Timer Tidur</p>
+                      <p className="text-sm font-bold text-[#FFFFFF]">Smart Sleep Timer</p>
                       <p className="text-[11px] text-white/55">
-                        Volume mengecil halus 5 detik sebelum berhenti otomatis
+                        Fade-out bertahap 30 detik + perpanjang otomatis saat ponsel digerakkan
                       </p>
                     </div>
                   </div>
@@ -700,7 +783,107 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     );
                   })}
                 </div>
+
+                <div className="pt-1 flex items-center justify-between gap-2 border-t border-white/[0.06]">
+                  <span className="text-[11px] text-white/65">
+                    Deteksi Gerak (Accelerometer Reset saat fade-out)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={player.sleepMotionExtendEnabled}
+                    onClick={() =>
+                      player.setSleepMotionExtendEnabled(!player.sleepMotionExtendEnabled)
+                    }
+                    className={`h-7 px-3 rounded-full text-[11px] font-bold cursor-pointer ${
+                      player.sleepMotionExtendEnabled
+                        ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C]'
+                        : 'bg-white/[0.08] text-white/65'
+                    }`}
+                  >
+                    {player.sleepMotionExtendEnabled ? 'Aktif' : 'Mati'}
+                  </button>
+                </div>
               </div>
+
+              {/* Long-Track (>15m) Auto-Resume & Chapter Bookmarks */}
+              {player.currentTrack && (
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Bookmark className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+                      <div>
+                        <p className="text-sm font-bold text-[#FFFFFF]">
+                          Chapter Bookmark {isLongFormTrack(player.duration) ? '(Trek Panjang >15m · Auto-Resume Aktif)' : ''}
+                        </p>
+                        <p className="text-[11px] text-white/55">
+                          Simpan penanda bab untuk podcast, kajian, DJ mix, atau konser panjang
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={chapterLabelDraft}
+                      onChange={(e) => setChapterLabelDraft(e.target.value)}
+                      placeholder={`Nama bab di ${formatDuration(player.currentTime)}...`}
+                      className="flex-1 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/40 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!player.currentTrack) return;
+                        triggerHaptic(6);
+                        const updated = addLongTrackBookmark(
+                          player.currentTrack.id,
+                          player.currentTime,
+                          chapterLabelDraft
+                        );
+                        setChapterBookmarks(updated);
+                        setChapterLabelDraft('');
+                      }}
+                      className="h-9 px-3.5 rounded-xl bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      + Bab
+                    </button>
+                  </div>
+                  {chapterBookmarks.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {chapterBookmarks.map((bm) => (
+                        <div
+                          key={bm.id}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/10 pl-3 pr-2 py-1 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => player.seekTo(bm.positionSec)}
+                            className="text-white hover:text-[var(--klyx-accent-primary,#C4F135)] font-medium cursor-pointer"
+                          >
+                            <span className="font-mono font-bold mr-1">
+                              {formatDuration(bm.positionSec)}
+                            </span>
+                            {bm.label}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!player.currentTrack) return;
+                              setChapterBookmarks(
+                                deleteLongTrackBookmark(player.currentTrack.id, bm.id)
+                              );
+                            }}
+                            aria-label="Hapus chapter bookmark"
+                            className="text-white/45 hover:text-rose-300 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Compact Data Usage & PWA */}
               <div className="rounded-2xl bg-[#141414] border border-white/[0.06] p-4 space-y-3">
@@ -756,6 +939,12 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
           )}
         </div>
       </div>
+
+      <SignalPathInspectorModal
+        open={signalInspectorOpen}
+        report={player.getSignalPathReport()}
+        onClose={() => setSignalInspectorOpen(false)}
+      />
     </div>
   );
 };

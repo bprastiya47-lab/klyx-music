@@ -1,6 +1,8 @@
 package __TAKT_PACKAGE__;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -11,8 +13,10 @@ import android.util.Log;
 import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import java.io.File;
 
 /**
  * Minimal BridgeActivity registering TaktPlayerPlugin (Media3 native engine).
@@ -188,6 +192,41 @@ public class MainActivity extends BridgeActivity {
         return "com.klyx.music".equalsIgnoreCase(scheme)
             || "klyx".equalsIgnoreCase(scheme)
             || "takt".equalsIgnoreCase(scheme);
+    }
+
+    /**
+     * Resolves an Android 11+ scoped-storage safe `FileProvider` content URI for sharing exported
+     * audio/video/image media files directly to WhatsApp, Instagram, or Telegram without FileUriExposedException.
+     */
+    public static Uri buildShareableFileProviderUri(Context context, File file) {
+        if (context == null || file == null) return null;
+        String authority = context.getPackageName() + ".fileprovider";
+        return FileProvider.getUriForFile(context, authority, file);
+    }
+
+    /**
+     * Launches a scoped Android share chooser with explicit `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData`
+     * so target apps (WhatsApp/Instagram) can immediately read the exported media file on Android 11+.
+     */
+    public boolean shareMediaFileViaFileProvider(File file, String mimeType, String chooserTitle) {
+        if (file == null || !file.exists()) return false;
+        try {
+            Uri contentUri = buildShareableFileProviderUri(this, file);
+            if (contentUri == null) return false;
+            String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType : "*/*";
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType(safeMime);
+            sendIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+            sendIntent.setClipData(ClipData.newRawUri(chooserTitle != null ? chooserTitle : "KLYX Media", contentUri));
+            sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(sendIntent, chooserTitle != null ? chooserTitle : "Bagikan Media KLYX");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to share media file via FileProvider", t);
+            return false;
+        }
     }
 
     @Override

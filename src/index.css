@@ -17,27 +17,37 @@
 }
 
 :root {
-  /* KLYX v6 Warm Obsidian-Green & Muted Lime Hi-Fi */
-  --ink: #0B0F0C;
-  --panel: #151B16;
-  --panel-elevated: #1E2620;
-  --bone: #F4F7F4;
-  --lime: #C4F135;
-  --amber: #E8F5B3;
-  --danger: #EF4444;
-  --ok: #C4F135;
-  --line: rgba(244, 247, 244, 0.09);
+  /* KLYX v8 Full-App Global Theme Tokens (Overridden dynamically by festivalThemes.ts) */
+  --klyx-bg-base: #0B0F0C;
+  --klyx-bg-elevated: #111612;
+  --klyx-surface-card: #151B16;
+  --klyx-border-subtle: rgba(244, 247, 244, 0.09);
+  --klyx-accent-primary: #C4F135;
+  --klyx-accent-secondary: #E8F5B3;
+  --klyx-glow: 0 0 18px rgba(196, 241, 53, 0.22);
+  --klyx-pattern-opacity: 0;
 
-  --takt-bg: #0B0F0C;
-  --takt-bg-grad: #0B0F0C;
-  --takt-surface: #151B16;
-  --takt-surface-elevated: #1E2620;
+  /* KLYX v6 Warm Obsidian-Green & Muted Lime Hi-Fi */
+  --ink: var(--klyx-bg-base);
+  --panel: var(--klyx-surface-card);
+  --panel-elevated: var(--klyx-bg-elevated);
+  --bone: #F4F7F4;
+  --lime: var(--klyx-accent-primary);
+  --amber: var(--klyx-accent-secondary);
+  --danger: #EF4444;
+  --ok: var(--klyx-accent-primary);
+  --line: var(--klyx-border-subtle);
+
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
   --takt-well: #060907;
-  --takt-border: rgba(244, 247, 244, 0.09);
-  --takt-accent: #C4F135;
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
   --takt-accent-hover: #D4FA5E;
   --takt-accent-fg: #0B0F0C;
-  --takt-accent-glow: 0 0 18px rgba(196, 241, 53, 0.22);
+  --takt-accent-glow: var(--klyx-glow);
   --takt-accent-rgb: 196, 241, 53;
   --takt-text: #F4F7F4;
   --takt-text-muted: #A1A8A3;
@@ -88,6 +98,93 @@
 :root[data-reduce-glare="true"] {
   --takt-accent-glow: none;
   filter: contrast(0.96) brightness(0.96);
+}
+
+:root[data-night-comfort="true"] {
+  filter: brightness(0.9) saturate(0.92) sepia(0.08);
+}
+
+/* Subtle celebration geometric ornament overlays driven by --klyx-pattern-opacity */
+:root[data-festival-theme="islamic"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--klyx-pattern-opacity, 0.07);
+  background-image:
+    radial-gradient(circle at 24px 24px, var(--klyx-accent-secondary) 1.2px, transparent 1.4px),
+    linear-gradient(45deg, transparent 48%, rgba(245, 196, 81, 0.28) 49.5%, transparent 51%),
+    linear-gradient(-45deg, transparent 48%, rgba(52, 211, 153, 0.22) 49.5%, transparent 51%);
+  background-size: 48px 48px;
+}
+
+:root[data-festival-theme="imlek"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--klyx-pattern-opacity, 0.07);
+  background-image: radial-gradient(circle at 30px 30px, var(--klyx-accent-primary) 1.5px, transparent 1.8px);
+  background-size: 60px 60px;
+}
+
+:root[data-festival-theme="independence-id"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--klyx-pattern-opacity, 0.06);
+  background-image: repeating-linear-gradient(
+    -35deg,
+    rgba(248, 113, 113, 0.16) 0px,
+    rgba(248, 113, 113, 0.16) 2px,
+    transparent 2px,
+    transparent 44px
+  );
+}
+
+:root[data-festival-theme="christmas"] body::before,
+:root[data-festival-theme="new-year"] body::before,
+:root[data-festival-theme="birthday"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--klyx-pattern-opacity, 0.06);
+  background-image:
+    radial-gradient(circle at 20px 20px, var(--klyx-accent-secondary) 1.2px, transparent 1.4px),
+    radial-gradient(circle at 52px 46px, var(--klyx-accent-primary) 1px, transparent 1.2px);
+  background-size: 72px 72px;
+}
+
+@keyframes klyxAmbientDrift {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.9);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.55;
+  }
+  82% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(12px, 100vh, 0) scale(1.05);
+    opacity: 0;
+  }
+}
+
+.klyx-ambient-particle {
+  position: fixed;
+  top: -12px;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: klyxAmbientDrift var(--kp-dur, 11s) linear var(--kp-delay, 0s) infinite;
 }
 
 :root[data-accent="white"] {
@@ -144,17 +241,17 @@
 }
 
 .takt-glass {
-  background: rgba(20, 20, 20, 0.86);
+  background: color-mix(in srgb, var(--klyx-bg-elevated, #141414) 86%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.08));
 }
 
 .takt-island {
-  background: rgba(10, 13, 11, 0.52);
+  background: color-mix(in srgb, var(--klyx-bg-base, #0A0D0B) 72%, transparent);
   backdrop-filter: blur(28px) saturate(1.7);
   -webkit-backdrop-filter: blur(28px) saturate(1.7);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.12));
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 

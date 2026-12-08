@@ -70,12 +70,12 @@ export function registerApiRoutes(app: Express): void {
       }
     }
 
-    // Strict 50KB JSON Payload Guard -> HTTP 413 Payload Too Large
+    // Strict < 50KB JSON Payload Guard -> HTTP 413 Payload Too Large
     const contentType = String(req.headers['content-type'] || '').toLowerCase();
     const isJsonPayload = contentType.includes('application/json');
     if (isJsonPayload) {
       const contentLength = Number(req.headers['content-length'] || 0);
-      if (Number.isFinite(contentLength) && contentLength > MAX_JSON_PAYLOAD_BYTES) {
+      if (Number.isFinite(contentLength) && contentLength >= MAX_JSON_PAYLOAD_BYTES) {
         res.status(413).json({
           error: 'Payload JSON melebihi batas maksimum 50KB.',
           code: 'PAYLOAD_TOO_LARGE',
@@ -138,6 +138,7 @@ export function registerApiRoutes(app: Express): void {
           });
           return;
         }
+        res.setHeader('X-Idempotency-Applied', '1');
       }
     }
 

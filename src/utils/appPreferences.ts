@@ -1,5 +1,6 @@
 import { BRAND } from '../brand/brand';
 import type { FestivalPreviewMode } from './festivalThemes';
+import { triggerHapticPattern } from '../features/v9/core/ergonomicsEngine';
 
 export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
@@ -171,6 +172,9 @@ export interface AppPreferences {
   birthDate?: string; // Optional ISO YYYY-MM-DD
   autoFestivalTheme?: boolean;
   festivalThemePreview?: FestivalPreviewMode;
+  smartVolumeLeveling?: boolean;
+  nightComfortMode?: 'auto' | 'on' | 'off';
+  smartBatteryNetworkSaver?: boolean;
 }
 
 const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
@@ -206,6 +210,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   birthDate: '',
   autoFestivalTheme: true,
   festivalThemePreview: 'auto',
+  smartVolumeLeveling: true,
+  nightComfortMode: 'auto',
+  smartBatteryNetworkSaver: true,
 };
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
@@ -348,6 +355,7 @@ export function loadAppPreferences(): AppPreferences {
           : DEFAULT_PREFERENCES.autoFestivalTheme,
       festivalThemePreview:
         parsed.festivalThemePreview === 'auto' ||
+        parsed.festivalThemePreview === 'album-dynamic' ||
         parsed.festivalThemePreview === 'none' ||
         parsed.festivalThemePreview === 'birthday' ||
         parsed.festivalThemePreview === 'new-year' ||
@@ -358,6 +366,20 @@ export function loadAppPreferences(): AppPreferences {
         parsed.festivalThemePreview === 'independence-id'
           ? parsed.festivalThemePreview
           : 'auto',
+      smartVolumeLeveling:
+        typeof parsed.smartVolumeLeveling === 'boolean'
+          ? parsed.smartVolumeLeveling
+          : DEFAULT_PREFERENCES.smartVolumeLeveling,
+      nightComfortMode:
+        parsed.nightComfortMode === 'on' ||
+        parsed.nightComfortMode === 'off' ||
+        parsed.nightComfortMode === 'auto'
+          ? parsed.nightComfortMode
+          : 'auto',
+      smartBatteryNetworkSaver:
+        typeof parsed.smartBatteryNetworkSaver === 'boolean'
+          ? parsed.smartBatteryNetworkSaver
+          : DEFAULT_PREFERENCES.smartBatteryNetworkSaver,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -381,27 +403,29 @@ export function applyAccentTheme(theme: AccentTheme): void {
   }
 }
 
+export function applyNightComfortAttribute(
+  mode: 'auto' | 'on' | 'off' = 'auto',
+  now = new Date()
+): boolean {
+  const hour = now.getHours();
+  const active = mode === 'on' || (mode === 'auto' && (hour >= 22 || hour < 6));
+  if (typeof document !== 'undefined') {
+    if (active) {
+      document.documentElement.setAttribute('data-night-comfort', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-night-comfort');
+    }
+  }
+  return active;
+}
+
 /**
- * Light tactile haptic feedback on primary controls (8ms vibration or Capacitor Haptics if available).
+ * Cross-platform tactile haptic feedback (Capacitor Android/iOS Haptics + Web Vibration API).
  */
 export function triggerHaptic(durationMs = 8): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const capHaptics = (
-      window as unknown as {
-        Capacitor?: { Plugins?: { Haptics?: { impact?: (opts: { style: string }) => void } } };
-      }
-    ).Capacitor?.Plugins?.Haptics;
-    if (capHaptics && typeof capHaptics.impact === 'function') {
-      capHaptics.impact({ style: 'LIGHT' });
-      return;
-    }
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(durationMs);
-    }
-  } catch {
-    // Ignore unsupported platform
-  }
+  const pattern =
+    durationMs >= 20 ? 'heavy' : durationMs >= 12 ? 'medium' : durationMs >= 8 ? 'light' : 'tap';
+  void triggerHapticPattern(pattern);
 }
 
 export interface TranslationStrings {

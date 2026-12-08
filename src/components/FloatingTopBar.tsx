@@ -190,7 +190,13 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   return (
     <>
       {/* MOBILE TOP BAR (Single unified header across Home, Search, Playlists, Social, Offline) */}
-      <header className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe bg-[#060606]/90 backdrop-blur-xl border-b border-white/[0.06] flex items-center justify-between gap-3">
+      <header
+        className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe backdrop-blur-xl border-b flex items-center justify-between gap-3 transition-colors"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--klyx-bg-base, #0B0F0C) 90%, transparent)',
+          borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
+        }}
+      >
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -270,7 +276,11 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
       {/* DESKTOP TOP BAR (h-14: Quick Search + Category Pills + Profile Pill + Settings Gear) */}
       <header
         aria-label="Bilah Atas KLYX"
-        className={`hidden md:flex fixed top-0 right-0 z-30 h-14 px-5 bg-[#090909]/88 backdrop-blur-xl border-b border-white/[0.06] items-center justify-between gap-4 transition-[left] duration-200 ${
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--klyx-bg-base, #0B0F0C) 88%, transparent)',
+          borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
+        }}
+        className={`hidden md:flex fixed top-0 right-0 z-30 h-14 px-5 backdrop-blur-xl border-b items-center justify-between gap-4 transition-[left,background-color] duration-200 ${
           sidebarCollapsed ? 'left-[68px]' : 'left-[228px]'
         }`}
       >
@@ -315,7 +325,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   onClick={() => onSelectCategory?.(cat.id)}
                   className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#B8F21D] text-[#060606]'
+                      ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)]'
                       : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11] hover:text-white'
                   }`}
                 >

@@ -1,21 +1,46 @@
 import { loadAppPreferences } from '../utils/appPreferences';
+import type { FestivalThemeId } from '../utils/festivalThemes';
 
 /**
  * KLYX Branded Startup Audio Chime (Zero-Dependency Web Audio API):
  * - Phase 1 (X lands): Warm sub-bass thump (82Hz -> 46Hz triangle + sine)
- * - Phase 2 (KLYX reveals): Warm analog chord (F#3, C#4, E4, G#4, B4)
- *   through a lowpass filter sweep (1800Hz -> 420Hz)
- * - Gracefully handles browser autoplay restrictions & respects prefers-reduced-motion / mute.
+ * - Phase 2 (KLYX reveals): Warm analog chord (F#3, C#4, E4, G#4, B4) — or celebratory
+ *   harmonic voicing matching active Full-App Celebration Theme (Ramadan, Imlek, New Year, Birthday).
  */
 
 // F#3, C#4, E4, G#4, B4 (F#m11 warm analog voicing)
 const ANALOG_CHORD_HZ = [185.0, 277.18, 329.63, 415.3, 493.88] as const;
+
+export function getCelebrationChimeChordHz(themeId?: FestivalThemeId | null): readonly number[] {
+  switch (themeId) {
+    case 'islamic':
+      // Warm Hijaz-inspired peaceful resonant fifth + minor second shimmer
+      return [196.0, 293.66, 369.99, 440.0, 587.33];
+    case 'imlek':
+      // Classic Chinese pentatonic silk-gold shimmer (D, E, F#, A, B)
+      return [293.66, 329.63, 369.99, 440.0, 493.88];
+    case 'new-year':
+    case 'birthday':
+      // Bright celebratory Lydian champagne sparkle
+      return [220.0, 277.18, 329.63, 415.3, 554.37];
+    case 'christmas':
+      // Warm major-9 winter hearth chord
+      return [174.61, 220.0, 261.63, 329.63, 392.0];
+    case 'independence-id':
+      // Heroic major brass-like fifth voicing
+      return [196.0, 246.94, 293.66, 392.0, 493.88];
+    default:
+      return ANALOG_CHORD_HZ;
+  }
+}
 
 export interface KlyxIntroChimeOptions {
   enabled?: boolean;
   volume?: number;
   /** Delay in ms before the warm analog chord blooms (synchronized with Phase 2 reveal). */
   chordDelayMs?: number;
+  /** Optional active celebration theme to color the harmonic voicing. */
+  festivalThemeId?: FestivalThemeId | null;
 }
 
 export interface KlyxIntroChimeHandle {
@@ -42,7 +67,12 @@ function getAudioContextCtor(): typeof AudioContext | null {
   );
 }
 
-function scheduleKlyxSynth(ctx: AudioContext, volume: number, chordDelaySec: number): void {
+function scheduleKlyxSynth(
+  ctx: AudioContext,
+  volume: number,
+  chordDelaySec: number,
+  festivalThemeId?: FestivalThemeId | null
+): void {
   const now = ctx.currentTime + 0.015;
   const masterGain = ctx.createGain();
   const vol = Math.max(0.05, Math.min(0.4, volume));
@@ -101,7 +131,7 @@ function scheduleKlyxSynth(ctx: AudioContext, volume: number, chordDelaySec: num
   chordFilter.connect(chordBus);
   chordBus.connect(masterGain);
 
-  ANALOG_CHORD_HZ.forEach((freq, idx) => {
+  getCelebrationChimeChordHz(festivalThemeId).forEach((freq, idx) => {
     const osc = ctx.createOscillator();
     const voiceGain = ctx.createGain();
     const detuneCents = (idx - 2) * 3.5;
@@ -167,7 +197,7 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
       if (scheduled || closed) return;
       scheduled = true;
       const delay = overrideChordDelaySec ?? chordDelaySec;
-      scheduleKlyxSynth(ctx, volume, delay);
+      scheduleKlyxSynth(ctx, volume, delay, options?.festivalThemeId);
       closeSoon(Math.round((delay + 1.75) * 1000));
     };
 

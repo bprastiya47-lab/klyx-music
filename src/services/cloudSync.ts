@@ -1,14 +1,17 @@
 import { getOAuthToken } from './auth/tokenVault';
 import { sanitizeMetadataText, scanAudioFileMagicBytes } from './security/mediaFileGuard';
 import { cleanTrackTitleAndArtist } from './metadataEnricher';
+import type { VocabFlashcard } from './lyrics/bilingualEngine';
 
 /**
- * TAKT v4.5 Cloud Engine:
+ * KLYX Cloud Sync Engine v8:
  * - Cross-Device Google Drive `appDataFolder` Auto-Sync (Android <-> Windows <-> Web)
- * - TAKT Cloud Locker (5TB Personal Audio Storage in user's own Google Drive `TAKT_Locker`)
- * - Real YouTube Music & Spotify OAuth Playlist Sync
- * - Deterministic Last-Write-Wins + Playlist Union Merge
+ * - Syncs Playlists, Liked Tracks, EQ, Language Learning Vocab Flashcards, KLYX Studio Drafts,
+ *   Celebration Theme Preferences, Song Memory Pins, & Per-Device Bluetooth EQ Profiles.
+ * - Deterministic Last-Write-Wins + Union Merge (backward compatible with v1 snapshots).
  */
+
+export const CLOUD_SYNC_SCHEMA_VERSION = 8;
 
 export interface SyncPlaylist {
   id: string;
@@ -18,6 +21,21 @@ export interface SyncPlaylist {
   origin?: 'local' | 'google' | 'spotify' | 'youtube_music';
 }
 
+export interface SyncStudioDraft {
+  id: string;
+  title: string;
+  artist?: string;
+  presetId: string;
+  updatedAt: number;
+  lyricSnippet?: string;
+}
+
+export interface SyncFestivalThemePrefs {
+  autoFestivalTheme: boolean;
+  festivalThemePreview: string;
+  birthDate?: string;
+}
+
 export interface CloudSyncSnapshot {
   schemaVersion: number;
   updatedAt: number;
@@ -25,6 +43,68 @@ export interface CloudSyncSnapshot {
   likedTrackIds: string[];
   eq10Gains?: number[];
   surfaceTheme?: string;
+  /** Cloud Sync v8: Language Learning Vocabulary Flashcards (`bilingualEngine.ts`) */
+  vocabDeck?: VocabFlashcard[];
+  /** Cloud Sync v8: Saved KLYX Studio drafts */
+  studioDrafts?: SyncStudioDraft[];
+  /** Cloud Sync v8: Full-App Celebration Theme settings */
+  festivalThemePrefs?: SyncFestivalThemePrefs;
+  /** Cloud Sync v8: Personal Song Memory Pins */
+  songMemoryPins?: Record<string, { note: string; updatedAt: number }>;
+  /** Cloud Sync v8: Per-device Bluetooth EQ/Booster profiles */
+  bluetoothEqProfiles?: Record<string, { gains10: number[]; boostPercent: number; updatedAt: number }>;
+}
+
+function mergeVocabDecks(
+  local: readonly VocabFlashcard[] = [],
+  remote: readonly VocabFlashcard[] = []
+): VocabFlashcard[] {
+  const map = new Map<string, VocabFlashcard>();
+  for (const card of [...local, ...remote]) {
+    if (!card?.word) continue;
+    const key = card.word.trim().toLowerCase();
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { ...card });
+    } else {
+      const newer = (card.savedAt || 0) >= (existing.savedAt || 0) ? card : existing;
+      map.set(key, {
+        ...newer,
+        reviewCount: Math.max(existing.reviewCount || 0, card.reviewCount || 0),
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)).slice(0, 200);
+}
+
+function mergeStudioDrafts(
+  local: readonly SyncStudioDraft[] = [],
+  remote: readonly SyncStudioDraft[] = []
+): SyncStudioDraft[] {
+  const map = new Map<string, SyncStudioDraft>();
+  for (const d of [...local, ...remote]) {
+    if (!d?.id) continue;
+    const existing = map.get(d.id);
+    if (!existing || d.updatedAt >= existing.updatedAt) {
+      map.set(d.id, { ...d });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50);
+}
+
+function mergeTimestampedRecord<T extends { updatedAt: number }>(
+  local?: Record<string, T>,
+  remote?: Record<string, T>
+): Record<string, T> | undefined {
+  if (!local && !remote) return undefined;
+  const out: Record<string, T> = { ...(local || {}) };
+  for (const [k, v] of Object.entries(remote || {})) {
+    const existing = out[k];
+    if (!existing || v.updatedAt >= existing.updatedAt) {
+      out[k] = { ...v };
+    }
+  }
+  return out;
 }
 
 export function mergeCloudSnapshots(
@@ -48,13 +128,38 @@ export function mergeCloudSnapshots(
   }
 
   const newest = remote.updatedAt > local.updatedAt ? remote : local;
+  const mergedVocab =
+    local.vocabDeck || remote.vocabDeck
+      ? mergeVocabDecks(local.vocabDeck, remote.vocabDeck)
+      : undefined;
+  const mergedDrafts =
+    local.studioDrafts || remote.studioDrafts
+      ? mergeStudioDrafts(local.studioDrafts, remote.studioDrafts)
+      : undefined;
+
   return {
-    schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion, 1),
+    schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion, CLOUD_SYNC_SCHEMA_VERSION),
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
     playlists: [...playlistMap.values()],
     likedTrackIds: [...new Set([...local.likedTrackIds, ...remote.likedTrackIds])],
     eq10Gains: newest.eq10Gains || local.eq10Gains,
     surfaceTheme: newest.surfaceTheme || local.surfaceTheme,
+    ...(mergedVocab ? { vocabDeck: mergedVocab } : {}),
+    ...(mergedDrafts ? { studioDrafts: mergedDrafts } : {}),
+    ...(newest.festivalThemePrefs || local.festivalThemePrefs
+      ? { festivalThemePrefs: newest.festivalThemePrefs || local.festivalThemePrefs }
+      : {}),
+    ...(local.songMemoryPins || remote.songMemoryPins
+      ? { songMemoryPins: mergeTimestampedRecord(local.songMemoryPins, remote.songMemoryPins) }
+      : {}),
+    ...(local.bluetoothEqProfiles || remote.bluetoothEqProfiles
+      ? {
+          bluetoothEqProfiles: mergeTimestampedRecord(
+            local.bluetoothEqProfiles,
+            remote.bluetoothEqProfiles
+          ),
+        }
+      : {}),
   };
 }
 

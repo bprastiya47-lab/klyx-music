@@ -58,6 +58,13 @@ import {
   type PublicLinkImportFeedback,
 } from './PlaylistImportHubModal';
 import { TrackArtwork } from './TrackArtwork';
+import {
+  formatTrashRemainingDays,
+  loadTrashedPlaylists,
+  permanentlyDeleteTrashedPlaylist,
+  restorePlaylistFromTrash,
+  type TrashedPlaylistEntry,
+} from '../features/v9/core/ergonomicsEngine';
 
 interface PlaylistsViewProps {
   playlists: CustomPlaylist[];
@@ -89,6 +96,7 @@ interface PlaylistsViewProps {
   onOpenContextMenu: (track: Track) => void;
   showCreateModal: boolean;
   onSetShowCreateModal: (open: boolean) => void;
+  onRestoreTrashedPlaylist?: (playlist: CustomPlaylist) => void;
 }
 
 export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
@@ -119,7 +127,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onOpenContextMenu,
   showCreateModal,
   onSetShowCreateModal,
+  onRestoreTrashedPlaylist,
 }) => {
+  const [trashedEntries, setTrashedEntries] = useState<TrashedPlaylistEntry[]>(() =>
+    loadTrashedPlaylists()
+  );
+  useEffect(() => {
+    setTrashedEntries(loadTrashedPlaylists());
+  }, [playlists]);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -417,6 +432,61 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               );
             })}
           </div>
+
+          {/* Feature 9: 7-Day Playlist Trash Bin */}
+          {trashedEntries.length > 0 && (
+            <div className="mt-6 rounded-[24px] bg-[#111513] border border-white/[0.08] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Trash2 className="w-4 h-4 text-white/60" />
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-white/85">
+                    Tempat Sampah Playlist · Simpan 7 Hari ({trashedEntries.length})
+                  </h4>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {trashedEntries.map((item) => (
+                  <div
+                    key={item.playlist.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0B0F0C] border border-white/[0.07] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-white truncate">
+                        {item.playlist.name} ({item.playlist.tracks.length} lagu)
+                      </p>
+                      <p className="text-[10.5px] font-mono text-white/50">
+                        {formatTrashRemainingDays(item.expiresAt)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          const res = restorePlaylistFromTrash(item.playlist.id);
+                          setTrashedEntries(res.remaining);
+                          if (res.restored) onRestoreTrashedPlaylist?.(res.restored);
+                        }}
+                        className="h-7 px-3 rounded-lg bg-[var(--takt-accent)] text-[#090909] text-[11px] font-bold cursor-pointer"
+                      >
+                        Pulihkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setTrashedEntries(permanentlyDeleteTrashedPlaylist(item.playlist.id));
+                        }}
+                        className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-red-500/20 text-[11px] text-white/65 hover:text-red-200 cursor-pointer"
+                      >
+                        Hapus Permanen
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       ) : (
         /* Selected Playlist Detail */

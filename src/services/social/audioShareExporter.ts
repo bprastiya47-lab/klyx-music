@@ -515,9 +515,33 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
+ * Converts a local cache/file URI into a valid Android 11+ `content://<pkg>.fileprovider/...` URI
+ * when needed, preventing `FileUriExposedException` when sharing to WhatsApp/Instagram.
+ */
+export function normalizeAndroidFileProviderUri(
+  rawUri: string,
+  packageAuthority = 'com.klyx.music.fileprovider'
+): string {
+  const trimmed = (rawUri || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('content://')) return trimmed;
+  if (trimmed.startsWith('file://')) {
+    const cacheMatch = trimmed.match(/\/cache\/(.+)$/i);
+    if (cacheMatch?.[1]) {
+      return `content://${packageAuthority}/my_cache_images/${cacheMatch[1]}`;
+    }
+    const filesMatch = trimmed.match(/\/files\/(.+)$/i);
+    if (filesMatch?.[1]) {
+      return `content://${packageAuthority}/my_files/${filesMatch[1]}`;
+    }
+  }
+  return trimmed;
+}
+
+/**
  * Shares a real media file (`image/png`, `video/mp4`, `video/webm`, `audio/mp4`, `audio/mpeg`, `audio/wav`)
- * via Capacitor native Share file URI or Web Share API (`navigator.share({ files: [file] })`),
- * falling back to direct file download.
+ * via Capacitor native Share using Android 11+ `FileProvider` content URI or Web Share API
+ * (`navigator.share({ files: [file] })`), falling back to direct file download.
  *
  * INVARIANT: NEVER sends raw URLs or text links!
  */
@@ -525,7 +549,7 @@ export async function shareMediaFileOnly(
   file: File,
   title: string
 ): Promise<{ ok: boolean; method: 'capacitor-native' | 'web-share-files' | 'download'; message: string }> {
-  // 1. Capacitor Native Android/iOS file URI Share (never passes `url`)
+  // 1. Capacitor Native Android/iOS FileProvider URI Share (never passes `url`)
   if (Capacitor.isNativePlatform()) {
     try {
       const base64 = await blobToBase64(file);
@@ -550,15 +574,19 @@ export async function shareMediaFileOnly(
       }
 
       if (fileUri && Capacitor.isPluginAvailable('Share')) {
+        const shareableUri =
+          Capacitor.getPlatform() === 'android'
+            ? normalizeAndroidFileProviderUri(fileUri)
+            : fileUri;
         await NativeSharePlugin.share({
           title,
           dialogTitle: title,
-          files: [fileUri],
+          files: [shareableUri],
         });
         return {
           ok: true,
           method: 'capacitor-native',
-          message: 'File media asli berhasil dikirim!',
+          message: 'File media asli berhasil dikirim via FileProvider!',
         };
       }
     } catch {

@@ -1,9 +1,301 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { ensureAccessibleColor, parseHexRgb } from './contrastGuard';
+
 /**
- * KLYX Automatic Festival, Holiday & Birthday Theme Engine (2025–2030).
- * Supports fixed Gregorian holidays, Lunar (Imlek/Waisak), Saka (Nyepi),
- * Hijri Islamic celebrations (Ramadhan, Idul Fitri, Idul Adha, Tahun Baru Islam, Maulid Nabi),
- * personalized user Birthdays, and manual preview override from Settings.
+ * KLYX Automatic Full-App Celebration, Holiday & Birthday Theme Engine (2025–2030).
+ * Injects global `:root` CSS tokens (`--klyx-bg-base`, `--klyx-bg-elevated`, `--klyx-surface-card`,
+ * `--klyx-border-subtle`, `--klyx-accent-primary`, `--klyx-accent-secondary`, `--klyx-glow`,
+ * `--klyx-pattern-opacity`), enforces WCAG contrast via `contrastGuard.ts`, and syncs native
+ * Android/iOS StatusBar color automatically.
  */
+
+export interface FestivalGlobalTokens {
+  bgBase: string;
+  bgElevated: string;
+  surfaceCard: string;
+  borderSubtle: string;
+  accentPrimary: string;
+  accentSecondary: string;
+  glow: string;
+  patternOpacity: string;
+  statusBarStyle: 'DARK' | 'LIGHT';
+  patternStyle:
+    | 'none'
+    | 'islamic-geo'
+    | 'lunar-silk'
+    | 'merdeka-stripe'
+    | 'pine-champagne'
+    | 'confetti-dots'
+    | 'lotus-ring';
+  textOnBg: string;
+  textOnAccent: string;
+}
+
+export const DEFAULT_KLYX_THEME_TOKENS: FestivalGlobalTokens = {
+  bgBase: '#0B0F0C',
+  bgElevated: '#111612',
+  surfaceCard: '#151B16',
+  borderSubtle: 'rgba(244, 247, 244, 0.09)',
+  accentPrimary: '#C4F135',
+  accentSecondary: '#E8F5B3',
+  glow: '0 0 18px rgba(196, 241, 53, 0.22)',
+  patternOpacity: '0',
+  statusBarStyle: 'DARK',
+  patternStyle: 'none',
+  textOnBg: '#F4F7F4',
+  textOnAccent: '#0B0F0C',
+};
+
+const FESTIVAL_GLOBAL_TOKEN_MAP: Record<FestivalThemeId, FestivalGlobalTokens> = {
+  none: DEFAULT_KLYX_THEME_TOKENS,
+  islamic: {
+    // Emerald Night & Warm Gold + subtle Islamic geometric pattern
+    bgBase: '#06130E',
+    bgElevated: '#0B1D16',
+    surfaceCard: '#0F261D',
+    borderSubtle: 'rgba(245, 196, 81, 0.18)',
+    accentPrimary: '#34D399',
+    accentSecondary: '#F5C451',
+    glow: '0 0 20px rgba(245, 196, 81, 0.22)',
+    patternOpacity: '0.08',
+    statusBarStyle: 'DARK',
+    patternStyle: 'islamic-geo',
+    textOnBg: '#F2FBF6',
+    textOnAccent: '#06130E',
+  },
+  imlek: {
+    // Imperial Crimson & Silk Gold
+    bgBase: '#140708',
+    bgElevated: '#1F0B0D',
+    surfaceCard: '#281013',
+    borderSubtle: 'rgba(245, 196, 81, 0.22)',
+    accentPrimary: '#F5C451',
+    accentSecondary: '#F87171',
+    glow: '0 0 20px rgba(245, 196, 81, 0.25)',
+    patternOpacity: '0.07',
+    statusBarStyle: 'DARK',
+    patternStyle: 'lunar-silk',
+    textOnBg: '#FDF6F0',
+    textOnAccent: '#140708',
+  },
+  'independence-id': {
+    // Obsidian Crimson & Crisp White (17 Agustus)
+    bgBase: '#120809',
+    bgElevated: '#1B0D0F',
+    surfaceCard: '#241215',
+    borderSubtle: 'rgba(255, 255, 255, 0.16)',
+    accentPrimary: '#F87171',
+    accentSecondary: '#FFFFFF',
+    glow: '0 0 18px rgba(239, 68, 68, 0.24)',
+    patternOpacity: '0.06',
+    statusBarStyle: 'DARK',
+    patternStyle: 'merdeka-stripe',
+    textOnBg: '#FFFFFF',
+    textOnAccent: '#120809',
+  },
+  christmas: {
+    // Midnight Pine & Warm Gold
+    bgBase: '#07120D',
+    bgElevated: '#0C1C14',
+    surfaceCard: '#12261C',
+    borderSubtle: 'rgba(245, 196, 81, 0.18)',
+    accentPrimary: '#34D399',
+    accentSecondary: '#F5C451',
+    glow: '0 0 18px rgba(52, 211, 153, 0.22)',
+    patternOpacity: '0.06',
+    statusBarStyle: 'DARK',
+    patternStyle: 'pine-champagne',
+    textOnBg: '#F4F9F6',
+    textOnAccent: '#07120D',
+  },
+  'new-year': {
+    // Midnight Obsidian -> Champagne Fireworks Gold (Jan 1)
+    bgBase: '#09090D',
+    bgElevated: '#12121A',
+    surfaceCard: '#181823',
+    borderSubtle: 'rgba(245, 196, 81, 0.22)',
+    accentPrimary: '#F5C451',
+    accentSecondary: '#C4F135',
+    glow: '0 0 22px rgba(245, 196, 81, 0.28)',
+    patternOpacity: '0.07',
+    statusBarStyle: 'DARK',
+    patternStyle: 'pine-champagne',
+    textOnBg: '#F9F7F0',
+    textOnAccent: '#09090D',
+  },
+  birthday: {
+    // Personalized Birthday Obsidian Lime & Champagne Gold
+    bgBase: '#0B100A',
+    bgElevated: '#131C11',
+    surfaceCard: '#1A2518',
+    borderSubtle: 'rgba(196, 241, 53, 0.22)',
+    accentPrimary: '#C4F135',
+    accentSecondary: '#F5C451',
+    glow: '0 0 20px rgba(196, 241, 53, 0.26)',
+    patternOpacity: '0.06',
+    statusBarStyle: 'DARK',
+    patternStyle: 'confetti-dots',
+    textOnBg: '#F6FAF4',
+    textOnAccent: '#0B100A',
+  },
+  'nyepi-waisak': {
+    // Calm Deep Charcoal-Indigo & Warm Amber
+    bgBase: '#0D0B12',
+    bgElevated: '#15121E',
+    surfaceCard: '#1D1929',
+    borderSubtle: 'rgba(251, 191, 36, 0.18)',
+    accentPrimary: '#C4B5FD',
+    accentSecondary: '#FBBF24',
+    glow: '0 0 18px rgba(196, 181, 253, 0.20)',
+    patternOpacity: '0.05',
+    statusBarStyle: 'DARK',
+    patternStyle: 'lotus-ring',
+    textOnBg: '#F6F4FA',
+    textOnAccent: '#0D0B12',
+  },
+};
+
+export function getFestivalGlobalTokens(id: FestivalThemeId | null | undefined): FestivalGlobalTokens {
+  const raw = FESTIVAL_GLOBAL_TOKEN_MAP[id ?? 'none'] ?? DEFAULT_KLYX_THEME_TOKENS;
+  // Guarantee WCAG >= 4.5:1 contrast for primary text & accent on every celebration palette
+  const safeAccent = ensureAccessibleColor(raw.accentPrimary, raw.bgBase, '#F4F7F4', 4.5);
+  const safeText = ensureAccessibleColor(raw.textOnBg, raw.bgBase, '#FFFFFF', 7.0);
+  const safeAccentFg = ensureAccessibleColor(raw.textOnAccent, safeAccent, '#090909', 4.5);
+  return {
+    ...raw,
+    accentPrimary: safeAccent,
+    textOnBg: safeText,
+    textOnAccent: safeAccentFg,
+  };
+}
+
+interface NativeStatusBarPluginLike {
+  setBackgroundColor?: (options: { color: string }) => Promise<void>;
+  setStyle?: (options: { style: 'DARK' | 'LIGHT' }) => Promise<void>;
+}
+
+const NativeStatusBarPlugin = registerPlugin<NativeStatusBarPluginLike>('StatusBar');
+
+export async function syncNativeStatusBarTheme(
+  bgHex: string,
+  style: 'DARK' | 'LIGHT' = 'DARK'
+): Promise<void> {
+  if (typeof document !== 'undefined') {
+    let meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    meta.content = bgHex;
+  }
+
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('StatusBar')) {
+    try {
+      await NativeStatusBarPlugin.setBackgroundColor?.({ color: bgHex });
+      await NativeStatusBarPlugin.setStyle?.({ style });
+    } catch {
+      // Non-fatal on devices without StatusBar plugin bridge
+    }
+  }
+}
+
+/**
+ * Injects full-app celebration CSS tokens into `:root` (`--klyx-*` + harmonized `--takt-*` vars)
+ * and syncs native Android/iOS status bar color.
+ */
+export function applyFullAppFestivalTheme(
+  spec: FestivalThemeSpec | null,
+  options?: { surfaceTheme?: string; nightDimmed?: boolean }
+): FestivalGlobalTokens {
+  const themeId: FestivalThemeId = spec?.id ?? 'none';
+  const tokens = getFestivalGlobalTokens(themeId);
+
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    const isLight = options?.surfaceTheme === 'light';
+
+    if (themeId === 'none' || isLight) {
+      root.removeAttribute('data-festival-theme');
+      root.style.setProperty('--klyx-bg-base', isLight ? '#FFFFFF' : DEFAULT_KLYX_THEME_TOKENS.bgBase);
+      root.style.setProperty('--klyx-bg-elevated', isLight ? '#F4F4F5' : DEFAULT_KLYX_THEME_TOKENS.bgElevated);
+      root.style.setProperty('--klyx-surface-card', isLight ? '#F4F4F5' : DEFAULT_KLYX_THEME_TOKENS.surfaceCard);
+      root.style.setProperty('--klyx-border-subtle', isLight ? 'rgba(9,9,9,0.10)' : DEFAULT_KLYX_THEME_TOKENS.borderSubtle);
+      root.style.setProperty('--klyx-accent-primary', isLight ? '#090909' : DEFAULT_KLYX_THEME_TOKENS.accentPrimary);
+      root.style.setProperty('--klyx-accent-secondary', isLight ? '#52525B' : DEFAULT_KLYX_THEME_TOKENS.accentSecondary);
+      root.style.setProperty('--klyx-glow', isLight ? 'none' : DEFAULT_KLYX_THEME_TOKENS.glow);
+      root.style.setProperty('--klyx-pattern-opacity', '0');
+
+      // Remove festival overrides so default CSS theme rules apply cleanly
+      root.style.removeProperty('--takt-bg');
+      root.style.removeProperty('--takt-bg-grad');
+      root.style.removeProperty('--takt-surface');
+      root.style.removeProperty('--takt-surface-elevated');
+      root.style.removeProperty('--takt-border');
+      root.style.removeProperty('--takt-accent');
+      root.style.removeProperty('--takt-accent-fg');
+      root.style.removeProperty('--takt-accent-rgb');
+      root.style.removeProperty('--takt-accent-glow');
+
+      void syncNativeStatusBarTheme(
+        isLight ? '#FFFFFF' : DEFAULT_KLYX_THEME_TOKENS.bgBase,
+        isLight ? 'LIGHT' : 'DARK'
+      );
+      return tokens;
+    }
+
+    root.setAttribute('data-festival-theme', themeId);
+    root.style.setProperty('--klyx-bg-base', tokens.bgBase);
+    root.style.setProperty('--klyx-bg-elevated', tokens.bgElevated);
+    root.style.setProperty('--klyx-surface-card', tokens.surfaceCard);
+    root.style.setProperty('--klyx-border-subtle', tokens.borderSubtle);
+    root.style.setProperty('--klyx-accent-primary', tokens.accentPrimary);
+    root.style.setProperty('--klyx-accent-secondary', tokens.accentSecondary);
+    root.style.setProperty('--klyx-glow', tokens.glow);
+    root.style.setProperty('--klyx-pattern-opacity', options?.nightDimmed ? '0.03' : tokens.patternOpacity);
+
+    // Harmonize existing `--takt-*` tokens across the entire app automatically
+    root.style.setProperty('--takt-bg', tokens.bgBase);
+    root.style.setProperty('--takt-bg-grad', tokens.bgBase);
+    root.style.setProperty('--takt-surface', tokens.surfaceCard);
+    root.style.setProperty('--takt-surface-elevated', tokens.bgElevated);
+    root.style.setProperty('--takt-border', tokens.borderSubtle);
+    root.style.setProperty('--takt-accent', tokens.accentPrimary);
+    root.style.setProperty('--takt-accent-fg', tokens.textOnAccent);
+    root.style.setProperty('--takt-accent-glow', tokens.glow);
+    const rgb = parseHexRgb(tokens.accentPrimary);
+    if (rgb) {
+      root.style.setProperty('--takt-accent-rgb', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
+    }
+
+    void syncNativeStatusBarTheme(tokens.bgBase, tokens.statusBarStyle);
+  }
+
+  return tokens;
+}
+
+/**
+ * Determines if ultra-lightweight celebration ambient particles should render (<2% CPU).
+ * Automatically turns OFF on reduced motion, data saver, or low battery (<=20% unplugged).
+ */
+export function shouldEnableCelebrationParticles(opts: {
+  hasActiveFestival: boolean;
+  extraDataSaver?: boolean;
+  reducedMotion?: boolean;
+  batteryLevel?: number | null;
+  batteryCharging?: boolean | null;
+}): boolean {
+  if (!opts.hasActiveFestival) return false;
+  if (opts.extraDataSaver || opts.reducedMotion) return false;
+  if (
+    typeof opts.batteryLevel === 'number' &&
+    opts.batteryLevel <= 0.2 &&
+    opts.batteryCharging === false
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export type FestivalThemeId =
   | 'none'
@@ -15,7 +307,7 @@ export type FestivalThemeId =
   | 'nyepi-waisak'
   | 'independence-id';
 
-export type FestivalPreviewMode = 'auto' | FestivalThemeId;
+export type FestivalPreviewMode = 'auto' | 'album-dynamic' | FestivalThemeId;
 
 export type FestivalParticleStyle =
   | 'none'
@@ -44,15 +336,16 @@ export interface FestivalThemeSpec {
 }
 
 export const FESTIVAL_PREVIEW_OPTIONS: Array<{ id: FestivalPreviewMode; label: string }> = [
-  { id: 'auto', label: 'Otomatis (Sesuai Tanggal)' },
-  { id: 'none', label: 'Normal KLYX' },
+  { id: 'auto', label: 'Otomatis Perayaan' },
+  { id: 'album-dynamic', label: 'Dinamis Sampul Album' },
+  { id: 'none', label: 'Standar Obsidian' },
   { id: 'birthday', label: 'Ulang Tahun' },
-  { id: 'new-year', label: 'New Year' },
+  { id: 'new-year', label: 'Tahun Baru' },
   { id: 'christmas', label: 'Natal' },
-  { id: 'imlek', label: 'Gong Xi Fa Cai' },
-  { id: 'islamic', label: 'Idul Fitri / Ramadhan' },
+  { id: 'imlek', label: 'Tahun Baru Imlek' },
+  { id: 'islamic', label: 'Ramadan & Idul Fitri' },
   { id: 'nyepi-waisak', label: 'Nyepi & Waisak' },
-  { id: 'independence-id', label: '17 Agustus' },
+  { id: 'independence-id', label: '17 Agustus RI' },
 ];
 
 interface DateWindow {
@@ -428,6 +721,10 @@ export function resolveActiveFestivalTheme(opts: {
 }): FestivalThemeSpec | null {
   const now = opts.now ?? new Date();
   const preview = opts.previewMode ?? 'auto';
+
+  if (preview === 'album-dynamic') {
+    return null;
+  }
 
   if (preview !== 'auto') {
     return getFestivalSpec(preview, { listenerName: opts.listenerName });

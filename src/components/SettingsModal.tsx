@@ -84,6 +84,7 @@ import {
   FESTIVAL_PREVIEW_OPTIONS,
   type FestivalPreviewMode,
 } from '../utils/festivalThemes';
+import { SecurityAndBackupSection } from '../features/v9/core/SecurityAndBackupSection';
 
 interface SettingsModalProps {
   open: boolean;
@@ -688,6 +689,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={onToggleExtraDataSaver}
                       label="Penghemat Data"
                     />
+                    {/* Penghemat Baterai & Jaringan Pintar (v9 Feature 3) */}
+                    <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Hemat Baterai &amp; Jaringan Pintar</p>
+                        <p className="text-xs text-white/50">
+                          Otomatis turunkan bitrate streaming &amp; matikan partikel saat baterai &lt;20% atau sinyal lambat
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={preferences.smartBatteryNetworkSaver !== false}
+                        onChange={() =>
+                          onUpdatePreferences({
+                            smartBatteryNetworkSaver: !(preferences.smartBatteryNetworkSaver !== false),
+                          })
+                        }
+                        label="Hemat Baterai & Jaringan Pintar"
+                      />
+                    </div>
                   </div>
 
                   {/* Status Model Whisper */}
@@ -760,6 +779,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </section>
 
+              {/* 3B. BRANKAS PRIVASI (PIN / BIOMETRIK), SESI PERANGKAT & CADANGAN .KLYX */}
+              <section className="space-y-3">
+                <h3 className="px-1 text-sm font-semibold text-white/90">
+                  Keamanan Privasi, Sesi Perangkat &amp; Cadangan .klyx
+                </h3>
+                <SecurityAndBackupSection />
+              </section>
+
               {/* 4. TAMPILAN, AKSESIBILITAS & MODE ANAK */}
               <section className="space-y-3">
                 <h3 className="px-1 text-sm font-semibold text-white/90">
@@ -819,13 +846,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Tema Perayaan Otomatis & Preview */}
+                  {/* Tema Perayaan Full-App (Otomatis / Pilih & Pratinjau / Standar Obsidian) */}
                   <div className="px-5 py-4 space-y-3">
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Tema Perayaan Otomatis</p>
+                        <p className="text-sm font-medium text-white">Tema Perayaan Keseluruhan Aplikasi</p>
                         <p className="text-xs text-white/50">
-                          Tampilkan aksen, sapaan &amp; rak musik otomatis saat hari raya dan ulang tahunmu
+                          Ubah palet latar, kartu, navigasi, visualizer &amp; status bar secara otomatis saat hari raya &amp; ulang tahunmu
                         </p>
                       </div>
                       <ToggleSwitch
@@ -839,12 +866,89 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       />
                     </div>
 
+                    {/* 4-Mode Quick Selector (Otomatis / Sampul Album / Pratinjau / Obsidian) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          {
+                            id: 'auto-mode',
+                            label: 'Otomatis Perayaan',
+                            active:
+                              preferences.autoFestivalTheme !== false &&
+                              (preferences.festivalThemePreview || 'auto') === 'auto',
+                            onClick: () =>
+                              onUpdatePreferences({
+                                autoFestivalTheme: true,
+                                festivalThemePreview: 'auto',
+                              }),
+                          },
+                          {
+                            id: 'album-dynamic-mode',
+                            label: 'Sampul Album',
+                            active: preferences.festivalThemePreview === 'album-dynamic',
+                            onClick: () =>
+                              onUpdatePreferences({
+                                autoFestivalTheme: true,
+                                festivalThemePreview: 'album-dynamic',
+                              }),
+                          },
+                          {
+                            id: 'preview-mode',
+                            label: 'Pratinjau Perayaan',
+                            active:
+                              (preferences.festivalThemePreview || 'auto') !== 'auto' &&
+                              preferences.festivalThemePreview !== 'album-dynamic' &&
+                              preferences.festivalThemePreview !== 'none',
+                            onClick: () =>
+                              onUpdatePreferences({
+                                autoFestivalTheme: true,
+                                festivalThemePreview:
+                                  preferences.festivalThemePreview &&
+                                  preferences.festivalThemePreview !== 'auto' &&
+                                  preferences.festivalThemePreview !== 'album-dynamic' &&
+                                  preferences.festivalThemePreview !== 'none'
+                                    ? preferences.festivalThemePreview
+                                    : 'islamic',
+                              }),
+                          },
+                          {
+                            id: 'obsidian-mode',
+                            label: 'Standar Obsidian',
+                            active:
+                              preferences.festivalThemePreview === 'none' ||
+                              preferences.autoFestivalTheme === false,
+                            onClick: () =>
+                              onUpdatePreferences({
+                                autoFestivalTheme: false,
+                                festivalThemePreview: 'none',
+                              }),
+                          },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(5);
+                            mode.onClick();
+                          }}
+                          className={`h-8 px-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                            mode.active
+                              ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent'
+                              : 'bg-[#121212] text-white/75 border-white/10 hover:text-white'
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
                       <label
                         htmlFor="klyx-festival-preview"
                         className="text-xs font-medium text-white/75"
                       >
-                        Preview Tema Perayaan
+                        Pilih / Pratinjau Tema Perayaan
                       </label>
                       <div className="flex items-center gap-2">
                         <select
@@ -852,13 +956,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           value={preferences.festivalThemePreview || 'auto'}
                           onChange={(e) => {
                             const val = e.target.value as FestivalPreviewMode;
-                            onUpdatePreferences({ festivalThemePreview: val });
+                            onUpdatePreferences({
+                              festivalThemePreview: val,
+                              autoFestivalTheme: val !== 'none',
+                            });
                             if (val === 'birthday' && onSimulateBirthday) {
                               onClose();
                               onSimulateBirthday();
                             }
                           }}
-                          className="h-9 px-3 rounded-lg bg-[#121212] border border-white/15 text-xs text-white focus:outline-none focus:border-[#B8F21D]"
+                          className="h-9 px-3 rounded-lg bg-[#121212] border border-white/15 text-xs text-white focus:outline-none focus:border-[var(--klyx-accent-primary,#C4F135)]"
                         >
                           {FESTIVAL_PREVIEW_OPTIONS.map((opt) => (
                             <option key={opt.id} value={opt.id} className="bg-[#121212] text-white">

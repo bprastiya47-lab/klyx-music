@@ -5,15 +5,21 @@ import {
   detectRmsVocalOnsets,
 } from '../lyrics/aligner';
 import {
+  computeLockscreenSafeArea,
   computeLockscreenTimeline,
   disposeStudioResources,
+  distributeFallbackLyrics,
+  getVideoExportCanvasDimensions,
+  getVideoSharpPreviewDimensions,
   MOTION_LYRIC_STYLES,
   renderMotionLyricLine,
+  renderReelsVideoFrame,
   tokenizeLyricsToCodeLines,
 } from '../studioVideoEngine';
 import {
-  getStudioDimensions,
-  getStudioPreviewDimensions,
+  computeStudioPosterSafeLayout,
+  getStudioExportDimensions,
+  getStudioSharpPreviewDimensions,
   renderStudioPosterToCanvas,
 } from '../studioRenderer';
 
@@ -113,7 +119,7 @@ describe('KLYX Studio Graphics & RMS Auto-Sync Upgrade', () => {
     expect(phase3.morphProgress).toBe(1);
   });
 
-  it('3. Poster 3D renders Ultra-HD radial vortex + 4 floating 3D cards at 540x960 preview and 1080x1920 export', () => {
+  it('3. Poster 3D & Video Engine render crisp HD preview (720x1280 / 1080x1080 / 1280x720) & full export (1080x1920 / 1440x1440 / 1920x1080) with high imageSmoothingQuality', () => {
     const ctx = makeMock2dContext();
     const fakeCanvas = {
       width: 0,
@@ -121,45 +127,141 @@ describe('KLYX Studio Graphics & RMS Auto-Sync Upgrade', () => {
       getContext: vi.fn(() => ctx),
     } as unknown as HTMLCanvasElement;
 
-    renderStudioPosterToCanvas(
-      fakeCanvas,
-      {
-        aspect: '9:16',
-        trackTitle: 'Neon Vortex',
-        artist: 'KLYX Artist',
-        lyricLines: ['Langit ungu bersinar'],
-        layoutPreset: 'four-corners-3d',
-        previewMode: true,
-        isExporting: false,
-        ultraHdVortex: true,
-      },
-      1200
-    );
-    expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(
-      getStudioPreviewDimensions('9:16')
-    );
+    const aspectCases = [
+      { aspect: '9:16' as const, preview: { width: 720, height: 1280 }, exportDims: { width: 1080, height: 1920 } },
+      { aspect: '1:1' as const, preview: { width: 1080, height: 1080 }, exportDims: { width: 1440, height: 1440 } },
+      { aspect: '16:9' as const, preview: { width: 1280, height: 720 }, exportDims: { width: 1920, height: 1080 } },
+    ];
 
-    renderStudioPosterToCanvas(
-      fakeCanvas,
-      {
-        aspect: '9:16',
-        trackTitle: 'Neon Vortex',
-        artist: 'KLYX Artist',
-        lyricLines: ['Langit ungu bersinar'],
-        layoutPreset: 'four-corners-3d',
-        previewMode: false,
-        isExporting: true,
-        ultraHdVortex: true,
-      },
-      1200
-    );
-    expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(
-      getStudioDimensions('9:16')
-    );
+    for (const tc of aspectCases) {
+      expect(getStudioSharpPreviewDimensions(tc.aspect, 360, 640, 2)).toEqual(tc.preview);
+      expect(getVideoSharpPreviewDimensions(tc.aspect, 360, 640, 2)).toEqual(tc.preview);
+      expect(getStudioExportDimensions(tc.aspect)).toEqual(tc.exportDims);
+      expect(getVideoExportCanvasDimensions(tc.aspect)).toEqual(tc.exportDims);
+
+      // Poster sharp preview
+      renderStudioPosterToCanvas(
+        fakeCanvas,
+        {
+          aspect: tc.aspect,
+          trackTitle: 'Neon Vortex',
+          artist: 'KLYX Artist',
+          lyricLines: ['Langit ungu bersinar'],
+          layoutPreset: 'hero-center',
+          cardFormat: 'polaroid',
+          previewMode: true,
+          isExporting: false,
+          dpr: 2,
+          ultraHdVortex: true,
+        },
+        1200
+      );
+      expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(tc.preview);
+      expect(ctx.imageSmoothingEnabled).toBe(true);
+      expect(ctx.imageSmoothingQuality).toBe('high');
+
+      // Poster full export
+      renderStudioPosterToCanvas(
+        fakeCanvas,
+        {
+          aspect: tc.aspect,
+          trackTitle: 'Neon Vortex',
+          artist: 'KLYX Artist',
+          lyricLines: ['Langit ungu bersinar'],
+          layoutPreset: 'four-corners-3d',
+          previewMode: false,
+          isExporting: true,
+          ultraHdVortex: true,
+        },
+        1200
+      );
+      expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(tc.exportDims);
+      expect(ctx.imageSmoothingEnabled).toBe(true);
+      expect(ctx.imageSmoothingQuality).toBe('high');
+
+      // Reels Video sharp preview & full export
+      renderReelsVideoFrame(
+        fakeCanvas,
+        {
+          template: 'lockscreen-lyrics',
+          aspect: tc.aspect,
+          trackTitle: 'Neon Vortex',
+          artist: 'KLYX Artist',
+          lyricLines: ['Baris satu', 'Baris dua', 'Baris tiga'],
+          previewMode: true,
+          isExporting: false,
+          dpr: 2,
+        },
+        4500
+      );
+      expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(tc.preview);
+      expect(ctx.imageSmoothingEnabled).toBe(true);
+      expect(ctx.imageSmoothingQuality).toBe('high');
+
+      renderReelsVideoFrame(
+        fakeCanvas,
+        {
+          template: 'multi-scene-reels',
+          aspect: tc.aspect,
+          trackTitle: 'Neon Vortex',
+          artist: 'KLYX Artist',
+          lyricLines: ['Baris satu', 'Baris dua'],
+          previewMode: false,
+          isExporting: true,
+        },
+        2000
+      );
+      expect({ width: fakeCanvas.width, height: fakeCanvas.height }).toEqual(tc.exportDims);
+      expect(ctx.imageSmoothingEnabled).toBe(true);
+      expect(ctx.imageSmoothingQuality).toBe('high');
+    }
 
     disposeStudioResources({ canvas: fakeCanvas });
     expect(fakeCanvas.width).toBe(0);
     expect(fakeCanvas.height).toBe(0);
+  });
+
+  it('3b. Responsive Aspect Layout Engine prevents Polaroid/Lyric & Lockscreen collisions and eliminates dummy Mandarin/placeholder text', () => {
+    // 1. Polaroid + Lyrics in 1:1 & 16:9 must split left/right without overlapping
+    for (const aspect of ['1:1', '16:9'] as const) {
+      const layout = computeStudioPosterSafeLayout(aspect, 'polaroid', 'hero-center', true);
+      expect(layout.mode).toBe('split-horizontal');
+      expect(layout.cardZone.right).toBeLessThan(layout.lyricZone.left);
+      if (aspect === '16:9') {
+        expect(layout.footerSafeBottomRatio).toBeGreaterThanOrEqual(0.14);
+        expect(layout.lyricZone.bottom).toBeLessThanOrEqual(1 - 0.14);
+      }
+    }
+
+    // 2. Polaroid + Lyrics in 9:16 must stack cleanly (lyrics above card)
+    const verticalLayout = computeStudioPosterSafeLayout('9:16', 'polaroid', 'hero-center', true);
+    expect(verticalLayout.mode).toBe('stacked-vertical');
+    expect(verticalLayout.lyricZone.bottom).toBeLessThan(verticalLayout.cardZone.top);
+
+    // 3. Lockscreen safe areas across 9:16, 1:1, 16:9 guarantee zero vertical collisions
+    const lock916 = computeLockscreenSafeArea(1080, 1920);
+    expect(lock916.clockY).toBeLessThan(lock916.cardY);
+    expect(lock916.cardY + lock916.cardH).toBeLessThan(lock916.notifHeaderY);
+    expect(lock916.playerBottomY).toBeLessThan(lock916.lyricTopY);
+    expect(lock916.visibleLyricLines).toBe(3);
+
+    const lock11 = computeLockscreenSafeArea(1080, 1080);
+    expect(lock11.clockY).toBeLessThan(lock11.cardY);
+    expect(lock11.cardY + lock11.cardH).toBeLessThan(lock11.notifHeaderY);
+    expect(lock11.playerBottomY).toBeLessThan(lock11.lyricTopY);
+    expect(lock11.visibleLyricLines).toBe(3);
+
+    const lock169 = computeLockscreenSafeArea(1920, 1080);
+    expect(lock169.footerSafeBottomPx / 1080).toBeGreaterThanOrEqual(0.14);
+    expect(lock169.lyricBottomY).toBeLessThanOrEqual(1080 * (1 - 0.14));
+    expect(lock169.visibleLyricLines).toBe(3);
+
+    // 4. Fallback lyrics when empty use real active track title/artist — never dummy Mandarin or generic placeholder
+    const fallback = distributeFallbackLyrics([], 15, 'Hati-Hati di Jalan', 'Tulus');
+    const joined = fallback.map((l) => l.text).join(' ');
+    expect(joined).toContain('Hati-Hati di Jalan');
+    expect(joined).toContain('Tulus');
+    expect(joined).not.toMatch(/I WILL BE FINE|虽然|Dengarkan musik tanpa batas/i);
   });
 
   it('4a. Exposes all 8 Motion Lyric styles and renders each cleanly without throwing', () => {

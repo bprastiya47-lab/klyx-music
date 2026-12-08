@@ -1,38 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Car,
   Command,
-  Disc3,
-  FileText,
-  Film,
-  Flame,
-  Gamepad2,
-  Headphones,
-  MessageCircle,
-  Mic,
-  Music2,
-  Palette,
   Play,
-  Radio,
   Search,
-  Settings,
-  Sliders,
-  Sparkles,
-  User,
-  Volume2,
   X,
 } from 'lucide-react';
 import type { Track } from '../types/music';
+import {
+  TAKT_HUB_ICONS,
+  type CommandAction,
+} from '../features/v9/core/commandTypes';
+import {
+  loadRecentCommandIds,
+  parseCommandPaletteQuery,
+  recordRecentCommandId,
+  scoreFuzzyCommandMatch,
+} from '../features/v9/core/ergonomicsEngine';
 
-export interface CommandAction {
-  id: string;
-  label: string;
-  subtitle: string;
-  category: 'Pemutar & Audio' | 'Studio & Lirik' | 'Sosial & Lingkar' | 'Pengaturan';
-  shortcut?: string;
-  icon: React.ReactNode;
-  onSelect: () => void;
-}
+export { TAKT_HUB_ICONS, type CommandAction };
 
 interface CommandPaletteProps {
   open: boolean;
@@ -60,38 +45,53 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const trimmedQuery = query.trim();
+  const parsedQuery = useMemo(() => parseCommandPaletteQuery(query), [query]);
+  const trimmedQuery = parsedQuery.cleanQuery;
+  const recentIds = useMemo(() => new Set(loadRecentCommandIds()), [open]);
 
   const filteredActions = useMemo(() => {
-    const q = trimmedQuery.toLowerCase();
-    if (!q) return actions;
-    return actions.filter(
-      (a) =>
-        a.label.toLowerCase().includes(q) ||
-        a.subtitle.toLowerCase().includes(q) ||
-        a.category.toLowerCase().includes(q)
-    );
-  }, [actions, trimmedQuery]);
+    if (parsedQuery.mode === 'tracks') return [];
+    const base =
+      parsedQuery.mode === 'settings'
+        ? actions.filter((a) => a.category === 'Pengaturan' || a.category === 'Pemutar & Audio')
+        : actions;
+    if (!trimmedQuery) {
+      return [...base].sort(
+        (a, b) => (recentIds.has(b.id) ? 1 : 0) - (recentIds.has(a.id) ? 1 : 0)
+      );
+    }
+    return base
+      .map((action) => ({
+        action,
+        score: scoreFuzzyCommandMatch(
+          trimmedQuery,
+          [action.label, action.subtitle, action.category, action.shortcut || ''],
+          recentIds.has(action.id)
+        ),
+      }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.action);
+  }, [actions, parsedQuery.mode, recentIds, trimmedQuery]);
 
   const matchedTracks = useMemo(() => {
+    if (parsedQuery.mode === 'commands' || parsedQuery.mode === 'settings') return [];
     if (!trimmedQuery || !onPlayTrack || searchableTracks.length === 0) return [];
-    const q = trimmedQuery.toLowerCase();
     const seen = new Set<string>();
-    const out: Track[] = [];
+    const scored: Array<{ track: Track; score: number }> = [];
     for (const tr of searchableTracks) {
       if (seen.has(tr.id)) continue;
-      if (
-        tr.title.toLowerCase().includes(q) ||
-        tr.artist.toLowerCase().includes(q) ||
-        (tr.album && tr.album.toLowerCase().includes(q))
-      ) {
+      const sc = scoreFuzzyCommandMatch(trimmedQuery, [tr.title, tr.artist, tr.album || '']);
+      if (sc > 0) {
         seen.add(tr.id);
-        out.push(tr);
-        if (out.length >= 5) break;
+        scored.push({ track: tr, score: sc });
       }
     }
-    return out;
-  }, [onPlayTrack, searchableTracks, trimmedQuery]);
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((s) => s.track);
+  }, [onPlayTrack, parsedQuery.mode, searchableTracks, trimmedQuery]);
 
   const combinedItems = useMemo(() => {
     const items: Array<
@@ -141,6 +141,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         if (!item) return;
         onClose();
         if (item.kind === 'action') {
+          recordRecentCommandId(item.action.id);
           item.action.onSelect();
         } else if (item.kind === 'track') {
           onPlayTrack?.(item.track);
@@ -177,7 +178,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari lagu, Mode Video, EQ, Booster, Lirik, Profil, atau Pengaturan..."
+            placeholder="Ketik judul lagu, > perintah, @ artis, atau # pengaturan..."
             className="flex-1 bg-transparent text-sm text-[var(--bone,#FFFFFF)] placeholder:text-white/40 focus:outline-none"
           />
           <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.06] font-mono text-[10px] text-white/50">
@@ -209,6 +210,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     type="button"
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={() => {
+                      recordRecentCommandId(action.id);
                       onClose();
                       action.onSelect();
                     }}
@@ -296,24 +298,4 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       </div>
     </div>
   );
-};
-
-export const TAKT_HUB_ICONS = {
-  Sliders,
-  Sparkles,
-  Music2,
-  Headphones,
-  Car,
-  MessageCircle,
-  Flame,
-  Gamepad2,
-  Mic,
-  Radio,
-  Disc3,
-  Palette,
-  Volume2,
-  User,
-  Settings,
-  Film,
-  FileText,
 };

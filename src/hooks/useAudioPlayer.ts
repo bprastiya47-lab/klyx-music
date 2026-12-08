@@ -14,6 +14,13 @@ import {
   NativeAndroidPlayerEngine,
 } from '../player/engine/nativeAndroid';
 import { applyCrossfadeEnvelope, useAudioGraph } from './player/useAudioGraph';
+import {
+  buildAudiophileSignalPath,
+  computeSleepTimerFadeMultiplier,
+  SLEEP_FADE_WINDOW_SEC,
+  subscribeSleepAccelerometerWake,
+  type AudiophileSignalPathReport,
+} from '../features/v9/audio/comfortAndSignalEngine';
 import { useMediaSessionSync } from './player/useMediaSessionSync';
 import { useStreamResolver } from './player/useStreamResolver';
 import type {
@@ -71,6 +78,7 @@ import {
   normalizeABLoop,
   shouldTriggerABLoop,
   type ABLoopState,
+  type BluetoothDeviceEqProfile,
   type DspProState,
   type FxPresetId,
 } from '../player/dspPro';
@@ -282,6 +290,16 @@ export interface AudioPlayerController {
   setBoostPercent: (percent: number) => void;
   toggleSavePerTrackBoost: (save: boolean) => Promise<void>;
   switchToBoostableSource: () => Promise<void>;
+  // KLYX v9 Pro Audio, LUFS, Night Comfort, Bluetooth Auto-EQ, Motion Sleep & Signal Path
+  smartLevelingEnabled: boolean;
+  setSmartLevelingEnabled: (enabled: boolean) => void;
+  nightComfortActive: boolean;
+  setNightComfortActive: (active: boolean) => void;
+  activeAudioDeviceLabel: string;
+  saveCurrentDeviceEqProfile: () => BluetoothDeviceEqProfile;
+  sleepMotionExtendEnabled: boolean;
+  setSleepMotionExtendEnabled: (enabled: boolean) => void;
+  getSignalPathReport: () => AudiophileSignalPathReport;
 }
 
 interface UseAudioPlayerOptions {
@@ -465,6 +483,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     boostLimiterActive,
     boostUnsupportedReason,
     perTrackBoostPercent,
+    smartLevelingEnabled,
+    setSmartLevelingEnabled,
+    nightComfortActive,
+    setNightComfortActive,
+    activeAudioDeviceLabel,
+    saveCurrentDeviceEqProfile,
     ensureWebAudioGraph,
     closeAudioContext,
     setEqEnabled,
@@ -2431,26 +2455,29 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   }, []);
 
   const setPlaybackRate = useCallback((rate: number) => {
-    const clamped = Math.max(0.75, Math.min(2.5, Number(rate) || 1));
+    const clamped = Math.max(0.5, Math.min(2.5, Number(rate) || 1));
     setPlaybackRateState(clamped);
     playbackRateRef.current = clamped;
+    const lockPitch = dspPro.preservePitch !== false;
     if (nativeEngineRef.current) nativeEngineRef.current.setRate(clamped);
-    if (dspAudioRef.current) {
-      dspAudioRef.current.playbackRate = clamped;
+    const applyPitchFlag = (el: HTMLAudioElement | null) => {
+      if (!el) return;
+      el.playbackRate = clamped;
       try {
-        (dspAudioRef.current as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+        const pitchEl = el as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          mozPreservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        pitchEl.preservesPitch = lockPitch;
+        pitchEl.mozPreservesPitch = lockPitch;
+        pitchEl.webkitPreservesPitch = lockPitch;
       } catch {
         // Ignore
       }
-    }
-    if (directAudioRef.current) {
-      directAudioRef.current.playbackRate = clamped;
-      try {
-        (directAudioRef.current as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
-      } catch {
-        // Ignore
-      }
-    }
+    };
+    applyPitchFlag(dspAudioRef.current);
+    applyPitchFlag(directAudioRef.current);
     if (ytPlayerRef.current && ytReadyRef.current && ytPlayerRef.current.setPlaybackRate) {
       try {
         ytPlayerRef.current.setPlaybackRate(clamped);
@@ -3020,7 +3047,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     return () => window.clearInterval(interval);
   }, [currentTrack, isPlaying, playbackOrigin]);
 
-  // Sleep Timer countdown with smooth 5-second volume fade-out before pausing
+  // Smart Sleep Timer: 30-second S-curve gradual fade-out + Accelerometer Motion Reset
+  const [sleepMotionExtendEnabled, setSleepMotionExtendEnabled] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!sleepMotionExtendEnabled || sleepRemainingSec === null || sleepRemainingSec > 60) return;
+    return subscribeSleepAccelerometerWake(() => {
+      // User picked up or moved device during final 60s -> gently reset to full sleep window (min 5m)
+      const mins = typeof sleepTimerModeRef.current === 'number' ? sleepTimerModeRef.current : 5;
+      const restoredSec = Math.max(300, mins * 60);
+      setSleepRemainingSec(restoredSec);
+      const baseVol = volumeRef.current;
+      if (dspAudioRef.current) dspAudioRef.current.volume = baseVol;
+      if (directAudioRef.current) directAudioRef.current.volume = baseVol;
+    });
+  }, [sleepMotionExtendEnabled, sleepRemainingSec]);
+
   useEffect(() => {
     if (sleepRemainingSec === null) return;
     const baseVol = volumeRef.current;
@@ -3042,9 +3084,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       return;
     }
 
-    // Smooth 5-second volume fade-out
-    if (sleepRemainingSec <= 5) {
-      const fadedVol = Math.max(0.02, baseVol * (sleepRemainingSec / 5));
+    // Gradual 30-second S-curve volume fade-out
+    if (sleepRemainingSec <= SLEEP_FADE_WINDOW_SEC) {
+      const fadeMul = computeSleepTimerFadeMultiplier(sleepRemainingSec, SLEEP_FADE_WINDOW_SEC);
+      const fadedVol = Math.max(0.015, baseVol * fadeMul);
       if (dspAudioRef.current) dspAudioRef.current.volume = fadedVol;
       if (directAudioRef.current) directAudioRef.current.volume = fadedVol;
       if (ytPlayerRef.current && ytReadyRef.current) {
@@ -3062,6 +3105,43 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     return () => window.clearTimeout(timer);
   }, [pausePlayback, sleepRemainingSec]);
+
+  const getSignalPathReport = useCallback((): AudiophileSignalPathReport => {
+    return buildAudiophileSignalPath({
+      streamUrl: activeStreamUrlForCacheRef.current || getActiveHtmlAudio()?.src || null,
+      activeChannel: activeChannelRef.current,
+      sampleRateHz: audioCtxRef.current?.sampleRate ?? 48000,
+      eqEnabled,
+      gains10: eq10Gains,
+      bassBoostDb: dspPro.bassBoostDb,
+      vocalDucking: dspPro.vocalDucking,
+      reverbMix: dspPro.reverbMix,
+      reverbRoom: dspPro.reverbRoom,
+      smartLevelingEnabled,
+      nightComfortActive,
+      boostPercent,
+      limiterActive: boostLimiterActive,
+      outputDeviceLabel: activeAudioDeviceLabel,
+      playbackRate,
+      preservePitch: dspPro.preservePitch,
+    });
+  }, [
+    activeAudioDeviceLabel,
+    audioCtxRef,
+    boostLimiterActive,
+    boostPercent,
+    dspPro.bassBoostDb,
+    dspPro.preservePitch,
+    dspPro.reverbMix,
+    dspPro.reverbRoom,
+    dspPro.vocalDucking,
+    eq10Gains,
+    eqEnabled,
+    getActiveHtmlAudio,
+    nightComfortActive,
+    playbackRate,
+    smartLevelingEnabled,
+  ]);
 
   // Periodic Queue Parity Checker (every 20s in foreground for native Android engine)
   useEffect(() => {
@@ -3213,5 +3293,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setBoostPercent,
     toggleSavePerTrackBoost,
     switchToBoostableSource,
+    smartLevelingEnabled,
+    setSmartLevelingEnabled,
+    nightComfortActive,
+    setNightComfortActive,
+    activeAudioDeviceLabel,
+    saveCurrentDeviceEqProfile,
+    sleepMotionExtendEnabled,
+    setSleepMotionExtendEnabled,
+    getSignalPathReport,
   };
 }

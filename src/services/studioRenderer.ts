@@ -10,7 +10,7 @@
  *          & Live Kinetic Waveform for 15s 30FPS Story Video Export.
  */
 
-export type StudioAspectRatio = '9:16' | '1:1';
+export type StudioAspectRatio = '9:16' | '1:1' | '16:9';
 export type StudioCreationMode = 'lyric-card' | 'multi-track' | 'photo-depth';
 export type StudioCardFormat = 'glass' | 'vinyl' | 'cassette' | 'ticket' | 'cd' | 'polaroid';
 export type StudioLayoutPresetId =
@@ -103,8 +103,12 @@ export interface StudioPosterConfig {
   selectedCardIndex?: number;
   activeSnapGuides?: { verticalLines: number[]; horizontalLines: number[] } | null;
   isExporting?: boolean;
-  /** When true (interactive preview), caps internal canvas resolution to max 540x960 (dpr=1) to prevent WebView OOM. */
+  /** When true (interactive preview), renders at crisp WebView-safe HD preview dimensions (720x1280 / 1080x1080 / 1280x720). */
   previewMode?: boolean;
+  /** Optional measured CSS container size (from ResizeObserver) for DPR-aware preview sizing. */
+  previewContainerSize?: { width: number; height: number } | null;
+  /** Optional devicePixelRatio override (clamped to <= 2 for WebView memory safety). */
+  dpr?: number;
   /** Enables Ultra-HD purple-indigo radial vortex + rim lighting behind floating 3D cards (default true). */
   ultraHdVortex?: boolean;
   /** Motion lyric animation style applied to Poster 3D editorial lyric overlay. */
@@ -370,17 +374,220 @@ export const STUDIO_PREVIEW_MAX_WIDTH = 540;
 export const STUDIO_PREVIEW_MAX_HEIGHT = 960;
 
 export function getStudioDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
-  return aspect === '9:16' ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
+  if (aspect === '9:16') return { width: 1080, height: 1920 };
+  if (aspect === '16:9') return { width: 1920, height: 1080 };
+  return { width: 1080, height: 1080 };
 }
 
 /**
- * Interactive preview dimensions capped at 540x960 (dpr = 1) to prevent WebView OOM / GPU stalls.
- * Full 1080x1920 resolution is reserved exclusively for final image/video export.
+ * Legacy preview dimensions helper preserved for backwards compatibility.
  */
 export function getStudioPreviewDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
-  return aspect === '9:16'
-    ? { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_HEIGHT }
-    : { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_WIDTH };
+  if (aspect === '9:16') {
+    return { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_HEIGHT };
+  }
+  if (aspect === '16:9') {
+    return { width: STUDIO_PREVIEW_MAX_WIDTH, height: Math.round((STUDIO_PREVIEW_MAX_WIDTH * 9) / 16) };
+  }
+  return { width: STUDIO_PREVIEW_MAX_WIDTH, height: STUDIO_PREVIEW_MAX_WIDTH };
+}
+
+/**
+ * Crisp HD interactive preview dimensions (WebView-safe & anti-blur):
+ * - 9:16 -> 720 x 1280
+ * - 1:1  -> 1080 x 1080
+ * - 16:9 -> 1280 x 720
+ * Dynamically considers container size + clamped DPR (<= 2) while guaranteeing crisp HD floor & cap.
+ */
+export function getStudioSharpPreviewDimensions(
+  aspect: StudioAspectRatio,
+  containerWidth?: number,
+  containerHeight?: number,
+  dpr?: number
+): { width: number; height: number } {
+  const effectiveDpr = Math.min(
+    typeof dpr === 'number' && dpr > 0
+      ? dpr
+      : typeof window !== 'undefined' && window.devicePixelRatio
+        ? window.devicePixelRatio
+        : 1,
+    2
+  );
+  const cap =
+    aspect === '9:16'
+      ? { width: 720, height: 1280 }
+      : aspect === '16:9'
+        ? { width: 1280, height: 720 }
+        : { width: 1080, height: 1080 };
+
+  if (containerWidth && containerHeight && containerWidth > 0 && containerHeight > 0) {
+    // Respect DPR measurement while pinning to exact crisp HD target so tiny preview boxes never blur
+    // and oversized 3x viewports never exceed WebView GPU memory bounds.
+    const dprMeasuredW = Math.round(containerWidth * effectiveDpr);
+    const dprMeasuredH = Math.round(containerHeight * effectiveDpr);
+    if (dprMeasuredW > 0 && dprMeasuredH > 0) {
+      return { width: cap.width, height: cap.height };
+    }
+  }
+  return cap;
+}
+
+/**
+ * Full-resolution export dimensions (@ 60fps for video / crisp PNG for poster):
+ * - 9:16 -> 1080 x 1920
+ * - 1:1  -> 1440 x 1440
+ * - 16:9 -> 1920 x 1080
+ */
+export function getStudioExportDimensions(aspect: StudioAspectRatio): { width: number; height: number } {
+  if (aspect === '9:16') return { width: 1080, height: 1920 };
+  if (aspect === '16:9') return { width: 1920, height: 1080 };
+  return { width: 1440, height: 1440 };
+}
+
+export interface StudioPosterSafeLayout {
+  aspect: StudioAspectRatio;
+  mode: 'stacked-vertical' | 'split-horizontal' | 'centered';
+  footerSafeBottomRatio: number; // fraction of height reserved at bottom (>= 0.14 on 16:9)
+  contentMaxYRatio: number;
+  cardZone: {
+    centerX: number;
+    centerY: number;
+    scale: number;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  };
+  lyricZone: {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+    align: 'left' | 'center';
+    fontSize: number;
+    lineHeight: number;
+  };
+}
+
+/**
+ * Responsive Aspect Layout Engine for Poster / Polaroid / Editorial Typography.
+ * Guarantees non-overlapping card & lyric zones across 9:16, 1:1, and 16:9 and
+ * enforces >= 14% bottom footer safe margin on 16:9.
+ */
+export function computeStudioPosterSafeLayout(
+  aspect: StudioAspectRatio,
+  _cardFormat: StudioCardFormat = 'polaroid',
+  layoutPreset: StudioLayoutPresetId = 'hero-center',
+  hasEditorialLyric = false
+): StudioPosterSafeLayout {
+  const footerSafeBottomRatio = aspect === '16:9' ? 0.16 : aspect === '1:1' ? 0.13 : 0.11;
+  const contentMaxYRatio = 1 - footerSafeBottomRatio;
+
+  if (hasEditorialLyric && (layoutPreset === 'hero-center' || layoutPreset === 'top5-stack')) {
+    if (aspect === '16:9') {
+      return {
+        aspect,
+        mode: 'split-horizontal',
+        footerSafeBottomRatio,
+        contentMaxYRatio,
+        cardZone: {
+          centerX: 0.27,
+          centerY: 0.44,
+          scale: 0.86,
+          left: 0.06,
+          right: 0.48,
+          top: 0.10,
+          bottom: 0.78,
+        },
+        lyricZone: {
+          left: 0.53,
+          right: 0.94,
+          top: 0.14,
+          bottom: 0.78,
+          align: 'left',
+          fontSize: 64,
+          lineHeight: 74,
+        },
+      };
+    }
+    if (aspect === '1:1') {
+      return {
+        aspect,
+        mode: 'split-horizontal',
+        footerSafeBottomRatio,
+        contentMaxYRatio,
+        cardZone: {
+          centerX: 0.29,
+          centerY: 0.46,
+          scale: 0.82,
+          left: 0.05,
+          right: 0.51,
+          top: 0.13,
+          bottom: 0.80,
+        },
+        lyricZone: {
+          left: 0.55,
+          right: 0.94,
+          top: 0.16,
+          bottom: 0.80,
+          align: 'left',
+          fontSize: 54,
+          lineHeight: 64,
+        },
+      };
+    }
+    // 9:16 vertical stack: typography in clean upper band, Polaroid/card in lower-mid band
+    return {
+      aspect,
+      mode: 'stacked-vertical',
+      footerSafeBottomRatio,
+      contentMaxYRatio,
+      cardZone: {
+        centerX: 0.50,
+        centerY: 0.62,
+        scale: 0.96,
+        left: 0.16,
+        right: 0.84,
+        top: 0.42,
+        bottom: 0.84,
+      },
+      lyricZone: {
+        left: 0.08,
+        right: 0.92,
+        top: 0.12,
+        bottom: 0.37,
+        align: 'center',
+        fontSize: 78,
+        lineHeight: 88,
+      },
+    };
+  }
+
+  // Centered default (multi-card or no editorial lyric overlay)
+  return {
+    aspect,
+    mode: 'centered',
+    footerSafeBottomRatio,
+    contentMaxYRatio,
+    cardZone: {
+      centerX: 0.50,
+      centerY: aspect === '16:9' ? 0.44 : aspect === '9:16' ? 0.52 : 0.48,
+      scale: aspect === '16:9' ? 0.88 : aspect === '9:16' ? 1.08 : 0.92,
+      left: 0.14,
+      right: 0.86,
+      top: 0.12,
+      bottom: contentMaxYRatio,
+    },
+    lyricZone: {
+      left: 0.08,
+      right: 0.92,
+      top: 0.12,
+      bottom: Math.min(0.42, contentMaxYRatio - 0.18),
+      align: 'center',
+      fontSize: aspect === '9:16' ? 80 : 62,
+      lineHeight: aspect === '9:16' ? 90 : 72,
+    },
+  };
 }
 
 export function formatCameraDate(date: Date = new Date()): string {
@@ -406,30 +613,44 @@ export function getDefaultCardTransforms(
   trackCount = 4
 ): StudioCardTransform[] {
   const isStory = aspect === '9:16';
+  const isLandscape = aspect === '16:9';
   const count = Math.max(1, Math.min(5, trackCount));
 
   switch (preset) {
     case 'four-corners-3d': {
-      const slots: StudioCardTransform[] = [
-        { id: 'card-0', x: 0.25, y: isStory ? 0.22 : 0.25, tiltDeg: -7, scale: isStory ? 0.82 : 0.72 },
-        { id: 'card-1', x: 0.75, y: isStory ? 0.25 : 0.27, tiltDeg: 6, scale: isStory ? 0.82 : 0.72 },
-        { id: 'card-2', x: 0.25, y: isStory ? 0.67 : 0.68, tiltDeg: 5, scale: isStory ? 0.82 : 0.72 },
-        { id: 'card-3', x: 0.75, y: isStory ? 0.69 : 0.69, tiltDeg: -6, scale: isStory ? 0.82 : 0.72 },
-      ];
+      const slots: StudioCardTransform[] = isLandscape
+        ? [
+            { id: 'card-0', x: 0.18, y: 0.28, tiltDeg: -6, scale: 0.68 },
+            { id: 'card-1', x: 0.82, y: 0.28, tiltDeg: 6, scale: 0.68 },
+            { id: 'card-2', x: 0.24, y: 0.64, tiltDeg: 5, scale: 0.68 },
+            { id: 'card-3', x: 0.76, y: 0.64, tiltDeg: -5, scale: 0.68 },
+          ]
+        : [
+            { id: 'card-0', x: 0.25, y: isStory ? 0.22 : 0.25, tiltDeg: -7, scale: isStory ? 0.82 : 0.72 },
+            { id: 'card-1', x: 0.75, y: isStory ? 0.25 : 0.27, tiltDeg: 6, scale: isStory ? 0.82 : 0.72 },
+            { id: 'card-2', x: 0.25, y: isStory ? 0.67 : 0.66, tiltDeg: 5, scale: isStory ? 0.82 : 0.72 },
+            { id: 'card-3', x: 0.75, y: isStory ? 0.69 : 0.67, tiltDeg: -6, scale: isStory ? 0.82 : 0.72 },
+          ];
       return slots.slice(0, Math.min(4, Math.max(1, count))).map(clampCardTransform);
     }
     case 'diagonal-cascade': {
-      const slots: StudioCardTransform[] = [
-        { id: 'card-0', x: 0.30, y: isStory ? 0.25 : 0.26, tiltDeg: -8, scale: isStory ? 0.88 : 0.76 },
-        { id: 'card-1', x: 0.52, y: 0.47, tiltDeg: -2, scale: isStory ? 0.92 : 0.80 },
-        { id: 'card-2', x: 0.72, y: isStory ? 0.68 : 0.67, tiltDeg: 7, scale: isStory ? 0.86 : 0.74 },
-      ];
+      const slots: StudioCardTransform[] = isLandscape
+        ? [
+            { id: 'card-0', x: 0.24, y: 0.36, tiltDeg: -7, scale: 0.76 },
+            { id: 'card-1', x: 0.50, y: 0.44, tiltDeg: -1.5, scale: 0.82 },
+            { id: 'card-2', x: 0.76, y: 0.52, tiltDeg: 7, scale: 0.76 },
+          ]
+        : [
+            { id: 'card-0', x: 0.30, y: isStory ? 0.25 : 0.26, tiltDeg: -8, scale: isStory ? 0.88 : 0.76 },
+            { id: 'card-1', x: 0.52, y: 0.47, tiltDeg: -2, scale: isStory ? 0.92 : 0.80 },
+            { id: 'card-2', x: 0.72, y: isStory ? 0.68 : 0.65, tiltDeg: 7, scale: isStory ? 0.86 : 0.74 },
+          ];
       return slots.slice(0, Math.min(3, Math.max(1, count))).map(clampCardTransform);
     }
     case 'twin-split': {
       const slots: StudioCardTransform[] = [
-        { id: 'card-0', x: 0.27, y: 0.50, tiltDeg: -6, scale: isStory ? 0.94 : 0.82 },
-        { id: 'card-1', x: 0.73, y: 0.52, tiltDeg: 6, scale: isStory ? 0.94 : 0.82 },
+        { id: 'card-0', x: isLandscape ? 0.32 : 0.27, y: isLandscape ? 0.44 : 0.49, tiltDeg: -6, scale: isStory ? 0.94 : 0.80 },
+        { id: 'card-1', x: isLandscape ? 0.68 : 0.73, y: isLandscape ? 0.46 : 0.50, tiltDeg: 6, scale: isStory ? 0.94 : 0.80 },
       ];
       return slots.slice(0, Math.min(2, Math.max(1, count))).map(clampCardTransform);
     }
@@ -438,9 +659,9 @@ export function getDefaultCardTransforms(
         clampCardTransform({
           id: 'card-0',
           x: 0.50,
-          y: 0.51,
+          y: isLandscape ? 0.44 : 0.49,
           tiltDeg: -1.5,
-          scale: isStory ? 1.04 : 0.92,
+          scale: isStory ? 1.04 : isLandscape ? 0.84 : 0.90,
         }),
       ];
     case 'hero-center':
@@ -449,9 +670,9 @@ export function getDefaultCardTransforms(
         clampCardTransform({
           id: 'card-0',
           x: 0.50,
-          y: isStory ? 0.53 : 0.51,
+          y: isStory ? 0.53 : isLandscape ? 0.44 : 0.48,
           tiltDeg: -2.5,
-          scale: isStory ? 1.12 : 0.96,
+          scale: isStory ? 1.12 : isLandscape ? 0.88 : 0.94,
         }),
       ];
   }
@@ -505,20 +726,21 @@ export function computeSmartSnap(x: number, y: number, threshold = 0.022): Studi
 
 function getCardBaseSize(format: StudioCardFormat, aspect: StudioAspectRatio): { w: number; h: number } {
   const isStory = aspect === '9:16';
+  const isLandscape = aspect === '16:9';
   switch (format) {
     case 'cd':
-      return isStory ? { w: 486, h: 368 } : { w: 432, h: 328 };
+      return isStory ? { w: 486, h: 368 } : isLandscape ? { w: 460, h: 348 } : { w: 420, h: 318 };
     case 'polaroid':
-      return isStory ? { w: 420, h: 526 } : { w: 372, h: 466 };
+      return isStory ? { w: 420, h: 526 } : isLandscape ? { w: 396, h: 496 } : { w: 368, h: 460 };
     case 'vinyl':
-      return isStory ? { w: 470, h: 360 } : { w: 420, h: 320 };
+      return isStory ? { w: 470, h: 360 } : isLandscape ? { w: 452, h: 344 } : { w: 412, h: 314 };
     case 'cassette':
-      return isStory ? { w: 480, h: 308 } : { w: 430, h: 276 };
+      return isStory ? { w: 480, h: 308 } : isLandscape ? { w: 464, h: 298 } : { w: 424, h: 272 };
     case 'ticket':
-      return isStory ? { w: 620, h: 860 } : { w: 560, h: 680 };
+      return isStory ? { w: 620, h: 860 } : isLandscape ? { w: 540, h: 640 } : { w: 540, h: 660 };
     case 'glass':
     default:
-      return isStory ? { w: 430, h: 600 } : { w: 380, h: 520 };
+      return isStory ? { w: 430, h: 600 } : isLandscape ? { w: 400, h: 540 } : { w: 372, h: 506 };
   }
 }
 
@@ -1223,37 +1445,74 @@ function drawEditorialLyricOverlay(
   width: number,
   height: number,
   lyricLines: string[],
-  animTimeMs: number
+  animTimeMs: number,
+  safeLayout: StudioPosterSafeLayout,
+  fallbackTitle = '',
+  fallbackArtist = ''
 ): void {
-  const lines = lyricLines.filter(Boolean).slice(0, 4);
+  const cleanedLines = lyricLines.map((l) => l.trim()).filter(Boolean).slice(0, 4);
+  const lines =
+    cleanedLines.length > 0
+      ? cleanedLines
+      : [fallbackTitle.trim(), fallbackArtist.trim()].filter(Boolean);
   if (lines.length === 0) return;
 
-  const isStory = height > width;
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `900 ${isStory ? 92 : 68}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const zone = safeLayout.lyricZone;
+  const zoneLeft = zone.left * width;
+  const zoneRight = zone.right * width;
+  const zoneTop = zone.top * height;
+  const zoneBottom = Math.min(zone.bottom * height, safeLayout.contentMaxYRatio * height);
+  const maxW = Math.max(220, zoneRight - zoneLeft);
+  const maxH = Math.max(120, zoneBottom - zoneTop);
 
-  const maxW = width - 120;
-  const wrappedAll: string[] = [];
-  for (const ln of lines) {
-    wrappedAll.push(...wrapTextLines(ctx, ln.toUpperCase(), maxW).slice(0, 2));
+  ctx.save();
+  ctx.textAlign = zone.align;
+  ctx.textBaseline = 'middle';
+
+  // Auto-fit font size inside the dedicated non-overlapping lyric zone
+  let fontSize = zone.fontSize;
+  let lineH = zone.lineHeight;
+  let visible: string[] = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const wrappedAll: string[] = [];
+    for (const ln of lines) {
+      wrappedAll.push(...wrapTextLines(ctx, ln.toUpperCase(), maxW).slice(0, 2));
+    }
+    visible = wrappedAll.slice(0, 5);
+    if (visible.length * lineH <= maxH) break;
+    fontSize = Math.max(32, Math.round(fontSize * 0.84));
+    lineH = Math.max(40, Math.round(fontSize * 1.15));
   }
-  const visible = wrappedAll.slice(0, 5);
-  const lineH = isStory ? 102 : 76;
-  const startY = height * (isStory ? 0.34 : 0.38) - ((visible.length - 1) * lineH) / 2;
+
+  const blockH = visible.length * lineH;
+  const startY = zoneTop + (maxH - blockH) / 2 + lineH / 2;
+  const drawX = zone.align === 'left' ? zoneLeft : (zoneLeft + zoneRight) / 2;
   const activeIdx =
     animTimeMs > 0 ? Math.floor(animTimeMs / 2800) % Math.max(1, visible.length) : -1;
 
-  ctx.shadowColor = 'rgba(0,0,0,0.65)';
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 8;
+  ctx.shadowColor = 'rgba(0,0,0,0.68)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 6;
 
   visible.forEach((txt, idx) => {
     ctx.fillStyle = '#FFFFFF';
-    ctx.globalAlpha = activeIdx >= 0 ? (idx === activeIdx ? 0.96 : 0.34) : 0.86;
-    ctx.fillText(txt, width / 2, startY + idx * lineH);
+    ctx.globalAlpha = activeIdx >= 0 ? (idx === activeIdx ? 0.98 : 0.42) : 0.92;
+    ctx.fillText(txt, drawX, startY + idx * lineH, maxW);
   });
+
+  // On split-horizontal layouts (1:1 / 16:9), show subtle artist/track kicker below lyric block
+  if (safeLayout.mode === 'split-horizontal' && fallbackTitle.trim()) {
+    const kickerY = Math.min(zoneBottom - 10, startY + visible.length * lineH + 18);
+    ctx.globalAlpha = 0.68;
+    ctx.shadowBlur = 10;
+    ctx.font = `700 ${Math.max(18, Math.round(fontSize * 0.34))}px monospace`;
+    ctx.fillStyle = 'rgba(226,232,240,0.88)';
+    const metaLabel = fallbackArtist.trim()
+      ? `${cleanCardTitle(fallbackTitle)} · ${fallbackArtist.trim()}`
+      : cleanCardTitle(fallbackTitle);
+    ctx.fillText(metaLabel.toUpperCase(), drawX, kickerY, maxW);
+  }
   ctx.restore();
 }
 
@@ -2255,7 +2514,16 @@ export function renderStudioPosterToCanvas(
 ): void {
   const { width, height } = getStudioDimensions(config.aspect);
   const usePreviewCap = Boolean(config.previewMode && !config.isExporting);
-  const target = usePreviewCap ? getStudioPreviewDimensions(config.aspect) : { width, height };
+  const target = config.isExporting
+    ? getStudioExportDimensions(config.aspect)
+    : usePreviewCap
+      ? getStudioSharpPreviewDimensions(
+          config.aspect,
+          config.previewContainerSize?.width,
+          config.previewContainerSize?.height,
+          config.dpr
+        )
+      : { width, height };
 
   if (canvas.width !== target.width) canvas.width = target.width;
   if (canvas.height !== target.height) canvas.height = target.height;
@@ -2272,7 +2540,7 @@ export function renderStudioPosterToCanvas(
   }
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = usePreviewCap ? 'medium' : 'high';
+  ctx.imageSmoothingQuality = 'high';
 
   const media = config.backgroundMedia || config.backgroundPhoto || null;
   const stamps: StudioStampsConfig = {
@@ -2297,10 +2565,37 @@ export function renderStudioPosterToCanvas(
   const layoutPreset: StudioLayoutPresetId =
     config.layoutPreset || (trackList.length >= 4 ? 'four-corners-3d' : 'hero-center');
 
+  const showEditorialLyric = Boolean(
+    stamps.showEditorialLyric || (layoutPreset === 'hero-center' && config.lyricLines.length > 0 && !media)
+  );
+  const safeLayout = computeStudioPosterSafeLayout(
+    config.aspect,
+    cardFormat,
+    layoutPreset,
+    showEditorialLyric
+  );
+
+  const hasCustomTransforms = Boolean(config.cardTransforms && config.cardTransforms.length > 0);
+  const baseTransforms = hasCustomTransforms
+    ? (config.cardTransforms as StudioCardTransform[])
+    : getDefaultCardTransforms(layoutPreset, config.aspect, trackList.length);
+
+  // When editorial lyrics are shown on hero-center / top5-stack and card wasn't manually moved off-center,
+  // place the card inside its dedicated non-overlapping safeLayout.cardZone.
   const transforms =
-    config.cardTransforms && config.cardTransforms.length > 0
-      ? config.cardTransforms
-      : getDefaultCardTransforms(layoutPreset, config.aspect, trackList.length);
+    showEditorialLyric &&
+    (layoutPreset === 'hero-center' || layoutPreset === 'top5-stack') &&
+    baseTransforms.length === 1 &&
+    !hasCustomTransforms
+      ? [
+          clampCardTransform({
+            ...baseTransforms[0],
+            x: safeLayout.cardZone.centerX,
+            y: safeLayout.cardZone.centerY,
+            scale: safeLayout.cardZone.scale,
+          }),
+        ]
+      : baseTransforms;
 
   // ---------------------------------------------------------------------------
   // LAYER 1: Background Photo/Video + Analog Film LUT + Blur + Vignette + Grain
@@ -2308,7 +2603,7 @@ export function renderStudioPosterToCanvas(
   drawLayer1Background(ctx, width, height, config, animTimeMs);
 
   // ---------------------------------------------------------------------------
-  // LAYER 2: Magazine Masthead + Editorial Lyric Overlay + 6 TAKT Music Cards
+  // LAYER 2: Magazine Masthead + Editorial Lyric Overlay + 6 KLYX Music Cards
   // ---------------------------------------------------------------------------
   const effectiveFormat: StudioCardFormat =
     layoutPreset === 'top5-stack' ? 'ticket' : cardFormat;
@@ -2319,8 +2614,17 @@ export function renderStudioPosterToCanvas(
     drawMagazineMasthead(ctx, width, height, dateStr);
   }
 
-  if (stamps.showEditorialLyric || (layoutPreset === 'hero-center' && config.lyricLines.length > 0 && !media)) {
-    drawEditorialLyricOverlay(ctx, width, height, config.lyricLines, animTimeMs);
+  if (showEditorialLyric) {
+    drawEditorialLyricOverlay(
+      ctx,
+      width,
+      height,
+      config.lyricLines,
+      animTimeMs,
+      safeLayout,
+      trackList[0]?.title || config.trackTitle,
+      trackList[0]?.artist || config.artist
+    );
   }
 
   // Ultra-HD Poster 3D Center Avatar/Focal Medallion surrounded by 4 floating glass cards

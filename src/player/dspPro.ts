@@ -7,6 +7,8 @@
  * - Real A-B Loop & ReplayGain Loudness Normalization
  */
 
+import { generateAcousticRoomImpulse } from '../features/v9/audio/proAudioDspEngine';
+
 export const EQ_10_BAND_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
 export const EQ_10_BAND_LABELS = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'] as const;
@@ -38,7 +40,7 @@ export type FxPresetId =
   | 'bass-head'
   | 'karaoke';
 
-export type ReverbRoomType = 'room' | 'hall' | 'studio';
+export type ReverbRoomType = 'room' | 'hall' | 'studio' | 'car-cabin';
 
 export interface DspProState {
   gains10: number[];
@@ -151,29 +153,7 @@ export function generateImpulseResponseSamples(
   sampleRate: number,
   room: ReverbRoomType
 ): { left: Float32Array; right: Float32Array; length: number } {
-  const durationSec = room === 'hall' ? 2.6 : room === 'room' ? 1.35 : 0.75;
-  const decay = room === 'hall' ? 2.4 : room === 'room' ? 3.2 : 4.2;
-  const length = Math.max(1024, Math.floor(sampleRate * durationSec));
-  const left = new Float32Array(length);
-  const right = new Float32Array(length);
-
-  // Deterministic LCG PRNG so reverb impulse is smooth & reproducible
-  let seedL = room === 'hall' ? 1337 : room === 'room' ? 4242 : 7777;
-  let seedR = seedL + 9973;
-  const nextRand = (s: number) => (Math.imul(1664525, s) + 1013904223) >>> 0;
-
-  for (let i = 0; i < length; i++) {
-    const t = i / length;
-    const env = Math.pow(1 - t, decay);
-    seedL = nextRand(seedL);
-    seedR = nextRand(seedR);
-    const nL = (seedL / 0xffffffff) * 2 - 1;
-    const nR = (seedR / 0xffffffff) * 2 - 1;
-    left[i] = nL * env;
-    right[i] = nR * env;
-  }
-
-  return { left, right, length };
+  return generateAcousticRoomImpulse(sampleRate, room);
 }
 
 export type AmbienceId =
@@ -232,4 +212,279 @@ export function shouldTriggerABLoop(currentTimeSec: number, loop: ABLoopState): 
 export function computeReplayGainLinear(measuredLufs: number, targetLufs = -14): number {
   const deltaDb = Math.max(-12, Math.min(6, targetLufs - measuredLufs));
   return Number(Math.pow(10, deltaDb / 20).toFixed(4));
+}
+
+// ============================================================================
+// Pillar 3: Smart Volume Leveling, Adaptive Night Comfort (>22:00),
+// Per-Bluetooth Device EQ Profiles, Long-Track Auto-Resume (>15m) & Song Memory Pins
+// ============================================================================
+
+/**
+ * Computes smooth Smart Volume Leveling gain from live RMS energy (`0..1`) toward a comfortable
+ * reference loudness (`targetRms = 0.18`), preventing jarring volume jumps between tracks.
+ */
+export function computeSmartLevelingGain(
+  measuredRms: number,
+  targetRms = 0.18
+): number {
+  if (!Number.isFinite(measuredRms) || measuredRms <= 0.005) return 1;
+  const raw = targetRms / measuredRms;
+  // Softly compress extreme corrections and clamp cleanly to avoid noise floor pumping or clipping
+  const blended = 1 + (raw - 1) * 0.65;
+  return Number(Math.max(0.58, Math.min(1.42, blended)).toFixed(3));
+}
+
+/**
+ * Returns `true` during late-night hours (>= 22:00 or < 06:00 local time) for Adaptive Night Comfort Mode.
+ */
+export function isNightComfortHours(now = new Date()): boolean {
+  const h = now.getHours();
+  return h >= 22 || h < 6;
+}
+
+/**
+ * Softens harsh treble frequencies (4 kHz, 8 kHz, 16 kHz) when Adaptive Night Comfort Mode is active,
+ * preserving vocal warmth while preventing ear fatigue at night.
+ */
+export function applyNightComfortEqTrim(gains10: readonly number[], active: boolean): number[] {
+  const base = gains10.length === 10 ? [...gains10] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (!active) return base;
+  const trim = [0, 0.5, 0.4, 0, 0, -0.5, -1.5, -2.8, -4.5, -6.5];
+  return base.map((g, idx) =>
+    Number(Math.max(-12, Math.min(12, g + (trim[idx] ?? 0))).toFixed(2))
+  );
+}
+
+// --- Per-Bluetooth / Audio Output Device EQ & Booster Profiles ---
+
+export interface BluetoothDeviceEqProfile {
+  deviceKey: string;
+  deviceLabel: string;
+  gains10: number[];
+  boostPercent: number;
+  updatedAt: number;
+}
+
+const BT_EQ_PROFILES_KEY = 'klyx_device_eq_profiles_v1';
+let memoryBtProfiles: Record<string, BluetoothDeviceEqProfile> = {};
+
+export function normalizeAudioDeviceKey(label: string): string {
+  return (
+    label
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 64) || 'default-speaker'
+  );
+}
+
+export function loadDeviceEqProfiles(): Record<string, BluetoothDeviceEqProfile> {
+  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+    try {
+      const raw = localStorage.getItem(BT_EQ_PROFILES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, BluetoothDeviceEqProfile>;
+        if (parsed && typeof parsed === 'object') {
+          memoryBtProfiles = parsed;
+          return { ...parsed };
+        }
+      }
+    } catch {
+      // Fallback to memory
+    }
+  }
+  return { ...memoryBtProfiles };
+}
+
+export function saveDeviceEqProfile(
+  deviceLabel: string,
+  gains10: readonly number[],
+  boostPercent = 100
+): BluetoothDeviceEqProfile {
+  const key = normalizeAudioDeviceKey(deviceLabel);
+  const profile: BluetoothDeviceEqProfile = {
+    deviceKey: key,
+    deviceLabel: deviceLabel.trim().slice(0, 64) || 'Default Output',
+    gains10: gains10.length === 10 ? [...gains10] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    boostPercent: Math.max(100, Math.min(200, Math.round(boostPercent))),
+    updatedAt: Date.now(),
+  };
+  const all = loadDeviceEqProfiles();
+  all[key] = profile;
+  memoryBtProfiles = { ...all };
+  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+    try {
+      localStorage.setItem(BT_EQ_PROFILES_KEY, JSON.stringify(all));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  return profile;
+}
+
+export function getDeviceEqProfile(deviceLabel: string): BluetoothDeviceEqProfile | null {
+  const key = normalizeAudioDeviceKey(deviceLabel);
+  const all = loadDeviceEqProfiles();
+  return all[key] ?? null;
+}
+
+export async function detectActiveAudioOutputLabel(): Promise<string> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const outputs = devices.filter((d) => d.kind === 'audiooutput' && d.label);
+      const bt = outputs.find((d) =>
+        /(bluetooth|airpods|buds|tws|headset|sony|bose|jbl|anker|beats|marshall|jabra)/i.test(d.label)
+      );
+      if (bt) return bt.label;
+      if (outputs[0]?.label) return outputs[0].label;
+    }
+  } catch {
+    // Permission restricted
+  }
+  return 'Speaker Perangkat';
+}
+
+// --- Auto-Resume for Long Tracks (> 15 Minutes) ---
+
+export const LONG_TRACK_RESUME_MIN_SEC = 15 * 60; // 900 seconds (15 minutes)
+const LONG_TRACK_RESUME_KEY = 'klyx_long_track_resume_v1';
+let memoryLongResume: Record<string, { positionSec: number; durationSec: number; updatedAt: number }> = {};
+
+function loadLongTrackResumeMap(): Record<
+  string,
+  { positionSec: number; durationSec: number; updatedAt: number }
+> {
+  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+    try {
+      const raw = localStorage.getItem(LONG_TRACK_RESUME_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as typeof memoryLongResume;
+        if (parsed && typeof parsed === 'object') {
+          memoryLongResume = parsed;
+          return { ...parsed };
+        }
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  return { ...memoryLongResume };
+}
+
+function persistLongTrackResumeMap(map: typeof memoryLongResume): void {
+  memoryLongResume = { ...map };
+  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+    try {
+      localStorage.setItem(LONG_TRACK_RESUME_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function saveLongTrackResumePosition(
+  trackId: string,
+  positionSec: number,
+  durationSec: number
+): boolean {
+  if (!trackId || durationSec < LONG_TRACK_RESUME_MIN_SEC) return false;
+  const map = loadLongTrackResumeMap();
+  // Clear bookmark when user finishes near the end (< 20s remaining)
+  if (positionSec < 12 || durationSec - positionSec <= 20) {
+    delete map[trackId];
+    persistLongTrackResumeMap(map);
+    return false;
+  }
+  map[trackId] = {
+    positionSec: Math.floor(positionSec),
+    durationSec: Math.floor(durationSec),
+    updatedAt: Date.now(),
+  };
+  // Keep latest 60 long tracks
+  const entries = Object.entries(map).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 60);
+  persistLongTrackResumeMap(Object.fromEntries(entries));
+  return true;
+}
+
+export function getLongTrackResumePosition(trackId: string): number | null {
+  if (!trackId) return null;
+  const entry = loadLongTrackResumeMap()[trackId];
+  return entry && entry.positionSec >= 12 ? entry.positionSec : null;
+}
+
+export function clearLongTrackResumePosition(trackId: string): void {
+  if (!trackId) return;
+  const map = loadLongTrackResumeMap();
+  if (trackId in map) {
+    delete map[trackId];
+    persistLongTrackResumeMap(map);
+  }
+}
+
+// --- Song Memory Pins (Personal Notes Pinned to Tracks on Lyrics Screen) ---
+
+export interface SongMemoryPin {
+  trackId: string;
+  note: string;
+  updatedAt: number;
+}
+
+const SONG_MEMORY_PINS_KEY = 'klyx_song_memory_pins_v1';
+let memorySongPins: Record<string, SongMemoryPin> = {};
+
+export function loadSongMemoryPins(): Record<string, SongMemoryPin> {
+  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+    try {
+      const raw = localStorage.getItem(SONG_MEMORY_PINS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, SongMemoryPin>;
+        if (parsed && typeof parsed === 'object') {
+          memorySongPins = parsed;
+          return { ...parsed };
+        }
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  return { ...memorySongPins };
+}
+
+export function getSongMemoryPin(trackId: string): SongMemoryPin | null {
+  if (!trackId) return null;
+  return loadSongMemoryPins()[trackId] ?? null;
+}
+
+export function saveSongMemoryPin(trackId: string, rawNote: string): SongMemoryPin | null {
+  const cleanNote = rawNote.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+  const pins = loadSongMemoryPins();
+  if (!trackId || !cleanNote) {
+    if (trackId && trackId in pins) {
+      delete pins[trackId];
+      memorySongPins = { ...pins };
+      try {
+        localStorage.setItem(SONG_MEMORY_PINS_KEY, JSON.stringify(pins));
+      } catch {
+        // Ignore
+      }
+    }
+    return null;
+  }
+  const pin: SongMemoryPin = { trackId, note: cleanNote, updatedAt: Date.now() };
+  pins[trackId] = pin;
+  memorySongPins = { ...pins };
+  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+    try {
+      localStorage.setItem(SONG_MEMORY_PINS_KEY, JSON.stringify(pins));
+    } catch {
+      // Ignore
+    }
+  }
+  return pin;
+}
+
+export function deleteSongMemoryPin(trackId: string): void {
+  saveSongMemoryPin(trackId, '');
 }

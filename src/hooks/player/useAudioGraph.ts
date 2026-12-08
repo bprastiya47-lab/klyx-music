@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import {
   applyFxPreset,
+  applyNightComfortEqTrim,
   DEFAULT_DSP_PRO_STATE,
+  detectActiveAudioOutputLabel,
   EQ_10_BAND_FREQUENCIES,
   generateImpulseResponseSamples,
+  getDeviceEqProfile,
+  isNightComfortHours,
   mapTenBandToFiveBandEq,
+  saveDeviceEqProfile,
   type DspProState,
   type FxPresetId,
   type ReverbRoomType,
 } from '../../player/dspPro';
+import {
+  computeAdaptiveLufsGain,
+  computeKaraokeVocalRemoverParams,
+  computeSCurveEnvelopeVolume,
+  estimateBufferLufs,
+  matchAutoEqForBluetoothDevice,
+} from '../../features/v9/audio/proAudioDspEngine';
 import type { NativeAndroidPlayerEngine } from '../../player/engine/nativeAndroid';
 import {
   applyBoosterGainRamp,
@@ -76,7 +88,7 @@ export function loadStoredEq(): StoredEq {
 }
 
 /**
- * Applies smooth crossfade volume envelope on an active HTMLAudioElement when crossfade > 0s.
+ * Applies smooth S-curve equal-power crossfade volume envelope on an active HTMLAudioElement.
  */
 export function applyCrossfadeEnvelope(
   el: HTMLAudioElement,
@@ -86,16 +98,14 @@ export function applyCrossfadeEnvelope(
   baseVolume: number
 ): void {
   if (crossfadeSec <= 0 || bestDurationSec <= crossfadeSec * 2 + 2) return;
-  const fadeInWindow = Math.min(2.5, crossfadeSec);
-  const remaining = bestDurationSec - currentTimeSec;
-  if (currentTimeSec < fadeInWindow) {
-    const ratio = Math.max(0.2, Math.min(1, currentTimeSec / fadeInWindow));
-    el.volume = baseVolume * ratio;
-  } else if (remaining <= crossfadeSec && remaining >= 0) {
-    const ratio = Math.max(0.08, Math.min(1, remaining / crossfadeSec));
-    el.volume = baseVolume * ratio;
-  } else if (Math.abs(el.volume - baseVolume) > 0.02) {
-    el.volume = baseVolume;
+  const targetVol = computeSCurveEnvelopeVolume(
+    currentTimeSec,
+    bestDurationSec,
+    crossfadeSec,
+    baseVolume
+  );
+  if (Math.abs(el.volume - targetVol) > 0.015) {
+    el.volume = targetVol;
   }
 }
 
@@ -156,12 +166,19 @@ export function useAudioGraph({
   const [nativeBoostUnsupported, setNativeBoostUnsupported] = useState(false);
   const [perTrackBoostPercent, setPerTrackBoostPercent] = useState<number | null>(null);
 
+  // Pillar 3: Smart Volume Leveling, Adaptive Night Comfort (>22:00), & Per-Device Bluetooth EQ
+  const [smartLevelingEnabled, setSmartLevelingEnabled] = useState<boolean>(true);
+  const [nightComfortActive, setNightComfortActive] = useState<boolean>(() => isNightComfortHours());
+  const [activeAudioDeviceLabel, setActiveAudioDeviceLabel] = useState<string>('Speaker Perangkat');
+  const levelingGainRef = useRef<number>(1);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const filterNodesRef = useRef<BiquadFilterNode[]>([]);
   const bassBoostNodeRef = useRef<BiquadFilterNode | null>(null);
   const lofiFilterNodeRef = useRef<BiquadFilterNode | null>(null);
   const vocalNotchNodeRef = useRef<BiquadFilterNode | null>(null);
+  const vocalBassPreserveNodeRef = useRef<BiquadFilterNode | null>(null);
   const karaokeCrossGainLRef = useRef<GainNode | null>(null);
   const karaokeCrossGainRRef = useRef<GainNode | null>(null);
   const convolverNodeRef = useRef<ConvolverNode | null>(null);
@@ -214,14 +231,20 @@ export function useAudioGraph({
       }
     }
 
-    const duckNorm = Math.max(0, Math.min(1, state.vocalDucking / 100));
+    const karaokeParams = computeKaraokeVocalRemoverParams(state.vocalDucking);
     if (karaokeCrossGainLRef.current && karaokeCrossGainRRef.current) {
-      const cancelAmt = -duckNorm * 0.85;
-      karaokeCrossGainLRef.current.gain.setTargetAtTime(cancelAmt, now, 0.025);
-      karaokeCrossGainRRef.current.gain.setTargetAtTime(cancelAmt, now, 0.025);
+      karaokeCrossGainLRef.current.gain.setTargetAtTime(karaokeParams.crossCancelGain, now, 0.025);
+      karaokeCrossGainRRef.current.gain.setTargetAtTime(karaokeParams.crossCancelGain, now, 0.025);
     }
     if (vocalNotchNodeRef.current) {
-      vocalNotchNodeRef.current.gain.setTargetAtTime(-duckNorm * 7.5, now, 0.025);
+      vocalNotchNodeRef.current.gain.setTargetAtTime(karaokeParams.centerNotchDb, now, 0.025);
+    }
+    if (vocalBassPreserveNodeRef.current) {
+      vocalBassPreserveNodeRef.current.gain.setTargetAtTime(
+        karaokeParams.lowBassMakeUpDb,
+        now,
+        0.025
+      );
     }
 
     if (convolverNodeRef.current && convolverRoomRef.current !== state.reverbRoom) {
@@ -299,9 +322,14 @@ export function useAudioGraph({
 
       const vocalNotch = ctx.createBiquadFilter();
       vocalNotch.type = 'peaking';
-      vocalNotch.frequency.value = 1200;
+      vocalNotch.frequency.value = 1150;
       vocalNotch.Q.value = 1.1;
       vocalNotch.gain.value = 0;
+
+      const vocalBassPreserve = ctx.createBiquadFilter();
+      vocalBassPreserve.type = 'lowshelf';
+      vocalBassPreserve.frequency.value = 135;
+      vocalBassPreserve.gain.value = 0;
 
       const splitter = ctx.createChannelSplitter(2);
       const merger = ctx.createChannelMerger(2);
@@ -355,9 +383,10 @@ export function useAudioGraph({
       splitter.connect(crossR, 0);
       crossR.connect(merger, 0, 1);
 
-      merger.connect(dryGain);
+      merger.connect(vocalBassPreserve);
+      vocalBassPreserve.connect(dryGain);
       dryGain.connect(reverbSum);
-      merger.connect(convolver);
+      vocalBassPreserve.connect(convolver);
       convolver.connect(wetGain);
       wetGain.connect(reverbSum);
 
@@ -378,6 +407,7 @@ export function useAudioGraph({
       bassBoostNodeRef.current = bassBoost;
       lofiFilterNodeRef.current = lofiFilter;
       vocalNotchNodeRef.current = vocalNotch;
+      vocalBassPreserveNodeRef.current = vocalBassPreserve;
       karaokeCrossGainLRef.current = crossL;
       karaokeCrossGainRRef.current = crossR;
       convolverNodeRef.current = convolver;
@@ -703,6 +733,94 @@ export function useAudioGraph({
     };
   }, [currentTrack?.id, setBoostPercent]);
 
+  // Pillar 3: Auto-detect active Bluetooth/audio output device & recall its saved EQ/Booster profile
+  useEffect(() => {
+    let active = true;
+    const probeDevice = async () => {
+      const label = await detectActiveAudioOutputLabel();
+      if (!active) return;
+      setActiveAudioDeviceLabel(label);
+      const saved = getDeviceEqProfile(label);
+      if (saved) {
+        setEq10Gains(saved.gains10);
+        setEqGains(mapTenBandToFiveBandEq(saved.gains10));
+        setBoostPercent(saved.boostPercent);
+      } else {
+        const autoSuggested = matchAutoEqForBluetoothDevice(label);
+        if (autoSuggested) {
+          setEq10Gains(autoSuggested.gains10);
+          setEqGains(mapTenBandToFiveBandEq(autoSuggested.gains10));
+          setDspPro((prev) => ({
+            ...prev,
+            gains10: autoSuggested.gains10,
+            bassBoostDb: autoSuggested.recommendedBassBoostDb,
+            reverbRoom: autoSuggested.recommendedRoom,
+          }));
+        }
+      }
+    };
+    void probeDevice();
+    const onDeviceChange = () => void probeDevice();
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
+    return () => {
+      active = false;
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
+    };
+  }, [setBoostPercent]);
+
+  // Pillar 3: Smart Volume Leveling — continuously stabilizes loudness between tracks via AnalyserNode
+  useEffect(() => {
+    if (!smartLevelingEnabled || !isPlaying || activeChannelRef.current !== 'dsp') return;
+    const analyser = analyserRef.current;
+    const audioEl = dspAudioRef.current;
+    if (!analyser || !audioEl) return;
+    const buf = new Float32Array(analyser.fftSize);
+    const timer = window.setInterval(() => {
+      try {
+        analyser.getFloatTimeDomainData(buf);
+        const measuredLufs = estimateBufferLufs(buf);
+        if (measuredLufs > -46) {
+          const norm = computeAdaptiveLufsGain(
+            measuredLufs,
+            dspProRef.current.targetLufs || -14,
+            levelingGainRef.current
+          );
+          levelingGainRef.current = norm.smoothedGain;
+          if (boostGainNodeRef.current && boostPercentRef.current === 100 && audioCtxRef.current) {
+            const gainParam = boostGainNodeRef.current.gain;
+            if (typeof gainParam.linearRampToValueAtTime === 'function') {
+              gainParam.linearRampToValueAtTime(
+                levelingGainRef.current,
+                audioCtxRef.current.currentTime + 0.25
+              );
+            } else {
+              gainParam.value = levelingGainRef.current;
+            }
+          }
+        }
+      } catch {
+        // Ignore unavailable time-domain read
+      }
+    }, 600);
+    return () => window.clearInterval(timer);
+  }, [activeChannelRef, dspAudioRef, isPlaying, smartLevelingEnabled]);
+
+  // Pillar 3: Adaptive Night Comfort high-frequency softening (>22:00)
+  useEffect(() => {
+    const trimmed = applyNightComfortEqTrim(eq10GainsRef.current, nightComfortActive);
+    const ctx = audioCtxRef.current;
+    if (ctx && filterNodesRef.current.length === 10) {
+      const now = ctx.currentTime;
+      filterNodesRef.current.forEach((node, i) => {
+        node.gain.setTargetAtTime(eqEnabledRef.current ? trimmed[i] : 0, now, 0.05);
+      });
+    }
+  }, [nightComfortActive, eq10Gains, eqEnabled]);
+
+  const saveCurrentDeviceEqProfile = useCallback(() => {
+    return saveDeviceEqProfile(activeAudioDeviceLabel, eq10GainsRef.current, boostPercentRef.current);
+  }, [activeAudioDeviceLabel]);
+
   const boostUnsupportedReason = youtubeVideoActive
     ? 'Sumber YouTube IFrame dibatasi keamanan browser sehingga Volume Booster tidak bisa memproses audionya.'
     : nativeBoostUnsupported
@@ -725,6 +843,12 @@ export function useAudioGraph({
     boostLimiterActive,
     boostUnsupportedReason,
     perTrackBoostPercent,
+    smartLevelingEnabled,
+    setSmartLevelingEnabled,
+    nightComfortActive,
+    setNightComfortActive,
+    activeAudioDeviceLabel,
+    saveCurrentDeviceEqProfile,
     ensureWebAudioGraph,
     closeAudioContext,
     syncDspProNodes,

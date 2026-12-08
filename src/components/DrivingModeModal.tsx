@@ -1,7 +1,13 @@
-import React from 'react';
-import { Car, Heart, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Car, Heart, Mic, MicOff, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
 import type { Track } from '../types/music';
 import { formatDuration } from '../utils/dataTracker';
+import {
+  isDrivingVoiceSupported,
+  startDrivingVoiceSession,
+  type DrivingVoiceAction,
+} from '../features/v9/audio/comfortAndSignalEngine';
+import { triggerHapticPattern } from '../features/v9/core/ergonomicsEngine';
 
 interface DrivingModeModalProps {
   open: boolean;
@@ -33,7 +39,65 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
   onPrev,
   onToggleLike,
 }) => {
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const stopVoiceRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!open && stopVoiceRef.current) {
+      stopVoiceRef.current();
+      stopVoiceRef.current = null;
+      setVoiceActive(false);
+    }
+    return () => {
+      stopVoiceRef.current?.();
+      stopVoiceRef.current = null;
+    };
+  }, [open]);
+
   if (!open) return null;
+
+  const handleVoiceAction = (action: DrivingVoiceAction, phrase: string) => {
+    void triggerHapticPattern('medium');
+    setVoiceFeedback(`Perintah: "${phrase}"`);
+    if (action === 'next') onNext();
+    else if (action === 'prev') onPrev();
+    else if (action === 'play' && !isPlaying) onTogglePlay();
+    else if (action === 'pause' && isPlaying) onTogglePlay();
+    else if (action === 'toggle') onTogglePlay();
+    else if (action === 'like' && onToggleLike) onToggleLike();
+    else if (action === 'close') onClose();
+  };
+
+  const toggleDrivingVoice = () => {
+    void triggerHapticPattern('medium');
+    if (voiceActive) {
+      stopVoiceRef.current?.();
+      stopVoiceRef.current = null;
+      setVoiceActive(false);
+      setVoiceFeedback('Perintah suara dimatikan.');
+      return;
+    }
+    if (!isDrivingVoiceSupported()) {
+      setVoiceFeedback('Perangkat ini belum mendukung pengenalan suara browser.');
+      return;
+    }
+    const stop = startDrivingVoiceSession({
+      lang: 'id-ID',
+      onCommand: handleVoiceAction,
+      onTranscript: (t) => setVoiceFeedback(`Mendengar: "${t}"`),
+      onError: (msg) => {
+        setVoiceFeedback(msg);
+        setVoiceActive(false);
+      },
+      onEnd: () => setVoiceActive(false),
+    });
+    if (stop) {
+      stopVoiceRef.current = stop;
+      setVoiceActive(true);
+      setVoiceFeedback('Ucapkan: "Putar", "Jeda", "Lanjut", "Sebelumnya", atau "Suka"');
+    }
+  };
 
   const pct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
@@ -49,16 +113,38 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           <Car className="w-5 h-5 text-[#FFFFFF]" />
           <span className="text-sm font-semibold tracking-wide">MODE BERKENDARA</span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Keluar dari Mode Berkendara"
-          className="h-14 px-5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-white font-semibold inline-flex items-center gap-2 cursor-pointer"
-        >
-          <X className="w-6 h-6" />
-          <span>Tutup</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleDrivingVoice}
+            aria-pressed={voiceActive}
+            aria-label={voiceActive ? 'Matikan perintah suara berkendara' : 'Aktifkan perintah suara berkendara'}
+            className={`h-16 px-5 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
+              voiceActive
+                ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] border-[var(--klyx-accent-primary,#C4F135)] font-bold'
+                : 'bg-white/[0.10] hover:bg-white/[0.18] border-white/15 text-white'
+            }`}
+          >
+            {voiceActive ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
+            <span className="hidden sm:inline">{voiceActive ? 'Suara Aktif' : 'Perintah Suara'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Keluar dari Mode Berkendara"
+            className="h-16 px-5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] text-white font-semibold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+            <span>Tutup</span>
+          </button>
+        </div>
       </div>
+
+      {voiceFeedback && (
+        <div className="mx-auto px-4 py-1.5 rounded-full bg-white/[0.08] border border-white/15 text-xs font-mono text-white/85 text-center max-w-xl truncate">
+          {voiceFeedback}
+        </div>
+      )}
 
       <div className="my-auto text-center space-y-4 max-w-2xl mx-auto w-full">
         <h2 className="font-display text-3xl sm:text-5xl font-bold leading-tight line-clamp-2">

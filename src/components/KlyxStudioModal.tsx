@@ -66,12 +66,13 @@ import {
 import {
   applyCardTransformDelta,
   computeSmartSnap,
+  computeStudioPosterSafeLayout,
   createForegroundCutoutCanvas,
   DEFAULT_STUDIO_STAMPS,
   formatCameraDate,
   getDefaultCardTransforms,
-  getStudioDimensions,
-  getStudioPreviewDimensions,
+  getStudioExportDimensions,
+  getStudioSharpPreviewDimensions,
   hitTestStudioCard,
   renderStudioPosterToCanvas,
   STUDIO_CARD_FORMATS,
@@ -99,7 +100,7 @@ import {
   extractClipLyrics,
   formatClipTime,
   getLyricPreviewAt,
-  getVideoCanvasDimensions,
+  getVideoExportCanvasDimensions,
   MOTION_LYRIC_STYLES,
   REELS_TEMPLATES,
   renderReelsVideoFrame,
@@ -191,43 +192,80 @@ function extractVideoIdFromArtwork(url?: string | null): string | null {
   return m ? m[1] : null;
 }
 
+function upgradeArtworkUrlToHd(url: string): string {
+  // iTunes / Apple Music small thumbnails (100x100bb -> 600x600bb)
+  if (/\/\d{2,3}x\d{2,3}(bb)?\./i.test(url)) {
+    return url.replace(/\/\d{2,3}x\d{2,3}(bb)?\./i, '/600x600$1.');
+  }
+  // Spotify CDN low-res 64px / 300px -> 640px HD
+  if (url.includes('i.scdn.co/image/ab67616d00004851')) {
+    return url.replace('ab67616d00004851', 'ab67616d0000b273');
+  }
+  // Deezer CDN 250x250 -> 1000x1000
+  if (url.includes('e-cdns-images.dzcdn.net') && /250x250/.test(url)) {
+    return url.replace('250x250', '1000x1000');
+  }
+  // YouTube low-res default/mqdefault -> maxresdefault
+  if (/ytimg\.com\/vi\/([a-zA-Z0-9_-]{11})\/(default|mqdefault|hqdefault)\.jpg/i.test(url)) {
+    return url.replace(/\/(default|mqdefault|hqdefault)\.jpg/i, '/maxresdefault.jpg');
+  }
+  return url;
+}
+
 /**
- * Loads HD album artwork safely onto Canvas without CORS taint:
- * 1) mediaProxyUrl(url) first (guaranteed CORS-safe for Canvas export)
- * 2) Direct URL fallback
- * 3) YouTube hqdefault / sddefault via mediaProxyUrl when videoId is available
+ * Loads highest-resolution album artwork safely onto Canvas without CORS taint:
+ * 1) Upgraded HD artwork URL (>= 300px naturalWidth preferred) via mediaProxyUrl / direct
+ * 2) YouTube maxresdefault -> sddefault -> hqdefault via mediaProxyUrl when videoId is available
+ * 3) Original small thumbnail only as last resort if all HD candidates fail
  * 4) null -> GeometricCover monochrome fallback drawn natively on Canvas
  */
 async function loadCanvasSafeCover(
   url: string | null | undefined,
   videoId?: string | null
 ): Promise<HTMLImageElement | null> {
+  let smallFallback: HTMLImageElement | null = null;
+
+  const tryLoadHd = async (src: string): Promise<HTMLImageElement | null> => {
+    const img = await loadImageOnce(src);
+    if (!img) return null;
+    if (img.naturalWidth >= 300 && img.naturalHeight >= 300) return img;
+    if (!smallFallback || img.naturalWidth > smallFallback.naturalWidth) {
+      smallFallback = img;
+    }
+    return null;
+  };
+
   if (url) {
     if (url.startsWith('data:image/') || url.startsWith('blob:')) {
       const localImg = await loadImageOnce(url);
       if (localImg) return localImg;
     } else {
-      const viaProxy = await loadImageOnce(mediaProxyUrl(url));
-      if (viaProxy) return viaProxy;
-      const direct = await loadImageOnce(url);
-      if (direct) return direct;
+      const hdUrl = upgradeArtworkUrlToHd(url);
+      const candidates = hdUrl !== url ? [hdUrl, url] : [url];
+      for (const candidate of candidates) {
+        const viaProxy = await tryLoadHd(mediaProxyUrl(candidate));
+        if (viaProxy) return viaProxy;
+        const direct = await tryLoadHd(candidate);
+        if (direct) return direct;
+      }
     }
   }
 
   const resolvedVid = videoId || extractVideoIdFromArtwork(url);
   if (resolvedVid) {
     const ytCandidates = [
-      `https://i.ytimg.com/vi/${resolvedVid}/hqdefault.jpg`,
+      `https://i.ytimg.com/vi/${resolvedVid}/maxresdefault.jpg`,
       `https://i.ytimg.com/vi/${resolvedVid}/sddefault.jpg`,
+      `https://i.ytimg.com/vi/${resolvedVid}/hqdefault.jpg`,
     ];
     for (const ytUrl of ytCandidates) {
-      const viaProxy = await loadImageOnce(mediaProxyUrl(ytUrl));
+      const viaProxy = await tryLoadHd(mediaProxyUrl(ytUrl));
       if (viaProxy) return viaProxy;
-      const direct = await loadImageOnce(ytUrl);
+      const direct = await tryLoadHd(ytUrl);
       if (direct) return direct;
     }
   }
-  return null;
+  return smallFallback;
 }
 
 interface StudioPreviewLiveSnapshot {
@@ -246,8 +284,12 @@ interface StudioPreviewCanvasProps {
   open: boolean;
   recordingVideo: boolean;
   reelsTemplate: ReelsTemplateId;
+  aspect: StudioAspectRatio;
+  videoAspect: StudioVideoAspect;
   brushMode: StudioBrushMode;
   canvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
+  previewHostRef: React.MutableRefObject<HTMLDivElement | null>;
+  containerSizeRef: React.MutableRefObject<{ width: number; height: number } | null>;
   playheadRef: React.MutableRefObject<HTMLDivElement | null>;
   liveRef: React.MutableRefObject<StudioPreviewLiveSnapshot>;
   simBaseRef: React.MutableRefObject<number>;
@@ -260,18 +302,22 @@ interface StudioPreviewCanvasProps {
 
 /**
  * Isolated 60fps Studio Preview Canvas (`React.memo`).
- * Keeps all `requestAnimationFrame` & audio clock polling strictly inside refs so parent
- * controls, sliders, and preset buttons NEVER re-render on every animation frame.
- * Caps interactive preview resolution to 540x960 (dpr = 1) and calls `disposeStudioResources()`
- * whenever preset changes or the modal closes.
+ * - Attaches ResizeObserver on the preview host container and computes DPR (clamped <= 2)
+ *   for crisp HD preview resolution (9:16 -> 720x1280, 1:1 -> 1080x1080, 16:9 -> 1280x720).
+ * - Never zeroes the canvas when switching aspect ratios or presets (eliminates black flash),
+ *   and strictly calls `disposeStudioResources()` when the modal closes or unmounts.
  */
 const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
   ({
     open,
     recordingVideo,
     reelsTemplate,
+    aspect,
+    videoAspect,
     brushMode,
     canvasRef,
+    previewHostRef,
+    containerSizeRef,
     playheadRef,
     liveRef,
     simBaseRef,
@@ -285,12 +331,81 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
     const lowPowerAutoRef = useRef(false);
     const activeRafIdRef = useRef<number>(0);
 
-    // Isolated 60fps render loop — zero parent React state updates per frame
+    const paintCurrentFrameSync = useCallback(
+      (elapsedMs = 0) => {
+        const canvas = canvasRef.current;
+        if (!canvas || recordingVideo) return;
+        const L = liveRef.current;
+        const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+        const containerSize = containerSizeRef.current;
+        if (L.reelsTemplate !== 'poster-3d') {
+          renderReelsVideoFrame(
+            canvas,
+            {
+              ...L.buildReelsConfig(false),
+              previewMode: true,
+              previewContainerSize: containerSize,
+              dpr,
+              lowPowerPreview: lowPowerAutoRef.current || L.buildReelsConfig(false).lowPowerPreview,
+            },
+            elapsedMs
+          );
+        } else {
+          renderStudioPosterToCanvas(
+            canvas,
+            {
+              ...L.buildRenderConfig(false),
+              previewMode: true,
+              previewContainerSize: containerSize,
+              dpr,
+            },
+            elapsedMs
+          );
+        }
+      },
+      [canvasRef, containerSizeRef, liveRef, recordingVideo]
+    );
+
+    // ResizeObserver on preview container + immediate sharp redraw on resize or aspectRatio change
+    useEffect(() => {
+      if (!open || recordingVideo) return;
+      const host = previewHostRef.current;
+      const measureAndPaint = () => {
+        if (host) {
+          const rect = host.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            containerSizeRef.current = { width: Math.round(rect.width), height: Math.round(rect.height) };
+          }
+        }
+        paintCurrentFrameSync(0);
+      };
+
+      measureAndPaint();
+
+      if (!host || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+          containerSizeRef.current = {
+            width: Math.round(entry.contentRect.width),
+            height: Math.round(entry.contentRect.height),
+          };
+          paintCurrentFrameSync(0);
+        }
+      });
+      ro.observe(host);
+      return () => ro.disconnect();
+    }, [open, recordingVideo, aspect, videoAspect, reelsTemplate, previewHostRef, containerSizeRef, paintCurrentFrameSync]);
+
+    // Isolated 60fps render loop — zero parent React state updates per frame, ZERO canvas blanking on preset switch
     useEffect(() => {
       if (!open || recordingVideo) return;
       let lastFrameMs = performance.now();
       let slowFrames = 0;
       simBaseRef.current = lastFrameMs;
+
+      // Paint first frame synchronously before scheduling rAF to guarantee zero black flash
+      paintCurrentFrameSync(0);
 
       const loop = () => {
         const canvas = canvasRef.current;
@@ -335,12 +450,15 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         }
 
         if (canvas) {
+          const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
           if (L.reelsTemplate !== 'poster-3d') {
             renderReelsVideoFrame(
               canvas,
               {
                 ...L.buildReelsConfig(false),
                 previewMode: true,
+                previewContainerSize: containerSizeRef.current,
+                dpr,
                 lowPowerPreview: lowPowerAutoRef.current || L.buildReelsConfig(false).lowPowerPreview,
                 analyserNode: live ? pb?.getAnalyserNode() ?? null : null,
               },
@@ -349,7 +467,12 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
           } else if (live || L.videoReady) {
             renderStudioPosterToCanvas(
               canvas,
-              { ...L.buildRenderConfig(false), previewMode: true },
+              {
+                ...L.buildRenderConfig(false),
+                previewMode: true,
+                previewContainerSize: containerSizeRef.current,
+                dpr,
+              },
               elapsedSec * 1000
             );
           }
@@ -363,26 +486,34 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
       return () => {
         const rafToCancel = activeRafIdRef.current;
         activeRafIdRef.current = 0;
-        // Strict disposal on preset change, modal close, or unmount (cancels rAF, loses WebGL context, zeroes canvas)
-        disposeStudioResources({
-          rafIds: [rafToCancel],
-          canvas: recordingVideo ? null : canvasRef.current,
-        });
+        // Only cancel rAF on preset/aspect transition — keep canvas pixels intact so zero black flash occurs!
+        disposeStudioResources({ rafIds: [rafToCancel] });
       };
-    }, [open, recordingVideo, reelsTemplate, canvasRef, liveRef, playheadRef, simBaseRef, lastSeekRef]);
+    }, [open, recordingVideo, reelsTemplate, aspect, videoAspect, canvasRef, containerSizeRef, liveRef, playheadRef, simBaseRef, lastSeekRef, paintCurrentFrameSync]);
 
-    // Static poster redraw when idle (preview resolution 540x960, dpr = 1)
+    // Strict full GPU/Canvas disposal ONLY when modal closes or component unmounts
+    useEffect(() => {
+      if (open) {
+        return () => {
+          const rafToCancel = activeRafIdRef.current;
+          activeRafIdRef.current = 0;
+          disposeStudioResources({
+            rafIds: [rafToCancel],
+            canvas: canvasRef.current,
+          });
+        };
+      }
+      return undefined;
+    }, [open, canvasRef]);
+
+    // Static poster redraw when idle (sharp HD preview resolution)
     useEffect(() => {
       if (!open || !canvasRef.current || recordingVideo) return;
       const L = liveRef.current;
       if (L.reelsTemplate === 'poster-3d' && !L.videoReady) {
-        renderStudioPosterToCanvas(
-          canvasRef.current,
-          { ...L.buildRenderConfig(false), previewMode: true },
-          0
-        );
+        paintCurrentFrameSync(0);
       }
-    }, [open, recordingVideo, reelsTemplate, staticDrawNonce, canvasRef, liveRef]);
+    }, [open, recordingVideo, reelsTemplate, aspect, staticDrawNonce, canvasRef, liveRef, paintCurrentFrameSync]);
 
     return (
       <canvas
@@ -391,7 +522,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className={`h-full max-h-[620px] max-w-full w-auto rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+        className={`max-h-[620px] max-w-full w-auto h-auto object-contain rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
           brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
         }`}
       />
@@ -410,7 +541,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   artist,
   currentTrack,
   availableTracks = [],
-  defaultLyrics = ['Dengarkan musik tanpa batas', 'Dalam ruang monokrom KLYX'],
+  defaultLyrics = [],
   streakDays = 7,
   playback,
   onOpenCam,
@@ -539,6 +670,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   const [clipStartSec, setClipStartSec] = useState(0);
   const [partMode, setPartMode] = useState(false);
   const playheadRef = useRef<HTMLDivElement | null>(null);
+  const previewHostRef = useRef<HTMLDivElement | null>(null);
+  const containerSizeRef = useRef<{ width: number; height: number } | null>(null);
+  const hasUserDraggedCardRef = useRef(false);
   const simBaseRef = useRef(0);
   const lastSeekRef = useRef(0);
   const trimDragRef = useRef<{ active: boolean; pending: number }>({ active: false, pending: 0 });
@@ -929,7 +1063,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       beatTimeOffsetMs: startSec * 1000,
       reducedMotion: forExport ? false : reducedMotion,
       lowPowerPreview: forExport ? false : lowPowerPreview,
+      isExporting: forExport,
       previewMode: !forExport,
+      previewContainerSize: forExport ? null : containerSizeRef.current,
+      dpr: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2),
     }),
     [
       activeCoverImg,
@@ -962,22 +1099,56 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     ]
   );
 
-  // Apply preset helper
+  // Apply preset helper (uses responsive non-overlapping safe layout when editorial lyrics are shown)
+  const computeResponsiveTransforms = useCallback(
+    (
+      preset: StudioLayoutPresetId,
+      nextAspect: StudioAspectRatio,
+      effectiveCount: number,
+      nextFormat: StudioCardFormat = cardFormat
+    ): StudioCardTransform[] => {
+      const base = getDefaultCardTransforms(preset, nextAspect, effectiveCount);
+      const hasMediaLocal = Boolean(photoImg || videoReady);
+      const showLyricOverlay = Boolean(
+        stamps.showEditorialLyric || (preset === 'hero-center' && parsedLines.length > 0 && !hasMediaLocal)
+      );
+      if (
+        showLyricOverlay &&
+        (preset === 'hero-center' || preset === 'top5-stack') &&
+        base.length === 1
+      ) {
+        const safe = computeStudioPosterSafeLayout(nextAspect, nextFormat, preset, true);
+        return [
+          {
+            ...base[0],
+            x: safe.cardZone.centerX,
+            y: safe.cardZone.centerY,
+            scale: safe.cardZone.scale,
+          },
+        ];
+      }
+      return base;
+    },
+    [cardFormat, parsedLines.length, photoImg, stamps.showEditorialLyric, videoReady]
+  );
+
   const applyLayoutPreset = useCallback(
     (preset: StudioLayoutPresetId, nextAspect: StudioAspectRatio = aspect, count?: number) => {
       const effectiveCount = count ?? Math.max(1, selectedStudioTracks.length);
+      hasUserDraggedCardRef.current = false;
       setLayoutPreset(preset);
-      const nextTransforms = getDefaultCardTransforms(preset, nextAspect, effectiveCount);
+      const nextTransforms = computeResponsiveTransforms(preset, nextAspect, effectiveCount);
       setCardTransforms(nextTransforms);
       setSelectedCardIndex(0);
+      return nextTransforms;
     },
-    [aspect, selectedStudioTracks.length]
+    [aspect, computeResponsiveTransforms, selectedStudioTracks.length]
   );
 
-  // Precompute foreground cutout canvas at preview resolution (540x960 max) to prevent mobile WebView OOM
+  // Precompute foreground cutout canvas at crisp HD preview resolution
   const cachedPhotoCutout = useMemo<HTMLCanvasElement | null>(() => {
     if (!photoImg || !depthCutout) return null;
-    const { width, height } = getStudioPreviewDimensions(aspect);
+    const { width, height } = getStudioSharpPreviewDimensions(aspect);
     return createForegroundCutoutCanvas(
       photoImg,
       width,
@@ -990,34 +1161,51 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   }, [aspect, cutoutFeather, cutoutSensitivity, depthCutout, filmLut, photoImg, refineStrokes]);
 
   const buildRenderConfig = useCallback(
-    (forExport = false): StudioPosterConfig => ({
-      aspect,
-      trackTitle: activeStudioTitle,
-      artist: activeStudioArtist,
-      lyricLines: parsedLines,
-      tracks: selectedStudioTracks,
-      coverImage: activeCoverImg,
-      backgroundMedia: videoReady && videoElRef.current ? videoElRef.current : photoImg,
-      filmLut,
-      bgBlur,
-      vignette,
-      filmGrain,
-      cardFormat,
-      layoutPreset,
-      cardTransforms,
-      selectedCardIndex: forExport || brushMode !== 'off' ? -1 : selectedCardIndex,
-      activeSnapGuides: forExport ? null : activeSnapGuides,
-      isExporting: forExport,
-      previewMode: !forExport,
-      ultraHdVortex: true,
-      motionLyricStyle,
-      enableDepthCutout: depthCutout,
-      cutoutSensitivity,
-      cutoutFeather,
-      refineStrokes,
-      externalCutoutCanvas: videoReady || forExport ? null : cachedPhotoCutout,
-      stamps,
-    }),
+    (forExport = false): StudioPosterConfig => {
+      const hasMediaLocal = Boolean(photoImg || videoReady);
+      const showLyricOverlay = Boolean(
+        stamps.showEditorialLyric ||
+          (layoutPreset === 'hero-center' && parsedLines.length > 0 && !hasMediaLocal)
+      );
+      // Let responsive safeLayout position single Polaroid/Hero card cleanly unless user manually dragged it
+      const effectiveTransforms =
+        !hasUserDraggedCardRef.current &&
+        showLyricOverlay &&
+        (layoutPreset === 'hero-center' || layoutPreset === 'top5-stack') &&
+        cardTransforms.length <= 1
+          ? undefined
+          : cardTransforms;
+      return {
+        aspect,
+        trackTitle: activeStudioTitle,
+        artist: activeStudioArtist,
+        lyricLines: parsedLines,
+        tracks: selectedStudioTracks,
+        coverImage: activeCoverImg,
+        backgroundMedia: videoReady && videoElRef.current ? videoElRef.current : photoImg,
+        filmLut,
+        bgBlur,
+        vignette,
+        filmGrain,
+        cardFormat,
+        layoutPreset,
+        cardTransforms: effectiveTransforms,
+        selectedCardIndex: forExport || brushMode !== 'off' ? -1 : selectedCardIndex,
+        activeSnapGuides: forExport ? null : activeSnapGuides,
+        isExporting: forExport,
+        previewMode: !forExport,
+        previewContainerSize: forExport ? null : containerSizeRef.current,
+        dpr: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2),
+        ultraHdVortex: true,
+        motionLyricStyle,
+        enableDepthCutout: depthCutout,
+        cutoutSensitivity,
+        cutoutFeather,
+        refineStrokes,
+        externalCutoutCanvas: videoReady || forExport ? null : cachedPhotoCutout,
+        stamps,
+      };
+    },
     [
       activeCoverImg,
       activeSnapGuides,
@@ -1082,7 +1270,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     void loadStudioDraft(activeTrackId).then((draft) => {
       if (cancelled || !draft) return;
       if (draft.reelsTemplate) setReelsTemplate(draft.reelsTemplate as ReelsTemplateId);
-      if (draft.aspect === '9:16' || draft.aspect === '1:1') setAspect(draft.aspect);
+      if (draft.aspect === '9:16' || draft.aspect === '1:1' || draft.aspect === '16:9') {
+        setAspect(draft.aspect);
+      }
       if (
         draft.videoAspect === '9:16' ||
         draft.videoAspect === '16:9' ||
@@ -1238,6 +1428,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     }
 
     if (dragStateRef.current.active && dragStateRef.current.cardIndex >= 0) {
+      hasUserDraggedCardRef.current = true;
       const { cardIndex, offsetX, offsetY } = dragStateRef.current;
       const snap = computeSmartSnap(pt.x - offsetX, pt.y - offsetY);
       setActiveSnapGuides(
@@ -1423,22 +1614,62 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     }
   };
 
+  // Synchronous immediate first-frame draw on aspect/preset change (eliminates black flash!)
+  const drawImmediatePreviewFrame = (overrides?: {
+    nextTemplate?: ReelsTemplateId;
+    nextAspect?: StudioAspectRatio;
+    nextVideoAspect?: StudioVideoAspect;
+    nextCardTransforms?: StudioCardTransform[];
+  }) => {
+    const canvas = canvasRef.current;
+    if (!canvas || recordingVideo) return;
+    const effTemplate = overrides?.nextTemplate ?? reelsTemplate;
+    const effAspect = overrides?.nextAspect ?? aspect;
+    const effVideoAspect = overrides?.nextVideoAspect ?? videoAspect;
+    const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+    if (effTemplate !== 'poster-3d') {
+      renderReelsVideoFrame(
+        canvas,
+        {
+          ...buildReelsConfig(false),
+          template: effTemplate,
+          aspect: effVideoAspect,
+          previewMode: true,
+          previewContainerSize: containerSizeRef.current,
+          dpr,
+        },
+        0
+      );
+    } else {
+      renderStudioPosterToCanvas(
+        canvas,
+        {
+          ...buildRenderConfig(false),
+          aspect: effAspect,
+          cardTransforms: overrides?.nextCardTransforms,
+          previewMode: true,
+          previewContainerSize: containerSizeRef.current,
+          dpr,
+        },
+        0
+      );
+    }
+  };
+
   const handleExportPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
     if (reelsTemplate !== 'poster-3d') {
-      renderReelsVideoFrame(canvas, buildReelsConfig(), 4200);
+      renderReelsVideoFrame(canvas, buildReelsConfig(true), 4200);
     } else {
       renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
     }
     const link = document.createElement('a');
-    link.download = `takt-studio-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
+    link.download = `klyx-studio-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    if (reelsTemplate === 'poster-3d') {
-      renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
-    }
+    drawImmediatePreviewFrame();
     setStatusMessage('Poster PNG HD berhasil disimpan.');
   };
 
@@ -1446,12 +1677,16 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
-    renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
+    if (reelsTemplate !== 'poster-3d') {
+      renderReelsVideoFrame(canvas, buildReelsConfig(true), 4200);
+    } else {
+      renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
+    }
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      renderStudioPosterToCanvas(canvas, buildRenderConfig(false), 0);
+      drawImmediatePreviewFrame();
       if (!blob) return;
-      const file = new File([blob], `takt-story-${Date.now()}.png`, { type: 'image/png' });
+      const file = new File([blob], `klyx-story-${Date.now()}.png`, { type: 'image/png' });
       const nav = navigator as Navigator & {
         canShare?: (data: { files?: File[] }) => boolean;
       };
@@ -1583,11 +1818,11 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         setWakeLockWarning(true);
       }
 
-      // Unified resolution matching preview template exactly (R18)
+      // Full export resolution @ 60fps (9:16 -> 1080x1920, 1:1 -> 1440x1440, 16:9 -> 1920x1080)
       const dims =
         reelsTemplate !== 'poster-3d'
-          ? getVideoCanvasDimensions(videoAspect)
-          : getStudioDimensions(aspect);
+          ? getVideoExportCanvasDimensions(videoAspect)
+          : getStudioExportDimensions(aspect);
       canvas.width = dims.width;
       canvas.height = dims.height;
 
@@ -1911,7 +2146,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         {/* RIGHT / TOP: ENLARGED CENTER PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
         <section className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-4 lg:p-6 bg-[#060606] min-w-0 lg:h-full lg:overflow-hidden gap-3">
           {/* Large Hero Preview Canvas */}
-          <div className="relative h-[56vh] lg:h-[64vh] max-h-[620px] min-h-[320px] w-full flex items-center justify-center overflow-hidden">
+          <div
+            ref={previewHostRef}
+            className="relative h-[56vh] lg:h-[64vh] max-h-[620px] min-h-[320px] w-full flex items-center justify-center overflow-hidden"
+          >
             {/* Brush Mode Floating Pill */}
             {brushMode !== 'off' && (
               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141414]/95 border border-white/25 text-[11px] font-semibold">
@@ -1930,8 +2168,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               open={open}
               recordingVideo={recordingVideo}
               reelsTemplate={reelsTemplate}
+              aspect={aspect}
+              videoAspect={videoAspect}
               brushMode={brushMode}
               canvasRef={canvasRef}
+              previewHostRef={previewHostRef}
+              containerSizeRef={containerSizeRef}
               playheadRef={playheadRef}
               liveRef={liveRef}
               simBaseRef={simBaseRef}
@@ -2236,10 +2478,26 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(4);
+                    const nextPosterAspect: StudioAspectRatio =
+                      r === '9:16' || r === '1:1' || r === '16:9' ? r : '1:1';
+                    const nextTemplate: ReelsTemplateId =
+                      r === '4:3' && reelsTemplate === 'poster-3d'
+                        ? 'lockscreen-lyrics'
+                        : reelsTemplate;
+                    const nextTransforms =
+                      r === '9:16' || r === '1:1' || r === '16:9'
+                        ? applyLayoutPreset(layoutPreset, nextPosterAspect)
+                        : undefined;
+                    // Draw first frame synchronously BEFORE React commits state to prevent black flash
+                    drawImmediatePreviewFrame({
+                      nextTemplate,
+                      nextAspect: nextPosterAspect,
+                      nextVideoAspect: r,
+                      nextCardTransforms: nextTransforms,
+                    });
                     setVideoAspect(r);
-                    if (r === '9:16' || r === '1:1') {
-                      setAspect(r);
-                      applyLayoutPreset(layoutPreset, r);
+                    if (r === '9:16' || r === '1:1' || r === '16:9') {
+                      setAspect(nextPosterAspect);
                     } else if (reelsTemplate === 'poster-3d') {
                       setReelsTemplate('lockscreen-lyrics');
                     }
@@ -2270,6 +2528,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     type="button"
                     onClick={() => {
                       triggerHaptic(5);
+                      // Synchronous immediate first-frame draw on preset switch (zero black flash)
+                      drawImmediatePreviewFrame({ nextTemplate: tpl.id });
                       setReelsTemplate(tpl.id);
                     }}
                     className={`rounded-xl px-2.5 py-2 border text-left transition-colors cursor-pointer ${

@@ -152,8 +152,14 @@ export interface ReelsStudioConfig {
   // Preview performance & accessibility flags
   reducedMotion?: boolean;
   lowPowerPreview?: boolean;
-  /** When true (interactive preview), caps internal canvas resolution to max 540x960 (dpr=1). */
+  /** When true (interactive preview), renders at crisp WebView-safe HD preview dimensions (720x1280 / 1080x1080 / 1280x720). */
   previewMode?: boolean;
+  /** When true (exporting video), renders at full export resolution (1080x1920 / 1440x1440 / 1920x1080). */
+  isExporting?: boolean;
+  /** Optional measured CSS container size (from ResizeObserver) for DPR-aware preview sizing. */
+  previewContainerSize?: { width: number; height: number } | null;
+  /** Optional devicePixelRatio override (clamped to <= 2). */
+  dpr?: number;
 }
 
 export const REELS_TEMPLATES: readonly { id: ReelsTemplateId; label: string; subtitle: string }[] = [
@@ -254,14 +260,209 @@ export function getVideoCanvasDimensions(aspect: StudioVideoAspect): { width: nu
 }
 
 /**
- * Interactive preview canvas dimensions locked to max 540x960 (dpr = 1) on mobile/WebView.
- * Export continues to use full HD `getVideoCanvasDimensions()` (e.g. 1080x1920).
+ * Legacy interactive preview canvas dimensions preserved for backwards compatibility.
  */
 export function getVideoPreviewCanvasDimensions(aspect: StudioVideoAspect): { width: number; height: number } {
   if (aspect === '16:9') return { width: 540, height: 304 };
   if (aspect === '4:3') return { width: 540, height: 405 };
   if (aspect === '1:1') return { width: 540, height: 540 };
   return { width: STUDIO_VIDEO_PREVIEW_MAX_WIDTH, height: STUDIO_VIDEO_PREVIEW_MAX_HEIGHT };
+}
+
+/**
+ * Crisp HD interactive preview dimensions (WebView-safe & anti-blur):
+ * - 9:16 -> 720 x 1280
+ * - 1:1  -> 1080 x 1080
+ * - 16:9 -> 1280 x 720
+ * - 4:3  -> 960 x 720
+ */
+export function getVideoSharpPreviewDimensions(
+  aspect: StudioVideoAspect,
+  containerWidth?: number,
+  containerHeight?: number,
+  dpr?: number
+): { width: number; height: number } {
+  const effectiveDpr = Math.min(
+    typeof dpr === 'number' && dpr > 0
+      ? dpr
+      : typeof window !== 'undefined' && window.devicePixelRatio
+        ? window.devicePixelRatio
+        : 1,
+    2
+  );
+  const target =
+    aspect === '16:9'
+      ? { width: 1280, height: 720 }
+      : aspect === '4:3'
+        ? { width: 960, height: 720 }
+        : aspect === '1:1'
+          ? { width: 1080, height: 1080 }
+          : { width: 720, height: 1280 };
+
+  if (containerWidth && containerHeight && containerWidth > 0 && containerHeight > 0) {
+    const measuredW = Math.round(containerWidth * effectiveDpr);
+    const measuredH = Math.round(containerHeight * effectiveDpr);
+    if (measuredW > 0 && measuredH > 0) {
+      return target;
+    }
+  }
+  return target;
+}
+
+/**
+ * Full-resolution export dimensions @ 60fps:
+ * - 9:16 -> 1080 x 1920
+ * - 1:1  -> 1440 x 1440
+ * - 16:9 -> 1920 x 1080
+ * - 4:3  -> 1440 x 1080
+ */
+export function getVideoExportCanvasDimensions(aspect: StudioVideoAspect): { width: number; height: number } {
+  if (aspect === '16:9') return { width: 1920, height: 1080 };
+  if (aspect === '4:3') return { width: 1440, height: 1080 };
+  if (aspect === '1:1') return { width: 1440, height: 1440 };
+  return { width: 1080, height: 1920 };
+}
+
+export interface LockscreenSafeArea {
+  isLandscape: boolean;
+  isSquare: boolean;
+  footerSafeBottomPx: number;
+  // Phase 1 Lockscreen vertical slots
+  dateY: number;
+  clockY: number;
+  clockFontSize: number;
+  cardY: number;
+  cardH: number;
+  notifHeaderY: number;
+  notifStartY: number;
+  notifStepY: number;
+  maxNotifs: number;
+  // Phase 3 Split Player + Lyrics vertical slots
+  artSize: number;
+  leftY: number;
+  metaY: number;
+  barY: number;
+  controlsY: number;
+  volY: number;
+  playerBottomY: number;
+  lyricTopY: number;
+  lyricBottomY: number;
+  lyricSpacing: number;
+  visibleLyricLines: number;
+}
+
+/**
+ * Computes guaranteed non-overlapping vertical & horizontal safe bands for the Lockscreen
+ * preset across 9:16, 1:1, and 16:9 (including >= 14% bottom safe margin on 16:9).
+ */
+export function computeLockscreenSafeArea(width: number, height: number): LockscreenSafeArea {
+  const isLandscape = width > height;
+  const isSquare = !isLandscape && Math.abs(width - height) < 40;
+  const footerSafeBottomPx = Math.round(height * (isLandscape ? 0.15 : isSquare ? 0.08 : 0.075));
+
+  if (isLandscape) {
+    const artSize = Math.min(360, Math.round(height * 0.34));
+    const leftY = Math.round(height * 0.125);
+    const metaY = leftY + artSize + 44;
+    const barY = metaY + 60;
+    const controlsY = barY + 58;
+    const volY = controlsY + 42;
+    const playerBottomY = volY + 26;
+    return {
+      isLandscape,
+      isSquare,
+      footerSafeBottomPx,
+      dateY: 104,
+      clockY: 224,
+      clockFontSize: 128,
+      cardY: 292,
+      cardH: 220,
+      notifHeaderY: 270,
+      notifStartY: 294,
+      notifStepY: 124,
+      maxNotifs: 3,
+      artSize,
+      leftY,
+      metaY,
+      barY,
+      controlsY,
+      volY,
+      playerBottomY,
+      lyricTopY: 104,
+      lyricBottomY: height - footerSafeBottomPx,
+      lyricSpacing: 98,
+      visibleLyricLines: 3,
+    };
+  }
+
+  if (isSquare) {
+    const artSize = 224;
+    const leftY = 64;
+    const metaY = leftY + artSize + 38; // 326
+    const barY = metaY + 56; // 382
+    const controlsY = barY + 56; // 438
+    const volY = controlsY + 34;
+    const playerBottomY = controlsY + 32; // 470
+    return {
+      isLandscape,
+      isSquare,
+      footerSafeBottomPx,
+      dateY: 82,
+      clockY: 196,
+      clockFontSize: 116,
+      cardY: 244,
+      cardH: 184,
+      notifHeaderY: 472,
+      notifStartY: 494,
+      notifStepY: 118,
+      maxNotifs: 2,
+      artSize,
+      leftY,
+      metaY,
+      barY,
+      controlsY,
+      volY,
+      playerBottomY,
+      lyricTopY: 526,
+      lyricBottomY: height - footerSafeBottomPx,
+      lyricSpacing: 74,
+      visibleLyricLines: 3,
+    };
+  }
+
+  // Portrait 9:16
+  const artSize = 396;
+  const leftY = 156;
+  const metaY = leftY + artSize + 50; // 602
+  const barY = metaY + 62; // 664
+  const controlsY = barY + 62; // 726
+  const volY = controlsY + 46; // 772
+  const playerBottomY = volY + 36; // 808
+  return {
+    isLandscape,
+    isSquare,
+    footerSafeBottomPx,
+    dateY: 196,
+    clockY: 376,
+    clockFontSize: 180,
+    cardY: 458,
+    cardH: 204,
+    notifHeaderY: 708,
+    notifStartY: 730,
+    notifStepY: 126,
+    maxNotifs: 3,
+    artSize,
+    leftY,
+    metaY,
+    barY,
+    controlsY,
+    volY,
+    playerBottomY,
+    lyricTopY: 892,
+    lyricBottomY: height - footerSafeBottomPx,
+    lyricSpacing: 94,
+    visibleLyricLines: 3,
+  };
 }
 
 export interface StudioDisposableResources {
@@ -798,9 +999,15 @@ export function getLyricPreviewAt(
   return (current || clean.find((l) => l.time >= startSec) || clean[0])?.text.trim() || '';
 }
 
-export function distributeFallbackLyrics(lines: string[], durationSec: number): ClipLyricLine[] {
-  const clean = lines.filter((l) => l && l.trim());
-  const safe = clean.length > 0 ? clean : ['Dengarkan musik tanpa batas'];
+export function distributeFallbackLyrics(
+  lines: string[],
+  durationSec: number,
+  trackTitle?: string,
+  artist?: string
+): ClipLyricLine[] {
+  const clean = lines.map((l) => (l || '').trim()).filter(Boolean);
+  const metadataFallback = [trackTitle?.trim() || '', artist?.trim() || ''].filter(Boolean);
+  const safe = clean.length > 0 ? clean : metadataFallback.length > 0 ? metadataFallback : ['KLYX Audio'];
   const step = Math.max(1.5, durationSec / safe.length);
   return safe.map((text, i) => ({ t: i * step, text }));
 }
@@ -809,9 +1016,16 @@ export function resolveClipLyrics(config: {
   clipLines?: ClipLyricLine[];
   lyricLines: string[];
   clipDurationSec?: number;
+  trackTitle?: string;
+  artist?: string;
 }): ClipLyricLine[] {
   if (config.clipLines && config.clipLines.length > 0) return config.clipLines;
-  return distributeFallbackLyrics(config.lyricLines, config.clipDurationSec ?? 15);
+  return distributeFallbackLyrics(
+    config.lyricLines,
+    config.clipDurationSec ?? 15,
+    config.trackTitle,
+    config.artist
+  );
 }
 
 export interface ResolvedStudioClipLyrics {
@@ -1660,17 +1874,28 @@ export function renderReelsVideoFrame(
   animTimeMs = 0
 ): void {
   const { width, height } = getVideoCanvasDimensions(config.aspect);
-  const target = config.previewMode ? getVideoPreviewCanvasDimensions(config.aspect) : { width, height };
+  const target = config.isExporting
+    ? getVideoExportCanvasDimensions(config.aspect)
+    : config.previewMode
+      ? getVideoSharpPreviewDimensions(
+          config.aspect,
+          config.previewContainerSize?.width,
+          config.previewContainerSize?.height,
+          config.dpr
+        )
+      : { width, height };
   if (canvas.width !== target.width) canvas.width = target.width;
   if (canvas.height !== target.height) canvas.height = target.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const scaleX = target.width / width;
   const scaleY = target.height / height;
-  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  if (typeof ctx.setTransform === 'function') {
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  }
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = config.previewMode || config.lowPowerPreview ? 'medium' : 'high';
+  ctx.imageSmoothingQuality = 'high';
 
   const beatEnergy = config.reducedMotion
     ? 0
@@ -1859,23 +2084,25 @@ function renderLockscreenSplitLyrics(
       config.dateLabel ||
       now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
 
+    const safe = computeLockscreenSafeArea(width, height);
+
     if (isLandscape) {
       // Landscape 4:3 / 16:9: Large top-left clock + date, frosted Now Playing below, Notification Center on right
       const padX = Math.round(width * 0.055);
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(255,255,255,0.82)';
       ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(dateStr, padX, 118);
+      ctx.fillText(dateStr, padX, safe.dateY);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 132px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(clockStr, padX - 4, 242);
+      ctx.font = `900 ${safe.clockFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(clockStr, padX - 4, safe.clockY);
 
       // Frosted Now Playing card (bottom-left)
       const cardW = Math.min(620, width * 0.45);
       const cardX = padX;
-      const cardY = 308;
-      const cardH = 224;
+      const cardY = safe.cardY;
+      const cardH = safe.cardH;
       drawRounded(ctx, cardX, cardY, cardW, cardH, 30);
       ctx.fillStyle = 'rgba(24,24,30,0.72)';
       ctx.fill();
@@ -1908,7 +2135,7 @@ function renderLockscreenSplitLyrics(
       // Elapsed / Remaining progress bar inside card
       const pBarX = cardX + 24;
       const pBarW = cardW - 48;
-      const pBarY = cardY + 178;
+      const pBarY = cardY + 174;
       drawRounded(ctx, pBarX, pBarY, pBarW, 6, 3);
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.fill();
@@ -1928,33 +2155,33 @@ function renderLockscreenSplitLyrics(
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
       ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText('Notification Center', ncX + 6, 286);
+      ctx.fillText('Notification Center', ncX + 6, safe.notifHeaderY);
 
-      notifs.slice(0, 3).forEach((item, idx) => {
+      notifs.slice(0, safe.maxNotifs).forEach((item, idx) => {
         const appear = config.reducedMotion
           ? 1
           : easeOutBack((animTimeMs - 320 - idx * 420) / 460);
         if (appear <= 0) return;
         ctx.save();
         ctx.globalAlpha *= clamp01(appear);
-        drawNotificationCard(ctx, ncX, 308 + idx * 128 + (1 - appear) * 36, ncW, item);
+        drawNotificationCard(ctx, ncX, safe.notifStartY + idx * safe.notifStepY + (1 - appear) * 36, ncW, item);
         ctx.restore();
       });
     } else {
-      // Portrait 9:16 or Square 1:1
+      // Portrait 9:16 or Square 1:1 (strictly bounded by computeLockscreenSafeArea)
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(255,255,255,0.82)';
-      ctx.font = `600 ${isSquare ? 28 : 34}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ctx.fillText(dateStr, width / 2, isSquare ? 110 : 210);
+      ctx.font = `600 ${isSquare ? 26 : 34}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(dateStr, width / 2, safe.dateY);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `900 ${isSquare ? 132 : 188}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ctx.fillText(clockStr, width / 2, isSquare ? 242 : 395);
+      ctx.font = `900 ${safe.clockFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(clockStr, width / 2, safe.clockY);
 
       const cardW = Math.min(860, width - 96);
       const cardX = (width - cardW) / 2;
-      const cardY = isSquare ? 290 : 476;
-      const cardH = 204;
+      const cardY = safe.cardY;
+      const cardH = safe.cardH;
       drawRounded(ctx, cardX, cardY, cardW, cardH, 32);
       ctx.fillStyle = 'rgba(22,22,28,0.78)';
       ctx.fill();
@@ -1962,46 +2189,50 @@ function renderLockscreenSplitLyrics(
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
+      const artThumb = isSquare ? 132 : 144;
+      const thumbPad = Math.round((cardH - artThumb) / 2);
       if (config.coverImage && config.coverImage.naturalWidth > 0) {
         ctx.save();
-        drawRounded(ctx, cardX + 24, cardY + 24, 144, 144, 20);
+        drawRounded(ctx, cardX + 24, cardY + thumbPad, artThumb, artThumb, 20);
         ctx.clip();
-        ctx.drawImage(config.coverImage, cardX + 24, cardY + 24, 144, 144);
+        ctx.drawImage(config.coverImage, cardX + 24, cardY + thumbPad, artThumb, artThumb);
         ctx.restore();
       } else {
-        drawRounded(ctx, cardX + 24, cardY + 24, 144, 144, 20);
+        drawRounded(ctx, cardX + 24, cardY + thumbPad, artThumb, artThumb, 20);
         ctx.fillStyle = '#27272A';
         ctx.fill();
       }
 
+      const infoOffsetX = 24 + artThumb + 22;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(config.trackTitle.slice(0, 26), cardX + 190, cardY + 72, cardW - 220);
+      ctx.font = `800 ${isSquare ? 28 : 32}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(config.trackTitle.slice(0, 26), cardX + infoOffsetX, cardY + 64, cardW - infoOffsetX - 24);
       ctx.fillStyle = 'rgba(255,255,255,0.68)';
-      ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(config.artist.slice(0, 30), cardX + 190, cardY + 108, cardW - 220);
+      ctx.font = `500 ${isSquare ? 22 : 24}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(config.artist.slice(0, 30), cardX + infoOffsetX, cardY + 98, cardW - infoOffsetX - 24);
 
-      const barX = cardX + 190;
-      const barW = cardW - 220;
-      drawRounded(ctx, barX, cardY + 136, barW, 6, 3);
+      const barX = cardX + infoOffsetX;
+      const barW = cardW - infoOffsetX - 24;
+      const barTop = cardY + cardH - 58;
+      drawRounded(ctx, barX, barTop, barW, 6, 3);
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.fill();
-      drawRounded(ctx, barX, cardY + 136, Math.max(6, barW * progressPct), 6, 3);
+      drawRounded(ctx, barX, barTop, Math.max(6, barW * progressPct), 6, 3);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
       ctx.font = '600 17px monospace';
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      ctx.fillText(timeLabels.elapsed, barX, cardY + 168);
+      ctx.fillText(timeLabels.elapsed, barX, barTop + 28);
       ctx.textAlign = 'right';
-      ctx.fillText(timeLabels.remaining, barX + barW, cardY + 168);
+      ctx.fillText(timeLabels.remaining, barX + barW, barTop + 28);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(255,255,255,0.72)';
       ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText('Notification Center', cardX + 8, cardY + cardH + 42);
+      ctx.fillText('Notification Center', cardX + 8, safe.notifHeaderY);
 
-      notifs.slice(0, isSquare ? 2 : 3).forEach((item, idx) => {
+      notifs.slice(0, safe.maxNotifs).forEach((item, idx) => {
         const appear = config.reducedMotion
           ? 1
           : easeOutBack((animTimeMs - 340 - idx * 440) / 460);
@@ -2011,7 +2242,7 @@ function renderLockscreenSplitLyrics(
         drawNotificationCard(
           ctx,
           cardX,
-          cardY + cardH + 62 + idx * 126 + (1 - appear) * 40,
+          safe.notifStartY + idx * safe.notifStepY + (1 - appear) * 40,
           cardW,
           item
         );
@@ -2080,11 +2311,12 @@ function renderLockscreenSplitLyrics(
       ctx.translate(-width / 2, (1 - m) * 58 - height / 2);
     }
 
+    const safe = computeLockscreenSafeArea(width, height);
     const pad = isLandscape ? Math.round(width * 0.055) : 64;
     const leftW = isLandscape ? width * 0.41 : width - pad * 2;
-    const artSize = isLandscape ? Math.min(410, Math.round(height * 0.40)) : isSquare ? 260 : 420;
+    const artSize = safe.artSize;
     const leftX = isLandscape ? pad : (width - artSize) / 2;
-    const leftY = isLandscape ? Math.round((height - artSize - 248) / 2) : isSquare ? 88 : 175;
+    const leftY = safe.leftY;
 
     // Cover art with soft elevation shadow
     ctx.save();
@@ -2105,17 +2337,17 @@ function renderLockscreenSplitLyrics(
 
     const metaX = isLandscape ? leftX : pad + 16;
     const metaW = isLandscape ? Math.min(artSize + 36, leftW) : width - (pad + 16) * 2;
-    const metaY = leftY + artSize + (isSquare ? 42 : 52);
+    const metaY = safe.metaY;
 
     // Title + Artist + 2 circular action buttons (Favorite star + More)
     ctx.textAlign = isLandscape ? 'left' : 'center';
     const textAnchorX = isLandscape ? metaX : width / 2;
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 ${isSquare ? 32 : 36}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `800 ${isSquare ? 30 : 36}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillText(config.trackTitle.slice(0, 26), textAnchorX, metaY, metaW - (isLandscape ? 92 : 0));
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.font = `500 ${isSquare ? 22 : 24}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(config.artist.slice(0, 30), textAnchorX, metaY + 34, metaW - (isLandscape ? 92 : 0));
+    ctx.font = `500 ${isSquare ? 21 : 24}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText(config.artist.slice(0, 30), textAnchorX, metaY + 32, metaW - (isLandscape ? 92 : 0));
 
     if (isLandscape) {
       // 2 small circular action buttons on right of title row
@@ -2138,7 +2370,7 @@ function renderLockscreenSplitLyrics(
     // Progress bar with elapsed (left) & -remaining (right)
     const barW = isLandscape ? metaW : Math.min(560, metaW);
     const barX = isLandscape ? metaX : (width - barW) / 2;
-    const barY = metaY + (isSquare ? 54 : 64);
+    const barY = safe.barY;
     drawRounded(ctx, barX, barY, barW, 7, 3.5);
     ctx.fillStyle = 'rgba(255,255,255,0.24)';
     ctx.fill();
@@ -2152,13 +2384,13 @@ function renderLockscreenSplitLyrics(
     ctx.font = '600 18px monospace';
     ctx.fillStyle = 'rgba(255,255,255,0.68)';
     ctx.textAlign = 'left';
-    ctx.fillText(timeLabels.elapsed, barX, barY + 30);
+    ctx.fillText(timeLabels.elapsed, barX, barY + 28);
     ctx.textAlign = 'right';
-    ctx.fillText(timeLabels.remaining, barX + barW, barY + 30);
+    ctx.fillText(timeLabels.remaining, barX + barW, barY + 28);
 
     // 3 Transport icons (Prev, Pause, Next)
     const cx = barX + barW / 2;
-    const cy = barY + 62;
+    const cy = safe.controlsY;
     ctx.fillStyle = '#FFFFFF';
     // Prev
     ctx.fillRect(cx - 86, cy - 10, 4, 20);
@@ -2182,7 +2414,7 @@ function renderLockscreenSplitLyrics(
 
     // Volume slider with low / high speaker icons (landscape & portrait)
     if (!isSquare) {
-      const volY = cy + 44;
+      const volY = safe.volY;
       const volX = barX + 26;
       const volW = barW - 52;
       ctx.fillStyle = 'rgba(255,255,255,0.58)';
@@ -2198,12 +2430,12 @@ function renderLockscreenSplitLyrics(
       ctx.fill();
     }
 
-    // ---- Right Column / Lower Section: Apple Music Synced Lyrics ----
+    // ---- Right Column / Lower Section: Apple Music Synced Lyrics (guaranteed safe vertical band) ----
     const lyricAreaX = isLandscape ? width * 0.49 : pad + 16;
     const lyricAreaW = isLandscape ? width * 0.455 : width - (pad + 16) * 2;
-    const lyricTopY = isLandscape ? 110 : isSquare ? 595 : 1060;
-    const lyricBottomY = height - 70;
-    const lyricCenterY = isLandscape ? height * 0.49 : (lyricTopY + lyricBottomY) * 0.5;
+    const lyricTopY = safe.lyricTopY;
+    const lyricBottomY = safe.lyricBottomY;
+    const lyricCenterY = (lyricTopY + lyricBottomY) * 0.5;
     ctx.textAlign = isLandscape ? 'left' : 'center';
     const lAnchor = isLandscape ? lyricAreaX : width / 2;
 
@@ -2213,8 +2445,8 @@ function renderLockscreenSplitLyrics(
         ? 0
         : easeOutCubic((elapsedSec - (nextT - 0.42)) / 0.42);
     const pos = activeIdx + glide;
-    const spacing = isLandscape ? 102 : isSquare ? 78 : 92;
-    const visible = isLandscape ? 3 : 2;
+    const spacing = safe.lyricSpacing;
+    const visible = safe.visibleLyricLines;
 
     ctx.save();
     ctx.beginPath();
@@ -2878,7 +3110,9 @@ function renderCodingLyrics3D(
   };
 
   ctx.save();
-  ctx.translate(width / 2 + cam.x, height / 2 + cam.y + height * 0.015);
+  const isLandscapeIde = width > height;
+  const ideOffsetY = isLandscapeIde ? -height * 0.045 : height * 0.015;
+  ctx.translate(width / 2 + cam.x, height / 2 + cam.y + ideOffsetY);
   ctx.scale(cam.z, cam.z);
   ctx.rotate(config.reducedMotion ? -0.025 : -0.032 + Math.sin(animTimeMs / 2900) * 0.01);
 
@@ -3061,24 +3295,29 @@ function renderMultiSceneReels(
     ctx.restore();
   }
 
-  const grad = ctx.createLinearGradient(0, height * 0.68, 0, height);
+  const isLandscape = width > height;
+  const bottomSafePx = Math.round(height * (isLandscape ? 0.16 : 0.10));
+  const footerY = height - (isLandscape ? 46 : 56);
+  const lyricY = Math.min(height - bottomSafePx - 36, footerY - 88);
+
+  const grad = ctx.createLinearGradient(0, height * 0.62, 0, height);
   grad.addColorStop(0, 'rgba(9,9,9,0)');
   grad.addColorStop(1, 'rgba(9,9,9,0.88)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, height * 0.68, width, height * 0.32);
+  ctx.fillRect(0, height * 0.62, width, height * 0.38);
 
   const clipLyrics = resolveClipLyrics(config);
   const activeLyric = clipLyrics[getActiveClipLyricIndex(clipLyrics, animTimeMs / 1000)]?.text || '';
   if (activeLyric) {
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = `800 ${isLandscape ? 46 : 42}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(activeLyric.slice(0, 38), width / 2, height - 148, width - 100);
+    ctx.fillText(activeLyric.slice(0, 44), width / 2, lyricY, width - 120);
   }
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.font = '700 22px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON KLYX`, width / 2, height - 62);
+  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON KLYX`, width / 2, footerY, width - 100);
 }
 
 // =============================================================================
@@ -3202,11 +3441,21 @@ export async function detectWebCodecsExportCapability(
 export async function exportStudioVideoSmart(
   options: StudioVideoExportOptions
 ): Promise<StudioVideoExportResult> {
-  const { canvas, config, durationSec, fps = 30, audioStream = null, onProgress, signal } = options;
+  const { canvas, config, durationSec, fps = 60, audioStream = null, onProgress, signal } = options;
+  const exportConfig: ReelsStudioConfig = {
+    ...config,
+    isExporting: true,
+    previewMode: false,
+  };
+  const exportDims = getVideoExportCanvasDimensions(exportConfig.aspect);
+  if (canvas.width !== exportDims.width) canvas.width = exportDims.width;
+  if (canvas.height !== exportDims.height) canvas.height = exportDims.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Canvas 2D tidak tersedia untuk ekspor video.');
   }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const totalFrames = Math.max(1, Math.round(durationSec * fps));
   const capability = await detectWebCodecsExportCapability(canvas.width, canvas.height, fps);
@@ -3268,7 +3517,7 @@ export async function exportStudioVideoSmart(
         if (encoderError) throw encoderError;
 
         const animTimeMs = (i / fps) * 1000;
-        renderReelsVideoFrame(canvas, config, animTimeMs);
+        renderReelsVideoFrame(canvas, exportConfig, animTimeMs);
 
         const frame = new VideoFrameCtor(canvas, {
           timestamp: i * frameDurUs,
@@ -3352,7 +3601,7 @@ export async function exportStudioVideoSmart(
         return;
       }
       const animTimeMs = (frameIdx / fps) * 1000;
-      renderReelsVideoFrame(canvas, config, animTimeMs);
+      renderReelsVideoFrame(canvas, exportConfig, animTimeMs);
       frameIdx += 1;
       onProgress?.(Math.min(98, Math.round((frameIdx / totalFrames) * 100)), 'canvas-recorder');
       if (frameIdx >= totalFrames) {

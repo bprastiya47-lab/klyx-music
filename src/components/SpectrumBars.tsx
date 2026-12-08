@@ -55,15 +55,23 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
+      const rootStyle = getComputedStyle(document.documentElement);
       const accent =
-        getComputedStyle(document.documentElement).getPropertyValue('--takt-accent').trim() ||
+        rootStyle.getPropertyValue('--klyx-accent-primary').trim() ||
+        rootStyle.getPropertyValue('--takt-accent').trim() ||
         '#FFFFFF';
+      const accentSecondary =
+        rootStyle.getPropertyValue('--klyx-accent-secondary').trim() || accent;
       const gap = variant === 'mini' ? 2 : 3;
       const barW = Math.max(2, (w - gap * (barCount - 1)) / barCount);
 
       if (analyser && freqData && isPlaying && !reducedMotion) {
         analyser.getByteFrequencyData(freqData);
       }
+
+      const grad = ctx.createLinearGradient(0, h, 0, 0);
+      grad.addColorStop(0, accent);
+      grad.addColorStop(1, accentSecondary);
 
       for (let i = 0; i < barCount; i++) {
         let level = 0.14;
@@ -88,7 +96,7 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
         const x = i * (barW + gap);
         const y = h - barH;
 
-        ctx.fillStyle = accent;
+        ctx.fillStyle = grad;
         ctx.globalAlpha = variant === 'wrapped' ? 0.24 : isPlaying ? 0.88 : 0.42;
         ctx.beginPath();
         ctx.roundRect(x, y, barW, barH, Math.min(3, barW / 2));

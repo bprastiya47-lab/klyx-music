@@ -77,7 +77,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
             className={`min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-              activeTab === 'home' ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
+              activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
             <Home className="w-[20px] h-[20px]" strokeWidth={activeTab === 'home' ? 2.4 : 1.9} />
@@ -91,14 +91,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
             className={`min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-              activeTab === 'search' ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
+              activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
             <Compass className="w-[20px] h-[20px]" strokeWidth={activeTab === 'search' ? 2.4 : 1.9} />
             <span className="text-[10px] font-medium leading-none">Eksplorasi</span>
           </button>
 
-          {/* Slot 3: Center Elevated #B8F21D Listen Hero Action */}
+          {/* Slot 3: Center Elevated Listen Hero Action (Full-App Celebration Theme aware) */}
           <div className="flex flex-col items-center justify-center">
             <button
               type="button"
@@ -108,11 +108,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onOpenListen();
               }}
               aria-label="KLYX Listen — Deteksi Lagu"
-              className="relative -mt-5 w-14 h-14 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] ring-4 ring-[#060606] shadow-[0_8px_24px_rgba(184,242,29,0.38)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+              style={{
+                backgroundColor: 'var(--klyx-accent-primary, #C4F135)',
+                color: 'var(--takt-accent-fg, #0B0F0C)',
+                boxShadow: 'var(--klyx-glow, 0 8px 24px rgba(196,241,53,0.38))',
+              }}
+              className="relative -mt-5 w-14 h-14 rounded-full ring-4 ring-[var(--klyx-bg-base,#0B0F0C)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-full border border-[#B8F21D]/60 animate-ping opacity-25"
+                className="pointer-events-none absolute inset-0 rounded-full border border-current animate-ping opacity-25"
               />
               <AudioLines className="w-6 h-6 relative z-10" strokeWidth={2.5} />
             </button>
