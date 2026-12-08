@@ -95,6 +95,11 @@ import {
   StudioLyricsEditorModal,
   type StudioLyricsEditorMode,
 } from './StudioLyricsEditorModal';
+import {
+  disposeKlyxCamSession,
+  loadCalibratedBluetoothLatencyMs,
+  saveCalibratedBluetoothLatencyMs,
+} from '../features/v9/cam/klyxCamProEngine';
 
 interface KlyxCamModalProps {
   open: boolean;
@@ -177,7 +182,12 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     isLikelyBluetooth: false,
     label: 'Speaker / Kabel (~35 ms)',
   });
-  const [btLatencyMs, setBtLatencyMs] = useState<number>(35);
+  const [btLatencyMs, setBtLatencyMs] = useState<number>(() =>
+    loadCalibratedBluetoothLatencyMs(35)
+  );
+  useEffect(() => {
+    saveCalibratedBluetoothLatencyMs(btLatencyMs);
+  }, [btLatencyMs]);
   const [livePhotoCapturing, setLivePhotoCapturing] = useState<boolean>(false);
   const [livePhotoPreview, setLivePhotoPreview] = useState<{
     stillDataUrl: string;
@@ -423,17 +433,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   }, []);
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
     stopLivePhotoRing();
     cleanupRecordingResources();
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     stopMediaStream(streamRef.current);
     streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
     if (faceTrackerRef.current) {
       faceTrackerRef.current.dispose();
       faceTrackerRef.current = null;
@@ -442,9 +449,13 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       webglGraderRef.current.dispose();
       webglGraderRef.current = null;
     }
-    if (canvasRef.current) {
-      canvasRef.current.width = 0;
-      canvasRef.current.height = 0;
+    disposeKlyxCamSession({
+      livePhotoRing: livePhotoBufferRef.current,
+      canvas: canvasRef.current,
+    });
+    livePhotoBufferRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setTorchOn(false);
   }, [cleanupRecordingResources, stopLivePhotoRing]);
@@ -717,7 +728,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           particleMultiplier: perf.particleMultiplier,
           viralIphoneBanner: {
             active: viralIphoneFilter,
-            title: activeTrack?.title || 'KLYX Cam',
+            title: activeTrack?.title || 'ReFourX Cam',
             artist: activeTrack?.artist || 'Viral iPhone Mode',
           },
           poseBurst,
@@ -1050,7 +1061,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Cam — Kamera Lirik Mengambang"
+      aria-label="ReFourX Cam — Kamera Lirik Mengambang"
       className="fixed inset-0 z-[90] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-hidden"
     >
       {/* Always-mounted raw camera video source fed into unified renderCamFrame compositor */}
@@ -1071,14 +1082,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               stopCamera();
               onClose();
             }}
-            aria-label="Tutup KLYX Cam"
+            aria-label="Tutup ReFourX Cam"
             className="w-10 h-10 rounded-full bg-black/55 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-extrabold tracking-tight">KLYX Cam</span>
+              <span className="font-display text-sm font-extrabold tracking-tight">ReFourX Cam</span>
               <span className="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 font-mono text-[10px] text-[#C4F135]">
                 {qualityLabel}
               </span>
@@ -1165,7 +1176,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               ) : (
                 <img
                   src={livePhotoPreview.stillDataUrl}
-                  alt="KLYX Live Photo HD"
+                  alt="ReFourX Live Photo HD"
                   className="w-full h-full object-cover"
                 />
               )}
@@ -1194,7 +1205,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 triggerHaptic(5);
                 setSongPickerOpen((v) => !v);
               }}
-              aria-label="Ganti lagu di KLYX Cam"
+              aria-label="Ganti lagu di ReFourX Cam"
               className="pl-1.5 pr-3 py-1 rounded-full bg-black/75 hover:bg-black/90 backdrop-blur-xl border border-white/15 text-[10.5px] font-semibold text-white/95 truncate max-w-[66%] inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
             >
               {activeTrack?.artworkUrl ? (
@@ -1337,7 +1348,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   type="search"
                   value={songSearchQuery}
                   onChange={(e) => void handleCamSongSearch(e.target.value)}
-                  placeholder="Cari lagu untuk KLYX Cam..."
+                  placeholder="Cari lagu untuk ReFourX Cam..."
                   className="flex-1 h-9 px-3 rounded-xl bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
                 />
                 <button
@@ -2022,7 +2033,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   type="button"
                   disabled={recordState !== 'ready' || Boolean(cameraError)}
                   onClick={() => handleStartCountdown()}
-                  aria-label="Mulai rekam KLYX Cam"
+                  aria-label="Mulai rekam ReFourX Cam"
                   className="w-[72px] h-[72px] rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
                 >
                   <span className="w-6 h-6 rounded-full bg-[#060606]" />

@@ -135,6 +135,51 @@ import {
   restorePlaylistFromTrash,
   saveCrashRecoverySnapshot,
 } from './features/v9/core/ergonomicsEngine';
+import {
+  blockTrack,
+  filterBlockedTracks,
+  type BlockMode,
+} from './features/v10/songBlocker/blockerEngine';
+import {
+  createVoiceXController,
+  detectVoiceAudioRoute,
+  isVoiceRecognitionSupported,
+  loadHandsFreeVoiceEnabled,
+  loadVoiceTtsEnabled,
+  saveHandsFreeVoiceEnabled,
+  saveVoiceTtsEnabled,
+  type VoiceAudioRouteInfo,
+  type VoiceEngineStatus,
+  type VoiceXController,
+} from './features/v10/voiceBot/voiceEngine';
+import {
+  buildVoiceConfirmationText,
+  speakVoiceFeedback,
+  stopVoiceFeedback,
+} from './features/v10/voiceBot/voiceFeedback';
+import { parseVoiceIntent, type ParsedVoiceIntent } from './features/v10/voiceBot/intentParser';
+import {
+  getNativeScreenOffVoiceStatus,
+  isAndroidScreenOffVoiceSupported,
+  mapNativeRouteToVoiceAudioRoute,
+  subscribeNativeVoiceCommands,
+  subscribeNativeVoiceStatus,
+} from './features/v10/voiceBot/nativeVoiceBridge';
+import { VoiceOrbOverlay } from './features/v10/voiceBot/VoiceOrbOverlay';
+import { DesktopMiniWidget } from './components/DesktopMiniWidget';
+import {
+  DEFAULT_WIDGET_MOODS,
+  dispatchWidgetAction,
+  downscaleArtworkToThumbnailBase64,
+  extractActiveLyricWindow,
+  initNativeWidgetActionListeners,
+  isElectronDesktopRuntime,
+  parseWidgetDeepLink,
+  subscribeWidgetActions,
+  syncWidgetSnapshotEventDriven,
+  useWidgetPrefs,
+  type WidgetActionPayload,
+} from './features/v10/widgets/widgetBridge';
 
 // Perceptual performance: code-split secondary views & heavy modals
 const ArtistProfileView = lazy(() =>
@@ -615,7 +660,16 @@ export default function App() {
     void CapApp.getLaunchUrl()
       .then((launch) => {
         const url = launch?.url;
-        if (url && (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token='))) {
+        if (!url) return;
+        const widgetIntent = parseWidgetDeepLink(
+          url,
+          Capacitor.getPlatform() === 'ios' ? 'ios_widget' : 'android_widget'
+        );
+        if (widgetIntent) {
+          dispatchWidgetAction(widgetIntent);
+          return;
+        }
+        if (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token=')) {
           processOAuthUrl(url, false);
         }
       })
@@ -623,7 +677,16 @@ export default function App() {
 
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appUrlOpen', ({ url }) => {
-      if (url && (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token='))) {
+      if (!url) return;
+      const widgetIntent = parseWidgetDeepLink(
+        url,
+        Capacitor.getPlatform() === 'ios' ? 'ios_widget' : 'android_widget'
+      );
+      if (widgetIntent) {
+        dispatchWidgetAction(widgetIntent);
+        return;
+      }
+      if (isNativeAuthUrl(url) || url.includes('code=') || url.includes('access_token=')) {
         processOAuthUrl(url, false);
       }
     }).then((handle) => {
@@ -1030,7 +1093,7 @@ export default function App() {
         id: `yt-${sharedVideoId}`,
         videoId: sharedVideoId,
         title: 'Memuat lagu dari tautan...',
-        artist: 'KLYX Global',
+        artist: 'ReFourX Global',
         genre: 'Full Audio',
         duration: 210,
         artworkUrl: `https://i.ytimg.com/vi/${sharedVideoId}/hqdefault.jpg`,
@@ -1076,7 +1139,7 @@ export default function App() {
   useEffect(() => {
     if (prevOnlineRef.current && !isOnline) {
       setActiveTab('offline');
-      showToast('Koneksi terputus — KLYX otomatis beralih ke Offline Deck.');
+      showToast('Koneksi terputus — ReFourX otomatis beralih ke Offline Deck.');
     } else if (!prevOnlineRef.current && isOnline) {
       showToast('Koneksi aktif kembali — katalog global penuh siap.');
     }
@@ -1170,7 +1233,7 @@ export default function App() {
   // Cross-platform version.json poller (Web, Capacitor, Electron)
   useEffect(() => {
     return startVersionAutoCheck((manifest) => {
-      showToast(`KLYX diperbarui ke versi terbaru (v${manifest.version})`);
+      showToast(`ReFourX diperbarui ke versi terbaru (v${manifest.version})`);
     });
   }, [showToast]);
 
@@ -1422,11 +1485,11 @@ export default function App() {
       const shareUrl = track.videoId
         ? `${window.location.origin}${window.location.pathname}?v=${encodeURIComponent(track.videoId)}`
         : `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(`${track.title} ${track.artist}`)}`;
-      const shareText = `Dengarkan "${track.title}" oleh ${track.artist} di KLYX`;
+      const shareText = `Dengarkan "${track.title}" oleh ${track.artist} di ReFourX`;
       try {
         if (navigator.share) {
           await navigator.share({
-            title: `${track.title} — KLYX`,
+            title: `${track.title} — ReFourX`,
             text: shareText,
             url: shareUrl,
           });
@@ -2086,7 +2149,7 @@ export default function App() {
         await saveTrackOffline(track, wavBlob, null);
       }
       await refreshOfflineVault();
-      showToast('3 trek KLYX Studio tersimpan di Offline Deck (0 KB internet).');
+      showToast('3 trek ReFourX Studio tersimpan di Offline Deck (0 KB internet).');
     } catch {
       showToast('Gagal menyimpan paket starter offline.');
     } finally {
@@ -2118,7 +2181,7 @@ export default function App() {
     return [
       {
         id: 'hub-wrapped-story',
-        label: 'KLYX Wrapped Story (5 Slide)',
+        label: 'ReFourX Wrapped Story (5 Slide)',
         subtitle: 'Lihat kilas balik musikmu, Lagu #1, Sonic Aura & ekspor Story 9:16',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -2126,7 +2189,7 @@ export default function App() {
       },
       {
         id: 'hub-mood-compass',
-        label: 'KLYX Mood Compass & Flow Session',
+        label: 'ReFourX Mood Compass & Flow Session',
         subtitle: 'Kompas perasaan 2D interaktif + Flow Fokus 25m, Olahraga 45m & Tidur 30m',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -2134,7 +2197,7 @@ export default function App() {
       },
       {
         id: 'hub-time-capsule',
-        label: 'KLYX Time Capsule (Kapsul Waktu Musik)',
+        label: 'ReFourX Time Capsule (Kapsul Waktu Musik)',
         subtitle: 'Kunci 1 lagu & catatan kenangan hingga tanggal spesial di masa depan',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
@@ -2142,7 +2205,7 @@ export default function App() {
       },
       {
         id: 'hub-soundcheck',
-        label: 'KLYX Soundcheck & Ear-Safety Lab',
+        label: 'ReFourX Soundcheck & Ear-Safety Lab',
         subtitle: 'Uji stereo Kiri/Kanan, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz & pengaman telinga',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Sliders className="w-4 h-4" />,
@@ -2211,7 +2274,7 @@ export default function App() {
       },
       {
         id: 'hub-studio',
-        label: 'KLYX Studio — Poster Lirik & Video Klip',
+        label: 'ReFourX Studio — Poster Lirik & Video Klip',
         subtitle: 'Buat Story 9:16, 1:1 & Video WebM langsung di perangkat Anda',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -2219,7 +2282,7 @@ export default function App() {
       },
       {
         id: 'hub-cam',
-        label: 'KLYX Cam — Kamera HD + 12 Filter Lirik',
+        label: 'ReFourX Cam — Kamera HD + 12 Filter Lirik',
         subtitle: 'Rekam video 9:16 dengan lirik mengambang 100% di perangkat',
         category: 'Studio & Lirik',
         icon: <TAKT_HUB_ICONS.Sparkles className="w-4 h-4" />,
@@ -2227,7 +2290,7 @@ export default function App() {
       },
       {
         id: 'hub-social',
-        label: 'KLYX Sosial, DM, Streak Api & Lingkar',
+        label: 'ReFourX Sosial, DM, Streak Api & Lingkar',
         subtitle: 'Music Notes 24 jam, Pesan Aman, Dengar Bersama, Quiz & Kalender Musik',
         category: 'Sosial & Lingkar',
         icon: <TAKT_HUB_ICONS.Flame className="w-4 h-4" />,
@@ -2243,7 +2306,7 @@ export default function App() {
       },
       {
         id: 'hub-listen',
-        label: 'KLYX Listen — Deteksi Lagu',
+        label: 'ReFourX Listen — Deteksi Lagu',
         subtitle: 'Kenali lagu lewat mikrofon atau potongan lirik',
         category: 'Pemutar & Audio',
         icon: <TAKT_HUB_ICONS.Mic className="w-4 h-4" />,
@@ -2283,7 +2346,7 @@ export default function App() {
       },
       {
         id: 'hub-profile',
-        label: 'Profil & Akun KLYX',
+        label: 'Profil & Akun ReFourX',
         subtitle: 'Sonic Aura, Edit Profil, Streak, Wrapped, Time Capsule & Tautan Akun',
         category: 'Pengaturan',
         shortcut: 'P',
@@ -2302,6 +2365,578 @@ export default function App() {
     ];
   }, [handleUpdatePreferences, player, preferences.videoMode, showToast]);
 
+  // ---------------------------------------------------------------------------
+  // ReFourX v10: Song Blocker (Quick 3-mode instant apply + queue auto-skip)
+  // ---------------------------------------------------------------------------
+  const handleBlockTrack = useCallback(
+    (track: Track, mode: BlockMode) => {
+      const knownSnapshot: Track[] = [
+        ...player.queue,
+        ...recentlyPlayed,
+        ...playlists.flatMap((pl) => pl.tracks),
+        ...shelves.flatMap((s) => s.tracks),
+      ];
+      const entry = blockTrack(track, mode, knownSnapshot);
+      void player.purgeBlockedFromQueueAndSkip();
+      if (mode === 'artist') {
+        showToast(`Artis "${track.artist}" diblokir dari rekomendasi dan antrean.`);
+      } else if (mode === 'exact_only') {
+        showToast(`"${track.title}" (versi ini saja) diblokir.`);
+      } else {
+        const dupInfo =
+          entry.matchedDuplicateCount > 0
+            ? ` (+${entry.matchedDuplicateCount} duplikat)`
+            : '';
+        showToast(`"${track.title}" dan semua duplikatnya${dupInfo} diblokir.`);
+      }
+    },
+    [player, playlists, recentlyPlayed, shelves, showToast]
+  );
+
+  // ---------------------------------------------------------------------------
+  // ReFourX v10: Global Hands-Free Voice Assistant "X" (ID & EN + TWS + 15% Ducking)
+  // ---------------------------------------------------------------------------
+  const voiceRecognitionSupported = useMemo(() => isVoiceRecognitionSupported(), []);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceEngineStatus>('idle');
+  const [handsFreeVoice, setHandsFreeVoice] = useState<boolean>(() => loadHandsFreeVoiceEnabled());
+  const [screenOffVoiceActive, setScreenOffVoiceActive] = useState<boolean>(false);
+  const [voiceTtsEnabled, setVoiceTtsEnabled] = useState<boolean>(() => loadVoiceTtsEnabled());
+  const [voiceTranscript, setVoiceTranscript] = useState<string>('');
+  const [voiceFeedbackText, setVoiceFeedbackText] = useState<string>('');
+  const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
+  const [voiceAudioRoute, setVoiceAudioRoute] = useState<VoiceAudioRouteInfo>({
+    kind: 'speaker',
+    label: 'Speaker Perangkat',
+  });
+  const voiceControllerRef = useRef<VoiceXController | null>(null);
+  const preMuteVoiceVolumeRef = useRef<number>(0.85);
+  const voiceTtsEnabledRef = useRef<boolean>(voiceTtsEnabled);
+  voiceTtsEnabledRef.current = voiceTtsEnabled;
+
+  // Detect active Bluetooth TWS / wired headset / speaker route dynamically
+  useEffect(() => {
+    let active = true;
+    const refreshRoute = async () => {
+      const info = await detectVoiceAudioRoute();
+      if (active) setVoiceAudioRoute(info);
+    };
+    void refreshRoute();
+    const onDevChange = () => void refreshRoute();
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDevChange);
+    return () => {
+      active = false;
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onDevChange);
+    };
+  }, []);
+
+  const executeVoiceIntentRef = useRef<(intent: ParsedVoiceIntent) => Promise<void>>(async () => {});
+  executeVoiceIntentRef.current = async (intent: ParsedVoiceIntent) => {
+    setVoiceErrorText(null);
+    const speakAndRestore = async (text: string) => {
+      setVoiceFeedbackText(text);
+      if (voiceTtsEnabledRef.current && text.trim()) {
+        setVoiceStatus('speaking');
+        await speakVoiceFeedback(text, intent.language, {
+          onStart: () => player.setVoiceAudioDucking(true),
+          onEnd: () => player.setVoiceAudioDucking(false),
+        });
+      } else {
+        player.setVoiceAudioDucking(false);
+      }
+    };
+
+    try {
+      switch (intent.type) {
+        case 'wake_only': {
+          const msg = buildVoiceConfirmationText('wake_only', intent.language);
+          await speakAndRestore(msg);
+          return;
+        }
+        case 'next': {
+          await player.nextTrack();
+          await speakAndRestore(buildVoiceConfirmationText('next', intent.language));
+          return;
+        }
+        case 'prev': {
+          await player.prevTrack();
+          await speakAndRestore(buildVoiceConfirmationText('prev', intent.language));
+          return;
+        }
+        case 'repeat_track': {
+          player.seekTo(0);
+          if (!player.isPlaying && player.currentTrack) {
+            await player.togglePlayPause();
+          }
+          await speakAndRestore(buildVoiceConfirmationText('repeat_track', intent.language));
+          return;
+        }
+        case 'pause': {
+          if (player.isPlaying) {
+            await player.togglePlayPause();
+          }
+          await speakAndRestore(buildVoiceConfirmationText('pause', intent.language));
+          return;
+        }
+        case 'play': {
+          if (!player.isPlaying) {
+            if (player.currentTrack) {
+              await player.togglePlayPause();
+            } else {
+              const firstSafe = filterBlockedTracks([
+                ...recentlyPlayed,
+                ...shelves.flatMap((s) => s.tracks),
+              ])[0];
+              if (firstSafe) {
+                await player.playTrack(firstSafe);
+              }
+            }
+          }
+          await speakAndRestore(buildVoiceConfirmationText('play', intent.language));
+          return;
+        }
+        case 'volume_up': {
+          const nextVol = Math.min(1, Math.round((player.volume + 0.15) * 100) / 100);
+          player.setVolume(nextVol);
+          await speakAndRestore(
+            buildVoiceConfirmationText('volume_up', intent.language, {
+              volumePercent: Math.round(nextVol * 100),
+            })
+          );
+          return;
+        }
+        case 'volume_down': {
+          const nextVol = Math.max(0.05, Math.round((player.volume - 0.15) * 100) / 100);
+          player.setVolume(nextVol);
+          await speakAndRestore(
+            buildVoiceConfirmationText('volume_down', intent.language, {
+              volumePercent: Math.round(nextVol * 100),
+            })
+          );
+          return;
+        }
+        case 'volume_mute': {
+          const willMute = player.volume > 0.01;
+          if (willMute) {
+            preMuteVoiceVolumeRef.current = Math.max(0.2, player.volume);
+            player.setVolume(0);
+          } else {
+            player.setVolume(preMuteVoiceVolumeRef.current || 0.8);
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('volume_mute', intent.language, { muted: willMute })
+          );
+          return;
+        }
+        case 'like': {
+          const curr = player.currentTrack;
+          if (curr && !likedIds.has(curr.id)) {
+            handleToggleLike(curr);
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('like', intent.language, { trackTitle: curr?.title })
+          );
+          return;
+        }
+        case 'block': {
+          const curr = player.currentTrack;
+          if (curr) {
+            handleBlockTrack(curr, 'track_and_duplicates');
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('block', intent.language, { trackTitle: curr?.title })
+          );
+          return;
+        }
+        case 'identify_current': {
+          const curr = player.currentTrack;
+          await speakAndRestore(
+            buildVoiceConfirmationText('identify_current', intent.language, {
+              trackTitle: curr?.title,
+              trackArtist: curr?.artist,
+            })
+          );
+          return;
+        }
+        case 'play_playlist': {
+          const target = (intent.playlistName || '').toLowerCase();
+          const matched = playlists.find(
+            (pl) =>
+              pl.name.toLowerCase() === target ||
+              pl.name.toLowerCase().includes(target) ||
+              target.includes(pl.name.toLowerCase())
+          );
+          const safeTracks = matched ? filterBlockedTracks(matched.tracks) : [];
+          if (matched && safeTracks.length > 0) {
+            await player.playTrack(safeTracks[0], safeTracks);
+            await speakAndRestore(
+              buildVoiceConfirmationText('play_playlist', intent.language, {
+                found: true,
+                playlistName: matched.name,
+              })
+            );
+          } else {
+            await speakAndRestore(
+              buildVoiceConfirmationText('play_playlist', intent.language, { found: false })
+            );
+          }
+          return;
+        }
+        case 'play_mood': {
+          const q = intent.moodQuery || intent.query || 'chill music';
+          const res = await searchFullCatalog(q, 'all', {
+            limit: 12,
+            regionCode: preferences.regionCode,
+            language: preferences.language,
+          });
+          const safe = filterBlockedTracks(res.tracks);
+          if (safe.length > 0) {
+            await player.playTrack(safe[0], safe.slice(0, 10));
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('play_mood', intent.language, {
+              moodKey: intent.moodKey,
+              found: safe.length > 0,
+            })
+          );
+          return;
+        }
+        case 'play_song':
+        case 'search': {
+          const q = intent.query || '';
+          if (!q) {
+            await speakAndRestore(
+              buildVoiceConfirmationText('play_song', intent.language, { found: false })
+            );
+            return;
+          }
+          const res = await searchFullCatalog(q, 'all', {
+            limit: 12,
+            regionCode: preferences.regionCode,
+            language: preferences.language,
+          });
+          const safe = filterBlockedTracks(res.tracks);
+          if (safe.length > 0) {
+            const top = safe[0];
+            await player.playTrack(top, safe.slice(0, 10));
+            await speakAndRestore(
+              buildVoiceConfirmationText(intent.type, intent.language, {
+                found: true,
+                trackTitle: top.title,
+                trackArtist: top.artist,
+              })
+            );
+          } else {
+            await speakAndRestore(
+              buildVoiceConfirmationText(intent.type, intent.language, { found: false })
+            );
+          }
+          return;
+        }
+        default: {
+          await speakAndRestore(buildVoiceConfirmationText('unknown', intent.language));
+        }
+      }
+    } catch {
+      player.setVoiceAudioDucking(false);
+      setVoiceErrorText('Gagal memproses perintah suara. Periksa koneksi internet untuk pencarian.');
+    }
+  };
+
+  // Mount global Voice Assistant "X" controller once & wire TWS/wired headset triggers
+  useEffect(() => {
+    const controller = createVoiceXController({
+      onStatusChange: (nextStatus) => setVoiceStatus(nextStatus),
+      onTranscript: (text) => setVoiceTranscript(text),
+      onIntent: (intent) => executeVoiceIntentRef.current(intent),
+      onDuckAudio: (ducked) => player.setVoiceAudioDucking(ducked),
+      onError: (msg) => setVoiceErrorText(msg),
+    });
+    voiceControllerRef.current = controller;
+
+    if (loadHandsFreeVoiceEnabled() && isVoiceRecognitionSupported()) {
+      controller.startStandby();
+    }
+
+    player.registerVoiceAssistantTrigger(() => {
+      setVoiceErrorText(null);
+      setVoiceFeedbackText('');
+      controller.triggerActiveListening('id-ID');
+    });
+
+    return () => {
+      player.registerVoiceAssistantTrigger(null);
+      stopVoiceFeedback();
+      controller.dispose();
+      voiceControllerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ReFourX v10 Android Native Screen-Off Voice X ("Hello X" / "Halo X" + TWS Button)
+  useEffect(() => {
+    if (!isAndroidScreenOffVoiceSupported()) return;
+    let active = true;
+    void getNativeScreenOffVoiceStatus().then((st) => {
+      if (!active) return;
+      setScreenOffVoiceActive(Boolean(st.standbyRunning));
+      if (st.audioRoute) {
+        setVoiceAudioRoute(mapNativeRouteToVoiceAudioRoute(st.audioRoute));
+      }
+      if (st.standbyRunning) {
+        // Yield WebView SpeechRecognition standby so native Foreground Service owns the mic cleanly
+        voiceControllerRef.current?.stopStandby();
+      }
+    });
+
+    const unsubStatus = subscribeNativeVoiceStatus((ev) => {
+      if (!active) return;
+      setScreenOffVoiceActive(ev.standbyRunning);
+      setVoiceAudioRoute(mapNativeRouteToVoiceAudioRoute(ev.audioRoute));
+      if (ev.standbyRunning) {
+        voiceControllerRef.current?.stopStandby();
+      }
+      if (ev.listening) {
+        setVoiceStatus('listening');
+      } else if (ev.phase === 'standby') {
+        setVoiceStatus('standby');
+      } else if (ev.phase === 'stopped' || ev.phase === 'idle') {
+        setVoiceStatus('idle');
+      }
+    });
+
+    const unsubCmd = subscribeNativeVoiceCommands((ev) => {
+      if (!active) return;
+      setVoiceTranscript(ev.rawTranscript);
+      if (ev.handledNatively) {
+        setVoiceFeedbackText(
+          ev.language === 'en-US'
+            ? `Executed natively: ${ev.commandType}`
+            : `Perintah dijalankan: ${ev.rawTranscript}`
+        );
+        return;
+      }
+      // Online search / play_song / playlist / mood / like / block forwarded from native service
+      const parsed = parseVoiceIntent(ev.rawTranscript);
+      void executeVoiceIntentRef.current(parsed);
+    });
+
+    return () => {
+      active = false;
+      unsubStatus();
+      unsubCmd();
+    };
+  }, []);
+
+  const handleActivateVoiceX = useCallback(() => {
+    setVoiceErrorText(null);
+    setVoiceFeedbackText('');
+    stopVoiceFeedback();
+    voiceControllerRef.current?.triggerActiveListening(
+      preferences.language === 'en' ? 'en-US' : 'id-ID'
+    );
+  }, [preferences.language]);
+
+  const handleCancelVoiceX = useCallback(() => {
+    stopVoiceFeedback();
+    voiceControllerRef.current?.cancelListening();
+    setVoiceErrorText(null);
+  }, []);
+
+  const handleToggleHandsFreeVoiceX = useCallback(() => {
+    setHandsFreeVoice((prev) => {
+      const next = !prev;
+      saveHandsFreeVoiceEnabled(next);
+      if (next) {
+        if (!isVoiceRecognitionSupported()) {
+          showToast('Pengenalan suara belum tersedia di browser ini — gunakan ketik perintah X.');
+          saveHandsFreeVoiceEnabled(false);
+          return false;
+        }
+        voiceControllerRef.current?.startStandby();
+        showToast('Siaga Hands-Free "Halo X" / "Hey X" aktif di seluruh aplikasi.');
+      } else {
+        voiceControllerRef.current?.stopStandby();
+        showToast('Siaga Hands-Free "Halo X" dimatikan.');
+      }
+      return next;
+    });
+  }, [showToast]);
+
+  const handleToggleVoiceTts = useCallback(() => {
+    setVoiceTtsEnabled((prev) => {
+      const next = !prev;
+      saveVoiceTtsEnabled(next);
+      if (!next) stopVoiceFeedback();
+      return next;
+    });
+  }, []);
+
+  const handleSubmitTypedVoiceCommand = useCallback((cmd: string) => {
+    setVoiceErrorText(null);
+    setVoiceFeedbackText('');
+    void voiceControllerRef.current?.submitTextCommand(cmd);
+  }, []);
+
+  // ReFourX v10 Session 2: Event-Driven Cross-Platform Widget Sync & Inbound Action Router
+  const [widgetPrefs, updateWidgetPrefs] = useWidgetPrefs();
+  const [widgetArtworkThumb, setWidgetArtworkThumb] = useState<{
+    url: string;
+    base64: string | null;
+  }>({ url: '', base64: null });
+
+  const currentTrackArtwork =
+    player.currentTrack?.artworkUrl || player.currentTrack?.artworkHdUrl || '';
+  useEffect(() => {
+    if (!currentTrackArtwork) {
+      setWidgetArtworkThumb({ url: '', base64: null });
+      return;
+    }
+    let cancelled = false;
+    void downscaleArtworkToThumbnailBase64(currentTrackArtwork, 128).then((b64) => {
+      if (!cancelled) {
+        setWidgetArtworkThumb({ url: currentTrackArtwork, base64: b64 });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrackArtwork]);
+
+  const widgetLyricWindow = useMemo(
+    () =>
+      extractActiveLyricWindow(
+        player.lyrics?.synced,
+        player.currentTime,
+        player.lyricOffsetMs
+      ),
+    [player.lyrics?.synced, player.currentTime, player.lyricOffsetMs]
+  );
+
+  const currentTrackId = player.currentTrack?.id || null;
+  const currentTrackTitle = player.currentTrack?.title || 'ReFourX Music';
+  const currentTrackArtist = player.currentTrack?.artist || 'Ketuk Putar atau panggil Bot X';
+  const currentTrackLiked = Boolean(currentTrackId && likedIds.has(currentTrackId));
+  const widgetAccentHex = activeFestival?.accentHex || '#C4F135';
+  const widgetAuraRgb = player.ambientColor || '196, 241, 53';
+  const widgetVoiceListening = voiceStatus === 'listening';
+  const widgetThumbReady =
+    widgetArtworkThumb.url === currentTrackArtwork ? widgetArtworkThumb.base64 : null;
+  const widgetActiveLyric = widgetPrefs.syncLyricsToNativeWidgets
+    ? widgetLyricWindow.activeLine
+    : '';
+  const widgetPrevLyric = widgetPrefs.syncLyricsToNativeWidgets ? widgetLyricWindow.prevLine : '';
+  const widgetNextLyric = widgetPrefs.syncLyricsToNativeWidgets ? widgetLyricWindow.nextLine : '';
+
+  useEffect(() => {
+    void syncWidgetSnapshotEventDriven({
+      trackId: currentTrackId,
+      title: currentTrackTitle,
+      artist: currentTrackArtist,
+      artworkUrl: currentTrackArtwork || null,
+      artworkThumbnailBase64: widgetThumbReady,
+      isPlaying: player.isPlaying,
+      isLiked: currentTrackLiked,
+      activeLyricLine: widgetActiveLyric,
+      prevLyricLine: widgetPrevLyric,
+      nextLyricLine: widgetNextLyric,
+      accentHex: widgetAccentHex,
+      auraRgb: widgetAuraRgb,
+      moodPresets: DEFAULT_WIDGET_MOODS,
+      voiceListening: widgetVoiceListening,
+    });
+  }, [
+    currentTrackArtist,
+    currentTrackArtwork,
+    currentTrackId,
+    currentTrackLiked,
+    currentTrackTitle,
+    player.isPlaying,
+    widgetAccentHex,
+    widgetActiveLyric,
+    widgetAuraRgb,
+    widgetNextLyric,
+    widgetPrevLyric,
+    widgetThumbReady,
+    widgetVoiceListening,
+  ]);
+
+  const handleWidgetActionRef = useRef<(payload: WidgetActionPayload) => Promise<void>>(async () => {});
+  handleWidgetActionRef.current = async (payload: WidgetActionPayload) => {
+    switch (payload.action) {
+      case 'ACTION_PREV': {
+        player.prevTrack();
+        return;
+      }
+      case 'ACTION_NEXT': {
+        player.nextTrack();
+        return;
+      }
+      case 'ACTION_PLAY_PAUSE': {
+        if (player.currentTrack) {
+          player.togglePlayPause();
+          return;
+        }
+        const likedPl = playlists.find((p) => p.id === 'liked');
+        const fallbackPool = filterBlockedTracks(
+          likedPl && likedPl.tracks.length > 0 ? likedPl.tracks : recentlyPlayed
+        );
+        if (fallbackPool.length > 0) {
+          await player.playTrack(fallbackPool[0], fallbackPool.slice(0, 20));
+        }
+        return;
+      }
+      case 'ACTION_LIKE': {
+        if (player.currentTrack) {
+          handleToggleLike(player.currentTrack);
+        }
+        return;
+      }
+      case 'ACTION_SUMMON_X': {
+        handleActivateVoiceX();
+        return;
+      }
+      case 'ACTION_PLAY_MOOD': {
+        const moodId = payload.moodId || 'favorites';
+        if (moodId === 'favorites') {
+          const likedPl = playlists.find((p) => p.id === 'liked');
+          const safeLiked = filterBlockedTracks(likedPl?.tracks || []);
+          if (safeLiked.length > 0) {
+            await player.playTrack(safeLiked[0], safeLiked.slice(0, 30));
+            showToast('Memutar Lagu Favorit dari Widget ReFourX.');
+          } else {
+            showToast('Belum ada Lagu Favorit tersimpan.');
+          }
+          return;
+        }
+        const preset = DEFAULT_WIDGET_MOODS.find((m) => m.id === moodId);
+        const query = preset?.query || (moodId === 'fokus' ? 'lofi deep focus study' : 'chill acoustic mix');
+        showToast(`Menyiapkan ${preset?.label || 'Mix ReFourX'}...`);
+        try {
+          const results = await searchFullCatalog(query, 'all');
+          const safe = filterBlockedTracks(results.tracks || []);
+          if (safe.length > 0) {
+            await player.playTrack(safe[0], safe.slice(0, 15));
+          } else {
+            showToast(`Tidak menemukan lagu untuk ${preset?.label || moodId}.`);
+          }
+        } catch {
+          showToast('Gagal memuat mood — periksa koneksi internet.');
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const stopNativeListeners = initNativeWidgetActionListeners();
+    const stopActionSub = subscribeWidgetActions((payload) => {
+      void handleWidgetActionRef.current(payload);
+    });
+    return () => {
+      stopActionSub();
+      stopNativeListeners();
+    };
+  }, []);
+
   // K14: Never flash Front Door while session is restoring; show pitch-black X Kilat loader
   if (entryView === 'splash_skeleton') {
     return (
@@ -2314,7 +2949,7 @@ export default function App() {
             onComplete={handleSplashComplete}
           />
         ) : (
-          <XKilatLoader variant="fullscreen" label="Memulihkan sesi KLYX..." />
+          <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
         )}
       </div>
     );
@@ -2723,7 +3358,7 @@ export default function App() {
 
               {activeTab === 'social' && (
                 <Suspense
-                  fallback={<XKilatLoader variant="inline" label="Memuat KLYX Sosial..." />}
+                  fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
                 >
                   <SocialHubView
                     player={player}
@@ -2827,6 +3462,7 @@ export default function App() {
         }}
         onOpenDriving={() => setDrivingOpen(true)}
         onOpenArtist={setSelectedArtistName}
+        onBlockTrack={handleBlockTrack}
       />
 
       {/* Mobile Floating Dark-Green Glass Pill Bottom Nav */}
@@ -2894,6 +3530,7 @@ export default function App() {
         onShareTrackToStory={(t) =>
           setStoryComposerState({ open: true, track: t, wrappedBadge: null })
         }
+        onBlockTrack={handleBlockTrack}
       />
 
       {/* 5-Band Equalizer & Data Saver Modal */}
@@ -2978,7 +3615,7 @@ export default function App() {
 
       {/* KLYX Wrapped 5-Slide Editorial Story Showcase */}
       {wrappedStoryOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label="Memuat KLYX Wrapped..." />}>
+        <Suspense fallback={<ModalSuspenseFallback label="Memuat ReFourX Wrapped..." />}>
           <WrappedStoryModal
             open={wrappedStoryOpen}
             listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
@@ -3000,7 +3637,7 @@ export default function App() {
               setPendingDmMomentText(`${payload.title}: ${payload.subtitle}`);
               setWrappedStoryOpen(false);
               setActiveTab('social');
-              showToast('Kartu KLYX Wrapped siap dibagikan di KLYX Sosial & DM!');
+              showToast('Kartu ReFourX Wrapped siap dibagikan di ReFourX Sosial & DM!');
             }}
           />
         </Suspense>
@@ -3014,7 +3651,7 @@ export default function App() {
             initialTrack={storyComposerState.track}
             initialWrappedBadge={storyComposerState.wrappedBadge ?? null}
             recentTracks={recentlyPlayed}
-            authorName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
+            authorName={userProfile?.name || preferences.listenerName || 'Pendengar ReFourX'}
             authorAvatarUrl={userProfile?.avatarUrl ?? null}
             isPlaying={player.isPlaying}
             onPreviewTrackClip={(track, startSec) => {
@@ -3032,7 +3669,7 @@ export default function App() {
               setKlyxStories(loadKlyxStories());
               setStoryComposerState({ open: false, track: null, wrappedBadge: null });
               setActiveTab('social');
-              showToast('Story cuplikan lagu berhasil diposting ke KLYX Sosial!');
+              showToast('Story cuplikan lagu berhasil diposting ke ReFourX Sosial!');
             }}
             onClose={() => setStoryComposerState({ open: false, track: null, wrappedBadge: null })}
           />
@@ -3046,7 +3683,7 @@ export default function App() {
             open={storyViewerState.open}
             stories={klyxStories}
             initialIndex={storyViewerState.index}
-            viewerName={userProfile?.name || preferences.listenerName || 'Pendengar KLYX'}
+            viewerName={userProfile?.name || preferences.listenerName || 'Pendengar ReFourX'}
             onClose={() => setStoryViewerState({ open: false, index: 0 })}
             onPlayStoryClip={(track, startSec) => {
               if (player.currentTrack?.id === track.id) {
@@ -3200,6 +3837,11 @@ export default function App() {
                 ? () => handleToggleLike(player.currentTrack!)
                 : undefined
             }
+            voiceXActive={voiceStatus === 'listening' || voiceStatus === 'processing' || voiceStatus === 'speaking'}
+            handsFreeXEnabled={handsFreeVoice}
+            voiceXFeedback={voiceFeedbackText || voiceTranscript || voiceErrorText}
+            onTriggerVoiceX={handleActivateVoiceX}
+            onToggleHandsFreeX={handleToggleHandsFreeVoiceX}
           />
         </Suspense>
       )}
@@ -3221,7 +3863,7 @@ export default function App() {
               studioCustomLyrics ||
               player.lyrics?.synced?.slice(0, 4).map((l) => l.text) || [
                 'Dengarkan musik tanpa batas',
-                'Dengan ruang gelap hangat KLYX',
+                'Dengan ruang gelap hangat ReFourX',
               ]
             }
             playback={{
@@ -3458,7 +4100,7 @@ export default function App() {
           }`}
         >
           <span className="leading-snug">
-            Izinkan KLYX berjalan di latar belakang agar lagu tidak berhenti saat layar mati.
+            Izinkan ReFourX berjalan di latar belakang agar lagu tidak berhenti saat layar mati.
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -3492,10 +4134,10 @@ export default function App() {
         >
           <span className="pl-1 truncate">
             {desktopUpdate.status === 'downloaded'
-              ? `Pembaruan KLYX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}siap dipasang`
+              ? `Pembaruan ReFourX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}siap dipasang`
               : desktopUpdate.status === 'downloading'
                 ? `Mengunduh pembaruan (${desktopUpdate.percent ?? 0}%)...`
-                : `KLYX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}tersedia`}
+                : `ReFourX ${desktopUpdate.version ? `v${desktopUpdate.version} ` : ''}tersedia`}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             {desktopUpdate.status === 'available' && (
@@ -3567,6 +4209,34 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ReFourX v10 Session 2: Draggable Web Floating Mini-Widget Preview (non-Electron) */}
+      {!isElectronDesktopRuntime() && widgetPrefs.desktopMiniWidgetEnabled && (
+        <DesktopMiniWidget
+          mode="web-floating"
+          onClose={() => updateWidgetPrefs({ desktopMiniWidgetEnabled: false })}
+          onFocusMain={() => setActiveTab('home')}
+        />
+      )}
+
+      {/* ReFourX v10: Global Hands-Free Voice Assistant "X" Orb & Soundwave Pill */}
+      <VoiceOrbOverlay
+        status={voiceStatus}
+        handsFreeEnabled={handsFreeVoice}
+        screenOffStandbyActive={screenOffVoiceActive}
+        ttsEnabled={voiceTtsEnabled}
+        transcript={voiceTranscript}
+        feedbackText={voiceFeedbackText}
+        errorText={voiceErrorText}
+        audioRoute={voiceAudioRoute}
+        duckingActive={player.voiceDuckingActive}
+        recognitionSupported={voiceRecognitionSupported}
+        onActivateListening={handleActivateVoiceX}
+        onCancelListening={handleCancelVoiceX}
+        onToggleHandsFree={handleToggleHandsFreeVoiceX}
+        onToggleTts={handleToggleVoiceTts}
+        onSubmitTypedCommand={handleSubmitTypedVoiceCommand}
+      />
 
       {/* Floating Glass Toast Notification */}
       {toast && (

@@ -33,10 +33,44 @@ const JAVA_SOURCES = [
   'TaktVaultValidator.java',
   'TaktVaultPlugin.java',
   'TaktBoostMapper.java',
+  'ReFourXVoiceService.java',
 ];
 
 const JAVA_UNIT_TESTS = [
   'TaktNativeLogicTest.java',
+];
+
+const WIDGET_JAVA_SOURCES = [
+  'ReFourXWidgetHelper.java',
+  'ReFourXPlayerWidget.java',
+  'ReFourXLyricsWidget.java',
+  'ReFourXQuickMoodWidget.java',
+];
+
+const WIDGET_LAYOUT_FILES = [
+  'widget_refourx_player.xml',
+  'widget_refourx_lyrics.xml',
+  'widget_refourx_quick_mood.xml',
+];
+
+const WIDGET_DRAWABLE_FILES = [
+  'refourx_widget_bg_obsidian.xml',
+  'refourx_widget_tile_bg.xml',
+  'refourx_widget_mic_x_bg.xml',
+  'ic_widget_prev.xml',
+  'ic_widget_play.xml',
+  'ic_widget_pause.xml',
+  'ic_widget_next.xml',
+  'ic_widget_mic_x.xml',
+  'ic_widget_heart.xml',
+  'ic_widget_mood_chill.xml',
+  'ic_widget_mood_focus.xml',
+];
+
+const WIDGET_XML_FILES = [
+  'widget_refourx_player_info.xml',
+  'widget_refourx_lyrics_info.xml',
+  'widget_refourx_quick_mood_info.xml',
 ];
 
 const REQUIRED_PERMISSIONS = [
@@ -46,6 +80,8 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+  'android.permission.BLUETOOTH_CONNECT',
   'android.permission.WAKE_LOCK',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
@@ -252,8 +288,67 @@ export function patchManifestContent(content) {
     next = next.replace(appCloseAnchor, `${serviceDecl}${appCloseAnchor}`);
   }
 
+  // Register native screen-off Voice Assistant X Foreground Microphone Service (Android 14+ compliant)
+  if (!next.includes('android:name=".ReFourXVoiceService"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const voiceServiceDecl = `        <service
+            android:name=".ReFourXVoiceService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+    `;
+    next = next.replace(appCloseAnchor, `${voiceServiceDecl}${appCloseAnchor}`);
+  }
+
+  // Register 3 ReFourX Home-Screen AppWidgetProviders (strictly event-driven, updatePeriodMillis=0)
+  if (!next.includes('android:name=".widgets.ReFourXPlayerWidget"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const widgetReceivers = `        <receiver
+            android:name=".widgets.ReFourXPlayerWidget"
+            android:exported="true"
+            android:label="ReFourX Pemutar + Mic X">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="id.my.ohternyatapedia.takt.WIDGET_TRANSPORT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_refourx_player_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ReFourXLyricsWidget"
+            android:exported="true"
+            android:label="ReFourX Lirik &amp; Aura Live">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_refourx_lyrics_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ReFourXQuickMoodWidget"
+            android:exported="true"
+            android:label="ReFourX Quick Mood &amp; Bot X">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_refourx_quick_mood_info" />
+        </receiver>
+    `;
+    next = next.replace(appCloseAnchor, `${widgetReceivers}${appCloseAnchor}`);
+  }
+
   // Inject custom scheme deep-links `takt://auth` (default), `klyx://auth` (K5),
-  // and `com.klyx.music://auth/callback` (OAuth Web/Discord fallback) into MainActivity
+  // `refourx://auth`, `refourx://widget`, and `com.klyx.music://auth/callback` into MainActivity
   if (!next.includes('android:scheme="takt"') && next.includes('</activity>')) {
     const deepLinkFilter = `            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -261,7 +356,16 @@ export function patchManifestContent(content) {
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="takt" android:host="auth" />
                 <data android:scheme="klyx" android:host="auth" />
+                <data android:scheme="refourx" android:host="auth" />
                 <data android:scheme="com.klyx.music" android:host="auth" android:pathPrefix="/callback" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="refourx" android:host="widget" />
+                <data android:scheme="klyx" android:host="widget" />
+                <data android:scheme="takt" android:host="widget" />
             </intent-filter>
         </activity>`;
     next = next.replace('</activity>', deepLinkFilter);
@@ -272,10 +376,30 @@ export function patchManifestContent(content) {
         '<data android:scheme="takt" android:host="auth" />\n                <data android:scheme="klyx" android:host="auth" />'
       );
     }
+    if (next.includes('android:scheme="klyx"') && !next.includes('android:scheme="refourx" android:host="auth"')) {
+      next = next.replace(
+        '<data android:scheme="klyx" android:host="auth" />',
+        '<data android:scheme="klyx" android:host="auth" />\n                <data android:scheme="refourx" android:host="auth" />'
+      );
+    }
     if (next.includes('android:scheme="klyx"') && !next.includes('android:scheme="com.klyx.music"')) {
       next = next.replace(
         '<data android:scheme="klyx" android:host="auth" />',
         '<data android:scheme="klyx" android:host="auth" />\n                <data android:scheme="com.klyx.music" android:host="auth" android:pathPrefix="/callback" />'
+      );
+    }
+    if (!next.includes('android:host="widget"') && next.includes('</activity>')) {
+      next = next.replace(
+        '</activity>',
+        `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="refourx" android:host="widget" />
+                <data android:scheme="klyx" android:host="widget" />
+                <data android:scheme="takt" android:host="widget" />
+            </intent-filter>
+        </activity>`
       );
     }
   }
@@ -289,25 +413,35 @@ export function patchStringsXmlContent(content) {
   if (!next.includes(closeAnchor)) {
     throw new Error(`Anchor "${closeAnchor}" not found in strings.xml`);
   }
-  // K3: Update display app_name & title_activity_main to KLYX (internal packageName stays intact)
+  // Display app_name & title_activity_main updated to ReFourX (internal packageName stays intact)
   next = next.replace(
     /<string name="app_name">[^<]*<\/string>/g,
-    '<string name="app_name">KLYX</string>'
+    '<string name="app_name">ReFourX</string>'
   );
   next = next.replace(
     /<string name="title_activity_main">[^<]*<\/string>/g,
-    '<string name="title_activity_main">KLYX</string>'
+    '<string name="title_activity_main">ReFourX</string>'
   );
   if (!next.includes(TAKT_CHANNEL_STRING_MARKER)) {
     next = next.replace(
       closeAnchor,
-      `    <string name="takt_channel_name">Pemutar Musik KLYX</string>\n${closeAnchor}`
+      `    <string name="takt_channel_name">Pemutar Musik ReFourX</string>\n${closeAnchor}`
     );
   } else {
     next = next.replace(
       /<string name="takt_channel_name">[^<]*<\/string>/g,
-      '<string name="takt_channel_name">Pemutar Musik KLYX</string>'
+      '<string name="takt_channel_name">Pemutar Musik ReFourX</string>'
     );
+  }
+  const widgetStrings = [
+    ['widget_refourx_player_desc', 'Kontrol pemutar ReFourX dengan tombol pintas Mic X'],
+    ['widget_refourx_lyrics_desc', 'Lirik sinkron real-time dan aura warna album ReFourX'],
+    ['widget_refourx_quick_mood_desc', 'Akses cepat Lagu Favorit, Mix Santai, Mode Fokus, dan Bot X'],
+  ];
+  for (const [key, val] of widgetStrings) {
+    if (!next.includes(`name="${key}"`)) {
+      next = next.replace(closeAnchor, `    <string name="${key}">${val}</string>\n${closeAnchor}`);
+    }
   }
   if (!next.includes('name="takt_api_base"')) {
     const apiBase = (process.env.TAKT_API_BASE || 'https://takt-music.vercel.app').trim().replace(/\/+$/, '');
@@ -356,21 +490,34 @@ function runCheck() {
       fail(`Missing native unit test file: ${p}`);
     }
   }
+  for (const wf of WIDGET_JAVA_SOURCES) {
+    const p = path.join(NATIVE_DIR, 'widgets', wf);
+    if (!fs.existsSync(p)) {
+      fail(`Missing Android widget source file: ${p}`);
+    }
+  }
+  for (const lf of WIDGET_LAYOUT_FILES) {
+    const p = path.join(NATIVE_DIR, 'res', 'layout', lf);
+    if (!fs.existsSync(p)) {
+      fail(`Missing Android widget layout resource: ${p}`);
+    }
+  }
   for (const drawableFile of [
     'ic_stat_takt.xml',
     'ic_launcher_foreground.xml',
     'ic_launcher_background.xml',
     'ic_launcher_monochrome.xml',
+    ...WIDGET_DRAWABLE_FILES,
   ]) {
     const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', drawableFile);
     if (!fs.existsSync(iconPath)) {
       fail(`Missing Android drawable resource: ${iconPath}`);
     }
   }
-  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml']) {
+  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml', ...WIDGET_XML_FILES]) {
     const xp = path.join(NATIVE_DIR, 'res', 'xml', xmlFile);
     if (!fs.existsSync(xp)) {
-      fail(`Missing Android security XML resource: ${xp}`);
+      fail(`Missing Android XML resource: ${xp}`);
     }
   }
 
@@ -393,11 +540,28 @@ function runCheck() {
   if (onceManifest !== patchManifestContent(onceManifest)) {
     fail('patchManifestContent is not idempotent');
   }
-  if (!onceManifest.includes('android:scheme="takt"') || !onceManifest.includes('android:scheme="klyx"')) {
-    fail('patchManifestContent did not inject both takt://auth and klyx://auth deep link intent-filters');
+  if (
+    !onceManifest.includes('android:scheme="takt"') ||
+    !onceManifest.includes('android:scheme="klyx"') ||
+    !onceManifest.includes('android:scheme="refourx" android:host="widget"')
+  ) {
+    fail('patchManifestContent did not inject takt://auth, klyx://auth, and refourx://widget deep links');
+  }
+  if (
+    !onceManifest.includes('.widgets.ReFourXPlayerWidget') ||
+    !onceManifest.includes('.widgets.ReFourXLyricsWidget') ||
+    !onceManifest.includes('.widgets.ReFourXQuickMoodWidget')
+  ) {
+    fail('patchManifestContent did not register all 3 ReFourX AppWidgetProvider receivers');
   }
   if (!onceManifest.includes('android.permission.CAMERA')) {
-    fail('patchManifestContent did not inject CAMERA permission for KLYX Cam');
+    fail('patchManifestContent did not inject CAMERA permission for ReFourX Cam');
+  }
+  if (!onceManifest.includes('android.permission.FOREGROUND_SERVICE_MICROPHONE')) {
+    fail('patchManifestContent did not inject FOREGROUND_SERVICE_MICROPHONE permission for screen-off Voice X');
+  }
+  if (!onceManifest.includes('android:name=".ReFourXVoiceService"') || !onceManifest.includes('android:foregroundServiceType="microphone"')) {
+    fail('patchManifestContent did not register ReFourXVoiceService with microphone foregroundServiceType');
   }
   if (!onceManifest.includes('android:name="android.hardware.camera" android:required="false"')) {
     fail('patchManifestContent did not inject optional camera uses-feature tag');
@@ -408,8 +572,8 @@ function runCheck() {
   if (onceStrings !== patchStringsXmlContent(onceStrings)) {
     fail('patchStringsXmlContent is not idempotent');
   }
-  if (!onceStrings.includes('<string name="app_name">KLYX</string>')) {
-    fail('patchStringsXmlContent did not update app_name to KLYX');
+  if (!onceStrings.includes('<string name="app_name">ReFourX</string>')) {
+    fail('patchStringsXmlContent did not update app_name to ReFourX');
   }
 
   const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">\n    </style>\n</resources>\n`;
@@ -467,6 +631,14 @@ function runPatch() {
     fs.writeFileSync(path.join(pkgDir, javaFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
 
+  // Copy ReFourX widget providers into <pkg>/widgets/
+  const widgetPkgDir = path.join(pkgDir, 'widgets');
+  fs.mkdirSync(widgetPkgDir, { recursive: true });
+  for (const widgetFile of WIDGET_JAVA_SOURCES) {
+    const template = fs.readFileSync(path.join(NATIVE_DIR, 'widgets', widgetFile), 'utf8');
+    fs.writeFileSync(path.join(widgetPkgDir, widgetFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
+  }
+
   // Copy unit tests to android/app/src/test/java/<pkg>/
   const testPkgDir = path.join(ANDROID_DIR, 'app', 'src', 'test', 'java', ...pkgName.split('.'));
   fs.mkdirSync(testPkgDir, { recursive: true });
@@ -475,7 +647,17 @@ function runPatch() {
     fs.writeFileSync(path.join(testPkgDir, testFile), template.replaceAll('__TAKT_PACKAGE__', pkgName), 'utf8');
   }
 
-  // Copy monochrome notification icon & KLYX adaptive launcher XMLs
+  // Copy widget XML layouts
+  const layoutDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'layout');
+  fs.mkdirSync(layoutDstDir, { recursive: true });
+  for (const layoutFile of WIDGET_LAYOUT_FILES) {
+    fs.copyFileSync(
+      path.join(NATIVE_DIR, 'res', 'layout', layoutFile),
+      path.join(layoutDstDir, layoutFile)
+    );
+  }
+
+  // Copy monochrome notification icon, adaptive launcher XMLs, & ReFourX widget drawables
   const drawableDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
   fs.mkdirSync(drawableDstDir, { recursive: true });
   for (const drawableFile of [
@@ -483,6 +665,7 @@ function runPatch() {
     'ic_launcher_foreground.xml',
     'ic_launcher_background.xml',
     'ic_launcher_monochrome.xml',
+    ...WIDGET_DRAWABLE_FILES,
   ]) {
     fs.copyFileSync(
       path.join(NATIVE_DIR, 'res', 'drawable', drawableFile),
@@ -492,7 +675,7 @@ function runPatch() {
 
   const xmlDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'xml');
   fs.mkdirSync(xmlDstDir, { recursive: true });
-  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml']) {
+  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml', ...WIDGET_XML_FILES]) {
     fs.copyFileSync(
       path.join(NATIVE_DIR, 'res', 'xml', xmlFile),
       path.join(xmlDstDir, xmlFile)

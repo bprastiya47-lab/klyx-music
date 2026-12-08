@@ -108,7 +108,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
         refreshVaultState();
         setVaultMsg(
           ok
-            ? 'Sidik jari / Face ID berhasil ditautkan ke Brankas KLYX.'
+            ? 'Sidik jari / Face ID berhasil ditautkan ke Brankas ReFourX.'
             : 'Biometrik tidak diselesaikan pada perangkat ini.'
         );
       } else {

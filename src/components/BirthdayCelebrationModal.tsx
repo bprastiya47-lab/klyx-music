@@ -112,7 +112,7 @@ export const BirthdayCelebrationModal: React.FC<BirthdayCelebrationModalProps> =
     ctx.fillStyle = '#B8F21D';
     ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('KLYX BIRTHDAY EDITION', 540, 260);
+    ctx.fillText('ReFourX BIRTHDAY EDITION', 540, 260);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 84px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -156,14 +156,14 @@ export const BirthdayCelebrationModal: React.FC<BirthdayCelebrationModalProps> =
     ctx.fillStyle = '#B8F21D';
     ctx.font = '600 34px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(
-      (birthdayAnthem?.artist || 'KLYX Curated').slice(0, 34),
+      (birthdayAnthem?.artist || 'ReFourX Curated').slice(0, 34),
       540,
       1075
     );
 
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('KLYX Music · Semoga harimu penuh harmoni', 540, 1780);
+    ctx.fillText('ReFourX Music · Semoga harimu penuh harmoni', 540, 1780);
 
     const a = document.createElement('a');
     a.download = `klyx-birthday-card-${Date.now()}.png`;
@@ -176,7 +176,7 @@ export const BirthdayCelebrationModal: React.FC<BirthdayCelebrationModalProps> =
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Perayaan Ulang Tahun KLYX"
+      aria-label="Perayaan Ulang Tahun ReFourX"
       onClick={onClose}
       className="fixed inset-0 z-[96] bg-black/88 backdrop-blur-2xl flex items-center justify-center p-4 overflow-hidden"
     >
@@ -229,7 +229,7 @@ export const BirthdayCelebrationModal: React.FC<BirthdayCelebrationModalProps> =
             Selamat Ulang Tahun, <span className="text-[#B8F21D]">{safeName}!</span>
           </h2>
           <p className="text-xs text-white/70 leading-relaxed max-w-xs mx-auto">
-            Semoga tahun barumu dipenuhi melodi terbaik, kesehatan, dan momen indah bersama KLYX.
+            Semoga tahun barumu dipenuhi melodi terbaik, kesehatan, dan momen indah bersama ReFourX.
           </p>
         </div>
 

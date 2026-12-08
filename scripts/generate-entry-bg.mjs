@@ -9,17 +9,17 @@ if (!existsSync(outDir)) {
   mkdirSync(outDir, { recursive: true });
 }
 
-console.log('Generating studio-grade KLYX entry background video (public/media/entry-bg.mp4)...');
+console.log('Generating studio-grade ReFourX entry background video (public/media/entry-bg.mp4)...');
 
 /**
- * Menghasilkan video loop 8 detik 1280x720 60fps tanpa audio:
- * - Latar hitam pekat #060606 dengan gelombang cahaya lembut & aksen chartreuse-lime #B8F21D
- * - Ukuran file sangat ringan (< 700 KB) dengan +faststart agar instan di Web, Android, iOS, & Electron
+ * Menghasilkan video loop 8 detik 1280x720 60fps tanpa audio untuk ReFourX:
+ * - Latar matte obsidian #0B0F0C dengan garis diagonal geometris tegas & aksen electric lime #C4F135
+ * - Bebas efek neon blur; ukuran ringan (< 650 KB) dengan +faststart agar instan di Web, Android, iOS, & Electron
  */
 const filterComplex = [
-  "color=c=0x060606:s=1280x720:d=8:r=60[base]",
-  "geq=r='clip(6 + 18*sin(X/140 + T*1.2)*cos(Y/110 - T*0.8), 0, 255)':g='clip(6 + 26*sin(X/140 + T*1.2)*cos(Y/110 - T*0.8) + 22*exp(-pow((Y - 360 - 95*sin(X/180 + T*1.5))/55, 2)), 0, 255)':b='clip(6 + 12*sin(X/160 - T*0.9), 0, 255)'[wave]",
-  "[base][wave]blend=all_mode=addition:all_opacity=0.85,vignette=PI/4,format=yuv420p[out]"
+  "color=c=0x0B0F0C:s=1280x720:d=8:r=60[base]",
+  "geq=r='clip(11 + 14*exp(-pow((Y - 0.56*X + 40 - 38*sin(T*0.785))/24, 2)), 0, 255)':g='clip(15 + 22*exp(-pow((Y - 0.56*X + 40 - 38*sin(T*0.785))/24, 2)) + 6*exp(-pow((Y + 0.56*X - 740 + 28*cos(T*0.785))/28, 2)), 0, 255)':b='clip(12 + 5*exp(-pow((Y + 0.56*X - 740 + 28*cos(T*0.785))/28, 2)), 0, 255)'[beam]",
+  "[base][beam]blend=all_mode=addition:all_opacity=0.72,vignette=PI/5,format=yuv420p[out]"
 ].join(';');
 
 const args = [
@@ -45,7 +45,7 @@ if (result.error) {
 }
 
 if (result.status === 0) {
-  console.log(`\n[SUKSES] Video berhasil dibuat di: ${outFile}`);
+  console.log(`\n[SUKSES] Video latar ReFourX berhasil dibuat di: ${outFile}`);
 } else {
   process.exit(result.status ?? 1);
 }

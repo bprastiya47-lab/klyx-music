@@ -477,7 +477,7 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Editor Lirik KLYX Studio"
+      aria-label="Editor Lirik ReFourX Studio"
       className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
     >
       <div className="w-full max-w-2xl max-h-[90vh] rounded-2xl bg-[#111111] border border-white/[0.12] text-[#FFFFFF] flex flex-col overflow-hidden shadow-2xl">
@@ -1074,7 +1074,7 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
           <div className="w-full max-w-md rounded-2xl bg-[#161616] border border-white/[0.14] p-5 space-y-3 text-white shadow-2xl">
             <h3 className="text-sm font-bold">Unduh Model Transkripsi ke Perangkat?</h3>
             <p className="text-xs text-white/75 leading-relaxed">
-              KLYX akan mengunduh <strong>{activeSpec.label}</strong> ({activeSpec.repoId}, lisensi {activeSpec.license}) dari Hugging Face ke Cache Storage browser.
+              ReFourX akan mengunduh <strong>{activeSpec.label}</strong> ({activeSpec.repoId}, lisensi {activeSpec.license}) dari Hugging Face ke Cache Storage browser.
               Disarankan memakai Wi-Fi. Model hanya diunduh sekali dan dapat dihapus kapan saja melalui <strong>Pengaturan → Penyimpanan &amp; Offline</strong>.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">

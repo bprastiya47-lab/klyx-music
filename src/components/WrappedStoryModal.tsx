@@ -291,7 +291,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       // Magazine Masthead
       ctx.fillStyle = accent;
       ctx.font = '800 28px monospace';
-      ctx.fillText('KLYX WRAPPED · EDISI EDITORIAL 2026', 96, 134);
+      ctx.fillText('ReFourX WRAPPED · EDISI EDITORIAL 2026', 96, 134);
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.font = '600 24px monospace';
       ctx.fillText(`@${listenerName.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'pendengar'}`, 96, 174);
@@ -325,7 +325,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       ctx.fillText((topTrackObject?.title || 'Belum Ada Anthem').slice(0, 26), 136, 628);
       ctx.fillStyle = 'rgba(255,255,255,0.72)';
       ctx.font = '600 32px system-ui, -apple-system, sans-serif';
-      ctx.fillText((topTrackObject?.artist || 'KLYX').slice(0, 34), 136, 688);
+      ctx.fillText((topTrackObject?.artist || 'ReFourX').slice(0, 34), 136, 688);
 
       // 3. Top Artist & Genre DNA Bars
       ctx.fillStyle = accent;
@@ -363,7 +363,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       ctx.fillStyle = '#090909';
       ctx.fillRect(136, 1636, 808, 2);
       ctx.font = '800 24px monospace';
-      ctx.fillText('KLYX EDITORIAL ARCHIVE · MEDIA SIAP TAYANG', 136, 1682);
+      ctx.fillText('ReFourX EDITORIAL ARCHIVE · MEDIA SIAP TAYANG', 136, 1682);
 
       return canvas;
     },
@@ -405,7 +405,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       }
       const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
       const file = new File([blob], `klyx-wrapped-${slug}.png`, { type: 'image/png' });
-      const res = await shareMediaFileOnly(file, `${listenerName} — KLYX Wrapped 2026`);
+      const res = await shareMediaFileOnly(file, `${listenerName} — ReFourX Wrapped 2026`);
       setExportMsg(res.message);
       window.setTimeout(() => setExportMsg(null), 3200);
     } catch {
@@ -463,7 +463,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       const videoBlob = await done;
       const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
       const file = new File([videoBlob], `klyx-wrapped-${slug}.${ext}`, { type: mimeType });
-      const res = await shareMediaFileOnly(file, `${listenerName} — KLYX Wrapped Video`);
+      const res = await shareMediaFileOnly(file, `${listenerName} — ReFourX Wrapped Video`);
       setExportMsg(res.message);
       window.setTimeout(() => setExportMsg(null), 3200);
     } catch {
@@ -492,7 +492,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Wrapped Editorial Story"
+      aria-label="ReFourX Wrapped Editorial Story"
       className="fixed inset-0 z-[95] bg-[#040404]/95 backdrop-blur-2xl flex items-center justify-center p-2 sm:p-4 select-none"
     >
       {/* Full-Bleed 9:16 Editorial Story Frame */}
@@ -546,7 +546,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="px-2.5 py-0.5 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-[10px] font-black tracking-widest uppercase">
-                KLYX WRAPPED
+                ReFourX WRAPPED
               </span>
               <span className="text-[11px] font-mono text-white/65 truncate">
                 {String(slide + 1).padStart(2, '0')} / {String(TOTAL_SLIDES).padStart(2, '0')}
@@ -573,7 +573,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup KLYX Wrapped"
+                aria-label="Tutup ReFourX Wrapped"
                 className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -754,7 +754,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               >
                 <div className="text-center border-b border-white/15 pb-3">
                   <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#B8F21D]">
-                    KLYX FEST 2026 · OFFICIAL LINEUP
+                    ReFourX FEST 2026 · OFFICIAL LINEUP
                   </p>
                   <h2 className="font-display text-3xl font-black uppercase tracking-tighter text-white mt-1 leading-none">
                     {lineupArtists[0] || 'HEADLINER UTAMA'}
@@ -819,7 +819,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 <div className="rounded-2xl bg-[#F3F2EB] text-[#0A0A0A] p-5 shadow-2xl font-mono space-y-3 border-t-4 border-dashed border-[#0A0A0A]">
                   <div className="flex items-center justify-between border-b border-dashed border-black/30 pb-2.5">
                     <div>
-                      <p className="text-xs font-black tracking-[0.18em]">KLYX SONIC RECEIPT</p>
+                      <p className="text-xs font-black tracking-[0.18em]">ReFourX SONIC RECEIPT</p>
                       <p className="text-[10px] text-black/60">ORDER #{displayPlays}2026 · {listenerName.toUpperCase()}</p>
                     </div>
                     <span className="px-2 py-0.5 rounded bg-[#0A0A0A] text-[#B8F21D] text-[10px] font-black">
@@ -950,7 +950,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                         onOpenSongClipStory(topTrackObject, wrappedBadgeText);
                       } else if (onShareToSocial) {
                         onShareToSocial({
-                          title: `${listenerName} · KLYX Wrapped`,
+                          title: `${listenerName} · ReFourX Wrapped`,
                           subtitle: wrappedBadgeText,
                           auraLabel: aura.label,
                           topTrack: topTrackObject,
@@ -960,7 +960,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     className="w-full h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg"
                   >
                     <Music2 className="w-4 h-4" />
-                    <span>Posting ke KLYX Story (Dengan Cuplikan Lagu)</span>
+                    <span>Posting ke ReFourX Story (Dengan Cuplikan Lagu)</span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -996,7 +996,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       onClick={() => {
                         triggerHaptic(6);
                         onShareToSocial({
-                          title: `${listenerName} · KLYX Wrapped`,
+                          title: `${listenerName} · ReFourX Wrapped`,
                           subtitle: wrappedBadgeText,
                           auraLabel: aura.label,
                           topTrack: topTrackObject,

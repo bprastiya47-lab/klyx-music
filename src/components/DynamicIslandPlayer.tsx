@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AudioLines,
+  Ban,
   Car,
   Check,
   ChevronDown,
@@ -76,6 +77,8 @@ import {
   shouldForceVisibleYouTubeIframe,
 } from '../player/iosPlayback';
 import { TrackArtwork } from './TrackArtwork';
+import { blockTrack, type BlockMode } from '../features/v10/songBlocker/blockerEngine';
+import { BlockTrackChoiceMenu } from '../features/v10/songBlocker/BlockTrackChoicePopover';
 
 const SpectrumVisualizer = lazy(() =>
   import('./SpectrumVisualizer').then((m) => ({ default: m.SpectrumVisualizer }))
@@ -108,6 +111,7 @@ interface DynamicIslandPlayerProps {
   onShareMomentToDm?: (moment: TimedMoment) => void;
   onOpenDriving?: () => void;
   onOpenArtist?: (artistName: string) => void;
+  onBlockTrack?: (track: Track, mode: BlockMode) => void;
 }
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
@@ -187,11 +191,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onShareMomentToDm,
   onOpenDriving,
   onOpenArtist,
+  onBlockTrack,
 }) => {
   const t = getTranslations(language);
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
   const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'vinyl' | 'cinema'>('modern');
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [moreSheetBlockPicker, setMoreSheetBlockPicker] = useState(false);
   const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
   const [momentsVersion, setMomentsVersion] = useState(0);
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
@@ -479,7 +485,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
       navigator
         .share({
           title: `${track.title} — ${track.artist}`,
-          text: `Dengarkan "${track.title}" oleh ${track.artist} di KLYX`,
+          text: `Dengarkan "${track.title}" oleh ${track.artist} di ReFourX`,
           url: shareUrl,
         })
         .catch(() => {});
@@ -1624,7 +1630,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         if (onOpenStudio) onOpenStudio();
                         else handleShare();
                       }}
-                      aria-label="KLYX Studio dan Bagikan"
+                      aria-label="ReFourX Studio dan Bagikan"
                       className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <Share2 className="w-5 h-5" />
@@ -1638,11 +1644,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         if (onOpenSocial) onOpenSocial();
                         else handleShare();
                       }}
-                      aria-label="Kirim ke KLYX DM"
+                      aria-label="Kirim ke ReFourX DM"
                       className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-5 h-5" />
-                      <span className="text-[10px] font-medium">KLYX DM</span>
+                      <span className="text-[10px] font-medium">ReFourX DM</span>
                     </button>
                   </div>
                 </div>
@@ -1960,7 +1966,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  onClick={() => setMoreSheetOpen(false)}
+                  onClick={() => {
+                    setMoreSheetOpen(false);
+                    setMoreSheetBlockPicker(false);
+                  }}
                   className="fixed inset-0 z-[55] bg-black/65 backdrop-blur-xs flex items-end justify-center"
                 >
                   <motion.div
@@ -1977,7 +1986,23 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       <p className="text-xs text-white/55 truncate">{track.artist}</p>
                     </div>
 
-                    {[
+                    {moreSheetBlockPicker ? (
+                      <BlockTrackChoiceMenu
+                        track={track}
+                        onCancel={() => setMoreSheetBlockPicker(false)}
+                        onSelectMode={(mode) => {
+                          triggerHaptic(10);
+                          if (onBlockTrack) {
+                            onBlockTrack(track, mode);
+                          } else {
+                            blockTrack(track, mode);
+                          }
+                          setMoreSheetBlockPicker(false);
+                          setMoreSheetOpen(false);
+                        }}
+                      />
+                    ) : (
+                      [
                       {
                         label: 'Equalizer & DSP Pro',
                         icon: <Sliders className="w-4 h-4 text-[#FFFFFF]" />,
@@ -2013,7 +2038,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       ...(onOpenStudio
                         ? [
                             {
-                              label: 'Buat Poster / Story (KLYX Studio)',
+                              label: 'Buat Poster / Story (ReFourX Studio)',
                               icon: <Sparkles className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
@@ -2025,7 +2050,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       ...(onOpenSocial
                         ? [
                             {
-                              label: 'Kirim ke KLYX DM',
+                              label: 'Kirim ke ReFourX DM',
                               icon: <MessageCircle className="w-4 h-4 text-[#FFFFFF]" />,
                               onClick: () => {
                                 setMoreSheetOpen(false);
@@ -2105,17 +2130,28 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           onFindSimilarByPsychology(track);
                         },
                       },
+                      {
+                        label: 'Blokir Lagu',
+                        icon: <Ban className="w-4 h-4 text-rose-400" />,
+                        onClick: () => {
+                          triggerHaptic(8);
+                          setMoreSheetBlockPicker(true);
+                        },
+                      },
                     ].map((item) => (
                       <button
                         key={item.label}
                         type="button"
                         onClick={item.onClick}
-                        className="w-full h-11 px-3 rounded-xl hover:bg-white/[0.06] flex items-center gap-3 text-left text-sm font-medium text-[#FFFFFF] cursor-pointer"
+                        className={`w-full min-h-[44px] px-3 rounded-xl hover:bg-white/[0.06] flex items-center gap-3 text-left text-sm font-medium cursor-pointer ${
+                          item.label === 'Blokir Lagu' ? 'text-rose-300 hover:bg-rose-500/[0.10]' : 'text-[#FFFFFF]'
+                        }`}
                       >
                         {item.icon}
                         <span className="truncate">{item.label}</span>
                       </button>
-                    ))}
+                    ))
+                    )}
                   </motion.div>
                 </motion.div>
               )}

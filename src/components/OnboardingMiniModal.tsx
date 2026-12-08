@@ -33,17 +33,17 @@ interface OnboardingMiniModalProps {
 const STEPS = [
   {
     icon: AudioLines,
-    title: 'Musik Multi-Sumber & KLYX Listen',
-    desc: 'Cari dan putar musik global, Podcast, Radio Live, hingga kenali lagu di sekitarmu lewat mikrofon dengan KLYX Listen.',
+    title: 'Musik Multi-Sumber & ReFourX Listen',
+    desc: 'Cari dan putar musik global, Podcast, Radio Live, hingga kenali lagu di sekitarmu lewat mikrofon dengan ReFourX Listen.',
   },
   {
     icon: Sparkles,
-    title: 'Lirik Karaoke, Chord & KLYX Studio',
+    title: 'Lirik Karaoke, Chord & ReFourX Studio',
     desc: 'Bernyanyi dengan lirik per kata, lihat diagram jari gitar, atur Equalizer 10-Band, dan buat Story 9:16 langsung di perangkatmu.',
   },
   {
     icon: Flame,
-    title: 'Mutualan, KLYX DM & Dengar Bareng',
+    title: 'Mutualan, ReFourX DM & Dengar Bareng',
     desc: 'Kirim lagu ke teman, jaga Streak Api harian, nikmati Sonic Aura unikmu, dan buka ruang Lingkar Dengar Bareng secara real-time.',
   },
 ] as const;
@@ -70,7 +70,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Selamat Datang di KLYX"
+      aria-label="Selamat Datang di ReFourX"
       className="fixed inset-0 z-[96] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
     >
       <div className="w-full max-w-md rounded-3xl bg-[#090909] border border-white/[0.12] p-6 space-y-6 shadow-2xl">

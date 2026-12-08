@@ -94,6 +94,8 @@ import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { LingkarRoomView } from './LingkarRoomView';
 import { SonicAuraAvatar } from './SonicAuraAvatar';
+import { KlyxBlendAndConnectPanel } from '../features/v9/social/KlyxBlendAndConnectPanel';
+import { computeVoiceWaveformPeaks, resolveSwipeReplyGesture } from '../features/v9/social/socialV9Engine';
 
 interface SocialHubViewProps {
   player: AudioPlayerController;
@@ -287,7 +289,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     }
     let cancelled = false;
     void (async () => {
-      const displayName = userProfile?.name || authState.session?.user?.email?.split('@')[0] || 'Pendengar KLYX';
+      const displayName = userProfile?.name || authState.session?.user?.email?.split('@')[0] || 'Pendengar ReFourX';
       await upsertOwnProfile(sessionUserId, {
         username: selfUsername,
         display_name: displayName,
@@ -506,8 +508,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 kind: 'voice',
                 voiceDataUrl: dataUrl,
                 voiceDurationSec: Math.max(1, elapsed),
-                voiceWaveform: Array.from({ length: 18 }, (_, i) =>
-                  Number((0.28 + 0.68 * Math.abs(Math.sin(i * 0.7 + elapsed))).toFixed(2))
+                voiceWaveform: computeVoiceWaveformPeaks(
+                  Array.from({ length: 72 }, (_, i) => Math.sin(i * 0.45 + elapsed) * (0.4 + 0.6 * ((i * 13) % 7) / 6)),
+                  20
                 ),
               }
             );
@@ -763,7 +766,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     e.target.value = '';
     if (!file) return;
     triggerHaptic(6);
-    const res = await updateUserAvatarFromGallery(file, userProfile, userProfile?.name || 'Pendengar KLYX');
+    const res = await updateUserAvatarFromGallery(file, userProfile, userProfile?.name || 'Pendengar ReFourX');
     if (res.ok && res.profile) {
       onUserProfileChange?.(res.profile);
       setAuthNotice('Foto profil diperbarui.');
@@ -814,7 +817,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FFFFFF]">
-                KLYX Sosial
+                ReFourX Sosial
               </h1>
               {highestStreak > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1">
@@ -842,14 +845,14 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       </div>
 
       {/* =====================================================================
-          KLYX STORIES BAR (ALWAYS VISIBLE EVEN IN GUEST MODE)
+          ReFourX STORIES BAR (ALWAYS VISIBLE EVEN IN GUEST MODE)
          ===================================================================== */}
-      <section aria-label="KLYX Stories" className="space-y-2.5">
+      <section aria-label="ReFourX Stories" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#B8F21D]" />
             <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/80">
-              KLYX Stories · Cuplikan Lagu
+              ReFourX Stories · Cuplikan Lagu
             </h2>
           </div>
           <span className="text-[10px] font-mono text-white/45">
@@ -933,7 +936,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             ['dm', 'Pesan (DM)', MessageCircle],
             ['lingkar', 'Lingkar', Radio],
             ['mutual', 'Mutualan', Users],
-            ['quiz', 'KLYX Quiz', Gamepad2],
+            ['quiz', 'ReFourX Quiz', Gamepad2],
             ['calendar', 'Kalender Musik', Calendar],
           ] as const
         ).map(([id, label, Icon]) => {
@@ -976,7 +979,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         <div
           className="rounded-3xl bg-[#141414] border border-white/[0.08] p-6 sm:p-8 space-y-5 animate-pulse"
           aria-busy="true"
-          aria-label="Memulihkan sesi KLYX Sosial"
+          aria-label="Memulihkan sesi ReFourX Sosial"
         >
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-full bg-white/10" />
@@ -1009,7 +1012,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             </div>
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF]">
               {socialAccess.reason === 'TOKEN_REFRESHING'
-                ? 'Menyegarkan Sesi KLYX Sosial'
+                ? 'Menyegarkan Sesi ReFourX Sosial'
                 : 'Layanan Sosial Belum Aktif di Build Ini'}
             </h2>
             <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
@@ -1027,7 +1030,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             )}
             {authNotice && <p className="text-xs text-amber-200">{authNotice}</p>}
             <p className="text-xs text-white/45">
-              Kamu tetap bisa bermain <strong>KLYX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
+              Kamu tetap bisa bermain <strong>ReFourX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
             </p>
           </div>
         )
@@ -1139,7 +1142,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               },
               {
                 id: 'share-cam-pose',
-                badge: 'KLYX Cam Pose',
+                badge: 'ReFourX Cam Pose',
                 title: (recentTracks[1] || BUILTIN_STUDIO_TRACKS[1]).title,
                 subtitle: 'Pose Buka Tangan + Filter iPhone Viral',
                 target: 'cam' as const,
@@ -1197,8 +1200,23 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         </div>
       </section>
 
+      {/* KLYX Blend Taste Match & KLYX Connect QR Instant Login / Remote Control (v9) */}
+      <KlyxBlendAndConnectPanel
+        listenerName={userProfile?.name || 'Pendengar ReFourX'}
+        peerName={profiles[0]?.display_name || 'Teman Mutual'}
+        recentTracks={recentTracks}
+        currentTrack={player.currentTrack}
+        isPlaying={player.isPlaying}
+        onPlayTrack={onPlayTrack}
+        onRemotePlaybackAction={(action) => {
+          if (action === 'play' || action === 'pause') void player.togglePlayPause();
+          else if (action === 'next') player.nextTrack();
+          else if (action === 'prev') player.prevTrack();
+        }}
+      />
+
       {/* =====================================================================
-          TAB 1: KLYX DM FULL-SCREEN ALA TIKTOK & INSTAGRAM
+          TAB 1: ReFourX DM FULL-SCREEN ALA TIKTOK & INSTAGRAM
          ===================================================================== */}
       {isLoggedInSocial && subTab === 'dm' && !activePeer && (
         <div className="space-y-6">
@@ -1553,8 +1571,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       const t = e.changedTouches[0];
                       if (!st || st.msgId !== m.id || !t) return;
                       const dx = t.clientX - st.x;
-                      const dy = Math.abs(t.clientY - st.y);
-                      if (dx > 48 && dy < 40) {
+                      const dy = t.clientY - st.y;
+                      if (resolveSwipeReplyGesture(dx, dy, 48)) {
                         triggerHaptic(6);
                         setReplyTo(m);
                       }
@@ -1596,7 +1614,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                               <FileAudio className="w-4 h-4 text-[#B8F21D] shrink-0" />
                               <div className="min-w-0">
                                 <p className="text-xs font-bold text-white truncate">
-                                  {m.attachment.track?.title || m.attachment.audioFileName || 'Audio KLYX'}
+                                  {m.attachment.track?.title || m.attachment.audioFileName || 'Audio ReFourX'}
                                 </p>
                                 <p className="text-[10.5px] text-white/55 truncate">
                                   {m.attachment.track?.artist || 'File Audio Asli'}
@@ -1991,7 +2009,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 4: KLYX QUIZ (TEBAK LAGU CUPLIKAN 5 DETIK NYATA)
+          TAB 4: ReFourX QUIZ (TEBAK LAGU CUPLIKAN 5 DETIK NYATA)
          ===================================================================== */}
       {subTab === 'quiz' && (
         <div className="max-w-2xl mx-auto space-y-4">
@@ -1999,7 +2017,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             <div>
               <h2 className="font-display text-lg font-bold text-[#FFFFFF] inline-flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-[#FFFFFF]" />
-                <span>KLYX Quiz — Tebak Cuplikan 5 Detik</span>
+                <span>ReFourX Quiz — Tebak Cuplikan 5 Detik</span>
               </h2>
               <p className="text-xs text-white/55">
                 Putar cuplikan 5 detik dan tebak judul lagu yang tepat dari katalogmu.
@@ -2066,7 +2084,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               )}
             </div>
           ) : (
-            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai KLYX Quiz.</p>
+            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai ReFourX Quiz.</p>
           )}
         </div>
       )}

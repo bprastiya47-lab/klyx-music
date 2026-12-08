@@ -1,6 +1,10 @@
 import type { Track } from '../types/music';
 import { computeStrictTitleOverlap } from '../services/lyricsEngine';
 import { canonicalTitleKey, normalizeTrackMetadata } from '../utils/musicPsychology';
+import {
+  findNextUnblockedIndex,
+  isTrackBlocked,
+} from '../features/v10/songBlocker/blockerEngine';
 
 export const AUTO_QUEUE_MIN_DURATION_SEC = 90;
 export const AUTO_QUEUE_MAX_DURATION_SEC = 360;
@@ -279,6 +283,7 @@ export function appendSmartQueueTracks(
   const uniqueAdditions: Track[] = [];
   for (const tr of additions) {
     if (!tr || seenIds.has(tr.id)) continue;
+    if (isTrackBlocked(tr)) continue;
     if (!isAutoQueueDurationValid(tr)) continue;
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (hasCoreSongMatch(key, seenTitles)) continue;
@@ -312,6 +317,7 @@ export function replaceUpcomingQueue(state: QueueState, upcoming: Track[]): Queu
   for (const tr of upcoming) {
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (keptIds.has(tr.id)) continue;
+    if (isTrackBlocked(tr)) continue;
     if (hasCoreSongMatch(key, keptTitles)) continue;
     keptIds.add(tr.id);
     if (key.length >= 4) keptTitles.add(key);
@@ -415,6 +421,7 @@ export function filterQueueAgainstListenHistory(
   const result: Track[] = [];
   for (const tr of candidates) {
     if (seenIds.has(tr.id)) continue;
+    if (isTrackBlocked(tr)) continue;
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (hasCoreSongMatch(key, seenKeys)) continue;
     seenIds.add(tr.id);
@@ -422,6 +429,62 @@ export function filterQueueAgainstListenHistory(
     result.push(tr);
   }
   return result;
+}
+
+/**
+ * Removes all blocked tracks (and their auto-detected duplicates) from a queue state,
+ * returning whether the currently active track was blocked and the safe next index.
+ */
+export function purgeBlockedTracksFromQueue(state: QueueState): {
+  next: QueueState;
+  removedCount: number;
+  currentWasBlocked: boolean;
+} {
+  const currentTrack =
+    state.currentIndex >= 0 && state.currentIndex < state.items.length
+      ? state.items[state.currentIndex]
+      : null;
+  const currentWasBlocked = Boolean(currentTrack && isTrackBlocked(currentTrack, { recordDuplicateHit: false }));
+
+  const nextItems: Track[] = [];
+  let nextCurrentIndex = -1;
+
+  state.items.forEach((tr, idx) => {
+    if (isTrackBlocked(tr)) return;
+    if (idx === state.currentIndex) {
+      nextCurrentIndex = nextItems.length;
+    }
+    nextItems.push(tr);
+  });
+
+  if (nextCurrentIndex < 0 && nextItems.length > 0) {
+    nextCurrentIndex = Math.min(Math.max(0, state.currentIndex), nextItems.length - 1);
+  }
+
+  return {
+    next: { items: nextItems, currentIndex: nextCurrentIndex },
+    removedCount: state.items.length - nextItems.length,
+    currentWasBlocked,
+  };
+}
+
+/**
+ * Finds the next playable (non-blocked) track index when stepping forward or backward in queue.
+ */
+export function resolveNextPlayableQueueIndex(
+  items: readonly Track[],
+  currentIndex: number,
+  options: { direction?: 1 | -1; repeatAll?: boolean } = {}
+): number {
+  if (items.length === 0) return -1;
+  const dir = options.direction ?? 1;
+  const start = currentIndex + dir;
+  const direct = findNextUnblockedIndex(items, start, dir);
+  if (direct >= 0) return direct;
+  if (options.repeatAll) {
+    return findNextUnblockedIndex(items, dir === 1 ? 0 : items.length - 1, dir);
+  }
+  return -1;
 }
 
 export function checkQueueParity(

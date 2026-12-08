@@ -215,6 +215,61 @@ export function createLingkarRoomClient(options: {
   onReaction?: (reaction: LingkarFloatingReaction) => void;
   onVoiceSignal?: (signal: Record<string, unknown>) => void;
 }): LingkarRoomClient {
+  const handleIncomingEvent = (event: string, payload: Record<string, unknown>) => {
+    if (event === 'playback-sync') {
+      options.onPlaybackSync?.(payload as unknown as LingkarPlaybackSyncPayload);
+    } else if (event === 'queue-sync' && Array.isArray(payload.queue)) {
+      options.onQueueSync?.(payload.queue as LingkarQueueItem[]);
+    } else if (event === 'room-chat') {
+      const checked = sanitizeDmText(String(payload.text || ''), 280);
+      if (checked.ok) {
+        options.onChat?.({
+          id: String(payload.id || `lc-${Date.now()}`),
+          senderId: String(payload.senderId || 'peer'),
+          senderName: String(payload.senderName || 'Teman').slice(0, 32),
+          text: checked.text,
+          sentAtMs: Number(payload.sentAtMs) || Date.now(),
+        });
+      }
+    } else if (event === 'room-reaction') {
+      const emoji = String(payload.emoji || '❤️').slice(0, 4);
+      options.onReaction?.({
+        id: String(payload.id || `rx-${Date.now()}`),
+        emoji,
+        senderName: String(payload.senderName || 'Teman').slice(0, 28),
+        createdAtMs: Date.now(),
+      });
+    } else if (event === 'vote-skip' && payload.trackId) {
+      options.onVoteSkip?.(payload as unknown as LingkarVoteSkipState);
+    } else if (event === 'voice-signal') {
+      options.onVoiceSignal?.(payload);
+    }
+  };
+
+  // Hybrid local BroadcastChannel mirror so Lingkar syncs cleanly across tabs even when Supabase env vars are absent
+  let localMirror: BroadcastChannel | null = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      localMirror = new BroadcastChannel(`klyx-lingkar:${options.roomCode}`);
+      localMirror.onmessage = (ev: MessageEvent) => {
+        const msg = ev.data as { event?: string; payload?: Record<string, unknown> } | null;
+        if (msg?.event && msg.payload) {
+          handleIncomingEvent(msg.event, msg.payload);
+        }
+      };
+    } catch {
+      localMirror = null;
+    }
+  }
+
+  const mirrorSend = (event: string, payload: Record<string, unknown>) => {
+    try {
+      localMirror?.postMessage({ event, payload });
+    } catch {
+      // Ignore closed channel
+    }
+  };
+
   const channel: RealtimeChannelHandle = connectSupabaseRealtimeChannel({
     topic: `lingkar:${options.roomCode}`,
     presenceKey: options.self.userId,
@@ -236,47 +291,24 @@ export function createLingkarRoomClient(options: {
       }));
       options.onPresence?.(parsed);
     },
-    onBroadcast: (event, payload) => {
-      if (event === 'playback-sync') {
-        options.onPlaybackSync?.(payload as unknown as LingkarPlaybackSyncPayload);
-      } else if (event === 'queue-sync' && Array.isArray(payload.queue)) {
-        options.onQueueSync?.(payload.queue as LingkarQueueItem[]);
-      } else if (event === 'room-chat') {
-        const checked = sanitizeDmText(String(payload.text || ''), 280);
-        if (checked.ok) {
-          options.onChat?.({
-            id: String(payload.id || `lc-${Date.now()}`),
-            senderId: String(payload.senderId || 'peer'),
-            senderName: String(payload.senderName || 'Teman').slice(0, 32),
-            text: checked.text,
-            sentAtMs: Number(payload.sentAtMs) || Date.now(),
-          });
-        }
-      } else if (event === 'room-reaction') {
-        const emoji = String(payload.emoji || '❤️').slice(0, 4);
-        options.onReaction?.({
-          id: String(payload.id || `rx-${Date.now()}`),
-          emoji,
-          senderName: String(payload.senderName || 'Teman').slice(0, 28),
-          createdAtMs: Date.now(),
-        });
-      } else if (event === 'vote-skip' && payload.trackId) {
-        options.onVoteSkip?.(payload as unknown as LingkarVoteSkipState);
-      } else if (event === 'voice-signal') {
-        options.onVoiceSignal?.(payload);
-      }
-    },
+    onBroadcast: handleIncomingEvent,
   });
 
   return {
     broadcastPlayback: (payload) => {
-      channel.sendBroadcast('playback-sync', payload as unknown as Record<string, unknown>);
+      const data = payload as unknown as Record<string, unknown>;
+      channel.sendBroadcast('playback-sync', data);
+      mirrorSend('playback-sync', data);
     },
     broadcastQueue: (queue) => {
-      channel.sendBroadcast('queue-sync', { queue });
+      const data = { queue };
+      channel.sendBroadcast('queue-sync', data);
+      mirrorSend('queue-sync', data);
     },
     broadcastVoteSkip: (state) => {
-      channel.sendBroadcast('vote-skip', state as unknown as Record<string, unknown>);
+      const data = state as unknown as Record<string, unknown>;
+      channel.sendBroadcast('vote-skip', data);
+      mirrorSend('vote-skip', data);
     },
     sendChat: (senderName, text) => {
       const checked = sanitizeDmText(text, 280);
@@ -288,7 +320,9 @@ export function createLingkarRoomClient(options: {
         text: checked.text,
         sentAtMs: Date.now(),
       };
-      channel.sendBroadcast('room-chat', msg as unknown as Record<string, unknown>);
+      const data = msg as unknown as Record<string, unknown>;
+      channel.sendBroadcast('room-chat', data);
+      mirrorSend('room-chat', data);
       options.onChat?.(msg);
       return { ok: true };
     },
@@ -299,17 +333,26 @@ export function createLingkarRoomClient(options: {
         senderName,
         createdAtMs: Date.now(),
       };
-      channel.sendBroadcast('room-reaction', rx as unknown as Record<string, unknown>);
+      const data = rx as unknown as Record<string, unknown>;
+      channel.sendBroadcast('room-reaction', data);
+      mirrorSend('room-reaction', data);
       options.onReaction?.(rx);
     },
     sendVoiceSignal: (signal) => {
       channel.sendBroadcast('voice-signal', signal);
+      mirrorSend('voice-signal', signal);
     },
     updatePresence: (presence) => {
       channel.trackPresence(presence as unknown as Record<string, unknown>);
     },
     disconnect: () => {
       channel.close();
+      try {
+        localMirror?.close();
+      } catch {
+        // Ignore close error
+      }
+      localMirror = null;
     },
   };
 }

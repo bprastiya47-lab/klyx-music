@@ -1,9 +1,11 @@
 import type { EngineErrorCode } from './engine/types';
+import type { Track } from '../types/music';
 import {
   isInstanceAllowed,
   recordInstanceFailure,
   recordInstanceSuccess,
 } from '../services/sources/instanceHealth';
+import { isTrackBlocked } from '../features/v10/songBlocker/blockerEngine';
 
 export const PLAYBACK_BUDGETS = {
   TIER_TIMEOUT_MS: 4_000,
@@ -72,9 +74,14 @@ export interface FallbackChainResult {
   stale: boolean;
   url: string | null;
   tierId: string | null;
+  blocked?: boolean;
   reason?: EngineErrorCode;
   userMessage?: string;
   attempts: TierAttemptLog[];
+}
+
+export function isBlockedInFallbackChain(track: Track | null | undefined): boolean {
+  return Boolean(track && isTrackBlocked(track));
 }
 
 export function classifyResolveError(err: unknown): EngineErrorCode {
@@ -144,11 +151,26 @@ export class StaleRequestGuard {
 export async function runTieredFallbackChain(
   tiers: ResolveTier[],
   guard: StaleRequestGuard,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  track?: Track | null
 ): Promise<FallbackChainResult> {
   const requestId = guard.next();
   const attempts: TierAttemptLog[] = [];
   let lastReason: EngineErrorCode = 'UNKNOWN';
+
+  // v10 Song Blocker & Auto-Duplicate guard: immediately skip blocked tracks without hitting network tiers
+  if (track && isTrackBlocked(track)) {
+    return {
+      requestId,
+      stale: false,
+      url: null,
+      tierId: null,
+      blocked: true,
+      reason: 'REMOVED',
+      userMessage: 'Lagu ini ada di daftar blokir — otomatis dilewati.',
+      attempts,
+    };
+  }
 
   for (const tier of tiers) {
     if (!guard.isCurrent(requestId) || externalSignal?.aborted) {

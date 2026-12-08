@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Ban,
   Check,
   Download,
   ListMusic,
@@ -14,6 +15,8 @@ import {
 import type { CustomPlaylist, DownloadState, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { TrackArtwork } from './TrackArtwork';
+import { blockTrack, type BlockMode } from '../features/v10/songBlocker/blockerEngine';
+import { BlockTrackChoiceMenu } from '../features/v10/songBlocker/BlockTrackChoicePopover';
 
 interface TrackContextMenuProps {
   track: Track | null;
@@ -31,6 +34,7 @@ interface TrackContextMenuProps {
   onFindSimilar?: (track: Track) => void;
   onShareTrack?: (track: Track) => void;
   onShareTrackToStory?: (track: Track) => void;
+  onBlockTrack?: (track: Track, mode: BlockMode) => void;
 }
 
 export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
@@ -49,8 +53,10 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
   onFindSimilar,
   onShareTrack,
   onShareTrackToStory,
+  onBlockTrack,
 }) => {
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+  const [showBlockPicker, setShowBlockPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
 
   if (!track) return null;
@@ -104,7 +110,22 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
           </button>
         </div>
 
-        {!showPlaylistPicker ? (
+        {showBlockPicker ? (
+          <BlockTrackChoiceMenu
+            track={track}
+            onCancel={() => setShowBlockPicker(false)}
+            onSelectMode={(mode) => {
+              triggerHaptic(10);
+              if (onBlockTrack) {
+                onBlockTrack(track, mode);
+              } else {
+                blockTrack(track, mode);
+              }
+              setShowBlockPicker(false);
+              onClose();
+            }}
+          />
+        ) : !showPlaylistPicker ? (
           <div className="p-2.5 space-y-1">
             <button
               type="button"
@@ -239,6 +260,21 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
                 <span className="font-mono text-[11px] text-[#A1A1AA]">IndexedDB</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setShowBlockPicker(true);
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl flex items-center justify-between text-sm font-medium text-rose-300 hover:bg-rose-500/[0.10] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-3.5">
+                <Ban className="w-4 h-4 text-rose-400" />
+                <span>Blokir Lagu</span>
+              </span>
+              <span className="text-[11px] text-rose-300/70">3 mode</span>
+            </button>
           </div>
         ) : (
           <div className="p-4 space-y-3">

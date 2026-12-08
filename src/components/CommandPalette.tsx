@@ -163,7 +163,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Hub & Command Palette"
+      aria-label="ReFourX Hub & Command Palette"
       className="fixed inset-0 z-[90] flex items-start justify-center pt-[10vh] px-4 bg-black/70 backdrop-blur-md"
       onClick={onClose}
     >
@@ -187,7 +187,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup KLYX Hub"
+            aria-label="Tutup ReFourX Hub"
             className="w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -286,7 +286,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       Cari "{item.searchTerm}" di Katalog Global
                     </p>
                     <p className="text-[11px] text-white/50 truncate">
-                      Buka pencarian penuh KLYX
+                      Buka pencarian penuh ReFourX
                     </p>
                   </div>
                   <span className="text-[10px] font-mono text-white/45 shrink-0">Enter</span>

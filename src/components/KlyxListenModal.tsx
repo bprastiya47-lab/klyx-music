@@ -260,7 +260,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
   const runLyricFallbackSearch = useCallback(async (phrase: string) => {
     const clean = phrase.trim();
     if (clean.length < 3) return false;
-    setStatusDetail('Mencocokkan potongan lirik melalui LRCLIB & katalog KLYX...');
+    setStatusDetail('Mencocokkan potongan lirik melalui LRCLIB & katalog ReFourX...');
     try {
       const lrcRes = await recognizeByLyrics(clean);
       if (cancelledRef.current) return false;
@@ -620,7 +620,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
           onClick={onClose}
           role="dialog"
           aria-modal="true"
-          aria-label="KLYX Listen — Pendeteksi Lagu"
+          aria-label="ReFourX Listen — Pendeteksi Lagu"
           className="fixed inset-0 z-[74] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4"
         >
           <motion.div
@@ -640,7 +640,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
             <div className="px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-[#FFFFFF]">
-                  KLYX Listen
+                  ReFourX Listen
                 </h2>
                 <p className="font-mono text-[11px] text-[#A1A1AA] mt-0.5">
                   Osiloskop Input · AudD &amp; LRCLIB
@@ -959,7 +959,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                 {listenHistory.length > 0 && (
                   <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                      Riwayat KLYX Listen ({listenHistory.length})
+                      Riwayat ReFourX Listen ({listenHistory.length})
                     </p>
                     {listenHistory.slice(0, 3).map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
@@ -972,7 +972,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                 {listenDiagnostics.length > 0 && (
                   <div className="rounded-xl bg-[#0D130E] border border-white/[0.07] p-2.5 space-y-1.5">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                      Diagnostik KLYX Listen
+                      Diagnostik ReFourX Listen
                     </p>
                     {listenDiagnostics.map((d) => (
                       <div key={d.layer} className="flex items-center justify-between gap-2 text-[11px]">

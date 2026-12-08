@@ -3,16 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>KLYX — Musik Apa Pun, Gratis, di Semua Perangkat</title>
-    <meta
-      name="description"
-      content="Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, Equalizer Pro, dan simpan offline lokal."
-    />
-    <meta property="og:title" content="KLYX — Musik Apa Pun, Gratis, di Semua Perangkat" />
-    <meta
-      property="og:description"
-      content="Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, dan simpan offline lokal."
-    />
+    <title>ReFourX — Musik apa pun, gratis, di semua perangkat.</title>
+    <meta name="description" content="Pemutar musik berdurasi penuh hemat kuota dengan katalog global, ReFourX Listen, ReFourX Studio, ReFourX Cam, ReFourX Connect, ReFourX Wrapped, asisten suara X, Volume Booster, Equalizer Pro, dan simpan offline lokal." />
+    <meta property="og:title" content="ReFourX — Musik apa pun, gratis, di semua perangkat." />
+    <meta property="og:description" content="Pemutar musik berdurasi penuh hemat kuota dengan katalog global, ReFourX Listen, ReFourX Studio, ReFourX Cam, ReFourX Connect, ReFourX Wrapped, asisten suara X, Volume Booster, Equalizer Pro, dan simpan offline lokal." />
     <meta property="og:image" content="./og-image.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -20,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="KLYX" />
+    <meta name="apple-mobile-web-app-title" content="ReFourX" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <style>
@@ -28,9 +22,30 @@
       body,
       #root {
         background-color: #0B0F0C;
-        color: #F5F7F2;
+        color: #F4F7F4;
         min-height: 100%;
         margin: 0;
+      }
+      #refourx-boot-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #0B0F0C;
+        z-index: 120;
+      }
+      @keyframes refourx-boot-x-in {
+        0% { opacity: 0; transform: scale(1.12); }
+        100% { opacity: 1; transform: scale(1); }
+      }
+      #refourx-boot-splash svg {
+        animation: refourx-boot-x-in 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #refourx-boot-splash svg {
+          animation: none;
+        }
       }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -40,8 +55,17 @@
       rel="stylesheet"
     />
   </head>
-  <body style="background-color:#0B0F0C" class="bg-[#0B0F0C] text-white antialiased selection:bg-[#C4F135]/25 selection:text-white">
-    <div id="root"></div>
+  <body style="background-color:#0B0F0C" class="bg-[#0B0F0C] text-[#F4F7F4] antialiased selection:bg-[#C4F135]/25 selection:text-white">
+    <div id="root">
+      <!-- Seamless pre-hydration matte-obsidian X boot frame matching SplashIntro Frame 0 -->
+      <div id="refourx-boot-splash" aria-label="ReFourX">
+        <svg width="48" height="48" viewBox="0 0 52 48" fill="none" aria-hidden="true">
+          <polygon points="6,41 34,7 45,7 17,41" fill="#F4F7F4" />
+          <polygon points="4.5,7 18.5,7 46.5,41 32.5,41" fill="#0B0F0C" />
+          <polygon points="6,7 17,7 45,41 34,41" fill="#C4F135" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

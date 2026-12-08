@@ -18,6 +18,10 @@
 import { formatLyricOriginLabel, type LyricOrigin } from './lyrics/types';
 import { translateLyricLine } from './lyricsAndChords';
 import { disconnectStudioAudioNodes } from './studioAudioSource';
+import {
+  buildBeatSyncAutoCutPlan,
+  resolveBeatSyncSceneAtTime,
+} from '../features/v9/studio/beatSyncAutoCut';
 
 export type StudioVideoAspect = '9:16' | '16:9' | '1:1' | '4:3';
 export type ReelsTemplateId =
@@ -133,9 +137,10 @@ export interface ReelsStudioConfig {
   // 3D Coding IDE options
   particleStyle?: CodingParticleStyle;
   diagnosticRules?: CodingDiagnosticRule[];
-  // Beat-Sync Jedag-Jedug
+  // Beat-Sync Jedag-Jedug & Beat-Sync Auto-Cut (v9 Feature 31)
   beatEffect?: BeatSyncEffectId;
   beatIntensity?: number; // 0..100
+  beatAutoCut?: boolean;
   analyserNode?: AnalyserNode | null;
   // Chorus clip window ("Ambil Part Enak / Reff")
   startSec?: number;
@@ -209,7 +214,7 @@ export const DEFAULT_LOCKSCREEN_NOTIFICATIONS: CustomNotificationItem[] = [
     timeLabel: 'baru saja',
   },
   {
-    app: 'KLYX DM',
+    app: 'ReFourX DM',
     sender: 'Lingkar Malam',
     message: 'Lagi muter lagu yang sama nih 🎧',
     timeLabel: '2m lalu',
@@ -1007,7 +1012,7 @@ export function distributeFallbackLyrics(
 ): ClipLyricLine[] {
   const clean = lines.map((l) => (l || '').trim()).filter(Boolean);
   const metadataFallback = [trackTitle?.trim() || '', artist?.trim() || ''].filter(Boolean);
-  const safe = clean.length > 0 ? clean : metadataFallback.length > 0 ? metadataFallback : ['KLYX Audio'];
+  const safe = clean.length > 0 ? clean : metadataFallback.length > 0 ? metadataFallback : ['ReFourX Audio'];
   const step = Math.max(1.5, durationSec / safe.length);
   return safe.map((text, i) => ({ t: i * step, text }));
 }
@@ -1357,7 +1362,7 @@ export function tokenizeLyricsToCodeLines(
       ],
       intellisenseHint: 'feelings: TrackEmotion',
       upcomingWords: firstUpcoming,
-      hoverMeaning: `Impor nuansa lagu dari ${(artist || 'KLYX').slice(0, 24)}`,
+      hoverMeaning: `Impor nuansa lagu dari ${(artist || 'ReFourX').slice(0, 24)}`,
       consoleLog: '▸ ✔ ready: module_loaded',
       statusComment: '// audio: lossless',
       diagnostic: null,
@@ -1474,7 +1479,7 @@ export function tokenizeLyricsToCodeLines(
     lineNumber: lines.length + 1,
     rawText: '}',
     tokens: [{ text: '}', kind: 'operator' }],
-    intellisenseHint: 'EOF · KLYX v7.0',
+    intellisenseHint: 'EOF · ReFourX v7.0',
     upcomingWords: ['replay', 'encore', 'klyx'],
     hoverMeaning: 'Akhir blok lirik aktif',
     consoleLog: '▸ ✔ ready: loop_complete',
@@ -2839,7 +2844,7 @@ function renderCodingLyrics3D(
   ictx.fillStyle = 'rgba(255,255,255,0.68)';
   ictx.font = `600 ${Math.round(fontPx * 0.62)}px monospace`;
   ictx.textAlign = 'center';
-  ictx.fillText(`${slugFile} — Visual Studio Code · KLYX`, winW / 2, titleBarH * 0.66, winW - fontPx * 8);
+  ictx.fillText(`${slugFile} — Visual Studio Code · ReFourX`, winW / 2, titleBarH * 0.66, winW - fontPx * 8);
 
   // VS Code Tab Bar (active *.js tab with yellow JS badge + secondary koplo.css tab)
   ictx.fillStyle = '#10111A';
@@ -3181,7 +3186,7 @@ function renderCodingLyrics3D(
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON KLYX`, width / 2, height - 44);
+  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON ReFourX`, width / 2, height - 44);
 }
 
 function renderMultiSceneReels(
@@ -3200,13 +3205,31 @@ function renderMultiSceneReels(
           ? [{ id: 'cov', media: config.coverImage }]
           : [];
 
-  const sceneDur = 3000;
-  const transDur = 480;
-  const idx = scenes.length > 0 ? Math.floor(animTimeMs / sceneDur) % scenes.length : 0;
-  const nextIdx = scenes.length > 1 ? (idx + 1) % scenes.length : idx;
-  const inSceneMs = animTimeMs % sceneDur;
-  const inTransition = scenes.length > 1 && inSceneMs > sceneDur - transDur;
-  const tProg = inTransition ? (inSceneMs - (sceneDur - transDur)) / transDur : 0;
+  let idx = 0;
+  let nextIdx = 0;
+  let inTransition = false;
+  let tProg = 0;
+
+  if (scenes.length > 1 && config.beatAutoCut !== false) {
+    const plan = buildBeatSyncAutoCutPlan({
+      bpm: config.bpm || 120,
+      clipDurationSec: config.clipDurationSec || 15,
+      sceneCount: scenes.length,
+    });
+    const cutState = resolveBeatSyncSceneAtTime(plan, animTimeMs / 1000, 0.34);
+    idx = cutState.isOnCutEdge ? cutState.prevSceneIndex : cutState.sceneIndex;
+    nextIdx = cutState.sceneIndex;
+    inTransition = cutState.isOnCutEdge;
+    tProg = cutState.transitionProgress;
+  } else {
+    const sceneDur = 3000;
+    const transDur = 480;
+    idx = scenes.length > 0 ? Math.floor(animTimeMs / sceneDur) % scenes.length : 0;
+    nextIdx = scenes.length > 1 ? (idx + 1) % scenes.length : idx;
+    const inSceneMs = animTimeMs % sceneDur;
+    inTransition = scenes.length > 1 && inSceneMs > sceneDur - transDur;
+    tProg = inTransition ? (inSceneMs - (sceneDur - transDur)) / transDur : 0;
+  }
   const transition = config.transition || 'zoom-whip';
 
   const activeMedia = scenes[idx]?.media || null;
@@ -3317,7 +3340,7 @@ function renderMultiSceneReels(
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.font = '700 22px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON KLYX`, width / 2, footerY, width - 100);
+  ctx.fillText(`${config.trackTitle} — ${config.artist} · LISTEN ON ReFourX`, width / 2, footerY, width - 100);
 }
 
 // =============================================================================

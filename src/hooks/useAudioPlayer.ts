@@ -40,10 +40,13 @@ import {
   deduplicateQueue as deduplicateQueueState,
   insertTrackAfterCurrent,
   moveTrack,
+  purgeBlockedTracksFromQueue,
   removeTrackByIndex,
   replaceUpcomingQueue as replaceUpcomingQueueState,
+  resolveNextPlayableQueueIndex,
   resolveTrackByMediaId,
 } from '../player/queueController';
+import { isTrackBlocked } from '../features/v10/songBlocker/blockerEngine';
 import { diagLog } from '../lib/diag';
 import {
   fetchTrackLyrics,
@@ -300,6 +303,11 @@ export interface AudioPlayerController {
   sleepMotionExtendEnabled: boolean;
   setSleepMotionExtendEnabled: (enabled: boolean) => void;
   getSignalPathReport: () => AudiophileSignalPathReport;
+  // ReFourX v10: Song Blocker auto-skip & Voice Assistant "X" audio ducking + TWS triggers
+  voiceDuckingActive: boolean;
+  setVoiceAudioDucking: (ducked: boolean) => void;
+  registerVoiceAssistantTrigger: (fn: (() => void) | null) => void;
+  purgeBlockedFromQueueAndSkip: () => Promise<number>;
 }
 
 interface UseAudioPlayerOptions {
@@ -489,6 +497,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setNightComfortActive,
     activeAudioDeviceLabel,
     saveCurrentDeviceEqProfile,
+    voiceDuckingActive,
+    setVoiceAudioDucking,
     ensureWebAudioGraph,
     closeAudioContext,
     setEqEnabled,
@@ -1203,6 +1213,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     }
   }, []);
 
+  const voiceAssistantTriggerRef = useRef<(() => void) | null>(null);
+  const registerVoiceAssistantTrigger = useCallback((fn: (() => void) | null) => {
+    voiceAssistantTriggerRef.current = fn;
+  }, []);
+
   const { syncMediaSessionPosition, updateMediaSessionMetadata } = useMediaSessionSync({
     currentTrack,
     isPlaying,
@@ -1230,6 +1245,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setIsPlaying,
     setCurrentTime,
     setDuration,
+    onVoiceAssistantTriggerRef: voiceAssistantTriggerRef,
   });
 
   const maybePrefillNativeRadio = useCallback(
@@ -2136,57 +2152,66 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     let nextIdx: number;
     if (shuffleRef.current && list.length > 1) {
-      do {
-        nextIdx = Math.floor(Math.random() * list.length);
-      } while (nextIdx === queueIndexRef.current);
+      const candidateIndices = list
+        .map((t, i) => ({ t, i }))
+        .filter(
+          ({ t, i }) =>
+            i !== queueIndexRef.current && !isTrackBlocked(t, { recordDuplicateHit: false })
+        )
+        .map(({ i }) => i);
+      nextIdx =
+        candidateIndices.length > 0
+          ? candidateIndices[Math.floor(Math.random() * candidateIndices.length)]
+          : -1;
     } else {
-      nextIdx = queueIndexRef.current + 1;
-      if (nextIdx >= list.length) {
-        if (repeatRef.current === 'all') {
-          nextIdx = 0;
-        } else if (onQueueEndedRef.current && activeTrackRef.current) {
-          // Infinite Personalized Auto-Radio: seamlessly fetch & append 8-10 similar tracks when queue ends!
-          setPlaybackStatusText('Antrean Pintar mencari lagu selaras...');
-          try {
-            const radioTracks = await withTimeout(
-              onQueueEndedRef.current(activeTrackRef.current),
-              8500,
-              'auto-radio'
-            );
-            const appended = appendSmartQueueTracks(
-              { items: list, currentIndex: queueIndexRef.current },
-              radioTracks
-            );
-            if (appended.items.length > list.length) {
-              setQueue(appended.items);
-              queueRef.current = appended.items;
-              const targetIdx = list.length;
-              setQueueIndex(targetIdx);
-              queueIndexRef.current = targetIdx;
-              const afterNext = appended.items[targetIdx + 1];
-              if (afterNext && !extraDataSaverRef.current) {
-                prefetchResolve(afterNext, resolveEffectiveQuality(audioQualityRef.current), false);
-              }
-              await loadAndPlayInternal(appended.items[targetIdx]);
-              return;
+      nextIdx = resolveNextPlayableQueueIndex(list, queueIndexRef.current, {
+        direction: 1,
+        repeatAll: repeatRef.current === 'all',
+      });
+    }
+
+    if (nextIdx < 0 || nextIdx >= list.length) {
+      if (onQueueEndedRef.current && activeTrackRef.current) {
+        // Infinite Personalized Auto-Radio: seamlessly fetch & append 8-10 similar tracks when queue ends!
+        setPlaybackStatusText('Antrean Pintar mencari lagu selaras...');
+        try {
+          const radioTracks = await withTimeout(
+            onQueueEndedRef.current(activeTrackRef.current),
+            8500,
+            'auto-radio'
+          );
+          const appended = appendSmartQueueTracks(
+            { items: list, currentIndex: queueIndexRef.current },
+            radioTracks
+          );
+          if (appended.items.length > list.length) {
+            setQueue(appended.items);
+            queueRef.current = appended.items;
+            const targetIdx = list.length;
+            setQueueIndex(targetIdx);
+            queueIndexRef.current = targetIdx;
+            const afterNext = appended.items[targetIdx + 1];
+            if (afterNext && !extraDataSaverRef.current) {
+              prefetchResolve(afterNext, resolveEffectiveQuality(audioQualityRef.current), false);
             }
-          } catch {
-            // Fall through to clean pause
+            await loadAndPlayInternal(appended.items[targetIdx]);
+            return;
           }
-          setPlaybackStatusText('');
-          userPausedRef.current = true;
-          setIsPlaying(false);
-          setMediaSessionPlaybackState('paused');
-          syncMediaSessionPosition();
-          return;
-        } else {
-          userPausedRef.current = true;
-          setIsPlaying(false);
-          setMediaSessionPlaybackState('paused');
-          syncMediaSessionPosition();
-          return;
+        } catch {
+          // Fall through to clean pause
         }
+        setPlaybackStatusText('');
+        userPausedRef.current = true;
+        setIsPlaying(false);
+        setMediaSessionPlaybackState('paused');
+        syncMediaSessionPosition();
+        return;
       }
+      userPausedRef.current = true;
+      setIsPlaying(false);
+      setMediaSessionPlaybackState('paused');
+      syncMediaSessionPosition();
+      return;
     }
 
     setQueueIndex(nextIdx);
@@ -2216,15 +2241,63 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     const list = queueRef.current;
     if (list.length === 0) return;
 
-    let prevIdx = queueIndexRef.current - 1;
-    if (prevIdx < 0) {
-      prevIdx = repeatRef.current === 'all' ? list.length - 1 : 0;
-    }
+    const prevIdx = resolveNextPlayableQueueIndex(list, queueIndexRef.current, {
+      direction: -1,
+      repeatAll: repeatRef.current === 'all',
+    });
+    if (prevIdx < 0) return;
     setQueueIndex(prevIdx);
     await loadAndPlayInternal(list[prevIdx]);
   }, [getActiveHtmlAudio, loadAndPlayInternal, syncMediaSessionPosition]);
 
   prevTrackFnRef.current = prevTrack;
+
+  const purgeBlockedFromQueueAndSkip = useCallback(async (): Promise<number> => {
+    const prevList = queueRef.current;
+    const prevIdx = queueIndexRef.current;
+    const activeTrack = activeTrackRef.current;
+    const activeBlocked = Boolean(
+      activeTrack && isTrackBlocked(activeTrack, { recordDuplicateHit: false })
+    );
+
+    const { next: purged, removedCount, currentWasBlocked } = purgeBlockedTracksFromQueue({
+      items: prevList,
+      currentIndex: prevIdx,
+    });
+
+    if (removedCount > 0) {
+      setQueue(purged.items);
+      queueRef.current = purged.items;
+      setQueueIndex(purged.currentIndex);
+      queueIndexRef.current = purged.currentIndex;
+    }
+
+    if (activeBlocked || currentWasBlocked) {
+      if (purged.items.length > 0) {
+        const safeIdx = Math.max(0, Math.min(purged.currentIndex, purged.items.length - 1));
+        setQueueIndex(safeIdx);
+        queueIndexRef.current = safeIdx;
+        await loadAndPlayInternal(purged.items[safeIdx]);
+      } else {
+        userPausedRef.current = true;
+        setIsPlaying(false);
+        const audio = getActiveHtmlAudio();
+        if (audio) audio.pause();
+        if (activeChannelRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            ytPlayerRef.current.pauseVideo();
+          } catch {
+            // Ignore
+          }
+        }
+        if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+          nativeEngineRef.current.pause();
+        }
+        setMediaSessionPlaybackState('paused');
+      }
+    }
+    return removedCount;
+  }, [getActiveHtmlAudio, loadAndPlayInternal]);
 
   const pausePlayback = useCallback(() => {
     const track = activeTrackRef.current;
@@ -3302,5 +3375,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     sleepMotionExtendEnabled,
     setSleepMotionExtendEnabled,
     getSignalPathReport,
+    voiceDuckingActive,
+    setVoiceAudioDucking,
+    registerVoiceAssistantTrigger,
+    purgeBlockedFromQueueAndSkip,
   };
 }

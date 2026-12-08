@@ -76,7 +76,7 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
       <div
         role="status"
         aria-live="polite"
-        aria-label={label || 'Memuat KLYX'}
+        aria-label={label || 'Memuat ReFourX'}
         className={`fixed inset-0 z-[110] bg-[#060606] text-white flex flex-col items-center justify-center gap-3.5 select-none ${className}`}
       >
         {glyph}

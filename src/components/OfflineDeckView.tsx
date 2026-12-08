@@ -416,7 +416,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
         {isIOSDevice && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 px-3.5 py-2.5 text-[11.5px] text-amber-100/90 leading-relaxed">
             <strong>Catatan iPhone/iPad:</strong> Sistem iOS dapat membersihkan data unduhan
-            luring bila KLYX tidak dibuka selama ±7 hari. Pasang KLYX ke Layar Utama (Bagikan →
+            luring bila ReFourX tidak dibuka selama ±7 hari. Pasang ReFourX ke Layar Utama (Bagikan →
             Tambah ke Layar Utama) dan buka berkala agar penyimpanan tetap terjaga
             {storagePersisted === true ? ' (penyimpanan persisten aktif).' : '.'}
           </div>
@@ -624,7 +624,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             <Cloud className="w-5 h-5 text-[#FFFFFF]" />
             <div>
               <h3 className="font-display text-base font-bold text-[#FFFFFF]">
-                KLYX Cloud Locker (Google Drive Pribadi)
+                ReFourX Cloud Locker (Google Drive Pribadi)
               </h3>
               <p className="text-xs text-white/55">
                 Simpan MP3, FLAC, WAV, atau M4A di folder TAKT_Locker milikmu &amp; putar di perangkat mana pun

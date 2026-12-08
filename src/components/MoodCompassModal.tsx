@@ -132,7 +132,7 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Mood Compass"
+      aria-label="ReFourX Mood Compass"
       onClick={onClose}
       className="fixed inset-0 z-[92] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
     >
@@ -145,7 +145,7 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Compass className="w-5 h-5 text-[#FFFFFF]" />
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FFFFFF]">KLYX Mood Compass</h2>
+              <h2 className="font-display text-lg font-bold text-[#FFFFFF]">ReFourX Mood Compass</h2>
               <p className="text-xs text-white/55">
                 Geser titik perasaanmu untuk meracik antrean lagu secara instan
               </p>

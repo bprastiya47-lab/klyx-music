@@ -2,6 +2,7 @@ import { getOAuthToken } from './auth/tokenVault';
 import { sanitizeMetadataText, scanAudioFileMagicBytes } from './security/mediaFileGuard';
 import { cleanTrackTitleAndArtist } from './metadataEnricher';
 import type { VocabFlashcard } from './lyrics/bilingualEngine';
+import type { BlockedEntry } from '../features/v10/songBlocker/blockerEngine';
 
 /**
  * KLYX Cloud Sync Engine v8:
@@ -53,6 +54,29 @@ export interface CloudSyncSnapshot {
   songMemoryPins?: Record<string, { note: string; updatedAt: number }>;
   /** Cloud Sync v8: Per-device Bluetooth EQ/Booster profiles */
   bluetoothEqProfiles?: Record<string, { gains10: number[]; boostPercent: number; updatedAt: number }>;
+  /** Cloud Sync v10: Blocked tracks & artists with auto-duplicate metadata */
+  blockedTracks?: BlockedEntry[];
+}
+
+function mergeBlockedTracks(
+  local: readonly BlockedEntry[] = [],
+  remote: readonly BlockedEntry[] = []
+): BlockedEntry[] {
+  const map = new Map<string, BlockedEntry>();
+  for (const item of [...local, ...remote]) {
+    if (!item?.id) continue;
+    const prev = map.get(item.id);
+    if (!prev || item.blockedAt >= prev.blockedAt) {
+      map.set(item.id, {
+        ...item,
+        matchedDuplicateCount: Math.max(prev?.matchedDuplicateCount || 0, item.matchedDuplicateCount || 0),
+        matchedDuplicateIds: Array.from(
+          new Set([...(prev?.matchedDuplicateIds || []), ...(item.matchedDuplicateIds || [])])
+        ).slice(0, 100),
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.blockedAt - a.blockedAt);
 }
 
 function mergeVocabDecks(
@@ -159,6 +183,9 @@ export function mergeCloudSnapshots(
             remote.bluetoothEqProfiles
           ),
         }
+      : {}),
+    ...(local.blockedTracks || remote.blockedTracks
+      ? { blockedTracks: mergeBlockedTracks(local.blockedTracks, remote.blockedTracks) }
       : {}),
   };
 }
@@ -465,3 +492,84 @@ export async function fetchSpotifyUserPlaylists(): Promise<
       unavailableReason: pl.unavailableReason,
     }));
 }
+
+// ============================================================================
+// KLYX v9 UNIFIED SNAPSHOT BUILDER & APPLIER (Vocab, Drafts, Themes, Pins)
+// ============================================================================
+
+export async function buildLocalCloudSyncSnapshotV9(input: {
+  playlists: SyncPlaylist[];
+  likedTrackIds: string[];
+  eq10Gains?: number[];
+  surfaceTheme?: string;
+  festivalThemePrefs?: SyncFestivalThemePrefs;
+  bluetoothEqProfiles?: Record<string, { gains10: number[]; boostPercent: number; updatedAt: number }>;
+}): Promise<CloudSyncSnapshot> {
+  const [
+    { loadVocabDeck },
+    { listStudioDrafts },
+    { exportSongMemoryPinsForCloudSync },
+    { exportBlockedEntriesForSync },
+  ] = await Promise.all([
+    import('./lyrics/bilingualEngine'),
+    import('../db/offlineStore'),
+    import('../features/v9/discovery/smartDiscoveryEngine'),
+    import('../features/v10/songBlocker/blockerEngine'),
+  ]);
+
+  const vocabDeck = loadVocabDeck();
+  const rawDrafts = await listStudioDrafts().catch(() => []);
+  const studioDrafts: SyncStudioDraft[] = rawDrafts.slice(0, 50).map((d) => ({
+    id: d.id,
+    title: d.trackTitle,
+    artist: d.artist,
+    presetId: d.reelsTemplate || d.layoutPreset,
+    updatedAt: d.updatedAt,
+    lyricSnippet: d.lyricsText ? d.lyricsText.slice(0, 120) : undefined,
+  }));
+  const songMemoryPins = exportSongMemoryPinsForCloudSync();
+  const blockedTracks = exportBlockedEntriesForSync();
+
+  return {
+    schemaVersion: CLOUD_SYNC_SCHEMA_VERSION,
+    updatedAt: Date.now(),
+    playlists: input.playlists,
+    likedTrackIds: [...new Set(input.likedTrackIds)],
+    eq10Gains: input.eq10Gains,
+    surfaceTheme: input.surfaceTheme,
+    vocabDeck,
+    studioDrafts,
+    festivalThemePrefs: input.festivalThemePrefs,
+    songMemoryPins,
+    bluetoothEqProfiles: input.bluetoothEqProfiles,
+    blockedTracks,
+  };
+}
+
+export async function applyCloudSyncSnapshotV9(
+  merged: CloudSyncSnapshot
+): Promise<{ syncedPins: number; syncedVocab: number; syncedDrafts: number; syncedBlocked: number }> {
+  let syncedPins = 0;
+  let syncedBlocked = 0;
+  if (merged.songMemoryPins) {
+    const { applyCloudSyncedSongMemoryPins } = await import(
+      '../features/v9/discovery/smartDiscoveryEngine'
+    );
+    applyCloudSyncedSongMemoryPins(merged.songMemoryPins);
+    syncedPins = Object.keys(merged.songMemoryPins).length;
+  }
+  if (Array.isArray(merged.blockedTracks)) {
+    const { importBlockedEntriesFromSync } = await import(
+      '../features/v10/songBlocker/blockerEngine'
+    );
+    const synced = importBlockedEntriesFromSync(merged.blockedTracks);
+    syncedBlocked = synced.length;
+  }
+  return {
+    syncedPins,
+    syncedVocab: merged.vocabDeck?.length ?? 0,
+    syncedDrafts: merged.studioDrafts?.length ?? 0,
+    syncedBlocked,
+  };
+}
+

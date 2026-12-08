@@ -139,7 +139,7 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Soundcheck & Ear-Safety Lab"
+      aria-label="ReFourX Soundcheck & Ear-Safety Lab"
       onClick={onClose}
       className="fixed inset-0 z-[92] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
     >
@@ -152,7 +152,7 @@ export const SoundcheckModal: React.FC<SoundcheckModalProps> = ({
             <Headphones className="w-5 h-5 text-[#FFFFFF]" />
             <div>
               <h2 className="font-display text-lg font-bold text-[#FFFFFF]">
-                KLYX Soundcheck &amp; Ear-Safety Lab
+                ReFourX Soundcheck &amp; Ear-Safety Lab
               </h2>
               <p className="text-xs text-white/55">
                 Uji kualitas earphone / TWS / speaker dan jaga kesehatan pendengaranmu

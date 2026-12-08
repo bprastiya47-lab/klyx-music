@@ -128,6 +128,13 @@ import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
 import { searchAllSources } from '../services/sources/registry';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
+import {
+  detectTransparentAlphaExportCapability,
+  exportTransparentLyricOverlay,
+  sanitizeStudioLyricLines,
+  type AlphaOverlayExportMode,
+} from '../features/v9/studio/studioUltraHdEngine';
+import { shareMediaFileOnly } from '../services/social/audioShareExporter';
 
 /** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
 export interface StudioPlaybackBridge {
@@ -555,6 +562,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   const [reelsTemplate, setReelsTemplate] = useState<ReelsTemplateId>('poster-3d');
   const [beatEffect, setBeatEffect] = useState<BeatSyncEffectId>('zoom-punch');
   const [beatIntensity, setBeatIntensity] = useState(65);
+  const [beatAutoCut, setBeatAutoCut] = useState(true);
+  const [exportingAlpha, setExportingAlpha] = useState(false);
   const [sceneTransition, setSceneTransition] = useState<SceneTransitionId>('zoom-whip');
   const [bodyMotionFilter, setBodyMotionFilter] = useState<BodyMotionFilterId>('none');
   const [particleStyle, setParticleStyle] = useState<CodingParticleStyle>('petals');
@@ -612,8 +621,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     [currentTrack, pickedStudioTracks, selectedTrackIds, trackPool]
   );
 
-  const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'KLYX Audio';
-  const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar KLYX';
+  const activeStudioTitle = primaryStudioTrack?.title || trackTitle || 'ReFourX Audio';
+  const activeStudioArtist = primaryStudioTrack?.artist || artist || 'Pendengar ReFourX';
   const [lyricsText, setLyricsText] = useState(defaultLyrics.slice(0, 4).join('\n'));
   const [cardFormat, setCardFormat] = useState<StudioCardFormat>('glass');
   const [layoutPreset, setLayoutPreset] = useState<StudioLayoutPresetId>('hero-center');
@@ -1053,6 +1062,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       particleStyle,
       beatEffect,
       beatIntensity,
+      beatAutoCut,
       transition: sceneTransition,
       bodyMotionFilter,
       motionLyricStyle,
@@ -1073,6 +1083,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       activeStudioArtist,
       activeStudioTitle,
       actualClipLenSec,
+      beatAutoCut,
       beatEffect,
       beatIntensity,
       bodyMotionFilter,
@@ -1289,6 +1300,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       if (typeof draft.filmGrain === 'number') setFilmGrain(draft.filmGrain);
       if (draft.beatEffect) setBeatEffect(draft.beatEffect as BeatSyncEffectId);
       if (typeof draft.beatIntensity === 'number') setBeatIntensity(draft.beatIntensity);
+      if (typeof draft.beatAutoCut === 'boolean') setBeatAutoCut(draft.beatAutoCut);
+      if (draft.motionLyricStyle) setMotionLyricStyle(draft.motionLyricStyle as MotionLyricStyleId);
       if (draft.clipLength === 15 || draft.clipLength === 30 || draft.clipLength === 60) {
         setClipLength(draft.clipLength);
       }
@@ -1324,6 +1337,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         filmGrain,
         beatEffect,
         beatIntensity,
+        beatAutoCut,
+        motionLyricStyle,
         clipLength,
         clipStartSec,
         lyricsText,
@@ -1347,6 +1362,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     filmGrain,
     beatEffect,
     beatIntensity,
+    beatAutoCut,
+    motionLyricStyle,
     clipLength,
     clipStartSec,
     lyricsText,
@@ -1687,21 +1704,47 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       drawImmediatePreviewFrame();
       if (!blob) return;
       const file = new File([blob], `klyx-story-${Date.now()}.png`, { type: 'image/png' });
-      const nav = navigator as Navigator & {
-        canShare?: (data: { files?: File[] }) => boolean;
-      };
-      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
-        await nav.share({
-          title: `${trackTitle} — ${artist}`,
-          text: `LISTEN ON KLYX · ${trackTitle}`,
-          files: [file],
-        });
-        setStatusMessage('Berhasil dibagikan ke Story / Status!');
-      } else {
-        handleExportPng();
-      }
+      const res = await shareMediaFileOnly(file, `${trackTitle} — ${artist}`);
+      setStatusMessage(res.message);
     } catch {
       handleExportPng();
+    }
+  };
+
+  const handleExportTransparentAlpha = async (mode: AlphaOverlayExportMode) => {
+    if (exportingAlpha || recordingVideo) return;
+    triggerHaptic(8);
+    setExportingAlpha(true);
+    setExportProgress(5);
+    const cap = detectTransparentAlphaExportCapability();
+    const targetAspect =
+      videoAspect === '16:9' || videoAspect === '1:1' ? videoAspect : '9:16';
+    const cleanLines = sanitizeStudioLyricLines(parsedLines, activeStudioTitle, activeStudioArtist);
+    try {
+      const result = await exportTransparentLyricOverlay({
+        mode,
+        aspect: targetAspect,
+        trackTitle: activeStudioTitle,
+        lines: cleanLines,
+        motionStyle: motionLyricStyle,
+        durationSec: Math.min(8, Math.max(4, Math.round(actualClipLenSec * 0.4))),
+        onProgress: (pct) => setExportProgress(pct),
+      });
+      if (result.ok && result.blob) {
+        const file = new File([result.blob], result.fileName, { type: result.mimeType });
+        await shareMediaFileOnly(file, `Overlay Lirik Alpha — ${activeStudioTitle}`);
+        setStatusMessage(
+          result.modeUsed === 'png-sequence' && mode === 'webm-alpha'
+            ? `${cap.reason} (${result.frames?.length ?? 1} frame PNG)`
+            : result.message
+        );
+      } else {
+        setStatusMessage(result.message);
+      }
+    } catch {
+      setStatusMessage('Gagal mengekspor overlay lirik transparan.');
+    } finally {
+      setExportingAlpha(false);
     }
   };
 
@@ -1949,7 +1992,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               try {
                 await nav.share({
                   title: `${trackTitle} — ${artist}`,
-                  text: `LISTEN ON KLYX · ${trackTitle}`,
+                  text: `LISTEN ON ReFourX · ${trackTitle}`,
                   files: [file],
                 });
                 shared = true;
@@ -2073,7 +2116,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KLYX Studio Pro Max"
+      aria-label="ReFourX Studio Pro Max"
       className="fixed inset-0 z-[92] bg-[#090909] text-[var(--takt-text)] flex flex-col pt-safe pb-safe overflow-hidden select-none"
     >
       {/* Hidden looping video source for Video Story backgrounds */}
@@ -2099,13 +2142,13 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup KLYX Studio"
+            aria-label="Tutup ReFourX Studio"
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-[var(--takt-text)] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
           <span className="text-xs font-extrabold tracking-[0.18em] uppercase text-white/90 whitespace-nowrap">
-            KLYX STUDIO
+            ReFourX STUDIO
           </span>
           <span className="hidden sm:inline-block text-[11px] text-white/45 truncate max-w-[260px]">
             · {pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}
@@ -2403,7 +2446,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   triggerHaptic(5);
                   setStudioSongPickerOpen((v) => !v);
                 }}
-                aria-label="Pilih lagu di KLYX Studio"
+                aria-label="Pilih lagu di ReFourX Studio"
                 className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#141715] hover:bg-[#1B201D] border border-white/12 text-xs font-semibold text-white/95 inline-flex items-center gap-2 cursor-pointer"
               >
                 <ListMusic className="w-3.5 h-3.5 text-[#B8F21D] shrink-0" />
@@ -2432,7 +2475,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     type="search"
                     value={studioSongQuery}
                     onChange={(e) => handleStudioCatalogSearch(e.target.value)}
-                    placeholder="Cari lagu dari seluruh katalog KLYX..."
+                    placeholder="Cari lagu dari seluruh katalog ReFourX..."
                     className="flex-1 h-8 px-2.5 rounded-lg bg-[#141414] border border-white/15 focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none"
                   />
                   <button
@@ -2866,6 +2909,20 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         className="w-full takt-range"
                       />
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setBeatAutoCut((v) => !v)}
+                      className={`mt-1 w-full h-8 px-3 rounded-lg border text-[11px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                        beatAutoCut
+                          ? 'bg-[#C4F135]/15 border-[#C4F135]/60 text-[#F4F7F4]'
+                          : 'bg-[#090909] border-white/[0.12] text-white/65'
+                      }`}
+                    >
+                      <span>Beat-Sync Auto Cut (Puncak Drum)</span>
+                      <span className="font-mono text-[10px]">
+                        {beatAutoCut ? 'AKTIF' : 'MATI'}
+                      </span>
+                    </button>
                   </div>
                 </StudioFold>
               )}
@@ -3296,7 +3353,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       ['showMoodBpm', 'Mood & BPM'],
                       ['showLocation', 'Lokasi'],
                       ['showStreak', `Streak 🔥 ${stamps.streakDays ?? 7}`],
-                      ['showListenTag', 'LISTEN ON KLYX'],
+                      ['showListenTag', 'LISTEN ON ReFourX'],
                     ] as const
                   ).map(([key, label]) => {
                     const active = Boolean(stamps[key]);
@@ -3520,13 +3577,33 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                 )}
                 <button
                   type="button"
-                  disabled={recordingVideo}
+                  disabled={recordingVideo || exportingAlpha}
                   onClick={() => void handleSharePoster()}
                   className="h-11 rounded-full bg-white/[0.10] hover:bg-white/[0.18] disabled:opacity-45 text-[var(--takt-text)] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Share2 className="w-4 h-4 text-[var(--takt-text)]" />
-                  <span>Bagikan IG / TikTok / WA</span>
+                  <span>Bagikan File Asli (IG / TikTok / WA)</span>
                 </button>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={recordingVideo || exportingAlpha}
+                    onClick={() => void handleExportTransparentAlpha('png')}
+                    className="h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <span>Alpha PNG</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={recordingVideo || exportingAlpha}
+                    onClick={() => void handleExportTransparentAlpha('webm-alpha')}
+                    className="h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Film className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <span>{exportingAlpha ? 'Merender...' : 'WebM Alpha'}</span>
+                  </button>
+                </div>
               </div>
 
               {recordingVideo && wakeLockWarning && (

@@ -1,0 +1,1051 @@
+package __TAKT_PACKAGE__;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Log;
+import androidx.annotation.Nullable;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Native Android Foreground Microphone Service for ReFourX Voice Assistant "X".
+ *
+ * Enables screen-off & pocket hands-free voice control via TWO triggers:
+ * 1. Zero-touch continuous wake-word standby ("Hello X", "Halo X", "Hey X", "Hai X")
+ *    — requires user opt-in + RECORD_AUDIO permission + Android 14+ FOREGROUND_SERVICE_MICROPHONE.
+ * 2. On-demand hardware TWS / wired headset trigger or Notification "Bicara" action
+ *    — works even when continuous standby is disabled.
+ *
+ * Instant playback controls (next, prev, pause, play, repeat, volume, what's playing) execute
+ * directly on TaktPlaybackService's ExoPlayer so they work 100% reliably while screen is off
+ * and WebView is suspended. Online song search / playlist / mood / like / block commands are
+ * dispatched to TaktPlayerPlugin with buffered delivery.
+ */
+public class ReFourXVoiceService extends Service implements RecognitionListener, TextToSpeech.OnInitListener {
+    private static final String TAG = "ReFourXVoice";
+    private static final String CHANNEL_ID = "refourx_voice_standby";
+    private static final int NOTIFICATION_ID = 4107;
+    private static final String PREFS_NAME = "takt_playback_store";
+    private static final String KEY_STANDBY_ENABLED = "voice_screen_off_standby_v1";
+    private static final String KEY_VOICE_LANGUAGE = "voice_screen_off_lang_v1";
+
+    public static final String ACTION_START_STANDBY = "id.my.ohternyatapedia.takt.VOICE_START_STANDBY";
+    public static final String ACTION_STOP_STANDBY = "id.my.ohternyatapedia.takt.VOICE_STOP_STANDBY";
+    public static final String ACTION_TRIGGER_ACTIVE = "id.my.ohternyatapedia.takt.VOICE_TRIGGER_ACTIVE";
+    public static final String EXTRA_LANGUAGE = "language";
+    public static final String EXTRA_TRIGGER_SOURCE = "trigger_source";
+
+    private static final long ACTIVE_WINDOW_TIMEOUT_MS = 12_000L;
+    private static final long QUIET_RESTART_DELAY_MS = 500L;
+    private static final long MAX_BACKOFF_MS = 10_000L;
+    private static final long CALL_PAUSE_RETRY_MS = 5_000L;
+
+    // Matches "Hello X", "Helo X", "Halo X", "Hallo X", "Hey X", "Hai X", "Oke X" (with eks/ex variants)
+    private static final Pattern WAKE_PREFIX_PATTERN = Pattern.compile(
+        "(?i)^\\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\\s*[,:]?\\s*(?:x|eks|ex)\\b)"
+    );
+    private static final Pattern STANDALONE_WAKE_PATTERN = Pattern.compile(
+        "(?i)^\\s*(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay)\\s*[,:]?\\s*(?:x|eks|ex)\\s*[!.,?]*$"
+    );
+    private static final Pattern EN_HINT_PATTERN = Pattern.compile(
+        "(?i)\\b(hello|hey|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|song|playing|search|find|titled|playlist)\\b"
+    );
+    private static final Pattern ID_HINT_PATTERN = Pattern.compile(
+        "(?i)\\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favorit|suka|blokir|ini|apa|cari|carikan|berjudul)\\b"
+    );
+
+    private static volatile ReFourXVoiceService activeService = null;
+    private static volatile boolean standbyRunning = false;
+    private static volatile boolean activeListening = false;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private PowerManager.WakeLock commandWakeLock;
+    private AudioManager audioManager;
+    private boolean btScoActive = false;
+
+    private boolean standbyEnabled = false;
+    private boolean activeCommandMode = false;
+    private boolean recognizerBusy = false;
+    private boolean isDestroyed = false;
+    private String preferredLanguage = "id-ID";
+    private long currentBackoffMs = 1_500L;
+    private long lastWakeProcessedMs = 0L;
+
+    private final Runnable restartRecognizerTask = this::startRecognitionCycle;
+    private final Runnable activeTimeoutTask = () -> {
+        if (activeCommandMode) {
+            Log.d(TAG, "Active listening window timed out; restoring volume");
+            exitActiveCommandMode(false);
+        }
+    };
+
+    public static boolean isStandbyRunning() {
+        return standbyRunning;
+    }
+
+    public static boolean isCurrentlyListening() {
+        return activeListening;
+    }
+
+    public static boolean isStandbyPreferenceEnabled(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return prefs.getBoolean(KEY_STANDBY_ENABLED, false);
+    }
+
+    public static void saveStandbyPreference(Context context, boolean enabled, @Nullable String language) {
+        if (context == null) return;
+        SharedPreferences.Editor ed = context
+            .getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit();
+        ed.putBoolean(KEY_STANDBY_ENABLED, enabled);
+        if (language != null && !language.trim().isEmpty()) {
+            ed.putString(KEY_VOICE_LANGUAGE, language.trim());
+        }
+        ed.apply();
+    }
+
+    public static String getDetectedAudioRoute(Context context) {
+        if (context == null) return "speaker";
+        try {
+            AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return "speaker";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                AudioDeviceInfo[] inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS);
+                if (inputs != null) {
+                    boolean hasWired = false;
+                    for (AudioDeviceInfo dev : inputs) {
+                        int type = dev.getType();
+                        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                            || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                            || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
+                            return "bluetooth_tws";
+                        }
+                        if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                            || type == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                            hasWired = true;
+                        }
+                    }
+                    if (hasWired) return "wired_headset";
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed detecting audio input route", t);
+        }
+        return "speaker";
+    }
+
+    public static boolean hasRecordAudioPermission(Context context) {
+        if (context == null) return false;
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static boolean startStandby(Context context, @Nullable String language) {
+        if (context == null || !hasRecordAudioPermission(context)) {
+            return false;
+        }
+        saveStandbyPreference(context, true, language);
+        Intent intent = new Intent(context.getApplicationContext(), ReFourXVoiceService.class);
+        intent.setAction(ACTION_START_STANDBY);
+        if (language != null && !language.trim().isEmpty()) {
+            intent.putExtra(EXTRA_LANGUAGE, language.trim());
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.getApplicationContext().startForegroundService(intent);
+            } else {
+                context.getApplicationContext().startService(intent);
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed starting ReFourXVoiceService standby", t);
+            return false;
+        }
+    }
+
+    public static void stopStandby(Context context) {
+        if (context == null) return;
+        saveStandbyPreference(context, false, null);
+        Intent intent = new Intent(context.getApplicationContext(), ReFourXVoiceService.class);
+        intent.setAction(ACTION_STOP_STANDBY);
+        try {
+            context.getApplicationContext().startService(intent);
+        } catch (Throwable t) {
+            try {
+                context.getApplicationContext().stopService(intent);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static boolean triggerActiveListening(Context context, String source) {
+        if (context == null || !hasRecordAudioPermission(context)) {
+            return false;
+        }
+        Intent intent = new Intent(context.getApplicationContext(), ReFourXVoiceService.class);
+        intent.setAction(ACTION_TRIGGER_ACTIVE);
+        intent.putExtra(EXTRA_TRIGGER_SOURCE, source != null ? source : "hardware_button");
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.getApplicationContext().startForegroundService(intent);
+            } else {
+                context.getApplicationContext().startService(intent);
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed triggering ReFourXVoiceService active listening", t);
+            return false;
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        activeService = this;
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        preferredLanguage = prefs.getString(KEY_VOICE_LANGUAGE, "id-ID");
+
+        ensureNotificationChannel();
+        initTextToSpeech();
+        initSpeechRecognizer();
+    }
+
+    @Override
+    public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
+
+        if (ACTION_STOP_STANDBY.equals(action)) {
+            standbyEnabled = false;
+            standbyRunning = false;
+            activeListening = false;
+            saveStandbyPreference(this, false, null);
+            exitActiveCommandMode(false);
+            stopRecognitionInternal();
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "stopped");
+            stopForegroundCompat();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (!hasRecordAudioPermission(this)) {
+            Log.w(TAG, "RECORD_AUDIO permission missing; refusing to start microphone FGS");
+            standbyEnabled = false;
+            standbyRunning = false;
+            activeListening = false;
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "permission_denied");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (intent != null) {
+            String langExtra = intent.getStringExtra(EXTRA_LANGUAGE);
+            if (langExtra != null && !langExtra.trim().isEmpty()) {
+                preferredLanguage = langExtra.trim();
+            }
+        }
+
+        if (ACTION_TRIGGER_ACTIVE.equals(action)) {
+            standbyEnabled = isStandbyPreferenceEnabled(this);
+            startAsMicrophoneForeground("X Mendengarkan perintah Anda...");
+            enterActiveCommandMode(true);
+            return standbyEnabled ? START_STICKY : START_NOT_STICKY;
+        }
+
+        // Default / ACTION_START_STANDBY
+        standbyEnabled = true;
+        standbyRunning = true;
+        saveStandbyPreference(this, true, preferredLanguage);
+        startAsMicrophoneForeground("Ucapkan \"Hello X\" atau \"Halo X\" kapan saja");
+        TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
+        scheduleRecognitionRestart(200L);
+        return START_STICKY;
+    }
+
+    private void ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "Asisten Suara ReFourX (Layar Mati)",
+                    NotificationManager.IMPORTANCE_LOW
+                );
+                channel.setDescription("Mendengarkan frasa \"Hello X\" / \"Halo X\" dan tombol TWS saat layar mati");
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                channel.setShowBadge(false);
+                nm.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void startAsMicrophoneForeground(String statusLine) {
+        Notification notification = buildNotification(statusLine);
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "startForeground(microphone) rejected by OS", t);
+            standbyEnabled = false;
+            standbyRunning = false;
+            activeListening = false;
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "fgs_blocked");
+            stopSelf();
+        }
+    }
+
+    private void updateNotification(String statusLine) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIFICATION_ID, buildNotification(statusLine));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed updating voice notification", t);
+        }
+    }
+
+    private Notification buildNotification(String statusLine) {
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentPi = PendingIntent.getActivity(this, 4101, openIntent, piFlags);
+
+        Intent speakIntent = new Intent(this, ReFourXVoiceService.class);
+        speakIntent.setAction(ACTION_TRIGGER_ACTIVE);
+        speakIntent.putExtra(EXTRA_TRIGGER_SOURCE, "notification_button");
+        PendingIntent speakPi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? PendingIntent.getForegroundService(this, 4102, speakIntent, piFlags)
+            : PendingIntent.getService(this, 4102, speakIntent, piFlags);
+
+        Intent stopIntent = new Intent(this, ReFourXVoiceService.class);
+        stopIntent.setAction(ACTION_STOP_STANDBY);
+        PendingIntent stopPi = PendingIntent.getService(this, 4103, stopIntent, piFlags);
+
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_takt)
+            .setContentTitle(activeCommandMode ? "ReFourX · Asisten X Aktif" : "ReFourX · Asisten X Siaga")
+            .setContentText(statusLine)
+            .setOngoing(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(contentPi)
+            .addAction(0, "Bicara", speakPi)
+            .addAction(0, "Matikan", stopPi)
+            .build();
+    }
+
+    private void stopForegroundCompat() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void initTextToSpeech() {
+        try {
+            tts = new TextToSpeech(this, this);
+        } catch (Throwable t) {
+            Log.w(TAG, "TextToSpeech init failed", t);
+            tts = null;
+            ttsReady = false;
+        }
+    }
+
+    @Override
+    public void onInit(int status) {
+        ttsReady = (status == TextToSpeech.SUCCESS && tts != null);
+        if (ttsReady) {
+            try {
+                tts.setLanguage(new Locale("id", "ID"));
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void initSpeechRecognizer() {
+        mainHandler.post(() -> {
+            if (isDestroyed) return;
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                Log.w(TAG, "Android SpeechRecognizer is unavailable on this device");
+                return;
+            }
+            destroySpeechRecognizer();
+            try {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(this);
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed creating SpeechRecognizer", t);
+                speechRecognizer = null;
+            }
+        });
+    }
+
+    private void destroySpeechRecognizer() {
+        recognizerBusy = false;
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.cancel();
+            } catch (Throwable ignored) {}
+            try {
+                speechRecognizer.destroy();
+            } catch (Throwable ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
+    private void stopRecognitionInternal() {
+        mainHandler.removeCallbacks(restartRecognizerTask);
+        mainHandler.removeCallbacks(activeTimeoutTask);
+        recognizerBusy = false;
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.cancel();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private boolean isPhoneCallInProgress() {
+        if (audioManager == null) return false;
+        int mode = audioManager.getMode();
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE;
+    }
+
+    private void acquireCommandWakeLock() {
+        try {
+            if (commandWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    commandWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReFourX:VoiceCommandLock");
+                    commandWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (commandWakeLock != null && !commandWakeLock.isHeld()) {
+                commandWakeLock.acquire(ACTIVE_WINDOW_TIMEOUT_MS + 3_000L);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed acquiring brief voice wake lock", t);
+        }
+    }
+
+    private void releaseCommandWakeLock() {
+        try {
+            if (commandWakeLock != null && commandWakeLock.isHeld()) {
+                commandWakeLock.release();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void activateBluetoothScoIfConnected() {
+        if (audioManager == null || btScoActive) return;
+        // On Android 12+, modifying Bluetooth SCO requires BLUETOOTH_CONNECT if declared
+        if (Build.VERSION.SDK_INT >= 31) {
+            boolean hasBtPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+            if (!hasBtPerm) return;
+            try {
+                List<AudioDeviceInfo> commDevices = audioManager.getAvailableCommunicationDevices();
+                for (AudioDeviceInfo dev : commDevices) {
+                    int type = dev.getType();
+                    if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                        if (audioManager.setCommunicationDevice(dev)) {
+                            btScoActive = true;
+                            return;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "API 31+ setCommunicationDevice skipped", t);
+            }
+        } else {
+            try {
+                if (audioManager.isBluetoothScoAvailableOffCall() && "bluetooth_tws".equals(getDetectedAudioRoute(this))) {
+                    audioManager.startBluetoothSco();
+                    audioManager.setBluetoothScoOn(true);
+                    btScoActive = true;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Legacy Bluetooth SCO start skipped", t);
+            }
+        }
+    }
+
+    private void releaseBluetoothSco() {
+        if (audioManager == null || !btScoActive) return;
+        btScoActive = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                audioManager.clearCommunicationDevice();
+            } else {
+                audioManager.setBluetoothScoOn(false);
+                audioManager.stopBluetoothSco();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void setMusicDucking(boolean ducked) {
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc != null) {
+            svc.setVoiceDucking(ducked);
+        }
+    }
+
+    private void enterActiveCommandMode(boolean speakPrompt) {
+        mainHandler.post(() -> {
+            if (isDestroyed) return;
+            activeCommandMode = true;
+            activeListening = true;
+            acquireCommandWakeLock();
+            setMusicDucking(true);
+            activateBluetoothScoIfConnected();
+            updateNotification("X Mendengarkan perintah Anda...");
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(standbyEnabled, true, getDetectedAudioRoute(this), "listening");
+
+            mainHandler.removeCallbacks(activeTimeoutTask);
+            mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
+
+            stopRecognitionInternal();
+            mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
+
+            if (speakPrompt && ttsReady) {
+                String prompt = "en-US".equalsIgnoreCase(preferredLanguage) ? "Yes?" : "Ya?";
+                speakFeedback(prompt, preferredLanguage, () -> scheduleRecognitionRestart(140L));
+            } else {
+                scheduleRecognitionRestart(160L);
+            }
+        });
+    }
+
+    private void exitActiveCommandMode(boolean keepDuckingForTts) {
+        mainHandler.post(() -> {
+            activeCommandMode = false;
+            activeListening = false;
+            mainHandler.removeCallbacks(activeTimeoutTask);
+            releaseBluetoothSco();
+            releaseCommandWakeLock();
+            if (!keepDuckingForTts) {
+                setMusicDucking(false);
+            }
+            if (standbyEnabled && !isDestroyed) {
+                standbyRunning = true;
+                updateNotification("Ucapkan \"Hello X\" atau \"Halo X\" kapan saja");
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
+                scheduleRecognitionRestart(QUIET_RESTART_DELAY_MS);
+            } else {
+                standbyRunning = false;
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "idle");
+                if (!keepDuckingForTts) {
+                    stopForegroundCompat();
+                    stopSelf();
+                }
+            }
+        });
+    }
+
+    private void scheduleRecognitionRestart(long delayMs) {
+        mainHandler.removeCallbacks(restartRecognizerTask);
+        if (isDestroyed) return;
+        if (!standbyEnabled && !activeCommandMode) return;
+        mainHandler.postDelayed(restartRecognizerTask, Math.max(120L, delayMs));
+    }
+
+    private void startRecognitionCycle() {
+        if (isDestroyed) return;
+        if (!standbyEnabled && !activeCommandMode) return;
+        if (recognizerBusy) return;
+
+        if (isPhoneCallInProgress()) {
+            scheduleRecognitionRestart(CALL_PAUSE_RETRY_MS);
+            return;
+        }
+
+        if (speechRecognizer == null) {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                Log.w(TAG, "SpeechRecognizer unavailable; stopping voice service cleanly");
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "unavailable");
+                stopStandby(this);
+                return;
+            }
+            try {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(this);
+            } catch (Throwable t) {
+                Log.e(TAG, "Recreate SpeechRecognizer failed", t);
+                scheduleRecognitionRestart(currentBackoffMs);
+                currentBackoffMs = Math.min(MAX_BACKOFF_MS, currentBackoffMs * 2L);
+                return;
+            }
+        }
+
+        try {
+            Intent recIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguage);
+            recIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            recIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            recIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 1800L : 1200L);
+            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 1400L : 900L);
+            recognizerBusy = true;
+            speechRecognizer.startListening(recIntent);
+        } catch (Throwable t) {
+            recognizerBusy = false;
+            Log.w(TAG, "startListening failed; scheduling backoff restart", t);
+            destroySpeechRecognizer();
+            scheduleRecognitionRestart(currentBackoffMs);
+            currentBackoffMs = Math.min(MAX_BACKOFF_MS, currentBackoffMs * 2L);
+        }
+    }
+
+    @Override
+    public void onReadyForSpeech(Bundle params) {
+        currentBackoffMs = 1_500L;
+    }
+
+    @Override
+    public void onBeginningOfSpeech() {
+        if (activeCommandMode) {
+            mainHandler.removeCallbacks(activeTimeoutTask);
+            mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
+        }
+    }
+
+    @Override
+    public void onRmsChanged(float rmsdB) {}
+
+    @Override
+    public void onBufferReceived(byte[] buffer) {}
+
+    @Override
+    public void onEndOfSpeech() {
+        recognizerBusy = false;
+    }
+
+    @Override
+    public void onError(int error) {
+        recognizerBusy = false;
+        if (isDestroyed) return;
+
+        if (activeCommandMode) {
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                exitActiveCommandMode(false);
+                return;
+            }
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                standbyEnabled = false;
+                exitActiveCommandMode(false);
+                return;
+            }
+            exitActiveCommandMode(false);
+            return;
+        }
+
+        if (!standbyEnabled) return;
+
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            standbyEnabled = false;
+            standbyRunning = false;
+            saveStandbyPreference(this, false, null);
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "permission_denied");
+            stopForegroundCompat();
+            stopSelf();
+            return;
+        }
+
+        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            scheduleRecognitionRestart(QUIET_RESTART_DELAY_MS);
+            return;
+        }
+
+        // Recoverable recognizer/audio/network hiccup -> exponential backoff (battery-safe)
+        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+            || error == SpeechRecognizer.ERROR_CLIENT
+            || error == SpeechRecognizer.ERROR_AUDIO) {
+            destroySpeechRecognizer();
+        }
+        scheduleRecognitionRestart(currentBackoffMs);
+        currentBackoffMs = Math.min(MAX_BACKOFF_MS, currentBackoffMs * 2L);
+    }
+
+    @Override
+    public void onResults(Bundle results) {
+        recognizerBusy = false;
+        if (isDestroyed) return;
+        String transcript = pickBestTranscript(results);
+        if (transcript == null || transcript.isEmpty()) {
+            if (activeCommandMode) {
+                exitActiveCommandMode(false);
+            } else if (standbyEnabled) {
+                scheduleRecognitionRestart(QUIET_RESTART_DELAY_MS);
+            }
+            return;
+        }
+        processRecognizedSpeech(transcript, true);
+    }
+
+    @Override
+    public void onPartialResults(Bundle partialResults) {
+        if (isDestroyed || activeCommandMode || !standbyEnabled) return;
+        String partial = pickBestTranscript(partialResults);
+        if (partial == null || partial.isEmpty()) return;
+
+        // Instant wake-word reaction on standalone "Hello X" / "Halo X"
+        long now = System.currentTimeMillis();
+        if (STANDALONE_WAKE_PATTERN.matcher(partial).matches() && (now - lastWakeProcessedMs) > 1_800L) {
+            lastWakeProcessedMs = now;
+            Log.i(TAG, "Detected wake word in partial result: " + partial);
+            enterActiveCommandMode(true);
+        }
+    }
+
+    @Override
+    public void onEvent(int eventType, Bundle params) {}
+
+    @Nullable
+    private String pickBestTranscript(@Nullable Bundle bundle) {
+        if (bundle == null) return null;
+        ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (matches == null || matches.isEmpty()) return null;
+        // Prefer any candidate containing the wake-word when in standby mode
+        if (!activeCommandMode) {
+            for (String candidate : matches) {
+                if (candidate != null && (STANDALONE_WAKE_PATTERN.matcher(candidate).matches()
+                    || WAKE_PREFIX_PATTERN.matcher(candidate).find())) {
+                    return candidate.trim();
+                }
+            }
+        }
+        String first = matches.get(0);
+        return first != null ? first.trim() : null;
+    }
+
+    private void processRecognizedSpeech(String transcript, boolean isFinal) {
+        String lang = detectLanguage(transcript);
+        boolean isStandaloneWake = STANDALONE_WAKE_PATTERN.matcher(transcript).matches();
+        Matcher prefixMatcher = WAKE_PREFIX_PATTERN.matcher(transcript);
+        boolean hasWakePrefix = prefixMatcher.find();
+
+        if (!activeCommandMode) {
+            if (isStandaloneWake) {
+                lastWakeProcessedMs = System.currentTimeMillis();
+                enterActiveCommandMode(true);
+                return;
+            }
+            if (hasWakePrefix) {
+                String commandRest = transcript.substring(prefixMatcher.end())
+                    .replaceAll("^[\\s,.:;!?-]+", "")
+                    .trim();
+                if (commandRest.isEmpty()) {
+                    lastWakeProcessedMs = System.currentTimeMillis();
+                    enterActiveCommandMode(true);
+                    return;
+                }
+                // One-breath wake-word + command: e.g. "Hello X next" or "Halo X putar lagu ..."
+                setMusicDucking(true);
+                executeCommandAndRespond(transcript, commandRest, lang);
+                return;
+            }
+            // No wake word heard in standby -> resume quiet standby
+            if (standbyEnabled) {
+                scheduleRecognitionRestart(QUIET_RESTART_DELAY_MS);
+            }
+            return;
+        }
+
+        // Already in active command mode
+        String cleaned = transcript;
+        if (hasWakePrefix) {
+            cleaned = transcript.substring(prefixMatcher.end())
+                .replaceAll("^[\\s,.:;!?-]+", "")
+                .trim();
+        }
+        if (cleaned.isEmpty() || isStandaloneWake) {
+            if (isFinal) {
+                exitActiveCommandMode(false);
+            }
+            return;
+        }
+        executeCommandAndRespond(transcript, cleaned, lang);
+    }
+
+    private String detectLanguage(String text) {
+        if (text == null || text.trim().isEmpty()) return preferredLanguage;
+        int enCount = countMatches(EN_HINT_PATTERN, text);
+        int idCount = countMatches(ID_HINT_PATTERN, text);
+        return enCount > idCount ? "en-US" : "id-ID";
+    }
+
+    private static int countMatches(Pattern pattern, String input) {
+        int count = 0;
+        Matcher m = pattern.matcher(input);
+        while (m.find()) count++;
+        return count;
+    }
+
+    private void executeCommandAndRespond(String rawTranscript, String command, String lang) {
+        String lower = command.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        boolean isEn = "en-US".equals(lang);
+        TaktPlaybackService playback = TaktPlaybackService.instance;
+
+        // 1. Direct Native Transport Controls (work 100% reliably with screen off & WebView frozen)
+        if (lower.matches("^(next(\\s+song|\\s+track)?|lanjut(\\s+lagu)?|berikutnya|lagu\\s+berikutnya|lagu\\s+selanjutnya|selanjutnya|lewati(\\s+lagu(\\s+ini)?)?|skip(\\s+song|\\s+track)?)$")) {
+            if (playback != null) {
+                playback.executeVoiceTransport("NEXT");
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "next", "", lang, true);
+            finishWithSpeech(isEn ? "Next track." : "Lagu berikutnya.", lang);
+            return;
+        }
+
+        if (lower.matches("^(prev|previous(\\s+song|\\s+track)?|sebelumnya|lagu\\s+sebelumnya|back|kembali|putar\\s+sebelumnya)$")) {
+            if (playback != null) {
+                playback.executeVoiceTransport("PREV");
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "prev", "", lang, true);
+            finishWithSpeech(isEn ? "Previous track." : "Lagu sebelumnya.", lang);
+            return;
+        }
+
+        if (lower.matches("^(pause|berhenti|jeda|stop|hentikan(\\s+musik|\\s+lagu)?)$")) {
+            if (playback != null) {
+                playback.executeVoiceTransport("PAUSE");
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "pause", "", lang, true);
+            finishWithSpeech(isEn ? "Paused." : "Musik dijeda.", lang);
+            return;
+        }
+
+        if (lower.matches("^(ulang(\\s+lagu(\\s+ini)?)?|ulangi(\\s+lagu)?|dari\\s+awal|repeat(\\s+song)?|restart(\\s+song)?|play\\s+again)$")) {
+            if (playback != null) {
+                playback.executeVoiceTransport("REPEAT");
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "repeat_track", "", lang, true);
+            finishWithSpeech(isEn ? "Restarting track." : "Mengulang lagu dari awal.", lang);
+            return;
+        }
+
+        if (lower.matches("^(play|putar|lanjutkan|resume|mulai|putar\\s+lagu|play\\s+music)$")) {
+            if (playback != null) {
+                playback.executeVoiceTransport("PLAY");
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "play", "", lang, true);
+            finishWithSpeech(isEn ? "Playing." : "Melanjutkan musik.", lang);
+            return;
+        }
+
+        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu\\s+ini|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|what\\s+is\\s+playing).*")) {
+            String announcement = playback != null ? playback.getCurrentTrackAnnouncement(isEn) : null;
+            if (announcement == null || announcement.isEmpty()) {
+                announcement = isEn ? "No track is currently playing." : "Belum ada lagu yang sedang diputar.";
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "identify_current", "", lang, true);
+            finishWithSpeech(announcement, lang);
+            return;
+        }
+
+        if (lower.matches(".*(volume\\s+(naik|up|tinggi|tambah|besar)|naikkan\\s+volume|besarkan\\s+(volume|suara)|keraskan|louder|turn\\s+(it\\s+)?up).*")) {
+            adjustSystemMusicVolume(AudioManager.ADJUST_RAISE);
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "volume_up", "", lang, true);
+            finishWithSpeech(isEn ? "Volume up." : "Volume dinaikkan.", lang);
+            return;
+        }
+
+        if (lower.matches(".*(volume\\s+(turun|down|rendah|kurang|kecil)|turunkan\\s+volume|kecilkan\\s+(volume|suara)|pelankan|quieter|softer|turn\\s+(it\\s+)?down).*")) {
+            adjustSystemMusicVolume(AudioManager.ADJUST_LOWER);
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "volume_down", "", lang, true);
+            finishWithSpeech(isEn ? "Volume down." : "Volume diturunkan.", lang);
+            return;
+        }
+
+        // 2. Online Search / Play Song / Mood / Playlist / Like / Block -> Forward to JS Bridge
+        String searchQuery = extractSongQuery(command);
+        boolean isSearchOrPlaySong = searchQuery != null && !searchQuery.isEmpty();
+        TaktPlayerPlugin.dispatchNativeVoiceCommand(
+            rawTranscript,
+            isSearchOrPlaySong ? "play_song" : "delegate",
+            isSearchOrPlaySong ? searchQuery : command,
+            lang,
+            false
+        );
+
+        if (isSearchOrPlaySong) {
+            finishWithSpeech(
+                isEn ? ("Searching for " + searchQuery + ".") : ("Mencari lagu " + searchQuery + "."),
+                lang
+            );
+        } else {
+            finishWithSpeech(
+                isEn ? "Command sent to ReFourX." : "Perintah diteruskan ke ReFourX.",
+                lang
+            );
+        }
+    }
+
+    @Nullable
+    private String extractSongQuery(String command) {
+        String[] patterns = new String[]{
+            "(?i)^(?:tolong\\s+)?carikan\\s+lagu\\s+(?:yang\\s+)?(?:berjudul|judul)?\\s*(.+)$",
+            "(?i)^(?:tolong\\s+)?cari\\s+lagu\\s+(?:yang\\s+)?(?:berjudul|judul)?\\s*(.+)$",
+            "(?i)^(?:tolong\\s+)?putar(?:kan)?\\s+lagu\\s+(?:berjudul\\s+)?(.+)$",
+            "(?i)^(?:tolong\\s+)?putar(?:kan)?\\s+(.+)$",
+            "(?i)^(?:please\\s+)?find\\s+(?:a\\s+)?song\\s+(?:titled|called|named)\\s+(.+)$",
+            "(?i)^(?:please\\s+)?find\\s+song\\s+(.+)$",
+            "(?i)^(?:please\\s+)?play\\s+(?:the\\s+)?song\\s+(?:titled\\s+|called\\s+)?(.+)$",
+            "(?i)^(?:please\\s+)?play\\s+(.+)$"
+        };
+        for (String regex : patterns) {
+            Matcher m = Pattern.compile(regex).matcher(command);
+            if (m.matches() && m.groupCount() >= 1) {
+                String q = m.group(1);
+                if (q != null) {
+                    q = q.replaceAll("(?i)^(?:berjudul|judul|titled|called|named)\\s+", "").trim();
+                    if (!q.isEmpty() && !q.matches("(?i)^(musik|music|lagu|song|it|sekarang|now)$")) {
+                        return q;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private void adjustSystemMusicVolume(int direction) {
+        if (audioManager == null) return;
+        try {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0);
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed adjusting STREAM_MUSIC volume", t);
+        }
+    }
+
+    private void finishWithSpeech(String text, String lang) {
+        exitActiveCommandMode(true);
+        speakFeedback(text, lang, () -> {
+            setMusicDucking(false);
+            if (!standbyEnabled && !activeCommandMode && !isDestroyed) {
+                stopForegroundCompat();
+                stopSelf();
+            }
+        });
+    }
+
+    private void speakFeedback(String text, String lang, @Nullable Runnable onDone) {
+        if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) {
+            if (onDone != null) mainHandler.post(onDone);
+            return;
+        }
+        try {
+            Locale loc = "en-US".equalsIgnoreCase(lang) ? Locale.US : new Locale("id", "ID");
+            tts.setLanguage(loc);
+            final String uttId = "rfx_voice_" + System.currentTimeMillis();
+            final boolean[] callbackFired = new boolean[]{false};
+            Runnable fireOnce = () -> {
+                if (!callbackFired[0]) {
+                    callbackFired[0] = true;
+                    if (onDone != null) onDone.run();
+                }
+            };
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {}
+
+                @Override
+                public void onDone(String utteranceId) {
+                    if (uttId.equals(utteranceId)) {
+                        mainHandler.post(fireOnce);
+                    }
+                }
+
+                @Override
+                public void onError(String utteranceId) {
+                    if (uttId.equals(utteranceId)) {
+                        mainHandler.post(fireOnce);
+                    }
+                }
+            });
+            Bundle params = new Bundle();
+            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, uttId);
+            // Failsafe timeout so music volume is ALWAYS restored even if TTS engine stalls
+            mainHandler.postDelayed(fireOnce, 4_500L);
+        } catch (Throwable t) {
+            Log.w(TAG, "TTS speakFeedback failed", t);
+            if (onDone != null) mainHandler.post(onDone);
+        }
+    }
+
+    @Nullable
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        isDestroyed = true;
+        standbyRunning = false;
+        activeListening = false;
+        activeCommandMode = false;
+        mainHandler.removeCallbacksAndMessages(null);
+        setMusicDucking(false);
+        releaseBluetoothSco();
+        releaseCommandWakeLock();
+        destroySpeechRecognizer();
+        if (tts != null) {
+            try {
+                tts.stop();
+                tts.shutdown();
+            } catch (Throwable ignored) {}
+            tts = null;
+        }
+        if (activeService == this) {
+            activeService = null;
+        }
+        super.onDestroy();
+    }
+}

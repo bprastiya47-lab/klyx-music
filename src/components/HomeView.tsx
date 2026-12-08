@@ -66,6 +66,14 @@ import { cancelPrefetch } from '../services/sources/registry';
 import { CURATED_RADIO_STATIONS } from '../services/sources/providers/radioAndPodcast';
 import { TrackArtwork } from './TrackArtwork';
 import { XKilatLoader } from './XKilatLoader';
+import {
+  MoodWeatherGreetingStrip,
+  SongMemoryPinInlineBar,
+} from '../features/v9/discovery/EditorialDiscoveryWidgets';
+import {
+  filterBlockedTracks,
+  useBlockedTracks,
+} from '../features/v10/songBlocker/blockerEngine';
 
 export { isCleanHomeTrack };
 
@@ -576,7 +584,7 @@ const LazyGlobalShelfRow: React.FC<{
 
   if (!shelf) return null;
 
-  const cleanTracks = dedupeHomeTracks(shelf.tracks);
+  const cleanTracks = filterBlockedTracks(dedupeHomeTracks(shelf.tracks));
   if (cleanTracks.length === 0) return null;
 
   return (
@@ -654,6 +662,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [activeFestival]
   );
 
+  const { entries: blockedEntries } = useBlockedTracks();
+
   const {
     cleanRecent,
     psychState,
@@ -661,10 +671,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     studioShelves,
     quickPicks,
     recommendedTracks,
-  } = useMemo(
-    () => buildHomeCuratedSections(shelves, recentlyPlayed),
-    [shelves, recentlyPlayed]
-  );
+  } = useMemo(() => {
+    const filteredShelves = shelves.map((sh) => ({
+      ...sh,
+      tracks: filterBlockedTracks(sh.tracks, { entriesOverride: blockedEntries }),
+    }));
+    const filteredRecent = filterBlockedTracks(recentlyPlayed, { entriesOverride: blockedEntries });
+    return buildHomeCuratedSections(filteredShelves, filteredRecent);
+  }, [shelves, recentlyPlayed, blockedEntries]);
 
   const spotlightTrack = currentTrack || cleanRecent[0] || recommendedTracks[0] || quickPicks[0] || null;
   const activeRegionMeta =
@@ -843,8 +857,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
               <p className="text-xs text-amber-100/80 mt-0.5 leading-relaxed">
                 {isOnline
-                  ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik untuk melihat status tiap sumber. Katalog KLYX Studio (Bawaan) tetap tersedia di bawah.'
-                  : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan KLYX Studio di bawah.'}
+                  ? 'Semua sumber katalog online sedang tidak merespons atau dibatasi jaringan. Coba segarkan lagi, atau buka Diagnostik untuk melihat status tiap sumber. Katalog ReFourX Studio (Bawaan) tetap tersedia di bawah.'
+                  : 'Perangkat sedang offline. Sambungkan internet untuk memuat katalog dunia, atau putar koleksi Offline dan ReFourX Studio di bawah.'}
               </p>
             </div>
           </div>
@@ -869,63 +883,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* QUICK MOOD CHECK-IN — 1-Tap Personal Mood Selector at Top of HomeView */}
+      {/* v9 SAPAAN MOOD & CUACA 1-KETUK + OPT-IN PREDICTIVE WI-FI TOP-10 CACHE */}
       {onSelectMoodActivity && homeFilter !== 'radio' && (
-        <section
-          aria-label="Quick Mood Check-In"
-          className="rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors"
-          style={{
-            backgroundColor: 'var(--klyx-surface-card, #141514)',
-            borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
-          }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: 'var(--klyx-accent-primary, #C4F135)' }}
-            />
-            <p className="text-xs font-semibold text-white/90 truncate">
-              {selectedQuickMood
-                ? `Suasana aktif: ${selectedQuickMood}`
-                : 'Quick Mood Check-In · Bagaimana suasanamu sekarang?'}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {[
-              { id: 'focus', label: 'Fokus', query: 'chill pop rnb instrumental focus', mode: 'all' as SearchFilterMode },
-              { id: 'chill', label: 'Santai', query: 'chill pop indie rnb vibes', mode: 'all' as SearchFilterMode },
-              { id: 'energy', label: 'Berenergi', query: 'upbeat pop electronic dance hits', mode: 'remix' as SearchFilterMode },
-              { id: 'night', label: 'Malam Tenang', query: 'soft calm acoustic night ballad', mode: 'acoustic' as SearchFilterMode },
-              { id: 'galau', label: 'Galau', query: 'lagu galau sedih pop indonesia populer', mode: 'all' as SearchFilterMode },
-            ].map((mood) => {
-              const active = selectedQuickMood === mood.label;
-              return (
-                <button
-                  key={mood.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    setSelectedQuickMood(mood.label);
-                    onSelectMoodActivity(mood.query, mood.mode);
-                  }}
-                  className={`shrink-0 h-7 px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent'
-                      : 'bg-white/[0.05] hover:bg-white/[0.12] text-white/80 border-white/[0.08]'
-                  }`}
-                >
-                  {mood.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <div className="space-y-3">
+          <MoodWeatherGreetingStrip
+            recentTracks={recentlyPlayed}
+            offlineIds={offlineIds}
+            onSelectMoodPreset={(query, mode) => {
+              triggerHaptic(6);
+              setSelectedQuickMood(query);
+              onSelectMoodActivity(query, mode);
+            }}
+            onDownloadTrack={_onDownloadTrack}
+          />
+          <SongMemoryPinInlineBar track={currentTrack || spotlightTrack} />
+        </div>
       )}
 
       {/* EDITORIAL ASYMMETRIC KLYX HUB MASTHEAD & FEATURED STAGE (Anti-AI Slop · OLED Obsidian + Album Accent) */}
       {spotlightTrack && homeFilter !== 'radio' && (
         <section
-          aria-label="KLYX Editorial Hub"
+          aria-label="ReFourX Editorial Hub"
           className="grid grid-cols-1 lg:grid-cols-12 gap-3"
         >
           {/* Left 7 cols: Asymmetric Editorial Lead Feature */}
@@ -1193,7 +1171,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* COMPACT X KILAT LOADER (Only when truly loading first time) */}
       {isLoading && shelves.length === 0 && (
-        <XKilatLoader variant="inline" label="Menyiapkan Beranda KLYX..." />
+        <XKilatLoader variant="inline" label="Menyiapkan Beranda ReFourX..." />
       )}
 
       {/* DIREKOMENDASIKAN */}

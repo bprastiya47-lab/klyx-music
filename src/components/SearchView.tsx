@@ -54,6 +54,11 @@ import {
 import { prefetchResolve, recognizeByLyrics } from '../services/musicEngine';
 import { TrackArtwork } from './TrackArtwork';
 import { XKilatLoader } from './XKilatLoader';
+import { AcousticSeedRadioPanel } from '../features/v9/discovery/EditorialDiscoveryWidgets';
+import {
+  filterBlockedTracks,
+  useBlockedTracks,
+} from '../features/v10/songBlocker/blockerEngine';
 
 interface SearchViewProps {
   query: string;
@@ -388,12 +393,16 @@ export const SearchView: React.FC<SearchViewProps> = ({
     }
   };
 
+  const { entries: blockedEntries } = useBlockedTracks();
+
   const displayedResults = useMemo(() => {
-    if (lyricMode && lyricMatchBanner && lyricMatchBanner.tracks.length > 0) {
-      return lyricMatchBanner.tracks;
-    }
-    return results.length > 60 ? results.slice(0, visibleLimit) : results;
-  }, [lyricMatchBanner, lyricMode, results, visibleLimit]);
+    const raw =
+      lyricMode && lyricMatchBanner && lyricMatchBanner.tracks.length > 0
+        ? lyricMatchBanner.tracks
+        : results;
+    const unblocked = filterBlockedTracks(raw, { entriesOverride: blockedEntries });
+    return unblocked.length > 60 ? unblocked.slice(0, visibleLimit) : unblocked;
+  }, [blockedEntries, lyricMatchBanner, lyricMode, results, visibleLimit]);
 
   const spellingSuggestion = useMemo(() => {
     if (suggestions.length === 0) return null;
@@ -409,7 +418,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
-              KLYX EXPLORE · MULTI-SUMBER
+              ReFourX EXPLORE · MULTI-SUMBER
             </p>
             <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
               {language === 'en' ? 'All Songs Worldwide' : 'Semua Lagu Dunia'}
@@ -785,8 +794,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   triggerHaptic(8);
                   onOpenListen();
                 }}
-                aria-label="Cari lewat suara KLYX Listen"
-                title="KLYX Listen — Deteksi Lagu"
+                aria-label="Cari lewat suara ReFourX Listen"
+                title="ReFourX Listen — Deteksi Lagu"
                 className="w-12 h-12 rounded-full bg-[var(--takt-accent)] text-[#090909]  flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
               >
                 <AudioLines className="w-5 h-5" />
@@ -1262,31 +1271,43 @@ export const SearchView: React.FC<SearchViewProps> = ({
       )}
 
       {/* Asymmetric Editorial Discovery Grid (Anti-AI Slop · OLED Obsidian + Warm Charcoal) */}
+      {(currentTrack || results.length > 0) && (
+        <AcousticSeedRadioPanel
+          seedTrack={currentTrack || results[0] || null}
+          candidatePool={results}
+          onPlayRadio={(tracks) => {
+            if (tracks.length > 0) {
+              triggerHaptic(8);
+              onPlayTrack(tracks[0], tracks);
+            }
+          }}
+        />
+      )}
+
       {!query.trim() && (
         <section className="space-y-4">
           <div className="flex items-end justify-between border-b border-white/[0.08] pb-2.5">
             <div>
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/45 block">
-                KLYX Editorial Index
+              <span className="text-xs text-[#A1A8A3] block">
+                Indeks Editorial ReFourX
               </span>
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-[#F6F6F3] mt-0.5">
+              <h2 className="font-display text-xl font-semibold tracking-tight text-[#F4F7F4] mt-0.5 [text-wrap:balance]">
                 {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
               </h2>
             </div>
-            <span className="font-mono text-[11px] text-white/40 tabular-nums">
-              0{EXPLORE_CURATIONS.length} KOLEKSI
+            <span className="font-mono text-xs text-[#A1A8A3] tabular-nums">
+              0{EXPLORE_CURATIONS.length} Koleksi
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             {EXPLORE_CURATIONS.map((item, idx) => {
-              // Asymmetric editorial proportions: 7 + 5 lead row, then 4 + 4 + 4 + full/compact cadence
               const spanClass =
                 idx === 0
-                  ? 'md:col-span-7 bg-[#111211]'
+                  ? 'md:col-span-7 bg-[#151B16]'
                   : idx === 1
-                    ? 'md:col-span-5 bg-[#141413]'
-                    : 'md:col-span-4 bg-[#101110]';
+                    ? 'md:col-span-5 bg-[#111612]'
+                    : 'md:col-span-4 bg-[#151B16]';
               return (
                 <button
                   key={item.title}
@@ -1295,25 +1316,23 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     triggerHaptic(6);
                     onQuickExploreMood(item.query, item.mode);
                   }}
-                  className={`group text-left rounded-[20px] ${spanClass} hover:bg-[#191B19] border border-white/[0.08] hover:border-white/25 p-5 flex flex-col justify-between min-h-[144px] transition-all active:scale-[0.99] cursor-pointer`}
+                  className={`group text-left rounded-xl ${spanClass} hover:bg-[#1E2620] border border-white/[0.09] hover:border-[#C4F135]/40 p-5 flex flex-col justify-between min-h-[144px] transition-colors cursor-pointer`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.1] text-white/80">
-                      {item.tag}
-                    </span>
-                    <span className="font-mono text-xs text-white/30 group-hover:text-[#C4F135] transition-colors">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#A1A8A3]">
+                    <span className="font-medium text-[#C4F135]">{item.tag}</span>
+                    <span className="font-mono tabular-nums text-[#717A74] group-hover:text-[#F4F7F4] transition-colors">
                       0{idx + 1}
                     </span>
                   </div>
                   <div className="pt-4">
                     <p
-                      className={`font-display font-extrabold text-[#F6F6F3] leading-snug tracking-tight ${
-                        idx === 0 ? 'text-xl sm:text-2xl' : 'text-[16px]'
+                      className={`font-display font-semibold text-[#F4F7F4] leading-snug tracking-tight ${
+                        idx === 0 ? 'text-xl sm:text-2xl' : 'text-base'
                       }`}
                     >
                       {item.title}
                     </p>
-                    <p className="text-[12px] text-white/55 mt-1 leading-relaxed">
+                    <p className="text-xs text-[#A1A8A3] mt-1.5 leading-relaxed">
                       {item.subtitle}
                     </p>
                   </div>

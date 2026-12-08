@@ -180,7 +180,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FFFFFF]">
-                Studio Suara KLYX
+                Studio Suara ReFourX
               </h2>
               <p className="text-xs text-white/55 mt-0.5">
                 Equalizer 10-Band, Efek Ruang, Suasana &amp; Timer Tidur

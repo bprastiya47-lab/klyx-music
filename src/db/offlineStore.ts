@@ -30,6 +30,8 @@ export interface StudioDraftRecord {
   clipLength: 15 | 30 | 60;
   clipStartSec: number;
   lyricsText: string;
+  motionLyricStyle?: string;
+  beatAutoCut?: boolean;
   updatedAt: number;
 }
 

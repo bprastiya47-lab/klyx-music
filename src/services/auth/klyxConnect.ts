@@ -276,3 +276,8 @@ export function revokeConnectedDevice(deviceId: string): ConnectedDeviceEntry[] 
   }
   return next;
 }
+
+export function isQrSessionExpired(session: QrLoginSession, nowMs = Date.now()): boolean {
+  return nowMs > session.expiresAtMs;
+}
+

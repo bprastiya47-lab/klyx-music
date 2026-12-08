@@ -14,14 +14,24 @@ import {
   Film,
   Globe,
   HardDrive,
+  Headphones,
+  Heart,
   Info,
+  LayoutGrid,
+  Mic,
+  Monitor,
+  Music2,
   Palette,
+  Pause,
+  Play,
   QrCode,
   Radio,
   RefreshCw,
   RotateCcw,
   Server,
   Shield,
+  SkipBack,
+  SkipForward,
   Sliders,
   Smartphone,
   Sparkles,
@@ -78,6 +88,14 @@ import {
 } from '../services/lyrics/transcribeClient';
 import { loadKidsModeConfig } from '../services/kidsMode';
 import { loadPrivateSourceConfig } from '../services/privateSource';
+import {
+  dispatchWidgetAction,
+  useWidgetPrefs,
+  useWidgetSnapshot,
+  type WidgetQuickMoodId,
+} from '../features/v10/widgets/widgetBridge';
+import { BlockedTracksSettingsSection } from '../features/v10/songBlocker/BlockedTracksSettingsSection';
+import { VoiceScreenOffSettingsSection } from '../features/v10/voiceBot/VoiceScreenOffSettingsSection';
 import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -134,7 +152,7 @@ const THEME_OPTIONS: Array<{ id: NonNullable<AppPreferences['surfaceTheme']>; la
 ];
 
 const ACCENT_OPTIONS: Array<{ id: AccentTheme; label: string; dot: string }> = [
-  { id: 'lime', label: 'KLYX Lime', dot: '#C4F135' },
+  { id: 'lime', label: 'ReFourX Lime', dot: '#C4F135' },
   { id: 'white', label: 'Bone White', dot: '#FFFFFF' },
 ];
 
@@ -290,7 +308,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           className="fixed inset-0 z-[85] bg-[#121212] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Pengaturan Aplikasi & Audio KLYX"
+          aria-label="Pengaturan Aplikasi & Audio ReFourX"
         >
           {/* Sticky Header */}
           <header
@@ -787,6 +805,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <SecurityAndBackupSection />
               </section>
 
+              {/* 3C. DAFTAR LAGU & ARTIS DIBLOKIR (v10 SONG BLOCKER & AUTO-DUPLICATE) */}
+              <section className="space-y-3">
+                <BlockedTracksSettingsSection onNotify={(msg) => setCacheNotice(msg)} />
+              </section>
+
               {/* 4. TAMPILAN, AKSESIBILITAS & MODE ANAK */}
               <section className="space-y-3">
                 <h3 className="px-1 text-sm font-semibold text-white/90">
@@ -1031,7 +1054,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             Izinkan Pemutaran Latar Belakang
                           </p>
                           <p className="text-xs text-white/50">
-                            Kecualikan KLYX dari penghemat baterai agar audio tidak berhenti saat layar mati
+                            Kecualikan ReFourX dari penghemat baterai agar audio tidak berhenti saat layar mati
                           </p>
                         </div>
                       </div>
@@ -1044,8 +1067,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <p className="text-sm font-medium text-white">Panduan Optimasi Baterai</p>
                         <p className="text-xs text-white/50 leading-relaxed mt-0.5">
                           {isNativeAndroid
-                            ? 'Optimasi baterai Android sudah dinonaktifkan untuk KLYX — pemutaran latar belakang siap.'
-                            : 'Untuk pemutaran stabil saat layar terkunci di ponsel, nonaktifkan pembatasan baterai untuk browser/PWA atau pasang aplikasi KLYX.'}
+                            ? 'Optimasi baterai Android sudah dinonaktifkan untuk ReFourX — pemutaran latar belakang siap.'
+                            : 'Untuk pemutaran stabil saat layar terkunci di ponsel, nonaktifkan pembatasan baterai untuk browser/PWA atau pasang aplikasi ReFourX.'}
                         </p>
                       </div>
                     </div>
@@ -1053,8 +1076,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </section>
 
-              {/* 4B. KLYX CONNECT & QR QUICK LOGIN */}
+              {/* 4B. REFOURX CONNECT & QR QUICK LOGIN */}
               <KlyxConnectSettingsSection />
+
+              {/* 4C. ASISTEN SUARA X — LAYAR MATI & BEBAS GENGGAM */}
+              <VoiceScreenOffSettingsSection onNotify={(msg) => setCacheNotice(msg)} />
+
+              {/* 4D. EKOSISTEM WIDGET LINTAS PLATFORM & MINI-PLAYER */}
+              <WidgetEcosystemSettingsSection isDesktop={isDesktop} />
 
               {/* 5. TENTANG & LANJUTAN */}
               <section className="space-y-3">
@@ -1064,9 +1093,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-3">
                       <Info className="w-4 h-4 text-white/60 shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-white">Versi KLYX</p>
+                        <p className="text-sm font-medium text-white">Versi ReFourX</p>
                         <p className="text-xs text-white/50">
-                          KLYX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
+                          ReFourX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
                         </p>
                       </div>
                     </div>
@@ -1104,7 +1133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <div className="flex items-center gap-2.5">
                               <Sparkles className="w-4 h-4 text-white/65 shrink-0" />
                               <div>
-                                <p className="text-xs font-medium text-white">Animasi Intro KLYX</p>
+                                <p className="text-xs font-medium text-white">Animasi Intro ReFourX</p>
                                 <p className="text-[11px] text-white/50">
                                   Durasi animasi pembuka aplikasi
                                 </p>
@@ -1291,7 +1320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <div className="pt-3 border-t border-white/[0.06] space-y-2 text-[11px] text-white/45 leading-relaxed">
                           <p>
                             Katalog Spotify Web API menyediakan metadata lagu, artis, album, dan
-                            sampul resmi; pemutaran audio penuh diproses melalui mesin audio KLYX.
+                            sampul resmi; pemutaran audio penuh diproses melalui mesin audio ReFourX.
                           </p>
                           <p>
                             Lirik diambil saat runtime dari penyedia publik (LRCLIB, Caption YouTube,
@@ -1329,7 +1358,7 @@ const KlyxConnectSettingsSection: React.FC = () => {
   return (
     <section className="space-y-3">
       <h3 className="px-1 text-sm font-semibold text-white/90">
-        KLYX Connect &amp; QR Quick Login
+        ReFourX Connect &amp; QR Quick Login
       </h3>
       <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
@@ -1354,7 +1383,7 @@ const KlyxConnectSettingsSection: React.FC = () => {
 
         {qrOpen && session && matrix && (
           <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#131313]">
-            <div className="p-2.5 rounded-xl bg-white shrink-0" aria-label={`Kode QR KLYX Connect ${session.pairingCode}`}>
+            <div className="p-2.5 rounded-xl bg-white shrink-0" aria-label={`Kode QR ReFourX Connect ${session.pairingCode}`}>
               <svg
                 viewBox={`0 0 ${matrix.length} ${matrix.length}`}
                 className="w-28 h-28 block"
@@ -1378,7 +1407,7 @@ const KlyxConnectSettingsSection: React.FC = () => {
                 {session.pairingCode}
               </p>
               <p className="text-xs text-white/55 leading-relaxed">
-                Buka aplikasi KLYX di ponsel lalu pindai kode QR atau masukkan kode pemasangan ini untuk meneruskan sesi tanpa mengetik kata sandi.
+                Buka aplikasi ReFourX di ponsel lalu pindai kode QR atau masukkan kode pemasangan ini untuk meneruskan sesi tanpa mengetik kata sandi.
               </p>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
                 <button
@@ -1403,6 +1432,355 @@ const KlyxConnectSettingsSection: React.FC = () => {
             </div>
           </div>
         )}
+      </div>
+    </section>
+  );
+};
+
+const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = ({ isDesktop }) => {
+  const snapshot = useWidgetSnapshot();
+  const [widgetPrefs, updateWidgetPrefs] = useWidgetPrefs();
+  const [electronMiniOpen, setElectronMiniOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isDesktop || !window.taktDesktop?.getMiniWidgetOpen) return;
+    let active = true;
+    void window.taktDesktop
+      .getMiniWidgetOpen()
+      .then((open) => {
+        if (active) setElectronMiniOpen(Boolean(open));
+      })
+      .catch(() => {});
+    const unsub = window.taktDesktop.onMiniWidgetVisibilityChange?.((open) => {
+      setElectronMiniOpen(Boolean(open));
+    });
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [isDesktop]);
+
+  const miniWidgetActive = isDesktop ? electronMiniOpen : widgetPrefs.desktopMiniWidgetEnabled;
+
+  const handleToggleMiniWidget = () => {
+    triggerHaptic(6);
+    const next = !miniWidgetActive;
+    updateWidgetPrefs({ desktopMiniWidgetEnabled: next });
+    if (isDesktop && window.taktDesktop?.setMiniWidgetOpen) {
+      void window.taktDesktop
+        .setMiniWidgetOpen(next)
+        .then((ok) => setElectronMiniOpen(Boolean(ok && next)))
+        .catch(() => {});
+    }
+  };
+
+  const handleOpacityChange = (val: number) => {
+    const clamped = Math.max(0.65, Math.min(1, val));
+    updateWidgetPrefs({ desktopMiniWidgetOpacity: clamped });
+    if (isDesktop && window.taktDesktop?.setMiniWidgetOpacity) {
+      void window.taktDesktop.setMiniWidgetOpacity(clamped).catch(() => {});
+    }
+  };
+
+  const triggerPreviewAction = (
+    action: 'ACTION_PREV' | 'ACTION_PLAY_PAUSE' | 'ACTION_NEXT' | 'ACTION_SUMMON_X' | 'ACTION_PLAY_MOOD',
+    moodId?: WidgetQuickMoodId
+  ) => {
+    triggerHaptic(5);
+    dispatchWidgetAction({
+      action,
+      moodId,
+      source: 'web_preview',
+      timestamp: Date.now(),
+    });
+  };
+
+  const coverSrc = snapshot.artworkThumbnailBase64
+    ? snapshot.artworkThumbnailBase64.startsWith('data:')
+      ? snapshot.artworkThumbnailBase64
+      : `data:image/jpeg;base64,${snapshot.artworkThumbnailBase64}`
+    : snapshot.artworkUrl || '';
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h3 className="text-sm font-semibold text-white/90">
+          Ekosistem Widget &amp; Mini-Player
+        </h3>
+        <span className="font-mono text-[11px] text-white/45">
+          Event-Driven · Ctrl+Shift+X
+        </span>
+      </div>
+
+      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        {/* Desktop Floating Mini-Widget toggle */}
+        <div className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Monitor className="w-4 h-4 text-[#C4F135] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">
+                {isDesktop ? 'Mini-Widget Desktop Melayang (Always-on-Top)' : 'Pratinjau Mini-Widget Melayang'}
+              </p>
+              <p className="text-xs text-white/50">
+                {isDesktop
+                  ? 'Jendela transparan tanpa bingkai di atas aplikasi lain, sinkron real-time dengan ReFourX'
+                  : 'Tampilkan mini-player melayang yang dapat digeser langsung di layar browser'}
+              </p>
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={miniWidgetActive}
+            onChange={handleToggleMiniWidget}
+            label="Mini-Widget Melayang"
+          />
+        </div>
+
+        {/* Mini-Widget Lyrics & Native Sync toggles */}
+        <div className="px-5 py-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-white">Tampilkan Lirik Aktif di Mini-Widget</p>
+              <p className="text-[11px] text-white/45">
+                Menampilkan baris lirik sinkron yang sedang berjalan di bawah kontrol pemutar
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={widgetPrefs.desktopMiniWidgetShowLyrics}
+              onChange={() =>
+                updateWidgetPrefs({
+                  desktopMiniWidgetShowLyrics: !widgetPrefs.desktopMiniWidgetShowLyrics,
+                })
+              }
+              label="Lirik di Mini-Widget"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-white">Sinkronkan Lirik &amp; Aura ke Widget Native</p>
+              <p className="text-[11px] text-white/45">
+                Hemat baterai: hanya mendorong pembaruan saat lagu, play/pause, atau bait lirik berpindah
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={widgetPrefs.syncLyricsToNativeWidgets}
+              onChange={() =>
+                updateWidgetPrefs({
+                  syncLyricsToNativeWidgets: !widgetPrefs.syncLyricsToNativeWidgets,
+                })
+              }
+              label="Sinkronisasi Widget Native"
+            />
+          </div>
+
+          <div className="pt-1 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-white/75">Opasitas Mini-Widget</span>
+              <span className="font-mono tabular-nums text-[#C4F135]">
+                {Math.round(widgetPrefs.desktopMiniWidgetOpacity * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={65}
+              max={100}
+              step={1}
+              value={Math.round(widgetPrefs.desktopMiniWidgetOpacity * 100)}
+              onChange={(e) => handleOpacityChange(Number(e.target.value) / 100)}
+              aria-label="Opasitas Mini-Widget"
+              className="w-full accent-[#C4F135] cursor-pointer"
+            />
+          </div>
+        </div>
+
+        {/* Live Interactive Previews of all 3 Home Screen Widget Variants */}
+        <div className="px-5 py-4 space-y-4 bg-[#131513]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <LayoutGrid className="w-4 h-4 text-[#C4F135]" />
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
+                Pratinjau Langsung 3 Widget Layar Beranda
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
+              className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Uji Mic X</span>
+            </button>
+          </div>
+
+          {/* Widget 1: Pemutar + Mic X (4x1 / 4x2) */}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium text-white/50">
+              1. Widget Pemutar + Panggil X (4×1 &amp; 4×2)
+            </p>
+            <div className="rounded-2xl border border-white/10 bg-[#0B0F0C] p-3 flex items-center gap-3">
+              {coverSrc ? (
+                <img
+                  src={coverSrc}
+                  alt={snapshot.title}
+                  className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-[#151C17] border border-white/10 flex items-center justify-center shrink-0">
+                  <Music2 className="w-5 h-5 text-[#C4F135]" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-white truncate">{snapshot.title}</p>
+                <p className="text-xs text-white/55 truncate">
+                  {snapshot.voiceListening ? 'Asisten X mendengarkan...' : snapshot.artist}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_PREV')}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-white/80 hover:bg-white/10 cursor-pointer"
+                  aria-label="Preview Lagu Sebelumnya"
+                >
+                  <SkipBack className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_PLAY_PAUSE')}
+                  className="w-10 h-10 rounded-xl bg-[#171F1A] border border-white/10 flex items-center justify-center text-white hover:bg-[#222D26] cursor-pointer"
+                  aria-label="Preview Putar atau Jeda"
+                >
+                  {snapshot.isPlaying ? (
+                    <Pause className="w-4 h-4 fill-current" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_NEXT')}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-white/80 hover:bg-white/10 cursor-pointer"
+                  aria-label="Preview Lagu Berikutnya"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
+                  className="w-10 h-10 ml-1 rounded-xl bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center font-bold cursor-pointer hover:brightness-105"
+                  aria-label="Preview Panggil Mic X"
+                >
+                  <Mic className="w-4 h-4 stroke-[2.4]" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Grid for Widget 2 (Lyrics & Aura 4x2) + Widget 3 (Quick Mood 2x2) */}
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            {/* Widget 2: Lirik & Aura Live (4x2) */}
+            <div className="md:col-span-3 space-y-1.5">
+              <p className="text-[11px] font-medium text-white/50">
+                2. Widget Lirik &amp; Aura Live (4×2)
+              </p>
+              <div
+                className="rounded-2xl border border-white/10 p-3.5 min-h-[144px] flex flex-col justify-between"
+                style={{
+                  background: `linear-gradient(145deg, rgba(${snapshot.auraRgb || '196, 241, 53'}, 0.22), #0B0F0C 72%)`,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-white/75 truncate">
+                    {snapshot.title} · {snapshot.artist}
+                  </p>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => triggerPreviewAction('ACTION_PLAY_PAUSE')}
+                      className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center text-white cursor-pointer"
+                      aria-label="Putar Jeda Lirik Widget"
+                    >
+                      {snapshot.isPlaying ? (
+                        <Pause className="w-3.5 h-3.5 fill-current" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
+                      className="w-7 h-7 rounded-lg bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center cursor-pointer"
+                      aria-label="Panggil Mic X dari Widget Lirik"
+                    >
+                      <Mic className="w-3.5 h-3.5 stroke-[2.4]" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1 py-2">
+                  {snapshot.prevLyricLine && (
+                    <p className="text-xs text-white/45 truncate">{snapshot.prevLyricLine}</p>
+                  )}
+                  <p
+                    className="text-sm font-bold leading-snug line-clamp-2"
+                    style={{ color: snapshot.accentHex || '#C4F135' }}
+                  >
+                    {snapshot.activeLyricLine || 'Lirik sinkron tampil otomatis saat tersedia'}
+                  </p>
+                  {snapshot.nextLyricLine && (
+                    <p className="text-xs text-white/55 truncate">{snapshot.nextLyricLine}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Widget 3: Quick Mood 2x2 */}
+            <div className="md:col-span-2 space-y-1.5">
+              <p className="text-[11px] font-medium text-white/50">
+                3. Widget Quick Mood (2×2)
+              </p>
+              <div className="rounded-2xl border border-white/10 bg-[#0B0F0C] p-2.5 min-h-[144px] grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_PLAY_MOOD', 'favorites')}
+                  className="rounded-xl bg-[#151C17] border border-white/[0.08] p-2.5 flex flex-col items-center justify-center gap-1 hover:bg-[#1D2720] cursor-pointer"
+                >
+                  <Heart className="w-4 h-4 text-[#C4F135]" />
+                  <span className="text-[11px] font-semibold text-white">Favorit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_PLAY_MOOD', 'santai')}
+                  className="rounded-xl bg-[#151C17] border border-white/[0.08] p-2.5 flex flex-col items-center justify-center gap-1 hover:bg-[#1D2720] cursor-pointer"
+                >
+                  <Music2 className="w-4 h-4 text-white" />
+                  <span className="text-[11px] font-semibold text-white">Mix Santai</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_PLAY_MOOD', 'fokus')}
+                  className="rounded-xl bg-[#151C17] border border-white/[0.08] p-2.5 flex flex-col items-center justify-center gap-1 hover:bg-[#1D2720] cursor-pointer"
+                >
+                  <Headphones className="w-4 h-4 text-white" />
+                  <span className="text-[11px] font-semibold text-white">Mode Fokus</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
+                  className="rounded-xl bg-[#C4F135] p-2.5 flex flex-col items-center justify-center gap-1 text-[#0B0F0C] hover:brightness-105 cursor-pointer"
+                >
+                  <Mic className="w-4 h-4 stroke-[2.4]" />
+                  <span className="text-[11px] font-bold">Panggil X</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-white/45 leading-relaxed">
+            Android &amp; iOS: tahan layar beranda lalu pilih <strong className="text-white/75">Widget → ReFourX</strong>.
+            Di Windows Desktop, tekan <strong className="text-white/75">Ctrl + Shift + X</strong> kapan saja untuk memanggil Asisten X langsung dari latar belakang.
+          </p>
+        </div>
       </div>
     </section>
   );

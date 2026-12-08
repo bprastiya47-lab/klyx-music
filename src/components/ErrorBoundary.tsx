@@ -54,7 +54,7 @@ export class ErrorBoundary extends React.Component<
             <ShieldAlert className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-xl font-bold">KLYX perlu dimuat ulang</h1>
+            <h1 className="font-display text-xl font-bold">ReFourX perlu dimuat ulang</h1>
             <p className="text-xs text-white/60 leading-relaxed">
               Pemulihan otomatis aktif agar layar tidak pernah kosong. Data playlist dan lagu offline Anda tetap aman.
             </p>

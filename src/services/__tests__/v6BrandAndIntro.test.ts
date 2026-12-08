@@ -23,28 +23,33 @@ const electronSecurity = require('../../../electron/security.cjs') as {
   isAllowedMediaPermission: (permission: string, origin: string, allowedOrigin: string) => boolean;
 };
 
-describe('KLYX v6 Brand, Dual Schemes, Electron Continuity & Assets (K2–K11)', () => {
-  it('exposes centralized KLYX display brand while keeping OAuth default scheme frozen on takt', () => {
-    expect(BRAND.name).toBe('KLYX');
+describe('ReFourX Brand, Multi-Scheme OAuth, Electron Continuity & Assets', () => {
+  it('exposes centralized ReFourX display brand while keeping OAuth default scheme frozen on takt', () => {
+    expect(BRAND.name).toBe('ReFourX');
     expect(OAUTH_NATIVE_SCHEME).toBe('takt');
-    expect(BRAND.schemes.acceptedSchemes).toEqual(['takt', 'klyx']);
-    expect(getFeatureName('studio')).toBe('KLYX Studio');
-    expect(getFeatureName('cam')).toBe('KLYX Cam');
-    expect(buildBrandShareFooter()).toContain('KLYX');
+    expect(BRAND.schemes.acceptedSchemes).toEqual(['takt', 'klyx', 'refourx']);
+    expect(getFeatureName('studio')).toBe('ReFourX Studio');
+    expect(getFeatureName('cam')).toBe('ReFourX Cam');
+    expect(getFeatureName('connect')).toBe('ReFourX Connect');
+    expect(getFeatureName('wrapped')).toBe('ReFourX Wrapped');
+    expect(getFeatureName('voice')).toBe('X');
+    expect(buildBrandShareFooter()).toContain('ReFourX');
   });
 
-  it('accepts both takt: and klyx: native schemes and rejects untrusted protocols', () => {
+  it('accepts takt:, klyx:, and refourx: native schemes and rejects untrusted protocols', () => {
     expect(isAcceptedNativeScheme('takt')).toBe(true);
     expect(isAcceptedNativeScheme('takt:')).toBe(true);
     expect(isAcceptedNativeScheme('klyx:')).toBe(true);
-    expect(isAcceptedNativeScheme('KLYX')).toBe(true);
+    expect(isAcceptedNativeScheme('refourx:')).toBe(true);
+    expect(isAcceptedNativeScheme('ReFourX')).toBe(true);
     expect(isAcceptedNativeScheme('https:')).toBe(false);
     expect(isAcceptedNativeScheme('javascript:')).toBe(false);
   });
 
-  it('validates Electron dual-scheme OAuth callbacks, legacy userData continuity, and strict media origin', () => {
+  it('validates Electron multi-scheme OAuth callbacks, legacy userData continuity, and strict media origin', () => {
     expect(electronSecurity.isValidAuthCallbackUrl('takt://auth?code=abc123')).toBe(true);
     expect(electronSecurity.isValidAuthCallbackUrl('klyx://auth?code=abc123')).toBe(true);
+    expect(electronSecurity.isValidAuthCallbackUrl('refourx://auth?code=abc123')).toBe(true);
     expect(electronSecurity.isValidAuthCallbackUrl('evil://auth?code=abc123')).toBe(false);
     expect(electronSecurity.isValidAuthCallbackUrl('takt://other?code=abc123')).toBe(false);
 
@@ -77,7 +82,7 @@ describe('KLYX v6 Brand, Dual Schemes, Electron Continuity & Assets (K2–K11)',
     ).toBe(false);
   });
 
-  it('verifies generated KLYX SVG suite, multi-size ICO (16..256px), OG, Splash, and Android adaptive XMLs', () => {
+  it('verifies generated ReFourX SVG suite, multi-size ICO (16..256px), OG, Splash, and Android adaptive XMLs', () => {
     const root = path.resolve(__dirname, '../../..');
     const requiredFiles = [
       'public/brand/mark.svg',
@@ -89,6 +94,7 @@ describe('KLYX v6 Brand, Dual Schemes, Electron Continuity & Assets (K2–K11)',
       'public/pwa-512x512.png',
       'public/pwa-maskable-512x512.png',
       'public/og-image.png',
+      'public/splash-refourx.png',
       'public/splash-klyx.png',
       'build/icon.ico',
       'native/android/res/drawable/ic_stat_takt.xml',
@@ -117,13 +123,13 @@ describe('KLYX v6 Brand, Dual Schemes, Electron Continuity & Assets (K2–K11)',
   });
 });
 
-describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
+describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
   it('resolves startup mode cleanly across preference, version upgrade, and reduced motion', () => {
     expect(
       resolveStartupIntroMode({
         preference: 'off',
         lastSeenVersion: null,
-        currentVersion: '7.0.0',
+        currentVersion: '10.0.0',
         reducedMotion: false,
       })
     ).toBe('off');
@@ -132,7 +138,7 @@ describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
       resolveStartupIntroMode({
         preference: 'full',
         lastSeenVersion: null,
-        currentVersion: '7.0.0',
+        currentVersion: '10.0.0',
         reducedMotion: true,
       })
     ).toBe('reduced');
@@ -141,8 +147,8 @@ describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
     expect(
       resolveStartupIntroMode({
         preference: 'full',
-        lastSeenVersion: '6.2.0',
-        currentVersion: '7.0.0',
+        lastSeenVersion: '9.0.0',
+        currentVersion: '10.0.0',
         reducedMotion: false,
       })
     ).toBe('full');
@@ -151,8 +157,8 @@ describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
     expect(
       resolveStartupIntroMode({
         preference: 'full',
-        lastSeenVersion: '7.0.0',
-        currentVersion: '7.0.0',
+        lastSeenVersion: '10.0.0',
+        currentVersion: '10.0.0',
         reducedMotion: false,
       })
     ).toBe('short');
@@ -162,32 +168,32 @@ describe('KLYX v6 3-Mode Intro State Machine (K11–K12)', () => {
       resolveStartupIntroMode({
         preference: 'short',
         lastSeenVersion: null,
-        currentVersion: '7.0.0',
+        currentVersion: '10.0.0',
         reducedMotion: false,
       })
     ).toBe('short');
   });
 
-  it('unlocks tap-to-skip after 400ms and advances X -> KLYX intro phases monotonically', () => {
+  it('unlocks tap-to-skip after 400ms and advances X -> ReFourX intro phases monotonically (~1.4s)', () => {
     expect(canSkipIntro(0)).toBe(false);
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS - 1)).toBe(false);
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS)).toBe(true);
 
-    // Phase 1 (0–550ms): X lands at center
+    // Phase 1 (0–380ms): Minimal geometric X lands at center
     expect(computeIntroPhase(100, 'full')).toBe('x-land');
-    // Phase 2 (550–1150ms): X glides right, 4 #B8F21D bars + KLY reveal
-    expect(computeIntroPhase(800, 'full')).toBe('klyx-reveal');
-    // Phase 3 (1150–2100ms): Hold clean lockup & crossfade
-    expect(computeIntroPhase(1500, 'full')).toBe('hold');
-    expect(computeIntroPhase(2150, 'full')).toBe('done');
+    // Phase 2 (380–1040ms): X glides right while ReFour unfolds outward
+    expect(computeIntroPhase(700, 'full')).toBe('refourx-reveal');
+    // Phase 3 (1040–1400ms): Hold clean ReFourX lockup & crossfade
+    expect(computeIntroPhase(1200, 'full')).toBe('hold');
+    expect(computeIntroPhase(1450, 'full')).toBe('done');
 
-    expect(computeIntroPhase(150, 'short')).toBe('x-land');
-    expect(computeIntroPhase(500, 'short')).toBe('klyx-reveal');
-    expect(computeIntroPhase(950, 'short')).toBe('hold');
-    expect(computeIntroPhase(1250, 'short')).toBe('done');
+    expect(computeIntroPhase(120, 'short')).toBe('x-land');
+    expect(computeIntroPhase(480, 'short')).toBe('refourx-reveal');
+    expect(computeIntroPhase(880, 'short')).toBe('hold');
+    expect(computeIntroPhase(1100, 'short')).toBe('done');
 
-    expect(computeIntroPhase(300, 'reduced')).toBe('hold');
-    expect(computeIntroPhase(650, 'reduced')).toBe('done');
+    expect(computeIntroPhase(250, 'reduced')).toBe('hold');
+    expect(computeIntroPhase(600, 'reduced')).toBe('done');
     expect(computeIntroPhase(0, 'off')).toBe('done');
   });
 });

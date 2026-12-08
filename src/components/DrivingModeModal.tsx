@@ -16,6 +16,11 @@ interface DrivingModeModalProps {
   currentTime: number;
   duration: number;
   isLiked?: boolean;
+  voiceXActive?: boolean;
+  handsFreeXEnabled?: boolean;
+  voiceXFeedback?: string | null;
+  onTriggerVoiceX?: () => void;
+  onToggleHandsFreeX?: () => void;
   onClose: () => void;
   onTogglePlay: () => void;
   onNext: () => void;
@@ -33,6 +38,11 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
   currentTime,
   duration,
   isLiked = false,
+  voiceXActive = false,
+  handsFreeXEnabled = false,
+  voiceXFeedback = null,
+  onTriggerVoiceX,
+  onToggleHandsFreeX,
   onClose,
   onTogglePlay,
   onNext,
@@ -71,6 +81,10 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
 
   const toggleDrivingVoice = () => {
     void triggerHapticPattern('medium');
+    if (onTriggerVoiceX) {
+      onTriggerVoiceX();
+      return;
+    }
     if (voiceActive) {
       stopVoiceRef.current?.();
       stopVoiceRef.current = null;
@@ -99,13 +113,16 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
     }
   };
 
+  const effectiveVoiceActive = onTriggerVoiceX ? voiceXActive || handsFreeXEnabled : voiceActive;
+  const effectiveVoiceFeedback = voiceXFeedback || voiceFeedback;
+
   const pct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Mode Berkendara KLYX"
+      aria-label="Mode Berkendara ReFourX"
       className="fixed inset-0 z-[95] bg-[#000000] text-[#FFFFFF] flex flex-col justify-between p-6 sm:p-10 select-none"
     >
       <div className="flex items-center justify-between">
@@ -114,19 +131,49 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           <span className="text-sm font-semibold tracking-wide">MODE BERKENDARA</span>
         </div>
         <div className="flex items-center gap-3">
+          {onToggleHandsFreeX && (
+            <button
+              type="button"
+              onClick={onToggleHandsFreeX}
+              aria-pressed={handsFreeXEnabled}
+              aria-label={handsFreeXEnabled ? 'Matikan siaga Halo X' : 'Aktifkan siaga Halo X'}
+              className={`h-16 px-4 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
+                handsFreeXEnabled
+                  ? 'bg-[#C4F135]/20 text-[#C4F135] border-[#C4F135]/50'
+                  : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/15 text-white/80'
+              }`}
+            >
+              <span className="font-display font-extrabold">X</span>
+              <span className="hidden md:inline text-sm">
+                {handsFreeXEnabled ? 'Siaga Aktif' : 'Siaga Halo X'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleDrivingVoice}
-            aria-pressed={voiceActive}
-            aria-label={voiceActive ? 'Matikan perintah suara berkendara' : 'Aktifkan perintah suara berkendara'}
+            aria-pressed={effectiveVoiceActive}
+            aria-label={
+              effectiveVoiceActive
+                ? 'Asisten Suara X aktif'
+                : 'Aktifkan perintah suara Asisten X'
+            }
             className={`h-16 px-5 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
-              voiceActive
+              effectiveVoiceActive
                 ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] border-[var(--klyx-accent-primary,#C4F135)] font-bold'
                 : 'bg-white/[0.10] hover:bg-white/[0.18] border-white/15 text-white'
             }`}
           >
-            {voiceActive ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
-            <span className="hidden sm:inline">{voiceActive ? 'Suara Aktif' : 'Perintah Suara'}</span>
+            {effectiveVoiceActive ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
+            <span className="hidden sm:inline">
+              {onTriggerVoiceX
+                ? voiceXActive
+                  ? 'X Mendengar...'
+                  : 'Bicara ke X'
+                : effectiveVoiceActive
+                  ? 'Suara Aktif'
+                  : 'Perintah Suara'}
+            </span>
           </button>
           <button
             type="button"
@@ -140,9 +187,9 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
         </div>
       </div>
 
-      {voiceFeedback && (
+      {effectiveVoiceFeedback && (
         <div className="mx-auto px-4 py-1.5 rounded-full bg-white/[0.08] border border-white/15 text-xs font-mono text-white/85 text-center max-w-xl truncate">
-          {voiceFeedback}
+          {effectiveVoiceFeedback}
         </div>
       )}
 
@@ -151,7 +198,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           {track?.title || 'Belum ada lagu diputar'}
         </h2>
         <p className="text-xl sm:text-2xl text-white/70 truncate">
-          {track?.artist || 'Pilih lagu dari KLYX'}
+          {track?.artist || 'Pilih lagu dari ReFourX'}
         </p>
 
         <div className="pt-4 space-y-2">

@@ -168,7 +168,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
 
       ctx.fillStyle = '#B8F21D';
       ctx.font = '800 32px monospace';
-      ctx.fillText(`KLYX STORY · ${clipDurationSec}D CLIP`, 90, 140);
+      ctx.fillText(`ReFourX STORY · ${clipDurationSec}D CLIP`, 90, 140);
 
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fillRect(90, 480, 900, 680);
@@ -190,11 +190,11 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
       ctx.font = '600 28px monospace';
       ctx.fillText(
-        `${formatDuration(safeStart)} – ${formatDuration(safeStart + clipDurationSec)} · ${sticker || 'KLYX'}`,
+        `${formatDuration(safeStart)} – ${formatDuration(safeStart + clipDurationSec)} · ${sticker || 'ReFourX'}`,
         140,
         1060
       );
-      ctx.fillText(`@${authorName} · KLYX STORY MEDIA`, 90, 1790);
+      ctx.fillText(`@${authorName} · ReFourX STORY MEDIA`, 90, 1790);
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) {
@@ -203,7 +203,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
       }
       const fileName = `klyx-story-${selectedTrack.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
-      const res = await shareMediaFileOnly(file, `${selectedTrack.title} — KLYX Story`);
+      const res = await shareMediaFileOnly(file, `${selectedTrack.title} — ReFourX Story`);
       setFeedback(res.message);
     } catch {
       setFeedback('Gagal membagikan file kartu Story.');
@@ -333,7 +333,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                 <div className="rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 p-3 space-y-2">
                   {template === 'wrapped-stats' && (
                     <span className="inline-block px-2 py-0.5 rounded bg-[#B8F21D] text-[#060606] font-mono text-[9px] font-black uppercase">
-                      {initialWrappedBadge || 'KLYX WRAPPED 2026'}
+                      {initialWrappedBadge || 'ReFourX WRAPPED 2026'}
                     </span>
                   )}
                   <div className="flex items-center gap-2.5">
@@ -396,7 +396,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#B8F21D]">
-                KLYX STORY COMPOSER
+                ReFourX STORY COMPOSER
               </p>
               <h2 className="font-display text-lg font-black text-white">
                 Buat Story Cuplikan Lagu
@@ -445,7 +445,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                     type="search"
                     value={songQuery}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    placeholder="Cari lagu apa pun dari katalog KLYX..."
+                    placeholder="Cari lagu apa pun dari katalog ReFourX..."
                     className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#141414] border border-white/12 text-xs text-white focus:outline-none focus:border-[#B8F21D]"
                   />
                 </div>
@@ -598,7 +598,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                 className="flex-1 h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-45 text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Posting ke KLYX Story</span>
+                <span>Posting ke ReFourX Story</span>
               </button>
               <button
                 type="button"

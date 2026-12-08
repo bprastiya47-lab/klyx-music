@@ -20,6 +20,57 @@ public final class TaktPlaybackStore {
     private static final String TAG = "TAKT";
     private static final String PREFS_NAME = "takt_native_playback_v4";
     private static final String KEY_STATE_JSON = "state_json";
+    private static final String KEY_WIDGET_STATE_JSON = "refourx_widget_state_v1";
+    private static final String KEY_PENDING_WIDGET_ACTION = "refourx_pending_widget_action_v1";
+
+    public static final class WidgetState {
+        public final String trackId;
+        public final String title;
+        public final String artist;
+        public final String artworkUrl;
+        public final String artworkThumbnailBase64;
+        public final boolean isPlaying;
+        public final boolean isLiked;
+        public final String activeLyricLine;
+        public final String prevLyricLine;
+        public final String nextLyricLine;
+        public final String accentHex;
+        public final String auraRgb;
+        public final boolean voiceListening;
+        public final long updatedAt;
+
+        public WidgetState(
+            String trackId,
+            String title,
+            String artist,
+            String artworkUrl,
+            String artworkThumbnailBase64,
+            boolean isPlaying,
+            boolean isLiked,
+            String activeLyricLine,
+            String prevLyricLine,
+            String nextLyricLine,
+            String accentHex,
+            String auraRgb,
+            boolean voiceListening,
+            long updatedAt
+        ) {
+            this.trackId = trackId != null ? trackId : "";
+            this.title = title != null && !title.isEmpty() ? title : "ReFourX Music";
+            this.artist = artist != null ? artist : "Siap diputar";
+            this.artworkUrl = artworkUrl != null ? artworkUrl : "";
+            this.artworkThumbnailBase64 = artworkThumbnailBase64 != null ? artworkThumbnailBase64 : "";
+            this.isPlaying = isPlaying;
+            this.isLiked = isLiked;
+            this.activeLyricLine = activeLyricLine != null ? activeLyricLine : "";
+            this.prevLyricLine = prevLyricLine != null ? prevLyricLine : "";
+            this.nextLyricLine = nextLyricLine != null ? nextLyricLine : "";
+            this.accentHex = accentHex != null && accentHex.startsWith("#") ? accentHex : "#C4F135";
+            this.auraRgb = auraRgb != null && !auraRgb.isEmpty() ? auraRgb : "196, 241, 53";
+            this.voiceListening = voiceListening;
+            this.updatedAt = updatedAt;
+        }
+    }
 
     public static final class SavedState {
         public final List<MediaItem> items;
@@ -58,7 +109,7 @@ public final class TaktPlaybackStore {
                 JSONObject obj = new JSONObject();
                 obj.put("mediaId", item.mediaId);
                 MediaMetadata meta = item.mediaMetadata;
-                obj.put("title", meta.title != null ? meta.title.toString() : "TAKT Music");
+                obj.put("title", meta.title != null ? meta.title.toString() : "ReFourX Music");
                 obj.put("artist", meta.artist != null ? meta.artist.toString() : "");
                 obj.put("artworkUri", meta.artworkUri != null ? meta.artworkUri.toString() : "");
                 String uriStr = "";
@@ -107,7 +158,7 @@ public final class TaktPlaybackStore {
 
                 Uri uri = Uri.parse(uriStr);
                 MediaMetadata.Builder meta = new MediaMetadata.Builder()
-                    .setTitle(obj.optString("title", "TAKT Music"))
+                    .setTitle(obj.optString("title", "ReFourX Music"))
                     .setArtist(obj.optString("artist", ""));
                 String artwork = obj.optString("artworkUri", "");
                 if (!artwork.isEmpty()) {
@@ -136,6 +187,188 @@ public final class TaktPlaybackStore {
             return new SavedState(items, idx, posMs, repeat, shuffle);
         } catch (Throwable t) {
             Log.w(TAG, "Failed restoring native playback state", t);
+            return null;
+        }
+    }
+
+    public static void saveWidgetState(Context context, WidgetState state) {
+        if (context == null || state == null) return;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("trackId", state.trackId);
+            obj.put("title", state.title);
+            obj.put("artist", state.artist);
+            obj.put("artworkUrl", state.artworkUrl);
+            // Cap thumbnail base64 to ~96KB so SharedPreferences stays fast and memory-safe
+            String thumb = state.artworkThumbnailBase64 != null && state.artworkThumbnailBase64.length() <= 96_000
+                ? state.artworkThumbnailBase64
+                : "";
+            obj.put("artworkThumbnailBase64", thumb);
+            obj.put("isPlaying", state.isPlaying);
+            obj.put("isLiked", state.isLiked);
+            obj.put("activeLyricLine", state.activeLyricLine);
+            obj.put("prevLyricLine", state.prevLyricLine);
+            obj.put("nextLyricLine", state.nextLyricLine);
+            obj.put("accentHex", state.accentHex);
+            obj.put("auraRgb", state.auraRgb);
+            obj.put("voiceListening", state.voiceListening);
+            obj.put("updatedAt", state.updatedAt > 0 ? state.updatedAt : System.currentTimeMillis());
+
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_WIDGET_STATE_JSON, obj.toString()).apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed saving widget state", t);
+        }
+    }
+
+    public static void saveWidgetStateFromJson(Context context, JSONObject obj) {
+        if (context == null || obj == null) return;
+        WidgetState prev = loadWidgetState(context);
+        String trackId = obj.optString("trackId", "");
+        boolean sameTrack = !trackId.isEmpty() && prev != null && trackId.equals(prev.trackId);
+        String thumb = obj.optString("artworkThumbnailBase64", "");
+        if (thumb.isEmpty() && sameTrack && prev != null) {
+            thumb = prev.artworkThumbnailBase64;
+        }
+        WidgetState next = new WidgetState(
+            trackId,
+            obj.optString("title", "ReFourX Music"),
+            obj.optString("artist", "Siap diputar"),
+            obj.optString("artworkUrl", ""),
+            thumb,
+            obj.optBoolean("isPlaying", false),
+            obj.optBoolean("isLiked", false),
+            obj.optString("activeLyricLine", ""),
+            obj.optString("prevLyricLine", ""),
+            obj.optString("nextLyricLine", ""),
+            obj.optString("accentHex", "#C4F135"),
+            obj.optString("auraRgb", "196, 241, 53"),
+            obj.optBoolean("voiceListening", false),
+            obj.optLong("updatedAt", System.currentTimeMillis())
+        );
+        saveWidgetState(context, next);
+    }
+
+    public static WidgetState loadWidgetState(Context context) {
+        if (context == null) {
+            return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
+        }
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString(KEY_WIDGET_STATE_JSON, null);
+            if (raw == null || raw.isEmpty()) {
+                return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
+            }
+            JSONObject obj = new JSONObject(raw);
+            return new WidgetState(
+                obj.optString("trackId", ""),
+                obj.optString("title", "ReFourX Music"),
+                obj.optString("artist", "Siap diputar"),
+                obj.optString("artworkUrl", ""),
+                obj.optString("artworkThumbnailBase64", ""),
+                obj.optBoolean("isPlaying", false),
+                obj.optBoolean("isLiked", false),
+                obj.optString("activeLyricLine", ""),
+                obj.optString("prevLyricLine", ""),
+                obj.optString("nextLyricLine", ""),
+                obj.optString("accentHex", "#C4F135"),
+                obj.optString("auraRgb", "196, 241, 53"),
+                obj.optBoolean("voiceListening", false),
+                obj.optLong("updatedAt", 0L)
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed loading widget state", t);
+            return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
+        }
+    }
+
+    /**
+     * Event-driven merge directly from Media3 Player so widgets stay fresh even when JS is backgrounded.
+     */
+    public static void updateWidgetPlaybackMeta(Context context, Player player) {
+        if (context == null || player == null) return;
+        try {
+            WidgetState prev = loadWidgetState(context);
+            MediaItem item = player.getCurrentMediaItem();
+            if (item == null) {
+                saveWidgetState(context, new WidgetState(
+                    prev.trackId,
+                    prev.title,
+                    prev.artist,
+                    prev.artworkUrl,
+                    prev.artworkThumbnailBase64,
+                    player.isPlaying(),
+                    prev.isLiked,
+                    prev.activeLyricLine,
+                    prev.prevLyricLine,
+                    prev.nextLyricLine,
+                    prev.accentHex,
+                    prev.auraRgb,
+                    prev.voiceListening,
+                    System.currentTimeMillis()
+                ));
+                return;
+            }
+            MediaMetadata meta = item.mediaMetadata;
+            String mediaId = item.mediaId != null ? item.mediaId : "";
+            String title = meta.title != null && meta.title.length() > 0 ? meta.title.toString() : prev.title;
+            String artist = meta.artist != null ? meta.artist.toString() : prev.artist;
+            String artwork = meta.artworkUri != null ? meta.artworkUri.toString() : prev.artworkUrl;
+            boolean sameTrack = !mediaId.isEmpty() && mediaId.equals(prev.trackId);
+
+            saveWidgetState(context, new WidgetState(
+                mediaId,
+                title,
+                artist,
+                artwork,
+                sameTrack ? prev.artworkThumbnailBase64 : "",
+                player.isPlaying(),
+                sameTrack && prev.isLiked,
+                sameTrack ? prev.activeLyricLine : "",
+                sameTrack ? prev.prevLyricLine : "",
+                sameTrack ? prev.nextLyricLine : "",
+                prev.accentHex,
+                prev.auraRgb,
+                prev.voiceListening,
+                System.currentTimeMillis()
+            ));
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed updating widget playback metadata", t);
+        }
+    }
+
+    public static void savePendingWidgetAction(Context context, String action, String moodId) {
+        if (context == null || action == null || action.trim().isEmpty()) return;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("action", action.trim());
+            if (moodId != null && !moodId.trim().isEmpty()) {
+                obj.put("moodId", moodId.trim());
+            }
+            obj.put("timestamp", System.currentTimeMillis());
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PENDING_WIDGET_ACTION, obj.toString())
+                .apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed saving pending widget action", t);
+        }
+    }
+
+    public static String[] consumePendingWidgetAction(Context context) {
+        if (context == null) return null;
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString(KEY_PENDING_WIDGET_ACTION, null);
+            if (raw == null || raw.isEmpty()) return null;
+            prefs.edit().remove(KEY_PENDING_WIDGET_ACTION).apply();
+            JSONObject obj = new JSONObject(raw);
+            String action = obj.optString("action", "");
+            if (action.isEmpty()) return null;
+            String moodId = obj.optString("moodId", "");
+            return new String[]{ action, moodId };
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed consuming pending widget action", t);
             return null;
         }
     }

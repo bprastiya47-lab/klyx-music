@@ -19,6 +19,7 @@ const {
   isSafeExternalHttpsUrl,
   isValidIpcSender,
   isAllowedMediaCommand,
+  isAllowedWidgetAction,
   isValidTaktAuthCallbackUrl,
   extractTaktAuthUrlFromArgv,
   resolveLegacyUserDataPath,
@@ -52,8 +53,8 @@ const ERROR_PAGE_PATH = path.join(__dirname, 'error.html');
 
 function loadBrandConfig() {
   const fallback = {
-    name: 'KLYX',
-    fullName: 'KLYX Music',
+    name: 'ReFourX',
+    fullName: 'ReFourX Music',
     colors: { background: '#0B0F0C' },
   };
   try {
@@ -75,12 +76,16 @@ function loadBrandConfig() {
 const BRAND_CONFIG = loadBrandConfig();
 
 let mainWindow = null;
+let miniWidgetWindow = null;
 let tray = null;
 let serverHandle = null;
 let serverOrigin = '';
 let desktopToken = '';
 let isQuitting = false;
 let trayOnClose = true;
+let miniWidgetOpen = false;
+let miniWidgetOpacity = 0.94;
+let lastWidgetSnapshot = null;
 let webRequestHookInstalled = false;
 let pendingAuthCallbackUrl = extractTaktAuthUrlFromArgv(process.argv);
 let rendererAuthReady = false;
@@ -97,7 +102,7 @@ function dispatchAuthCallback(rawUrl) {
 }
 
 function registerAuthProtocolClients() {
-  for (const scheme of ['takt', 'klyx']) {
+  for (const scheme of ['takt', 'klyx', 'refourx']) {
     try {
       if (process.defaultApp && process.argv.length >= 2) {
         app.setAsDefaultProtocolClient(scheme, process.execPath, [path.resolve(process.argv[1])]);
@@ -127,8 +132,14 @@ function loadPrefs() {
     if (typeof parsed.trayOnClose === 'boolean') {
       trayOnClose = parsed.trayOnClose;
     }
+    if (typeof parsed.miniWidgetOpen === 'boolean') {
+      miniWidgetOpen = parsed.miniWidgetOpen;
+    }
+    if (typeof parsed.miniWidgetOpacity === 'number' && Number.isFinite(parsed.miniWidgetOpacity)) {
+      miniWidgetOpacity = Math.max(0.55, Math.min(1, parsed.miniWidgetOpacity));
+    }
   } catch {
-    // First run or unreadable prefs: keep default trayOnClose = true
+    // First run or unreadable prefs: keep defaults
   }
 }
 
@@ -136,7 +147,7 @@ function savePrefs() {
   try {
     fs.writeFileSync(
       getPrefsPath(),
-      JSON.stringify({ trayOnClose }, null, 2),
+      JSON.stringify({ trayOnClose, miniWidgetOpen, miniWidgetOpacity }, null, 2),
       'utf8'
     );
   } catch (err) {
@@ -243,6 +254,131 @@ async function stopInProcessServer() {
   }
 }
 
+function notifyMiniWidgetVisibility(isOpen) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('takt:mini-widget-visibility', Boolean(isOpen));
+  }
+}
+
+function dispatchWidgetActionToMain(payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  const action = String(payload.action || '').trim();
+  if (!isAllowedWidgetAction(action)) return false;
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const cleanPayload = {
+    action,
+    moodId: typeof payload.moodId === 'string' ? payload.moodId.slice(0, 32) : undefined,
+    source: typeof payload.source === 'string' ? payload.source.slice(0, 32) : 'electron_mini_widget',
+    timestamp: Date.now(),
+  };
+  mainWindow.webContents.send('takt:widget-action', cleanPayload);
+  return true;
+}
+
+function summonAssistantXFromShortcut() {
+  if (miniWidgetWindow && !miniWidgetWindow.isDestroyed() && miniWidgetWindow.isVisible()) {
+    miniWidgetWindow.show();
+    miniWidgetWindow.focus();
+  } else {
+    showMainWindow();
+  }
+  dispatchWidgetActionToMain({
+    action: 'ACTION_SUMMON_X',
+    source: 'global_shortcut',
+  });
+}
+
+function openMiniWidgetWindow() {
+  if (!serverOrigin) return false;
+  if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+    miniWidgetWindow.show();
+    miniWidgetWindow.focus();
+    miniWidgetOpen = true;
+    savePrefs();
+    notifyMiniWidgetVisibility(true);
+    return true;
+  }
+
+  miniWidgetWindow = new BrowserWindow({
+    width: 372,
+    height: 158,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    hasShadow: true,
+    show: false,
+    title: `${BRAND_CONFIG.name} Mini-Widget`,
+    icon: resolveIconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webviewTag: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  miniWidgetWindow.setAlwaysOnTop(true, 'floating');
+  try {
+    miniWidgetWindow.setOpacity(miniWidgetOpacity);
+  } catch {
+    // Opacity optional on some compositors
+  }
+
+  miniWidgetWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  miniWidgetWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  const guardMiniNav = (event, url) => {
+    if (!isSameOrigin(url, serverOrigin)) {
+      event.preventDefault();
+    }
+  };
+  miniWidgetWindow.webContents.on('will-navigate', guardMiniNav);
+  miniWidgetWindow.webContents.on('will-redirect', guardMiniNav);
+
+  miniWidgetWindow.once('ready-to-show', () => {
+    if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+      miniWidgetWindow.show();
+      if (lastWidgetSnapshot) {
+        miniWidgetWindow.webContents.send('takt:widget-state', lastWidgetSnapshot);
+      }
+    }
+  });
+
+  miniWidgetWindow.on('closed', () => {
+    miniWidgetWindow = null;
+    if (!isQuitting) {
+      miniWidgetOpen = false;
+      savePrefs();
+      notifyMiniWidgetVisibility(false);
+    }
+  });
+
+  miniWidgetOpen = true;
+  savePrefs();
+  notifyMiniWidgetVisibility(true);
+  miniWidgetWindow.loadURL(`${serverOrigin}/?mode=mini-widget`).catch((err) => {
+    writeLog('WARN', `Failed loading mini-widget URL: ${err.message}`);
+  });
+  return true;
+}
+
+function closeMiniWidgetWindow() {
+  miniWidgetOpen = false;
+  savePrefs();
+  if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+    miniWidgetWindow.close();
+  }
+  miniWidgetWindow = null;
+  notifyMiniWidgetVisibility(false);
+  return true;
+}
+
 function setupTray() {
   if (tray) return;
   const iconPath = resolveIconPath();
@@ -253,6 +389,17 @@ function setupTray() {
     tray.setToolTip(BRAND_CONFIG.fullName);
     const menu = Menu.buildFromTemplate([
       { label: `Buka ${BRAND_CONFIG.name}`, click: () => showMainWindow() },
+      {
+        label: 'Mini-Widget Melayang',
+        click: () => {
+          if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+            closeMiniWidgetWindow();
+          } else {
+            openMiniWidgetWindow();
+          }
+        },
+      },
+      { label: 'Panggil Asisten X (Ctrl+Shift+X)', click: () => summonAssistantXFromShortcut() },
       { type: 'separator' },
       { label: 'Putar / Jeda', click: () => sendMediaCommand('toggle') },
       { label: 'Lagu Berikutnya', click: () => sendMediaCommand('next') },
@@ -303,6 +450,12 @@ function registerMediaShortcuts() {
       writeLog('WARN', `Could not register shortcut ${accel}: ${err.message}`);
     }
   }
+  // Global Assistant X wake shortcut (Ctrl+Shift+X on Windows/Linux, Cmd+Shift+X on macOS)
+  try {
+    globalShortcut.register('CommandOrControl+Shift+X', () => summonAssistantXFromShortcut());
+  } catch (err) {
+    writeLog('WARN', `Could not register CommandOrControl+Shift+X shortcut: ${err.message}`);
+  }
 }
 
 function showMainWindow() {
@@ -317,6 +470,9 @@ async function loadAppOrError() {
   try {
     const handle = await startInProcessServer();
     await mainWindow.loadURL(handle.url);
+    if (miniWidgetOpen) {
+      openMiniWidgetWindow();
+    }
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     writeLog('ERROR', `Failed to boot ${BRAND_CONFIG.name} local server: ${reason}`);
@@ -508,6 +664,77 @@ if (!gotLock) {
     return enabled;
   });
 
+  // v10 Session 2: Event-driven Desktop Floating Mini-Widget IPC
+  ipcMain.handle('takt:widget-state-push', (event, snapshot) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    lastWidgetSnapshot = snapshot;
+    if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+      miniWidgetWindow.webContents.send('takt:widget-state', snapshot);
+    }
+    return true;
+  });
+
+  ipcMain.on('takt:widget-state-request', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) return;
+    if (lastWidgetSnapshot) {
+      event.sender.send('takt:widget-state', lastWidgetSnapshot);
+    }
+  });
+
+  ipcMain.handle('takt:mini-widget-set-open', (event, open) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    return open ? openMiniWidgetWindow() : closeMiniWidgetWindow();
+  });
+
+  ipcMain.handle('takt:mini-widget-get-open', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    return Boolean(miniWidgetWindow && !miniWidgetWindow.isDestroyed());
+  });
+
+  ipcMain.handle('takt:mini-widget-set-opacity', (event, opacity) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    const clamped = Math.max(0.55, Math.min(1, Number(opacity) || 0.94));
+    miniWidgetOpacity = clamped;
+    savePrefs();
+    if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+      try {
+        miniWidgetWindow.setOpacity(clamped);
+      } catch {
+        // Ignore on unsupported window managers
+      }
+    }
+    return clamped;
+  });
+
+  ipcMain.handle('takt:widget-action', (event, payload) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    if (payload && payload.action === 'ACTION_SUMMON_X') {
+      if (!miniWidgetWindow || miniWidgetWindow.isDestroyed()) {
+        showMainWindow();
+      }
+    }
+    return dispatchWidgetActionToMain(payload);
+  });
+
+  ipcMain.handle('takt:focus-main-window', (event) => {
+    if (!isValidIpcSender(event, serverOrigin, ERROR_PAGE_PATH, false)) {
+      throw new Error('Unauthorized IPC sender');
+    }
+    showMainWindow();
+    return true;
+  });
+
   // S15: Windows DPAPI encrypted OAuth token vault via electron.safeStorage
   const VAULT_PROVIDERS = new Set([
     'google',
@@ -649,10 +876,10 @@ if (!gotLock) {
           args: {
             pid: process.pid,
             activity: {
-              details: title || 'Mendengarkan KLYX',
-              state: artist ? `oleh ${artist}` : 'KLYX Music',
+              details: title || `Mendengarkan ${BRAND_CONFIG.name}`,
+              state: artist ? `oleh ${artist}` : BRAND_CONFIG.fullName,
               timestamps: remainingSec > 0 ? { start: nowSec, end: nowSec + Math.round(remainingSec) } : { start: nowSec },
-              assets: { large_text: 'KLYX Music' },
+              assets: { large_text: BRAND_CONFIG.fullName },
             },
           },
           nonce: `takt-${Date.now()}`,
@@ -782,7 +1009,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     loadPrefs();
-    writeLog('INFO', `KLYX Desktop v${app.getVersion()} starting`);
+    writeLog('INFO', `${BRAND_CONFIG.name} Desktop v${app.getVersion()} starting`);
     if (process.argv.includes('--smoke-test')) {
       try {
         const handle = await startInProcessServer();
@@ -806,6 +1033,10 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    if (miniWidgetWindow && !miniWidgetWindow.isDestroyed()) {
+      miniWidgetWindow.destroy();
+      miniWidgetWindow = null;
+    }
     globalShortcut.unregisterAll();
     stopInProcessServer();
   });

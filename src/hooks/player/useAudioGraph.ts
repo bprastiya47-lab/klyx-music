@@ -109,6 +109,22 @@ export function applyCrossfadeEnvelope(
   }
 }
 
+export const VOICE_DUCK_GAIN = 0.15;
+export const VOICE_DUCK_RAMP_SEC = 0.15;
+export const VOICE_RESTORE_RAMP_SEC = 0.22;
+
+/**
+ * Pure helper computing target linear gain and ramp duration for Voice Assistant "X" audio ducking.
+ */
+export function computeVoiceDuckingParams(ducked: boolean): {
+  targetGain: number;
+  rampSec: number;
+} {
+  return ducked
+    ? { targetGain: VOICE_DUCK_GAIN, rampSec: VOICE_DUCK_RAMP_SEC }
+    : { targetGain: 1.0, rampSec: VOICE_RESTORE_RAMP_SEC };
+}
+
 export interface UseAudioGraphParams {
   currentTrack: Track | null;
   isPlaying: boolean;
@@ -192,6 +208,11 @@ export function useAudioGraph({
   const captureDestCtxRef = useRef<AudioContext | null>(null);
   const boostGainNodeRef = useRef<BoosterGainNodeLike | null>(null);
   const boostLimiterNodeRef = useRef<BoosterCompressorNodeLike | null>(null);
+  const voiceDuckGainNodeRef = useRef<GainNode | null>(null);
+  const voiceDuckActiveRef = useRef<boolean>(false);
+  const preDuckHtmlVolumeRef = useRef<{ dsp: number; direct: number }>({ dsp: 1, direct: 1 });
+  const voiceDuckRafRef = useRef<number | null>(null);
+  const [voiceDuckingActive, setVoiceDuckingActive] = useState<boolean>(false);
 
   const eqEnabledRef = useRef(eqEnabled);
   const eqGainsRef = useRef(eqGains);
@@ -391,14 +412,19 @@ export function useAudioGraph({
       wetGain.connect(reverbSum);
 
       const tailInput: AudioNode = panner ? (reverbSum.connect(panner), panner) : reverbSum;
+      const voiceDuckGain = ctx.createGain();
+      voiceDuckGain.gain.value = voiceDuckActiveRef.current ? VOICE_DUCK_GAIN : 1;
+      tailInput.connect(voiceDuckGain);
+
       const boosterChain = attachBoosterChain(
         ctx,
-        tailInput,
+        voiceDuckGain,
         ctx.destination,
         boostPercentRef.current
       );
       boostGainNodeRef.current = boosterChain.gainNode;
       boostLimiterNodeRef.current = boosterChain.limiterNode;
+      voiceDuckGainNodeRef.current = voiceDuckGain;
       const meterAnalyser = boosterChain.meterAnalyser as unknown as AnalyserNode;
 
       audioCtxRef.current = ctx;
@@ -436,6 +462,7 @@ export function useAudioGraph({
       sourceNodeRef.current = null;
       filterNodesRef.current = [];
       analyserRef.current = null;
+      voiceDuckGainNodeRef.current = null;
     }
   }, []);
 
@@ -821,6 +848,97 @@ export function useAudioGraph({
     return saveDeviceEqProfile(activeAudioDeviceLabel, eq10GainsRef.current, boostPercentRef.current);
   }, [activeAudioDeviceLabel]);
 
+  // ReFourX v10: Smooth Smart Audio Ducking (15% in 150ms, restore to 100% in 220ms)
+  // Works on both WebAudio DSP graph and HTML5 direct elements across Bluetooth TWS, wired headsets & speakers.
+  const setVoiceAudioDucking = useCallback(
+    (ducked: boolean) => {
+      const wasDucked = voiceDuckActiveRef.current;
+      voiceDuckActiveRef.current = ducked;
+      setVoiceDuckingActive(ducked);
+
+      const { targetGain, rampSec } = computeVoiceDuckingParams(ducked);
+      const ctx = audioCtxRef.current;
+      const duckNode = voiceDuckGainNodeRef.current;
+
+      if (ctx && duckNode) {
+        try {
+          const now = ctx.currentTime;
+          const currentVal = duckNode.gain.value;
+          duckNode.gain.cancelScheduledValues(now);
+          duckNode.gain.setValueAtTime(currentVal, now);
+          duckNode.gain.linearRampToValueAtTime(targetGain, now + rampSec);
+        } catch {
+          duckNode.gain.value = targetGain;
+        }
+      }
+
+      // Also ramp HTML5 audio element volume for direct channel (or when WebAudio graph is not yet attached)
+      const targets: Array<{ key: 'dsp' | 'direct'; el: HTMLAudioElement }> = [];
+      if (directAudioRef.current) {
+        targets.push({ key: 'direct', el: directAudioRef.current });
+      }
+      if (dspAudioRef.current && (!ctx || !duckNode)) {
+        targets.push({ key: 'dsp', el: dspAudioRef.current });
+      }
+      if (targets.length === 0) return;
+
+      if (ducked && !wasDucked) {
+        for (const t of targets) {
+          preDuckHtmlVolumeRef.current[t.key] = Math.max(0.05, Math.min(1, t.el.volume));
+        }
+      }
+
+      if (voiceDuckRafRef.current !== null) {
+        cancelAnimationFrame(voiceDuckRafRef.current);
+        voiceDuckRafRef.current = null;
+      }
+
+      const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const durationMs = Math.max(60, rampSec * 1000);
+      const startVols = targets.map((t) => ({
+        ...t,
+        from: t.el.volume,
+        to: ducked
+          ? Math.max(0.02, preDuckHtmlVolumeRef.current[t.key] * VOICE_DUCK_GAIN)
+          : Math.max(0.05, Math.min(1, preDuckHtmlVolumeRef.current[t.key])),
+      }));
+
+      const step = (nowTs: number) => {
+        const elapsed = Math.max(0, nowTs - startTime);
+        const progress = Math.min(1, elapsed / durationMs);
+        for (const item of startVols) {
+          item.el.volume = Math.max(
+            0,
+            Math.min(1, item.from + (item.to - item.from) * progress)
+          );
+        }
+        if (progress < 1) {
+          voiceDuckRafRef.current = requestAnimationFrame(step);
+        } else {
+          voiceDuckRafRef.current = null;
+        }
+      };
+
+      if (typeof requestAnimationFrame === 'function') {
+        voiceDuckRafRef.current = requestAnimationFrame(step);
+      } else {
+        for (const item of startVols) {
+          item.el.volume = item.to;
+        }
+      }
+    },
+    [directAudioRef, dspAudioRef]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (voiceDuckRafRef.current !== null) {
+        cancelAnimationFrame(voiceDuckRafRef.current);
+        voiceDuckRafRef.current = null;
+      }
+    };
+  }, []);
+
   const boostUnsupportedReason = youtubeVideoActive
     ? 'Sumber YouTube IFrame dibatasi keamanan browser sehingga Volume Booster tidak bisa memproses audionya.'
     : nativeBoostUnsupported
@@ -849,6 +967,8 @@ export function useAudioGraph({
     setNightComfortActive,
     activeAudioDeviceLabel,
     saveCurrentDeviceEqProfile,
+    voiceDuckingActive,
+    setVoiceAudioDucking,
     ensureWebAudioGraph,
     closeAudioContext,
     syncDspProNodes,

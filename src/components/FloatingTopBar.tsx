@@ -152,7 +152,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
       ? [
           {
             id: 'cam',
-            label: 'KLYX Cam',
+            label: 'ReFourX Cam',
             icon: <Camera className="w-4 h-4 text-[#B8F21D]" />,
             onClick: onOpenCam,
           },
@@ -162,7 +162,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
       ? [
           {
             id: 'hub',
-            label: 'KLYX Hub',
+            label: 'ReFourX Hub',
             icon: <Command className="w-4 h-4 text-white/75" />,
             onClick: onOpenCommandPalette,
           },
@@ -200,7 +200,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            aria-label="Kembali ke Beranda KLYX"
+            aria-label="Kembali ke Beranda ReFourX"
             className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
           >
             <KlyxLogo compact />
@@ -211,7 +211,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
-                aria-label="Buka KLYX Hub"
+                aria-label="Buka ReFourX Hub"
                 className="w-9 h-9 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Command className="w-4 h-4" />
@@ -275,7 +275,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
 
       {/* DESKTOP TOP BAR (h-14: Quick Search + Category Pills + Profile Pill + Settings Gear) */}
       <header
-        aria-label="Bilah Atas KLYX"
+        aria-label="Bilah Atas ReFourX"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--klyx-bg-base, #0B0F0C) 88%, transparent)',
           borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
@@ -388,7 +388,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
 
       {/* DESKTOP COMPACT SIDEBAR (Fixed h-screen flex-col overflow-hidden, 228px expanded / 68px collapsed) */}
       <aside
-        aria-label="Studio Rail KLYX"
+        aria-label="Studio Rail ReFourX"
         className={`hidden md:flex fixed inset-y-0 left-0 z-30 h-screen bg-[#0B0B0B] border-r border-white/[0.07] flex-col overflow-hidden select-none transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[228px]'
         }`}
@@ -402,7 +402,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            aria-label="Kembali ke Beranda KLYX"
+            aria-label="Kembali ke Beranda ReFourX"
             className="flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
           >
             {sidebarCollapsed ? <KlyxMark size={24} /> : <KlyxLogo compact />}
@@ -421,7 +421,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onReplayIntro}
                 title="Putar ulang animasi intro"
-                aria-label="Putar ulang animasi intro KLYX"
+                aria-label="Putar ulang animasi intro ReFourX"
                 className="w-7 h-7 rounded-full hover:bg-white/[0.07] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />

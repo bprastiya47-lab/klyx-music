@@ -37,6 +37,7 @@ export interface UseMediaSessionSyncParams {
   setIsPlaying: (playing: boolean) => void;
   setCurrentTime: (pos: number) => void;
   setDuration: (dur: number) => void;
+  onVoiceAssistantTriggerRef?: MutableRefObject<(() => void) | null>;
 }
 
 export interface MediaSessionSyncControls {
@@ -75,6 +76,7 @@ export function useMediaSessionSync({
   setIsPlaying,
   setCurrentTime,
   setDuration,
+  onVoiceAssistantTriggerRef,
 }: UseMediaSessionSyncParams): MediaSessionSyncControls {
   const syncMediaSessionPosition = useCallback(
     (overridePos?: number, overrideDur?: number) => {
@@ -138,10 +140,42 @@ export function useMediaSessionSync({
     stopPlaybackFnRef,
   ]);
 
-  // Hardware media key listeners (MediaPlayPause / MediaTrackNext / MediaTrackPrevious / MediaStop)
+  // Hardware media key & TWS / wired headset assistant trigger listeners
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let lastPlayPauseTapAt = 0;
+
     const onHardwareMediaKey = (e: KeyboardEvent) => {
+      // Dedicated Bluetooth TWS / wired headset assistant button keys
+      if (
+        e.key === 'HeadsetHook' ||
+        e.key === 'LaunchAssistant' ||
+        e.key === 'VoiceDial' ||
+        e.key === 'MicrophoneToggle'
+      ) {
+        if (onVoiceAssistantTriggerRef?.current) {
+          e.preventDefault();
+          onVoiceAssistantTriggerRef.current();
+        }
+        return;
+      }
+
+      // Keyboard quick-summon Alt+X or Ctrl+Shift+X / Cmd+Shift+X (skip when typing inside an input/textarea)
+      const isAltX = e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'x';
+      const isCtrlShiftX = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'x';
+      if (isAltX || isCtrlShiftX) {
+        const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+        const isEditable =
+          tag === 'input' ||
+          tag === 'textarea' ||
+          (e.target as HTMLElement | null)?.isContentEditable;
+        if (!isEditable && onVoiceAssistantTriggerRef?.current) {
+          e.preventDefault();
+          onVoiceAssistantTriggerRef.current();
+          return;
+        }
+      }
+
       if (
         e.key !== 'MediaPlayPause' &&
         e.key !== 'MediaTrackNext' &&
@@ -150,6 +184,23 @@ export function useMediaSessionSync({
       ) {
         return;
       }
+
+      if (e.key === 'MediaPlayPause') {
+        const now = Date.now();
+        // Rapid double-tap (<=360ms) on single-button TWS / wired earphone invokes Assistant X
+        if (now - lastPlayPauseTapAt <= 360 && onVoiceAssistantTriggerRef?.current) {
+          lastPlayPauseTapAt = 0;
+          e.preventDefault();
+          // Restore playback state that first tap toggled, then open Voice X (which ducks to 15%)
+          if (activeTrackRef.current && !isPlayingRef.current) {
+            playPlaybackFnRef.current();
+          }
+          onVoiceAssistantTriggerRef.current();
+          return;
+        }
+        lastPlayPauseTapAt = now;
+      }
+
       if (!activeTrackRef.current) return;
       e.preventDefault();
       if (e.key === 'MediaPlayPause') {
@@ -169,6 +220,7 @@ export function useMediaSessionSync({
     activeTrackRef,
     isPlayingRef,
     nextTrackFnRef,
+    onVoiceAssistantTriggerRef,
     pausePlaybackFnRef,
     playPlaybackFnRef,
     prevTrackFnRef,

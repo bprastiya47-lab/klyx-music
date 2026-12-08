@@ -1,11 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none" role="img" aria-label="KLYX">
-  <!-- Geometric K (custom vector paths, no external font) -->
-  <path d="M8 8H16V21.5L31 8H42L24.5 23.6L43 40H31.8L16 25.8V40H8V8Z" fill="#F5F7F2" />
-  <!-- Geometric L -->
-  <path d="M56 8H64V33H86V40H56V8Z" fill="#F5F7F2" />
-  <!-- Geometric Y -->
-  <path d="M98 8H107.2L118 22.8L128.8 8H138L122 29.2V40H114V29.2L98 8Z" fill="#F5F7F2" />
-  <!-- Waveform X: two crossing audio-wave strokes -->
-  <path d="M154 10C164 10 169 20 179 24C189 28 194 38 204 38" stroke="#C4F135" stroke-width="6.5" stroke-linecap="round" />
-  <path d="M204 10C194 10 189 20 179 24C169 28 164 38 154 38" stroke="#F5F7F2" stroke-width="6.5" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 48" fill="none" role="img" aria-label="ReFourX">
+  <text x="4" y="36" fill="#F4F7F4" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.035em">ReFour</text>
+  <polygon points="196,40 227,8 239,8 208,40" fill="#F4F7F4" />
+  <polygon points="196,8 208,8 239,40 227,40" fill="#C4F135" />
 </svg>

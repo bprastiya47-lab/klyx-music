@@ -1,0 +1,210 @@
+package __TAKT_PACKAGE__.widgets;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.util.Base64;
+import android.util.Log;
+import android.widget.RemoteViews;
+import __TAKT_PACKAGE__.MainActivity;
+import __TAKT_PACKAGE__.R;
+import __TAKT_PACKAGE__.TaktPlaybackService;
+import __TAKT_PACKAGE__.TaktPlaybackStore;
+
+/**
+ * Shared event-driven helper for all ReFourX Android home-screen widgets.
+ * Handles safe 128px thumbnail decoding, aura tinting, immutable PendingIntents,
+ * and cross-widget refresh broadcasts with zero background polling.
+ */
+public final class ReFourXWidgetHelper {
+    private static final String TAG = "ReFourXWidget";
+    public static final String BROADCAST_TRANSPORT_ACTION = "id.my.ohternyatapedia.takt.WIDGET_TRANSPORT";
+    public static final String EXTRA_TRANSPORT_CMD = "transport_cmd";
+
+    private ReFourXWidgetHelper() {}
+
+    public static void broadcastRefreshAll(Context context) {
+        if (context == null) return;
+        try {
+            Context appCtx = context.getApplicationContext();
+            AppWidgetManager mgr = AppWidgetManager.getInstance(appCtx);
+            if (mgr == null) return;
+
+            TaktPlaybackStore.WidgetState state = TaktPlaybackStore.loadWidgetState(appCtx);
+
+            int[] playerIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXPlayerWidget.class));
+            if (playerIds != null && playerIds.length > 0) {
+                for (int id : playerIds) {
+                    ReFourXPlayerWidget.updateAppWidget(appCtx, mgr, id, state);
+                }
+            }
+
+            int[] lyricsIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXLyricsWidget.class));
+            if (lyricsIds != null && lyricsIds.length > 0) {
+                for (int id : lyricsIds) {
+                    ReFourXLyricsWidget.updateAppWidget(appCtx, mgr, id, state);
+                }
+            }
+
+            int[] moodIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXQuickMoodWidget.class));
+            if (moodIds != null && moodIds.length > 0) {
+                for (int id : moodIds) {
+                    ReFourXQuickMoodWidget.updateAppWidget(appCtx, mgr, id, state);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed refreshing ReFourX widgets", t);
+        }
+    }
+
+    public static PendingIntent createOpenAppPendingIntent(Context context, int requestCode) {
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, requestCode, intent, immutableFlags());
+    }
+
+    public static PendingIntent createActivityActionPendingIntent(
+        Context context,
+        int requestCode,
+        String action,
+        String moodId
+    ) {
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        intent.putExtra(MainActivity.EXTRA_WIDGET_ACTION, action);
+        if (moodId != null && !moodId.isEmpty()) {
+            intent.putExtra(MainActivity.EXTRA_WIDGET_MOOD, moodId);
+        }
+        Uri.Builder uri = new Uri.Builder()
+            .scheme("refourx")
+            .authority("widget")
+            .appendQueryParameter("action", action);
+        if (moodId != null && !moodId.isEmpty()) {
+            uri.appendQueryParameter("mood", moodId);
+        }
+        intent.setData(uri.build());
+        return PendingIntent.getActivity(context, requestCode, intent, immutableFlags());
+    }
+
+    public static PendingIntent createTransportPendingIntent(
+        Context context,
+        int requestCode,
+        String transportAction
+    ) {
+        Intent intent = new Intent(context, ReFourXPlayerWidget.class);
+        intent.setAction(BROADCAST_TRANSPORT_ACTION);
+        intent.putExtra(EXTRA_TRANSPORT_CMD, transportAction);
+        return PendingIntent.getBroadcast(context, requestCode, intent, immutableFlags());
+    }
+
+    public static void executeTransportCommand(Context context, String transportAction) {
+        if (context == null || transportAction == null) return;
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc != null) {
+            Intent svcIntent = new Intent(context, TaktPlaybackService.class);
+            if ("ACTION_PREV".equals(transportAction)) {
+                svcIntent.setAction(TaktPlaybackService.ACTION_WIDGET_PREV);
+            } else if ("ACTION_NEXT".equals(transportAction)) {
+                svcIntent.setAction(TaktPlaybackService.ACTION_WIDGET_NEXT);
+            } else {
+                svcIntent.setAction(TaktPlaybackService.ACTION_WIDGET_PLAY_PAUSE);
+            }
+            try {
+                context.startService(svcIntent);
+                return;
+            } catch (Throwable t) {
+                Log.w(TAG, "Background service transport start skipped, falling back to MainActivity", t);
+            }
+        }
+        // Cold-start safe fallback: wake MainActivity with allowlisted widget action
+        try {
+            Intent launch = new Intent(context, MainActivity.class);
+            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            launch.putExtra(MainActivity.EXTRA_WIDGET_ACTION, transportAction);
+            context.startActivity(launch);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed launching MainActivity for widget command", t);
+        }
+    }
+
+    public static void bindCoverArt(RemoteViews views, int imageViewId, String base64Thumb) {
+        Bitmap bmp = decodeThumbnailSafe(base64Thumb);
+        if (bmp != null) {
+            views.setImageViewBitmap(imageViewId, bmp);
+        } else {
+            views.setImageViewResource(imageViewId, R.drawable.ic_launcher_foreground);
+        }
+    }
+
+    public static Bitmap decodeThumbnailSafe(String base64) {
+        if (base64 == null || base64.trim().isEmpty()) return null;
+        try {
+            String raw = base64.trim();
+            int commaIdx = raw.indexOf(',');
+            if (commaIdx >= 0) {
+                raw = raw.substring(commaIdx + 1);
+            }
+            byte[] bytes = Base64.decode(raw, Base64.DEFAULT);
+            if (bytes == null || bytes.length == 0 || bytes.length > 120_000) {
+                return null;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+        } catch (Throwable t) {
+            Log.w(TAG, "Widget thumbnail decode skipped", t);
+            return null;
+        }
+    }
+
+    public static int parseSafeColor(String hex, int fallbackColor) {
+        if (hex == null || !hex.startsWith("#")) return fallbackColor;
+        try {
+            return Color.parseColor(hex.trim());
+        } catch (Throwable ignored) {
+            return fallbackColor;
+        }
+    }
+
+    public static int buildSoftAuraTintColor(String auraRgb, String accentHex) {
+        try {
+            if (auraRgb != null && auraRgb.contains(",")) {
+                String[] parts = auraRgb.split(",");
+                if (parts.length == 3) {
+                    int r = clampByte(Integer.parseInt(parts[0].trim()));
+                    int g = clampByte(Integer.parseInt(parts[1].trim()));
+                    int b = clampByte(Integer.parseInt(parts[2].trim()));
+                    // Subtle tinted dark obsidian overlay (24% tint strength for legible white typography)
+                    int baseR = 11 + (int) ((r - 11) * 0.24f);
+                    int baseG = 15 + (int) ((g - 15) * 0.24f);
+                    int baseB = 12 + (int) ((b - 12) * 0.24f);
+                    return Color.rgb(clampByte(baseR), clampByte(baseG), clampByte(baseB));
+                }
+            }
+        } catch (Throwable ignored) {}
+        int parsed = parseSafeColor(accentHex, Color.rgb(196, 241, 53));
+        int baseR = 11 + (int) ((Color.red(parsed) - 11) * 0.22f);
+        int baseG = 15 + (int) ((Color.green(parsed) - 15) * 0.22f);
+        int baseB = 12 + (int) ((Color.blue(parsed) - 12) * 0.22f);
+        return Color.rgb(clampByte(baseR), clampByte(baseG), clampByte(baseB));
+    }
+
+    private static int clampByte(int v) {
+        return Math.max(0, Math.min(255, v));
+    }
+
+    private static int immutableFlags() {
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return flags;
+    }
+}

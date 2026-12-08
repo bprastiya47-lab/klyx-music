@@ -1,21 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" fill="none" role="img" aria-label="KLYX">
-  <!-- 4-column sharp-cornered #B8F21D K-equalizer mark -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 64" fill="none" role="img" aria-label="ReFourX">
   <g transform="translate(6, 6) scale(0.1015625)">
-    <rect width="512" height="512" rx="112" fill="#060606" />
-    <rect x="64" y="72" width="72" height="368" fill="#B8F21D" />
-    <rect x="166" y="180" width="72" height="68" fill="#B8F21D" />
-    <rect x="166" y="264" width="72" height="68" fill="#B8F21D" />
-    <rect x="268" y="126" width="72" height="96" fill="#B8F21D" />
-    <rect x="268" y="290" width="72" height="96" fill="#B8F21D" />
-    <rect x="370" y="72" width="72" height="114" fill="#B8F21D" />
-    <rect x="370" y="326" width="72" height="114" fill="#B8F21D" />
+    <rect width="512" height="512" rx="112" fill="#0B0F0C" />
+    <polygon points="104,408 324,104 408,104 188,408" fill="#F4F7F4" />
+    <polygon points="94,104 198,104 418,408 314,408" fill="#0B0F0C" />
+    <polygon points="104,104 188,104 408,408 324,408" fill="#C4F135" />
   </g>
-  <!-- Wide geometric white K L Y + two-tone X (#B8F21D + #FFFFFF) -->
-  <g transform="translate(74, 8)">
-    <path d="M4 8H13.5V21.5L32.5 8H45.5L24.5 23.2L46.5 40H33.2L13.5 25.4V40H4V8Z" fill="#FFFFFF" />
-    <path d="M58 8H67.5V32H96V40H58V8Z" fill="#FFFFFF" />
-    <path d="M106 8H117.5L133 23.4L148.5 8H160L137.8 29.8V40H128.2V29.8L106 8Z" fill="#FFFFFF" />
-    <polygon points="172,40 182.5,40 216,8 205.5,8" fill="#FFFFFF" />
-    <polygon points="172,8 182.5,8 216,40 205.5,40" fill="#B8F21D" />
+  <g transform="translate(72, 8)">
+    <text x="0" y="36" fill="#F4F7F4" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.035em">ReFour</text>
+    <polygon points="194,40 225,8 237,8 206,40" fill="#F4F7F4" />
+    <polygon points="194,8 206,8 237,40 225,40" fill="#C4F135" />
   </g>
 </svg>

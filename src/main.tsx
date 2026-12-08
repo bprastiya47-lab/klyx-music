@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { DesktopMiniWidget } from './components/DesktopMiniWidget.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import {
   cleanupLegacyCachesOnStartup,
@@ -13,6 +14,9 @@ const isNativeCapacitor = Capacitor.isNativePlatform();
 const isElectronDesktop =
   typeof window !== 'undefined' &&
   Boolean((window as unknown as { taktDesktop?: unknown }).taktDesktop);
+const isStandaloneMiniWidget =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('mode') === 'mini-widget';
 
 if (isNativeCapacitor || isElectronDesktop) {
   // CRITICAL APK FIX: Never run a PWA Service Worker inside Capacitor/Electron native shells.
@@ -24,7 +28,7 @@ if (isNativeCapacitor || isElectronDesktop) {
       .catch(() => {});
   }
   void purgeStaleWorkboxCaches();
-} else {
+} else if (!isStandaloneMiniWidget) {
   // Asynchronously purge legacy `takt` caches and outdated workbox precache buckets on web startup
   // without blocking initial render, interrupting active playback, or triggering a jarring reload.
   void cleanupLegacyCachesOnStartup();
@@ -68,6 +72,6 @@ if (isNativeCapacitor || isElectronDesktop) {
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <App />
+    {isStandaloneMiniWidget ? <DesktopMiniWidget mode="electron-window" /> : <App />}
   </ErrorBoundary>
 );

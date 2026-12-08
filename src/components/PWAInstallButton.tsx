@@ -33,7 +33,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         }
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>Install KLYX</span>
+        <span>Install ReFourX</span>
       </button>
     );
   }
@@ -76,7 +76,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     id="takt-install-guide-title"
                     className="font-display text-2xl font-semibold tracking-tight text-white"
                   >
-                    Pasang KLYX
+                    Pasang ReFourX
                   </h3>
                   <p className="mt-1 text-xs text-white/60">
                     Akses Offline Deck instan dari layar utama perangkat.
@@ -114,7 +114,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     <li className="flex items-start gap-3">
                       <span className="font-mono text-xs text-[var(--takt-accent)] pt-0.5">03</span>
                       <span>
-                        Ketuk <strong className="text-white">Tambah</strong> untuk membuka KLYX
+                        Ketuk <strong className="text-white">Tambah</strong> untuk membuka ReFourX
                         dalam mode layar penuh.
                       </span>
                     </li>
@@ -126,7 +126,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                       <span>
                         Buka menu browser lalu pilih{' '}
                         <strong className="text-white">
-                          Install KLYX / Tambahkan ke Layar Utama
+                          Install ReFourX / Tambahkan ke Layar Utama
                         </strong>
                         .
                       </span>

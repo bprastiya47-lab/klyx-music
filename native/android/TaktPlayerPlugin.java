@@ -105,6 +105,56 @@ public class TaktPlayerPlugin extends Plugin {
         plugin.emitOrBufferEvent("permission", payload);
     }
 
+    public static void dispatchWidgetAction(String action, @Nullable String moodId) {
+        if (action == null || action.trim().isEmpty()) return;
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("action", action.trim());
+        if (moodId != null && !moodId.trim().isEmpty()) {
+            payload.put("moodId", moodId.trim());
+        }
+        payload.put("source", "android_widget");
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("widgetAction", payload);
+    }
+
+    public static void dispatchNativeVoiceCommand(
+        String rawTranscript,
+        String commandType,
+        String query,
+        String language,
+        boolean handledNatively
+    ) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("rawTranscript", rawTranscript != null ? rawTranscript : "");
+        payload.put("commandType", commandType != null ? commandType : "delegate");
+        payload.put("query", query != null ? query : "");
+        payload.put("language", language != null ? language : "id-ID");
+        payload.put("handledNatively", handledNatively);
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("nativeVoiceCommand", payload);
+    }
+
+    public static void dispatchNativeVoiceStatus(
+        boolean standbyRunning,
+        boolean listening,
+        String audioRoute,
+        String phase
+    ) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("standbyRunning", standbyRunning);
+        payload.put("listening", listening);
+        payload.put("audioRoute", audioRoute != null ? audioRoute : "speaker");
+        payload.put("phase", phase != null ? phase : "idle");
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("nativeVoiceStatus", payload);
+    }
+
     @Override
     public void load() {
         activeInstance = this;
@@ -1368,6 +1418,147 @@ public class TaktPlayerPlugin extends Plugin {
         out.put("maxMillibels", TaktBoostMapper.MAX_GAIN_MILLIBELS);
         out.put("currentPercent", svc != null ? svc.getLastBoostPercent() : TaktBoostMapper.MIN_PERCENT);
         call.resolve(out);
+    }
+
+    @PluginMethod
+    public void updateWidgetState(PluginCall call) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("trackId", call.getString("trackId", ""));
+            payload.put("title", call.getString("title", "ReFourX Music"));
+            payload.put("artist", call.getString("artist", "Siap diputar"));
+            payload.put("artworkUrl", call.getString("artworkUrl", ""));
+            payload.put("artworkThumbnailBase64", call.getString("artworkThumbnailBase64", ""));
+            payload.put("isPlaying", Boolean.TRUE.equals(call.getBoolean("isPlaying", false)));
+            payload.put("isLiked", Boolean.TRUE.equals(call.getBoolean("isLiked", false)));
+            payload.put("activeLyricLine", call.getString("activeLyricLine", ""));
+            payload.put("prevLyricLine", call.getString("prevLyricLine", ""));
+            payload.put("nextLyricLine", call.getString("nextLyricLine", ""));
+            payload.put("accentHex", call.getString("accentHex", "#C4F135"));
+            payload.put("auraRgb", call.getString("auraRgb", "196, 241, 53"));
+            payload.put("voiceListening", Boolean.TRUE.equals(call.getBoolean("voiceListening", false)));
+            payload.put("updatedAt", System.currentTimeMillis());
+
+            TaktPlaybackStore.saveWidgetStateFromJson(getContext(), payload);
+            __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(getContext());
+
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "updateWidgetState failed", t);
+            call.reject("WIDGET_UPDATE_FAILED", t.getMessage() != null ? t.getMessage() : "Widget update failed");
+        }
+    }
+
+    @PluginMethod
+    public void consumePendingWidgetAction(PluginCall call) {
+        try {
+            String[] pending = TaktPlaybackStore.consumePendingWidgetAction(getContext());
+            JSObject out = new JSObject();
+            if (pending != null && pending.length >= 1 && pending[0] != null && !pending[0].isEmpty()) {
+                out.put("action", pending[0]);
+                if (pending.length >= 2 && pending[1] != null && !pending[1].isEmpty()) {
+                    out.put("moodId", pending[1]);
+                }
+            }
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "consumePendingWidgetAction failed", t);
+            call.resolve(new JSObject());
+        }
+    }
+
+    @PluginMethod
+    public void startScreenOffVoiceStandby(PluginCall call) {
+        try {
+            String language = call.getString("language", "id-ID");
+            Context ctx = getContext();
+            boolean hasMic = ReFourXVoiceService.hasRecordAudioPermission(ctx);
+            if (!hasMic) {
+                Activity act = getActivity();
+                if (act instanceof MainActivity) {
+                    ((MainActivity) act).requestVoiceStandbyPermission(language);
+                }
+                JSObject out = new JSObject();
+                out.put("started", false);
+                out.put("permissionRequested", true);
+                out.put("hasMicPermission", false);
+                out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
+                call.resolve(out);
+                return;
+            }
+            boolean started = ReFourXVoiceService.startStandby(ctx, language);
+            JSObject out = new JSObject();
+            out.put("started", started);
+            out.put("permissionRequested", false);
+            out.put("hasMicPermission", true);
+            out.put("standbyRunning", started || ReFourXVoiceService.isStandbyRunning());
+            out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "startScreenOffVoiceStandby failed", t);
+            call.reject("VOICE_STANDBY_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal mengaktifkan siaga suara layar mati.");
+        }
+    }
+
+    @PluginMethod
+    public void stopScreenOffVoiceStandby(PluginCall call) {
+        try {
+            ReFourXVoiceService.stopStandby(getContext());
+            JSObject out = new JSObject();
+            out.put("stopped", true);
+            out.put("standbyRunning", false);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "stopScreenOffVoiceStandby failed", t);
+            call.reject("VOICE_STOP_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal menghentikan siaga suara layar mati.");
+        }
+    }
+
+    @PluginMethod
+    public void triggerNativeVoiceListening(PluginCall call) {
+        try {
+            String source = call.getString("source", "js_trigger");
+            Context ctx = getContext();
+            if (!ReFourXVoiceService.hasRecordAudioPermission(ctx)) {
+                Activity act = getActivity();
+                if (act instanceof MainActivity) {
+                    ((MainActivity) act).requestVoiceStandbyPermission(call.getString("language", "id-ID"));
+                }
+                JSObject out = new JSObject();
+                out.put("triggered", false);
+                out.put("permissionRequested", true);
+                call.resolve(out);
+                return;
+            }
+            boolean ok = ReFourXVoiceService.triggerActiveListening(ctx, source);
+            JSObject out = new JSObject();
+            out.put("triggered", ok);
+            out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "triggerNativeVoiceListening failed", t);
+            call.reject("VOICE_TRIGGER_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal memulai pendengaran suara native.");
+        }
+    }
+
+    @PluginMethod
+    public void getScreenOffVoiceStatus(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            JSObject out = new JSObject();
+            out.put("supported", true);
+            out.put("standbyEnabled", ReFourXVoiceService.isStandbyPreferenceEnabled(ctx));
+            out.put("standbyRunning", ReFourXVoiceService.isStandbyRunning());
+            out.put("listening", ReFourXVoiceService.isCurrentlyListening());
+            out.put("hasMicPermission", ReFourXVoiceService.hasRecordAudioPermission(ctx));
+            out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "getScreenOffVoiceStatus failed", t);
+            call.resolve(new JSObject());
+        }
     }
 
     @Override

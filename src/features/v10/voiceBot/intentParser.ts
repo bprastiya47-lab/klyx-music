@@ -1,0 +1,297 @@
+export type VoiceCommandLanguage = 'id-ID' | 'en-US';
+
+export type VoiceIntentType =
+  | 'next'
+  | 'prev'
+  | 'repeat_track'
+  | 'pause'
+  | 'play'
+  | 'volume_up'
+  | 'volume_down'
+  | 'volume_mute'
+  | 'like'
+  | 'block'
+  | 'identify_current'
+  | 'play_song'
+  | 'search'
+  | 'play_playlist'
+  | 'play_mood'
+  | 'wake_only'
+  | 'unknown';
+
+export interface ParsedVoiceIntent {
+  type: VoiceIntentType;
+  language: VoiceCommandLanguage;
+  rawTranscript: string;
+  cleanedCommand: string;
+  hadWakeWord: boolean;
+  query?: string;
+  playlistName?: string;
+  moodKey?: 'santai' | 'semangat' | 'fokus' | 'galau' | 'tidur' | 'pesta';
+  moodQuery?: string;
+  isOfflineCapable: boolean;
+}
+
+const WAKE_WORD_PREFIX_RE =
+  /^\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\s*[,:]?\s*(?:x|eks|ex)\b|(?:x|eks)\s*[,:]\s*|(?:x|eks)\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|ulang|pause|berhenti|jeda|stop|play|putar|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|search|find)\b))/i;
+
+const STANDALONE_WAKE_RE =
+  /^\s*(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay)\s*[,:]?\s*(?:x|eks|ex)\s*[!.,?]*$/i;
+
+const INDONESIAN_HINT_RE =
+  /\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favoritkan|suka|blokir|ini|apa|cari|carikan|berjudul|santai|semangat|fokus|galau|tidur|pesta)\b/i;
+
+const ENGLISH_HINT_RE =
+  /\b(hello|hey|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|unmute|like|favorite|block|what|song|playing|search|find|titled|playlist|chill|focus|energetic|workout|sad|sleep|party)\b/i;
+
+const MOOD_PRESET_MAP: Record<
+  string,
+  { key: 'santai' | 'semangat' | 'fokus' | 'galau' | 'tidur' | 'pesta'; query: string }
+> = {
+  santai: { key: 'santai', query: 'chill pop indie rnb acoustic relaxing' },
+  chill: { key: 'santai', query: 'chill pop indie rnb acoustic relaxing' },
+  relax: { key: 'santai', query: 'chill pop indie rnb acoustic relaxing' },
+  semangat: { key: 'semangat', query: 'energetic upbeat workout pop electronic hits' },
+  energetic: { key: 'semangat', query: 'energetic upbeat workout pop electronic hits' },
+  workout: { key: 'semangat', query: 'energetic upbeat workout pop electronic hits' },
+  olahraga: { key: 'semangat', query: 'energetic upbeat workout pop electronic hits' },
+  fokus: { key: 'fokus', query: 'lofi instrumental study focus deep work beats' },
+  focus: { key: 'fokus', query: 'lofi instrumental study focus deep work beats' },
+  study: { key: 'fokus', query: 'lofi instrumental study focus deep work beats' },
+  galau: { key: 'galau', query: 'lagu galau sedih pop indonesia ballad' },
+  sad: { key: 'galau', query: 'sad acoustic emotional pop ballads' },
+  tidur: { key: 'tidur', query: 'soft calm piano ambient sleep music' },
+  sleep: { key: 'tidur', query: 'soft calm piano ambient sleep music' },
+  pesta: { key: 'pesta', query: 'party club dance remix hits' },
+  party: { key: 'pesta', query: 'party club dance remix hits' },
+};
+
+export function hasWakeWord(transcript: string): boolean {
+  const clean = (transcript || '').trim();
+  if (!clean) return false;
+  return STANDALONE_WAKE_RE.test(clean) || WAKE_WORD_PREFIX_RE.test(clean);
+}
+
+export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest: string } {
+  const clean = (transcript || '').trim();
+  if (!clean) return { hadWakeWord: false, rest: '' };
+  if (STANDALONE_WAKE_RE.test(clean)) {
+    return { hadWakeWord: true, rest: '' };
+  }
+  if (WAKE_WORD_PREFIX_RE.test(clean)) {
+    const rest = clean
+      .replace(WAKE_WORD_PREFIX_RE, '')
+      .replace(/^[\s,.:;!?-]+/, '')
+      .trim();
+    return { hadWakeWord: true, rest };
+  }
+  return { hadWakeWord: false, rest: clean };
+}
+
+export function detectCommandLanguage(transcript: string): VoiceCommandLanguage {
+  const text = (transcript || '').trim();
+  if (!text) return 'id-ID';
+  const idMatches = text.match(new RegExp(INDONESIAN_HINT_RE.source, 'gi'))?.length ?? 0;
+  const enMatches = text.match(new RegExp(ENGLISH_HINT_RE.source, 'gi'))?.length ?? 0;
+  if (enMatches > idMatches) return 'en-US';
+  return 'id-ID';
+}
+
+function cleanTargetQuery(raw: string): string {
+  return (raw || '')
+    .replace(/^(?:berjudul|judul|titled|called|named|tentang|oleh)\s+/i, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/[.?!]+$/, '')
+    .trim();
+}
+
+/**
+ * Deterministic bilingual Indonesian + English intent parser for hands-free assistant "X".
+ * Supports instant offline playback/blocker controls and online search/playlist/mood requests.
+ */
+export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
+  const trimmed = (rawTranscript || '').trim();
+  const language = detectCommandLanguage(trimmed);
+  const { hadWakeWord, rest } = stripWakeWord(trimmed);
+  const cmd = rest.replace(/\s+/g, ' ').trim();
+  const lower = cmd.toLowerCase();
+
+  const base = {
+    language,
+    rawTranscript: trimmed,
+    cleanedCommand: cmd,
+    hadWakeWord,
+  };
+
+  if (!cmd) {
+    return {
+      ...base,
+      type: hadWakeWord ? 'wake_only' : 'unknown',
+      isOfflineCapable: true,
+    };
+  }
+
+  // 1. Block current song + duplicates & skip
+  if (
+    /^(?:blokir(?:\s+lagu(?:\s+ini)?)?|block(?:\s+this)?\s+song|block\s+track|jangan\s+putar\s+lagu\s+ini|jangan\s+putar\s+lagi)$/i.test(
+      lower
+    ) ||
+    /\b(?:blokir\s+lagu|block\s+this\s+song)\b/i.test(lower)
+  ) {
+    return { ...base, type: 'block', isOfflineCapable: true };
+  }
+
+  // 2. Identify currently playing song
+  if (
+    /\b(?:ini\s+lagu\s+apa|lagu\s+apa\s+ini|judul\s+lagu\s+ini|siapa\s+penyanyi(?:nya)?|what\s+song\s+is\s+this|what'?s\s+playing|what\s+is\s+playing|who\s+sings\s+this)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'identify_current', isOfflineCapable: true };
+  }
+
+  // 3. Favorite / Like current song
+  if (
+    /^(?:favorit(?:kan)?(?:\s+lagu(?:\s+ini)?)?|suka(?:i)?(?:\s+lagu(?:\s+ini)?)?|like(?:\s+this\s+song)?|favorite(?:\s+this\s+song)?|tambah(?:kan)?\s+ke\s+favorit)$/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'like', isOfflineCapable: true };
+  }
+
+  // 4. Volume controls
+  if (
+    /\b(?:mute|unmute|bisukan|matikan\s+suara|senyap)\b/i.test(lower)
+  ) {
+    return { ...base, type: 'volume_mute', isOfflineCapable: true };
+  }
+  if (
+    /\b(?:volume\s+(?:naik|up|tinggi|tambah|besar)|naikkan\s+volume|besarkan\s+(?:volume|suara)|keraskan(?:\s+suara)?|louder|turn\s+(?:it\s+)?up)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'volume_up', isOfflineCapable: true };
+  }
+  if (
+    /\b(?:volume\s+(?:turun|down|rendah|kurang|kecil)|turunkan\s+volume|kecilkan\s+(?:volume|suara)|pelankan(?:\s+suara)?|quieter|softer|turn\s+(?:it\s+)?down)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'volume_down', isOfflineCapable: true };
+  }
+
+  // 5. Repeat / Restart current song
+  if (
+    /^(?:ulang(?:\s+lagu(?:\s+ini)?)?|ulangi(?:\s+lagu)?|dari\s+awal|repeat(?:\s+song)?|restart(?:\s+song)?|play\s+again)$/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'repeat_track', isOfflineCapable: true };
+  }
+
+  // 6. Next / Skip track
+  if (
+    /^(?:next(?:\s+song|\s+track)?|lanjut(?:\s+lagu)?|berikutnya|lagu\s+berikutnya|lagu\s+selanjutnya|selanjutnya|lewati(?:\s+lagu(?:\s+ini)?)?|skip(?:\s+song|\s+track)?)$/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'next', isOfflineCapable: true };
+  }
+
+  // 7. Previous track
+  if (
+    /^(?:prev|previous(?:\s+song|\s+track)?|sebelumnya|lagu\s+sebelumnya|back|kembali|putar\s+sebelumnya)$/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'prev', isOfflineCapable: true };
+  }
+
+  // 8. Pause / Stop
+  if (/^(?:pause|berhenti|jeda|stop|hentikan(?:\s+musik|\s+lagu)?)$/i.test(lower)) {
+    return { ...base, type: 'pause', isOfflineCapable: true };
+  }
+
+  // 9. Mood playback (online)
+  const moodMatch = cmd.match(
+    /(?:putar(?:\s+lagu)?|play)\s+(?:lagu\s+)?(?:mood\s+)?(santai|semangat|fokus|galau|tidur|pesta|olahraga|chill|relax|energetic|workout|focus|study|sad|sleep|party)(?:\s+mood)?$/i
+  );
+  if (moodMatch) {
+    const token = moodMatch[1].toLowerCase();
+    const spec = MOOD_PRESET_MAP[token] || MOOD_PRESET_MAP.santai;
+    return {
+      ...base,
+      type: 'play_mood',
+      moodKey: spec.key,
+      moodQuery: spec.query,
+      query: spec.query,
+      isOfflineCapable: false,
+    };
+  }
+
+  // 10. Playlist playback (online / local playlists)
+  const playlistMatch = cmd.match(/^(?:putar|play|buka|open)\s+playlist\s+(.+)$/i);
+  if (playlistMatch) {
+    const playlistName = cleanTargetQuery(playlistMatch[1]);
+    if (playlistName) {
+      return {
+        ...base,
+        type: 'play_playlist',
+        playlistName,
+        query: playlistName,
+        isOfflineCapable: false,
+      };
+    }
+  }
+
+  // 11. Natural Indonesian & English song search & auto-play commands
+  const playSongPatterns = [
+    /^(?:tolong\s+)?carikan\s+lagu\s+(?:yang\s+)?(?:berjudul|judul)?\s*(.+)$/i,
+    /^(?:tolong\s+)?cari\s+lagu\s+(?:yang\s+)?(?:berjudul|judul)?\s*(.+)$/i,
+    /^(?:tolong\s+)?putar(?:kan)?\s+lagu\s+(?:berjudul\s+)?(.+)$/i,
+    /^(?:tolong\s+)?putar(?:kan)?\s+(.+)$/i,
+    /^(?:please\s+)?find\s+(?:a\s+)?song\s+(?:titled|called|named)\s+(.+)$/i,
+    /^(?:please\s+)?find\s+song\s+(.+)$/i,
+    /^(?:please\s+)?play\s+(?:the\s+)?song\s+(?:titled\s+|called\s+)?(.+)$/i,
+    /^(?:please\s+)?play\s+(.+)$/i,
+  ];
+  for (const re of playSongPatterns) {
+    const m = cmd.match(re);
+    if (m) {
+      const q = cleanTargetQuery(m[1]);
+      if (q && !/^(?:musik|music|lagu|song|it|sekarang|now)$/i.test(q)) {
+        return {
+          ...base,
+          type: 'play_song',
+          query: q,
+          isOfflineCapable: false,
+        };
+      }
+    }
+  }
+
+  // 12. General search ("cari [judul/artis]", "search [query]")
+  const searchMatch = cmd.match(/^(?:cari|carikan|search(?:\s+for)?|find)\s+(.+)$/i);
+  if (searchMatch) {
+    const q = cleanTargetQuery(searchMatch[1]);
+    if (q) {
+      return {
+        ...base,
+        type: 'search',
+        query: q,
+        isOfflineCapable: false,
+      };
+    }
+  }
+
+  // 13. Plain Play / Resume (offline)
+  if (/^(?:play|putar|lanjutkan|resume|mulai|putar\s+lagu|play\s+music)$/i.test(lower)) {
+    return { ...base, type: 'play', isOfflineCapable: true };
+  }
+
+  return {
+    ...base,
+    type: 'unknown',
+    isOfflineCapable: true,
+  };
+}

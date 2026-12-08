@@ -1,26 +1,28 @@
 {
-  "name": "KLYX",
-  "shortName": "KLYX",
-  "fullName": "KLYX Music",
+  "name": "ReFourX",
+  "shortName": "ReFourX",
+  "fullName": "ReFourX Music",
   "tagline": "Musik apa pun, gratis, di semua perangkat.",
   "heroHeadline": "Musik tanpa batas. Bebas iklan.",
-  "description": "Pemutar musik berdurasi penuh hemat kuota dengan katalog global, KLYX Listen, KLYX Studio, KLYX Cam, Volume Booster, Equalizer Pro, dan simpan offline lokal.",
+  "description": "Pemutar musik berdurasi penuh hemat kuota dengan katalog global, ReFourX Listen, ReFourX Studio, ReFourX Cam, ReFourX Connect, ReFourX Wrapped, asisten suara X, Volume Booster, Equalizer Pro, dan simpan offline lokal.",
   "features": {
-    "social": "KLYX Sosial",
-    "studio": "KLYX Studio",
-    "listen": "KLYX Listen",
-    "cam": "KLYX Cam",
-    "hub": "KLYX Hub",
+    "social": "ReFourX Sosial",
+    "studio": "ReFourX Studio",
+    "listen": "ReFourX Listen",
+    "cam": "ReFourX Cam",
+    "hub": "ReFourX Hub",
     "lingkar": "Lingkar",
-    "wrapped": "Wrapped"
+    "wrapped": "ReFourX Wrapped",
+    "connect": "ReFourX Connect",
+    "voice": "X"
   },
   "colors": {
-    "accent": "#B8F21D",
-    "accentHover": "#CAFA45",
-    "background": "#060606",
-    "surface": "#101010",
-    "ink": "#060606",
-    "foreground": "#FFFFFF"
+    "accent": "#C4F135",
+    "accentHover": "#D5FA5B",
+    "background": "#0B0F0C",
+    "surface": "#121713",
+    "ink": "#0B0F0C",
+    "foreground": "#F4F7F4"
   },
   "media": {
     "entryVideoLocal": "/media/entry-bg.mp4",
@@ -28,7 +30,7 @@
   },
   "schemes": {
     "defaultOAuthScheme": "takt",
-    "acceptedSchemes": ["takt", "klyx"]
+    "acceptedSchemes": ["takt", "klyx", "refourx"]
   },
   "internal": {
     "appId": "id.my.ohternyatapedia.takt",

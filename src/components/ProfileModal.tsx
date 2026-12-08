@@ -53,12 +53,14 @@ import { computeWrappedSummary, loadWrappedEvents } from '../services/wrappedSto
 import { AURA_PRESET_OPTIONS, resolveUserSonicAura } from '../services/sonicAura';
 import { computeStreakTier, getStreakTierBadge } from '../services/social/dmAndStreak';
 import {
+  buildQrVisualMatrix,
   createQrLoginSession,
   loadConnectedDevices,
   revokeConnectedDevice,
   type ConnectedDeviceEntry,
   type QrLoginSession,
 } from '../services/auth/klyxConnect';
+import { validateAndApproveQrPairing } from '../features/v9/social/socialV9Engine';
 import { loadVocabDeck } from '../services/lyrics/bilingualEngine';
 import { SonicAuraAvatar } from './SonicAuraAvatar';
 import { AuthPrompt } from './AuthPrompt';
@@ -95,7 +97,7 @@ const VISIBILITY_OPTIONS: Array<{
   {
     id: 'friends',
     label: 'Teman',
-    desc: 'Hanya teman saling mengikuti di KLYX Sosial',
+    desc: 'Hanya teman saling mengikuti di ReFourX Sosial',
     icon: <Users className="w-3.5 h-3.5" />,
   },
   {
@@ -141,6 +143,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const [connectedDevices, setConnectedDevices] = useState<ConnectedDeviceEntry[]>([]);
   const [connectQrSession, setConnectQrSession] = useState<QrLoginSession | null>(null);
+  const [connectPairingCodeInput, setConnectPairingCodeInput] = useState('');
+  const [connectPairingStatus, setConnectPairingStatus] = useState<string | null>(null);
   const [liveSessionMins, setLiveSessionMins] = useState<number>(0);
 
   useEffect(() => {
@@ -327,7 +331,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           className="fixed inset-0 z-[86] bg-[#0B0C0B] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Profil & Akun KLYX"
+          aria-label="Profil & Akun ReFourX"
         >
           {/* Sticky Header */}
           <header
@@ -408,7 +412,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <p className="text-xs text-white/65 leading-relaxed">
                         {preferences.listenerBio ||
                           (authState.status === 'signedIn'
-                            ? displayEmail || 'Pendengar aktif KLYX'
+                            ? displayEmail || 'Pendengar aktif ReFourX'
                             : 'Mode Tamu — tambahkan bio singkat di Edit Profil')}
                       </p>
 
@@ -736,7 +740,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <section className="space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <h3 className="text-sm font-semibold text-white/90">
-                    KLYX Connect · Perangkat Terhubung
+                    ReFourX Connect · Perangkat Terhubung
                   </h3>
                   <button
                     type="button"
@@ -752,14 +756,69 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
                 <div className="rounded-xl bg-[#131413] border border-white/[0.07] divide-y divide-white/[0.06]">
                   {connectQrSession && (
-                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/[0.02]">
-                      <div className="space-y-1">
-                        <p className="text-xs font-semibold text-white">
-                          Kode Pairing KLYX Connect (berlaku 3 menit)
-                        </p>
-                        <p className="text-[11px] text-white/55">
-                          Masukkan kode ini di KLYX Desktop / Android untuk sinkronisasi instan.
-                        </p>
+                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/[0.02]">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        {(() => {
+                          const matrix = buildQrVisualMatrix(connectQrSession.deepLinkUrl, 21);
+                          return (
+                            <div className="p-1.5 rounded-xl bg-[#F4F7F4] w-20 h-20 shrink-0">
+                              <svg
+                                viewBox={`0 0 ${matrix.length} ${matrix.length}`}
+                                className="w-full h-full"
+                                role="img"
+                                aria-label={`QR ReFourX Connect ${connectQrSession.pairingCode}`}
+                              >
+                                <rect width={matrix.length} height={matrix.length} fill="#F4F7F4" />
+                                {matrix.map((row, r) =>
+                                  row.map((on, c) =>
+                                    on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0B0F0C" /> : null
+                                  )
+                                )}
+                              </svg>
+                            </div>
+                          );
+                        })()}
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-xs font-semibold text-white">
+                            QR Login Instan ReFourX Connect (3 menit)
+                          </p>
+                          <p className="text-[11px] text-white/55">
+                            Pindai QR atau masukkan kode di Desktop/HP untuk masuk tanpa sandi.
+                          </p>
+                          <div className="flex items-center gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={connectPairingCodeInput}
+                              onChange={(e) => setConnectPairingCodeInput(e.target.value)}
+                              placeholder="Kode 6 digit..."
+                              className="h-8 w-32 px-2.5 rounded-lg bg-[#0B0C0B] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-[#C4F135]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(8);
+                                const res = validateAndApproveQrPairing({
+                                  rawInput: connectPairingCodeInput,
+                                  approverName: displayName,
+                                  expectedSession: connectQrSession,
+                                });
+                                if (!res.ok) {
+                                  setConnectPairingStatus(res.error || 'Kode tidak valid.');
+                                  return;
+                                }
+                                setConnectPairingCodeInput('');
+                                setConnectedDevices(loadConnectedDevices());
+                                setConnectPairingStatus('Perangkat berhasil ditautkan instan!');
+                              }}
+                              className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0C0B] text-[11px] font-bold cursor-pointer"
+                            >
+                              Setujui
+                            </button>
+                          </div>
+                          {connectPairingStatus && (
+                            <p className="text-[11px] text-[#C4F135] font-medium">{connectPairingStatus}</p>
+                          )}
+                        </div>
                       </div>
                       <span className="px-3.5 py-1.5 rounded-xl bg-[#0B0C0B] border border-[#C4F135]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#C4F135] shrink-0 text-center">
                         {connectQrSession.pairingCode}
@@ -983,8 +1042,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         </div>
                         <p className="text-xs text-white/55 mt-0.5 leading-relaxed">
                           {hasDiscord
-                            ? 'Akun Discord Anda terhubung untuk masuk cepat & identitas KLYX Sosial.'
-                            : 'Hubungkan akun Discord Anda untuk masuk cepat & sinkronisasi profil KLYX.'}
+                            ? 'Akun Discord Anda terhubung untuk masuk cepat & identitas ReFourX Sosial.'
+                            : 'Hubungkan akun Discord Anda untuk masuk cepat & sinkronisasi profil ReFourX.'}
                         </p>
                         <button
                           type="button"

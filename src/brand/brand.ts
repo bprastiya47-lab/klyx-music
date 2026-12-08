@@ -15,6 +15,8 @@ export interface BrandConfig {
     readonly hub: string;
     readonly lingkar: string;
     readonly wrapped: string;
+    readonly connect: string;
+    readonly voice: string;
   };
   readonly colors: {
     readonly accent: string;
@@ -46,8 +48,8 @@ export const BRAND: BrandConfig = brandJson;
 
 /**
  * Default native OAuth callback scheme.
- * Intentionally stays `'takt'` (`takt://auth`) until the owner adds `klyx://auth`
- * to Supabase Redirect URLs, while Android & Electron accept BOTH `takt://` and `klyx://`.
+ * Intentionally stays `'takt'` (`takt://auth`) so Google OAuth SHA-1 and Supabase
+ * Redirect URLs remain unbroken, while Android & Electron accept `takt://`, `klyx://`, and `refourx://`.
  */
 export const OAUTH_NATIVE_SCHEME: string = BRAND.schemes.defaultOAuthScheme;
 

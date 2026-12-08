@@ -624,3 +624,21 @@ button:active:not(:disabled) {
     animation: none !important;
   }
 }
+
+/* ReFourX v10 Desktop Floating Mini-Widget (Electron frameless window helpers) */
+.rfx-drag-region {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.rfx-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+html.rfx-mini-widget-transparent,
+body.rfx-mini-widget-transparent,
+body.rfx-mini-widget-transparent #root {
+  background: transparent !important;
+  overflow: hidden !important;
+}

@@ -350,7 +350,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Impor Cadangan JSON KLYX"
+                  title="Impor Cadangan JSON ReFourX"
                   className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileUp className="w-3.5 h-3.5" />
@@ -414,7 +414,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       </h3>
                     </div>
                     <p className="text-[12px] text-[#A1A1AA] line-clamp-1 mt-0.5">
-                      {pl.description || 'Koleksi kustom KLYX'}
+                      {pl.description || 'Koleksi kustom ReFourX'}
                     </p>
                     <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-white/55">
                       <span>{pl.tracks.length} lagu</span>
@@ -561,7 +561,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               )}
 
               <p className="text-[13px] text-[#A1A1AA] mt-1">
-                {selectedPlaylist.description || 'Koleksi kustom KLYX'}
+                {selectedPlaylist.description || 'Koleksi kustom ReFourX'}
               </p>
 
               {selectedPlaylist.importOrigin && (

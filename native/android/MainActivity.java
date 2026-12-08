@@ -26,8 +26,12 @@ public class MainActivity extends BridgeActivity {
     private static final String TAG = "TAKT";
     public static final int REQ_POST_NOTIFICATIONS = 101;
     private static final int REQ_MEDIA_CAPTURE = 102;
+    private static final int REQ_VOICE_STANDBY_AUDIO = 103;
+    public static final String EXTRA_WIDGET_ACTION = "refourx_widget_action";
+    public static final String EXTRA_WIDGET_MOOD = "refourx_widget_mood";
     private PermissionRequest pendingWebPermissionRequest = null;
     private String[] pendingWebResources = null;
+    private String pendingVoiceStandbyLanguage = "id-ID";
     private boolean askedStartupNotificationPerm = false;
 
     @Override
@@ -167,6 +171,8 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        handleWidgetIntent(getIntent());
     }
 
     @Override
@@ -180,7 +186,56 @@ public class MainActivity extends BridgeActivity {
             if (this.bridge != null) {
                 this.bridge.onNewIntent(intent);
             }
+            return;
         }
+        handleWidgetIntent(intent);
+    }
+
+    private void handleWidgetIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra(EXTRA_WIDGET_ACTION);
+        String moodId = intent.getStringExtra(EXTRA_WIDGET_MOOD);
+
+        Uri data = intent.getData();
+        if ((action == null || action.trim().isEmpty()) && data != null && isWidgetDeepLink(data)) {
+            action = data.getQueryParameter("action");
+            moodId = data.getQueryParameter("mood");
+        }
+
+        if (action == null || action.trim().isEmpty()) return;
+        String normalized = action.trim().toUpperCase(java.util.Locale.US);
+        if (!isAllowedWidgetAction(normalized)) {
+            Log.w(TAG, "Ignored untrusted widget action: " + normalized);
+            return;
+        }
+
+        // Clear extras so activity recreation does not replay stale actions
+        intent.removeExtra(EXTRA_WIDGET_ACTION);
+        intent.removeExtra(EXTRA_WIDGET_MOOD);
+
+        TaktPlaybackStore.savePendingWidgetAction(this, normalized, moodId);
+        TaktPlayerPlugin.dispatchWidgetAction(normalized, moodId);
+    }
+
+    private static boolean isAllowedWidgetAction(String action) {
+        return "ACTION_PREV".equals(action)
+            || "ACTION_PLAY_PAUSE".equals(action)
+            || "ACTION_NEXT".equals(action)
+            || "ACTION_LIKE".equals(action)
+            || "ACTION_SUMMON_X".equals(action)
+            || "ACTION_PLAY_MOOD".equals(action);
+    }
+
+    private static boolean isWidgetDeepLink(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) return false;
+        if (!"widget".equalsIgnoreCase(host)) return false;
+        return "refourx".equalsIgnoreCase(scheme)
+            || "klyx".equalsIgnoreCase(scheme)
+            || "takt".equalsIgnoreCase(scheme)
+            || "com.klyx.music".equalsIgnoreCase(scheme);
     }
 
     private static boolean isKlyxAuthDeepLink(Uri uri) {
@@ -190,6 +245,7 @@ public class MainActivity extends BridgeActivity {
         if (scheme == null || host == null) return false;
         if (!"auth".equalsIgnoreCase(host)) return false;
         return "com.klyx.music".equalsIgnoreCase(scheme)
+            || "refourx".equalsIgnoreCase(scheme)
             || "klyx".equalsIgnoreCase(scheme)
             || "takt".equalsIgnoreCase(scheme);
     }
@@ -274,7 +330,60 @@ public class MainActivity extends BridgeActivity {
             }
             pendingWebPermissionRequest = null;
             pendingWebResources = null;
+            return;
         }
+
+        if (requestCode == REQ_VOICE_STANDBY_AUDIO) {
+            boolean hasMic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            if (hasMic) {
+                boolean started = ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                    started,
+                    false,
+                    ReFourXVoiceService.getDetectedAudioRoute(this),
+                    started ? "standby" : "error"
+                );
+            } else {
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                    false,
+                    false,
+                    ReFourXVoiceService.getDetectedAudioRoute(this),
+                    "permission_denied"
+                );
+            }
+        }
+    }
+
+    public void requestVoiceStandbyPermission(String language) {
+        pendingVoiceStandbyLanguage = (language != null && !language.trim().isEmpty()) ? language.trim() : "id-ID";
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
+                return;
+            }
+            java.util.List<String> needed = new java.util.ArrayList<>();
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.RECORD_AUDIO);
+            }
+            if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS);
+            }
+            if (Build.VERSION.SDK_INT >= 31
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.BLUETOOTH_CONNECT);
+            }
+            if (needed.isEmpty()) {
+                ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
+                return;
+            }
+            try {
+                requestPermissions(needed.toArray(new String[0]), REQ_VOICE_STANDBY_AUDIO);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed requesting voice standby permissions", t);
+            }
+        });
     }
 
     @Override

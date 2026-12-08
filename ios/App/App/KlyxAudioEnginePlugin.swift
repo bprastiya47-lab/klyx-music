@@ -2,16 +2,25 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import Capacitor
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
-/// Native iOS Capacitor audio bridge mirroring `native/android/TaktPlaybackService.java`
+/// Native iOS Capacitor audio & WidgetKit bridge mirroring `native/android/TaktPlaybackService.java`
 /// and `TaktPlayerPlugin.java`.
 ///
 /// Uses:
 /// - `AVAudioSession` (`.playback`) for background audio stability and interruption recovery
 /// - `AVAudioEngine` + `AVAudioUnitEQ` (5/10-band EQ + global Volume Booster gain up to +12 dB)
 /// - `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for Lock Screen & Control Center parity
+/// - App Groups `UserDefaults` + `WidgetCenter.shared.reloadAllTimelines()` for event-driven widgets
 @objc(KlyxAudioEnginePlugin)
 public class KlyxAudioEnginePlugin: CAPPlugin {
+    public static let widgetAppGroupSuite = "group.id.my.ohternyatapedia.takt.widgets"
+    public static let widgetStateKey = "refourx_widget_state_v1"
+    public static let pendingWidgetActionKey = "refourx_pending_widget_action_v1"
+    private static weak var activeInstance: KlyxAudioEnginePlugin?
+
     private let audioEngine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
     private let eqNode = AVAudioUnitEQ(numberOfBands: 5)
@@ -29,6 +38,7 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
 
     public override func load() {
         super.load()
+        KlyxAudioEnginePlugin.activeInstance = self
         configureAudioSession()
         configureAudioEngine()
         configureRemoteCommands()
@@ -244,5 +254,95 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
             "positionSec": currentElapsedSec,
             "durationSec": currentDurationSec
         ])
+    }
+
+    private static func sharedWidgetDefaults() -> UserDefaults {
+        return UserDefaults(suiteName: widgetAppGroupSuite) ?? UserDefaults.standard
+    }
+
+    /// Event-driven sync of ReFourX playback, active lyric line, aura color, and 128px cover thumbnail
+    /// into App Groups shared UserDefaults, followed by WidgetKit timeline reload.
+    @objc func updateWidgetState(_ call: CAPPluginCall) {
+        let thumbRaw = call.getString("artworkThumbnailBase64") ?? ""
+        let safeThumb = thumbRaw.count <= 96_000 ? thumbRaw : ""
+
+        let payload: [String: Any] = [
+            "trackId": call.getString("trackId") ?? "",
+            "title": call.getString("title") ?? "ReFourX Music",
+            "artist": call.getString("artist") ?? "Siap diputar",
+            "artworkUrl": call.getString("artworkUrl") ?? "",
+            "artworkThumbnailBase64": safeThumb,
+            "isPlaying": call.getBool("isPlaying") ?? false,
+            "isLiked": call.getBool("isLiked") ?? false,
+            "activeLyricLine": call.getString("activeLyricLine") ?? "",
+            "prevLyricLine": call.getString("prevLyricLine") ?? "",
+            "nextLyricLine": call.getString("nextLyricLine") ?? "",
+            "accentHex": call.getString("accentHex") ?? "#C4F135",
+            "auraRgb": call.getString("auraRgb") ?? "196, 241, 53",
+            "voiceListening": call.getBool("voiceListening") ?? false,
+            "updatedAt": Int64(Date().timeIntervalSince1970 * 1000)
+        ]
+
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+           let jsonStr = String(data: data, encoding: .utf8) {
+            let defaults = KlyxAudioEnginePlugin.sharedWidgetDefaults()
+            defaults.set(jsonStr, forKey: KlyxAudioEnginePlugin.widgetStateKey)
+        }
+
+        #if canImport(WidgetKit)
+        if #available(iOS 14.0, *) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        #endif
+
+        call.resolve(["ok": true])
+    }
+
+    @objc func consumePendingWidgetAction(_ call: CAPPluginCall) {
+        let defaults = KlyxAudioEnginePlugin.sharedWidgetDefaults()
+        guard let raw = defaults.string(forKey: KlyxAudioEnginePlugin.pendingWidgetActionKey),
+              !raw.isEmpty else {
+            call.resolve([:])
+            return
+        }
+        defaults.removeObject(forKey: KlyxAudioEnginePlugin.pendingWidgetActionKey)
+        if let data = raw.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            call.resolve(json)
+        } else {
+            call.resolve([:])
+        }
+    }
+
+    /// Handles incoming `refourx://widget?action=...&mood=...` URLs from iOS WidgetKit taps.
+    @objc public static func handleWidgetDeepLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              (scheme == "refourx" || scheme == "klyx" || scheme == "takt"),
+              url.host?.lowercased() == "widget",
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return false
+        }
+        let action = (comps.queryItems?.first(where: { $0.name == "action" })?.value ?? "").uppercased()
+        let allowed: Set<String> = [
+            "ACTION_PREV", "ACTION_PLAY_PAUSE", "ACTION_NEXT",
+            "ACTION_LIKE", "ACTION_SUMMON_X", "ACTION_PLAY_MOOD"
+        ]
+        guard allowed.contains(action) else { return false }
+        let moodId = comps.queryItems?.first(where: { $0.name == "mood" })?.value ?? ""
+
+        var payload: [String: Any] = [
+            "action": action,
+            "source": "ios_widget",
+            "timestamp": Int64(Date().timeIntervalSince1970 * 1000)
+        ]
+        if !moodId.isEmpty {
+            payload["moodId"] = moodId
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+           let jsonStr = String(data: data, encoding: .utf8) {
+            sharedWidgetDefaults().set(jsonStr, forKey: pendingWidgetActionKey)
+        }
+        activeInstance?.notifyListeners("widgetAction", data: payload)
+        return true
     }
 }

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * KLYX One-Step Brand Synchronization Script (K7, K8).
+ * ReFourX One-Step Brand Synchronization Script.
  * Reads src/brand/brand.json and applies display brand fields to:
- * - capacitor.config.json (appName only; appId stays frozen)
- * - index.html (title, og:title, apple-mobile-web-app-title, theme-color)
+ * - capacitor.config.json (appName & theme background only; appId stays frozen)
+ * - index.html (title, description, og:title, og:description, apple-mobile-web-app-title, theme-color)
  * - electron/error.html (title & heading)
- * - package.json (build.productName, win.legalTrademarks, nsis.artifactName; appId & nsis.guid stay frozen)
+ * - package.json (description, build.productName, win.legalTrademarks, nsis.artifactName; appId & nsis.guid stay frozen)
  * Optionally invokes generate-brand.mjs + generate-ico.mjs unless --no-assets is passed.
  */
 import fs from 'node:fs';
@@ -23,14 +23,22 @@ function main() {
   const name = brand.name;
   const fullName = brand.fullName || `${name} Music`;
   const tagline = brand.tagline || '';
+  const description = brand.description || '';
 
-  // 1. capacitor.config.json (keep appId intact)
+  // 1. capacitor.config.json (keep appId & oauthRedirectUri intact for Google OAuth SHA-1 & Supabase)
   const capPath = path.join(ROOT, 'capacitor.config.json');
   if (fs.existsSync(capPath)) {
     const cap = JSON.parse(fs.readFileSync(capPath, 'utf8'));
     cap.appName = name;
     cap.android = { ...(cap.android || {}), backgroundColor: brand.colors.background };
     cap.ios = { ...(cap.ios || {}), backgroundColor: brand.colors.background };
+    if (cap.plugins?.App && Array.isArray(cap.plugins.App.customUrlSchemes)) {
+      const schemes = new Set(cap.plugins.App.customUrlSchemes);
+      for (const s of brand.schemes?.acceptedSchemes || []) {
+        schemes.add(s);
+      }
+      cap.plugins.App.customUrlSchemes = Array.from(schemes);
+    }
     fs.writeFileSync(capPath, `${JSON.stringify(cap, null, 2)}\n`, 'utf8');
   }
 
@@ -40,15 +48,23 @@ function main() {
     let html = fs.readFileSync(htmlPath, 'utf8');
     html = html.replace(/<title>[^<]*<\/title>/, `<title>${name} — ${tagline}</title>`);
     html = html.replace(
-      /<meta property="og:title" content="[^"]*" \/>/,
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/>/s,
+      `<meta name="description" content="${description}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
       `<meta property="og:title" content="${name} — ${tagline}" />`
     );
     html = html.replace(
-      /<meta name="apple-mobile-web-app-title" content="[^"]*" \/>/,
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/s,
+      `<meta property="og:description" content="${description}" />`
+    );
+    html = html.replace(
+      /<meta\s+name="apple-mobile-web-app-title"\s+content="[^"]*"\s*\/>/,
       `<meta name="apple-mobile-web-app-title" content="${name}" />`
     );
     html = html.replace(
-      /<meta name="theme-color" content="[^"]*" \/>/,
+      /<meta\s+name="theme-color"\s+content="[^"]*"\s*\/>/,
       `<meta name="theme-color" content="${brand.colors.background}" />`
     );
     fs.writeFileSync(htmlPath, html, 'utf8');
@@ -67,8 +83,9 @@ function main() {
   const pkgPath = path.join(ROOT, 'package.json');
   if (fs.existsSync(pkgPath)) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    pkg.description = `${name} — ${tagline}`;
     if (pkg.build) {
-      pkg.build.productName = name;
+      pkg.build.productName = fullName;
       if (pkg.build.win) pkg.build.win.legalTrademarks = fullName;
       if (pkg.build.nsis) pkg.build.nsis.artifactName = `${name}-Setup-\${version}.\${ext}`;
     }

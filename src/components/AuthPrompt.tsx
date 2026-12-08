@@ -54,7 +54,7 @@ const DEFAULT_COPY: Record<
     title: `Aktifkan ${BRAND.features.social} & Dengar Bersama`,
     description:
       'Kamu sedang di Mode Tamu. Masuk untuk mengirim lagu ke teman, menjaga Streak Api, dan membuka ruang Lingkar online.',
-    footnote: `Tanpa masuk, kamu tetap bisa bermain KLYX Quiz dan melihat Kalender Musik di tab atas.`,
+    footnote: `Tanpa masuk, kamu tetap bisa bermain ReFourX Quiz dan melihat Kalender Musik di tab atas.`,
   },
   sync: {
     title: 'Sinkronkan Playlist Lintas Perangkat',

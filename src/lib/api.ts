@@ -17,6 +17,15 @@ export interface TaktDesktopBridge {
   getTrayOnClose?: () => Promise<boolean>;
   setTrayOnClose?: (enabled: boolean) => Promise<void>;
   onMediaCommand?: (cb: (cmd: string) => void) => () => void;
+  pushWidgetState?: (snapshot: unknown) => Promise<boolean>;
+  setMiniWidgetOpen?: (open: boolean) => Promise<boolean>;
+  getMiniWidgetOpen?: () => Promise<boolean>;
+  setMiniWidgetOpacity?: (opacity: number) => Promise<number>;
+  sendWidgetAction?: (payload: { action: string; moodId?: string; source?: string; timestamp?: number }) => Promise<boolean>;
+  focusMainWindow?: () => Promise<boolean>;
+  onWidgetState?: (cb: (snapshot: unknown) => void) => () => void;
+  onWidgetAction?: (cb: (payload: unknown) => void) => () => void;
+  onMiniWidgetVisibilityChange?: (cb: (open: boolean) => void) => () => void;
 }
 
 declare global {

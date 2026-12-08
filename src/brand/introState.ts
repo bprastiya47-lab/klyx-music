@@ -2,25 +2,32 @@ import type { IntroMode } from '../utils/appPreferences';
 
 export type ResolvedIntroMode = 'full' | 'short' | 'reduced' | 'off';
 
-export type IntroTimelinePhase = 'x-land' | 'klyx-reveal' | 'hold' | 'done';
+export type IntroTimelinePhase = 'x-land' | 'refourx-reveal' | 'hold' | 'done';
 
 export const INTRO_VERSION_STORAGE_KEY = 'takt_intro_last_version_v1';
 export const INTRO_SKIP_UNLOCK_MS = 400;
 
+/**
+ * ReFourX v10 Kinetic Splash Timeline (~1.4s total for full reveal):
+ * - full:    1400ms (0–380ms X center land -> 380–1040ms X slides right & ReFour unfolds -> 1040–1400ms hold + crossfade)
+ * - short:   1050ms (0–260ms X land -> 260–760ms unfold -> 760–1050ms hold + crossfade)
+ * - reduced: 550ms  (static crisp lockup + fade)
+ * - off:     0ms
+ */
 export const INTRO_DURATION_MS: Record<ResolvedIntroMode, number> = {
-  full: 2100,
-  short: 1200,
-  reduced: 600,
+  full: 1400,
+  short: 1050,
+  reduced: 550,
   off: 0,
 };
 
 /**
- * Resolves which intro mode plays at startup (K11, K12):
+ * Resolves which intro mode plays at startup:
  * - 'off' preference -> 'off' (skip immediately)
- * - prefers-reduced-motion -> 'reduced' (600ms static fade)
- * - 'short' preference -> 'short' (1200ms)
- * - First launch or version upgrade -> 'full' (2100ms)
- * - Subsequent launches on same version -> 'short' (1200ms)
+ * - prefers-reduced-motion -> 'reduced' (550ms static fade)
+ * - 'short' preference -> 'short' (1050ms)
+ * - First launch or version upgrade -> 'full' (1400ms)
+ * - Subsequent launches on same version -> 'short' (1050ms)
  */
 export function resolveStartupIntroMode(opts: {
   preference: IntroMode;
@@ -52,11 +59,11 @@ export function canSkipIntro(elapsedMs: number): boolean {
 }
 
 /**
- * Deterministic 3-phase timeline for the KLYX (X -> KLYX) 60fps intro:
- * Full mode (2.10s):
- *   0.00–0.55s: 'x-land'      (two-tone X snaps scale(1.22) -> scale(1) at center)
- *   0.55–1.15s: 'klyx-reveal' (X glides right, 4 #B8F21D bars stagger in, KLY slides in)
- *   1.15–2.10s: 'hold'        (clean lockup hold + crossfade out)
+ * Deterministic 3-phase timeline for the ReFourX (X -> ReFourX) 60fps masked horizontal reveal:
+ * Full mode (1.40s):
+ *   0.00–0.38s: 'x-land'         (minimal geometric X lands cleanly at center)
+ *   0.38–1.04s: 'refourx-reveal' (X glides right while "ReFour" unfolds outward from behind X)
+ *   1.04–1.40s: 'hold'           (crisp lockup hold + smooth crossfade into app)
  */
 export function computeIntroPhase(elapsedMs: number, mode: ResolvedIntroMode): IntroTimelinePhase {
   if (mode === 'off') return 'done';
@@ -64,12 +71,12 @@ export function computeIntroPhase(elapsedMs: number, mode: ResolvedIntroMode): I
   if (elapsedMs >= duration) return 'done';
   if (mode === 'reduced') return 'hold';
   if (mode === 'short') {
-    if (elapsedMs < 300) return 'x-land';
-    if (elapsedMs < 720) return 'klyx-reveal';
+    if (elapsedMs < 260) return 'x-land';
+    if (elapsedMs < 760) return 'refourx-reveal';
     return 'hold';
   }
-  if (elapsedMs < 550) return 'x-land';
-  if (elapsedMs < 1150) return 'klyx-reveal';
+  if (elapsedMs < 380) return 'x-land';
+  if (elapsedMs < 1040) return 'refourx-reveal';
   return 'hold';
 }
 

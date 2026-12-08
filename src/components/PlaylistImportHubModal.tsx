@@ -255,7 +255,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               HUB IMPOR PLAYLIST
             </p>
             <h2 className="font-display text-lg sm:text-xl font-bold text-white">
-              Pindahkan Playlist ke KLYX
+              Pindahkan Playlist ke ReFourX
             </h2>
           </div>
           <button
@@ -436,7 +436,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               )}
 
               <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 space-y-2 text-[11.5px] text-white/65 leading-relaxed">
-                <p className="font-semibold text-white/90">Cara ekspor dari Spotify (tanpa login di KLYX):</p>
+                <p className="font-semibold text-white/90">Cara ekspor dari Spotify (tanpa login di ReFourX):</p>
                 <p>
                   1. <strong className="text-white/85">Exportify (CSV, tercepat):</strong> Ekspor playlist Spotify menjadi berkas <code>.csv</code> (kolom <code>Track Name</code>, <code>Artist Name(s)</code>, <code>ISRC</code>), lalu pilih berkasnya di atas.
                 </p>
@@ -764,7 +764,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
         <div className="shrink-0 px-5 py-3 border-t border-white/[0.06] bg-black/30 flex items-center gap-2 text-[11px] text-white/50">
           <ShieldCheck className="w-4 h-4 text-[#C4F135] shrink-0" />
           <span>
-            Hanya metadata (judul, artis, album, durasi, ISRC). KLYX tidak mengunduh atau menyimpan audio Spotify.
+            Hanya metadata (judul, artis, album, durasi, ISRC). ReFourX tidak mengunduh atau menyimpan audio Spotify.
           </span>
         </div>
       </div>

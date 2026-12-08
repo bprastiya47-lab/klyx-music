@@ -107,7 +107,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 setFeaturesOpen(false);
                 onOpenListen();
               }}
-              aria-label="KLYX Listen — Deteksi Lagu"
+              aria-label="ReFourX Listen — Deteksi Lagu"
               style={{
                 backgroundColor: 'var(--klyx-accent-primary, #C4F135)',
                 color: 'var(--takt-accent-fg, #0B0F0C)',
@@ -174,7 +174,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Menu Fitur KLYX"
+          aria-label="Menu Fitur ReFourX"
           className="md:hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end"
           onClick={() => setFeaturesOpen(false)}
         >
@@ -184,7 +184,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-white">Fitur &amp; Studio KLYX</h2>
+                <h2 className="text-sm font-bold text-white">Fitur &amp; Studio ReFourX</h2>
                 <p className="text-[11px] text-white/55">Akses cepat sosial, offline, dan alat audio</p>
               </div>
               <button
@@ -242,7 +242,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 >
                   <Sparkles className="w-5 h-5 text-[#B8F21D] shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate">KLYX Studio</p>
+                    <p className="text-xs font-semibold truncate">ReFourX Studio</p>
                     <p className="text-[10px] text-white/50 truncate">Reels &amp; Poster 9:16</p>
                   </div>
                 </button>
@@ -260,7 +260,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 >
                   <Camera className="w-5 h-5 text-[#B8F21D] shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate">KLYX Cam</p>
+                    <p className="text-xs font-semibold truncate">ReFourX Cam</p>
                     <p className="text-[10px] text-white/50 truncate">Filter Kamera HD</p>
                   </div>
                 </button>

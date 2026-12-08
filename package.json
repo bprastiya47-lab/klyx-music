@@ -1,8 +1,8 @@
 {
   "name": "klyx-music",
   "private": true,
-  "version": "7.0.0",
-  "description": "KLYX — Musik Apa Pun, Gratis, di Semua Perangkat",
+  "version": "10.0.0",
+  "description": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "build:ico": "node scripts/generate-ico.mjs",
     "apply:brand": "node scripts/apply-brand.mjs",
     "check:brand": "node scripts/check-brand.mjs",
+    "check-brand": "node scripts/check-brand.mjs",
     "android:prepare": "node scripts/patch-android.mjs",
     "android:check": "node scripts/patch-android.mjs --check",
     "preview": "vite preview",
@@ -28,7 +29,7 @@
   },
   "build": {
     "appId": "id.my.ohternyatapedia.takt",
-    "productName": "KLYX Music",
+    "productName": "ReFourX Music",
     "copyright": "Copyright © 2026 OHTERNYATAPEDIA",
     "extraMetadata": {
       "author": "OHTERNYATAPEDIA"
@@ -66,7 +67,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "legalTrademarks": "KLYX Music"
+      "legalTrademarks": "ReFourX Music"
     },
     "nsis": {
       "guid": "b8c4e7a1-6d3f-4c8b-9f21-7a5c8d0e3f42",
@@ -75,7 +76,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "KLYX-Setup-${version}.${ext}"
+      "artifactName": "ReFourX-Setup-${version}.${ext}"
     }
   },
   "dependencies": {

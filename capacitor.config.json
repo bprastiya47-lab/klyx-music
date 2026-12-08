@@ -1,6 +1,6 @@
 {
   "appId": "id.my.ohternyatapedia.takt",
-  "appName": "KLYX Music",
+  "appName": "ReFourX",
   "webDir": "dist",
   "server": {
     "androidScheme": "https",
@@ -8,21 +8,29 @@
     "cleartext": false
   },
   "android": {
-    "backgroundColor": "#0C100D",
+    "backgroundColor": "#0B0F0C",
     "allowMixedContent": false
   },
   "ios": {
-    "backgroundColor": "#0C100D",
+    "backgroundColor": "#0B0F0C",
     "contentInset": "automatic",
     "allowsLinkPreview": false
   },
   "plugins": {
     "App": {
-      "customUrlSchemes": ["com.klyx.music", "klyx", "takt"],
+      "customUrlSchemes": [
+        "com.klyx.music",
+        "klyx",
+        "takt",
+        "refourx"
+      ],
       "oauthRedirectUri": "com.klyx.music://auth/callback"
     },
     "GoogleAuth": {
-      "scopes": ["profile", "email"],
+      "scopes": [
+        "profile",
+        "email"
+      ],
       "forceCodeForRefreshToken": false
     }
   }

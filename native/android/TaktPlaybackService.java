@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.KeyEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
@@ -68,6 +69,10 @@ public class TaktPlaybackService extends MediaSessionService {
     private static final long FAILED_ID_TTL_MS = 60L * 1000L;
     private static final long PERIODIC_SAVE_INTERVAL_MS = 15_000L;
 
+    public static final String ACTION_WIDGET_PREV = "id.my.ohternyatapedia.takt.WIDGET_PREV";
+    public static final String ACTION_WIDGET_PLAY_PAUSE = "id.my.ohternyatapedia.takt.WIDGET_PLAY_PAUSE";
+    public static final String ACTION_WIDGET_NEXT = "id.my.ohternyatapedia.takt.WIDGET_NEXT";
+
     public static volatile TaktPlaybackService instance;
     private static SimpleCache sharedSimpleCache;
 
@@ -102,6 +107,8 @@ public class TaktPlaybackService extends MediaSessionService {
     private volatile boolean explicitStopRequested = false;
     private volatile boolean radioFetchInFlight = false;
     private volatile boolean errorRecoveryInFlight = false;
+    private volatile boolean voiceDucked = false;
+    private volatile float preDuckVolume = 1.0f;
     private int consecutiveFailures = 0;
     private String lastActiveMediaId = null;
 
@@ -221,6 +228,34 @@ public class TaktPlaybackService extends MediaSessionService {
                     saved.startPositionMs
                 )
             );
+        }
+
+        @Override
+        public boolean onMediaButtonEvent(
+            @NonNull MediaSession session,
+            @NonNull MediaSession.ControllerInfo controllerInfo,
+            @NonNull Intent intent
+        ) {
+            try {
+                KeyEvent event = Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent.class)
+                    : intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int code = event.getKeyCode();
+                    boolean isVoiceAssistKey = code == KeyEvent.KEYCODE_VOICE_ASSIST
+                        || code == KeyEvent.KEYCODE_ASSIST
+                        || (code == KeyEvent.KEYCODE_HEADSETHOOK && event.isLongPress());
+                    if (isVoiceAssistKey) {
+                        Log.i(TAG, "Hardware TWS/Headset voice key detected (keyCode=" + code + ") -> activating Assistant X");
+                        if (ReFourXVoiceService.triggerActiveListening(TaktPlaybackService.this, "tws_button")) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed inspecting media button event", t);
+            }
+            return super.onMediaButtonEvent(session, controllerInfo, intent);
         }
     }
 
@@ -371,6 +406,8 @@ public class TaktPlaybackService extends MediaSessionService {
                     mainHandler.removeCallbacks(periodicSaveTask);
                     TaktPlaybackStore.save(TaktPlaybackService.this, player);
                 }
+                TaktPlaybackStore.updateWidgetPlaybackMeta(TaktPlaybackService.this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
             }
 
             @Override
@@ -398,6 +435,8 @@ public class TaktPlaybackService extends MediaSessionService {
                     }
                 }
                 TaktPlaybackStore.save(TaktPlaybackService.this, player);
+                TaktPlaybackStore.updateWidgetPlaybackMeta(TaktPlaybackService.this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
                 schedulePrefetchForUpcoming();
                 maybeExtendRadioQueue(false);
             }
@@ -897,6 +936,192 @@ public class TaktPlaybackService extends MediaSessionService {
 
     public boolean isCurrentlyPlaying() {
         return player != null && player.isPlaying();
+    }
+
+    /**
+     * Smoothly ducks ExoPlayer output to 15% while Voice Assistant X listens or speaks,
+     * and restores the previous player volume immediately upon completion.
+     */
+    public void setVoiceDucking(boolean ducked) {
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                if (ducked) {
+                    if (!voiceDucked) {
+                        float current = player.getVolume();
+                        preDuckVolume = current > 0.2f ? current : 1.0f;
+                        voiceDucked = true;
+                    }
+                    player.setVolume(Math.min(preDuckVolume, 0.15f));
+                } else if (voiceDucked) {
+                    voiceDucked = false;
+                    player.setVolume(Math.max(0.2f, Math.min(1.0f, preDuckVolume)));
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed updating ExoPlayer voice ducking", t);
+            }
+        });
+    }
+
+    /**
+     * Executes instant voice transport commands directly on ExoPlayer so screen-off
+     * "Hello X" / "Halo X" commands work reliably even if WebView is suspended.
+     */
+    public void executeVoiceTransport(String command) {
+        if (command == null || command.trim().isEmpty()) return;
+        final String upper = command.trim().toUpperCase(java.util.Locale.US);
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                if (player.getMediaItemCount() == 0) {
+                    TaktPlaybackStore.SavedState saved = TaktPlaybackStore.restore(this);
+                    if (saved != null && !saved.items.isEmpty()) {
+                        for (MediaItem item : saved.items) {
+                            if (item.localConfiguration != null) {
+                                uriRegistry.put(item.mediaId, item.localConfiguration.uri);
+                            }
+                        }
+                        player.setMediaItems(saved.items, saved.startIndex, saved.startPositionMs);
+                        player.setRepeatMode(saved.repeatMode);
+                        player.setShuffleModeEnabled(saved.shuffleEnabled);
+                        player.prepare();
+                    }
+                }
+                switch (upper) {
+                    case "NEXT":
+                        if (player.hasNextMediaItem()) {
+                            player.seekToNextMediaItem();
+                            player.prepare();
+                            player.play();
+                        } else {
+                            maybeExtendRadioQueue(true);
+                        }
+                        break;
+                    case "PREV":
+                        if (player.getCurrentPosition() > 3000L) {
+                            player.seekTo(0L);
+                        } else if (player.hasPreviousMediaItem()) {
+                            player.seekToPreviousMediaItem();
+                            player.prepare();
+                            player.play();
+                        } else {
+                            player.seekTo(0L);
+                        }
+                        break;
+                    case "PAUSE":
+                        player.pause();
+                        break;
+                    case "PLAY":
+                        if (player.getMediaItemCount() > 0) {
+                            if (player.getPlaybackState() == Player.STATE_IDLE) {
+                                player.prepare();
+                            }
+                            player.play();
+                        }
+                        break;
+                    case "REPEAT":
+                        player.seekTo(0L);
+                        if (!player.isPlaying() && player.getMediaItemCount() > 0) {
+                            player.play();
+                        }
+                        break;
+                    default:
+                        break;
+                }
+                TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed executing native voice transport: " + upper, t);
+            }
+        });
+    }
+
+    @Nullable
+    public String getCurrentTrackAnnouncement(boolean english) {
+        if (player == null) return null;
+        try {
+            MediaItem item = player.getCurrentMediaItem();
+            if (item == null || item.mediaMetadata == null) return null;
+            CharSequence title = item.mediaMetadata.title;
+            CharSequence artist = item.mediaMetadata.artist;
+            String t = title != null ? title.toString().trim() : "";
+            String a = artist != null ? artist.toString().trim() : "";
+            if (t.isEmpty()) return null;
+            if (english) {
+                return a.isEmpty() ? ("Now playing " + t + ".") : ("Now playing " + t + " by " + a + ".");
+            }
+            return a.isEmpty() ? ("Sekarang diputar " + t + ".") : ("Sekarang diputar " + t + " oleh " + a + ".");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed reading current track metadata for voice", t);
+            return null;
+        }
+    }
+
+    @Override
+    public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        int result = super.onStartCommand(intent, flags, startId);
+        if (intent != null && intent.getAction() != null) {
+            final String action = intent.getAction();
+            if (ACTION_WIDGET_PLAY_PAUSE.equals(action)
+                || ACTION_WIDGET_NEXT.equals(action)
+                || ACTION_WIDGET_PREV.equals(action)) {
+                mainHandler.post(() -> handleWidgetTransportAction(action));
+            }
+        }
+        return result;
+    }
+
+    private void handleWidgetTransportAction(String action) {
+        if (player == null) return;
+        try {
+            if (player.getMediaItemCount() == 0) {
+                TaktPlaybackStore.SavedState saved = TaktPlaybackStore.restore(this);
+                if (saved != null && !saved.items.isEmpty()) {
+                    for (MediaItem item : saved.items) {
+                        if (item.localConfiguration != null) {
+                            uriRegistry.put(item.mediaId, item.localConfiguration.uri);
+                        }
+                    }
+                    player.setMediaItems(saved.items, saved.startIndex, saved.startPositionMs);
+                    player.setRepeatMode(saved.repeatMode);
+                    player.setShuffleModeEnabled(saved.shuffleEnabled);
+                    player.prepare();
+                }
+            }
+
+            if (ACTION_WIDGET_PLAY_PAUSE.equals(action)) {
+                if (player.isPlaying()) {
+                    player.pause();
+                } else if (player.getMediaItemCount() > 0) {
+                    if (player.getPlaybackState() == Player.STATE_IDLE) {
+                        player.prepare();
+                    }
+                    player.play();
+                }
+            } else if (ACTION_WIDGET_NEXT.equals(action)) {
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem();
+                    player.prepare();
+                    player.play();
+                } else {
+                    maybeExtendRadioQueue(true);
+                }
+            } else if (ACTION_WIDGET_PREV.equals(action)) {
+                if (player.getCurrentPosition() > 3000L) {
+                    player.seekTo(0L);
+                } else if (player.hasPreviousMediaItem()) {
+                    player.seekToPreviousMediaItem();
+                    player.prepare();
+                    player.play();
+                } else {
+                    player.seekTo(0L);
+                }
+            }
+            TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
+            __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed handling widget transport action: " + action, t);
+        }
     }
 
     @Nullable

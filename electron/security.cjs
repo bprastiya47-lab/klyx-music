@@ -3,6 +3,14 @@
 const { pathToFileURL } = require('node:url');
 
 const ALLOWED_MEDIA_COMMANDS = new Set(['toggle', 'play', 'pause', 'next', 'prev', 'stop']);
+const ALLOWED_WIDGET_ACTIONS = new Set([
+  'ACTION_PREV',
+  'ACTION_PLAY_PAUSE',
+  'ACTION_NEXT',
+  'ACTION_LIKE',
+  'ACTION_SUMMON_X',
+  'ACTION_PLAY_MOOD',
+]);
 
 function isPrivateOrLocalHostname(hostname) {
   const clean = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -96,10 +104,14 @@ function isAllowedMediaCommand(cmd) {
   return typeof cmd === 'string' && ALLOWED_MEDIA_COMMANDS.has(cmd);
 }
 
-const ACCEPTED_AUTH_PROTOCOLS = new Set(['takt:', 'klyx:']);
+function isAllowedWidgetAction(action) {
+  return typeof action === 'string' && ALLOWED_WIDGET_ACTIONS.has(action);
+}
+
+const ACCEPTED_AUTH_PROTOCOLS = new Set(['takt:', 'klyx:', 'refourx:']);
 
 /**
- * Validates custom protocol callback URLs (only takt://auth... or klyx://auth... up to 4096 chars, no userinfo).
+ * Validates custom protocol callback URLs (only takt://auth..., klyx://auth..., or refourx://auth... up to 4096 chars, no userinfo).
  */
 function isValidTaktAuthCallbackUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string' || rawUrl.length > 4096) return false;
@@ -146,12 +158,14 @@ function isAllowedMediaPermission(permission, requestingUrl, serverOrigin) {
 
 module.exports = {
   ALLOWED_MEDIA_COMMANDS,
+  ALLOWED_WIDGET_ACTIONS,
   ACCEPTED_AUTH_PROTOCOLS,
   isSameOrigin,
   isExactErrorPageUrl,
   isSafeExternalHttpsUrl,
   isValidIpcSender,
   isAllowedMediaCommand,
+  isAllowedWidgetAction,
   isValidTaktAuthCallbackUrl,
   isValidAuthCallbackUrl: isValidTaktAuthCallbackUrl,
   extractTaktAuthUrlFromArgv,
