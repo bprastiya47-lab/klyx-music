@@ -21,8 +21,9 @@ export interface VoiceAudioRouteInfo {
   label: string;
 }
 
-export const VOICE_HANDSFREE_STORAGE_KEY = 'takt_v10_voice_x_handsfree_v1';
-export const VOICE_TTS_STORAGE_KEY = 'takt_v10_voice_x_tts_v1';
+export const VOICE_HANDSFREE_STORAGE_KEY = 'refourx_v10_voice_x_handsfree_v1';
+export const VOICE_TTS_STORAGE_KEY = 'refourx_v10_voice_x_tts_v1';
+export const VOICE_AUTOLISTEN_STORAGE_KEY = 'refourx_v11_voice_x_autolisten_v1';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -88,6 +89,15 @@ export function loadVoiceTtsEnabled(): boolean {
 
 export function saveVoiceTtsEnabled(enabled: boolean): void {
   writeSafeStorage(VOICE_TTS_STORAGE_KEY, enabled ? '1' : '0');
+}
+
+export function loadAutoListenFollowUpEnabled(): boolean {
+  const raw = readSafeStorage(VOICE_AUTOLISTEN_STORAGE_KEY);
+  return raw === null ? true : raw !== '0';
+}
+
+export function saveAutoListenFollowUpEnabled(enabled: boolean): void {
+  writeSafeStorage(VOICE_AUTOLISTEN_STORAGE_KEY, enabled ? '1' : '0');
 }
 
 /**
@@ -188,6 +198,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
   let recognition: SpeechRecognitionLike | null = null;
   let standbyEnabled = false;
   let activeSession = false;
+  let sessionGen = 0;
   let disposed = false;
   let restartTimer: number | null = null;
   let activeSilenceTimer: number | null = null;
@@ -235,7 +246,10 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     }, delayMs);
   };
 
-  const finishActiveSession = () => {
+  const finishActiveSession = (expectedGen?: number) => {
+    if (expectedGen !== undefined && expectedGen !== sessionGen) {
+      return;
+    }
     activeSession = false;
     clearTimers();
     releaseMicStream(micStream);
@@ -248,12 +262,12 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     }
   };
 
-  const handleParsedIntent = async (intent: ParsedVoiceIntent) => {
+  const handleParsedIntent = async (intent: ParsedVoiceIntent, myGen: number) => {
     callbacks.onStatusChange('processing');
     try {
       await callbacks.onIntent(intent);
     } finally {
-      finishActiveSession();
+      finishActiveSession(myGen);
     }
   };
 
@@ -308,11 +322,12 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
 
         if (parsed.type === 'wake_only') {
           if (isFinal) {
-            // Wake-word alone -> switch into active listening for the command
+            // Wake-word alone ("Hai X" / "Hello X") -> open Companion Drawer, greet naturally, then auto-listen
             stopRecognitionSafe();
             activeSession = true;
-            callbacks.onStatusChange('listening');
-            launchRecognition('active', parsed.language);
+            sessionGen += 1;
+            const myGen = sessionGen;
+            void handleParsedIntent(parsed, myGen);
           }
           return;
         }
@@ -320,7 +335,9 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
         if (isFinal) {
           stopRecognitionSafe();
           activeSession = true;
-          void handleParsedIntent(parsed);
+          sessionGen += 1;
+          const myGen = sessionGen;
+          void handleParsedIntent(parsed, myGen);
         }
         return;
       }
@@ -334,14 +351,16 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (isFinal) {
         stopRecognitionSafe();
         const parsed = parseVoiceIntent(clean);
-        void handleParsedIntent(parsed);
+        const myGen = sessionGen;
+        void handleParsedIntent(parsed, myGen);
       } else {
         // Fallback settle if browser delays final flag
+        const myGen = sessionGen;
         activeSilenceTimer = window.setTimeout(() => {
-          if (!activeSession || disposed) return;
+          if (!activeSession || disposed || myGen !== sessionGen) return;
           stopRecognitionSafe();
           const parsed = parseVoiceIntent(clean);
-          void handleParsedIntent(parsed);
+          void handleParsedIntent(parsed, myGen);
         }, 1800);
       }
     };
@@ -425,6 +444,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (disposed) return;
       clearTimers();
       stopRecognitionSafe();
+      sessionGen += 1;
+      const myGen = sessionGen;
       activeSession = true;
       // Immediately duck music volume to 15% in 150ms across TWS/wired/speaker
       callbacks.onDuckAudio(true);
@@ -445,14 +466,15 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
 
       // Auto-close if user stays silent for 8 seconds
       activeSilenceTimer = window.setTimeout(() => {
-        if (!activeSession || disposed) return;
+        if (!activeSession || disposed || myGen !== sessionGen) return;
         stopRecognitionSafe();
         callbacks.onDuckAudio(false);
-        finishActiveSession();
+        finishActiveSession(myGen);
       }, 8000);
     },
 
     cancelListening() {
+      sessionGen += 1;
       clearTimers();
       stopRecognitionSafe();
       releaseMicStream(micStream);
@@ -472,11 +494,13 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (!clean || disposed) return;
       clearTimers();
       stopRecognitionSafe();
+      sessionGen += 1;
+      const myGen = sessionGen;
       activeSession = true;
       callbacks.onDuckAudio(true);
       callbacks.onTranscript(clean, true);
       const parsed = parseVoiceIntent(clean);
-      await handleParsedIntent(parsed);
+      await handleParsedIntent(parsed, myGen);
     },
 
     dispose() {

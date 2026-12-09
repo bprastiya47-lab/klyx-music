@@ -53,7 +53,7 @@ export default defineConfig(() => {
       },
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'og-image.png', 'splash-klyx.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'og-image.png', 'splash-refourx.png'],
         manifest: {
           id: '/',
           name: brandTitle,
@@ -101,7 +101,7 @@ export default defineConfig(() => {
                 url.pathname.endsWith('.html'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'klyx-html-navigation-v1',
+                cacheName: 'refourx-html-navigation-v1',
                 networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 10,
@@ -148,7 +148,7 @@ export default defineConfig(() => {
               urlPattern: /\/api\/catalog\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'klyx-catalog-api-v1',
+                cacheName: 'refourx-catalog-api-v1',
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 5,
@@ -162,7 +162,7 @@ export default defineConfig(() => {
               urlPattern: /\/api\/suggest.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'klyx-suggest-api-v1',
+                cacheName: 'refourx-suggest-api-v1',
                 expiration: {
                   maxEntries: 80,
                   maxAgeSeconds: 60 * 5,
@@ -191,9 +191,9 @@ export default defineConfig(() => {
           ) as { version?: string };
           const buildTime = new Date().toISOString();
           const payload = {
-            version: pkg.version || '7.2.0',
+            version: pkg.version || '11.0.0',
             buildTime,
-            buildId: `${pkg.version || '7.2.0'}-${Date.now().toString(36)}`,
+            buildId: `${pkg.version || '11.0.0'}-${Date.now().toString(36)}`,
           };
           fs.writeFileSync(
             path.join(distDir, 'version.json'),

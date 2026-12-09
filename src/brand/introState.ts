@@ -5,10 +5,31 @@ export type ResolvedIntroMode = 'full' | 'short' | 'reduced' | 'off';
 export type IntroTimelinePhase = 'x-land' | 'refourx-reveal' | 'hold' | 'done';
 
 export const INTRO_VERSION_STORAGE_KEY = 'takt_intro_last_version_v1';
-export const INTRO_SKIP_UNLOCK_MS = 400;
+export const INTRO_SKIP_UNLOCK_MS = 250;
+export const INTRO_FAILSAFE_BUFFER_MS = 250;
 
 /**
- * ReFourX v10 Kinetic Splash Timeline (~1.4s total for full reveal):
+ * Computes resilient elapsed milliseconds using wall-clock time alongside performance.now()
+ * so throttled/minimized tabs and Android WebViews never freeze or get stuck on the splash intro.
+ */
+export function computeIntroElapsedMs(
+  startWallMs: number,
+  nowWallMs: number,
+  startPerfMs?: number,
+  nowPerfMs?: number
+): number {
+  const wallDelta = Number.isFinite(nowWallMs - startWallMs) ? Math.max(0, nowWallMs - startWallMs) : 0;
+  const perfDelta =
+    typeof startPerfMs === 'number' &&
+    typeof nowPerfMs === 'number' &&
+    Number.isFinite(nowPerfMs - startPerfMs)
+      ? Math.max(0, nowPerfMs - startPerfMs)
+      : 0;
+  return Math.max(wallDelta, perfDelta);
+}
+
+/**
+ * ReFourX Kinetic Splash Timeline (~1.4s total for full reveal):
  * - full:    1400ms (0–380ms X center land -> 380–1040ms X slides right & ReFour unfolds -> 1040–1400ms hold + crossfade)
  * - short:   1050ms (0–260ms X land -> 260–760ms unfold -> 760–1050ms hold + crossfade)
  * - reduced: 550ms  (static crisp lockup + fade)

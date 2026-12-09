@@ -15,6 +15,11 @@ import {
   type ReverbRoomType,
 } from '../../player/dspPro';
 import {
+  applyAudioVibePresetToState,
+  mapVibePresetToAndroidNative,
+  type AudioVibePresetId,
+} from '../../player/audioVibeLab';
+import {
   computeAdaptiveLufsGain,
   computeKaraokeVocalRemoverParams,
   computeSCurveEnvelopeVolume,
@@ -584,6 +589,8 @@ export function useAudioGraph({
     [applyEq10Gains, directAudioRef, dspAudioRef, setPlaybackRateRef, syncDspProNodes]
   );
 
+  const [audioVibePreset, setAudioVibePreset] = useState<AudioVibePresetId>('normal');
+
   const applyDspFxPreset = useCallback(
     (preset: FxPresetId) => {
       const next = applyFxPreset(dspProRef.current, preset);
@@ -603,8 +610,49 @@ export function useAudioGraph({
       if (next.gains10.length === 10) {
         applyEq10Gains(next.gains10, 'custom');
       }
+      if (preset === 'normal') setAudioVibePreset('normal');
+      else if (preset === 'slowed-reverb') setAudioVibePreset('slowed-reverb');
+      else if (preset === 'nightcore') setAudioVibePreset('nightcore');
+      else if (preset === '8d-spatial') setAudioVibePreset('8d-orbit');
+      else if (preset === 'concert-hall') setAudioVibePreset('concert-hall');
     },
     [applyEq10Gains, directAudioRef, dspAudioRef, setPlaybackRateRef, syncDspProNodes]
+  );
+
+  const applyAudioVibePreset = useCallback(
+    (presetId: AudioVibePresetId) => {
+      const next = applyAudioVibePresetToState(dspProRef.current, presetId);
+      dspProRef.current = next;
+      setDspPro(next);
+      setAudioVibePreset(presetId);
+      syncDspProNodes(next);
+      setPlaybackRateRef.current(next.playbackRate);
+      for (const el of [dspAudioRef.current, directAudioRef.current]) {
+        if (!el) continue;
+        try {
+          const pitchEl = el as HTMLAudioElement & {
+            preservesPitch?: boolean;
+            mozPreservesPitch?: boolean;
+            webkitPreservesPitch?: boolean;
+          };
+          pitchEl.preservesPitch = next.preservePitch;
+          pitchEl.mozPreservesPitch = next.preservePitch;
+          pitchEl.webkitPreservesPitch = next.preservePitch;
+        } catch {
+          // Ignore
+        }
+      }
+      if (next.gains10.length === 10) {
+        applyEq10Gains(next.gains10, presetId === 'normal' ? 'flat' : 'custom');
+      }
+      // On Android native ExoPlayer, also sync speed + 5-band EQ directly
+      if (nativeEngineRef.current) {
+        const nativeSpec = mapVibePresetToAndroidNative(presetId);
+        nativeEngineRef.current.setRate(nativeSpec.rate);
+        nativeEngineRef.current.applyEq(nativeSpec.bands5);
+      }
+    },
+    [applyEq10Gains, directAudioRef, dspAudioRef, nativeEngineRef, setPlaybackRateRef, syncDspProNodes]
   );
 
   const setBoostPercent = useCallback(
@@ -980,6 +1028,8 @@ export function useAudioGraph({
     applyEqPreset,
     updateDspPro,
     applyDspFxPreset,
+    audioVibePreset,
+    applyAudioVibePreset,
     setBoostPercent,
     toggleSavePerTrackBoost,
     getAnalyserNode,

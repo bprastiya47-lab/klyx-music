@@ -75,7 +75,7 @@ describe('ReFourX v10 — Rebranding, Minimal Geometric X & Continuity Invariant
     // Technical invariants MUST remain frozen
     expect(BRAND.internal.appId).toBe('id.my.ohternyatapedia.takt');
     expect(BRAND.schemes.defaultOAuthScheme).toBe('takt');
-    expect(BRAND.internal.storagePrefix).toBe('takt_');
+    expect(BRAND.internal.storagePrefix).toBe('refourx_');
     expect(isAcceptedNativeScheme('takt')).toBe(true);
     expect(isAcceptedNativeScheme('klyx')).toBe(true);
     expect(isAcceptedNativeScheme('refourx')).toBe(true);

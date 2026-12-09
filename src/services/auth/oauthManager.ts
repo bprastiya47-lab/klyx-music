@@ -288,7 +288,7 @@ function isElectronDesktop(): boolean {
   );
 }
 
-export const DEFAULT_SPOTIFY_PRODUCTION_ORIGIN = 'https://klyxmusic.vercel.app';
+export const DEFAULT_SPOTIFY_PRODUCTION_ORIGIN = 'https://refourx.vercel.app';
 export const DEFAULT_SPOTIFY_PRODUCTION_REDIRECT_URI = `${DEFAULT_SPOTIFY_PRODUCTION_ORIGIN}/auth/callback`;
 export const NATIVE_OAUTH_DEEP_LINK_URI = 'com.klyx.music://auth/callback';
 
@@ -304,11 +304,67 @@ interface NativeGoogleCredentialPlugin {
   signInWithGoogleIdToken?(options?: { clientId?: string; nonce?: string }): Promise<{
     idToken?: string;
     accessToken?: string;
+    email?: string;
+    name?: string;
+    imageUrl?: string;
   }>;
 }
 
+const NativeTaktPlayerAuthPlugin = registerPlugin<NativeGoogleCredentialPlugin>('TaktPlayer');
 const NativeGoogleAuthPlugin = registerPlugin<NativeGoogleCredentialPlugin>('GoogleAuth');
 const NativeKlyxGoogleAuthPlugin = registerPlugin<NativeGoogleCredentialPlugin>('KlyxGoogleAuth');
+
+export interface GoogleOidcNoncePair {
+  rawNonce: string;
+  hashedNonceHex: string;
+}
+
+/**
+ * Generates a cryptographically random raw nonce and its lowercase SHA-256 hex digest.
+ * Android Credential Manager receives `hashedNonceHex` while Supabase `signInWithIdToken`
+ * verifies `rawNonce` against the hashed nonce claim inside Google's OIDC ID token.
+ */
+export async function createGoogleOidcNoncePair(): Promise<GoogleOidcNoncePair> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const rawNonce = toBase64Url(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawNonce));
+  const hashedNonceHex = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return { rawNonce, hashedNonceHex };
+}
+
+export type NativeGoogleTokenResult =
+  | {
+      status: 'ok';
+      idToken: string;
+      accessToken?: string;
+      email?: string;
+      name?: string;
+      imageUrl?: string;
+    }
+  | { status: 'cancelled' }
+  | { status: 'no_credential'; message: string }
+  | { status: 'unavailable'; message?: string };
+
+export function classifyNativeGoogleAuthError(err: unknown): 'cancelled' | 'no_credential' | 'unavailable' {
+  const rec = (err && typeof err === 'object' ? err : {}) as { code?: unknown; message?: unknown };
+  const code = String(rec.code ?? '').toUpperCase();
+  const msg = String(rec.message ?? (err instanceof Error ? err.message : err ?? '')).toLowerCase();
+  if (
+    code === 'CANCELLED' ||
+    code === 'CANCELED' ||
+    code === 'USER_CANCELED' ||
+    msg.includes('cancel') ||
+    msg.includes('dibatalkan')
+  ) {
+    return 'cancelled';
+  }
+  if (code === 'NO_CREDENTIAL' || msg.includes('no_credential') || msg.includes('no credential')) {
+    return 'no_credential';
+  }
+  return 'unavailable';
+}
 
 /**
  * Checks whether a callback URL belongs to KLYX's accepted native deep-link schemes
@@ -331,23 +387,41 @@ export function isAcceptedOAuthDeepLink(urlStr: string): boolean {
 }
 
 /**
- * Invokes Native Google Credential Manager / Google Auth SDK on Android/iOS to retrieve
- * an OIDC `idToken` without launching an external Chrome Custom Tab.
+ * Invokes Native Google Credential Manager on Android (`TaktPlayer.signInWithGoogleIdToken`)
+ * first, then optional secondary bridges, without launching an external Chrome Custom Tab.
+ * Distinguishes explicit user cancellation (`cancelled`) from Play Services unavailability.
  */
 export async function requestNativeGoogleIdToken(options?: {
   clientId?: string;
   nonce?: string;
-}): Promise<{ idToken: string; accessToken?: string } | null> {
-  if (!Capacitor.isNativePlatform()) return null;
+}): Promise<NativeGoogleTokenResult> {
+  if (!Capacitor.isNativePlatform()) return { status: 'unavailable' };
 
   const tryPlugin = async (
     plugin: NativeGoogleCredentialPlugin | null | undefined,
-    pluginName: string
-  ): Promise<{ idToken: string; accessToken?: string } | null> => {
+    pluginName: string,
+    preferIdTokenMethod = false
+  ): Promise<NativeGoogleTokenResult | null> => {
     if (!plugin) return null;
     try {
       if (typeof Capacitor.isPluginAvailable === 'function' && !Capacitor.isPluginAvailable(pluginName)) {
         return null;
+      }
+      if (preferIdTokenMethod && typeof plugin.signInWithGoogleIdToken === 'function') {
+        const res = await plugin.signInWithGoogleIdToken({
+          clientId: options?.clientId,
+          nonce: options?.nonce,
+        });
+        if (res?.idToken && res.idToken.trim()) {
+          return {
+            status: 'ok',
+            idToken: res.idToken.trim(),
+            accessToken: res.accessToken,
+            email: res.email,
+            name: res.name,
+            imageUrl: res.imageUrl,
+          };
+        }
       }
       if (typeof plugin.signIn === 'function') {
         const res = await plugin.signIn({
@@ -358,40 +432,64 @@ export async function requestNativeGoogleIdToken(options?: {
         const idToken = res?.idToken || res?.authentication?.idToken;
         if (idToken && idToken.trim()) {
           return {
+            status: 'ok',
             idToken: idToken.trim(),
             accessToken: res?.accessToken || res?.authentication?.accessToken,
+            email: res?.email,
+            name: res?.name,
+            imageUrl: res?.imageUrl,
           };
         }
       }
-      if (typeof plugin.signInWithGoogleIdToken === 'function') {
+      if (!preferIdTokenMethod && typeof plugin.signInWithGoogleIdToken === 'function') {
         const res = await plugin.signInWithGoogleIdToken({
           clientId: options?.clientId,
           nonce: options?.nonce,
         });
         if (res?.idToken && res.idToken.trim()) {
-          return { idToken: res.idToken.trim(), accessToken: res.accessToken };
+          return {
+            status: 'ok',
+            idToken: res.idToken.trim(),
+            accessToken: res.accessToken,
+            email: res.email,
+            name: res.name,
+            imageUrl: res.imageUrl,
+          };
         }
       }
-    } catch {
-      // Native Credential Manager canceled or unavailable
+    } catch (err) {
+      const kind = classifyNativeGoogleAuthError(err);
+      if (kind === 'cancelled') {
+        return { status: 'cancelled' };
+      }
+      if (kind === 'no_credential') {
+        return {
+          status: 'no_credential',
+          message: 'Tidak ada akun Google tersedia di perangkat ini.',
+        };
+      }
     }
     return null;
   };
 
-  // Prefer Capacitor GoogleAuth / Credential Manager plugin, then custom KlyxGoogleAuth bridge
-  const fromGoogleAuth = await tryPlugin(NativeGoogleAuthPlugin, 'GoogleAuth');
+  // 1. Prioritize ReFourX native Android Credential Manager bridge (`TaktPlayer.signInWithGoogleIdToken`)
+  const fromTaktPlayer = await tryPlugin(NativeTaktPlayerAuthPlugin, 'TaktPlayer', true);
+  if (fromTaktPlayer) return fromTaktPlayer;
+
+  // 2. Secondary native auth bridges (iOS / optional GoogleAuth plugin)
+  const fromGoogleAuth = await tryPlugin(NativeGoogleAuthPlugin, 'GoogleAuth', false);
   if (fromGoogleAuth) return fromGoogleAuth;
 
-  const fromKlyxAuth = await tryPlugin(NativeKlyxGoogleAuthPlugin, 'KlyxGoogleAuth');
+  const fromKlyxAuth = await tryPlugin(NativeKlyxGoogleAuthPlugin, 'KlyxGoogleAuth', false);
   if (fromKlyxAuth) return fromKlyxAuth;
 
-  // Fallback to window.Capacitor.Plugins bridge if injected directly by native shell
+  // 3. Direct window.Capacitor.Plugins fallback (prioritizing TaktPlayer)
   if (typeof window !== 'undefined') {
     const capPlugins = (
       window as unknown as { Capacitor?: { Plugins?: Record<string, NativeGoogleCredentialPlugin> } }
     ).Capacitor?.Plugins;
     if (capPlugins) {
-      for (const name of ['GoogleAuth', 'KlyxGoogleAuth', 'TaktPlayer']) {
+      for (const name of ['TaktPlayer', 'GoogleAuth', 'KlyxGoogleAuth']) {
         const p = capPlugins[name];
         if (!p) continue;
         try {
@@ -402,28 +500,40 @@ export async function requestNativeGoogleIdToken(options?: {
               (res as { idToken?: string; authentication?: { idToken?: string } })?.idToken ||
               (res as { authentication?: { idToken?: string } })?.authentication?.idToken;
             if (idToken && idToken.trim()) {
-              return { idToken: idToken.trim(), accessToken: (res as { accessToken?: string })?.accessToken };
+              return {
+                status: 'ok',
+                idToken: idToken.trim(),
+                accessToken: (res as { accessToken?: string })?.accessToken,
+                email: (res as { email?: string })?.email,
+                name: (res as { name?: string })?.name,
+                imageUrl: (res as { imageUrl?: string })?.imageUrl,
+              };
             }
           }
-        } catch {
-          // Continue probing next bridge
+        } catch (err) {
+          const kind = classifyNativeGoogleAuthError(err);
+          if (kind === 'cancelled') return { status: 'cancelled' };
+          if (kind === 'no_credential') {
+            return { status: 'no_credential', message: 'Tidak ada akun Google tersedia di perangkat ini.' };
+          }
         }
       }
     }
   }
 
-  return null;
+  return { status: 'unavailable' };
 }
 
 /**
- * Direct Native One-Tap Google login: obtains an `idToken` from Android Credential Manager /
- * iOS Google Auth SDK and exchanges it directly with `supabase.auth.signInWithIdToken`
- * without opening an external Chrome Custom Tab.
+ * Direct Native One-Tap Google login: obtains an `idToken` from Android Credential Manager
+ * using a SHA-256 hashed nonce and exchanges it directly with `supabase.auth.signInWithIdToken`
+ * using the raw nonce — zero Chrome Custom Tabs.
  */
 export async function signInWithNativeGoogleOneTap(
   envOverride?: Record<string, string | undefined>
 ): Promise<{
   completed: boolean;
+  cancelled?: boolean;
   profile?: UserAuthProfile;
   error?: string;
   unavailable?: boolean;
@@ -439,8 +549,20 @@ export async function signInWithNativeGoogleOneTap(
   }
 
   const clientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
-  const nativeToken = await requestNativeGoogleIdToken({ clientId });
-  if (!nativeToken?.idToken) {
+  const { rawNonce, hashedNonceHex } = await createGoogleOidcNoncePair();
+  const nativeToken = await requestNativeGoogleIdToken({ clientId, nonce: hashedNonceHex });
+
+  if (nativeToken.status === 'cancelled') {
+    return { completed: false, cancelled: true };
+  }
+  if (nativeToken.status === 'no_credential') {
+    return {
+      completed: false,
+      unavailable: false,
+      error: nativeToken.message,
+    };
+  }
+  if (nativeToken.status !== 'ok' || !nativeToken.idToken) {
     return { completed: false, unavailable: true };
   }
 
@@ -448,6 +570,7 @@ export async function signInWithNativeGoogleOneTap(
     {
       provider: 'google',
       token: nativeToken.idToken,
+      nonce: rawNonce,
       access_token: nativeToken.accessToken,
     },
     env
@@ -463,9 +586,9 @@ export async function signInWithNativeGoogleOneTap(
   const existingProfile = loadUserAuthProfile();
   const meta = extractProfileMetaFromSession(data.session);
   const nextProfile: UserAuthProfile = {
-    name: meta.name,
-    email: meta.email,
-    avatarUrl: meta.avatarUrl,
+    name: meta.name || nativeToken.name || `Pendengar ${BRAND.name}`,
+    email: meta.email || nativeToken.email || '',
+    avatarUrl: meta.avatarUrl || (isSafeAvatarUrl(nativeToken.imageUrl) ? nativeToken.imageUrl : null),
     providers: { ...(existingProfile?.providers || {}), google: true },
     syncedAt: Date.now(),
   };
@@ -475,7 +598,7 @@ export async function signInWithNativeGoogleOneTap(
 
 /**
  * Only returns true on Vercel branch preview subdomains (`*-git-*.vercel.app`).
- * Allows `klyxmusic.vercel.app` and any custom production domain.
+ * Allows `refourx.vercel.app` and any custom production domain.
  */
 export function isVercelPreviewOrigin(hostnameOverride?: string): boolean {
   const host = (
@@ -488,17 +611,17 @@ export function isVercelPreviewOrigin(hostnameOverride?: string): boolean {
 
 /**
  * Resolves the canonical web origin for OAuth redirects:
- * - Uses `window.location.origin` on `klyxmusic.vercel.app`, localhost/127.0.0.1, or custom production domains
- * - Ignores legacy `takt-music.vercel.app` / preview origins and falls back to `https://klyxmusic.vercel.app`
+ * - Uses `window.location.origin` on `refourx.vercel.app`, localhost/127.0.0.1, or custom production domains
+ * - Ignores legacy `klyxmusic.vercel.app` / `takt-music.vercel.app` / preview origins and falls back to `https://refourx.vercel.app`
  */
 export function getCanonicalWebOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     const host = window.location.hostname.toLowerCase();
     if (
-      host === 'klyxmusic.vercel.app' ||
+      host === 'refourx.vercel.app' ||
       host === '127.0.0.1' ||
       host === 'localhost' ||
-      (!host.endsWith('.vercel.app') && host !== 'takt-music.vercel.app')
+      (!host.endsWith('.vercel.app') && host !== 'takt-music.vercel.app' && host !== 'klyxmusic.vercel.app')
     ) {
       return window.location.origin;
     }
@@ -509,7 +632,7 @@ export function getCanonicalWebOrigin(): string {
 /**
  * Returns the unified OAuth redirect URI per platform (Google & Spotify via Supabase):
  * - Android APK & Electron Desktop: `takt://auth`
- * - Web / PWA: `${canonicalOrigin}/auth/callback` (default `https://klyxmusic.vercel.app/auth/callback`)
+ * - Web / PWA: `${canonicalOrigin}/auth/callback` (default `https://refourx.vercel.app/auth/callback`)
  */
 export function getOAuthRedirectUri(
   isNative = Capacitor.isNativePlatform(),
@@ -524,7 +647,7 @@ export function getOAuthRedirectUri(
  * - Android APK & Electron Desktop: `takt://auth`
  * - Explicit `VITE_SPOTIFY_REDIRECT_URI` override when provided
  * - Local dev (`127.0.0.1` / `localhost`): `${window.location.origin}/auth/callback`
- * - Production web: `https://klyxmusic.vercel.app/auth/callback`
+ * - Production web: `https://refourx.vercel.app/auth/callback`
  */
 export function getSpotifyOAuthRedirectUri(
   isNative = Capacitor.isNativePlatform(),
@@ -576,7 +699,7 @@ export async function startOAuthLogin(
     return {
       started: false,
       message:
-        'Login OAuth tidak tersedia pada URL Preview Vercel. Gunakan domain produksi klyxmusic.vercel.app atau masuk dengan Email OTP.',
+        'Login OAuth tidak tersedia pada URL Preview Vercel. Gunakan domain produksi refourx.vercel.app atau masuk dengan Email OTP.',
     };
   }
 
@@ -588,8 +711,8 @@ export async function startOAuthLogin(
     const googleClientId = env.VITE_GOOGLE_CLIENT_ID?.trim();
     const supabaseReady = isSupabaseConfigured(env);
 
-    // 1. NATIVE ONE-TAP FIRST (Android/iOS): Use Native Google Credential Manager / Auth SDK
-    // directly with `supabase.auth.signInWithIdToken` — eliminates Chrome Custom Tab redirect loops.
+    // 1. NATIVE ONE-TAP FIRST (Android/iOS): Use Android Credential Manager (`TaktPlayer.signInWithGoogleIdToken`)
+    // directly with `supabase.auth.signInWithIdToken` — zero Chrome Custom Tabs.
     if (isNative && supabaseReady && !options?.googleExtraScope) {
       const oneTap = await signInWithNativeGoogleOneTap(env);
       if (oneTap.completed && oneTap.profile) {
@@ -599,6 +722,10 @@ export async function startOAuthLogin(
           profile: oneTap.profile,
           message: `Berhasil masuk sebagai ${oneTap.profile.name}.`,
         };
+      }
+      // User explicitly dismissed the native account picker — stop cleanly without opening Chrome
+      if (oneTap.cancelled) {
+        return { started: false, message: 'Login Google dibatalkan.' };
       }
       if (oneTap.error && !oneTap.unavailable) {
         return { started: false, message: oneTap.error };

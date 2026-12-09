@@ -7,18 +7,31 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
@@ -34,21 +47,29 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 @CapacitorPlugin(name = "TaktPlayer")
 public class TaktPlayerPlugin extends Plugin {
-    private static final String TAG = "TAKT";
+    private static final String TAG = "ReFourX";
+    private static final String LRCLIB_NATIVE_UA = "ReFourX-Music/11.0.0 (https://refourx.vercel.app)";
     private static final long SNAPSHOT_INTERVAL_MS = 250L; // max 4/sec foreground only
     private static final int EVENT_RING_BUFFER_MAX = 100;
 
@@ -78,10 +99,15 @@ public class TaktPlayerPlugin extends Plugin {
     private MediaController controller;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService standaloneNetExecutor = Executors.newFixedThreadPool(2);
     private final List<Runnable> pendingActions = new ArrayList<>();
     private final Deque<BufferedEvent> backgroundEventBuffer = new ArrayDeque<>();
     private volatile boolean foregroundActive = true;
     private volatile boolean promptedNotificationPermOnce = false;
+    private TextToSpeech nativeTts;
+    private volatile boolean nativeTtsReady = false;
+    private volatile boolean nativeTtsInitStarted = false;
+    private final List<Runnable> pendingTtsTasks = new ArrayList<>();
 
     private final Runnable snapshotTicker = new Runnable() {
         @Override
@@ -382,7 +408,7 @@ public class TaktPlayerPlugin extends Plugin {
         JSObject obj = new JSObject();
         obj.put("id", item.mediaId);
         MediaMetadata meta = item.mediaMetadata;
-        obj.put("title", meta.title != null ? meta.title.toString() : "TAKT Music");
+        obj.put("title", meta.title != null ? meta.title.toString() : "ReFourX Music");
         obj.put("artist", meta.artist != null ? meta.artist.toString() : "");
         obj.put("artworkUrl", meta.artworkUri != null ? meta.artworkUri.toString() : "");
         if (item.localConfiguration != null) {
@@ -425,7 +451,7 @@ public class TaktPlayerPlugin extends Plugin {
     @Nullable
     private MediaItem buildSingleMediaItem(JSONObject item, int fallbackIdx, JSArray rejectedOut) {
         String id = safeOptString(item, "id", "track-" + fallbackIdx);
-        String title = safeOptString(item, "title", "TAKT Music");
+        String title = safeOptString(item, "title", "ReFourX Music");
         String artist = safeOptString(item, "artist", "");
         String artwork = safeOptString(item, "artworkUrl", "");
         String localFileUri = safeOptString(item, "localFileUri", "");
@@ -1319,13 +1345,29 @@ public class TaktPlayerPlugin extends Plugin {
     @PluginMethod
     public void requestBatteryOptimizationExemption(PluginCall call) {
         try {
+            boolean requested = false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(intent);
+                Context ctx = getContext();
+                if (!ReFourXVoiceService.isIgnoringBatteryOptimizations(ctx)) {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        intent.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(intent);
+                        requested = true;
+                    } catch (Throwable directErr) {
+                        Log.w(TAG, "Direct battery exemption dialog unavailable; opening battery optimization settings", directErr);
+                        Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(fallback);
+                        requested = true;
+                    }
+                }
             }
-            call.resolve();
+            JSObject out = new JSObject();
+            out.put("requested", requested);
+            out.put("ignoring", ReFourXVoiceService.isIgnoringBatteryOptimizations(getContext()));
+            call.resolve(out);
         } catch (Throwable t) {
             Log.e(TAG, "requestBatteryOptimizationExemption failed", t);
             call.reject("BATTERY_REQ_FAILED", t.getMessage() != null ? t.getMessage() : "Battery exemption failed");
@@ -1494,6 +1536,7 @@ public class TaktPlayerPlugin extends Plugin {
             out.put("permissionRequested", false);
             out.put("hasMicPermission", true);
             out.put("standbyRunning", started || ReFourXVoiceService.isStandbyRunning());
+            out.put("ignoringBatteryOptimizations", ReFourXVoiceService.isIgnoringBatteryOptimizations(ctx));
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
             call.resolve(out);
         } catch (Throwable t) {
@@ -1520,11 +1563,12 @@ public class TaktPlayerPlugin extends Plugin {
     public void triggerNativeVoiceListening(PluginCall call) {
         try {
             String source = call.getString("source", "js_trigger");
+            String language = call.getString("language", "id-ID");
             Context ctx = getContext();
             if (!ReFourXVoiceService.hasRecordAudioPermission(ctx)) {
                 Activity act = getActivity();
                 if (act instanceof MainActivity) {
-                    ((MainActivity) act).requestVoiceStandbyPermission(call.getString("language", "id-ID"));
+                    ((MainActivity) act).requestVoiceStandbyPermission(language);
                 }
                 JSObject out = new JSObject();
                 out.put("triggered", false);
@@ -1532,7 +1576,7 @@ public class TaktPlayerPlugin extends Plugin {
                 call.resolve(out);
                 return;
             }
-            boolean ok = ReFourXVoiceService.triggerActiveListening(ctx, source);
+            boolean ok = ReFourXVoiceService.triggerActiveListening(ctx, source, language);
             JSObject out = new JSObject();
             out.put("triggered", ok);
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
@@ -1553,12 +1597,400 @@ public class TaktPlayerPlugin extends Plugin {
             out.put("standbyRunning", ReFourXVoiceService.isStandbyRunning());
             out.put("listening", ReFourXVoiceService.isCurrentlyListening());
             out.put("hasMicPermission", ReFourXVoiceService.hasRecordAudioPermission(ctx));
+            out.put("ignoringBatteryOptimizations", ReFourXVoiceService.isIgnoringBatteryOptimizations(ctx));
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
             call.resolve(out);
         } catch (Throwable t) {
             Log.w(TAG, "getScreenOffVoiceStatus failed", t);
             call.resolve(new JSObject());
         }
+    }
+
+    private void ensureNativeTtsInitialized(Runnable onReady) {
+        mainHandler.post(() -> {
+            if (nativeTtsReady && nativeTts != null) {
+                onReady.run();
+                return;
+            }
+            pendingTtsTasks.add(onReady);
+            if (nativeTtsInitStarted) {
+                return;
+            }
+            nativeTtsInitStarted = true;
+            try {
+                nativeTts = new TextToSpeech(getContext().getApplicationContext(), status -> {
+                    mainHandler.post(() -> {
+                        nativeTtsReady = (status == TextToSpeech.SUCCESS && nativeTts != null);
+                        if (nativeTtsReady) {
+                            try {
+                                nativeTts.setLanguage(new Locale("id", "ID"));
+                            } catch (Throwable ignored) {}
+                        }
+                        List<Runnable> tasks = new ArrayList<>(pendingTtsTasks);
+                        pendingTtsTasks.clear();
+                        for (Runnable r : tasks) {
+                            r.run();
+                        }
+                    });
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "Native TextToSpeech init failed", t);
+                nativeTtsReady = false;
+                nativeTtsInitStarted = false;
+                List<Runnable> tasks = new ArrayList<>(pendingTtsTasks);
+                pendingTtsTasks.clear();
+                for (Runnable r : tasks) {
+                    r.run();
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void speakNativeTts(PluginCall call) {
+        String rawText = call.getString("text", "");
+        String language = call.getString("language", "id-ID");
+        final String cleanText = rawText != null ? rawText.trim() : "";
+        if (cleanText.isEmpty()) {
+            JSObject out = new JSObject();
+            out.put("spoken", false);
+            call.resolve(out);
+            return;
+        }
+        final String spokenText = cleanText.length() > 420 ? cleanText.substring(0, 420) : cleanText;
+        ensureNativeTtsInitialized(() -> {
+            if (!nativeTtsReady || nativeTts == null) {
+                JSObject out = new JSObject();
+                out.put("spoken", false);
+                out.put("reason", "tts_unavailable");
+                call.resolve(out);
+                return;
+            }
+            try {
+                Locale loc = (language != null && language.toLowerCase(Locale.ROOT).startsWith("en"))
+                    ? Locale.US
+                    : new Locale("id", "ID");
+                nativeTts.setLanguage(loc);
+                nativeTts.setSpeechRate(1.03f);
+                final String uttId = "rfx_plugin_tts_" + System.currentTimeMillis();
+                final boolean[] settled = new boolean[]{false};
+
+                TaktPlaybackService svc = TaktPlaybackService.instance;
+                if (svc != null) {
+                    svc.setVoiceDucking(true);
+                }
+
+                Runnable finish = () -> {
+                    if (settled[0]) return;
+                    settled[0] = true;
+                    TaktPlaybackService activeSvc = TaktPlaybackService.instance;
+                    if (activeSvc != null && !ReFourXVoiceService.isCurrentlyListening()) {
+                        activeSvc.setVoiceDucking(false);
+                    }
+                    JSObject out = new JSObject();
+                    out.put("spoken", true);
+                    call.resolve(out);
+                };
+
+                nativeTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {}
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        if (uttId.equals(utteranceId)) {
+                            mainHandler.post(finish);
+                        }
+                    }
+
+                    @Override
+                    public void onError(String utteranceId) {
+                        if (uttId.equals(utteranceId)) {
+                            mainHandler.post(finish);
+                        }
+                    }
+                });
+
+                Bundle params = new Bundle();
+                params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+                nativeTts.speak(spokenText, TextToSpeech.QUEUE_FLUSH, params, uttId);
+                long failsafeMs = Math.max(4_500L, Math.min(18_000L, spokenText.length() * 85L));
+                mainHandler.postDelayed(finish, failsafeMs);
+            } catch (Throwable t) {
+                Log.w(TAG, "speakNativeTts failed", t);
+                TaktPlaybackService activeSvc = TaktPlaybackService.instance;
+                if (activeSvc != null && !ReFourXVoiceService.isCurrentlyListening()) {
+                    activeSvc.setVoiceDucking(false);
+                }
+                JSObject out = new JSObject();
+                out.put("spoken", false);
+                call.resolve(out);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopNativeTts(PluginCall call) {
+        mainHandler.post(() -> {
+            try {
+                if (nativeTts != null) {
+                    nativeTts.stop();
+                }
+            } catch (Throwable ignored) {}
+            TaktPlaybackService activeSvc = TaktPlaybackService.instance;
+            if (activeSvc != null && !ReFourXVoiceService.isCurrentlyListening()) {
+                activeSvc.setVoiceDucking(false);
+            }
+            JSObject out = new JSObject();
+            out.put("stopped", true);
+            call.resolve(out);
+        });
+    }
+
+    @PluginMethod
+    public void searchNativeCatalog(PluginCall call) {
+        String query = call.getString("query", "");
+        int limit = call.getInt("limit", 18);
+        if (query == null || query.trim().isEmpty()) {
+            JSObject out = new JSObject();
+            out.put("items", new JSArray());
+            call.resolve(out);
+            return;
+        }
+        final String cleanQuery = query.trim();
+        standaloneNetExecutor.execute(() -> {
+            try {
+                List<TaktStreamResolver.SearchCatalogItem> found = TaktStreamResolver.searchCatalog(cleanQuery, limit);
+                JSArray arr = new JSArray();
+                for (TaktStreamResolver.SearchCatalogItem item : found) {
+                    JSObject o = new JSObject();
+                    o.put("videoId", item.videoId);
+                    o.put("title", item.title);
+                    o.put("artist", item.artist);
+                    o.put("channelName", item.channelName);
+                    o.put("duration", item.durationSec);
+                    o.put("artworkUrl", item.artworkUrl);
+                    arr.put(o);
+                }
+                JSObject out = new JSObject();
+                out.put("items", arr);
+                out.put("source", "newpipe-native");
+                call.resolve(out);
+            } catch (Throwable t) {
+                Log.w(TAG, "searchNativeCatalog failed", t);
+                JSObject out = new JSObject();
+                out.put("items", new JSArray());
+                out.put("error", t.getMessage() != null ? t.getMessage() : "Native catalog search failed");
+                call.resolve(out);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void fetchNativeLyrics(PluginCall call) {
+        final String title = call.getString("title", "").trim();
+        final String artist = call.getString("artist", "").trim();
+        final String album = call.getString("album", "").trim();
+        final int durationSec = call.getInt("durationSec", 0);
+        if (title.isEmpty()) {
+            JSObject out = new JSObject();
+            out.put("found", false);
+            call.resolve(out);
+            return;
+        }
+
+        standaloneNetExecutor.execute(() -> {
+            try {
+                okhttp3.OkHttpClient client = TaktStreamResolver.getHttpClient();
+                // 1. Try exact LRCLIB /api/get
+                if (!artist.isEmpty()) {
+                    StringBuilder getUrl = new StringBuilder("https://lrclib.net/api/get?track_name=")
+                        .append(URLEncoder.encode(title, StandardCharsets.UTF_8.name()))
+                        .append("&artist_name=")
+                        .append(URLEncoder.encode(artist, StandardCharsets.UTF_8.name()));
+                    if (!album.isEmpty()) {
+                        getUrl.append("&album_name=").append(URLEncoder.encode(album, StandardCharsets.UTF_8.name()));
+                    }
+                    if (durationSec > 10) {
+                        getUrl.append("&duration=").append(durationSec);
+                    }
+                    okhttp3.Request getReq = new okhttp3.Request.Builder()
+                        .url(getUrl.toString())
+                        .header("User-Agent", LRCLIB_NATIVE_UA)
+                        .header("Lrclib-Client", LRCLIB_NATIVE_UA)
+                        .header("Accept", "application/json")
+                        .build();
+                    try (okhttp3.Response resp = client.newCall(getReq).execute()) {
+                        if (resp.isSuccessful() && resp.body() != null) {
+                            JSONObject item = new JSONObject(resp.body().string());
+                            String synced = item.optString("syncedLyrics", "");
+                            String plain = item.optString("plainLyrics", "");
+                            boolean instrumental = item.optBoolean("instrumental", false);
+                            if (!synced.isEmpty() || !plain.isEmpty() || instrumental) {
+                                JSObject out = new JSObject();
+                                out.put("found", true);
+                                out.put("source", "lrclib-native-get");
+                                out.put("syncedLyrics", "null".equals(synced) ? "" : synced);
+                                out.put("plainLyrics", "null".equals(plain) ? "" : plain);
+                                out.put("instrumental", instrumental);
+                                out.put("trackName", item.optString("trackName", title));
+                                out.put("artistName", item.optString("artistName", artist));
+                                out.put("albumName", item.optString("albumName", album));
+                                out.put("duration", item.optDouble("duration", durationSec));
+                                call.resolve(out);
+                                return;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+
+                // 2. Fallback: LRCLIB /api/search
+                String searchQuery = artist.isEmpty() ? title : (title + " " + artist);
+                String searchUrl = "https://lrclib.net/api/search?q="
+                    + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8.name());
+                okhttp3.Request searchReq = new okhttp3.Request.Builder()
+                    .url(searchUrl)
+                    .header("User-Agent", LRCLIB_NATIVE_UA)
+                    .header("Lrclib-Client", LRCLIB_NATIVE_UA)
+                    .header("Accept", "application/json")
+                    .build();
+                try (okhttp3.Response resp = client.newCall(searchReq).execute()) {
+                    if (resp.isSuccessful() && resp.body() != null) {
+                        JSONArray arr = new JSONArray(resp.body().string());
+                        JSArray candidates = new JSArray();
+                        for (int i = 0; i < Math.min(arr.length(), 10); i++) {
+                            JSONObject c = arr.optJSONObject(i);
+                            if (c == null) continue;
+                            JSObject cand = new JSObject();
+                            String synced = c.optString("syncedLyrics", "");
+                            String plain = c.optString("plainLyrics", "");
+                            cand.put("id", c.optInt("id", i));
+                            cand.put("trackName", c.optString("trackName", ""));
+                            cand.put("artistName", c.optString("artistName", ""));
+                            cand.put("albumName", c.optString("albumName", ""));
+                            cand.put("duration", c.optDouble("duration", 0));
+                            cand.put("instrumental", c.optBoolean("instrumental", false));
+                            cand.put("syncedLyrics", "null".equals(synced) ? "" : synced);
+                            cand.put("plainLyrics", "null".equals(plain) ? "" : plain);
+                            candidates.put(cand);
+                        }
+                        JSObject out = new JSObject();
+                        out.put("found", candidates.length() > 0);
+                        out.put("source", "lrclib-native-search");
+                        out.put("candidates", candidates);
+                        call.resolve(out);
+                        return;
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "fetchNativeLyrics failed", t);
+            }
+            JSObject out = new JSObject();
+            out.put("found", false);
+            call.resolve(out);
+        });
+    }
+
+    /**
+     * Native Android One-Tap Google Sign-In via AndroidX Credential Manager + GoogleIdTokenCredential.
+     * Shows the native system Google account bottom sheet inside the app without opening Chrome Custom Tabs.
+     */
+    @PluginMethod
+    public void signInWithGoogleIdToken(PluginCall call) {
+        final String clientId = call.getString("clientId", "");
+        final String nonce = call.getString("nonce", "");
+        if (clientId == null || clientId.trim().isEmpty()) {
+            call.reject("MISSING_CLIENT_ID", "Google Web Client ID belum dikonfigurasi.");
+            return;
+        }
+        final Activity activity = getActivity();
+        if (activity == null || activity.isFinishing()) {
+            call.reject("UNAVAILABLE", "Activity Android tidak tersedia untuk Credential Manager.");
+            return;
+        }
+
+        mainHandler.post(() -> {
+            try {
+                GetGoogleIdOption.Builder optionBuilder = new GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId.trim())
+                    .setAutoSelectEnabled(false);
+                if (nonce != null && !nonce.trim().isEmpty()) {
+                    optionBuilder.setNonce(nonce.trim());
+                }
+
+                GetCredentialRequest request = new GetCredentialRequest.Builder()
+                    .addCredentialOption(optionBuilder.build())
+                    .build();
+
+                CredentialManager credentialManager = CredentialManager.create(activity);
+                credentialManager.getCredentialAsync(
+                    activity,
+                    request,
+                    null,
+                    ContextCompat.getMainExecutor(activity),
+                    new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                        @Override
+                        public void onResult(GetCredentialResponse result) {
+                            try {
+                                Credential credential = result.getCredential();
+                                if (credential instanceof CustomCredential
+                                    && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                                    GoogleIdTokenCredential googleCred =
+                                        GoogleIdTokenCredential.createFrom(credential.getData());
+                                    String idToken = googleCred.getIdToken();
+                                    if (idToken == null || idToken.trim().isEmpty()) {
+                                        call.reject("CREDENTIAL_ERROR", "Google ID Token kosong.");
+                                        return;
+                                    }
+                                    JSObject out = new JSObject();
+                                    out.put("idToken", idToken.trim());
+                                    out.put("email", googleCred.getId() != null ? googleCred.getId() : "");
+                                    out.put("name", googleCred.getDisplayName() != null ? googleCred.getDisplayName() : "");
+                                    out.put(
+                                        "imageUrl",
+                                        googleCred.getProfilePictureUri() != null
+                                            ? googleCred.getProfilePictureUri().toString()
+                                            : ""
+                                    );
+                                    call.resolve(out);
+                                } else {
+                                    call.reject("UNAVAILABLE", "Jenis kredensial Google tidak dikenali.");
+                                }
+                            } catch (GoogleIdTokenParsingException parseErr) {
+                                Log.w(TAG, "Failed to parse GoogleIdTokenCredential", parseErr);
+                                call.reject("CREDENTIAL_ERROR", "Gagal memproses token akun Google.");
+                            } catch (Throwable t) {
+                                Log.w(TAG, "Unexpected CredentialManager result error", t);
+                                call.reject("CREDENTIAL_ERROR", t.getMessage() != null ? t.getMessage() : "Gagal masuk dengan Google.");
+                            }
+                        }
+
+                        @Override
+                        public void onError(@NonNull GetCredentialException e) {
+                            if (e instanceof GetCredentialCancellationException) {
+                                call.reject("CANCELLED", "Login Google dibatalkan.");
+                            } else if (e instanceof NoCredentialException) {
+                                call.reject("NO_CREDENTIAL", "Tidak ada akun Google tersedia di perangkat ini.");
+                            } else {
+                                String msg = e.getMessage() != null ? e.getMessage() : "Credential Manager tidak tersedia.";
+                                String lower = msg.toLowerCase(Locale.ROOT);
+                                if (lower.contains("cancel")) {
+                                    call.reject("CANCELLED", "Login Google dibatalkan.");
+                                } else if (lower.contains("no provider") || lower.contains("play services") || lower.contains("unavailable")) {
+                                    call.reject("UNAVAILABLE", msg);
+                                } else {
+                                    call.reject("CREDENTIAL_ERROR", msg);
+                                }
+                            }
+                        }
+                    }
+                );
+            } catch (Throwable t) {
+                Log.w(TAG, "CredentialManager unavailable on this Android device", t);
+                call.reject("UNAVAILABLE", t.getMessage() != null ? t.getMessage() : "Google Play Services / Credential Manager tidak tersedia.");
+            }
+        });
     }
 
     @Override
@@ -1569,6 +2001,15 @@ public class TaktPlayerPlugin extends Plugin {
         TaktPlaybackService.setServiceEventListener(null);
         mainHandler.removeCallbacks(snapshotTicker);
         ioExecutor.shutdownNow();
+        standaloneNetExecutor.shutdownNow();
+        if (nativeTts != null) {
+            try {
+                nativeTts.stop();
+                nativeTts.shutdown();
+            } catch (Throwable ignored) {}
+            nativeTts = null;
+            nativeTtsReady = false;
+        }
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
             controllerFuture = null;

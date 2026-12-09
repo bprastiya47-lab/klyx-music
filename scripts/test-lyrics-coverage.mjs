@@ -32,7 +32,7 @@ const tracks =
     ? allTracks.filter((t) => categoryFilters.includes(String(t.category).toLowerCase()))
     : allTracks;
 
-const LRCLIB_UA = 'TAKT-Music/6.2.0 (https://takt-music.vercel.app)';
+const LRCLIB_UA = 'ReFourX-Music/11.0.0 (https://refourx.vercel.app)';
 
 function cleanTitle(raw) {
   return String(raw || '')

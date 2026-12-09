@@ -26,7 +26,7 @@ export interface BlockMatchResult {
   similarity?: number;
 }
 
-export const SONG_BLOCKER_STORAGE_KEY = 'takt_v10_song_blocker_v1';
+export const SONG_BLOCKER_STORAGE_KEY = 'refourx_v10_song_blocker_v1';
 export const DUPLICATE_SIMILARITY_THRESHOLD = 0.88;
 export const DUPLICATE_MAX_DURATION_DELTA_SEC = 4;
 

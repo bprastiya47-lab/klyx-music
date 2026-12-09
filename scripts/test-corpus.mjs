@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CORPUS_PATH = path.join(__dirname, 'playback-corpus.json');
-const API_BASE = (process.env.TAKT_API_BASE || 'https://takt-music.vercel.app').replace(/\/+$/, '');
+const API_BASE = (process.env.REFOURX_API_BASE || process.env.TAKT_API_BASE || 'https://refourx.vercel.app').replace(/\/+$/, '');
 const PER_TRACK_TIMEOUT_MS = 12_000;
 const CONCURRENCY = Number(process.env.CORPUS_CONCURRENCY || 4);
 

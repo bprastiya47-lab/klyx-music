@@ -22,23 +22,29 @@ import okhttp3.OkHttpClient;
 import okhttp3.RequestBody;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.ListExtractor;
 import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.downloader.Request;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
 import org.schabi.newpipe.extractor.localization.ContentCountry;
 import org.schabi.newpipe.extractor.localization.Localization;
+import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+import org.schabi.newpipe.extractor.stream.StreamType;
 
 /**
- * On-device audio stream resolver using NewPipeExtractor (GPLv3) over OkHttp,
+ * On-device audio stream & catalog resolver using NewPipeExtractor (GPLv3) over OkHttp,
  * with hard 10-second timeout, typed ResolveException, expire-aware cache TTL,
- * and native fallback chain (NewPipe -> Piped/Invidious -> Server /api/resolve-full-stream).
+ * on-device YouTube search, and native fallback chain (NewPipe -> Piped/Invidious -> Server).
  */
 public final class TaktStreamResolver {
-    private static final String TAG = "TAKT";
+    private static final String TAG = "ReFourX";
     public static final long RESOLVE_TIMEOUT_SECONDS = 10L;
     public static final String USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
@@ -50,7 +56,32 @@ public final class TaktStreamResolver {
     };
 
     private static volatile boolean initialized = false;
-    private static volatile String apiBaseUrl = "https://takt-music.vercel.app";
+    private static volatile String apiBaseUrl = "https://refourx.vercel.app";
+
+    public static final class SearchCatalogItem {
+        public final String videoId;
+        public final String title;
+        public final String artist;
+        public final String channelName;
+        public final long durationSec;
+        public final String artworkUrl;
+
+        public SearchCatalogItem(
+            String videoId,
+            String title,
+            String artist,
+            String channelName,
+            long durationSec,
+            String artworkUrl
+        ) {
+            this.videoId = videoId;
+            this.title = title;
+            this.artist = artist;
+            this.channelName = channelName;
+            this.durationSec = durationSec;
+            this.artworkUrl = artworkUrl;
+        }
+    }
 
     public static final class ResolvedStream {
         public final String url;
@@ -403,7 +434,7 @@ public final class TaktStreamResolver {
                 }
                 list.add(new RadioFilter.Candidate(
                     vid,
-                    s.getName() != null ? s.getName() : "TAKT Radio",
+                    s.getName() != null ? s.getName() : "ReFourX Radio",
                     s.getUploaderName() != null ? s.getUploaderName() : "",
                     thumb,
                     s.getDuration(),
@@ -420,5 +451,131 @@ public final class TaktStreamResolver {
             Log.w(TAG, "fetchRelatedFromNewPipe failed for " + videoId + ": " + t.getMessage());
             return Collections.emptyList();
         }
+    }
+
+    /**
+     * On-device YouTube catalog search via NewPipeExtractor (with Piped fallback),
+     * enabling 100% standalone Android APK search without Vercel server dependency.
+     */
+    public static List<SearchCatalogItem> searchCatalog(String rawQuery, int rawLimit) {
+        if (rawQuery == null || rawQuery.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        final String query = rawQuery.trim();
+        final int limit = Math.max(1, Math.min(30, rawLimit <= 0 ? 18 : rawLimit));
+        ensureInitialized();
+
+        Future<List<SearchCatalogItem>> future = RESOLVE_POOL.submit(() -> {
+            List<SearchCatalogItem> results = searchCatalogViaNewPipe(query, limit);
+            if (!results.isEmpty()) {
+                return results;
+            }
+            return searchCatalogViaPiped(query, limit);
+        });
+
+        try {
+            return future.get(RESOLVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            future.cancel(true);
+            Log.w(TAG, "searchCatalog failed for '" + query + "': " + t.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private static List<SearchCatalogItem> searchCatalogViaNewPipe(String query, int limit) {
+        List<SearchCatalogItem> out = new ArrayList<>();
+        try {
+            SearchExtractor extractor = ServiceList.YouTube.getSearchExtractor(query);
+            extractor.fetchPage();
+            ListExtractor.InfoItemsPage<InfoItem> page = extractor.getInitialPage();
+            if (page == null || page.getItems() == null) {
+                return out;
+            }
+            for (InfoItem item : page.getItems()) {
+                if (out.size() >= limit) break;
+                if (!(item instanceof StreamInfoItem)) continue;
+                StreamInfoItem s = (StreamInfoItem) item;
+                if (s.getStreamType() == StreamType.LIVE_STREAM
+                    || s.getStreamType() == StreamType.AUDIO_LIVE_STREAM) {
+                    continue;
+                }
+                String vid = RadioFilter.extractVideoId(s.getUrl());
+                if (vid == null || vid.isEmpty()) continue;
+                long durSec = s.getDuration();
+                if (durSec > 0 && durSec < 25) continue;
+                String title = s.getName() != null ? s.getName().trim() : "";
+                if (title.isEmpty()) continue;
+                String uploader = s.getUploaderName() != null ? s.getUploaderName().trim() : "Unknown Artist";
+                String thumb = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
+                if (s.getThumbnails() != null && !s.getThumbnails().isEmpty()) {
+                    String candidateThumb = s.getThumbnails().get(s.getThumbnails().size() - 1).getUrl();
+                    if (candidateThumb != null && candidateThumb.startsWith("https://")) {
+                        thumb = candidateThumb;
+                    }
+                }
+                out.add(new SearchCatalogItem(
+                    vid,
+                    title,
+                    uploader.replaceAll("(?i)\\s*-\\s*Topic$", "").trim(),
+                    uploader,
+                    durSec > 0 ? durSec : 210L,
+                    thumb
+                ));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "NewPipe searchCatalog error: " + t.getMessage());
+        }
+        return out;
+    }
+
+    private static List<SearchCatalogItem> searchCatalogViaPiped(String query, int limit) {
+        List<SearchCatalogItem> out = new ArrayList<>();
+        for (String instance : DEFAULT_PIPED_INSTANCES) {
+            if (Thread.currentThread().isInterrupted()) return out;
+            try {
+                String url = instance + "/search?q="
+                    + URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+                    + "&filter=music_songs";
+                okhttp3.Request req = new okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build();
+                try (okhttp3.Response resp = SHARED_HTTP_CLIENT.newCall(req).execute()) {
+                    if (!resp.isSuccessful() || resp.body() == null) continue;
+                    JSONObject json = new JSONObject(resp.body().string());
+                    JSONArray items = json.optJSONArray("items");
+                    if (items == null || items.length() == 0) continue;
+                    for (int i = 0; i < items.length() && out.size() < limit; i++) {
+                        JSONObject item = items.optJSONObject(i);
+                        if (item == null) continue;
+                        String itemUrl = safeOptString(item, "url");
+                        String vid = RadioFilter.extractVideoId(itemUrl);
+                        if (vid == null || vid.isEmpty()) continue;
+                        long durSec = item.optLong("duration", 210L);
+                        if (durSec <= 0 || durSec < 25) continue;
+                        String title = safeOptString(item, "title").trim();
+                        if (title.isEmpty()) continue;
+                        String uploader = safeOptString(item, "uploaderName").trim();
+                        if (uploader.isEmpty()) uploader = "Unknown Artist";
+                        String thumb = safeOptString(item, "thumbnail");
+                        if (!thumb.startsWith("https://")) {
+                            thumb = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
+                        }
+                        out.add(new SearchCatalogItem(
+                            vid,
+                            title,
+                            uploader.replaceAll("(?i)\\s*-\\s*Topic$", "").trim(),
+                            uploader,
+                            durSec,
+                            thumb
+                        ));
+                    }
+                    if (!out.isEmpty()) return out;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Piped search fallback failed on " + instance + ": " + t.getMessage());
+            }
+        }
+        return out;
     }
 }

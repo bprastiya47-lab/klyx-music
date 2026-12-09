@@ -554,48 +554,48 @@ export function collectLocalKlyxArchiveSnapshot(): KlyxFullArchivePayload {
   return {
     schemaVersion: 9,
     exportedAt: Date.now(),
-    playlists: readJson('takt_custom_playlists_v1', []),
-    trashedPlaylists: readJson('takt_playlist_trash_v9', []),
-    customLyrics: readJson('takt_user_lyrics_backup_v9', {}),
-    eqSettings: readJson('takt_eq_settings_v1', {}),
-    bluetoothEqProfiles: readJson('takt_device_eq_profiles_v1', {}),
-    listenHistory: readJson('takt_listen_history_v1', []),
-    wrappedEvents: readJson('takt_wrapped_events_v1', []),
-    vocabFlashcards: readJson('takt_vocab_flashcards_v1', []),
-    longTrackBookmarks: readJson('takt_long_track_bookmarks_v9', {}),
-    preferences: readJson('takt_app_preferences_v1', {}),
+    playlists: readJson('refourx_custom_playlists_v1', []),
+    trashedPlaylists: readJson('refourx_playlist_trash_v9', []),
+    customLyrics: readJson('refourx_user_lyrics_backup_v9', {}),
+    eqSettings: readJson('refourx_eq_settings_v1', {}),
+    bluetoothEqProfiles: readJson('refourx_device_eq_profiles_v1', {}),
+    listenHistory: readJson('refourx_listen_history_v1', []),
+    wrappedEvents: readJson('refourx_wrapped_events_v1', []),
+    vocabFlashcards: readJson('refourx_vocab_flashcards_v1', []),
+    longTrackBookmarks: readJson('refourx_long_track_bookmarks_v9', {}),
+    preferences: readJson('refourx_app_preferences_v1', {}),
   };
 }
 
 export function applyImportedKlyxArchiveToStorage(archive: KlyxFullArchivePayload): void {
   if (archive.playlists.length > 0) {
-    writeSafeStorage('takt_custom_playlists_v1', JSON.stringify(archive.playlists));
+    writeSafeStorage('refourx_custom_playlists_v1', JSON.stringify(archive.playlists));
   }
   if (archive.trashedPlaylists.length > 0) {
-    writeSafeStorage('takt_playlist_trash_v9', JSON.stringify(archive.trashedPlaylists));
+    writeSafeStorage('refourx_playlist_trash_v9', JSON.stringify(archive.trashedPlaylists));
   }
   if (Object.keys(archive.customLyrics).length > 0) {
-    writeSafeStorage('takt_user_lyrics_backup_v9', JSON.stringify(archive.customLyrics));
+    writeSafeStorage('refourx_user_lyrics_backup_v9', JSON.stringify(archive.customLyrics));
   }
   if (Object.keys(archive.eqSettings).length > 0) {
-    writeSafeStorage('takt_eq_settings_v1', JSON.stringify(archive.eqSettings));
+    writeSafeStorage('refourx_eq_settings_v1', JSON.stringify(archive.eqSettings));
   }
   if (Object.keys(archive.bluetoothEqProfiles).length > 0) {
-    writeSafeStorage('takt_device_eq_profiles_v1', JSON.stringify(archive.bluetoothEqProfiles));
+    writeSafeStorage('refourx_device_eq_profiles_v1', JSON.stringify(archive.bluetoothEqProfiles));
   }
   if (archive.listenHistory.length > 0) {
-    writeSafeStorage('takt_listen_history_v1', JSON.stringify(archive.listenHistory));
+    writeSafeStorage('refourx_listen_history_v1', JSON.stringify(archive.listenHistory));
   }
   if (archive.wrappedEvents.length > 0) {
-    writeSafeStorage('takt_wrapped_events_v1', JSON.stringify(archive.wrappedEvents));
+    writeSafeStorage('refourx_wrapped_events_v1', JSON.stringify(archive.wrappedEvents));
   }
   if (archive.vocabFlashcards.length > 0) {
-    writeSafeStorage('takt_vocab_flashcards_v1', JSON.stringify(archive.vocabFlashcards));
+    writeSafeStorage('refourx_vocab_flashcards_v1', JSON.stringify(archive.vocabFlashcards));
   }
   if (Object.keys(archive.longTrackBookmarks).length > 0) {
-    writeSafeStorage('takt_long_track_bookmarks_v9', JSON.stringify(archive.longTrackBookmarks));
+    writeSafeStorage('refourx_long_track_bookmarks_v9', JSON.stringify(archive.longTrackBookmarks));
   }
   if (Object.keys(archive.preferences).length > 0) {
-    writeSafeStorage('takt_app_preferences_v1', JSON.stringify(archive.preferences));
+    writeSafeStorage('refourx_app_preferences_v1', JSON.stringify(archive.preferences));
   }
 }

@@ -51,20 +51,18 @@ const ALLOWLIST_LINE_PATTERNS = [
   /^\s*(interface|type)\s+/,
   /id\.my\.ohternyatapedia\.takt/,
   /com\.klyx\.music/,
-  /takt-music\.vercel\.app/,
-  /klyxmusic\.vercel\.app/,
+  /refourx\.vercel\.app/,
   /github\.com\/[^\s]*(takt|klyx)-music/,
   /bprastiya47-lab\/(takt|klyx)-music/,
-  /(takt|klyx):\/\//,
+  /(takt|klyx|refourx):\/\//,
   /taktDesktop/,
-  /(takt|klyx)_[a-z0-9_]+/i,
-  /(takt|klyx)-[a-z0-9-]+/i,
-  /--(takt|klyx)-[a-z0-9-]+/i,
+  /(takt|klyx|refourx)_[a-z0-9_]+/i,
+  /(takt|klyx|refourx)-[a-z0-9-]+/i,
+  /--(takt|klyx|refourx)-[a-z0-9-]+/i,
   /\.klyx\b/i,
-  /splash-klyx\.png/i,
   /TaktLogo|TaktBeatMark|TaktListenModal|TaktStudioModal|TaktPlayer|TaktVault|TaktPlayback/,
   /KlyxLogo|KlyxMark|KlyxGlyph|KlyxWordmark|KlyxStudio|KlyxCam|KlyxListen|KlyxConnect|KlyxBlend|KlyxIntro|KlyxChime/,
-  /TAKT_HUB_ICONS|TAKT_EQ_|TAKT_STUDIO_|TAKT_API_BASE|TAKT_APP_VERSION|TAKT_DISCORD/,
+  /TAKT_HUB_ICONS|TAKT_EQ_|TAKT_STUDIO_|TAKT_API_BASE|REFOURX_API_BASE|TAKT_APP_VERSION|TAKT_DISCORD/,
   /KLYX_ACCENT_HEX|KLYX_WHITE_HEX|KLYX_PITCH_BG_HEX|KLYX_/,
   /sebelumnya tampil sebagai/i,
   /sebelumnya bernama tampilan/i,
@@ -148,6 +146,13 @@ export function runBrandCheck(rootDir = ROOT) {
         file: 'src/brand/brand.json',
         line: 1,
         text: 'Internal appId must remain id.my.ohternyatapedia.takt (Google OAuth SHA-1 continuity)',
+      });
+    }
+    if (brand.internal?.productionOrigin !== 'https://refourx.vercel.app') {
+      violations.push({
+        file: 'src/brand/brand.json',
+        line: 41,
+        text: `Invalid productionOrigin: expected https://refourx.vercel.app, got ${brand.internal?.productionOrigin}`,
       });
     }
   }

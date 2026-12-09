@@ -194,7 +194,7 @@ describe('TAKT v5 Catalog & Fallback — Tahap 6 (R20–R24)', () => {
     expect(text).not.toContain('supersecret');
     expect(text).not.toContain('anon_xyz');
     expect(text).not.toContain('https://cdn.example.com');
-    expect(text).toContain('TAKT Diagnostik Lagu');
+    expect(text).toContain('ReFourX Diagnostik Lagu');
   });
 
   it('R23: playback-corpus.json contains >= 20 DJ/Remix/TikTok queries including required titles', () => {

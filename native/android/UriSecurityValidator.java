@@ -29,7 +29,7 @@ public final class UriSecurityValidator {
         "api.audius.co",
         "archive.org",
         "audio-ssl.itunes.apple.com",
-        "takt-music.vercel.app",
+        "refourx.vercel.app",
         "api.piped.private.coffee",
         "pipedproxy.kavin.rocks",
         "pipedapi.kavin.rocks",

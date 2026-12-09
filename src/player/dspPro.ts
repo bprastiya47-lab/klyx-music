@@ -36,6 +36,7 @@ export type FxPresetId =
   | 'slowed-reverb'
   | 'nightcore'
   | '8d-spatial'
+  | 'concert-hall'
   | 'lofi-radio'
   | 'bass-head'
   | 'karaoke';
@@ -102,6 +103,18 @@ export function applyFxPreset(base: DspProState, preset: FxPresetId): DspProStat
         reverbRoom: 'hall',
         eightDEnabled: true,
         lofiRadioEnabled: false,
+      };
+    case 'concert-hall':
+      return {
+        ...base,
+        playbackRate: 1.0,
+        preservePitch: true,
+        spatialWidth: 68,
+        reverbMix: 58,
+        reverbRoom: 'hall',
+        eightDEnabled: false,
+        lofiRadioEnabled: false,
+        gains10: [2, 1.5, 0.5, 0, 0.5, 1.5, 2, 2.5, 2, 1.5],
       };
     case 'lofi-radio':
       return {

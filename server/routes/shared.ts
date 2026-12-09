@@ -133,6 +133,7 @@ export function resolveAllowedCorsOrigin(req: Request): string | null {
     'https://localhost',
     'capacitor://localhost',
     'ionic://localhost',
+    'https://refourx.vercel.app',
     'https://klyx.app',
     'https://www.klyx.app',
     'https://klyx-music.vercel.app',
@@ -313,7 +314,7 @@ export async function fetchJsonWithTimeout<T>(
     const res = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'Mozilla/5.0 (compatible; TAKT-Audio-Lounge/4.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; ReFourX-Audio-Lounge/11.0)',
         ...headers,
       },
       signal: controller.signal,

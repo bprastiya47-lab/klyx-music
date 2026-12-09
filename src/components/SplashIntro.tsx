@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import { BRAND } from '../brand/brand';
+import { APP_VERSION, BRAND } from '../brand/brand';
 import {
   canSkipIntro,
+  computeIntroElapsedMs,
   computeIntroPhase,
   INTRO_DURATION_MS,
+  INTRO_FAILSAFE_BUFFER_MS,
   type ResolvedIntroMode,
 } from '../brand/introState';
 import { startKlyxIntroChime, type KlyxIntroChimeHandle } from '../audio/klyxChime';
@@ -30,7 +32,6 @@ function clamp01(v: number): number {
  */
 function cubicBezierEaseOut(t: number): number {
   const x = clamp01(t);
-  // Fast analytical approximation of cubic-bezier(0.22, 1, 0.36, 1) via binary solve on X
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 8; i++) {
@@ -46,12 +47,11 @@ function cubicBezierEaseOut(t: number): number {
 }
 
 /**
- * ReFourX v10 60fps Hardware-Accelerated Kinetic Splash Intro (~1.4s):
- * - Matte obsidian (#0B0F0C) stage with zero blurry neon glow.
- * - Phase 1 (0–380ms): Minimal geometric "X" appears dead-center (continuing seamlessly from index.html boot frame).
- * - Phase 2 (380–1040ms): "X" glides smoothly rightward while "ReFour" unfolds outward from behind the X
- *   via a masked horizontal clip-path reveal with cubic-bezier(0.22, 1, 0.36, 1) easing.
- * - Phase 3 (1040–1400ms): Crisp "ReFourX" lockup hold (~160ms), then smooth opacity crossfade into the app.
+ * ReFourX 60fps Anti-Stuck Kinetic Splash Intro (~1.4s):
+ * - Persistent top-level overlay: never unmounts/restarts when authState settles.
+ * - Tracks wall-clock time (`Date.now() - startWallMs`) alongside rAF + hard failsafe
+ *   timeout (`totalMs + 250ms`) so throttled tabs/WebViews can never freeze on the intro.
+ * - Tap/click anywhere to skip smoothly after 250ms.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
@@ -59,9 +59,13 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
   onComplete,
 }) => {
   const completedRef = useRef(false);
-  const startTsRef = useRef<number>(0);
+  const startWallMsRef = useRef<number>(0);
+  const startPerfMsRef = useRef<number>(0);
   const hapticFiredRef = useRef(false);
   const chimeRef = useRef<KlyxIntroChimeHandle | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
   const [elapsedMs, setElapsedMs] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
 
@@ -74,7 +78,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     const finish = () => {
       if (completedRef.current) return;
       completedRef.current = true;
-      onComplete();
+      onCompleteRef.current();
     };
 
     if (mode === 'off') {
@@ -82,7 +86,6 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       return;
     }
 
-    // Start synchronized Web Audio startup chime (respects reduced-motion & mute preference)
     let chimeHandle: KlyxIntroChimeHandle | null = null;
     if (mode === 'full' || mode === 'short') {
       chimeHandle = startKlyxIntroChime({
@@ -105,12 +108,19 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     window.addEventListener('keydown', handleFirstInteraction, { once: true, passive: true });
 
     const totalMs = INTRO_DURATION_MS[mode];
-    startTsRef.current = performance.now();
+    startWallMsRef.current = Date.now();
+    startPerfMsRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
     setElapsedMs(0);
 
     let rafId = 0;
-    const tick = (now: number) => {
-      const dt = Math.max(0, now - startTsRef.current);
+    const tick = (nowPerf: number) => {
+      if (completedRef.current) return;
+      const dt = computeIntroElapsedMs(
+        startWallMsRef.current,
+        Date.now(),
+        startPerfMsRef.current,
+        nowPerf
+      );
       setElapsedMs(dt);
 
       const revealAt = mode === 'full' ? 380 : mode === 'short' ? 260 : -1;
@@ -126,18 +136,30 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       rafId = requestAnimationFrame(tick);
     };
 
+    const handleVisibilityChange = () => {
+      if (completedRef.current) return;
+      const dt = computeIntroElapsedMs(startWallMsRef.current, Date.now());
+      if (dt >= totalMs) {
+        finish();
+      } else {
+        setElapsedMs(dt);
+      }
+    };
+
     rafId = requestAnimationFrame(tick);
-    const safetyTimer = window.setTimeout(finish, totalMs + 120);
+    const safetyTimer = window.setTimeout(finish, totalMs + INTRO_FAILSAFE_BUFFER_MS);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(safetyTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pointerdown', handleFirstInteraction);
       window.removeEventListener('keydown', handleFirstInteraction);
       chimeRef.current?.stop();
       chimeRef.current = null;
     };
-  }, [mode, onComplete, visible]);
+  }, [mode, visible]);
 
   if (!visible || mode === 'off') return null;
 
@@ -153,10 +175,15 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
 
   const handleSkip = () => {
     if (completedRef.current) return;
-    const dt = performance.now() - startTsRef.current;
+    const dt = computeIntroElapsedMs(
+      startWallMsRef.current,
+      Date.now(),
+      startPerfMsRef.current,
+      typeof performance !== 'undefined' ? performance.now() : undefined
+    );
     if (!canSkipIntro(dt) && mode !== 'reduced') return;
     completedRef.current = true;
-    onComplete();
+    onCompleteRef.current();
   };
 
   const handleTapForSound = (e: React.MouseEvent) => {
@@ -169,24 +196,19 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     }
   };
 
-  // Kinetic X -> ReFourX Choreography (~1.4s full):
-  // Phase 1: X lands crisp at center (offset -72px from its final right-aligned slot in "ReFourX")
-  // Phase 2: X glides right (-72px -> 0px) while "ReFour" unfolds outward from behind X via clip-path mask
   const phase1End = mode === 'short' ? 260 : 380;
   const phase2End = mode === 'short' ? 760 : 1040;
   const phase2Span = phase2End - phase1End;
 
   const xLandT = mode === 'reduced' ? 1 : cubicBezierEaseOut(elapsedMs / phase1End);
-  const xScale = mode === 'reduced' ? 1 : 1.12 - 0.12 * xLandT;
-  const xOpacity = mode === 'reduced' ? 1 : clamp01(elapsedMs / 90);
+  const xScale = mode === 'reduced' ? 1 : 1.06 - 0.06 * xLandT;
+  // Stay visible at opacity 1 from Frame 0 to hand off seamlessly from #refourx-boot-splash with zero black blink
+  const xOpacity = 1;
 
   const revealT =
     mode === 'reduced' ? 1 : cubicBezierEaseOut((elapsedMs - phase1End) / phase2Span);
 
-  // X starts visually centered over the stage (-72px left of final wordmark slot), then slides right to 0px
   const xTranslateX = mode === 'reduced' ? 0 : -72 * (1 - revealT);
-
-  // "ReFour" unfolds smoothly outward from behind the X using right-to-left horizontal mask reveal
   const maskLeftPct = mode === 'reduced' ? 0 : Math.max(0, (1 - revealT) * 100);
   const prefixTranslateX = mode === 'reduced' ? 0 : 28 * (1 - revealT);
   const prefixOpacity = mode === 'reduced' ? 1 : clamp01(revealT * 1.65);
@@ -195,6 +217,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     <div
       data-testid="refourx-splash-intro"
       data-intro-phase={phase}
+      data-app-version={APP_VERSION}
       onClick={handleSkip}
       role="presentation"
       aria-label={BRAND.name}

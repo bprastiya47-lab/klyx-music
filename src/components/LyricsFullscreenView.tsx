@@ -23,6 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { BeatMicroAura, LiveMiniWaveform } from './BeatReactiveVisuals';
+import { LyricQuoteCardModal } from './LyricQuoteCardModal';
 import {
   advanceStudyPomodoroTick,
   getSharedAmbienceSynth,
@@ -306,9 +308,10 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     return () => window.clearInterval(timer);
   }, [studyStatus.active]);
 
-  // Line selection (1..5 lines) for TAKT Studio
+  // Line selection (1..4 lines) for 1-Tap Kartu Lirik & ReFourX Studio
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [quoteCardLines, setQuoteCardLines] = useState<string[] | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
   // Timed Moments
@@ -448,7 +451,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         if (next.length === 0) setSelectMode(false);
         return next;
       }
-      if (prev.length >= 5) return prev;
+      if (prev.length >= 4) return prev;
       return [...prev, idx].sort((a, b) => a - b);
     });
   };
@@ -458,7 +461,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     longPressTimerRef.current = window.setTimeout(() => {
       triggerHaptic(12);
       setSelectMode(true);
-      setSelectedIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx].slice(0, 5).sort((a, b) => a - b)));
+      setSelectedIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx].slice(0, 4).sort((a, b) => a - b)));
     }, 450);
   };
 
@@ -492,6 +495,16 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
     onMomentsChanged?.();
   };
 
+  const handleOpenInstantLyricCard = () => {
+    const picked = selectedIndices
+      .map((i) => karaokeLines[i]?.text)
+      .filter((txt): txt is string => Boolean(txt))
+      .slice(0, 4);
+    if (picked.length === 0) return;
+    triggerHaptic(8);
+    setQuoteCardLines(picked);
+  };
+
   const handleCreateStudioCard = () => {
     const picked = selectedIndices
       .map((i) => karaokeLines[i]?.text)
@@ -518,14 +531,27 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       aria-modal="true"
       aria-label="Lirik Karaoke dan Chord"
     >
-      {/* Top Header */}
-      <div className="px-4 sm:px-6 pt-4 pb-3 bg-[#151C18] border-b border-white/10 shrink-0 space-y-3">
-        <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF] truncate">
-              {track.title}
-            </h2>
-            <p className="text-xs text-white/60 truncate">{track.artist}</p>
+      {/* Top Header with subtle beat-reactive micro-aura & live mini-waveform */}
+      <div className="relative overflow-hidden px-4 sm:px-6 pt-4 pb-3 bg-[#151C18] border-b border-white/10 shrink-0 space-y-3">
+        <BeatMicroAura
+          getAnalyserNode={player.getAnalyserNode}
+          isPlaying={player.isPlaying}
+          accentColor={player.ambientColor || 'var(--klyx-accent-primary, #C4F135)'}
+          className="!-inset-x-6 !-top-8 !bottom-0 opacity-20"
+        />
+        <div className="relative z-10 flex items-center justify-between gap-3 max-w-3xl mx-auto w-full">
+          <div className="min-w-0 flex items-center gap-2.5">
+            <LiveMiniWaveform
+              getAnalyserNode={player.getAnalyserNode}
+              isPlaying={player.isPlaying}
+              className="mt-0.5"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF] truncate">
+                {track.title}
+              </h2>
+              <p className="text-xs text-white/60 truncate">{track.artist}</p>
+            </div>
           </div>
           <button
             type="button"
@@ -677,7 +703,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
-            <span>{selectMode ? `Pilih (${selectedIndices.length}/5)` : 'Pilih Lirik'}</span>
+            <span>{selectMode ? `Kartu Lirik (${selectedIndices.length}/4)` : 'Kartu Lirik'}</span>
           </button>
 
           {player.lyrics?.candidates && player.lyrics.candidates.length > 1 && (
@@ -1463,7 +1489,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         </div>
       </div>
 
-      {/* Floating CTA when 1-5 lyric lines are selected */}
+      {/* Floating CTA when 1-4 lyric lines are selected */}
       <AnimatePresence>
         {selectedIndices.length > 0 && (
           <motion.div
@@ -1472,9 +1498,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             exit={{ y: 20, opacity: 0 }}
             className="px-5 pb-3 max-w-2xl mx-auto w-full shrink-0"
           >
-            <div className="rounded-2xl bg-[#161616] border border-[#FFFFFF]/45 p-3 flex items-center justify-between gap-3 shadow-2xl">
+            <div className="rounded-2xl bg-[#131814] border border-white/20 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xl">
               <span className="text-xs text-[#FFFFFF] font-medium">
-                {selectedIndices.length} baris dipilih
+                {selectedIndices.length}/4 baris dipilih
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1483,17 +1509,17 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                     setSelectedIndices([]);
                     setSelectMode(false);
                   }}
-                  className="h-9 px-3 rounded-full bg-white/10 text-xs text-white/75 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl bg-white/10 text-xs text-white/80 hover:text-white cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
-                  onClick={handleCreateStudioCard}
-                  className="h-9 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={handleOpenInstantLyricCard}
+                  className="min-h-[40px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#d3fa5c] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Buat Kartu Lirik di ReFourX Studio</span>
+                  <span>Kartu Lirik</span>
                 </button>
               </div>
             </div>
@@ -1743,6 +1769,22 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* 1-Tap Multi-Ratio Lyric Quote Card Generator (9:16, 1:1, 4:5) */}
+      <LyricQuoteCardModal
+        open={Boolean(quoteCardLines && quoteCardLines.length > 0)}
+        track={track}
+        lines={quoteCardLines ?? []}
+        ambientColor={player.ambientColor}
+        onClose={() => setQuoteCardLines(null)}
+        onOpenFullStudio={
+          onCreateLyricCard
+            ? () => {
+                setQuoteCardLines(null);
+                handleCreateStudioCard();
+              }
+            : undefined
+        }
+      />
     </motion.div>
   );
 };

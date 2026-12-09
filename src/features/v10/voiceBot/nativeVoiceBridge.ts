@@ -1,15 +1,17 @@
 /**
- * ReFourX v10 Native Android Screen-Off Voice Bridge
+ * ReFourX v11 Native Android Voice, TTS & Standalone On-Device Bridge
  *
- * Bridges JavaScript <-> Capacitor TaktPlayerPlugin <-> ReFourXVoiceService (Foreground Microphone Service)
- * so Android APK users can say "Hello X" / "Halo X" or press TWS/headset voice buttons while the screen is off.
- * Safely degrades on Web/Desktop/iOS with honest platform capability reporting.
+ * Bridges JavaScript <-> Capacitor TaktPlayerPlugin <-> ReFourXVoiceService & TaktStreamResolver:
+ * - Screen-off & foreground hands-free voice ("Hello X" / "Halo X" + TWS button + Orb tap)
+ * - Native Android TextToSpeech with automatic 15% audio ducking
+ * - On-device NewPipeExtractor catalog search & direct OkHttp LRCLIB lyrics (zero Vercel server)
  */
 
 import { Capacitor } from '@capacitor/core';
+import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 import type { VoiceAudioRouteInfo } from './voiceEngine';
 
-const SCREEN_OFF_VOICE_KEY = 'takt_voice_screen_off_v1';
+const SCREEN_OFF_VOICE_KEY = 'refourx_voice_screen_off_v1';
 
 export interface NativeScreenOffVoiceStatus {
   supported: boolean;
@@ -17,6 +19,7 @@ export interface NativeScreenOffVoiceStatus {
   standbyRunning: boolean;
   listening: boolean;
   hasMicPermission: boolean;
+  ignoringBatteryOptimizations?: boolean;
   audioRoute: 'bluetooth_tws' | 'wired_headset' | 'speaker';
   phase?: string;
 }
@@ -30,12 +33,46 @@ export interface NativeVoiceCommandEvent {
   timestamp: number;
 }
 
+export interface NativeAndroidCatalogItem {
+  videoId: string;
+  title: string;
+  artist: string;
+  channelName?: string;
+  duration?: number;
+  artworkUrl?: string;
+}
+
+export interface NativeAndroidLyricsCandidate {
+  id?: number;
+  trackName?: string;
+  artistName?: string;
+  albumName?: string;
+  duration?: number;
+  instrumental?: boolean;
+  syncedLyrics?: string;
+  plainLyrics?: string;
+}
+
+export interface NativeAndroidLyricsResult {
+  found: boolean;
+  source?: string;
+  syncedLyrics?: string;
+  plainLyrics?: string;
+  instrumental?: boolean;
+  trackName?: string;
+  artistName?: string;
+  albumName?: string;
+  duration?: number;
+  candidates?: NativeAndroidLyricsCandidate[];
+}
+
 interface TaktPlayerVoicePlugin {
   startScreenOffVoiceStandby?: (opts: { language?: string }) => Promise<{
     started?: boolean;
     permissionRequested?: boolean;
     hasMicPermission?: boolean;
     standbyRunning?: boolean;
+    ignoringBatteryOptimizations?: boolean;
     audioRoute?: string;
   }>;
   stopScreenOffVoiceStandby?: () => Promise<{ stopped?: boolean; standbyRunning?: boolean }>;
@@ -49,8 +86,26 @@ interface TaktPlayerVoicePlugin {
     standbyRunning?: boolean;
     listening?: boolean;
     hasMicPermission?: boolean;
+    ignoringBatteryOptimizations?: boolean;
     audioRoute?: string;
   }>;
+  isIgnoringBatteryOptimizations?: () => Promise<{ ignoring?: boolean }>;
+  requestBatteryOptimizationExemption?: () => Promise<{ requested?: boolean; ignoring?: boolean }>;
+  speakNativeTts?: (opts: {
+    text: string;
+    language?: string;
+  }) => Promise<{ spoken?: boolean; reason?: string }>;
+  stopNativeTts?: () => Promise<{ stopped?: boolean }>;
+  searchNativeCatalog?: (opts: {
+    query: string;
+    limit?: number;
+  }) => Promise<{ items?: NativeAndroidCatalogItem[]; source?: string; error?: string }>;
+  fetchNativeLyrics?: (opts: {
+    title: string;
+    artist?: string;
+    album?: string;
+    durationSec?: number;
+  }) => Promise<NativeAndroidLyricsResult>;
   addListener?: (
     eventName: string,
     listenerFunc: (payload: Record<string, unknown>) => void
@@ -76,19 +131,11 @@ export function isAndroidScreenOffVoiceSupported(): boolean {
 }
 
 export function loadScreenOffVoiceEnabled(): boolean {
-  try {
-    return localStorage.getItem(SCREEN_OFF_VOICE_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return readSafeStorage(SCREEN_OFF_VOICE_KEY) === '1';
 }
 
 export function saveScreenOffVoiceEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(SCREEN_OFF_VOICE_KEY, enabled ? '1' : '0');
-  } catch {
-    // Ignore storage quota / private mode failures
-  }
+  writeSafeStorage(SCREEN_OFF_VOICE_KEY, enabled ? '1' : '0');
 }
 
 export function mapNativeRouteToVoiceAudioRoute(route: string | undefined): VoiceAudioRouteInfo {
@@ -124,6 +171,10 @@ export async function getNativeScreenOffVoiceStatus(): Promise<NativeScreenOffVo
       standbyRunning: Boolean(res?.standbyRunning),
       listening: Boolean(res?.listening),
       hasMicPermission: Boolean(res?.hasMicPermission),
+      ignoringBatteryOptimizations:
+        typeof res?.ignoringBatteryOptimizations === 'boolean'
+          ? res.ignoringBatteryOptimizations
+          : undefined,
       audioRoute,
     };
   } catch {
@@ -138,12 +189,34 @@ export async function getNativeScreenOffVoiceStatus(): Promise<NativeScreenOffVo
   }
 }
 
+export async function requestAndroidBatteryOptimizationExemption(): Promise<{
+  supported: boolean;
+  requested: boolean;
+  ignoring: boolean;
+}> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.requestBatteryOptimizationExemption) {
+    return { supported: false, requested: false, ignoring: false };
+  }
+  try {
+    const res = await plugin.requestBatteryOptimizationExemption();
+    return {
+      supported: true,
+      requested: Boolean(res?.requested ?? true),
+      ignoring: Boolean(res?.ignoring),
+    };
+  } catch {
+    return { supported: true, requested: false, ignoring: false };
+  }
+}
+
 export async function startNativeScreenOffVoiceStandby(
   language: 'id-ID' | 'en-US' = 'id-ID'
 ): Promise<{
   supported: boolean;
   started: boolean;
   permissionRequested: boolean;
+  ignoringBatteryOptimizations?: boolean;
   error?: string;
 }> {
   const plugin = getNativeTaktPlayerPlugin();
@@ -158,6 +231,10 @@ export async function startNativeScreenOffVoiceStandby(
       supported: true,
       started,
       permissionRequested: Boolean(res?.permissionRequested),
+      ignoringBatteryOptimizations:
+        typeof res?.ignoringBatteryOptimizations === 'boolean'
+          ? res.ignoringBatteryOptimizations
+          : undefined,
     };
   } catch (err) {
     return {
@@ -184,14 +261,80 @@ export async function stopNativeScreenOffVoiceStandby(): Promise<boolean> {
 export async function triggerNativeScreenOffVoiceListening(
   source = 'app_button',
   language: 'id-ID' | 'en-US' = 'id-ID'
-): Promise<boolean> {
+): Promise<{ triggered: boolean; permissionRequested: boolean; audioRoute?: string }> {
   const plugin = getNativeTaktPlayerPlugin();
-  if (!plugin?.triggerNativeVoiceListening) return false;
+  if (!plugin?.triggerNativeVoiceListening) {
+    return { triggered: false, permissionRequested: false };
+  }
   try {
     const res = await plugin.triggerNativeVoiceListening({ source, language });
-    return Boolean(res?.triggered);
+    return {
+      triggered: Boolean(res?.triggered),
+      permissionRequested: Boolean(res?.permissionRequested),
+      audioRoute: res?.audioRoute,
+    };
+  } catch {
+    return { triggered: false, permissionRequested: false };
+  }
+}
+
+export async function speakNativeAndroidTts(
+  text: string,
+  language: 'id-ID' | 'en-US' = 'id-ID'
+): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.speakNativeTts || !text.trim()) return false;
+  try {
+    const res = await plugin.speakNativeTts({ text: text.trim(), language });
+    return Boolean(res?.spoken);
   } catch {
     return false;
+  }
+}
+
+export async function stopNativeAndroidTts(): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.stopNativeTts) return false;
+  try {
+    await plugin.stopNativeTts();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function searchNativeAndroidCatalog(
+  query: string,
+  limit = 18
+): Promise<NativeAndroidCatalogItem[]> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.searchNativeCatalog || !query.trim()) return [];
+  try {
+    const res = await plugin.searchNativeCatalog({ query: query.trim(), limit });
+    return Array.isArray(res?.items) ? res.items : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchNativeAndroidLyrics(params: {
+  title: string;
+  artist?: string;
+  album?: string;
+  durationSec?: number;
+}): Promise<NativeAndroidLyricsResult | null> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.fetchNativeLyrics || !params.title.trim()) return null;
+  try {
+    const res = await plugin.fetchNativeLyrics({
+      title: params.title.trim(),
+      artist: params.artist?.trim() || '',
+      album: params.album?.trim() || '',
+      durationSec: Math.round(params.durationSec || 0),
+    });
+    return res && res.found ? res : null;
+  } catch {
+    return null;
   }
 }
 

@@ -81,9 +81,10 @@ describe('Principal Audit — Tasks 1 to 4 Verification Suite', () => {
   it('Task 1: accepts com.klyx.music://auth/callback alongside backward-compatible takt://auth & klyx://auth', () => {
     expect(NATIVE_OAUTH_DEEP_LINK_URI).toBe('com.klyx.music://auth/callback');
     expect(isAcceptedOAuthDeepLink('com.klyx.music://auth/callback?code=abc123&state=xyz')).toBe(true);
+    expect(isAcceptedOAuthDeepLink('refourx://auth?code=v11')).toBe(true);
     expect(isAcceptedOAuthDeepLink('klyx://auth#access_token=tok&refresh_token=ref')).toBe(true);
     expect(isAcceptedOAuthDeepLink('takt://auth?code=legacy')).toBe(true);
-    expect(isAcceptedOAuthDeepLink('https://klyxmusic.vercel.app/auth/callback?code=web')).toBe(true);
+    expect(isAcceptedOAuthDeepLink('https://refourx.vercel.app/auth/callback?code=web')).toBe(true);
     expect(isAcceptedOAuthDeepLink('https://evil.example/steal?code=no')).toBe(false);
 
     const capConfig = JSON.parse(

@@ -1,29 +1,102 @@
 import { Capacitor } from '@capacitor/core';
+import { isStandaloneNativeApk } from '../lib/api';
 
 /**
- * Cross-Platform App Version Auto-Update Poller (Web, PWA, Capacitor Android/iOS, Electron).
- * Periodically polls `./version.json` on the current origin with `cache: 'no-store'`
- * so clients detect new releases cleanly without forcing jarring reload loops on web.
+ * Cross-Platform App Version Auto-Update Poller (Web, PWA, Standalone Android APK, iOS, Electron).
+ * - Web/PWA: Polls `./version.json` on the current origin with `cache: 'no-store'`.
+ * - Standalone Android APK: Polls GitHub Releases API directly (`GITHUB_RELEASES_LATEST_URL`)
+ *   so APK updates never depend on Vercel web hosting.
  */
 
 export interface AppVersionManifest {
   version: string;
   buildTime: string;
   buildId: string;
+  downloadUrl?: string;
+  source?: 'web' | 'github-releases';
 }
 
-const VERSION_STORAGE_KEY = 'klyx_active_build_id_v1';
+export const GITHUB_RELEASES_LATEST_URL =
+  'https://api.github.com/repos/bprastiya47-lab/klyx-music/releases/latest';
+
+const VERSION_STORAGE_KEY = 'refourx_active_build_id_v1';
+const LEGACY_VERSION_STORAGE_KEY = 'klyx_active_build_id_v1';
 const DEFAULT_POLL_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 /** Cache buckets that store user-owned offline data and must never be purged automatically. */
-const PROTECTED_CACHE_PREFIXES = ['klyx-offline-audio-', 'klyx-whisper-weights-'];
+const PROTECTED_CACHE_PREFIXES = [
+  'refourx-offline-audio-',
+  'refourx-whisper-weights-',
+  'klyx-offline-audio-',
+  'klyx-whisper-weights-',
+];
 
 function isProtectedCacheKey(key: string): boolean {
   return PROTECTED_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+function isSafeGitHubReleaseAssetUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'github.com' ||
+      host.endsWith('.github.com') ||
+      host === 'objects.githubusercontent.com' ||
+      host.endsWith('.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Identifies legacy `takt` caches or outdated Workbox precache buckets
+ * Converts a GitHub Releases `/releases/latest` JSON response into an `AppVersionManifest`.
+ */
+export function parseGitHubReleaseToManifest(payload: unknown): AppVersionManifest | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const raw = payload as {
+    id?: number | string;
+    tag_name?: string;
+    name?: string;
+    published_at?: string;
+    html_url?: string;
+    assets?: Array<{ name?: string; browser_download_url?: string }>;
+  };
+
+  const tag = String(raw.tag_name || raw.name || '').trim();
+  const cleanVersion = tag.replace(/^v/i, '').trim();
+  const buildId = tag || (raw.id !== undefined ? `gh-${raw.id}` : '');
+  if (!buildId) return null;
+
+  const apkAsset = Array.isArray(raw.assets)
+    ? raw.assets.find(
+        (asset) =>
+          typeof asset?.name === 'string' &&
+          /\.apk$/i.test(asset.name) &&
+          isSafeGitHubReleaseAssetUrl(asset.browser_download_url)
+      )
+    : undefined;
+
+  const downloadUrl = apkAsset?.browser_download_url
+    ? apkAsset.browser_download_url
+    : isSafeGitHubReleaseAssetUrl(raw.html_url)
+      ? raw.html_url
+      : undefined;
+
+  return {
+    version: cleanVersion || '11.0.0',
+    buildTime: String(raw.published_at || ''),
+    buildId: `github-${buildId}`,
+    downloadUrl,
+    source: 'github-releases',
+  };
+}
+
+/**
+ * Identifies legacy `takt`/`klyx` caches or outdated Workbox precache buckets
  * (e.g. v1 precaches or precaches bound to an older domain/origin).
  */
 export function isLegacyOrOutdatedCacheKey(
@@ -33,7 +106,9 @@ export function isLegacyOrOutdatedCacheKey(
   if (isProtectedCacheKey(key)) return false;
 
   // Any legacy TAKT cache bucket
-  if (/takt/i.test(key)) return true;
+  if (/takt/i.test(key)) {
+    return true;
+  }
 
   // Outdated Workbox precache versions (v1 or unversioned legacy precache)
   if (/^workbox-precache-v1\b/i.test(key) || /^precache-/i.test(key)) {
@@ -52,7 +127,7 @@ export function isLegacyOrOutdatedCacheKey(
 }
 
 /**
- * Asynchronously deletes legacy `takt` caches and outdated Workbox precache buckets
+ * Asynchronously deletes legacy `takt`/`klyx` caches and outdated Workbox precache buckets
  * without interrupting active playback or triggering a page reload.
  */
 export async function cleanupLegacyCachesOnStartup(): Promise<string[]> {
@@ -74,7 +149,11 @@ export async function purgeStaleWorkboxCaches(): Promise<void> {
     const keys = await window.caches.keys();
     await Promise.all(
       keys
-        .filter((k) => !isProtectedCacheKey(k) && /workbox|precache|takt|klyx-html-navigation/i.test(k))
+        .filter(
+          (k) =>
+            !isProtectedCacheKey(k) &&
+            /workbox|precache|takt|klyx-html-navigation|refourx-html-navigation/i.test(k)
+        )
         .map((k) => window.caches.delete(k))
     );
   } catch {
@@ -90,10 +169,26 @@ export async function reloadWithFreshBundle(): Promise<void> {
 }
 
 export async function checkLatestAppVersion(
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  opts?: { standaloneApk?: boolean }
 ): Promise<AppVersionManifest | null> {
   if (typeof window === 'undefined') return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+  const useStandaloneGithub = opts?.standaloneApk ?? isStandaloneNativeApk();
+  if (useStandaloneGithub) {
+    try {
+      const res = await fetchFn(GITHUB_RELEASES_LATEST_URL, {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return parseGitHubReleaseToManifest(data);
+    } catch {
+      return null;
+    }
+  }
 
   try {
     // Always fetch version manifest from the current origin; never redirect to legacy domains.
@@ -107,9 +202,10 @@ export async function checkLatestAppVersion(
       return null;
     }
     return {
-      version: String(data.version || '7.2.0'),
+      version: String(data.version || '11.0.0'),
       buildTime: String(data.buildTime || ''),
       buildId: data.buildId.trim(),
+      source: 'web',
     };
   } catch {
     return null;
@@ -129,7 +225,9 @@ export function startVersionAutoCheck(
 
   let initialBuildId: string | null = null;
   try {
-    initialBuildId = sessionStorage.getItem(VERSION_STORAGE_KEY);
+    initialBuildId =
+      sessionStorage.getItem(VERSION_STORAGE_KEY) ||
+      sessionStorage.getItem(LEGACY_VERSION_STORAGE_KEY);
   } catch {
     initialBuildId = null;
   }

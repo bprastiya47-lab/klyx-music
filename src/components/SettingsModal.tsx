@@ -59,7 +59,7 @@ import {
 import { fetchSourceDiagnostics } from '../services/sources/registry';
 import type { SourceDiagnosticItem } from '../services/sources/types';
 import { exportDiagReport } from '../lib/diag';
-import { isDesktopElectronRuntime } from '../lib/api';
+import { isDesktopElectronRuntime, isStandaloneNativeApk } from '../lib/api';
 import { isNativeAndroidPlayerAvailable } from '../player/engine/nativeAndroid';
 import { useAuthState } from '../services/auth/authState';
 import { evaluateAllFeatureAccess } from '../services/auth/featureAccess';
@@ -966,14 +966,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       ))}
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                      <label
-                        htmlFor="klyx-festival-preview"
-                        className="text-xs font-medium text-white/75"
-                      >
-                        Pilih / Pratinjau Tema Perayaan
-                      </label>
-                      <div className="flex items-center gap-2">
+                    {/* Animasi Tema Hidup On/Off */}
+                    <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/8">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-white/90">
+                          Animasi Tema Hidup
+                        </p>
+                        <p className="text-[11px] text-white/50">
+                          Kereta Santa Natal, kembang api Tahun Baru, lentera Ramadan &amp; Imlek (otomatis jeda saat hemat baterai)
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={preferences.festivalLiveAnimationsEnabled !== false}
+                        onChange={() =>
+                          onUpdatePreferences({
+                            festivalLiveAnimationsEnabled: !(
+                              preferences.festivalLiveAnimationsEnabled !== false
+                            ),
+                          })
+                        }
+                        label="Animasi Tema Hidup"
+                      />
+                    </div>
+
+                    {/* Live Theme Previewer — 1-Tap Instant Holiday Preview */}
+                    <div className="space-y-2 pt-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label
+                          htmlFor="klyx-festival-preview"
+                          className="text-xs font-medium text-white/75"
+                        >
+                          Pratinjau Langsung Tema Perayaan
+                        </label>
                         <select
                           id="klyx-festival-preview"
                           value={preferences.festivalThemePreview || 'auto'}
@@ -996,6 +1020,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </option>
                           ))}
                         </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {(
+                          [
+                            { id: 'christmas', label: 'Natal · Santa' },
+                            { id: 'new-year', label: 'Tahun Baru' },
+                            { id: 'islamic', label: 'Ramadan' },
+                            { id: 'imlek', label: 'Imlek' },
+                            { id: 'independence-id', label: '17 Agustus' },
+                            { id: 'nyepi-waisak', label: 'Nyepi & Waisak' },
+                            { id: 'birthday', label: 'Ulang Tahun' },
+                            { id: 'auto', label: 'Reset Otomatis' },
+                          ] as const
+                        ).map((preset) => {
+                          const isSelected = (preferences.festivalThemePreview || 'auto') === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                onUpdatePreferences({
+                                  festivalThemePreview: preset.id,
+                                  autoFestivalTheme: true,
+                                  festivalLiveAnimationsEnabled: true,
+                                });
+                              }}
+                              className={`min-h-[38px] px-2.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap truncate cursor-pointer ${
+                                isSelected
+                                  ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent font-semibold'
+                                  : 'bg-[#121212] text-white/75 border-white/10 hover:text-white hover:border-white/25'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -1085,6 +1147,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* 4D. EKOSISTEM WIDGET LINTAS PLATFORM & MINI-PLAYER */}
               <WidgetEcosystemSettingsSection isDesktop={isDesktop} />
 
+              {/* 4E. MODE MANDIRI APK (ON-DEVICE) */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-sm font-semibold text-white/90">
+                    Mode Mandiri APK (On-Device)
+                  </h3>
+                  <span
+                    className={`font-mono text-[11px] font-semibold ${
+                      isStandaloneNativeApk() || isNativeAndroid
+                        ? 'text-[#C4F135]'
+                        : 'text-white/50'
+                    }`}
+                  >
+                    {isStandaloneNativeApk() || isNativeAndroid
+                      ? 'Aktif · Independen'
+                      : 'Siap di APK Android'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-[#181818] border border-white/[0.06] px-5 py-4 space-y-2.5">
+                  <div className="flex items-start gap-3">
+                    <Cpu className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-medium text-white">
+                        {isStandaloneNativeApk() || isNativeAndroid
+                          ? 'APK berjalan mandiri langsung dari perangkat'
+                          : 'Arsitektur Decoupled On-Device untuk APK Android'}
+                      </p>
+                      <p className="text-xs text-white/55 leading-relaxed">
+                        Pencarian katalog (NewPipeExtractor + Piped), pemutaran audio (ExoPlayer/Media3),
+                        lirik tersinkron (LRCLIB langsung), sampul album HTTPS, dan cek pembaruan
+                        (GitHub Releases) bekerja langsung di HP tanpa bergantung pada server web Vercel.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-white/65">
+                    <div className="rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
+                      <span className="block font-semibold text-white/90">Pencarian &amp; Stream</span>
+                      <span>NewPipe + Piped On-Device</span>
+                    </div>
+                    <div className="rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
+                      <span className="block font-semibold text-white/90">Lirik &amp; Update</span>
+                      <span>LRCLIB Native · GitHub Releases</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               {/* 5. TENTANG & LANJUTAN */}
               <section className="space-y-3">
                 <h3 className="px-1 text-sm font-semibold text-white/90">Tentang</h3>
@@ -1095,11 +1204,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div>
                         <p className="text-sm font-medium text-white">Versi ReFourX</p>
                         <p className="text-xs text-white/50">
-                          ReFourX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android' : 'Web'}
+                          ReFourX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android Mandiri' : 'Web'}
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono tabular-nums text-xs text-white/50">7.0.0</span>
+                    <span className="font-mono tabular-nums text-xs text-white/50">11.0.0</span>
                   </div>
 
                   {/* Collapsible Advanced & Diagnostics Section */}

@@ -1,5 +1,5 @@
 import { BRAND } from '../../brand/brand';
-import { apiUrl, mediaProxyUrl } from '../../lib/api';
+import { apiUrl, isStandaloneNativeApk, mediaProxyUrl } from '../../lib/api';
 import type { StreamQuality } from '../../lib/proxySecurity';
 import type { SearchFilterMode, Track } from '../../types/music';
 import { getRankedInvidiousInstances, getRankedPipedInstances, triggerInstanceDiscovery } from './instanceHealth';
@@ -12,6 +12,7 @@ import {
 import { archiveProvider } from './providers/archive';
 import { audiusProvider } from './providers/audius';
 import { invidiousProvider } from './providers/invidious';
+import { nativeAndroidCatalogProvider } from './providers/nativeAndroidCatalog';
 import { pipedProvider } from './providers/piped';
 import { metadataEnrichmentProvider, serverCatalogProvider } from './providers/serverCatalog';
 import { spotifyCatalogProvider } from './providers/spotify';
@@ -46,17 +47,29 @@ export const REGIONAL_REMIX_SEARCH_PROVIDERS: readonly SourceProvider[] = [
   spotifyCatalogProvider,
 ];
 
+export const STANDALONE_APK_SEARCH_PROVIDERS: readonly SourceProvider[] = [
+  nativeAndroidCatalogProvider,
+  invidiousProvider,
+  pipedProvider,
+  audiusProvider,
+  serverCatalogProvider,
+];
+
 const REGIONAL_OR_REMIX_QUERY_RE =
   /\b(dj\b|koplo|dangdut|remix|jedag\s*jedug|slowed|reverb|sped\s*up|nightcore|campursari|sunda|jawa|bajidor|musik\s*timur|cover|akustik|acoustic|kar\s*na\s*su\s*sayang|bale\s*pulang|pica\s*pica|runtah|stasiun\s*balapan|happy\s*asmara|denny\s*caknan|gilga\s*sahid|guyon\s*waton|niken\s*salindry|masdddho|didi\s*kempot|ndarboy|doel\s*sumbang|darso|yayan\s*jatnika|toton\s*caribo|justy\s*aldrin|fresly\s*nikijuluw|juan\s*reza)\b/i;
 
 /**
  * Routes `dj-remix-tiktok`, `dangdut-koplo-dj`, `musik-timur`, `jawa-sunda`, and `cover-unofficial`
  * queries to prioritize high-coverage regional/remix providers before strict studio catalogs.
+ * In Standalone Android APK mode, puts on-device NewPipeExtractor first and cloud server last.
  */
 export function selectOrderedSearchProviders(
   rawQuery: string,
-  opts: Pick<SearchOpts, 'mode'> = {}
+  opts: Pick<SearchOpts, 'mode'> & { standaloneApk?: boolean } = {}
 ): readonly SourceProvider[] {
+  if (opts.standaloneApk ?? isStandaloneNativeApk()) {
+    return STANDALONE_APK_SEARCH_PROVIDERS;
+  }
   if (
     opts.mode === 'remix' ||
     opts.mode === 'cover' ||
@@ -130,26 +143,29 @@ export async function searchAllSources(
     }
   });
 
-  // Low-priority metadata enrichment (Deezer/iTunes for crisp cover art & last-resort 30s preview)
-  primaryTasks.push(
-    (async () => {
-      try {
-        const res = await withTimeout(
-          metadataEnrichmentProvider.search(clean, { ...opts, limit: 8 }),
-          4200,
-          'metadata-catalog'
-        );
-        if (opts.signal?.aborted) return;
-        if (res.tracks.length > 0) {
-          collectedByProvider.push(res.tracks);
-          providersSucceeded.push('metadata');
-          emitProgress('metadata');
+  // Low-priority metadata enrichment (Deezer/iTunes for crisp cover art & last-resort 30s preview).
+  // Skipped on Standalone Android APK so search remains decoupled from the cloud web server.
+  if (!isStandaloneNativeApk()) {
+    primaryTasks.push(
+      (async () => {
+        try {
+          const res = await withTimeout(
+            metadataEnrichmentProvider.search(clean, { ...opts, limit: 8 }),
+            4200,
+            'metadata-catalog'
+          );
+          if (opts.signal?.aborted) return;
+          if (res.tracks.length > 0) {
+            collectedByProvider.push(res.tracks);
+            providersSucceeded.push('metadata');
+            emitProgress('metadata');
+          }
+        } catch {
+          // Non-fatal
         }
-      } catch {
-        // Non-fatal
-      }
-    })()
-  );
+      })()
+    );
+  }
 
   // Unofficial query expansion (covers, remixes, live, lyrics) when enabled
   if (opts.expandUnofficial !== false && !opts.pageToken) {
@@ -370,11 +386,13 @@ export async function resolveBestStream(
       })
     );
 
-    // Server resolver (parallel Piped/Invidious + Audius/Jamendo match)
-    // In preview iframe mode, still race it with slight 250ms headstart for browser-direct so residential IP wins first!
+    // Server resolver (strictly last-resort headstart delay in standalone APK or preview iframe)
+    const standaloneApk = isStandaloneNativeApk();
     racePromises.push(
       (async () => {
-        if (inPreview) {
+        if (standaloneApk) {
+          await new Promise((r) => setTimeout(r, 1400));
+        } else if (inPreview) {
           await new Promise((r) => setTimeout(r, 250));
         }
         const res = await withTimeout(
@@ -569,7 +587,7 @@ function sanitizeDiagnosticText(input: string): string {
 
 export function formatSanitizedTrackDiagnostic(report: TrackDiagnosticReport): string {
   const lines = [
-    `TAKT Diagnostik Lagu`,
+    `ReFourX Diagnostik Lagu`,
     `Waktu   : ${report.createdAt}`,
     `Kueri   : ${sanitizeDiagnosticText(report.query)}`,
     `Status  : ${report.succeeded ? `BERHASIL (${report.winningProvider || 'unknown'})` : 'GAGAL'} · ${report.totalMs} ms`,

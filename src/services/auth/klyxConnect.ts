@@ -1,11 +1,12 @@
 import { Capacitor } from '@capacitor/core';
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 /**
- * KLYX Connect & QR Quick Login Modular Engine:
+ * ReFourX Connect & QR Quick Login Modular Engine:
  * - Generates short-lived pairing sessions (6-char uppercase code + cryptographic nonce + 3-min TTL)
  *   for instant cross-device QR login (`com.klyx.music://auth/callback?connect_code=...`).
  * - Builds a deterministic 21x21 on-device QR-like matrix SVG payload with zero external image CDN calls.
- * - Exposes device handoff state snapshots for KLYX Connect (Web <-> Desktop <-> Android/iOS).
+ * - Exposes device handoff state snapshots for ReFourX Connect (Web <-> Desktop <-> Android/iOS).
  */
 
 export interface QrLoginSession {
@@ -63,10 +64,10 @@ export function detectConnectPlatform(): ConnectDeviceHandoff['platform'] {
 
 export function getDefaultConnectDeviceName(): string {
   const p = detectConnectPlatform();
-  if (p === 'android') return 'KLYX Android';
-  if (p === 'ios') return 'KLYX iPhone';
-  if (p === 'desktop') return 'KLYX Desktop';
-  return 'KLYX Web';
+  if (p === 'android') return 'ReFourX Android';
+  if (p === 'ios') return 'ReFourX iPhone';
+  if (p === 'desktop') return 'ReFourX Desktop';
+  return 'ReFourX Web';
 }
 
 export function createQrLoginSession(options?: {
@@ -91,7 +92,7 @@ export function createQrLoginSession(options?: {
     sessionId,
     pairingCode,
     deepLinkUrl: `com.klyx.music://auth/callback?${params.toString()}`,
-    webConnectUrl: `https://klyxmusic.vercel.app/auth/callback?${params.toString()}`,
+    webConnectUrl: `https://refourx.vercel.app/auth/callback?${params.toString()}`,
     createdAtMs: now,
     expiresAtMs,
     deviceLabel,
@@ -107,11 +108,12 @@ export function parseQrLoginPayload(
     const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
     const validScheme =
       scheme === 'com.klyx.music' ||
+      scheme === 'refourx' ||
       scheme === 'klyx' ||
       scheme === 'takt' ||
       (scheme === 'https' && parsed.pathname.endsWith('/auth/callback'));
     if (!validScheme) {
-      return { valid: false, error: 'Tautan QR tidak dikenali sebagai KLYX Connect.' };
+      return { valid: false, error: 'Tautan QR tidak dikenali sebagai ReFourX Connect.' };
     }
     const pairingCode = (parsed.searchParams.get('connect_code') || '').trim().toUpperCase();
     const sessionId = (parsed.searchParams.get('sid') || '').trim();
@@ -202,16 +204,15 @@ export interface ConnectedDeviceEntry {
   lastActiveAt: number;
 }
 
-const CONNECTED_DEVICES_KEY = 'klyx_connect_devices_v1';
-const CURRENT_DEVICE_ID_KEY = 'klyx_current_device_id_v1';
+const CONNECTED_DEVICES_KEY = 'refourx_connect_devices_v1';
+const CURRENT_DEVICE_ID_KEY = 'refourx_current_device_id_v1';
 
 export function getOrCreateCurrentDeviceId(): string {
-  if (typeof localStorage === 'undefined') return 'dev-local';
   try {
-    const existing = localStorage.getItem(CURRENT_DEVICE_ID_KEY);
+    const existing = readSafeStorage(CURRENT_DEVICE_ID_KEY);
     if (existing && existing.length >= 6) return existing;
     const next = `dev-${randomString(10, 'abcdefghijklmnopqrstuvwxyz0123456789')}`;
-    localStorage.setItem(CURRENT_DEVICE_ID_KEY, next);
+    writeSafeStorage(CURRENT_DEVICE_ID_KEY, next);
     return next;
   } catch {
     return 'dev-local';
@@ -227,15 +228,14 @@ export function loadConnectedDevices(): ConnectedDeviceEntry[] {
     isCurrent: true,
     lastActiveAt: Date.now(),
   };
-  if (typeof localStorage === 'undefined') return [currentEntry];
   try {
-    const raw = localStorage.getItem(CONNECTED_DEVICES_KEY);
+    const raw = readSafeStorage(CONNECTED_DEVICES_KEY);
     const parsed = raw ? (JSON.parse(raw) as ConnectedDeviceEntry[]) : [];
     const others = Array.isArray(parsed)
       ? parsed.filter((d) => d && d.deviceId && d.deviceId !== currentId).map((d) => ({ ...d, isCurrent: false }))
       : [];
     const merged = [currentEntry, ...others].slice(0, 8);
-    localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(merged));
+    writeSafeStorage(CONNECTED_DEVICES_KEY, JSON.stringify(merged));
     return merged;
   } catch {
     return [currentEntry];
@@ -246,19 +246,13 @@ export function registerPairedDevice(name: string, platform: ConnectDeviceHandof
   const list = loadConnectedDevices();
   const entry: ConnectedDeviceEntry = {
     deviceId: `dev-${randomString(8, 'abcdefghijklmnopqrstuvwxyz0123456789')}`,
-    deviceName: name.trim().slice(0, 40) || 'Perangkat KLYX',
+    deviceName: name.trim().slice(0, 40) || 'Perangkat ReFourX',
     platform,
     isCurrent: false,
     lastActiveAt: Date.now(),
   };
   const next = [list[0], entry, ...list.slice(1)].slice(0, 8);
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore
-    }
-  }
+  writeSafeStorage(CONNECTED_DEVICES_KEY, JSON.stringify(next));
   return next;
 }
 
@@ -267,13 +261,7 @@ export function revokeConnectedDevice(deviceId: string): ConnectedDeviceEntry[] 
   const next = loadConnectedDevices().filter(
     (d) => d.deviceId === currentId || d.deviceId !== deviceId
   );
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore
-    }
-  }
+  writeSafeStorage(CONNECTED_DEVICES_KEY, JSON.stringify(next));
   return next;
 }
 

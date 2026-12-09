@@ -1,4 +1,7 @@
 import brandJson from './brand.json';
+import packageJson from '../../package.json';
+
+export const APP_VERSION: string = packageJson.version || '10.0.0';
 
 export interface BrandConfig {
   readonly name: string;

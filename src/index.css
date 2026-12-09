@@ -615,12 +615,181 @@ button:active:not(:disabled) {
   will-change: transform, opacity;
 }
 
+@keyframes rfx-santa-arc {
+  0% {
+    transform: translate3d(-26vw, 4vh, 0) rotate(-4deg) scale(0.92);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  32% {
+    transform: translate3d(38vw, -2vh, 0) rotate(1deg) scale(1);
+    opacity: 0.95;
+  }
+  62% {
+    transform: translate3d(108vw, 3vh, 0) rotate(4deg) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(108vw, 3vh, 0) rotate(4deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.rfx-santa-flight {
+  animation: rfx-santa-arc 25s linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-snow-fall {
+  0% {
+    transform: translate3d(0, -4vh, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.8;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(var(--rfx-dx, 20px), 104vh, 0);
+    opacity: 0;
+  }
+}
+
+.rfx-snow-flake {
+  animation: rfx-snow-fall var(--rfx-dur, 12s) linear var(--rfx-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-twinkle-pulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.rfx-twinkle {
+  animation: rfx-twinkle-pulse 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-firework-pop {
+  0% {
+    transform: scale(0.18);
+    opacity: 0;
+  }
+  12% {
+    transform: scale(0.95);
+    opacity: 0.72;
+  }
+  34% {
+    transform: scale(1.18) translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.18) translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+}
+
+.rfx-firework-burst {
+  animation: rfx-firework-pop 9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-lantern-pendulum {
+  0%, 100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+.rfx-lantern-sway {
+  animation: rfx-lantern-pendulum 6.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes rfx-mote-float-up {
+  0% {
+    transform: translate3d(0, 8vh, 0) scale(0.85);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.72;
+  }
+  84% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(14px, -98vh, 0) scale(1.06);
+    opacity: 0;
+  }
+}
+
+.rfx-mote-rise {
+  animation: rfx-mote-float-up var(--rfx-dur, 14s) linear var(--rfx-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-petal-fall {
+  0% {
+    transform: translate3d(0, -6vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.78;
+  }
+  88% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(var(--rfx-dx, 36px), 104vh, 0) rotate(320deg);
+    opacity: 0;
+  }
+}
+
+.rfx-petal-drift {
+  animation: rfx-petal-fall var(--rfx-dur, 12s) linear var(--rfx-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes rfx-bunting-sway {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 2px, 0);
+  }
+}
+
+.rfx-bunting-wave {
+  animation: rfx-bunting-sway 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .klyx-eq-bar,
   .klyx-aura-orb,
   .klyx-star,
   .klyx-confetti-piece,
-  .klyx-festival-particle {
+  .klyx-festival-particle,
+  .rfx-santa-flight,
+  .rfx-snow-flake,
+  .rfx-twinkle,
+  .rfx-firework-burst,
+  .rfx-lantern-sway,
+  .rfx-mote-rise,
+  .rfx-petal-drift,
+  .rfx-bunting-wave {
     animation: none !important;
   }
 }

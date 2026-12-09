@@ -18,6 +18,12 @@ export type VoiceIntentType =
   | 'search'
   | 'play_playlist'
   | 'play_mood'
+  | 'tempo_slower'
+  | 'tempo_faster'
+  | 'sleep_timer'
+  | 'lyrics_mode'
+  | 'add_to_playlist'
+  | 'play_similar'
   | 'curhat'
   | 'wake_only'
   | 'unknown';
@@ -30,6 +36,9 @@ export interface ParsedVoiceIntent {
   hadWakeWord: boolean;
   query?: string;
   playlistName?: string;
+  targetPlaylistName?: string;
+  sleepMinutes?: number | 'end-of-track' | null;
+  lyricsAction?: 'open' | 'close' | 'toggle';
   moodKey?: 'santai' | 'semangat' | 'fokus' | 'galau' | 'tidur' | 'pesta';
   moodQuery?: string;
   curhatCategory?: CurhatCategory;
@@ -37,7 +46,7 @@ export interface ParsedVoiceIntent {
 }
 
 const WAKE_WORD_PREFIX_RE =
-  /^\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\s*[,:]?\s*(?:x|eks|ex)\b|(?:x|eks)\s*[,:]\s*|(?:x|eks)\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|ulang|pause|berhenti|jeda|stop|play|putar|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|search|find)\b))/i;
+  /^\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\s*[,:]?\s*(?:x|eks|ex)\b|(?:x|eks)\s*[,:]\s*|(?:x|eks)\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|ulang|pause|berhenti|jeda|stop|play|putar|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|search|find|kasih|setel|atur|nyalain|nyalakan|buka|tutup|tambah|tambahin|tambahkan|siapa|show|open|add|set)\b))/i;
 
 const STANDALONE_WAKE_RE =
   /^\s*(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay)\s*[,:]?\s*(?:x|eks|ex)\s*[!.,?]*$/i;
@@ -46,7 +55,7 @@ const INDONESIAN_HINT_RE =
   /\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favoritkan|suka|blokir|ini|apa|cari|carikan|berjudul|santai|semangat|fokus|galau|tidur|pesta)\b/i;
 
 const ENGLISH_HINT_RE =
-  /\b(hello|hey|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|unmute|like|favorite|block|what|song|playing|search|find|titled|playlist|chill|focus|energetic|workout|sad|sleep|party)\b/i;
+  /\b(hello|hey|hi|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|unmute|like|favorite|block|what|who|are|you|song|playing|search|find|titled|playlist|chill|focus|energetic|workout|sad|sleep|party|joke|jokes|funny|bored|morning|afternoon|evening|night|advice|recommend|coffee|tea|thanks|thank)\b/i;
 
 const MOOD_PRESET_MAP: Record<
   string,
@@ -214,6 +223,97 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
   // 8. Pause / Stop
   if (/^(?:pause|berhenti|jeda|stop|hentikan(?:\s+musik|\s+lagu)?)$/i.test(lower)) {
     return { ...base, type: 'pause', isOfflineCapable: true };
+  }
+
+  // 8b. Sleep timer ("setel sleep timer 30 menit", "matikan sleep timer", "sleep timer 15 minutes")
+  if (/\b(?:sleep\s*timer|timer\s*tidur|pengatur\s+waktu\s+tidur|matikan\s+musik\s+(?:dalam|setelah))\b/i.test(lower)) {
+    if (/\b(?:matikan|hapus|batal(?:kan)?|off|cancel|stop|disable)\s+(?:sleep\s*timer|timer\s*tidur)\b/i.test(lower)) {
+      return { ...base, type: 'sleep_timer', sleepMinutes: null, isOfflineCapable: true };
+    }
+    if (/\b(?:akhir\s+lagu|setelah\s+lagu\s+ini|end\s+of\s+(?:song|track))\b/i.test(lower)) {
+      return { ...base, type: 'sleep_timer', sleepMinutes: 'end-of-track', isOfflineCapable: true };
+    }
+    const minMatch = lower.match(/(\d{1,3})\s*(?:menit|mnt|min|mins|minutes?)?/i);
+    const parsedMin = minMatch ? Number(minMatch[1]) : 30;
+    return {
+      ...base,
+      type: 'sleep_timer',
+      sleepMinutes: Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : 30,
+      isOfflineCapable: true,
+    };
+  }
+
+  // 8c. Lyrics mode ("nyalain mode lirik", "buka lirik", "tutup lirik", "show lyrics")
+  if (
+    /\b(?:(?:nyalain|nyalakan|buka|tampilkan|lihat|hidupkan|aktifkan|show|open|turn\s+on)\s+(?:mode\s+)?(?:lirik|lyrics)|(?:tutup|matikan|sembunyikan|close|hide)\s+(?:mode\s+)?(?:lirik|lyrics)|mode\s+lirik)\b/i.test(
+      lower
+    )
+  ) {
+    const isClose = /\b(?:tutup|matikan|sembunyikan|close|hide)\b/i.test(lower);
+    return {
+      ...base,
+      type: 'lyrics_mode',
+      lyricsAction: isClose ? 'close' : 'open',
+      isOfflineCapable: true,
+    };
+  }
+
+  // 8d. Add current song to playlist ("tambahin lagu ini ke playlist [nama]", "add this song to playlist [nama]")
+  const addToPlMatch = cmd.match(
+    /(?:tambah(?:in|kan)?|masukin|masukkan|simpan|add|save)\s+(?:lagu(?:\s+ini)?|this\s+(?:song|track))?\s*(?:ke|to)\s+(?:playlist\s+)?(.+)$/i
+  );
+  if (addToPlMatch && /\bplaylist\b/i.test(cmd)) {
+    const targetPlaylistName = cleanTargetQuery(
+      addToPlMatch[1].replace(/^playlist\s+/i, '')
+    );
+    if (targetPlaylistName) {
+      return {
+        ...base,
+        type: 'add_to_playlist',
+        targetPlaylistName,
+        playlistName: targetPlaylistName,
+        isOfflineCapable: true,
+      };
+    }
+  }
+
+  // 8e. Play similar songs ("putar lagu mirip ini", "cari lagu serupa", "play similar songs")
+  if (
+    /\b(?:lagu\s+(?:yang\s+)?(?:mirip|serupa|sejenis)(?:\s+(?:ini|sama\s+ini))?|putar\s+(?:yang\s+)?mirip|play\s+similar(?:\s+songs?|\s+tracks?|\s+to\s+this)?|songs?\s+like\s+this)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'play_similar', isOfflineCapable: false };
+  }
+
+  // 8f. Tempo / vibe adjustment ("kasih lagu yang lebih pelan", "lebih kenceng", "lebih semangat")
+  if (
+    /\b(?:(?:lagu|musik|ganti|kasih|putar|cari)\s+(?:yang\s+)?(?:lebih\s+)?(?:pelan|kalem|tenang|lembut|santai|slow|slower|calmer|softer)|lebih\s+pelan|lebih\s+tenang|slow\s+it\s+down|something\s+(?:more\s+)?(?:slower|calmer|softer|chill))\b/i.test(
+      lower
+    ) &&
+    !/\bvolume\b/i.test(lower)
+  ) {
+    return {
+      ...base,
+      type: 'tempo_slower',
+      moodKey: 'santai',
+      moodQuery: 'acoustic calm soft slow chill ballad',
+      isOfflineCapable: false,
+    };
+  }
+  if (
+    /\b(?:(?:lagu|musik|ganti|kasih|putar|cari)\s+(?:yang\s+)?(?:lebih\s+)?(?:kenceng|kencang|cepat|semangat|upbeat|ngebeat|faster|energetic|hype)|lebih\s+kenceng|lebih\s+kencang|lebih\s+semangat|something\s+(?:more\s+)?(?:faster|upbeat|energetic|hype))\b/i.test(
+      lower
+    ) &&
+    !/\bvolume\b/i.test(lower)
+  ) {
+    return {
+      ...base,
+      type: 'tempo_faster',
+      moodKey: 'semangat',
+      moodQuery: 'energetic upbeat pop dance workout hits',
+      isOfflineCapable: false,
+    };
   }
 
   // 9. Mood playback (online)

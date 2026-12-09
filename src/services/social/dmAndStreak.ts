@@ -30,6 +30,7 @@ export interface MusicNote {
 
 const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_DM_LINK_HOSTS = new Set([
+  'refourx.vercel.app',
   'klyxmusic.vercel.app',
   'takt-music.vercel.app',
   'open.spotify.com',

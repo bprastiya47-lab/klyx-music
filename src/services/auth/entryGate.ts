@@ -10,7 +10,10 @@ export const DEFAULT_ENTRY_BG_VIDEO_LOCAL = '/media/entry-bg.mp4';
  */
 export function resolveEntryBackgroundVideoSources(): string[] {
   const sources: string[] = [];
-  const local = BRAND.media?.entryVideoLocal?.trim() || DEFAULT_ENTRY_BG_VIDEO_LOCAL;
+  const hasExplicitMedia = BRAND.media !== undefined;
+  const local = hasExplicitMedia
+    ? BRAND.media?.entryVideoLocal?.trim() || ''
+    : DEFAULT_ENTRY_BG_VIDEO_LOCAL;
   if (local) sources.push(local);
 
   const envFallback =

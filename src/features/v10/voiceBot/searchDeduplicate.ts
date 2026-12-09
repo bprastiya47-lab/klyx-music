@@ -30,7 +30,7 @@ const COMPILATION_REGEX =
   /\b(top\s*songs?|full\s*album|kompilasi|compilation|medley|nonstop|non-stop|best\s*of|kumpulan\s*lagu|lagu\s*terbaik|all\s*songs|playlist\s*lagu|megamix)\b/i;
 
 const REUPLOAD_CHANNEL_REGEX =
-  /\b(lirik|lyric|indo\s*lirik|korporat|channel|fvnky|funkot|remix|dj\b|karaoke|music\s*box|entertainment|tv\b|media|vibes|aesthetic|daily|archive|clips|shorts|covers?)\b/i;
+  /\b(lirik|lyric|indo\s*lirik|indolirik|boedak\s*korporat|korporat|channel|fvnky|funkot|remix|dj\b|karaoke|music\s*box|entertainment|tv\b|media|vibes|aesthetic|daily|archive|clips|shorts|covers?)\b/i;
 
 const VARIANT_KEYWORDS: Array<{ key: string; pattern: RegExp }> = [
   { key: 'dj', pattern: /\bdj\b/i },

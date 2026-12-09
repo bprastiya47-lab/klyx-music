@@ -276,11 +276,12 @@ function dispatchWidgetActionToMain(payload) {
 }
 
 function summonAssistantXFromShortcut() {
+  // Keep user's current active application focused (do not steal OS focus).
+  // If floating mini-widget is already open, surface it non-intrusively via showInactive().
   if (miniWidgetWindow && !miniWidgetWindow.isDestroyed() && miniWidgetWindow.isVisible()) {
-    miniWidgetWindow.show();
-    miniWidgetWindow.focus();
-  } else {
-    showMainWindow();
+    if (typeof miniWidgetWindow.showInactive === 'function') {
+      miniWidgetWindow.showInactive();
+    }
   }
   dispatchWidgetActionToMain({
     action: 'ACTION_SUMMON_X',
@@ -502,6 +503,7 @@ function createWindow() {
       webviewTag: false,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      backgroundThrottling: false,
     },
   });
 

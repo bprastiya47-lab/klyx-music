@@ -63,9 +63,23 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     public static final String EXTRA_TRIGGER_SOURCE = "trigger_source";
 
     private static final long ACTIVE_WINDOW_TIMEOUT_MS = 12_000L;
+    private static final long STANDBY_WAKELOCK_RENEW_MS = 10L * 60L * 1000L;
     private static final long QUIET_RESTART_DELAY_MS = 500L;
     private static final long MAX_BACKOFF_MS = 10_000L;
     private static final long CALL_PAUSE_RETRY_MS = 5_000L;
+
+    private static final String[] WAKE_GREETINGS_ID = new String[]{
+        "Hai! Ada apa nih? Mau muter lagu atau cerita?",
+        "Halo! X di sini, mau dengerin lagu apa atau lagi pengen ngobrol?",
+        "Iya, hadir! Mau putar musik favorit atau curhat santai nih?",
+        "Hai hai! X siap dengerin, ada yang bisa X bantuin sekarang?"
+    };
+    private static final String[] WAKE_GREETINGS_EN = new String[]{
+        "Hey! What is up? Want to play a song or just chat?",
+        "Hi there! X is here. Want some music or feel like talking?",
+        "Hey, I am listening! Ready for a track or a quick chat?",
+        "Hello! What are we vibing to today, or want to talk?"
+    };
 
     // Matches "Hello X", "Helo X", "Halo X", "Hallo X", "Hey X", "Hai X", "Oke X" (with eks/ex variants)
     private static final Pattern WAKE_PREFIX_PATTERN = Pattern.compile(
@@ -75,10 +89,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         "(?i)^\\s*(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay)\\s*[,:]?\\s*(?:x|eks|ex)\\s*[!.,?]*$"
     );
     private static final Pattern EN_HINT_PATTERN = Pattern.compile(
-        "(?i)\\b(hello|hey|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|song|playing|search|find|titled|playlist)\\b"
+        "(?i)\\b(hello|hey|hi|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|who|song|playing|search|find|titled|playlist|joke|bored|morning|advice)\\b"
     );
     private static final Pattern ID_HINT_PATTERN = Pattern.compile(
-        "(?i)\\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favorit|suka|blokir|ini|apa|cari|carikan|berjudul)\\b"
+        "(?i)\\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favorit|suka|blokir|ini|apa|cari|carikan|berjudul|siapa|kabar|bosen|gabut|cerita|curhat)\\b"
     );
 
     private static volatile ReFourXVoiceService activeService = null;
@@ -89,6 +103,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private SpeechRecognizer speechRecognizer;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private PowerManager.WakeLock standbyWakeLock;
     private PowerManager.WakeLock commandWakeLock;
     private AudioManager audioManager;
     private boolean btScoActive = false;
@@ -100,6 +115,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private String preferredLanguage = "id-ID";
     private long currentBackoffMs = 1_500L;
     private long lastWakeProcessedMs = 0L;
+    private int wakeGreetingCounter = 0;
 
     private final Runnable restartRecognizerTask = this::startRecognitionCycle;
     private final Runnable activeTimeoutTask = () -> {
@@ -172,6 +188,18 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             == PackageManager.PERMISSION_GRANTED;
     }
 
+    public static boolean isIgnoringBatteryOptimizations(Context context) {
+        if (context == null) return true;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        try {
+            PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed checking battery optimization exemption", t);
+            return false;
+        }
+    }
+
     public static boolean startStandby(Context context, @Nullable String language) {
         if (context == null || !hasRecordAudioPermission(context)) {
             return false;
@@ -210,12 +238,19 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     }
 
     public static boolean triggerActiveListening(Context context, String source) {
+        return triggerActiveListening(context, source, null);
+    }
+
+    public static boolean triggerActiveListening(Context context, String source, @Nullable String language) {
         if (context == null || !hasRecordAudioPermission(context)) {
             return false;
         }
         Intent intent = new Intent(context.getApplicationContext(), ReFourXVoiceService.class);
         intent.setAction(ACTION_TRIGGER_ACTIVE);
         intent.putExtra(EXTRA_TRIGGER_SOURCE, source != null ? source : "hardware_button");
+        if (language != null && !language.trim().isEmpty()) {
+            intent.putExtra(EXTRA_LANGUAGE, language.trim());
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.getApplicationContext().startForegroundService(intent);
@@ -252,6 +287,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             activeListening = false;
             saveStandbyPreference(this, false, null);
             exitActiveCommandMode(false);
+            releaseStandbyWakeLock();
             stopRecognitionInternal();
             TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "stopped");
             stopForegroundCompat();
@@ -264,6 +300,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             standbyEnabled = false;
             standbyRunning = false;
             activeListening = false;
+            releaseStandbyWakeLock();
             TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "permission_denied");
             stopSelf();
             return START_NOT_STICKY;
@@ -278,8 +315,13 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
         if (ACTION_TRIGGER_ACTIVE.equals(action)) {
             standbyEnabled = isStandbyPreferenceEnabled(this);
+            if (standbyEnabled) {
+                acquireStandbyWakeLock();
+            }
+            String source = intent != null ? intent.getStringExtra(EXTRA_TRIGGER_SOURCE) : null;
+            boolean shouldSpeakPrompt = !"orb_tap".equals(source) && !"auto_listen_followup".equals(source);
             startAsMicrophoneForeground("X Mendengarkan perintah Anda...");
-            enterActiveCommandMode(true);
+            enterActiveCommandMode(shouldSpeakPrompt, null, preferredLanguage);
             return standbyEnabled ? START_STICKY : START_NOT_STICKY;
         }
 
@@ -287,7 +329,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         standbyEnabled = true;
         standbyRunning = true;
         saveStandbyPreference(this, true, preferredLanguage);
-        startAsMicrophoneForeground("Ucapkan \"Hello X\" atau \"Halo X\" kapan saja");
+        acquireStandbyWakeLock();
+        startAsMicrophoneForeground("Ucapkan \"Hai X\" atau \"Hello X\" kapan saja");
         TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
         scheduleRecognitionRestart(200L);
         return START_STICKY;
@@ -327,6 +370,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             standbyEnabled = false;
             standbyRunning = false;
             activeListening = false;
+            releaseStandbyWakeLock();
             TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "fgs_blocked");
             stopSelf();
         }
@@ -456,6 +500,33 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE;
     }
 
+    private void acquireStandbyWakeLock() {
+        if (!standbyEnabled || isDestroyed) return;
+        try {
+            if (standbyWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    standbyWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReFourX:VoiceStandbyLock");
+                    standbyWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (standbyWakeLock != null) {
+                // Renewable lightweight CPU partial wake lock so "Hai X" / "Hello X" stays responsive during sleep/Doze
+                standbyWakeLock.acquire(STANDBY_WAKELOCK_RENEW_MS);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed acquiring standby voice wake lock", t);
+        }
+    }
+
+    private void releaseStandbyWakeLock() {
+        try {
+            if (standbyWakeLock != null && standbyWakeLock.isHeld()) {
+                standbyWakeLock.release();
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void acquireCommandWakeLock() {
         try {
             if (commandWakeLock == null) {
@@ -479,6 +550,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 commandWakeLock.release();
             }
         } catch (Throwable ignored) {}
+    }
+
+    private String pickWakeGreeting(String lang) {
+        String[] pool = "en-US".equalsIgnoreCase(lang) ? WAKE_GREETINGS_EN : WAKE_GREETINGS_ID;
+        int idx = Math.abs(wakeGreetingCounter++) % pool.length;
+        return pool[idx];
     }
 
     private void activateBluetoothScoIfConnected() {
@@ -535,9 +612,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
     }
 
-    private void enterActiveCommandMode(boolean speakPrompt) {
+    private void enterActiveCommandMode(boolean speakPrompt, @Nullable String wakeTranscript, @Nullable String langOverride) {
         mainHandler.post(() -> {
             if (isDestroyed) return;
+            String activeLang = (langOverride != null && !langOverride.trim().isEmpty())
+                ? langOverride.trim()
+                : preferredLanguage;
             activeCommandMode = true;
             activeListening = true;
             acquireCommandWakeLock();
@@ -546,15 +626,20 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             updateNotification("X Mendengarkan perintah Anda...");
             TaktPlayerPlugin.dispatchNativeVoiceStatus(standbyEnabled, true, getDetectedAudioRoute(this), "listening");
 
-            mainHandler.removeCallbacks(activeTimeoutTask);
-            mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
-
             stopRecognitionInternal();
             mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
 
-            if (speakPrompt && ttsReady) {
-                String prompt = "en-US".equalsIgnoreCase(preferredLanguage) ? "Yes?" : "Ya?";
-                speakFeedback(prompt, preferredLanguage, () -> scheduleRecognitionRestart(140L));
+            if (speakPrompt) {
+                String greeting = pickWakeGreeting(activeLang);
+                if (wakeTranscript != null && !wakeTranscript.trim().isEmpty()) {
+                    // Immediately pop open Interactive Companion Drawer with X's natural greeting
+                    TaktPlayerPlugin.dispatchNativeVoiceCommand(wakeTranscript.trim(), "wake_only", greeting, activeLang, true);
+                }
+                if (ttsReady) {
+                    speakFeedback(greeting, activeLang, () -> scheduleRecognitionRestart(140L));
+                } else {
+                    scheduleRecognitionRestart(160L);
+                }
             } else {
                 scheduleRecognitionRestart(160L);
             }
@@ -573,11 +658,13 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             }
             if (standbyEnabled && !isDestroyed) {
                 standbyRunning = true;
-                updateNotification("Ucapkan \"Hello X\" atau \"Halo X\" kapan saja");
+                acquireStandbyWakeLock();
+                updateNotification("Ucapkan \"Hai X\" atau \"Hello X\" kapan saja");
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
                 scheduleRecognitionRestart(QUIET_RESTART_DELAY_MS);
             } else {
                 standbyRunning = false;
+                releaseStandbyWakeLock();
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "idle");
                 if (!keepDuckingForTts) {
                     stopForegroundCompat();
@@ -599,6 +686,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (!standbyEnabled && !activeCommandMode) return;
         if (recognizerBusy) return;
 
+        if (standbyEnabled) {
+            acquireStandbyWakeLock();
+        }
+
         if (isPhoneCallInProgress()) {
             scheduleRecognitionRestart(CALL_PAUSE_RETRY_MS);
             return;
@@ -607,6 +698,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (speechRecognizer == null) {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 Log.w(TAG, "SpeechRecognizer unavailable; stopping voice service cleanly");
+                releaseStandbyWakeLock();
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "unavailable");
                 stopStandby(this);
                 return;
@@ -690,6 +782,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
             standbyEnabled = false;
             standbyRunning = false;
+            releaseStandbyWakeLock();
             saveStandbyPreference(this, false, null);
             TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "permission_denied");
             stopForegroundCompat();
@@ -734,12 +827,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         String partial = pickBestTranscript(partialResults);
         if (partial == null || partial.isEmpty()) return;
 
-        // Instant wake-word reaction on standalone "Hello X" / "Halo X"
+        // Instant wake-word reaction on standalone "Hai X" / "Halo X" / "Hello X" / "Hey X"
         long now = System.currentTimeMillis();
         if (STANDALONE_WAKE_PATTERN.matcher(partial).matches() && (now - lastWakeProcessedMs) > 1_800L) {
             lastWakeProcessedMs = now;
             Log.i(TAG, "Detected wake word in partial result: " + partial);
-            enterActiveCommandMode(true);
+            enterActiveCommandMode(true, partial, detectLanguage(partial));
         }
     }
 
@@ -773,7 +866,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (!activeCommandMode) {
             if (isStandaloneWake) {
                 lastWakeProcessedMs = System.currentTimeMillis();
-                enterActiveCommandMode(true);
+                enterActiveCommandMode(true, transcript, lang);
                 return;
             }
             if (hasWakePrefix) {
@@ -782,7 +875,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     .trim();
                 if (commandRest.isEmpty()) {
                     lastWakeProcessedMs = System.currentTimeMillis();
-                    enterActiveCommandMode(true);
+                    enterActiveCommandMode(true, transcript, lang);
                     return;
                 }
                 // One-breath wake-word + command: e.g. "Hello X next" or "Halo X putar lagu ..."
@@ -919,10 +1012,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 lang
             );
         } else {
-            finishWithSpeech(
-                isEn ? "Command sent to ReFourX." : "Perintah diteruskan ke ReFourX.",
-                lang
-            );
+            // Free-chat / curhat / smart commands are spoken directly by ReFourX's natural conversational engine via native TTS
+            exitActiveCommandMode(false);
         }
     }
 
@@ -1012,7 +1103,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, uttId);
             // Failsafe timeout so music volume is ALWAYS restored even if TTS engine stalls
-            mainHandler.postDelayed(fireOnce, 4_500L);
+            mainHandler.postDelayed(fireOnce, 6_500L);
         } catch (Throwable t) {
             Log.w(TAG, "TTS speakFeedback failed", t);
             if (onDone != null) mainHandler.post(onDone);
@@ -1035,6 +1126,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         setMusicDucking(false);
         releaseBluetoothSco();
         releaseCommandWakeLock();
+        releaseStandbyWakeLock();
         destroySpeechRecognizer();
         if (tts != null) {
             try {

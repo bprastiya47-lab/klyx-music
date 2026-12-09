@@ -16,11 +16,14 @@ import {
 import { applyCrossfadeEnvelope, useAudioGraph } from './player/useAudioGraph';
 import {
   buildAudiophileSignalPath,
-  computeSleepTimerFadeMultiplier,
-  SLEEP_FADE_WINDOW_SEC,
   subscribeSleepAccelerometerWake,
   type AudiophileSignalPathReport,
 } from '../features/v9/audio/comfortAndSignalEngine';
+import {
+  computeSleepFadeMultiplier,
+  SLEEP_GENTLE_FADE_SEC,
+  type AudioVibePresetId,
+} from '../player/audioVibeLab';
 import { useMediaSessionSync } from './player/useMediaSessionSync';
 import { useStreamResolver } from './player/useStreamResolver';
 import type {
@@ -253,6 +256,8 @@ export interface AudioPlayerController {
   applyEqPreset: (presetId: Exclude<EqPresetId, 'custom'>) => void;
   updateDspPro: (patch: Partial<DspProState>) => void;
   applyDspFxPreset: (preset: FxPresetId) => void;
+  audioVibePreset: AudioVibePresetId;
+  applyAudioVibePreset: (preset: AudioVibePresetId) => void;
   setAbPointA: (sec: number | null) => void;
   setAbPointB: (sec: number | null) => void;
   clearAbLoop: () => void;
@@ -508,6 +513,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     applyEqPreset,
     updateDspPro,
     applyDspFxPreset,
+    audioVibePreset,
+    applyAudioVibePreset,
     setBoostPercent,
     toggleSavePerTrackBoost,
     getAnalyserNode,
@@ -1776,7 +1783,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           currentObjectUrlRef.current = mediaUrl;
           setPlaybackOrigin('studio');
           activeOriginRef.current = 'studio';
-          setProviderLabel('Web · TAKT Studio');
+          setProviderLabel('Web · ReFourX Studio');
 
           const dspEl = dspAudioRef.current;
           if (!dspEl) return;
@@ -3142,9 +3149,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     if (sleepRemainingSec <= 0) {
       pausePlayback();
-      // Restore base volume on underlying elements so next play is at normal volume
+      // Restore base volume on underlying elements & Android ExoPlayer so next play is never muted
       if (dspAudioRef.current) dspAudioRef.current.volume = baseVol;
       if (directAudioRef.current) directAudioRef.current.volume = baseVol;
+      if (nativeEngineRef.current) nativeEngineRef.current.setVolume(baseVol);
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
           ytPlayerRef.current.setVolume(Math.round(baseVol * 100));
@@ -3157,12 +3165,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       return;
     }
 
-    // Gradual 30-second S-curve volume fade-out
-    if (sleepRemainingSec <= SLEEP_FADE_WINDOW_SEC) {
-      const fadeMul = computeSleepTimerFadeMultiplier(sleepRemainingSec, SLEEP_FADE_WINDOW_SEC);
+    // Gradual 15-second gentle cosine volume fade-out across Web, YouTube & Android ExoPlayer
+    if (sleepRemainingSec <= SLEEP_GENTLE_FADE_SEC) {
+      const fadeMul = computeSleepFadeMultiplier(sleepRemainingSec, SLEEP_GENTLE_FADE_SEC);
       const fadedVol = Math.max(0.015, baseVol * fadeMul);
       if (dspAudioRef.current) dspAudioRef.current.volume = fadedVol;
       if (directAudioRef.current) directAudioRef.current.volume = fadedVol;
+      if (nativeEngineRef.current) nativeEngineRef.current.setVolume(fadedVol);
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
           ytPlayerRef.current.setVolume(Math.round(fadedVol * 100));
@@ -3330,6 +3339,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     applyEqPreset,
     updateDspPro,
     applyDspFxPreset,
+    audioVibePreset,
+    applyAudioVibePreset,
     setAbPointA,
     setAbPointB,
     clearAbLoop,

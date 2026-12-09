@@ -1,12 +1,16 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
- * TAKT API & Media Proxy URL Resolver
- * Automatically routes `/api/*` requests to the cloud backend when running in
- * native or static shells (Android Capacitor APK, iOS IPA, Electron EXE, file://).
+ * ReFourX API & Media Proxy URL Resolver
+ * Routes `/api/*` requests to `https://refourx.vercel.app` when needed, while
+ * allowing Standalone Android APK builds to run fully on-device (direct HTTPS
+ * artwork, native NewPipe search, native ExoPlayer stream, native LRCLIB lyrics).
  */
 
 export const DEFAULT_CLOUD_API_BASE =
-  (typeof import.meta.env.VITE_API_BASE_URL === 'string' && import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')) ||
-  'https://klyxmusic.vercel.app';
+  (typeof import.meta.env.VITE_API_BASE_URL === 'string' &&
+    import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')) ||
+  'https://refourx.vercel.app';
 
 export interface TaktDesktopBridge {
   platform: string;
@@ -21,7 +25,12 @@ export interface TaktDesktopBridge {
   setMiniWidgetOpen?: (open: boolean) => Promise<boolean>;
   getMiniWidgetOpen?: () => Promise<boolean>;
   setMiniWidgetOpacity?: (opacity: number) => Promise<number>;
-  sendWidgetAction?: (payload: { action: string; moodId?: string; source?: string; timestamp?: number }) => Promise<boolean>;
+  sendWidgetAction?: (payload: {
+    action: string;
+    moodId?: string;
+    source?: string;
+    timestamp?: number;
+  }) => Promise<boolean>;
   focusMainWindow?: () => Promise<boolean>;
   onWidgetState?: (cb: (snapshot: unknown) => void) => () => void;
   onWidgetAction?: (cb: (payload: unknown) => void) => () => void;
@@ -36,6 +45,21 @@ declare global {
 
 export function isDesktopElectronRuntime(): boolean {
   return typeof window !== 'undefined' && Boolean(window.taktDesktop);
+}
+
+/**
+ * Returns true when running inside the decoupled Standalone Android APK
+ * (Capacitor Android shell or explicit `VITE_APK_STANDALONE=1` build).
+ */
+export function isStandaloneNativeApk(): boolean {
+  try {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      return true;
+    }
+  } catch {
+    // Ignore when Capacitor bridge is not present
+  }
+  return import.meta.env.VITE_APK_STANDALONE === '1';
 }
 
 export function isNativeOrStaticRuntime(): boolean {
@@ -84,9 +108,37 @@ export function apiUrl(path: string): string {
   return base ? `${base}${normalizedPath}` : normalizedPath;
 }
 
+function isSafeDirectPublicHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host) return false;
+    if (
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Wraps an external audio or image URL with TAKT's SSRF-safe media proxy using `apiUrl(...)`
- * so album art and full-length streaming work seamlessly across Android APK, iOS IPA, Electron, and Web.
+ * Wraps an external audio or image URL with ReFourX's SSRF-safe media proxy using `apiUrl(...)`.
+ * On Standalone Android APK, safe public HTTPS URLs (such as album artwork) load directly on-device
+ * without depending on the Vercel `/api/media-proxy` endpoint.
  */
 export function mediaProxyUrl(targetUrl: string): string {
   if (!targetUrl) return targetUrl;
@@ -95,6 +147,9 @@ export function mediaProxyUrl(targetUrl: string): string {
   }
   if (targetUrl.startsWith('/api/media-proxy')) {
     return apiUrl(targetUrl);
+  }
+  if (isStandaloneNativeApk() && isSafeDirectPublicHttpsUrl(targetUrl)) {
+    return targetUrl;
   }
   return apiUrl(`/api/media-proxy?url=${encodeURIComponent(targetUrl)}`);
 }

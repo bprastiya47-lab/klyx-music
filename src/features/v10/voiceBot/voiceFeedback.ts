@@ -1,4 +1,10 @@
 import type { VoiceCommandLanguage, VoiceIntentType } from './intentParser';
+import { pickWakeGreeting } from './curhatEngine';
+import {
+  isAndroidScreenOffVoiceSupported,
+  speakNativeAndroidTts,
+  stopNativeAndroidTts,
+} from './nativeVoiceBridge';
 
 export interface VoiceFeedbackContext {
   trackTitle?: string;
@@ -8,6 +14,8 @@ export interface VoiceFeedbackContext {
   volumePercent?: number;
   muted?: boolean;
   found?: boolean;
+  sleepMinutes?: number | 'end-of-track' | null;
+  lyricsOpened?: boolean;
 }
 
 /**
@@ -21,7 +29,7 @@ export function buildVoiceConfirmationText(
   const isEn = lang === 'en-US';
   switch (intent) {
     case 'wake_only':
-      return isEn ? 'Yes, I am listening.' : 'Ya, X mendengarkan.';
+      return pickWakeGreeting(lang);
     case 'next':
       return isEn ? 'Skipping to the next track.' : 'Lanjut ke lagu berikutnya.';
     case 'prev':
@@ -94,6 +102,64 @@ export function buildVoiceConfirmationText(
       return isEn
         ? `Playing ${ctx.moodKey || 'curated'} mood music.`
         : `Memutar lagu mood ${ctx.moodKey || 'pilihan'}.`;
+    case 'tempo_slower':
+      return ctx.found && ctx.trackTitle
+        ? isEn
+          ? `Switching to a calmer vibe: ${ctx.trackTitle}.`
+          : `Oke, X ganti ke lagu yang lebih santai dan pelan: ${ctx.trackTitle}.`
+        : isEn
+          ? 'Looking for a calmer, slower song for you.'
+          : 'X sedang mencarikan lagu yang lebih pelan buat kamu.';
+    case 'tempo_faster':
+      return ctx.found && ctx.trackTitle
+        ? isEn
+          ? `Turning up the energy with ${ctx.trackTitle}.`
+          : `Siap, X naikin semangatnya dengan ${ctx.trackTitle}.`
+        : isEn
+          ? 'Looking for a more upbeat track for you.'
+          : 'X sedang mencarikan lagu yang lebih kenceng dan semangat.';
+    case 'sleep_timer':
+      if (ctx.sleepMinutes === null) {
+        return isEn ? 'Sleep timer turned off.' : 'Sleep timer dimatikan.';
+      }
+      if (ctx.sleepMinutes === 'end-of-track') {
+        return isEn
+          ? 'Sleep timer set to stop after this song.'
+          : 'Sleep timer diatur berhenti setelah lagu ini selesai.';
+      }
+      return isEn
+        ? `Sleep timer set for ${ctx.sleepMinutes ?? 30} minutes.`
+        : `Sleep timer aktif untuk ${ctx.sleepMinutes ?? 30} menit.`;
+    case 'lyrics_mode':
+      return ctx.lyricsOpened === false
+        ? isEn
+          ? 'Closing lyrics view.'
+          : 'Mode lirik ditutup.'
+        : ctx.trackTitle
+          ? isEn
+            ? `Showing synced lyrics for ${ctx.trackTitle}.`
+            : `Membuka mode lirik untuk ${ctx.trackTitle}.`
+          : isEn
+            ? 'Play a song first to view synced lyrics.'
+            : 'Putar lagu dulu untuk membuka mode lirik.';
+    case 'add_to_playlist':
+      if (ctx.found && ctx.playlistName) {
+        return isEn
+          ? `Added ${ctx.trackTitle || 'this song'} to playlist ${ctx.playlistName}.`
+          : `${ctx.trackTitle || 'Lagu ini'} ditambahkan ke playlist ${ctx.playlistName}.`;
+      }
+      return isEn
+        ? 'No song is currently playing to add to a playlist.'
+        : 'Belum ada lagu aktif untuk ditambahkan ke playlist.';
+    case 'play_similar':
+      if (ctx.found && ctx.trackTitle) {
+        return isEn
+          ? `Playing a similar vibe: ${ctx.trackTitle}.`
+          : `Memutar lagu yang mirip: ${ctx.trackTitle}.`;
+      }
+      return isEn
+        ? 'Could not find similar tracks right now.'
+        : 'Belum menemukan lagu yang mirip saat ini.';
     case 'curhat':
       return isEn
         ? 'I am right here listening. Let me play something comforting for you.'
@@ -106,11 +172,15 @@ export function buildVoiceConfirmationText(
 }
 
 export function isTtsSupported(): boolean {
+  if (isAndroidScreenOffVoiceSupported()) return true;
   return typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined';
 }
 
 export function stopVoiceFeedback(): void {
-  if (!isTtsSupported()) return;
+  if (isAndroidScreenOffVoiceSupported()) {
+    void stopNativeAndroidTts();
+  }
+  if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return;
   try {
     window.speechSynthesis.cancel();
   } catch {
@@ -119,7 +189,7 @@ export function stopVoiceFeedback(): void {
 }
 
 function selectPreferredVoice(lang: VoiceCommandLanguage): SpeechSynthesisVoice | null {
-  if (!isTtsSupported()) return null;
+  if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return null;
   try {
     const voices = window.speechSynthesis.getVoices() || [];
     if (voices.length === 0) return null;
@@ -133,17 +203,41 @@ function selectPreferredVoice(lang: VoiceCommandLanguage): SpeechSynthesisVoice 
 }
 
 /**
- * Speaks concise natural confirmation via browser SpeechSynthesis in the matched language,
- * invoking lifecycle callbacks so Smart Audio Ducking stays active while X is speaking.
+ * Speaks concise natural confirmation via Native Android TextToSpeech on APK
+ * or browser SpeechSynthesis on Web/Desktop/iOS, invoking lifecycle callbacks
+ * so Smart Audio Ducking stays active while X is speaking.
  */
-export function speakVoiceFeedback(
+export async function speakVoiceFeedback(
   text: string,
   lang: VoiceCommandLanguage,
   hooks: { onStart?: () => void; onEnd?: () => void } = {}
 ): Promise<void> {
-  if (!text.trim() || !isTtsSupported() || typeof SpeechSynthesisUtterance === 'undefined') {
+  if (!text.trim()) {
     hooks.onEnd?.();
-    return Promise.resolve();
+    return;
+  }
+
+  // Native Android APK TTS first (WebView speechSynthesis is frequently silent on Android)
+  if (isAndroidScreenOffVoiceSupported()) {
+    hooks.onStart?.();
+    try {
+      const spoken = await speakNativeAndroidTts(text, lang);
+      if (spoken) {
+        hooks.onEnd?.();
+        return;
+      }
+    } catch {
+      // Fall through to Web SpeechSynthesis fallback if available
+    }
+  }
+
+  if (
+    typeof window === 'undefined' ||
+    typeof window.speechSynthesis === 'undefined' ||
+    typeof SpeechSynthesisUtterance === 'undefined'
+  ) {
+    hooks.onEnd?.();
+    return;
   }
 
   return new Promise((resolve) => {

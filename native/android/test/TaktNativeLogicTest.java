@@ -168,7 +168,7 @@ public class TaktNativeLogicTest {
         assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("https://127.0.0.1/secret", null));
         assertFalse(UriSecurityValidator.isAllowedHttpsStreamUrl("https://user:pass@api.audius.co/v1/tracks/1/stream", null));
         assertTrue(UriSecurityValidator.isAllowedHttpsStreamUrl("https://rr1---sn-test.googlevideo.com/videoplayback", null));
-        assertTrue(UriSecurityValidator.isAllowedHttpsStreamUrl("https://takt-music.vercel.app/api/media-proxy?url=x", "takt-music.vercel.app"));
+        assertTrue(UriSecurityValidator.isAllowedHttpsStreamUrl("https://refourx.vercel.app/api/media-proxy?url=x", "refourx.vercel.app"));
 
         // S7: file:// allowed ONLY inside app private files dir; ../ traversal blocked
         File fakeFilesDir = new File(System.getProperty("java.io.tmpdir"), "takt-sec-test-" + System.nanoTime());

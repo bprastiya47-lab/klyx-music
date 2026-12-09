@@ -45,7 +45,7 @@ const CaptionsQuerySchema = z.object({
     .or(z.literal('')),
 });
 
-const LRCLIB_USER_AGENT = 'KLYX-Music/7.0.0 (https://klyxmusic.vercel.app)';
+const LRCLIB_USER_AGENT = 'ReFourX-Music/11.0.0 (https://refourx.vercel.app)';
 const MAX_LYRICS_UPSTREAM_BYTES = 256 * 1024;
 
 function isAllowedCaptionHost(rawUrl: string, trustedBaseOrigin: string): URL | null {

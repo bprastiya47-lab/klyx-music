@@ -6,7 +6,7 @@
  * - Syncs public/brand/mark.svg -> public/brand/logo.svg & public/icon.svg
  * - Rasterizes anti-aliased minimal geometric X PNGs on matte obsidian (#0B0F0C)
  *   (16, 32, 48, 64, 128, 180, 192, 256, 512, maskable-512)
- * - Generates OG 1200x630 (public/og-image.png) and Splash 1080x1920 (public/splash-refourx.png & public/splash-klyx.png)
+ * - Generates OG 1200x630 (public/og-image.png) and Splash 1080x1920 (public/splash-refourx.png)
  * - Generates Android adaptive icon XMLs (foreground, background, monochrome) & ic_stat_takt.xml (#FFFFFF)
  */
 import fs from 'node:fs';
@@ -360,7 +360,6 @@ const REQUIRED_ASSETS = [
   'public/apple-touch-icon.png',
   'public/og-image.png',
   'public/splash-refourx.png',
-  'public/splash-klyx.png',
   'native/android/res/drawable/ic_stat_takt.xml',
   'native/android/res/drawable/ic_launcher_foreground.xml',
   'native/android/res/drawable/ic_launcher_background.xml',
@@ -405,7 +404,6 @@ function main() {
   );
   const splashBuf = renderBannerPng(1080, 1920, { bgHex, accentHex, fgHex, markSize: 320 });
   fs.writeFileSync(path.join(ROOT, 'public', 'splash-refourx.png'), splashBuf);
-  fs.writeFileSync(path.join(ROOT, 'public', 'splash-klyx.png'), splashBuf);
 
   // Android adaptive icons + pure monochrome #FFFFFF notification small icon
   fs.mkdirSync(ANDROID_DRAWABLE_DIR, { recursive: true });

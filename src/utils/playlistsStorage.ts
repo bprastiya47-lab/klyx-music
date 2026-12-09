@@ -1,8 +1,9 @@
 import type { CustomPlaylist, Track } from '../types/music';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from './safeStorage';
 
-const PLAYLISTS_KEY = 'takt_custom_playlists_v1';
-const RECENT_KEY = 'takt_recently_played_v1';
-const SEARCH_HISTORY_KEY = 'takt_search_history_v1';
+const PLAYLISTS_KEY = 'refourx_custom_playlists_v1';
+const RECENT_KEY = 'refourx_recently_played_v1';
+const SEARCH_HISTORY_KEY = 'refourx_search_history_v1';
 const MAX_RECENT = 16;
 const MAX_SEARCH_HISTORY = 10;
 
@@ -21,7 +22,7 @@ export function ensureLikedPlaylist(playlists: CustomPlaylist[]): CustomPlaylist
   const likedPlaylist: CustomPlaylist = {
     id: LIKED_PLAYLIST_ID,
     name: 'Disukai',
-    description: 'Semua lagu yang kamu sukai dengan ikon hati di TAKT.',
+    description: 'Semua lagu yang kamu sukai dengan ikon hati di ReFourX.',
     tracks: [],
     createdAt: now,
     updatedAt: now,
@@ -64,7 +65,7 @@ export function toggleTrackLiked(
 
 export function loadPlaylists(): CustomPlaylist[] {
   try {
-    const raw = localStorage.getItem(PLAYLISTS_KEY);
+    const raw = readSafeStorage(PLAYLISTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as CustomPlaylist[];
       if (Array.isArray(parsed)) return ensureLikedPlaylist(parsed);
@@ -85,16 +86,12 @@ export function loadPlaylists(): CustomPlaylist[] {
 }
 
 export function savePlaylists(playlists: CustomPlaylist[]): void {
-  try {
-    localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists));
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeSafeStorage(PLAYLISTS_KEY, JSON.stringify(playlists));
 }
 
 export function loadRecentlyPlayed(): Track[] {
   try {
-    const raw = localStorage.getItem(RECENT_KEY);
+    const raw = readSafeStorage(RECENT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Track[];
       if (Array.isArray(parsed)) return parsed;
@@ -108,17 +105,13 @@ export function loadRecentlyPlayed(): Track[] {
 export function pushRecentlyPlayed(track: Track): Track[] {
   const current = loadRecentlyPlayed().filter((t) => t.id !== track.id);
   const next = [track, ...current].slice(0, MAX_RECENT);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(RECENT_KEY, JSON.stringify(next));
   return next;
 }
 
 export function loadSearchHistory(): string[] {
   try {
-    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    const raw = readSafeStorage(SEARCH_HISTORY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
@@ -138,37 +131,27 @@ export function pushSearchHistory(query: string): string[] {
   if (clean.length < 2) return loadSearchHistory();
   const current = loadSearchHistory().filter((q) => q.toLowerCase() !== clean.toLowerCase());
   const next = [clean, ...current].slice(0, MAX_SEARCH_HISTORY);
-  try {
-    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(SEARCH_HISTORY_KEY, JSON.stringify(next));
   return next;
 }
 
 export function removeSearchHistoryItem(query: string): string[] {
   const next = loadSearchHistory().filter((q) => q.toLowerCase() !== query.toLowerCase());
-  try {
-    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(SEARCH_HISTORY_KEY, JSON.stringify(next));
   return next;
 }
 
 export function clearSearchHistory(): string[] {
-  try {
-    localStorage.removeItem(SEARCH_HISTORY_KEY);
-  } catch {
-    // Ignore
-  }
+  removeSafeStorage(SEARCH_HISTORY_KEY);
+  removeSafeStorage('takt_search_history_v1');
+  removeSafeStorage('klyx_search_history_v1');
   return [];
 }
 
 export function exportPlaylistsToJson(playlists: CustomPlaylist[]): string {
   return JSON.stringify(
     {
-      app: 'TAKT',
+      app: 'ReFourX',
       version: 1,
       exportedAt: new Date().toISOString(),
       playlists,

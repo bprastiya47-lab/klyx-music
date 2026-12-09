@@ -14,7 +14,8 @@ import { SplashIntro } from './components/SplashIntro';
 import { EntryGateScreen } from './components/EntryGateScreen';
 import { XKilatLoader } from './components/XKilatLoader';
 import { TrackContextMenu } from './components/TrackContextMenu';
-import { BRAND, isAcceptedNativeScheme } from './brand/brand';
+import { FestivalLiveBackdrop } from './components/FestivalLiveBackdrop';
+import { APP_VERSION, BRAND, isAcceptedNativeScheme } from './brand/brand';
 import { startVersionAutoCheck } from './services/autoUpdater';
 import {
   applyFullAppFestivalTheme,
@@ -22,7 +23,6 @@ import {
   isBirthdayToday,
   markBirthdayCelebratedThisYear,
   resolveActiveFestivalTheme,
-  shouldEnableCelebrationParticles,
 } from './utils/festivalThemes';
 import {
   loadLastIntroVersion,
@@ -103,6 +103,7 @@ import {
 
 import { QueueEditorController } from './player/queueEditor';
 import {
+  buildVoiceDeduplicatedQueue,
   shouldAppendInfiniteSmartQueue,
   shouldAutoPopulateSmartQueue,
 } from './player/queueController';
@@ -144,8 +145,10 @@ import {
   createVoiceXController,
   detectVoiceAudioRoute,
   isVoiceRecognitionSupported,
+  loadAutoListenFollowUpEnabled,
   loadHandsFreeVoiceEnabled,
   loadVoiceTtsEnabled,
+  saveAutoListenFollowUpEnabled,
   saveHandsFreeVoiceEnabled,
   saveVoiceTtsEnabled,
   type VoiceAudioRouteInfo,
@@ -158,13 +161,22 @@ import {
   stopVoiceFeedback,
 } from './features/v10/voiceBot/voiceFeedback';
 import { parseVoiceIntent, type ParsedVoiceIntent } from './features/v10/voiceBot/intentParser';
-import { generateCurhatReply } from './features/v10/voiceBot/curhatEngine';
+import {
+  appendCurhatTurn,
+  generateContextualCurhatReply,
+  pickWakeGreeting,
+  type CurhatTurn,
+} from './features/v10/voiceBot/curhatEngine';
 import {
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
   mapNativeRouteToVoiceAudioRoute,
+  requestAndroidBatteryOptimizationExemption,
+  startNativeScreenOffVoiceStandby,
+  stopNativeScreenOffVoiceStandby,
   subscribeNativeVoiceCommands,
   subscribeNativeVoiceStatus,
+  triggerNativeScreenOffVoiceListening,
 } from './features/v10/voiceBot/nativeVoiceBridge';
 import {
   VoiceOrbOverlay,
@@ -331,7 +343,7 @@ export default function App() {
     return resolveStartupIntroMode({
       preference: loadAppPreferences().introMode ?? 'short',
       lastSeenVersion: loadLastIntroVersion(),
-      currentVersion: '7.0.0',
+      currentVersion: APP_VERSION,
       reducedMotion: prefersReduced,
     });
   });
@@ -1432,7 +1444,7 @@ export default function App() {
   }, []);
 
   const handleSplashComplete = useCallback(() => {
-    markIntroVersionSeen('7.0.0');
+    markIntroVersionSeen(APP_VERSION);
     setShowSplash(false);
   }, []);
 
@@ -2398,17 +2410,27 @@ export default function App() {
   );
 
   // ---------------------------------------------------------------------------
-  // ReFourX v10: Global Hands-Free Voice Assistant "X" (ID & EN + TWS + 15% Ducking)
+  // ReFourX v11: Global Hands-Free Voice Assistant "X" (Android Native-First + Multi-Turn Curhat + Anti-Duplicate)
   // ---------------------------------------------------------------------------
-  const voiceRecognitionSupported = useMemo(() => isVoiceRecognitionSupported(), []);
+  const androidNativeVoice = useMemo(() => isAndroidScreenOffVoiceSupported(), []);
+  const voiceRecognitionSupported = useMemo(
+    () => androidNativeVoice || isVoiceRecognitionSupported(),
+    [androidNativeVoice]
+  );
   const [voiceStatus, setVoiceStatus] = useState<VoiceEngineStatus>('idle');
+  const [voiceDrawerOpen, setVoiceDrawerOpen] = useState<boolean>(false);
   const [handsFreeVoice, setHandsFreeVoice] = useState<boolean>(() => loadHandsFreeVoiceEnabled());
   const [screenOffVoiceActive, setScreenOffVoiceActive] = useState<boolean>(false);
   const [voiceTtsEnabled, setVoiceTtsEnabled] = useState<boolean>(() => loadVoiceTtsEnabled());
+  const [autoListenFollowUp, setAutoListenFollowUp] = useState<boolean>(() =>
+    loadAutoListenFollowUpEnabled()
+  );
+  const [autoListenCountdownSec, setAutoListenCountdownSec] = useState<number | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
   const [voiceFeedbackText, setVoiceFeedbackText] = useState<string>('');
   const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
   const [curhatCompanion, setCurhatCompanion] = useState<CurhatCompanionState | null>(null);
+  const [voiceChatTurns, setVoiceChatTurns] = useState<CurhatTurn[]>([]);
   const [voiceAudioRoute, setVoiceAudioRoute] = useState<VoiceAudioRouteInfo>({
     kind: 'speaker',
     label: 'Speaker Perangkat',
@@ -2417,6 +2439,19 @@ export default function App() {
   const preMuteVoiceVolumeRef = useRef<number>(0.85);
   const voiceTtsEnabledRef = useRef<boolean>(voiceTtsEnabled);
   voiceTtsEnabledRef.current = voiceTtsEnabled;
+  const autoListenFollowUpRef = useRef<boolean>(autoListenFollowUp);
+  autoListenFollowUpRef.current = autoListenFollowUp;
+  const voiceChatTurnsRef = useRef<CurhatTurn[]>(voiceChatTurns);
+  voiceChatTurnsRef.current = voiceChatTurns;
+  const autoListenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const cancelAutoListenCountdown = useCallback(() => {
+    if (autoListenTimerRef.current) {
+      clearInterval(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
+    setAutoListenCountdownSec(null);
+  }, []);
 
   // Detect active Bluetooth TWS / wired headset / speaker route dynamically
   useEffect(() => {
@@ -2434,11 +2469,107 @@ export default function App() {
     };
   }, []);
 
+  const startVoiceListeningForSource = useCallback(
+    async (source: 'orb_tap' | 'auto_listen_followup' | 'headset_button', langOverride?: 'id-ID' | 'en-US') => {
+      const lang = langOverride ?? (preferences.language === 'en' ? 'en-US' : 'id-ID');
+      setVoiceErrorText(null);
+      setVoiceFeedbackText('');
+      cancelAutoListenCountdown();
+      stopVoiceFeedback();
+
+      if (isAndroidScreenOffVoiceSupported()) {
+        setVoiceDrawerOpen(true);
+        setVoiceStatus('listening');
+        const res = await triggerNativeScreenOffVoiceListening(source, lang);
+        if (res.audioRoute) {
+          setVoiceAudioRoute(mapNativeRouteToVoiceAudioRoute(res.audioRoute));
+        }
+        if (res.permissionRequested) {
+          setVoiceStatus('idle');
+          showToast('Izinkan mikrofon Android agar Asisten X dapat mendengar.');
+        } else if (!res.triggered) {
+          setVoiceStatus('idle');
+        }
+        return;
+      }
+
+      if (isVoiceRecognitionSupported()) {
+        setVoiceDrawerOpen(true);
+        voiceControllerRef.current?.triggerActiveListening(lang);
+        return;
+      }
+
+      // iOS Safari / restricted Mobile Web: open Interactive Companion Drawer cleanly in Instant Chat Mode
+      setVoiceDrawerOpen(true);
+      setVoiceStatus('idle');
+    },
+    [cancelAutoListenCountdown, preferences.language, showToast]
+  );
+
+  const startAutoListenFollowUpCountdown = useCallback(
+    (lang: 'id-ID' | 'en-US') => {
+      cancelAutoListenCountdown();
+      if (!autoListenFollowUpRef.current || !voiceRecognitionSupported) return;
+      let remaining = 5;
+      setAutoListenCountdownSec(remaining);
+      autoListenTimerRef.current = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          cancelAutoListenCountdown();
+          void startVoiceListeningForSource('auto_listen_followup', lang);
+        } else {
+          setAutoListenCountdownSec(remaining);
+        }
+      }, 1000);
+    },
+    [cancelAutoListenCountdown, startVoiceListeningForSource, voiceRecognitionSupported]
+  );
+
   const executeVoiceIntentRef = useRef<(intent: ParsedVoiceIntent) => Promise<void>>(async () => {});
   executeVoiceIntentRef.current = async (intent: ParsedVoiceIntent) => {
+    cancelAutoListenCountdown();
     setVoiceErrorText(null);
-    const speakAndRestore = async (text: string) => {
+    setVoiceDrawerOpen(true);
+
+    const recordAssistantReply = (
+      text: string,
+      opts?: { moodLabel?: string; category?: CurhatTurn['category'] }
+    ) => {
+      if (!text.trim()) return;
+      setVoiceChatTurns((prev) => {
+        const next = appendCurhatTurn(prev, {
+          role: 'assistant',
+          text,
+          timestamp: Date.now(),
+          moodLabel: opts?.moodLabel,
+          category: opts?.category,
+        });
+        voiceChatTurnsRef.current = next;
+        return next;
+      });
+    };
+
+    const userDisplayText = (intent.cleanedCommand || intent.rawTranscript || '').trim();
+    if (userDisplayText && intent.type !== 'wake_only') {
+      setVoiceChatTurns((prev) => {
+        const next = appendCurhatTurn(prev, {
+          role: 'user',
+          text: userDisplayText,
+          timestamp: Date.now(),
+        });
+        voiceChatTurnsRef.current = next;
+        return next;
+      });
+    }
+
+    const speakAndRestore = async (
+      text: string,
+      opts?: { skipChatLog?: boolean; moodLabel?: string; category?: CurhatTurn['category'] }
+    ) => {
       setVoiceFeedbackText(text);
+      if (!opts?.skipChatLog) {
+        recordAssistantReply(text, { moodLabel: opts?.moodLabel, category: opts?.category });
+      }
       if (voiceTtsEnabledRef.current && text.trim()) {
         setVoiceStatus('speaking');
         await speakVoiceFeedback(text, intent.language, {
@@ -2448,13 +2579,29 @@ export default function App() {
       } else {
         player.setVoiceAudioDucking(false);
       }
+      setVoiceStatus((prev) => (prev === 'speaking' || prev === 'processing' ? 'idle' : prev));
+    };
+
+    const searchDeduplicatedTracks = async (query: string, maxResults = 10): Promise<Track[]> => {
+      const res = await searchFullCatalog(query, 'all', {
+        limit: Math.max(12, maxResults * 2),
+        regionCode: preferences.regionCode,
+        language: preferences.language,
+      });
+      const deduped = buildVoiceDeduplicatedQueue(res.tracks, { query, maxResults });
+      if (deduped.length > 0) return deduped;
+      return filterBlockedTracks(res.tracks).slice(0, maxResults);
     };
 
     try {
       switch (intent.type) {
         case 'wake_only': {
-          const msg = buildVoiceConfirmationText('wake_only', intent.language);
-          await speakAndRestore(msg);
+          const msg = pickWakeGreeting(intent.language);
+          setVoiceDrawerOpen(true);
+          await speakAndRestore(msg, { category: 'greeting' });
+          if (isAndroidScreenOffVoiceSupported() || isVoiceRecognitionSupported()) {
+            void startVoiceListeningForSource('auto_listen_followup', intent.language);
+          }
           return;
         }
         case 'next': {
@@ -2562,6 +2709,122 @@ export default function App() {
           );
           return;
         }
+        case 'sleep_timer': {
+          const requested = intent.sleepMinutes;
+          if (requested === null || requested === 0) {
+            player.setSleepTimer(null);
+            await speakAndRestore(
+              buildVoiceConfirmationText('sleep_timer', intent.language, { sleepMinutes: null })
+            );
+          } else if (requested === 'end-of-track') {
+            player.setSleepTimer('end-of-track');
+            await speakAndRestore(
+              buildVoiceConfirmationText('sleep_timer', intent.language, {
+                sleepMinutes: 'end-of-track',
+              })
+            );
+          } else {
+            const mins = typeof requested === 'number' ? requested : 30;
+            const snapped: 15 | 30 | 45 | 60 =
+              mins <= 22 ? 15 : mins <= 37 ? 30 : mins <= 52 ? 45 : 60;
+            player.setSleepTimer(snapped);
+            await speakAndRestore(
+              buildVoiceConfirmationText('sleep_timer', intent.language, { sleepMinutes: snapped })
+            );
+          }
+          return;
+        }
+        case 'lyrics_mode': {
+          const shouldOpen = intent.lyricsAction !== 'close';
+          setIslandExpanded(shouldOpen);
+          await speakAndRestore(
+            buildVoiceConfirmationText('lyrics_mode', intent.language, {
+              lyricsOpened: shouldOpen,
+            })
+          );
+          return;
+        }
+        case 'add_to_playlist': {
+          const curr = player.currentTrack;
+          if (!curr) {
+            await speakAndRestore(
+              buildVoiceConfirmationText('add_to_playlist', intent.language, { found: false })
+            );
+            return;
+          }
+          const desiredName = (intent.targetPlaylistName || 'Favorit X').trim();
+          const lower = desiredName.toLowerCase();
+          const existing = playlists.find(
+            (pl) =>
+              pl.name.toLowerCase() === lower ||
+              pl.name.toLowerCase().includes(lower) ||
+              lower.includes(pl.name.toLowerCase())
+          );
+          if (existing) {
+            handleAddTrackToPlaylist(existing.id, curr);
+            await speakAndRestore(
+              buildVoiceConfirmationText('add_to_playlist', intent.language, {
+                found: true,
+                trackTitle: curr.title,
+                playlistName: existing.name,
+              })
+            );
+          } else {
+            handleQuickCreatePlaylistWithTrack(desiredName, curr);
+            await speakAndRestore(
+              buildVoiceConfirmationText('add_to_playlist', intent.language, {
+                found: true,
+                trackTitle: curr.title,
+                playlistName: desiredName,
+              })
+            );
+          }
+          return;
+        }
+        case 'tempo_slower': {
+          const baseArtist = player.currentTrack?.artist;
+          const q = baseArtist
+            ? `${baseArtist} acoustic slow chill`
+            : 'slow acoustic lofi chill relaxing';
+          const safe = await searchDeduplicatedTracks(q, 8);
+          if (safe.length > 0) {
+            await player.playTrack(safe[0], safe);
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('tempo_slower', intent.language, { found: safe.length > 0 })
+          );
+          return;
+        }
+        case 'tempo_faster': {
+          const baseArtist = player.currentTrack?.artist;
+          const q = baseArtist
+            ? `${baseArtist} upbeat energy hits`
+            : 'upbeat pop workout energy hits';
+          const safe = await searchDeduplicatedTracks(q, 8);
+          if (safe.length > 0) {
+            await player.playTrack(safe[0], safe);
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('tempo_faster', intent.language, { found: safe.length > 0 })
+          );
+          return;
+        }
+        case 'play_similar': {
+          const curr = player.currentTrack;
+          const q = curr ? `${curr.artist} ${curr.title} similar songs mix` : 'chill indie pop mix';
+          const candidates = await searchDeduplicatedTracks(q, 10);
+          const safe = curr ? candidates.filter((t) => t.id !== curr.id) : candidates;
+          if (safe.length > 0) {
+            await player.playTrack(safe[0], safe.slice(0, 8));
+          }
+          await speakAndRestore(
+            buildVoiceConfirmationText('play_similar', intent.language, {
+              found: safe.length > 0,
+              trackTitle: curr?.title,
+            })
+          );
+          return;
+        }
         case 'play_playlist': {
           const target = (intent.playlistName || '').toLowerCase();
           const matched = playlists.find(
@@ -2588,14 +2851,9 @@ export default function App() {
         }
         case 'play_mood': {
           const q = intent.moodQuery || intent.query || 'chill music';
-          const res = await searchFullCatalog(q, 'all', {
-            limit: 12,
-            regionCode: preferences.regionCode,
-            language: preferences.language,
-          });
-          const safe = filterBlockedTracks(res.tracks);
+          const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
-            await player.playTrack(safe[0], safe.slice(0, 10));
+            await player.playTrack(safe[0], safe);
           }
           await speakAndRestore(
             buildVoiceConfirmationText('play_mood', intent.language, {
@@ -2614,15 +2872,10 @@ export default function App() {
             );
             return;
           }
-          const res = await searchFullCatalog(q, 'all', {
-            limit: 12,
-            regionCode: preferences.regionCode,
-            language: preferences.language,
-          });
-          const safe = filterBlockedTracks(res.tracks);
+          const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
             const top = safe[0];
-            await player.playTrack(top, safe.slice(0, 10));
+            await player.playTrack(top, safe);
             await speakAndRestore(
               buildVoiceConfirmationText(intent.type, intent.language, {
                 found: true,
@@ -2639,7 +2892,12 @@ export default function App() {
         }
         case 'curhat': {
           const userMsg = intent.cleanedCommand || intent.rawTranscript;
-          const reply = generateCurhatReply(userMsg, intent.language, intent.curhatCategory);
+          const reply = generateContextualCurhatReply(
+            userMsg,
+            voiceChatTurnsRef.current,
+            intent.language,
+            intent.curhatCategory
+          );
           setCurhatCompanion({
             active: true,
             userMessage: userMsg,
@@ -2648,25 +2906,26 @@ export default function App() {
             isSearchingTherapy: true,
           });
 
-          // Speak warm empathetic reply immediately while resolving 5 healing/therapy tracks in parallel
-          const ttsPromise = speakAndRestore(reply.ttsText);
-          const collected: Track[] = [];
+          // Speak warm empathetic reply immediately while resolving 5 deduplicated healing/therapy tracks in parallel
+          const ttsPromise = speakAndRestore(reply.ttsText, {
+            moodLabel: reply.moodLabel,
+            category: reply.category,
+          });
+          const rawCollected: Track[] = [];
           const seenIds = new Set<string>();
 
           for (const q of reply.therapyQueries) {
-            if (collected.length >= 5) break;
+            if (rawCollected.length >= 12) break;
             try {
               const res = await searchFullCatalog(q, 'all', {
                 limit: 8,
                 regionCode: preferences.regionCode,
                 language: preferences.language,
               });
-              const safe = filterBlockedTracks(res.tracks);
-              for (const tr of safe) {
+              for (const tr of res.tracks) {
                 if (!seenIds.has(tr.id)) {
                   seenIds.add(tr.id);
-                  collected.push(tr);
-                  if (collected.length >= 5) break;
+                  rawCollected.push(tr);
                 }
               }
             } catch {
@@ -2674,21 +2933,28 @@ export default function App() {
             }
           }
 
-          if (collected.length < 5) {
+          let therapyQueue = buildVoiceDeduplicatedQueue(rawCollected, {
+            query: reply.therapyQueries[0] || userMsg,
+            maxResults: 5,
+          });
+
+          if (therapyQueue.length < 5) {
             const localFallback = filterBlockedTracks([
               ...recentlyPlayed,
               ...shelves.flatMap((s) => s.tracks),
             ]);
+            const merged = [...therapyQueue];
+            const existingIds = new Set(merged.map((t) => t.id));
             for (const tr of localFallback) {
-              if (!seenIds.has(tr.id)) {
-                seenIds.add(tr.id);
-                collected.push(tr);
-                if (collected.length >= 5) break;
+              if (!existingIds.has(tr.id)) {
+                existingIds.add(tr.id);
+                merged.push(tr);
+                if (merged.length >= 5) break;
               }
             }
+            therapyQueue = merged.slice(0, 5);
           }
 
-          const therapyQueue = collected.slice(0, 5);
           setCurhatCompanion((prev) =>
             prev && prev.active
               ? {
@@ -2700,9 +2966,16 @@ export default function App() {
           );
 
           await ttsPromise;
-          if (therapyQueue.length > 0) {
+          const isLightChatOnly =
+            reply.category === 'greeting' ||
+            reply.category === 'jokes' ||
+            reply.category === 'light_advice';
+          if (therapyQueue.length > 0 && (!isLightChatOnly || !player.isPlaying)) {
             await player.playTrack(therapyQueue[0], therapyQueue);
           }
+
+          // Auto-Listen Follow-Up 5s countdown during curhat (ON by default, toggleable in drawer)
+          startAutoListenFollowUpCountdown(intent.language);
           return;
         }
         default: {
@@ -2711,7 +2984,8 @@ export default function App() {
       }
     } catch {
       player.setVoiceAudioDucking(false);
-      setVoiceErrorText('Gagal memproses perintah suara. Periksa koneksi internet untuk pencarian.');
+      setVoiceStatus('idle');
+      setVoiceErrorText('Gagal memproses perintah suara. Periksa koneksi atau coba ketik langsung.');
     }
   };
 
@@ -2726,17 +3000,24 @@ export default function App() {
     });
     voiceControllerRef.current = controller;
 
-    if (loadHandsFreeVoiceEnabled() && isVoiceRecognitionSupported()) {
-      controller.startStandby();
+    if (loadHandsFreeVoiceEnabled()) {
+      if (isAndroidScreenOffVoiceSupported()) {
+        void startNativeScreenOffVoiceStandby(preferences.language === 'en' ? 'en-US' : 'id-ID').then(
+          (res) => {
+            if (res.started) setScreenOffVoiceActive(true);
+          }
+        );
+      } else if (isVoiceRecognitionSupported()) {
+        controller.startStandby();
+      }
     }
 
     player.registerVoiceAssistantTrigger(() => {
-      setVoiceErrorText(null);
-      setVoiceFeedbackText('');
-      controller.triggerActiveListening('id-ID');
+      void startVoiceListeningForSource('headset_button', 'id-ID');
     });
 
     return () => {
+      cancelAutoListenCountdown();
       player.registerVoiceAssistantTrigger(null);
       stopVoiceFeedback();
       controller.dispose();
@@ -2745,7 +3026,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ReFourX v10 Android Native Screen-Off Voice X ("Hello X" / "Halo X" + TWS Button)
+  // ReFourX v11 Android Native Screen-Off Voice X ("Hello X" / "Halo X" + TWS Button)
   useEffect(() => {
     if (!isAndroidScreenOffVoiceSupported()) return;
     let active = true;
@@ -2780,6 +3061,23 @@ export default function App() {
     const unsubCmd = subscribeNativeVoiceCommands((ev) => {
       if (!active) return;
       setVoiceTranscript(ev.rawTranscript);
+      if (ev.commandType === 'wake_only') {
+        const greetingText = ev.query?.trim() || pickWakeGreeting(ev.language);
+        setVoiceDrawerOpen(true);
+        setVoiceStatus('listening');
+        setVoiceFeedbackText(greetingText);
+        setVoiceChatTurns((prev) => {
+          const next = appendCurhatTurn(prev, {
+            role: 'assistant',
+            text: greetingText,
+            timestamp: Date.now(),
+            category: 'greeting',
+          });
+          voiceChatTurnsRef.current = next;
+          return next;
+        });
+        return;
+      }
       if (ev.handledNatively) {
         setVoiceFeedbackText(
           ev.language === 'en-US'
@@ -2788,7 +3086,7 @@ export default function App() {
         );
         return;
       }
-      // Online search / play_song / playlist / mood / like / block forwarded from native service
+      // Online search / play_song / playlist / mood / curhat / free-chat / smart intents forwarded from native service
       const parsed = parseVoiceIntent(ev.rawTranscript);
       void executeVoiceIntentRef.current(parsed);
     });
@@ -2801,39 +3099,70 @@ export default function App() {
   }, []);
 
   const handleActivateVoiceX = useCallback(() => {
-    setVoiceErrorText(null);
-    setVoiceFeedbackText('');
-    stopVoiceFeedback();
-    voiceControllerRef.current?.triggerActiveListening(
-      preferences.language === 'en' ? 'en-US' : 'id-ID'
-    );
-  }, [preferences.language]);
+    void startVoiceListeningForSource('orb_tap');
+  }, [startVoiceListeningForSource]);
 
   const handleCancelVoiceX = useCallback(() => {
+    cancelAutoListenCountdown();
     stopVoiceFeedback();
     voiceControllerRef.current?.cancelListening();
+    setVoiceStatus((prev) => (prev === 'standby' ? 'standby' : 'idle'));
     setVoiceErrorText(null);
-  }, []);
+  }, [cancelAutoListenCountdown]);
 
   const handleToggleHandsFreeVoiceX = useCallback(() => {
+    const lang = preferences.language === 'en' ? 'en-US' : 'id-ID';
+    if (isAndroidScreenOffVoiceSupported()) {
+      const currentlyOn = handsFreeVoice || screenOffVoiceActive;
+      const next = !currentlyOn;
+      saveHandsFreeVoiceEnabled(next);
+      setHandsFreeVoice(next);
+      if (next) {
+        void startNativeScreenOffVoiceStandby(lang).then((res) => {
+          if (res.permissionRequested) {
+            showToast('Izinkan mikrofon & notifikasi Android agar "Hai X" / "Hello X" siaga saat layar mati.');
+          } else if (res.started) {
+            setScreenOffVoiceActive(true);
+            if (res.ignoringBatteryOptimizations === false) {
+              showToast('Siaga Layar Mati aktif! Izinkan bebas optimasi baterai agar "Hai X" tetap responsif saat sleep.');
+              void requestAndroidBatteryOptimizationExemption();
+            } else {
+              showToast('Siaga Layar Mati "Hai X" / "Hello X" aktif di latar belakang Android.');
+            }
+          } else {
+            saveHandsFreeVoiceEnabled(false);
+            setHandsFreeVoice(false);
+            showToast(res.error || 'Gagal menyalakan layanan mikrofon latar belakang Android.');
+          }
+        });
+      } else {
+        void stopNativeScreenOffVoiceStandby().then(() => {
+          setScreenOffVoiceActive(false);
+          showToast('Siaga Layar Mati "Halo X" dimatikan.');
+        });
+      }
+      return;
+    }
+
     setHandsFreeVoice((prev) => {
       const next = !prev;
       saveHandsFreeVoiceEnabled(next);
       if (next) {
         if (!isVoiceRecognitionSupported()) {
-          showToast('Pengenalan suara belum tersedia di browser ini — gunakan ketik perintah X.');
           saveHandsFreeVoiceEnabled(false);
+          setVoiceDrawerOpen(true);
+          showToast('Mode chat interaktif X terbuka — mikrofon latar tidak didukung di browser ini.');
           return false;
         }
         voiceControllerRef.current?.startStandby();
-        showToast('Siaga Hands-Free "Halo X" / "Hey X" aktif di seluruh aplikasi.');
+        showToast('Siaga Hands-Free "Halo X" / "Hey X" aktif (tetap jalan saat jendela diminimize).');
       } else {
         voiceControllerRef.current?.stopStandby();
         showToast('Siaga Hands-Free "Halo X" dimatikan.');
       }
       return next;
     });
-  }, [showToast]);
+  }, [handsFreeVoice, preferences.language, screenOffVoiceActive, showToast]);
 
   const handleToggleVoiceTts = useCallback(() => {
     setVoiceTtsEnabled((prev) => {
@@ -2844,11 +3173,26 @@ export default function App() {
     });
   }, []);
 
-  const handleSubmitTypedVoiceCommand = useCallback((cmd: string) => {
-    setVoiceErrorText(null);
-    setVoiceFeedbackText('');
-    void voiceControllerRef.current?.submitTextCommand(cmd);
-  }, []);
+  const handleToggleAutoListenFollowUp = useCallback(() => {
+    setAutoListenFollowUp((prev) => {
+      const next = !prev;
+      saveAutoListenFollowUpEnabled(next);
+      if (!next) cancelAutoListenCountdown();
+      return next;
+    });
+  }, [cancelAutoListenCountdown]);
+
+  const handleSubmitTypedVoiceCommand = useCallback(
+    (cmd: string) => {
+      cancelAutoListenCountdown();
+      setVoiceDrawerOpen(true);
+      setVoiceErrorText(null);
+      setVoiceFeedbackText('');
+      setVoiceStatus('processing');
+      void voiceControllerRef.current?.submitTextCommand(cmd);
+    },
+    [cancelAutoListenCountdown]
+  );
 
   // ReFourX v10 Session 2: Event-Driven Cross-Platform Widget Sync & Inbound Action Router
   const [widgetPrefs, updateWidgetPrefs] = useWidgetPrefs();
@@ -3010,67 +3354,9 @@ export default function App() {
     };
   }, []);
 
-  // K14: Never flash Front Door while session is restoring; show pitch-black X Kilat loader
-  if (entryView === 'splash_skeleton') {
-    return (
-      <div className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center">
-        {showSplash ? (
-          <SplashIntro
-            key={splashKey}
-            visible={showSplash}
-            mode={introModeResolved}
-            onComplete={handleSplashComplete}
-          />
-        ) : (
-          <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
-        )}
-      </div>
-    );
-  }
-
-  // K13 / K14: First-launch or signed-out Front Door with prominent Guest Mode option
-  if (entryView === 'front_door') {
-    return (
-      <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4]">
-        {showSplash && (
-          <SplashIntro
-            key={splashKey}
-            visible={showSplash}
-            mode={introModeResolved}
-            onComplete={handleSplashComplete}
-          />
-        )}
-        <EntryGateScreen
-          authReason={authState.reason}
-          onContinueGuest={() => {
-            saveEntryChoice('guest');
-            prevEntryChoiceRef.current = 'guest';
-            setEntryChoice('guest');
-            showToast('Masuk sebagai Tamu — semua fitur lokal siap dipakai.');
-          }}
-          onAuthenticated={(profile) => {
-            if (profile) setUserProfile(profile);
-            saveEntryChoice('account');
-            prevEntryChoiceRef.current = 'account';
-            setEntryChoice('account');
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="relative min-h-screen max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-hidden">
-      {/* Subtle Ambient Dark-Green Radial Atmosphere */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-[360px] opacity-30 transition-colors duration-700"
-        style={{
-          background: `radial-gradient(ellipse 75% 55% at 50% -10%, rgba(${player.ambientColor}, 0.24), transparent 72%)`,
-        }}
-      />
-
-      {/* KLYX v6 3-mode Skippable Intro Splash Screen */}
+    <>
+      {/* Single Persistent Top-Level Intro Overlay: never unmounts or restarts when authState transitions */}
       {showSplash && (
         <SplashIntro
           key={splashKey}
@@ -3079,6 +3365,41 @@ export default function App() {
           onComplete={handleSplashComplete}
         />
       )}
+
+      {entryView === 'splash_skeleton' ? (
+        <div className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center">
+          {!showSplash && (
+            <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
+          )}
+        </div>
+      ) : entryView === 'front_door' ? (
+        <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4]">
+          <EntryGateScreen
+            authReason={authState.reason}
+            onContinueGuest={() => {
+              saveEntryChoice('guest');
+              prevEntryChoiceRef.current = 'guest';
+              setEntryChoice('guest');
+              showToast('Masuk sebagai Tamu — semua fitur lokal siap dipakai.');
+            }}
+            onAuthenticated={(profile) => {
+              if (profile) setUserProfile(profile);
+              saveEntryChoice('account');
+              prevEntryChoiceRef.current = 'account';
+              setEntryChoice('account');
+            }}
+          />
+        </div>
+      ) : (
+        <div className="relative min-h-screen max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-hidden">
+          {/* Subtle Ambient Dark-Green Radial Atmosphere */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-x-0 top-0 h-[360px] opacity-30 transition-colors duration-700"
+            style={{
+              background: `radial-gradient(ellipse 75% 55% at 50% -10%, rgba(${player.ambientColor}, 0.24), transparent 72%)`,
+            }}
+          />
 
       {/* Desktop Compact Sidebar (228px / 68px) + Top Bar (h-14) + Mobile Sub-Tab Header */}
       <FloatingTopBar
@@ -3615,6 +3936,8 @@ export default function App() {
             dataStats={dataStats}
             extraDataSaver={extraDataSaver}
             cacheClearedMsg={cacheClearedMsg}
+            crossfadeSec={preferences.crossfadeSec}
+            onChangeCrossfade={(sec) => handleUpdatePreferences({ crossfadeSec: sec })}
             onClose={() => setEqOpen(false)}
             onToggleExtraDataSaver={handleToggleExtraDataSaver}
             onClearApiCache={handleClearApiCache}
@@ -3637,32 +3960,14 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* Ultra-Lightweight GPU Ambient Celebration Particles (<2% CPU, auto-off on low battery/data saver) */}
-      {shouldEnableCelebrationParticles({
-        hasActiveFestival: Boolean(activeFestival),
-        extraDataSaver,
-        batteryLevel: batteryState.level,
-        batteryCharging: batteryState.charging,
-      }) &&
-        activeFestival && (
-          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1] overflow-hidden">
-            {[8, 22, 37, 52, 68, 83, 94].map((leftPct, i) => (
-              <span
-                key={`amb-p-${i}`}
-                className="klyx-ambient-particle"
-                style={{
-                  left: `${leftPct}%`,
-                  width: i % 2 === 0 ? '4px' : '3px',
-                  height: i % 2 === 0 ? '4px' : '3px',
-                  backgroundColor:
-                    i % 2 === 0 ? activeFestival.accentHex : activeFestival.secondaryHex,
-                  ['--kp-delay' as string]: `${i * 1.4}s`,
-                  ['--kp-dur' as string]: `${10 + (i % 3) * 2.5}s`,
-                }}
-              />
-            ))}
-          </div>
-        )}
+      {/* Global Subtle Live Holiday Backdrop (GPU-composited, auto-paused on hidden tab / low battery / data saver) */}
+      <FestivalLiveBackdrop
+        themeId={activeFestival?.id ?? 'none'}
+        liveAnimationsEnabled={preferences.festivalLiveAnimationsEnabled !== false}
+        extraDataSaver={extraDataSaver}
+        batteryLevel={batteryState.level}
+        batteryCharging={batteryState.charging}
+      />
 
       {/* 5-Second Undo Toast when removing tracks from queue or playlist */}
       {undoToast && (
@@ -4292,12 +4597,15 @@ export default function App() {
         />
       )}
 
-      {/* ReFourX v10: Global Hands-Free Voice Assistant "X" Orb, Soundwave Pill & Empathetic Curhat Companion */}
+      {/* ReFourX v11: Global Hands-Free Voice Assistant "X" & Interactive Companion Drawer */}
       <VoiceOrbOverlay
         status={voiceStatus}
+        drawerOpen={voiceDrawerOpen}
         handsFreeEnabled={handsFreeVoice}
         screenOffStandbyActive={screenOffVoiceActive}
         ttsEnabled={voiceTtsEnabled}
+        autoListenEnabled={autoListenFollowUp}
+        autoListenCountdownSec={autoListenCountdownSec}
         transcript={voiceTranscript}
         feedbackText={voiceFeedbackText}
         errorText={voiceErrorText}
@@ -4305,16 +4613,28 @@ export default function App() {
         duckingActive={player.voiceDuckingActive}
         recognitionSupported={voiceRecognitionSupported}
         curhatCompanion={curhatCompanion}
+        turns={voiceChatTurns}
         currentTrack={player.currentTrack}
         isPlaying={player.isPlaying}
+        likedIds={likedIds}
+        onOpenDrawer={() => setVoiceDrawerOpen(true)}
+        onCloseDrawer={() => setVoiceDrawerOpen(false)}
         onActivateListening={handleActivateVoiceX}
         onCancelListening={handleCancelVoiceX}
         onToggleHandsFree={handleToggleHandsFreeVoiceX}
         onToggleTts={handleToggleVoiceTts}
+        onToggleAutoListen={handleToggleAutoListenFollowUp}
+        onCancelAutoListen={cancelAutoListenCountdown}
         onSubmitTypedCommand={handleSubmitTypedVoiceCommand}
         onDismissCompanion={() => setCurhatCompanion(null)}
         onPlayTherapyTrack={(track, queue) => {
           void player.playTrack(track, queue);
+        }}
+        onSkipTherapyTrack={() => {
+          void player.nextTrack();
+        }}
+        onToggleLikeTrack={(track) => {
+          handleToggleLike(track);
         }}
         onTogglePlayPause={() => {
           void player.togglePlayPause();
@@ -4341,6 +4661,8 @@ export default function App() {
           </button>
         </div>
       )}
-    </div>
+        </div>
+      )}
+    </>
   );
 }

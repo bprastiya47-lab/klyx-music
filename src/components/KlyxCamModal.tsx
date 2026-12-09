@@ -894,7 +894,10 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       recorder.onstop = () => {
         const blob = new Blob(recordedChunksRef.current, { type: mimeType });
         const url = URL.createObjectURL(blob);
-        setRecordedBlobUrl(url);
+        setRecordedBlobUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
         setStatusBanner(null);
       };
 
@@ -950,12 +953,15 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         const assembled = ring.assembleWindow(shutterMs);
         const videoMime = ring.getMimeType();
         const videoUrl = URL.createObjectURL(assembled.blob);
-        setLivePhotoPreview({
-          stillDataUrl,
-          videoUrl,
-          videoMime,
-          preDurationMs: assembled.preDurationMs,
-          postDurationMs: assembled.postDurationMs,
+        setLivePhotoPreview((prev) => {
+          if (prev?.videoUrl) URL.revokeObjectURL(prev.videoUrl);
+          return {
+            stillDataUrl,
+            videoUrl,
+            videoMime,
+            preDurationMs: assembled.preDurationMs,
+            postDurationMs: assembled.postDurationMs,
+          };
         });
       } else {
         setLivePhotoPreview({
@@ -982,7 +988,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       const dataUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `klyx-cam-${Date.now()}.png`;
+      a.download = `refourx-cam-${Date.now()}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();

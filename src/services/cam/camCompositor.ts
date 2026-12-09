@@ -856,6 +856,10 @@ export function renderCamFrame(
   state: CamFrameState,
   tMs: number
 ): { lyricDrawn: boolean; lyricFallbackReason?: string } {
+  if (width <= 0 || height <= 0) {
+    return { lyricDrawn: false, lyricFallbackReason: 'invalid-canvas-size' };
+  }
+
   // 1. Background obsidian-green base
   ctx.save();
   ctx.fillStyle = '#0B0F0C';
@@ -876,7 +880,7 @@ export function renderCamFrame(
         state.enableGrainAndVignette,
         tMs
       );
-      if (gradedCanvas) {
+      if (gradedCanvas && gradedCanvas.width > 0 && gradedCanvas.height > 0) {
         ctx.drawImage(gradedCanvas, 0, 0, width, height);
         usedWebGLGrading = true;
       }
@@ -884,23 +888,25 @@ export function renderCamFrame(
 
     if (!usedWebGLGrading) {
       const crop = computeCoverCropRect(state.sourceWidth, state.sourceHeight, width, height);
-      ctx.save();
-      if (state.mirror) {
-        ctx.translate(width, 0);
-        ctx.scale(-1, 1);
+      if (crop.sw > 0 && crop.sh > 0) {
+        ctx.save();
+        if (state.mirror) {
+          ctx.translate(width, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(
+          state.videoSource as CanvasImageSource,
+          crop.sx,
+          crop.sy,
+          crop.sw,
+          crop.sh,
+          0,
+          0,
+          width,
+          height
+        );
+        ctx.restore();
       }
-      ctx.drawImage(
-        state.videoSource as CanvasImageSource,
-        crop.sx,
-        crop.sy,
-        crop.sw,
-        crop.sh,
-        0,
-        0,
-        width,
-        height
-      );
-      ctx.restore();
     }
   }
 

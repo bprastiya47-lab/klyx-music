@@ -27,6 +27,13 @@ import {
 } from '../features/v9/audio/comfortAndSignalEngine';
 import { SignalPathInspectorModal } from '../features/v9/audio/SignalPathInspectorModal';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { Capacitor } from '@capacitor/core';
+import {
+  AUDIO_VIBE_PRESETS,
+  clampSmartCrossfadeSec,
+  mapVibePresetToAndroidNative,
+  type AudioVibePresetId,
+} from '../player/audioVibeLab';
 import {
   AUTO_EQ_HEADPHONE_PRESETS,
   EQ_10_BAND_LABELS,
@@ -46,6 +53,8 @@ interface EqualizerModalProps {
   dataStats: DataUsageStats;
   extraDataSaver: boolean;
   cacheClearedMsg: string | null;
+  crossfadeSec?: number;
+  onChangeCrossfade?: (seconds: number) => void;
   onClose: () => void;
   onToggleExtraDataSaver: () => void;
   onClearApiCache: () => void;
@@ -101,6 +110,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
   dataStats,
   extraDataSaver,
   cacheClearedMsg,
+  crossfadeSec = 0,
+  onChangeCrossfade,
   onClose,
   onToggleExtraDataSaver,
   onClearApiCache,
@@ -109,6 +120,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>('eq');
   const [activeHeadphone, setActiveHeadphone] = useState<string>('flat');
   const [activeFx, setActiveFx] = useState<FxPresetId>('normal');
+  const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
   const [ambienceVolumes, setAmbienceVolumes] = useState<Record<AmbienceId, number>>(() =>
     ambienceSynth.getVolumes()
   );
@@ -138,6 +150,13 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
     triggerHaptic(8);
     setActiveFx(fx);
     player.applyDspFxPreset(fx);
+  };
+
+  const handleSelectVibe = (vibeId: AudioVibePresetId) => {
+    triggerHaptic(8);
+    player.applyAudioVibePreset(vibeId);
+    if (vibeId === '8d-orbit') setActiveFx('8d-spatial');
+    else setActiveFx(vibeId);
   };
 
   const handleAmbienceChange = (id: AmbienceId, value: number) => {
@@ -442,24 +461,79 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
              =============================================================== */}
           {activeTab === 'fx' && (
             <div className="space-y-5">
-              {/* 1-Click FX Presets */}
+              {/* 1-Tap Audio Vibe Lab (Normal, Slowed+Reverb, Nightcore, 8D Orbit, Concert Hall) */}
+              <div className="rounded-2xl bg-[#111512] border border-white/[0.08] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-[#FFFFFF]">Audio Vibe Lab</p>
+                    <p className="text-[11px] text-white/55">
+                      Ubah karakter lagu secara real-time dalam satu ketukan
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs text-white/65 tabular-nums">
+                    {dspPro.playbackRate.toFixed(2)}×
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {AUDIO_VIBE_PRESETS.map((vibe) => {
+                    const isSelected = player.audioVibePreset === vibe.id;
+                    return (
+                      <button
+                        key={vibe.id}
+                        type="button"
+                        onClick={() => handleSelectVibe(vibe.id)}
+                        className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] border-transparent'
+                            : 'bg-[#151A16] border-white/[0.09] text-white/90 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold whitespace-nowrap">{vibe.label}</span>
+                          <span
+                            className={`font-mono text-[10px] tabular-nums ${
+                              isSelected ? 'text-[#0B0F0C]/80 font-bold' : 'text-white/50'
+                            }`}
+                          >
+                            {vibe.playbackRate.toFixed(2)}×
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[11px] mt-0.5 truncate ${
+                            isSelected ? 'text-[#0B0F0C]/80' : 'text-white/55'
+                          }`}
+                        >
+                          {vibe.shortDesc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isNativeAndroid && (
+                  <p className="text-[11px] text-white/55 pt-1 border-t border-white/[0.06]">
+                    Mode Android Native: {mapVibePresetToAndroidNative(player.audioVibePreset).nativeNote}
+                  </p>
+                )}
+              </div>
+
+              {/* Additional Studio FX Shortcuts */}
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-white/75">Gaya Suara 1-Klik</p>
+                <p className="text-xs font-semibold text-white/75">Preset Tambahan</p>
                 <div className="flex flex-wrap gap-2">
                   {(
                     [
-                      ['normal', 'Normal'],
-                      ['slowed-reverb', 'Slowed + Reverb'],
-                      ['nightcore', 'Nightcore'],
-                      ['8d-spatial', '8D Spatial'],
                       ['lofi-radio', 'Lo-Fi Radio'],
+                      ['bass-head', 'Bass Head'],
+                      ['karaoke', 'Mode Karaoke'],
                     ] as Array<[FxPresetId, string]>
                   ).map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
                       onClick={() => handleSelectFx(id)}
-                      className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         activeFx === id
                           ? 'bg-[#FFFFFF] text-[#090909]'
                           : 'bg-[#141414] border border-white/[0.08] text-white/80 hover:text-[#FFFFFF]'
@@ -739,7 +813,43 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 )}
               </div>
 
-              {/* Real Smart Sleep Timer with 30s S-Curve Fade-Out + Accelerometer Motion Wake */}
+              {/* Smart Crossfade (0–12 detik) */}
+              {onChangeCrossfade && (
+                <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Waves className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+                      <div>
+                        <p className="text-sm font-bold text-[#FFFFFF]">Smart Crossfade</p>
+                        <p className="text-[11px] text-white/55">
+                          Transisi mulus antar lagu tanpa jeda sunyi (0–12 detik)
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-[#FFFFFF] tabular-nums">
+                      {crossfadeSec === 0 ? 'Mati' : `${crossfadeSec} dtk`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={12}
+                    step={1}
+                    value={clampSmartCrossfadeSec(crossfadeSec)}
+                    onChange={(e) => onChangeCrossfade(clampSmartCrossfadeSec(Number(e.target.value)))}
+                    aria-label="Smart Crossfade detik"
+                    className="w-full takt-range"
+                  />
+                  <div className="flex items-center justify-between text-[10px] font-mono text-white/45 tabular-nums">
+                    <span>0s (Mati)</span>
+                    <span>4s</span>
+                    <span>8s</span>
+                    <span>12s</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Real Smart Sleep Timer with 15s Gentle Fade-Out + Accelerometer Motion Wake */}
               <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -747,12 +857,12 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     <div>
                       <p className="text-sm font-bold text-[#FFFFFF]">Smart Sleep Timer</p>
                       <p className="text-[11px] text-white/55">
-                        Fade-out bertahap 30 detik + perpanjang otomatis saat ponsel digerakkan
+                        Fade-out lembut 15 detik sebelum berhenti + perpanjang saat ponsel digerakkan
                       </p>
                     </div>
                   </div>
                   {player.sleepRemainingSec !== null && (
-                    <span className="font-mono text-sm font-bold text-[#FFFFFF]">
+                    <span className="font-mono text-sm font-bold text-[#FFFFFF] tabular-nums">
                       {formatDuration(player.sleepRemainingSec)}
                     </span>
                   )}

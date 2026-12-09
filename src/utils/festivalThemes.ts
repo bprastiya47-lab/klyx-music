@@ -280,12 +280,14 @@ export function applyFullAppFestivalTheme(
  */
 export function shouldEnableCelebrationParticles(opts: {
   hasActiveFestival: boolean;
+  liveAnimationsEnabled?: boolean;
   extraDataSaver?: boolean;
   reducedMotion?: boolean;
   batteryLevel?: number | null;
   batteryCharging?: boolean | null;
 }): boolean {
   if (!opts.hasActiveFestival) return false;
+  if (opts.liveAnimationsEnabled === false) return false;
   if (opts.extraDataSaver || opts.reducedMotion) return false;
   if (
     typeof opts.batteryLevel === 'number' &&
@@ -483,7 +485,7 @@ export function getFestivalSpec(
         name: 'Ulang Tahun',
         badgeLabel: 'HARI SPESIALMU',
         greeting: `Selamat Ulang Tahun, ${safeName}!`,
-        subtitle: 'Semoga tahun barumu dipenuhi melodi terbaik dan momen tak terlupakan bersama KLYX.',
+        subtitle: 'Semoga tahun barumu dipenuhi melodi terbaik dan momen tak terlupakan bersama ReFourX.',
         accentHex: '#B8F21D',
         secondaryHex: '#F5C451',
         bannerGradient:

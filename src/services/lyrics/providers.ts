@@ -8,7 +8,8 @@
  *   4. Experimental providers (default OFF behind `enableExperimentalLyricProviders`, marked TODO-VERIFY)
  */
 
-import { apiUrl } from '../../lib/api';
+import { apiUrl, isStandaloneNativeApk } from '../../lib/api';
+import { fetchNativeAndroidLyrics } from '../../features/v10/voiceBot/nativeVoiceBridge';
 import { isValidVideoId } from '../../lib/proxySecurity';
 import { parseLrc } from '../../utils/colorAndLyrics';
 import { getRankedInvidiousInstances, getRankedPipedInstances } from '../sources/instanceHealth';
@@ -33,12 +34,16 @@ import {
   type LyricsResult,
 } from './types';
 
-const LRCLIB_CLIENT_HEADER = 'KLYX-Music/7.0.0 (https://klyxmusic.vercel.app)';
-const EXPERIMENTAL_FLAG_KEY = 'takt_enable_experimental_lyric_providers';
+const LRCLIB_CLIENT_HEADER = 'ReFourX-Music/11.0.0 (https://refourx.vercel.app)';
+const EXPERIMENTAL_FLAG_KEY = 'refourx_enable_experimental_lyric_providers';
+const LEGACY_EXPERIMENTAL_FLAG_KEY = 'takt_enable_experimental_lyric_providers';
 
 export function isExperimentalLyricProvidersEnabled(): boolean {
   try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(EXPERIMENTAL_FLAG_KEY) === '1';
+    if (typeof localStorage === 'undefined') return false;
+    const current = localStorage.getItem(EXPERIMENTAL_FLAG_KEY);
+    if (current !== null) return current === '1';
+    return localStorage.getItem(LEGACY_EXPERIMENTAL_FLAG_KEY) === '1';
   } catch {
     return false;
   }
@@ -48,7 +53,10 @@ export function setExperimentalLyricProvidersEnabled(enabled: boolean): void {
   try {
     if (typeof localStorage !== 'undefined') {
       if (enabled) localStorage.setItem(EXPERIMENTAL_FLAG_KEY, '1');
-      else localStorage.removeItem(EXPERIMENTAL_FLAG_KEY);
+      else {
+        localStorage.removeItem(EXPERIMENTAL_FLAG_KEY);
+        localStorage.removeItem(LEGACY_EXPERIMENTAL_FLAG_KEY);
+      }
     }
   } catch {
     // Ignore storage unavailability
@@ -158,7 +166,39 @@ export const lrclibProvider: LyricsProvider = {
     const variants = cleanTitleVariants(query.title, query.artist);
     if (variants.length === 0) return null;
 
-    // 1) Try TAKT server `/api/lyrics/v2` first when running in browser/desktop
+    // Standalone Android APK: prioritize native on-device OkHttp LRCLIB + direct lrclib.net first!
+    if (isStandaloneNativeApk()) {
+      const primary = variants[0];
+      const nativeHit = await fetchNativeAndroidLyrics({
+        title: primary?.title || query.title,
+        artist: primary?.artist || query.artist,
+        album: query.album,
+        durationSec: query.durationSec,
+      });
+      if (nativeHit && (nativeHit.syncedLyrics || nativeHit.plainLyrics)) {
+        const nativePayload = buildPayloadFromLrclibCandidate(
+          {
+            syncedLyrics: nativeHit.syncedLyrics,
+            plainLyrics: nativeHit.plainLyrics,
+            instrumental: nativeHit.instrumental,
+            trackName: nativeHit.trackName,
+            artistName: nativeHit.artistName,
+            duration: nativeHit.duration,
+          },
+          84,
+          'lrclib-native'
+        );
+        if (nativePayload?.isSynced) return nativePayload;
+        const directBetter = await tryDirectLrclib(query, variants, signal);
+        if (directBetter?.isSynced) return directBetter;
+        if (nativePayload) return nativePayload;
+      }
+
+      const directHit = await tryDirectLrclib(query, variants, signal);
+      if (directHit) return directHit;
+    }
+
+    // Try ReFourX server `/api/lyrics/v2` (primary on web/desktop, last-resort fallback on standalone APK)
     const serverParams = new URLSearchParams({
       title: query.title,
       artist: query.artist,
@@ -189,7 +229,6 @@ export const lrclibProvider: LyricsProvider = {
         'lrclib'
       );
       if (payload?.isSynced) return payload;
-      // Keep plain fallback in mind, continue to see if direct search finds synced
       if (payload) {
         const directSynced = await tryDirectLrclib(query, variants, signal);
         return directSynced?.isSynced ? directSynced : payload;
@@ -282,35 +321,39 @@ export const youtubeCaptionProvider: LyricsProvider = {
     const videoId = query.videoId?.trim();
     if (!videoId || !isValidVideoId(videoId)) return null;
 
-    // 1) Try TAKT server caption endpoint first (avoids browser CORS issues with timedtext hosts)
-    const serverParams = new URLSearchParams();
-    if (query.preferredLang) serverParams.set('lang', query.preferredLang.slice(0, 2));
-    const serverData = await fetchJsonWithBudget<{
-      lines?: LyricLine[];
-      isAuto?: boolean;
-      language?: string;
-    }>(
-      apiUrl(`/api/lyrics/captions/${encodeURIComponent(videoId)}${serverParams.toString() ? `?${serverParams.toString()}` : ''}`),
-      3500,
-      undefined,
-      signal
-    );
+    // 1) Try ReFourX server caption endpoint first on web/desktop (skipped on standalone APK to stay on-device first)
+    if (!isStandaloneNativeApk()) {
+      const serverParams = new URLSearchParams();
+      if (query.preferredLang) serverParams.set('lang', query.preferredLang.slice(0, 2));
+      const serverData = await fetchJsonWithBudget<{
+        lines?: LyricLine[];
+        isAuto?: boolean;
+        language?: string;
+      }>(
+        apiUrl(
+          `/api/lyrics/captions/${encodeURIComponent(videoId)}${serverParams.toString() ? `?${serverParams.toString()}` : ''}`
+        ),
+        3500,
+        undefined,
+        signal
+      );
 
-    if (serverData && Array.isArray(serverData.lines) && serverData.lines.length >= 2) {
-      const isAuto = Boolean(serverData.isAuto);
-      const origin = isAuto ? 'youtube-caption-auto' : 'youtube-caption-manual';
-      return {
-        lines: serverData.lines,
-        plainText: serverData.lines.map((l) => l.text).join('\n'),
-        syncedRaw: null,
-        origin,
-        originLabel: formatLyricOriginLabel(origin),
-        confidence: isAuto ? 'low' : 'medium',
-        isSynced: true,
-        isApproximate: isAuto,
-        language: serverData.language,
-        providerId: 'youtube-captions',
-      };
+      if (serverData && Array.isArray(serverData.lines) && serverData.lines.length >= 2) {
+        const isAuto = Boolean(serverData.isAuto);
+        const origin = isAuto ? 'youtube-caption-auto' : 'youtube-caption-manual';
+        return {
+          lines: serverData.lines,
+          plainText: serverData.lines.map((l) => l.text).join('\n'),
+          syncedRaw: null,
+          origin,
+          originLabel: formatLyricOriginLabel(origin),
+          confidence: isAuto ? 'low' : 'medium',
+          isSynced: true,
+          isApproximate: isAuto,
+          language: serverData.language,
+          providerId: 'youtube-captions',
+        };
+      }
     }
 
     // 2) Client-side fallback via Piped `/streams/:videoId`

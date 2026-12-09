@@ -795,9 +795,9 @@ export const supabase = {
         !window.location.hostname.toLowerCase().endsWith('.vercel.app')
           ? window.location.origin
           : typeof window !== 'undefined' &&
-              window.location?.hostname?.toLowerCase() === 'klyxmusic.vercel.app'
+              window.location?.hostname?.toLowerCase() === 'refourx.vercel.app'
             ? window.location.origin
-            : 'https://klyxmusic.vercel.app';
+            : 'https://refourx.vercel.app';
 
       const redirectTo =
         params.options?.redirectTo ||
@@ -1084,7 +1084,7 @@ export const supabase = {
       const isNative = Capacitor.isNativePlatform();
       const redirectTo =
         params.options?.redirectTo ||
-        (isNative ? 'com.klyx.music://auth/callback' : 'https://klyxmusic.vercel.app/auth/callback');
+        (isNative ? 'com.klyx.music://auth/callback' : 'https://refourx.vercel.app/auth/callback');
 
       const pkce = await createSupabasePkce();
       await savePendingPkce({

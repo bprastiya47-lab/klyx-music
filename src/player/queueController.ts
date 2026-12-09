@@ -5,6 +5,7 @@ import {
   findNextUnblockedIndex,
   isTrackBlocked,
 } from '../features/v10/songBlocker/blockerEngine';
+import { deduplicateVoiceSearchResults } from '../features/v10/voiceBot/searchDeduplicate';
 
 export const AUTO_QUEUE_MIN_DURATION_SEC = 90;
 export const AUTO_QUEUE_MAX_DURATION_SEC = 360;
@@ -369,6 +370,31 @@ export function deduplicateQueue(state: QueueState): { next: QueueState; removed
     next: { items: nextItems, currentIndex: nextCurrentIndex },
     removedCount: state.items.length - nextItems.length,
   };
+}
+
+/**
+ * Builds a clean, anti-duplicate queue from voice/mood/curhat search results:
+ * filters out blocked tracks, compilations (>10m), unsolicited DJ/remix/covers,
+ * and lyric re-upload duplicates while prioritizing the official artist version at #1.
+ */
+export function buildVoiceDeduplicatedQueue(
+  tracks: Track[],
+  options: { query?: string; maxResults?: number; maxDurationSec?: number } = {}
+): Track[] {
+  const cleaned = deduplicateVoiceSearchResults(
+    tracks.map((t) => ({
+      ...t,
+      channel: t.channelName || t.artist,
+      durationSec: t.duration,
+    })),
+    {
+      query: options.query || '',
+      maxResults: options.maxResults ?? 6,
+      maxDurationSec: options.maxDurationSec ?? 600,
+      isBlocked: (tr) => isTrackBlocked(tr),
+    }
+  );
+  return cleaned as Track[];
 }
 
 export function resolveTrackByMediaId(

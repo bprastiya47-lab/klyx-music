@@ -172,6 +172,7 @@ export interface AppPreferences {
   birthDate?: string; // Optional ISO YYYY-MM-DD
   autoFestivalTheme?: boolean;
   festivalThemePreview?: FestivalPreviewMode;
+  festivalLiveAnimationsEnabled?: boolean;
   smartVolumeLeveling?: boolean;
   nightComfortMode?: 'auto' | 'on' | 'off';
   smartBatteryNetworkSaver?: boolean;
@@ -210,6 +211,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   birthDate: '',
   autoFestivalTheme: true,
   festivalThemePreview: 'auto',
+  festivalLiveAnimationsEnabled: true,
   smartVolumeLeveling: true,
   nightComfortMode: 'auto',
   smartBatteryNetworkSaver: true,
@@ -366,6 +368,10 @@ export function loadAppPreferences(): AppPreferences {
         parsed.festivalThemePreview === 'independence-id'
           ? parsed.festivalThemePreview
           : 'auto',
+      festivalLiveAnimationsEnabled:
+        typeof parsed.festivalLiveAnimationsEnabled === 'boolean'
+          ? parsed.festivalLiveAnimationsEnabled
+          : DEFAULT_PREFERENCES.festivalLiveAnimationsEnabled,
       smartVolumeLeveling:
         typeof parsed.smartVolumeLeveling === 'boolean'
           ? parsed.smartVolumeLeveling

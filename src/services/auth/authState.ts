@@ -50,7 +50,7 @@ export interface AuthStateSnapshot {
 
 type Listener = (snapshot: AuthStateSnapshot) => void;
 
-const RESTORE_TIMEOUT_MS = 8_000;
+export const RESTORE_TIMEOUT_MS = 2_500;
 const listeners = new Set<Listener>();
 
 function emptyProviders(): ActiveAuthProviders {
@@ -286,19 +286,11 @@ export async function bootstrapAuthState(
     standaloneSignedIn: false,
   });
 
-  // Silent startup restore + proactive token refresh from encrypted TokenVault before EntryGateScreen renders
-  const vaultRestore = await restoreAndRefreshSupabaseToken(async () => {
-    const refreshed = await supabase.auth.refreshSession(env);
-    if (!refreshed.session?.access_token) return null;
-    const s = refreshed.session;
-    return {
-      accessToken: s.access_token,
-      refreshToken: s.refresh_token,
-      expiresAtMs: s.expires_at ? s.expires_at * 1000 : Date.now() + (s.expires_in || 3600) * 1000,
-    };
-  });
-  const stored = vaultRestore.token;
-  if (!stored) {
+  const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  // Fast-path: read local encrypted token immediately before any network call
+  const localStored = await getOAuthToken('supabase').catch(() => null);
+  if (!localStored) {
     emit({
       status: 'signedOut',
       session: null,
@@ -314,12 +306,63 @@ export async function bootstrapAuthState(
     return state;
   }
 
+  // Offline fast-path: skip network wait entirely and enter immediately with local stored session
+  if (isOfflineNow) {
+    const vaultProviders = await detectVaultProviders(state.session, state.providers);
+    if (localStored.refreshToken) {
+      emit({
+        status: 'signedIn',
+        session: state.session,
+        userId: state.userId || 'offline-stored',
+        offlineWithStoredSession: true,
+        reason: 'Offline — sesi tersimpan. Data sosial memakai cache hingga kembali daring.',
+        vaultWarning: getVaultDiagnostics().warning,
+        providers: vaultProviders,
+        supabaseConfigured: true,
+        tokenRefreshing: false,
+        standaloneSignedIn: false,
+      });
+    } else {
+      emit({
+        status: 'signedOut',
+        session: null,
+        userId: null,
+        offlineWithStoredSession: false,
+        reason: null,
+        vaultWarning: getVaultDiagnostics().warning,
+        providers: emptyProviders(),
+        supabaseConfigured: true,
+        tokenRefreshing: false,
+        standaloneSignedIn: false,
+      });
+    }
+    return state;
+  }
+
+  // Online fast-path: race vault proactive refresh + getSession against RESTORE_TIMEOUT_MS (2.5s)
+  const restoreNetworkWork = (async () => {
+    await restoreAndRefreshSupabaseToken(async () => {
+      const refreshed = await supabase.auth.refreshSession(env);
+      if (!refreshed.session?.access_token) return null;
+      const s = refreshed.session;
+      return {
+        accessToken: s.access_token,
+        refreshToken: s.refresh_token,
+        expiresAtMs: s.expires_at ? s.expires_at * 1000 : Date.now() + (s.expires_in || 3600) * 1000,
+      };
+    });
+    return supabase.auth.getSession(env);
+  })();
+
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
   const timeoutPromise = new Promise<'timeout'>((resolve) => {
-    setTimeout(() => resolve('timeout'), RESTORE_TIMEOUT_MS);
+    timeoutHandle = setTimeout(() => resolve('timeout'), RESTORE_TIMEOUT_MS);
   });
 
-  const result = await Promise.race([supabase.auth.getSession(env), timeoutPromise]);
+  const result = await Promise.race([restoreNetworkWork, timeoutPromise]);
+  if (timeoutHandle !== null) clearTimeout(timeoutHandle);
   const updatedVaultDiag = getVaultDiagnostics();
+  const stored = localStored;
 
   if (result === 'timeout') {
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -332,13 +375,37 @@ export async function bootstrapAuthState(
         offlineWithStoredSession: isOffline,
         reason: isOffline
           ? 'Offline — sesi tersimpan akan disegarkan saat kembali daring.'
-          : 'Pemulihan sesi lambat — memakai sesi tersimpan sementara.',
+          : 'Pemulihan sesi berjalan di latar belakang.',
         vaultWarning: updatedVaultDiag.warning,
         providers: vaultProviders,
         supabaseConfigured: true,
         tokenRefreshing: !isOffline,
         standaloneSignedIn: false,
       });
+      // Finish refreshing silently in background without blocking UI
+      void restoreNetworkWork
+        .then(async (bgRes) => {
+          if (bgRes.data.session?.user?.id) {
+            const bgProviders = await detectVaultProviders(bgRes.data.session, state.providers);
+            emit({
+              status: 'signedIn',
+              session: bgRes.data.session,
+              userId: bgRes.data.session.user.id,
+              offlineWithStoredSession: false,
+              reason: null,
+              vaultWarning: getVaultDiagnostics().warning,
+              providers: bgProviders,
+              supabaseConfigured: true,
+              tokenRefreshing: false,
+              standaloneSignedIn: false,
+            });
+          } else {
+            setAuthTokenRefreshing(false);
+          }
+        })
+        .catch(() => {
+          setAuthTokenRefreshing(false);
+        });
     } else {
       emit({
         status: 'signedOut',

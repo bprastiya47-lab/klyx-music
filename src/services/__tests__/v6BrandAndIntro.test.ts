@@ -95,7 +95,6 @@ describe('ReFourX Brand, Multi-Scheme OAuth, Electron Continuity & Assets', () =
       'public/pwa-maskable-512x512.png',
       'public/og-image.png',
       'public/splash-refourx.png',
-      'public/splash-klyx.png',
       'build/icon.ico',
       'native/android/res/drawable/ic_stat_takt.xml',
       'native/android/res/drawable/ic_launcher_foreground.xml',

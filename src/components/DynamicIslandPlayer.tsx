@@ -77,6 +77,7 @@ import {
   shouldForceVisibleYouTubeIframe,
 } from '../player/iosPlayback';
 import { TrackArtwork } from './TrackArtwork';
+import { BeatMicroAura, LiveMiniWaveform } from './BeatReactiveVisuals';
 import { blockTrack, type BlockMode } from '../features/v10/songBlocker/blockerEngine';
 import { BlockTrackChoiceMenu } from '../features/v10/songBlocker/BlockTrackChoicePopover';
 
@@ -718,9 +719,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-white truncate leading-tight">
-                    {track.title}
-                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="text-[13px] font-semibold text-white truncate leading-tight">
+                      {track.title}
+                    </p>
+                    {player.isPlaying && !player.isLoading && (
+                      <LiveMiniWaveform
+                        getAnalyserNode={player.getAnalyserNode}
+                        isPlaying={player.isPlaying}
+                        extraDataSaver={extraDataSaver}
+                        className="ml-0.5"
+                      />
+                    )}
+                  </div>
                   <p className="text-[11px] text-white/60 truncate mt-0.5 leading-tight">
                     {player.isLoading
                       ? `${player.playbackStatusText || 'Menyiapkan...'}${
@@ -1176,8 +1187,15 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 {/* LEFT COLUMN: Clean Square Artwork + Title/Like + Seekbar + Transport + 4-Icon Bar */}
                 <div className="lg:col-span-5 space-y-6">
                   {/* 2. Large Square Artwork (Audio Mode renders ONLY crisp high-res artwork, zero YouTube controls) */}
-                  <div
-                    className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-[#141716] border border-white/10 shadow-2xl"
+                  <div className="relative w-full max-w-[340px] mx-auto">
+                    <BeatMicroAura
+                      getAnalyserNode={player.getAnalyserNode}
+                      isPlaying={player.isPlaying}
+                      extraDataSaver={extraDataSaver}
+                      accentColor={player.ambientColor || 'var(--klyx-accent-primary, #C4F135)'}
+                    />
+                    <div
+                      className="relative z-10 aspect-square w-full rounded-2xl overflow-hidden bg-[#141716] border border-white/10 shadow-2xl"
                     onDoubleClick={() => {
                       if (onToggleLike) {
                         triggerHaptic(10);
@@ -1295,6 +1313,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         </span>
                       </button>
                     )}
+                  </div>
                   </div>
 
                   {/* 3. Title + Artist left, Heart (Like) right */}

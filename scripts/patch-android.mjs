@@ -92,6 +92,8 @@ const MEDIA3_VERSION = '1.4.1';
 const NEWPIPE_VERSION = 'v0.27.1';
 const OKHTTP_VERSION = '4.12.0';
 const DESUGAR_NIO_VERSION = '2.1.4';
+const CREDENTIALS_VERSION = '1.3.0';
+const GOOGLEID_VERSION = '1.1.1';
 
 const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V4';
 const TAKT_DESUGAR_MARKER = '// TAKT_DESUGAR_V3';
@@ -163,7 +165,10 @@ export function patchBuildGradleContent(content) {
     implementation "androidx.media3:media3-datasource:${MEDIA3_VERSION}"
     implementation "androidx.media3:media3-database:${MEDIA3_VERSION}"
     implementation "com.squareup.okhttp3:okhttp:${OKHTTP_VERSION}"
-    implementation "com.github.TeamNewPipe:NewPipeExtractor:${NEWPIPE_VERSION}"`
+    implementation "com.github.TeamNewPipe:NewPipeExtractor:${NEWPIPE_VERSION}"
+    implementation "androidx.credentials:credentials:${CREDENTIALS_VERSION}"
+    implementation "androidx.credentials:credentials-play-services-auth:${CREDENTIALS_VERSION}"
+    implementation "com.google.android.libraries.identity.googleid:googleid:${GOOGLEID_VERSION}"`
     );
   }
 
@@ -443,11 +448,18 @@ export function patchStringsXmlContent(content) {
       next = next.replace(closeAnchor, `    <string name="${key}">${val}</string>\n${closeAnchor}`);
     }
   }
+  const apiBase = (process.env.REFOURX_API_BASE || process.env.TAKT_API_BASE || 'https://refourx.vercel.app')
+    .trim()
+    .replace(/\/+$/, '');
   if (!next.includes('name="takt_api_base"')) {
-    const apiBase = (process.env.TAKT_API_BASE || 'https://takt-music.vercel.app').trim().replace(/\/+$/, '');
     next = next.replace(
       closeAnchor,
       `    <string name="takt_api_base">${apiBase}</string>\n${closeAnchor}`
+    );
+  } else {
+    next = next.replace(
+      /<string name="takt_api_base">[^<]*<\/string>/g,
+      `<string name="takt_api_base">${apiBase}</string>`
     );
   }
   return next;
@@ -533,6 +545,15 @@ function runCheck() {
   const onceGradle = patchBuildGradleContent(sampleGradle);
   if (onceGradle !== patchBuildGradleContent(onceGradle)) {
     fail('patchBuildGradleContent is not idempotent');
+  }
+  for (const dep of [
+    `androidx.credentials:credentials:${CREDENTIALS_VERSION}`,
+    `androidx.credentials:credentials-play-services-auth:${CREDENTIALS_VERSION}`,
+    `com.google.android.libraries.identity.googleid:googleid:${GOOGLEID_VERSION}`,
+  ]) {
+    if (!onceGradle.includes(dep)) {
+      fail(`patchBuildGradleContent did not inject native Google Sign-In dependency: ${dep}`);
+    }
   }
 
   const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n        <activity android:name=".MainActivity">\n        </activity>\n    </application>\n</manifest>\n`;

@@ -103,7 +103,7 @@ public final class RadioExtender {
                     long durSec = t.optLong("duration", 210L);
                     out.add(new RadioFilter.Candidate(
                         vid,
-                        t.optString("title", "TAKT Radio"),
+                        t.optString("title", "ReFourX Radio"),
                         t.optString("artist", ""),
                         t.optString("artworkUrl", ""),
                         durSec,

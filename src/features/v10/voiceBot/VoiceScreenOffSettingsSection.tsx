@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Bluetooth, Headphones, Mic, Smartphone } from 'lucide-react';
+import { BatteryCharging, Bluetooth, Headphones, Mic, Smartphone } from 'lucide-react';
 import {
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
   mapNativeRouteToVoiceAudioRoute,
+  requestAndroidBatteryOptimizationExemption,
   startNativeScreenOffVoiceStandby,
   stopNativeScreenOffVoiceStandby,
   subscribeNativeVoiceStatus,
@@ -74,10 +75,24 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
       } else {
         const res = await startNativeScreenOffVoiceStandby('id-ID');
         if (res.permissionRequested) {
-          onNotify?.('Izinkan akses Mikrofon & Notifikasi Android agar "Hello X" aktif saat layar mati.');
+          onNotify?.('Izinkan akses Mikrofon & Notifikasi Android agar "Hai X" / "Hello X" aktif saat layar mati.');
         } else if (res.started) {
-          setStatus((prev) => ({ ...prev, standbyEnabled: true, standbyRunning: true, hasMicPermission: true }));
-          onNotify?.('Siaga Layar Mati aktif — cukup ucapkan "Hello X" atau "Halo X" tanpa sentuh HP.');
+          setStatus((prev) => ({
+            ...prev,
+            standbyEnabled: true,
+            standbyRunning: true,
+            hasMicPermission: true,
+            ignoringBatteryOptimizations:
+              res.ignoringBatteryOptimizations ?? prev.ignoringBatteryOptimizations,
+          }));
+          if (res.ignoringBatteryOptimizations === false) {
+            onNotify?.(
+              'Siaga Layar Mati aktif! Izinkan Pengecualian Optimasi Baterai di bawah agar "Hai X" / "Hello X" tetap responsif saat mode sleep/Doze.'
+            );
+            void requestAndroidBatteryOptimizationExemption();
+          } else {
+            onNotify?.('Siaga Layar Mati aktif — cukup ucapkan "Hai X" atau "Hello X" tanpa sentuh HP.');
+          }
         } else {
           onNotify?.(res.error || 'Gagal menyalakan layanan mikrofon latar belakang Android.');
         }
@@ -87,10 +102,29 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
     }
   };
 
+  const handleRequestBatteryExemption = async () => {
+    const res = await requestAndroidBatteryOptimizationExemption();
+    if (res.ignoring) {
+      setStatus((prev) => ({ ...prev, ignoringBatteryOptimizations: true }));
+      onNotify?.('Pengecualian Optimasi Baterai sudah aktif — "Hai X" tetap responsif saat HP sleep/Doze.');
+      return;
+    }
+    if (res.requested) {
+      onNotify?.('Pilih "Izinkan" / "Tidak Dibatasi" agar Asisten X tidak tertidur saat layar mati.');
+      window.setTimeout(() => {
+        void getNativeScreenOffVoiceStatus().then((st) => setStatus(st));
+      }, 2500);
+    }
+  };
+
   const handleTestSummon = async () => {
     if (androidNative) {
-      const triggered = await triggerNativeScreenOffVoiceListening('settings_test', 'id-ID');
-      if (triggered) {
+      const res = await triggerNativeScreenOffVoiceListening('settings_test', 'id-ID');
+      if (res.permissionRequested) {
+        onNotify?.('Izinkan akses Mikrofon Android agar Asisten X dapat mendengar.');
+        return;
+      }
+      if (res.triggered) {
         onNotify?.('Asisten X mendengarkan via mikrofon perangkat/TWS...');
         return;
       }
@@ -175,11 +209,41 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
           </button>
         </div>
 
+        {/* Android Sleep / Doze Battery Optimization Exemption */}
+        {androidNative && (
+          <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <BatteryCharging className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs font-medium text-white">
+                  Izin Bebas Optimasi Baterai (Mode Sleep / Doze)
+                </p>
+                <p className="text-[11px] text-white/55 leading-relaxed">
+                  {status.ignoringBatteryOptimizations
+                    ? 'Aktif — Android tidak akan menidurkan pendeteksi "Hai X" / "Hello X" saat layar terkunci.'
+                    : 'Disarankan aktifkan agar Android tidak memutus wake-word "Hai X" / "Hello X" saat HP masuk mode sleep/Doze.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleRequestBatteryExemption()}
+              className={`h-8 px-3 rounded-lg text-[11px] font-semibold shrink-0 cursor-pointer border transition-colors ${
+                status.ignoringBatteryOptimizations
+                  ? 'bg-[#C4F135]/15 text-[#C4F135] border-[#C4F135]/35'
+                  : 'bg-white/[0.08] text-white border-white/15 hover:bg-white/15'
+              }`}
+            >
+              {status.ignoringBatteryOptimizations ? 'Bebas Doze Aktif' : 'Izinkan Tanpa Batas'}
+            </button>
+          </div>
+        )}
+
         {/* Parallel Hardware Trigger Info + Quick Test */}
         <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#131513]">
           <p className="text-[11px] text-white/55 leading-relaxed">
             <strong className="text-white/85">Pemicu Ganda TWS &amp; Headset:</strong> Selain ucapan langsung{' '}
-            <strong className="text-[#C4F135]">&ldquo;Hello X&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan X meski layar mati.
+            <strong className="text-[#C4F135]">&ldquo;Hai X&rdquo; / &ldquo;Hello X&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan X meski layar mati.
           </p>
           <button
             type="button"
