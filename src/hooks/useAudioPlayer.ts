@@ -1316,7 +1316,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       if (activeChannelRef.current !== 'native') return;
       setIsPlaying(snap.status === 'playing');
       setIsLoading(snap.status === 'loading' || snap.status === 'buffering');
-      setCurrentTime(Math.max(0, snap.positionMs / 1000));
+      const nativePosSec = Math.max(0, snap.positionMs / 1000);
+      if (
+        snap.status === 'playing' &&
+        shouldTriggerABLoop(nativePosSec, abLoopRef.current) &&
+        abLoopRef.current.pointASec !== null
+      ) {
+        engine.seekTo(abLoopRef.current.pointASec * 1000);
+        setCurrentTime(abLoopRef.current.pointASec);
+      } else {
+        setCurrentTime(nativePosSec);
+      }
       if (snap.durationMs && snap.durationMs > 0) {
         setDuration(snap.durationMs / 1000);
       }
@@ -2809,6 +2819,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setAbPointAState(null);
     setAbPointBState(null);
   }, []);
+
+  // Automatically release A-B Loop whenever the active track changes
+  useEffect(() => {
+    setAbPointAState(null);
+    setAbPointBState(null);
+  }, [currentTrack?.id]);
 
   const setSleepTimer = useCallback((minutes: SleepTimerMinutes) => {
     setSleepTimerMinutes(minutes);

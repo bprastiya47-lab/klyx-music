@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BarChart3,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Disc3,
   Download,
   Flame,
@@ -21,7 +23,15 @@ import {
   computeWrappedSummary,
   inferMusicalGenreLabel,
   loadWrappedEvents,
+  type WrappedRange,
 } from '../services/wrappedStore';
+import {
+  buildInsightsPngFilename,
+  buildLiveListeningInsights,
+  downloadInsightsCardPng,
+  exportInsightsCardPngBlob,
+  renderListeningInsightsCard916,
+} from '../services/listeningInsights';
 import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { TrackArtwork } from './TrackArtwork';
@@ -66,6 +76,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   onShareToSocial,
   onOpenSongClipStory,
 }) => {
+  const [viewMode, setViewMode] = useState<'insights' | 'story'>('insights');
+  const [insightsRange, setInsightsRange] = useState<WrappedRange>('all');
   const [slide, setSlide] = useState(0);
   const [direction, setDirection] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
@@ -77,13 +89,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   const autoPlayedSlideRef = useRef(false);
 
+  const rawEvents = useMemo(() => (open ? loadWrappedEvents() : []), [open]);
+
   const { summary, aura } = useMemo(() => {
-    const events = open ? loadWrappedEvents() : [];
     return {
-      summary: computeWrappedSummary(events, 'all'),
-      aura: computeSonicAura(events, recentTracks),
+      summary: computeWrappedSummary(rawEvents, 'all'),
+      aura: computeSonicAura(rawEvents, recentTracks),
     };
-  }, [open, recentTracks]);
+  }, [rawEvents, recentTracks]);
+
+  const liveInsights = useMemo(
+    () => buildLiveListeningInsights(rawEvents, recentTracks, insightsRange),
+    [insightsRange, rawEvents, recentTracks]
+  );
 
   const topTrackEntry = summary.topTracks[0] ?? null;
 
@@ -180,6 +198,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   // Reset state on open
   useEffect(() => {
     if (!open) return;
+    setViewMode('insights');
     setSlide(0);
     setDirection(1);
     setProgress(0);
@@ -190,7 +209,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   // Kinetic count-up on Slide 1
   useEffect(() => {
-    if (!open || slide !== 0) return;
+    if (!open || viewMode !== 'story' || slide !== 0) return;
     let raf = 0;
     const started = performance.now();
     const tick = (now: number) => {
@@ -201,19 +220,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [displayMinutes, open, slide]);
+  }, [displayMinutes, open, slide, viewMode]);
 
   // Auto-play #1 Anthem preview when entering Slide 2 (unless muted)
   useEffect(() => {
-    if (!open || slide !== 1 || isMuted || !topTrackObject || !onPlayTrack) return;
+    if (!open || viewMode !== 'story' || slide !== 1 || isMuted || !topTrackObject || !onPlayTrack) return;
     if (autoPlayedSlideRef.current) return;
     autoPlayedSlideRef.current = true;
     onPlayTrack(topTrackObject);
-  }, [isMuted, onPlayTrack, open, slide, topTrackObject]);
+  }, [isMuted, onPlayTrack, open, slide, topTrackObject, viewMode]);
 
   // Auto-advance progress bar
   useEffect(() => {
-    if (!open || isPaused || slide >= TOTAL_SLIDES - 1) return;
+    if (!open || viewMode !== 'story' || isPaused || slide >= TOTAL_SLIDES - 1) return;
     const stepMs = 60;
     const timer = window.setInterval(() => {
       setProgress((prev) => {
@@ -227,13 +246,14 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       });
     }, stepMs);
     return () => window.clearInterval(timer);
-  }, [isPaused, open, slide]);
+  }, [isPaused, open, slide, viewMode]);
 
   // Keyboard navigation
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      if (viewMode !== 'story') return;
       if (e.key === 'ArrowRight') goNext();
       if (e.key === 'ArrowLeft') goPrev();
       if (e.key === ' ') {
@@ -403,8 +423,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
         setExportMsg('Gagal mengonversi kartu ke PNG HD.');
         return;
       }
-      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
-      const file = new File([blob], `klyx-wrapped-${slug}.png`, { type: 'image/png' });
+      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'refourx';
+      const file = new File([blob], `refourx-wrapped-${slug}.png`, { type: 'image/png' });
       const res = await shareMediaFileOnly(file, `${listenerName} — ReFourX Wrapped 2026`);
       setExportMsg(res.message);
       window.setTimeout(() => setExportMsg(null), 3200);
@@ -461,8 +481,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       }
       recorder.stop();
       const videoBlob = await done;
-      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'klyx';
-      const file = new File([videoBlob], `klyx-wrapped-${slug}.${ext}`, { type: mimeType });
+      const slug = listenerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'refourx';
+      const file = new File([videoBlob], `refourx-wrapped-${slug}.${ext}`, { type: mimeType });
       const res = await shareMediaFileOnly(file, `${listenerName} — ReFourX Wrapped Video`);
       setExportMsg(res.message);
       window.setTimeout(() => setExportMsg(null), 3200);
@@ -477,6 +497,52 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const handleDownload916Card = useCallback(() => {
     void handleShareWrappedImageFile();
   }, [handleShareWrappedImageFile]);
+
+  /** Direct 9:16 PNG download for Live Listening Insights Statistics Card */
+  const handleSaveInsightsPng = useCallback(async () => {
+    setSharingMedia(true);
+    setExportMsg('Menyimpan Kartu Statistik 9:16...');
+    try {
+      const canvas = renderListeningInsightsCard916({
+        insights: liveInsights,
+        listenerName,
+      });
+      const ok = await downloadInsightsCardPng(canvas, listenerName);
+      setExportMsg(ok ? 'Kartu Statistik 9:16 berhasil disimpan (PNG).' : 'Gagal menyimpan kartu PNG.');
+      window.setTimeout(() => setExportMsg(null), 3200);
+    } catch {
+      setExportMsg('Gagal merender Kartu Statistik PNG.');
+    } finally {
+      setSharingMedia(false);
+    }
+  }, [listenerName, liveInsights]);
+
+  /** Share 9:16 PNG Statistics Card directly to Story / WhatsApp Status */
+  const handleShareInsightsPng = useCallback(async () => {
+    setSharingMedia(true);
+    setExportMsg('Menyiapkan Kartu Statistik 9:16...');
+    try {
+      const canvas = renderListeningInsightsCard916({
+        insights: liveInsights,
+        listenerName,
+      });
+      const blob = await exportInsightsCardPngBlob(canvas);
+      if (!blob) {
+        setExportMsg('Gagal mengonversi Kartu Statistik ke PNG.');
+        return;
+      }
+      const file = new File([blob], buildInsightsPngFilename(listenerName), {
+        type: 'image/png',
+      });
+      const res = await shareMediaFileOnly(file, `${listenerName} — ReFourX Statistik Dengar`);
+      setExportMsg(res.message);
+      window.setTimeout(() => setExportMsg(null), 3200);
+    } catch {
+      setExportMsg('Gagal membagikan Kartu Statistik.');
+    } finally {
+      setSharingMedia(false);
+    }
+  }, [listenerName, liveInsights]);
 
   if (!open) return null;
 
@@ -517,64 +583,102 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[#060606]/95 pointer-events-none"
         />
 
-        {/* Top Segmented Story Progress + Controls */}
+        {/* Top Controls + Mode Switcher */}
         <div className="relative z-20 px-4 pt-4 pb-2 space-y-3 shrink-0">
-          <div className="grid grid-cols-5 gap-1.5">
-            {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                aria-label={`Slide ${idx + 1}`}
-                onClick={() => {
-                  setDirection(idx >= slide ? 1 : -1);
-                  setSlide(idx);
-                  setProgress(0);
-                }}
-                className="h-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
-              >
-                <div
-                  className="h-full bg-[#B8F21D] transition-[width] duration-75"
-                  style={{
-                    width:
-                      idx < slide ? '100%' : idx === slide ? `${Math.min(100, progress)}%` : '0%',
+          {viewMode === 'story' && (
+            <div className="grid grid-cols-5 gap-1.5">
+              {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => {
+                    setDirection(idx >= slide ? 1 : -1);
+                    setSlide(idx);
+                    setProgress(0);
                   }}
-                />
-              </button>
-            ))}
-          </div>
+                  className="h-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
+                >
+                  <div
+                    className="h-full bg-[#C4F135] transition-[width] duration-75"
+                    style={{
+                      width:
+                        idx < slide ? '100%' : idx === slide ? `${Math.min(100, progress)}%` : '0%',
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-[10px] font-black tracking-widest uppercase">
-                ReFourX WRAPPED
-              </span>
-              <span className="text-[11px] font-mono text-white/65 truncate">
-                {String(slide + 1).padStart(2, '0')} / {String(TOTAL_SLIDES).padStart(2, '0')}
-              </span>
+            <div
+              role="tablist"
+              aria-label="Mode Statistik dan Wrapped"
+              className="inline-flex items-center p-1 rounded-xl bg-black/55 border border-white/12"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'insights'}
+                onClick={() => {
+                  triggerHaptic(5);
+                  setViewMode('insights');
+                }}
+                className={`h-8 px-3 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  viewMode === 'insights'
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Statistik Live</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'story'}
+                onClick={() => {
+                  triggerHaptic(5);
+                  setViewMode('story');
+                }}
+                className={`h-8 px-3 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  viewMode === 'story'
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Story Wrapped</span>
+              </button>
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsMuted((m) => !m)}
-                aria-label={isMuted ? 'Nyalakan suara' : 'Bisukan suara'}
-                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
-              >
-                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsPaused((p) => !p)}
-                aria-label={isPaused ? 'Lanjutkan slide' : 'Jeda slide'}
-                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
-              >
-                {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              </button>
+              {viewMode === 'story' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted((m) => !m)}
+                    aria-label={isMuted ? 'Nyalakan suara' : 'Bisukan suara'}
+                    className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
+                  >
+                    {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPaused((p) => !p)}
+                    aria-label={isPaused ? 'Lanjutkan slide' : 'Jeda slide'}
+                    className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer"
+                  >
+                    {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup ReFourX Wrapped"
-                className="w-8 h-8 rounded-full bg-black/50 border border-white/15 text-white flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-full bg-black/50 border border-white/15 text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -582,7 +686,256 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </div>
         </div>
 
-        {/* Main Editorial Slide Stage */}
+        {viewMode === 'insights' ? (
+          /* LIVE LISTENING INSIGHTS VIEW (100% On-Device, Dark Obsidian) */
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4 space-y-5">
+              {/* Range Filter */}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-white/55">
+                  On-Device · Real-Time
+                </span>
+                <div className="inline-flex items-center gap-1 rounded-xl bg-white/[0.04] border border-white/10 p-0.5">
+                  {(
+                    [
+                      { id: 'month', label: '30 Hari' },
+                      { id: 'year', label: 'Tahun Ini' },
+                      { id: 'all', label: 'Semua' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        setInsightsRange(item.id);
+                      }}
+                      className={`px-2.5 h-7 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        insightsRange === item.id
+                          ? 'bg-white/15 text-white'
+                          : 'text-white/55 hover:text-white'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Hero: Total Menit Dengar */}
+              <section className="space-y-1.5">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C4F135]">
+                  Total Menit Dengar
+                </p>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-display text-5xl font-black tracking-tight text-white takt-tabular leading-none">
+                    {liveInsights.totalMinutes.toLocaleString('id-ID')}
+                  </span>
+                  <span className="text-base font-semibold text-white/60">menit</span>
+                </div>
+                <p className="font-mono text-[12px] text-white/60 takt-tabular">
+                  {liveInsights.totalHours} jam · {liveInsights.totalPlays.toLocaleString('id-ID')} putaran · {liveInsights.dailyStreak} hari streak
+                </p>
+              </section>
+
+              {/* Top 5 Lagu */}
+              <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
+                    Top 5 Lagu
+                  </h3>
+                  <span className="text-[11px] text-white/45 font-mono">
+                    {liveInsights.topTracks.length}/5
+                  </span>
+                </div>
+                {liveInsights.topTracks.length === 0 ? (
+                  <p className="text-xs text-white/55 py-2">
+                    Putar lagu minimal 30 detik untuk mengisi peringkat Top 5 lokalmu.
+                  </p>
+                ) : (
+                  <ol className="divide-y divide-white/[0.06]">
+                    {liveInsights.topTracks.map((item, idx) => {
+                      const playable = Boolean(item.track && onPlayTrack);
+                      return (
+                        <li key={`${item.trackId}-${idx}`} className="py-2 first:pt-0.5 last:pb-0">
+                          <button
+                            type="button"
+                            disabled={!playable}
+                            onClick={() => {
+                              if (item.track && onPlayTrack) {
+                                triggerHaptic(6);
+                                onPlayTrack(item.track);
+                              }
+                            }}
+                            className={`w-full flex items-center gap-3 text-left ${
+                              playable ? 'hover:opacity-95 cursor-pointer group' : 'cursor-default'
+                            }`}
+                          >
+                            <span
+                              className={`w-5 font-mono text-xs font-bold takt-tabular shrink-0 ${
+                                idx === 0 ? 'text-[#C4F135]' : 'text-white/45'
+                              }`}
+                            >
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[13px] font-semibold text-white truncate group-hover:text-[#C4F135] transition-colors">
+                                {item.title}
+                              </p>
+                              <p className="text-[11px] text-white/55 truncate">{item.artist}</p>
+                            </div>
+                            <span className="font-mono text-[11px] text-white/65 takt-tabular shrink-0">
+                              {item.plays}×
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              {/* Top 5 Artis */}
+              <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
+                    Top 5 Artis
+                  </h3>
+                  <span className="text-[11px] text-white/45 font-mono">
+                    {liveInsights.topArtists.length}/5
+                  </span>
+                </div>
+                {liveInsights.topArtists.length === 0 ? (
+                  <p className="text-xs text-white/55 py-2">Belum ada artis tercatat.</p>
+                ) : (
+                  <ol className="space-y-2.5">
+                    {liveInsights.topArtists.map((artist, idx) => {
+                      const maxPlays = Math.max(1, liveInsights.topArtists[0]?.plays || 1);
+                      const widthPct = Math.max(14, Math.round((artist.plays / maxPlays) * 100));
+                      return (
+                        <li key={`${artist.artist}-${idx}`} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`w-5 font-mono text-xs font-bold takt-tabular shrink-0 ${
+                                  idx === 0 ? 'text-[#C4F135]' : 'text-white/45'
+                                }`}
+                              >
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="font-semibold text-white truncate">
+                                {artist.artist}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[11px] text-white/65 takt-tabular shrink-0">
+                              {artist.plays}× · {artist.minutes}m
+                            </span>
+                          </div>
+                          <div className="h-1 rounded-full bg-white/[0.07] overflow-hidden ml-7">
+                            <div
+                              className={`h-full rounded-full ${
+                                idx === 0 ? 'bg-[#C4F135]' : 'bg-white/40'
+                              }`}
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              {/* Jam Dengar Paling Aktif — Minimalist 24-Hour Dark Obsidian Bar Chart */}
+              <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C4F135]">
+                      Jam Dengar Paling Aktif
+                    </h3>
+                  </div>
+                  <span className="font-mono text-[11.5px] font-semibold text-white takt-tabular">
+                    {liveInsights.peakWindowLabel}
+                  </span>
+                </div>
+
+                <div
+                  role="img"
+                  aria-label={`Grafik jam dengar 24 jam, puncak pada ${liveInsights.peakWindowLabel}`}
+                  className="h-[88px] flex items-end gap-[3px] pt-2"
+                >
+                  {liveInsights.hourlyBars.map((bar) => {
+                    const heightPct = bar.count > 0 ? Math.max(14, bar.ratioPct) : 8;
+                    return (
+                      <div
+                        key={bar.hour}
+                        title={`${bar.label} — ${bar.count} putaran`}
+                        className="flex-1 h-full flex items-end"
+                      >
+                        <div
+                          className={`w-full rounded-t-[3px] transition-[height] duration-300 ${
+                            bar.isPeak
+                              ? 'bg-[#C4F135]'
+                              : bar.count > 0
+                                ? 'bg-white/45'
+                                : 'bg-white/10'
+                          }`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between font-mono text-[10px] text-white/45 takt-tabular">
+                  <span>00:00</span>
+                  <span>06:00</span>
+                  <span>12:00</span>
+                  <span>18:00</span>
+                  <span>23:00</span>
+                </div>
+              </section>
+            </div>
+
+            {/* Footer Action: Simpan Kartu Statistik (PNG) 9:16 Story */}
+            <div className="px-5 pt-3 pb-4 border-t border-white/[0.08] bg-[#080A09]/95 space-y-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={sharingMedia}
+                  onClick={() => {
+                    triggerHaptic(8);
+                    void handleSaveInsightsPng();
+                  }}
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#d2f85b] disabled:opacity-50 text-[#0B0F0C] text-[13px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Simpan Kartu Statistik (PNG)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sharingMedia}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    void handleShareInsightsPng();
+                  }}
+                  aria-label="Bagikan Kartu Statistik 9:16 ke Story atau WhatsApp"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-50 border border-white/12 text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <Share2 className="w-4 h-4 text-[#C4F135]" />
+                  <span>Story</span>
+                </button>
+              </div>
+              {exportMsg && (
+                <p className="text-center text-[11px] font-semibold text-[#C4F135]">
+                  {exportMsg}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+        /* Main Editorial Slide Stage */
         <div className="relative z-10 flex-1 min-h-0 px-5 pb-4 flex flex-col justify-between overflow-y-auto no-scrollbar">
           <AnimatePresence mode="wait" initial={false}>
             {/* SLIDE 1: TOTAL WAKTU & RITME HIDUP (Kinetic Typography + Clock Dial) */}
@@ -1043,6 +1396,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

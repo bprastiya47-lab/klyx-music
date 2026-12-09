@@ -7,6 +7,8 @@ import {
   Car,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Disc3,
@@ -80,6 +82,14 @@ import { TrackArtwork } from './TrackArtwork';
 import { BeatMicroAura, LiveMiniWaveform } from './BeatReactiveVisuals';
 import { blockTrack, type BlockMode } from '../features/v10/songBlocker/blockerEngine';
 import { BlockTrackChoiceMenu } from '../features/v10/songBlocker/BlockTrackChoicePopover';
+import {
+  PRECISION_SPEED_STEPS,
+  clampMiniSwipeOffset,
+  computeAbLoopBarPercentages,
+  computeMiniSwipeOutcome,
+  computeNextAbLoopStep,
+  formatSpeedLabel,
+} from '../player/playbackControls';
 
 const SpectrumVisualizer = lazy(() =>
   import('./SpectrumVisualizer').then((m) => ({ default: m.SpectrumVisualizer }))
@@ -116,7 +126,7 @@ interface DynamicIslandPlayerProps {
 }
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
-const SPEED_CYCLE = [0.75, 1, 1.25, 1.5];
+const SPEED_CYCLE: readonly number[] = PRECISION_SPEED_STEPS;
 
 function readConnectionBadge(): string | null {
   if (typeof navigator === 'undefined') return null;
@@ -209,10 +219,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const [connectionBadge, setConnectionBadge] = useState<string | null>(() => readConnectionBadge());
   const [miniPopoutOpen, setMiniPopoutOpen] = useState(false);
   const [miniDismissed, setMiniDismissed] = useState(false);
+  const [speedPopoverOpen, setSpeedPopoverOpen] = useState(false);
+  const [miniSwipeX, setMiniSwipeX] = useState(0);
+  const [miniSwipeDragging, setMiniSwipeDragging] = useState(false);
+  const [heartBurstId, setHeartBurstId] = useState(0);
 
   useEffect(() => {
     setMiniDismissed(false);
   }, [player.currentTrack?.id, player.isPlaying]);
+
+  useEffect(() => {
+    if (!expanded) setSpeedPopoverOpen(false);
+  }, [expanded]);
+
   const [viewportBucket, setViewportBucket] = useState<'mobile' | 'tablet' | 'desktop'>(
     getViewportBucket
   );
@@ -226,13 +245,43 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   );
 
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
-  const miniTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const miniTouchStartRef = useRef<{ x: number; y: number; axis: 'none' | 'x' | 'y' } | null>(null);
+  const miniSwipedRef = useRef(false);
   const expandedTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const speedPopoverRef = useRef<HTMLDivElement | null>(null);
+  const heartBurstTimerRef = useRef<number | null>(null);
   const ytExpandedHostRef = useRef<HTMLDivElement | null>(null);
   const ytMobilePillHostRef = useRef<HTMLDivElement | null>(null);
   const ytDesktopPillHostRef = useRef<HTMLDivElement | null>(null);
   const ytPopoutHostRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Close precision speed popover on outside click or Escape key
+  useEffect(() => {
+    if (!speedPopoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (speedPopoverRef.current && !speedPopoverRef.current.contains(e.target as Node)) {
+        setSpeedPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSpeedPopoverOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [speedPopoverOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (heartBurstTimerRef.current !== null) {
+        window.clearTimeout(heartBurstTimerRef.current);
+      }
+    };
+  }, []);
 
   const playActionVerb = isTouchDevice ? 'Ketuk' : 'Klik';
 
@@ -466,10 +515,56 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   const cyclePlaybackSpeed = () => {
     triggerHaptic(6);
     const currentRate = player.playbackRate ?? 1;
-    const idx = SPEED_CYCLE.findIndex((r) => Math.abs(r - currentRate) < 0.05);
+    const idx = SPEED_CYCLE.findIndex((r) => Math.abs(r - currentRate) < 0.03);
     const nextRate = SPEED_CYCLE[(idx + 1) % SPEED_CYCLE.length];
     player.setPlaybackRate?.(nextRate);
   };
+
+  const handleSelectPrecisionSpeed = (rate: number) => {
+    triggerHaptic(6);
+    player.setPlaybackRate?.(rate);
+    setSpeedPopoverOpen(false);
+  };
+
+  const handleAbLoopTap = () => {
+    triggerHaptic(8);
+    const step = computeNextAbLoopStep(player.abLoop, player.currentTime, player.duration);
+    if (step.action === 'clear') {
+      player.clearAbLoop();
+    } else if (step.action === 'set-a') {
+      player.setAbPointA(step.pointASec);
+      player.setAbPointB(null);
+    } else {
+      player.setAbPointA(step.pointASec);
+      player.setAbPointB(step.pointBSec);
+    }
+  };
+
+  const triggerArtworkDoubleTapLike = () => {
+    if (!onToggleLike) return;
+    triggerHaptic(10);
+    if (!isLiked) {
+      onToggleLike(track);
+    }
+    setHeartBurstId((prev) => prev + 1);
+    if (heartBurstTimerRef.current !== null) {
+      window.clearTimeout(heartBurstTimerRef.current);
+    }
+    heartBurstTimerRef.current = window.setTimeout(() => {
+      setHeartBurstId(0);
+      heartBurstTimerRef.current = null;
+    }, 540);
+  };
+
+  const abBarGeometry = computeAbLoopBarPercentages(player.abLoop, player.duration);
+  const abLoopButtonLabel =
+    player.abLoop.enabled &&
+    player.abLoop.pointASec !== null &&
+    player.abLoop.pointBSec !== null
+      ? `A–B ${formatDuration(player.abLoop.pointASec)}–${formatDuration(player.abLoop.pointBSec)}`
+      : player.abLoop.pointASec !== null
+        ? `A ${formatDuration(player.abLoop.pointASec)} · Tandai B`
+        : 'A-B Loop';
 
   const handleShare = () => {
     triggerHaptic(8);
@@ -515,30 +610,65 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
           ? `${player.sleepTimerMinutes}m`
           : 'Sleep';
 
-  // Mini player touch gestures: swipe left/right = next/prev, swipe up = expand, swipe down = dismiss
+  // Mini player touch gestures: live horizontal swipe left/right = next/prev, up = expand, down = dismiss
   const onMiniTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
-    if (touch) miniTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    if (!touch) return;
+    miniTouchStartRef.current = { x: touch.clientX, y: touch.clientY, axis: 'none' };
+    miniSwipedRef.current = false;
+  };
+
+  const onMiniTouchMove = (e: React.TouchEvent) => {
+    const start = miniTouchStartRef.current;
+    const touch = e.touches[0];
+    if (!start || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (start.axis === 'none') {
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        start.axis = 'x';
+        setMiniSwipeDragging(true);
+      } else if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        start.axis = 'y';
+      }
+    }
+    if (start.axis === 'x') {
+      miniSwipedRef.current = true;
+      setMiniSwipeX(clampMiniSwipeOffset(dx, 76));
+    }
+  };
+
+  const resetMiniSwipe = () => {
+    miniTouchStartRef.current = null;
+    setMiniSwipeDragging(false);
+    setMiniSwipeX(0);
   };
 
   const onMiniTouchEnd = (e: React.TouchEvent) => {
     const start = miniTouchStartRef.current;
-    miniTouchStartRef.current = null;
     const touch = e.changedTouches[0];
+    resetMiniSwipe();
     if (!start || !touch) return;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
-    if (dy < -42 && Math.abs(dy) > Math.abs(dx)) {
+    const outcome = computeMiniSwipeOutcome(dx, dy, 52);
+    if (outcome === 'expand') {
+      miniSwipedRef.current = true;
       triggerHaptic(8);
       onSetExpanded(true);
-    } else if (dy > 44 && Math.abs(dy) > Math.abs(dx)) {
+    } else if (outcome === 'dismiss') {
+      miniSwipedRef.current = true;
       triggerHaptic(6);
       if (player.isPlaying) player.togglePlayPause();
       setMiniDismissed(true);
-    } else if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy)) {
+    } else if (outcome === 'next') {
+      miniSwipedRef.current = true;
       triggerHaptic(8);
-      if (dx < 0) player.nextTrack();
-      else player.prevTrack();
+      player.nextTrack();
+    } else if (outcome === 'prev') {
+      miniSwipedRef.current = true;
+      triggerHaptic(8);
+      player.prevTrack();
     }
   };
 
@@ -646,15 +776,45 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             exit={{ y: 20, opacity: 0 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             onTouchStart={onMiniTouchStart}
+            onTouchMove={onMiniTouchMove}
             onTouchEnd={onMiniTouchEnd}
+            onTouchCancel={resetMiniSwipe}
             style={{
               bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)',
               backgroundColor: 'color-mix(in srgb, var(--klyx-bg-elevated, #101312) 82%, transparent)',
-              borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.15))',
+              borderColor:
+                Math.abs(miniSwipeX) >= 44
+                  ? 'rgba(196, 241, 53, 0.48)'
+                  : 'var(--klyx-border-subtle, rgba(255,255,255,0.15))',
             }}
-            className="md:hidden fixed left-3 right-3 z-40 rounded-full backdrop-blur-2xl border shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
+            className="md:hidden fixed left-3 right-3 z-40 rounded-full backdrop-blur-2xl border shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden touch-pan-y"
           >
-            <div className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2">
+            {/* Subtle directional edge cues during horizontal track swipe */}
+            {miniSwipeX > 20 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[#C4F135] opacity-90"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </div>
+            )}
+            {miniSwipeX < -20 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[#C4F135] opacity-90"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </div>
+            )}
+            <div
+              style={{
+                transform: `translate3d(${miniSwipeX}px, 0, 0)`,
+                transition: miniSwipeDragging
+                  ? 'none'
+                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2 will-change-transform"
+            >
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
               {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
                 <div className="relative w-[56px] h-[56px] rounded-full overflow-hidden border border-[var(--takt-accent)]/45 bg-black shrink-0">
@@ -685,6 +845,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               ) : (
                 <div
                   onClick={() => {
+                    if (miniSwipedRef.current) {
+                      miniSwipedRef.current = false;
+                      return;
+                    }
                     triggerHaptic(6);
                     onSetExpanded(true);
                   }}
@@ -704,6 +868,10 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
 
               <div
                 onClick={() => {
+                  if (miniSwipedRef.current) {
+                    miniSwipedRef.current = false;
+                    return;
+                  }
                   triggerHaptic(6);
                   onSetExpanded(true);
                 }}
@@ -1195,12 +1363,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       accentColor={player.ambientColor || 'var(--klyx-accent-primary, #C4F135)'}
                     />
                     <div
-                      className="relative z-10 aspect-square w-full rounded-2xl overflow-hidden bg-[#141716] border border-white/10 shadow-2xl"
+                      className="relative z-10 aspect-square w-full rounded-2xl overflow-hidden bg-[#141716] border border-white/10 shadow-2xl select-none"
                     onDoubleClick={() => {
-                      if (onToggleLike) {
-                        triggerHaptic(10);
-                        onToggleLike(track);
-                      }
+                      triggerArtworkDoubleTapLike();
                     }}
                     onTouchStart={(e) => {
                       const touch = e.touches[0];
@@ -1220,13 +1385,32 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         return;
                       }
                       const now = Date.now();
-                      if (now - lastArtworkTapRef.current < 300 && onToggleLike) {
-                        triggerHaptic(10);
-                        onToggleLike(track);
+                      if (now - lastArtworkTapRef.current < 300) {
+                        triggerArtworkDoubleTapLike();
+                        lastArtworkTapRef.current = 0;
+                        return;
                       }
                       lastArtworkTapRef.current = now;
                     }}
                   >
+                    {/* Minimalist double-tap heart burst feedback (GPU transform/opacity only) */}
+                    <AnimatePresence>
+                      {heartBurstId > 0 && (
+                        <motion.div
+                          key={`artwork-heart-burst-${heartBurstId}`}
+                          initial={{ scale: 0.55, opacity: 0 }}
+                          animate={{ scale: [0.55, 1.16, 1], opacity: [0, 1, 0] }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+                        >
+                          <div className="w-20 h-20 rounded-full bg-[#0B0F0C]/65 backdrop-blur-md border border-[#C4F135]/40 flex items-center justify-center shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
+                            <Heart className="w-10 h-10 text-[#C4F135] fill-[#C4F135]" />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                     {!(
                       player.youtubeVideoActive &&
                       videoMode !== 'hidden' &&
@@ -1496,15 +1680,41 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </div>
                   )}
 
-                  {/* 4. Sleek Seekbar */}
-                  <div className="space-y-1.5">
+                  {/* 4. Sleek Seekbar with A-B Loop Range Highlight */}
+                  <div className="space-y-2">
                     <div className="relative h-5 flex items-center">
-                      <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
+                      <div className="relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                        {/* A-B Loop active segment highlight */}
+                        {abBarGeometry.aPct !== null && abBarGeometry.spanWidthPct > 0 && (
+                          <div
+                            aria-hidden="true"
+                            className="absolute top-0 bottom-0 bg-[#C4F135]/45"
+                            style={{
+                              left: `${abBarGeometry.aPct}%`,
+                              width: `${abBarGeometry.spanWidthPct}%`,
+                            }}
+                          />
+                        )}
                         <div
-                          className="h-full rounded-full bg-[#FFFFFF] transition-[width] duration-100 ease-linear"
+                          className="relative h-full rounded-full bg-[#FFFFFF] transition-[width] duration-100 ease-linear"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
+                      {/* Crisp A & B loop pins */}
+                      {abBarGeometry.aPct !== null && (
+                        <span
+                          aria-hidden="true"
+                          style={{ left: `${abBarGeometry.aPct}%` }}
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1.5 h-3.5 rounded-full bg-[#C4F135] shadow-[0_0_8px_rgba(196,241,53,0.65)] z-10"
+                        />
+                      )}
+                      {abBarGeometry.bPct !== null && (
+                        <span
+                          aria-hidden="true"
+                          style={{ left: `${abBarGeometry.bPct}%` }}
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1.5 h-3.5 rounded-full bg-[#C4F135] shadow-[0_0_8px_rgba(196,241,53,0.65)] z-10"
+                        />
+                      )}
                       {player.duration > 0 &&
                         trackMoments.map((m) => {
                           const pct = Math.max(0, Math.min(100, (m.positionSec / player.duration) * 100));
@@ -1533,6 +1743,99 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     <div className="flex items-center justify-between font-mono text-[11px] takt-tabular text-white/60">
                       <span>{formatDuration(player.currentTime)}</span>
                       <span>{formatDuration(player.duration)}</span>
+                    </div>
+
+                    {/* 4B. Precision Control Row: 3-Tap A-B Loop & Anchored Speed Quick-Picker Popover */}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleAbLoopTap}
+                        aria-label={
+                          player.abLoop.enabled
+                            ? 'Lepas A-B Loop'
+                            : player.abLoop.pointASec !== null
+                              ? 'Tandai titik B untuk mengulang segmen'
+                              : 'Tandai titik A untuk mulai A-B Loop'
+                        }
+                        aria-pressed={player.abLoop.pointASec !== null}
+                        className={`min-h-[40px] px-3 rounded-xl border text-[12px] font-medium takt-tabular inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          player.abLoop.enabled
+                            ? 'bg-[#C4F135]/15 border-[#C4F135]/55 text-[#C4F135]'
+                            : player.abLoop.pointASec !== null
+                              ? 'bg-white/[0.08] border-[#C4F135]/40 text-white'
+                              : 'bg-white/[0.04] border-white/[0.10] text-white/75 hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        <Repeat className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{abLoopButtonLabel}</span>
+                      </button>
+
+                      <div ref={speedPopoverRef} className="relative">
+                        <AnimatePresence>
+                          {speedPopoverOpen && (
+                            <motion.div
+                              key="precision-speed-popover"
+                              initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                              role="menu"
+                              aria-label="Pilih kecepatan putar"
+                              className="absolute bottom-full right-0 mb-2 z-40 w-[236px] rounded-2xl bg-[#101412]/96 border border-white/15 backdrop-blur-xl p-2 shadow-[0_16px_40px_rgba(0,0,0,0.75)]"
+                            >
+                              <div className="flex items-center justify-between px-2 pb-1.5 mb-1.5 border-b border-white/[0.08]">
+                                <span className="text-[11px] font-medium text-white/65">
+                                  Kecepatan Putar
+                                </span>
+                                <span className="font-mono text-[11px] takt-tabular text-[#C4F135]">
+                                  {formatSpeedLabel(player.playbackRate ?? 1)}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {PRECISION_SPEED_STEPS.map((rate) => {
+                                  const active =
+                                    Math.abs((player.playbackRate ?? 1) - rate) < 0.02;
+                                  return (
+                                    <button
+                                      key={rate}
+                                      type="button"
+                                      role="menuitemradio"
+                                      aria-checked={active}
+                                      onClick={() => handleSelectPrecisionSpeed(rate)}
+                                      className={`min-h-[38px] rounded-xl font-mono text-[12px] font-semibold takt-tabular transition-colors cursor-pointer ${
+                                        active
+                                          ? 'bg-[#C4F135] text-[#0B0F0C]'
+                                          : 'bg-white/[0.05] text-white/80 hover:bg-white/[0.12] hover:text-white'
+                                      }`}
+                                    >
+                                      {formatSpeedLabel(rate)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            setSpeedPopoverOpen((v) => !v);
+                          }}
+                          aria-label="Atur kecepatan putar"
+                          aria-expanded={speedPopoverOpen}
+                          aria-haspopup="menu"
+                          className={`min-h-[40px] px-3 rounded-xl border text-[12px] font-mono font-semibold takt-tabular inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            Math.abs((player.playbackRate ?? 1) - 1) >= 0.02 || speedPopoverOpen
+                              ? 'bg-[#C4F135]/15 border-[#C4F135]/55 text-[#C4F135]'
+                              : 'bg-white/[0.04] border-white/[0.10] text-white/75 hover:text-white hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <Gauge className="w-3.5 h-3.5 shrink-0" />
+                          <span>{formatSpeedLabel(player.playbackRate ?? 1)}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
