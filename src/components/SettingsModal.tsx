@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   BatteryCharging,
+  Check,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -98,10 +99,7 @@ import { BlockedTracksSettingsSection } from '../features/v10/songBlocker/Blocke
 import { VoiceScreenOffSettingsSection } from '../features/v10/voiceBot/VoiceScreenOffSettingsSection';
 import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import { PWAInstallButton } from './PWAInstallButton';
-import {
-  FESTIVAL_PREVIEW_OPTIONS,
-  type FestivalPreviewMode,
-} from '../utils/festivalThemes';
+import type { FestivalPreviewMode } from '../utils/festivalThemes';
 import { SecurityAndBackupSection } from '../features/v9/core/SecurityAndBackupSection';
 
 interface SettingsModalProps {
@@ -816,86 +814,104 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Tampilan, Aksesibilitas &amp; Mode Anak
                 </h3>
                 <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
-                  {/* Tema */}
-                  <div className="px-5 py-4 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <Palette className="w-4 h-4 text-white/70 shrink-0" />
-                      <div>
-                        <p className="text-sm font-medium text-white">Tema Tampilan</p>
-                        <p className="text-xs text-white/50">
-                          Pilih tampilan warna latar termasuk mode Kontras Tinggi
-                        </p>
+                  {/* Tema Permukaan & Aksen */}
+                  <div className="px-5 py-4 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Palette className="w-4 h-4 text-[#C4F135] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white tracking-tight">Permukaan &amp; Aksen</p>
+                          <p className="text-xs text-white/50">Dasar gelap obsidian dan sorotan kontrol aktif</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {ACCENT_OPTIONS.map((ac) => (
+                          <button
+                            key={ac.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              onUpdatePreferences({ accentTheme: ac.id });
+                            }}
+                            aria-label={`Aksen ${ac.label}`}
+                            className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
+                              preferences.accentTheme === ac.id
+                                ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141715] scale-105'
+                                : 'opacity-70 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: ac.dot }}
+                          />
+                        ))}
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-lg bg-[#121212]">
-                      {THEME_OPTIONS.map((tm) => (
-                        <button
-                          key={tm.id}
-                          type="button"
-                          onClick={() => onUpdatePreferences({ surfaceTheme: tm.id })}
-                          className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                            (preferences.surfaceTheme || 'warm') === tm.id
-                              ? 'bg-[#2A2A2A] text-white shadow-xs'
-                              : 'text-white/55 hover:text-white'
-                          }`}
-                        >
-                          {tm.label}
-                        </button>
-                      ))}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {THEME_OPTIONS.map((tm) => {
+                        const isSelected = (preferences.surfaceTheme || 'warm') === tm.id;
+                        const swatchBg =
+                          tm.id === 'warm'
+                            ? '#0B0F0C'
+                            : tm.id === 'amoled'
+                              ? '#000000'
+                              : tm.id === 'light'
+                                ? '#E8ECE9'
+                                : '#050505';
+                        return (
+                          <button
+                            key={tm.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              onUpdatePreferences({ surfaceTheme: tm.id });
+                            }}
+                            className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#171C19] border-[#C4F135]/70 text-white'
+                                : 'bg-[#0F1210] border-white/[0.07] text-white/65 hover:text-white hover:border-white/20'
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-md border border-white/20 shrink-0"
+                              style={{ backgroundColor: swatchBg }}
+                            />
+                            <span className="text-xs font-medium truncate">{tm.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  {/* Aksen Warna */}
-                  <div className="px-5 py-4 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-medium text-white">Aksen Warna</p>
-                      <p className="text-xs text-white/50">Warna sorotan tombol aktif</p>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      {ACCENT_OPTIONS.map((ac) => (
-                        <button
-                          key={ac.id}
-                          type="button"
-                          onClick={() => onUpdatePreferences({ accentTheme: ac.id })}
-                          aria-label={`Aksen ${ac.label}`}
-                          className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
-                            preferences.accentTheme === ac.id
-                              ? 'ring-2 ring-white ring-offset-2 ring-offset-[#181818] scale-105'
-                              : 'opacity-75 hover:opacity-100'
-                          }`}
-                          style={{ backgroundColor: ac.dot }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Tema Perayaan Full-App (Otomatis / Pilih & Pratinjau / Standar Obsidian) */}
-                  <div className="px-5 py-4 space-y-3">
-                    <div className="flex items-center justify-between gap-4">
+                  {/* Studio Tema Perayaan & Figuran Hidup (Anti-AI-Slop Swatch Atelier) */}
+                  <div className="px-5 py-4 space-y-4">
+                    <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Tema Perayaan Keseluruhan Aplikasi</p>
-                        <p className="text-xs text-white/50">
-                          Ubah palet latar, kartu, navigasi, visualizer &amp; status bar secara otomatis saat hari raya &amp; ulang tahunmu
+                        <p className="text-sm font-semibold text-white tracking-tight">
+                          Tema Perayaan &amp; Figuran Hidup
+                        </p>
+                        <p className="text-xs text-white/50 mt-0.5">
+                          Pilih tema musiman dengan palet obsidian terkurasi dan figuran hidup di seluruh layar
                         </p>
                       </div>
                       <ToggleSwitch
-                        checked={preferences.autoFestivalTheme !== false}
+                        checked={preferences.festivalLiveAnimationsEnabled !== false}
                         onChange={() =>
                           onUpdatePreferences({
-                            autoFestivalTheme: !(preferences.autoFestivalTheme !== false),
+                            festivalLiveAnimationsEnabled: !(
+                              preferences.festivalLiveAnimationsEnabled !== false
+                            ),
                           })
                         }
-                        label="Tema Perayaan Otomatis"
+                        label="Animasi Tema Hidup"
                       />
                     </div>
 
-                    {/* 4-Mode Quick Selector (Otomatis / Sampul Album / Pratinjau / Obsidian) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {/* Clean 3-Mode Bar */}
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.06]">
                       {(
                         [
                           {
-                            id: 'auto-mode',
-                            label: 'Otomatis Perayaan',
+                            id: 'auto',
+                            label: 'Otomatis',
                             active:
                               preferences.autoFestivalTheme !== false &&
                               (preferences.festivalThemePreview || 'auto') === 'auto',
@@ -906,7 +922,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }),
                           },
                           {
-                            id: 'album-dynamic-mode',
+                            id: 'album',
                             label: 'Sampul Album',
                             active: preferences.festivalThemePreview === 'album-dynamic',
                             onClick: () =>
@@ -916,27 +932,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }),
                           },
                           {
-                            id: 'preview-mode',
-                            label: 'Pratinjau Perayaan',
-                            active:
-                              (preferences.festivalThemePreview || 'auto') !== 'auto' &&
-                              preferences.festivalThemePreview !== 'album-dynamic' &&
-                              preferences.festivalThemePreview !== 'none',
-                            onClick: () =>
-                              onUpdatePreferences({
-                                autoFestivalTheme: true,
-                                festivalThemePreview:
-                                  preferences.festivalThemePreview &&
-                                  preferences.festivalThemePreview !== 'auto' &&
-                                  preferences.festivalThemePreview !== 'album-dynamic' &&
-                                  preferences.festivalThemePreview !== 'none'
-                                    ? preferences.festivalThemePreview
-                                    : 'islamic',
-                              }),
-                          },
-                          {
-                            id: 'obsidian-mode',
-                            label: 'Standar Obsidian',
+                            id: 'obsidian',
+                            label: 'Obsidian Polos',
                             active:
                               preferences.festivalThemePreview === 'none' ||
                               preferences.autoFestivalTheme === false,
@@ -955,10 +952,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             triggerHaptic(5);
                             mode.onClick();
                           }}
-                          className={`h-8 px-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          className={`h-8 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                             mode.active
-                              ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent'
-                              : 'bg-[#121212] text-white/75 border-white/10 hover:text-white'
+                              ? 'bg-[#1D241F] text-white border border-white/12'
+                              : 'text-white/55 hover:text-white'
                           }`}
                         >
                           {mode.label}
@@ -966,99 +963,214 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       ))}
                     </div>
 
-                    {/* Animasi Tema Hidup On/Off */}
-                    <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/8">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-white/90">
-                          Animasi Tema Hidup
-                        </p>
-                        <p className="text-[11px] text-white/50">
-                          Kereta Santa Natal, kembang api Tahun Baru, lentera Ramadan &amp; Imlek (otomatis jeda saat hemat baterai)
-                        </p>
-                      </div>
-                      <ToggleSwitch
-                        checked={preferences.festivalLiveAnimationsEnabled !== false}
-                        onChange={() =>
-                          onUpdatePreferences({
-                            festivalLiveAnimationsEnabled: !(
-                              preferences.festivalLiveAnimationsEnabled !== false
-                            ),
-                          })
-                        }
-                        label="Animasi Tema Hidup"
-                      />
-                    </div>
-
-                    {/* Live Theme Previewer — 1-Tap Instant Holiday Preview */}
-                    <div className="space-y-2 pt-1">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <label
-                          htmlFor="klyx-festival-preview"
-                          className="text-xs font-medium text-white/75"
-                        >
-                          Pratinjau Langsung Tema Perayaan
-                        </label>
-                        <select
-                          id="klyx-festival-preview"
-                          value={preferences.festivalThemePreview || 'auto'}
-                          onChange={(e) => {
-                            const val = e.target.value as FestivalPreviewMode;
-                            onUpdatePreferences({
-                              festivalThemePreview: val,
-                              autoFestivalTheme: val !== 'none',
-                            });
-                            if (val === 'birthday' && onSimulateBirthday) {
-                              onClose();
-                              onSimulateBirthday();
-                            }
-                          }}
-                          className="h-9 px-3 rounded-lg bg-[#121212] border border-white/15 text-xs text-white focus:outline-none focus:border-[var(--klyx-accent-primary,#C4F135)]"
-                        >
-                          {FESTIVAL_PREVIEW_OPTIONS.map((opt) => (
-                            <option key={opt.id} value={opt.id} className="bg-[#121212] text-white">
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {(
-                          [
-                            { id: 'christmas', label: 'Natal · Santa' },
-                            { id: 'new-year', label: 'Tahun Baru' },
-                            { id: 'islamic', label: 'Ramadan' },
-                            { id: 'imlek', label: 'Imlek' },
-                            { id: 'independence-id', label: '17 Agustus' },
-                            { id: 'nyepi-waisak', label: 'Nyepi & Waisak' },
-                            { id: 'birthday', label: 'Ulang Tahun' },
-                            { id: 'auto', label: 'Reset Otomatis' },
-                          ] as const
-                        ).map((preset) => {
-                          const isSelected = (preferences.festivalThemePreview || 'auto') === preset.id;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(6);
-                                onUpdatePreferences({
-                                  festivalThemePreview: preset.id,
-                                  autoFestivalTheme: true,
-                                  festivalLiveAnimationsEnabled: true,
-                                });
+                    {/* Architectural Visual Swatch Grid with Miniature Holiday Figures */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {(
+                        [
+                          {
+                            id: 'christmas' as FestivalPreviewMode,
+                            name: 'Natal',
+                            figure: 'Kereta Santa',
+                            bg: '#100B0B',
+                            surface: '#1D1412',
+                            accent: '#F5C451',
+                            secondary: '#EF4444',
+                          },
+                          {
+                            id: 'new-year' as FestivalPreviewMode,
+                            name: 'Tahun Baru',
+                            figure: 'Kembang Api',
+                            bg: '#0A0D12',
+                            surface: '#141B24',
+                            accent: '#F5C451',
+                            secondary: '#C4F135',
+                          },
+                          {
+                            id: 'islamic' as FestivalPreviewMode,
+                            name: 'Ramadan',
+                            figure: 'Lentera Fanoos',
+                            bg: '#08120E',
+                            surface: '#11221B',
+                            accent: '#F5C451',
+                            secondary: '#34D399',
+                          },
+                          {
+                            id: 'imlek' as FestivalPreviewMode,
+                            name: 'Imlek',
+                            figure: 'Lampion Emas',
+                            bg: '#14090A',
+                            surface: '#241112',
+                            accent: '#F5C451',
+                            secondary: '#DC2626',
+                          },
+                          {
+                            id: 'independence-id' as FestivalPreviewMode,
+                            name: '17 Agustus',
+                            figure: 'Umbul-Umbul',
+                            bg: '#120A0B',
+                            surface: '#201314',
+                            accent: '#EF4444',
+                            secondary: '#F8FAFC',
+                          },
+                          {
+                            id: 'nyepi-waisak' as FestivalPreviewMode,
+                            name: 'Nyepi & Waisak',
+                            figure: 'Lentera Teratai',
+                            bg: '#0E0B14',
+                            surface: '#1A1424',
+                            accent: '#FBBF24',
+                            secondary: '#C4B5FD',
+                          },
+                          {
+                            id: 'birthday' as FestivalPreviewMode,
+                            name: 'Ulang Tahun',
+                            figure: 'Balon & Konfeti',
+                            bg: '#0C100B',
+                            surface: '#171E15',
+                            accent: '#C4F135',
+                            secondary: '#F5C451',
+                          },
+                          {
+                            id: 'auto' as FestivalPreviewMode,
+                            name: 'Kalender Auto',
+                            figure: 'Ikuti Tanggal',
+                            bg: '#0B0F0C',
+                            surface: '#151C17',
+                            accent: '#C4F135',
+                            secondary: '#9BA89E',
+                          },
+                        ]
+                      ).map((swatch) => {
+                        const isSelected =
+                          preferences.autoFestivalTheme !== false &&
+                          (preferences.festivalThemePreview || 'auto') === swatch.id;
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              onUpdatePreferences({
+                                festivalThemePreview: swatch.id,
+                                autoFestivalTheme: true,
+                                festivalLiveAnimationsEnabled: true,
+                              });
+                              if (swatch.id === 'birthday' && onSimulateBirthday) {
+                                onClose();
+                                onSimulateBirthday();
+                              }
+                            }}
+                            className={`group rounded-xl overflow-hidden border text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? 'border-[#C4F135] ring-1 ring-[#C4F135]/40 bg-[#141A16]'
+                                : 'border-white/[0.08] hover:border-white/25 bg-[#0F1310]'
+                            }`}
+                          >
+                            {/* Miniature Live Palette + Vector Figure Canvas */}
+                            <div
+                              className="relative h-14 w-full overflow-hidden border-b border-white/[0.06]"
+                              style={{
+                                background: `linear-gradient(135deg, ${swatch.bg} 0%, ${swatch.surface} 100%)`,
                               }}
-                              className={`min-h-[38px] px-2.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap truncate cursor-pointer ${
-                                isSelected
-                                  ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent font-semibold'
-                                  : 'bg-[#121212] text-white/75 border-white/10 hover:text-white hover:border-white/25'
-                              }`}
                             >
-                              {preset.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                              {/* Subtle horizon accent bar */}
+                              <div
+                                className="absolute bottom-2 left-2.5 h-1 w-8 rounded-full opacity-85"
+                                style={{ backgroundColor: swatch.accent }}
+                              />
+                              <div
+                                className="absolute bottom-2 left-12 h-1 w-3.5 rounded-full opacity-55"
+                                style={{ backgroundColor: swatch.secondary }}
+                              />
+
+                              {/* Bespoke Architectural Miniature Silhouette */}
+                              <svg
+                                viewBox="0 0 64 36"
+                                className="absolute right-1.5 top-1.5 w-14 h-9 opacity-90"
+                                aria-hidden="true"
+                              >
+                                {swatch.id === 'christmas' && (
+                                  <g>
+                                    <path d="M6,26 L26,26 Q30,26 31,22" fill="none" stroke="#F5C451" strokeWidth="1.6" strokeLinecap="round" />
+                                    <path d="M9,23 L12,16 L24,18 L27,23 Z" fill="#F5C451" />
+                                    <circle cx="19" cy="14" r="2.2" fill="#FFF7DB" />
+                                    <path d="M17,12 L20,8 L22,12 Z" fill="#EF4444" />
+                                    <ellipse cx="44" cy="17" rx="5.5" ry="2.4" fill="#FFF4D6" transform="rotate(-8 44 17)" />
+                                    <circle cx="51" cy="13" r="1.4" fill="#EF4444" />
+                                    <circle cx="8" cy="10" r="1.1" fill="#FFF" opacity="0.7" />
+                                    <circle cx="32" cy="8" r="1.2" fill="#FFF" opacity="0.5" />
+                                  </g>
+                                )}
+                                {swatch.id === 'new-year' && (
+                                  <g stroke={swatch.accent} strokeWidth="1.4" strokeLinecap="round">
+                                    <line x1="38" y1="18" x2="38" y2="7" />
+                                    <line x1="38" y1="18" x2="48" y2="11" stroke={swatch.secondary} />
+                                    <line x1="38" y1="18" x2="49" y2="21" />
+                                    <line x1="38" y1="18" x2="38" y2="29" stroke={swatch.secondary} />
+                                    <line x1="38" y1="18" x2="28" y2="24" />
+                                    <line x1="38" y1="18" x2="27" y2="12" stroke={swatch.secondary} />
+                                    <circle cx="38" cy="18" r="2.2" fill="#FFF7DB" stroke="none" />
+                                  </g>
+                                )}
+                                {swatch.id === 'islamic' && (
+                                  <g>
+                                    <line x1="46" y1="0" x2="46" y2="9" stroke="#F5C451" strokeWidth="1.2" />
+                                    <path d="M46,9 L51,14 L50,24 L46,28 L42,24 L41,14 Z" fill="rgba(245,196,81,0.28)" stroke="#F5C451" strokeWidth="1.2" />
+                                    <path d="M26,8 A7,7 0 1,0 31,19 A5.5,5.5 0 1,1 26,8 Z" fill="#F5C451" />
+                                  </g>
+                                )}
+                                {swatch.id === 'imlek' && (
+                                  <g>
+                                    <line x1="44" y1="0" x2="44" y2="7" stroke="#F5C451" strokeWidth="1.3" />
+                                    <ellipse cx="44" cy="17" rx="8.5" ry="9.5" fill="rgba(220,38,38,0.75)" stroke="#F5C451" strokeWidth="1.2" />
+                                    <line x1="44" y1="26.5" x2="44" y2="33" stroke="#F5C451" strokeWidth="1.4" />
+                                  </g>
+                                )}
+                                {swatch.id === 'independence-id' && (
+                                  <g>
+                                    <path d="M8,6 Q34,15 58,7" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" />
+                                    <polygon points="14,9 24,11 19,21" fill="#EF4444" />
+                                    <polygon points="28,11 38,11 33,22" fill="#F8FAFC" />
+                                    <polygon points="42,10 52,8 47,20" fill="#EF4444" />
+                                  </g>
+                                )}
+                                {swatch.id === 'nyepi-waisak' && (
+                                  <g>
+                                    <path d="M42,8 Q46,16 42,25 Q38,16 42,8 Z" fill="#FBBF24" />
+                                    <path d="M42,25 Q33,19 30,13 Q37,17 42,25 Z M42,25 Q51,19 54,13 Q47,17 42,25 Z" fill="#C4B5FD" opacity="0.85" />
+                                  </g>
+                                )}
+                                {swatch.id === 'birthday' && (
+                                  <g>
+                                    <ellipse cx="36" cy="14" rx="5.5" ry="7" fill="rgba(196,241,53,0.45)" stroke="#C4F135" strokeWidth="1.1" />
+                                    <ellipse cx="47" cy="17" rx="5" ry="6.5" fill="rgba(245,196,81,0.45)" stroke="#F5C451" strokeWidth="1.1" />
+                                    <path d="M36,21 L35,31 M47,23.5 L48,32" stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+                                  </g>
+                                )}
+                                {swatch.id === 'auto' && (
+                                  <g stroke="#C4F135" strokeWidth="1.3" fill="none">
+                                    <rect x="33" y="8" width="18" height="18" rx="4" opacity="0.85" />
+                                    <line x1="33" y1="14" x2="51" y2="14" opacity="0.55" />
+                                    <circle cx="42" cy="20" r="2" fill="#C4F135" stroke="none" />
+                                  </g>
+                                )}
+                              </svg>
+
+                              {isSelected && (
+                                <span className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center">
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Clean 2-Line Typography Footer (Zero Pills) */}
+                            <div className="px-2.5 py-2">
+                              <p className="text-xs font-semibold text-white truncate">{swatch.name}</p>
+                              <p className="text-[10px] text-white/48 truncate">{swatch.figure}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

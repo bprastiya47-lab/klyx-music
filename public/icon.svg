@@ -1,9 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="ReFourX">
-  <rect width="512" height="512" rx="112" fill="#0B0F0C" />
-  <!-- Secondary crossing diagonal (bottom-left to top-right) in crisp off-white -->
-  <polygon points="104,408 324,104 408,104 188,408" fill="#F4F7F4" />
-  <!-- Architectural seam separation -->
-  <polygon points="94,104 198,104 418,408 314,408" fill="#0B0F0C" />
-  <!-- Primary diagonal (top-left to bottom-right) in crisp electric lime -->
-  <polygon points="104,104 188,104 408,408 324,408" fill="#C4F135" />
+  <rect width="512" height="512" rx="124" fill="#0B0F0C" />
+  <rect x="18" y="18" width="476" height="476" rx="108" stroke="#1F2C23" stroke-width="10" />
+  <!-- Architectural split acoustic turntable arcs -->
+  <path d="M120 92 A192 192 0 0 1 420 392" stroke="#243529" stroke-width="10" stroke-linecap="round" />
+  <path d="M392 420 A192 192 0 0 1 92 120" stroke="#243529" stroke-width="10" stroke-linecap="round" />
+  <!-- Twin studio acoustic wave bars -->
+  <rect x="77" y="220" width="30" height="72" rx="15" fill="#C4F135" />
+  <rect x="405" y="220" width="30" height="72" rx="15" fill="#C4F135" />
+  <!-- Sculpted platinum counter-diagonal wings -->
+  <polygon points="120,392 220,292 256,328 184,400" fill="#F4F7F4" />
+  <polygon points="256,184 328,112 392,120 292,220" fill="#F4F7F4" />
+  <!-- Primary faceted electric lime diagonal -->
+  <polygon points="120,120 184,112 392,392 328,400" fill="#C4F135" />
+  <!-- Precision central acoustic diamond core -->
+  <polygon points="256,228 284,256 256,284 228,256" fill="#0B0F0C" />
+  <polygon points="256,241 271,256 256,271 241,256" fill="#F4F7F4" />
 </svg>

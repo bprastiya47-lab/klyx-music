@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="ReFourX">
-  <polygon points="104,408 324,104 408,104 188,408" fill="currentColor" fill-opacity="0.72" />
-  <polygon points="104,104 188,104 408,408 324,408" fill="currentColor" />
+  <rect x="77" y="220" width="30" height="72" rx="15" fill="currentColor" fill-opacity="0.8" />
+  <rect x="405" y="220" width="30" height="72" rx="15" fill="currentColor" fill-opacity="0.8" />
+  <polygon points="120,392 220,292 256,328 184,400" fill="currentColor" fill-opacity="0.72" />
+  <polygon points="256,184 328,112 392,120 292,220" fill="currentColor" fill-opacity="0.72" />
+  <polygon points="120,120 184,112 392,392 328,400" fill="currentColor" />
 </svg>

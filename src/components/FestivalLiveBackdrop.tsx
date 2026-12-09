@@ -161,22 +161,22 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
       <div
         aria-hidden="true"
         data-festival-live-backdrop={themeId}
-        className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none"
+        className="pointer-events-none fixed inset-0 z-[45] overflow-hidden select-none"
       >
-        {/* CHRISTMAS: Santa Sleigh + Reindeer arc every 25s, parallax snow, warm-gold fairy lights */}
+        {/* CHRISTMAS: Santa Sleigh + 3 Reindeer arc every 25s, parallax snow, warm-gold fairy lights */}
         {themeId === 'christmas' && (
           <>
             {/* Top warm-gold fairy lights garland */}
             <svg
               viewBox="0 0 1200 44"
               preserveAspectRatio="none"
-              className="absolute top-0 left-0 w-full h-11 opacity-55"
+              className="absolute top-0 left-0 w-full h-11 opacity-80"
             >
               <path
                 d="M0,4 Q150,28 300,8 T600,10 T900,10 T1200,4"
                 fill="none"
-                stroke="rgba(245, 196, 81, 0.34)"
-                strokeWidth="1.2"
+                stroke="rgba(245, 196, 81, 0.45)"
+                strokeWidth="1.3"
               />
               {FAIRY_BULBS.map((pct, i) => {
                 const x = (pct / 100) * 1200;
@@ -184,93 +184,104 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
                 const color = i % 3 === 0 ? '#F5C451' : i % 3 === 1 ? '#FFF4CC' : '#34D399';
                 return (
                   <g key={`bulb-${i}`} className="rfx-twinkle" style={{ animationDelay: `${i * 0.35}s` }}>
-                    <circle cx={x} cy={y} r="6" fill={color} opacity="0.2" />
-                    <circle cx={x} cy={y} r="2.2" fill={color} opacity="0.88" />
+                    <circle cx={x} cy={y} r="7" fill={color} opacity="0.28" />
+                    <circle cx={x} cy={y} r="2.6" fill={color} opacity="0.96" />
                   </g>
                 );
               })}
             </svg>
 
-            {/* Santa Sleigh & Reindeer silhouette gliding smoothly across top sky every 25s */}
-            <div className="rfx-santa-flight absolute top-[6vh] left-0 w-[240px] sm:w-[290px] h-16 opacity-85">
-              <svg viewBox="0 0 320 72" className="w-full h-full overflow-visible">
+            {/* Santa Sleigh & 3 Reindeer silhouette gliding visibly across upper sky every 25s */}
+            <div
+              className="rfx-santa-flight absolute top-[7vh] left-0 w-[270px] sm:w-[350px] h-20 opacity-95 drop-shadow-[0_2px_12px_rgba(245,196,81,0.4)]"
+              style={{ animationDelay: '-2.2s' }}
+            >
+              <svg viewBox="0 0 360 76" className="w-full h-full overflow-visible">
                 <defs>
                   <linearGradient id="rfx-sleigh-gold" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#F5C451" stopOpacity="0.1" />
-                    <stop offset="55%" stopColor="#F5C451" stopOpacity="0.72" />
-                    <stop offset="100%" stopColor="#FFF7DB" stopOpacity="0.96" />
+                    <stop offset="0%" stopColor="#F5C451" stopOpacity="0.08" />
+                    <stop offset="55%" stopColor="#F5C451" stopOpacity="0.82" />
+                    <stop offset="100%" stopColor="#FFF7DB" stopOpacity="1" />
                   </linearGradient>
                 </defs>
                 {/* Stardust trail behind sleigh */}
                 <path
-                  d="M0,44 Q62,38 118,43"
+                  d="M0,46 Q56,39 108,44"
                   fill="none"
                   stroke="url(#rfx-sleigh-gold)"
-                  strokeWidth="2"
+                  strokeWidth="2.4"
                   strokeDasharray="4 6"
-                  opacity="0.75"
+                  opacity="0.88"
                 />
-                {[18, 38, 58, 78, 96].map((sx, idx) => (
+                {[14, 34, 54, 74, 92].map((sx, idx) => (
                   <circle
                     key={`sd-${idx}`}
                     cx={sx}
-                    cy={42 + (idx % 2 === 0 ? -5 : 4)}
-                    r={idx % 2 === 0 ? 1.8 : 1.2}
+                    cy={43 + (idx % 2 === 0 ? -5 : 4)}
+                    r={idx % 2 === 0 ? 2.1 : 1.4}
                     fill={idx % 2 === 0 ? '#FFF7DB' : '#F5C451'}
                     className="rfx-twinkle"
                     style={{ animationDelay: `${idx * 0.25}s` }}
                   />
                 ))}
                 {/* Sleigh + Santa silhouette */}
-                <g fill="#F8E7B9" opacity="0.92">
+                <g fill="#FFF2CC" opacity="0.96">
                   {/* Runners */}
                   <path
-                    d="M114,48 L168,48 Q177,48 180,41"
+                    d="M106,50 L164,50 Q174,50 177,42"
                     fill="none"
                     stroke="#F5C451"
-                    strokeWidth="2.1"
+                    strokeWidth="2.4"
                     strokeLinecap="round"
                   />
+                  <path d="M122,49 L124,44 M152,49 L154,44" stroke="#F5C451" strokeWidth="1.8" />
                   {/* Sleigh body */}
-                  <path d="M119,43 L123,29 Q130,36 146,36 L165,33 L172,43 Z" />
-                  {/* Gift sack & Santa */}
-                  <circle cx="132" cy="27" r="6" opacity="0.88" />
-                  <circle cx="148" cy="24" r="4.5" />
-                  <path d="M144,20 L150,14 L152,20 Z" fill="#F5C451" />
+                  <path d="M111,44 L116,28 Q124,36 142,36 L162,33 L169,44 Z" fill="#F5C451" />
+                  {/* Gift sack */}
+                  <circle cx="126" cy="27" r="6.5" fill="#F8E7B9" />
+                  {/* Santa body + crimson hat */}
+                  <circle cx="144" cy="25" r="4.8" fill="#FFF7DB" />
+                  <path d="M139,21 L146,13 L149,21 Z" fill="#EF4444" />
+                  <circle cx="146.5" cy="13" r="1.6" fill="#FFFFFF" />
                   {/* Reins */}
                   <path
-                    d="M154,28 Q190,34 218,31 M168,35 Q214,38 266,28"
+                    d="M150,29 Q198,35 236,30 M165,36 Q230,39 306,27"
                     fill="none"
-                    stroke="rgba(245, 196, 81, 0.55)"
-                    strokeWidth="1"
+                    stroke="rgba(245, 196, 81, 0.7)"
+                    strokeWidth="1.1"
                   />
                 </g>
-                {/* Pair of leaping Reindeer silhouettes */}
-                {[212, 262].map((rx, idx) => (
+                {/* Trio of leaping Reindeer silhouettes */}
+                {[200, 248, 296].map((rx, idx) => (
                   <g
                     key={`reindeer-${idx}`}
-                    transform={`translate(${rx}, ${idx === 0 ? 22 : 18})`}
+                    transform={`translate(${rx}, ${idx === 0 ? 24 : idx === 1 ? 20 : 17})`}
                     fill="#FFF4D6"
-                    opacity={idx === 0 ? 0.85 : 0.95}
+                    opacity={idx === 2 ? 0.98 : 0.9}
                   >
-                    <ellipse cx="14" cy="14" rx="10" ry="4.5" transform="rotate(-8 14 14)" />
-                    <path d="M21,11 L26,4 L31,5 L27,10 Z" />
+                    <ellipse cx="14" cy="14" rx="10.5" ry="4.6" transform="rotate(-8 14 14)" />
+                    <path d="M21,11 L26,4 L31.5,5 L27.5,10 Z" />
                     {/* Antlers */}
                     <path
                       d="M25,4 L22,-2 M25,4 L27,-2 M23,0 L20,0"
                       stroke="#F5C451"
-                      strokeWidth="1.2"
+                      strokeWidth="1.3"
                       strokeLinecap="round"
                     />
                     {/* Leaping legs */}
                     <path
                       d="M7,16 L1,24 M11,17 L8,25 M19,15 L26,22 M22,14 L30,19"
                       stroke="#FFF4D6"
-                      strokeWidth="1.6"
+                      strokeWidth="1.7"
                       strokeLinecap="round"
                     />
-                    {/* Warm glowing lead nose */}
-                    {idx === 1 && <circle cx="31.5" cy="5.5" r="1.8" fill="#F87171" />}
+                    {/* Glowing lead Rudolph nose */}
+                    {idx === 2 && (
+                      <>
+                        <circle cx="32" cy="5.5" r="4.5" fill="#EF4444" opacity="0.35" />
+                        <circle cx="32" cy="5.5" r="2.1" fill="#F87171" />
+                      </>
+                    )}
                   </g>
                 ))}
               </svg>
@@ -370,45 +381,49 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
               { left: '16%', cord: 56, scale: 0.78, delay: '1.2s' },
               { right: '8%', cord: 40, scale: 0.96, delay: '0.6s' },
             ].map((lantern, idx) => (
-              <div
-                key={`fanoos-${idx}`}
-                className="rfx-lantern-sway absolute top-0 origin-top opacity-65"
-                style={{
-                  left: lantern.left,
-                  right: lantern.right,
-                  animationDelay: lantern.delay,
-                  transform: `scale(${lantern.scale})`,
-                }}
-              >
-                <svg width="42" height={lantern.cord + 56} viewBox={`0 0 42 ${lantern.cord + 56}`}>
-                  <line
-                    x1="21"
-                    y1="0"
-                    x2="21"
-                    y2={lantern.cord}
-                    stroke="rgba(245, 196, 81, 0.55)"
-                    strokeWidth="1.2"
-                  />
-                  <g transform={`translate(0, ${lantern.cord})`}>
-                    <path
-                      d="M21,2 L27,10 L30,28 L24,44 L18,44 L12,28 L15,10 Z"
-                      fill="rgba(245, 196, 81, 0.16)"
-                      stroke="#F5C451"
-                      strokeWidth="1.2"
+                <div
+                  key={`fanoos-${idx}`}
+                  className="rfx-lantern-sway absolute top-0 origin-top opacity-85 drop-shadow-[0_4px_12px_rgba(245,196,81,0.3)]"
+                  style={{
+                    left: lantern.left,
+                    right: lantern.right,
+                    animationDelay: lantern.delay,
+                  }}
+                >
+                  <svg
+                    width={Math.round(44 * lantern.scale)}
+                    height={Math.round((lantern.cord + 56) * lantern.scale)}
+                    viewBox={`0 0 42 ${lantern.cord + 56}`}
+                  >
+                    <line
+                      x1="21"
+                      y1="0"
+                      x2="21"
+                      y2={lantern.cord}
+                      stroke="rgba(245, 196, 81, 0.72)"
+                      strokeWidth="1.3"
                     />
-                    <ellipse cx="21" cy="24" rx="5" ry="9" fill="#F5C451" opacity="0.45" />
-                    <path d="M16,44 L26,44 L21,50 Z" fill="#F5C451" opacity="0.7" />
-                  </g>
-                </svg>
-              </div>
-            ))}
-            {/* Subtle golden crescent moon top-right */}
-            <div className="rfx-twinkle absolute top-7 right-[18%] opacity-45">
-              <svg width="34" height="34" viewBox="0 0 36 36">
+                    <g transform={`translate(0, ${lantern.cord})`}>
+                      <path
+                        d="M21,2 L27,10 L30,28 L24,44 L18,44 L12,28 L15,10 Z"
+                        fill="rgba(245, 196, 81, 0.24)"
+                        stroke="#F5C451"
+                        strokeWidth="1.4"
+                      />
+                      <ellipse cx="21" cy="24" rx="5.5" ry="9.5" fill="#F5C451" opacity="0.62" />
+                      <path d="M16,44 L26,44 L21,50 Z" fill="#F5C451" opacity="0.85" />
+                    </g>
+                  </svg>
+                </div>
+              ))}
+            {/* Glowing golden crescent moon top-right */}
+            <div className="rfx-twinkle absolute top-8 right-[18%] opacity-80 drop-shadow-[0_0_12px_rgba(245,196,81,0.45)]">
+              <svg width="42" height="42" viewBox="0 0 36 36">
                 <path
                   d="M23,5 A13,13 0 1,0 31,24 A10,10 0 1,1 23,5 Z"
                   fill="#F5C451"
                 />
+                <circle cx="27" cy="11" r="1.8" fill="#FFF7DB" />
               </svg>
             </div>
             {/* Slow rising warm starlight motes */}
@@ -438,20 +453,20 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
             ].map((item, idx) => (
               <div
                 key={`imlek-l-${idx}`}
-                className={`rfx-lantern-sway absolute top-0 ${item.side} origin-top opacity-70`}
+                className={`rfx-lantern-sway absolute top-0 ${item.side} origin-top opacity-88 drop-shadow-[0_4px_14px_rgba(239,68,68,0.38)]`}
                 style={{ animationDelay: item.delay }}
               >
-                <svg width="48" height="96" viewBox="0 0 48 96">
-                  <line x1="24" y1="0" x2="24" y2="20" stroke="#F5C451" strokeWidth="1.4" />
+                <svg width="52" height="102" viewBox="0 0 48 96">
+                  <line x1="24" y1="0" x2="24" y2="20" stroke="#F5C451" strokeWidth="1.5" />
                   <rect x="17" y="18" width="14" height="5" rx="1.5" fill="#F5C451" />
                   <ellipse
                     cx="24"
                     cy="44"
                     rx="18"
                     ry="21"
-                    fill="rgba(220, 38, 38, 0.42)"
+                    fill="rgba(220, 38, 38, 0.62)"
                     stroke="#F5C451"
-                    strokeWidth="1.2"
+                    strokeWidth="1.4"
                   />
                   <ellipse
                     cx="24"
@@ -459,12 +474,12 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
                     rx="9"
                     ry="20"
                     fill="none"
-                    stroke="rgba(245, 196, 81, 0.55)"
-                    strokeWidth="1"
+                    stroke="rgba(245, 196, 81, 0.72)"
+                    strokeWidth="1.1"
                   />
                   <rect x="18" y="64" width="12" height="4" rx="1" fill="#F5C451" />
-                  <line x1="24" y1="68" x2="24" y2="90" stroke="#F5C451" strokeWidth="1.5" />
-                  <circle cx="24" cy="74" r="2.2" fill="#EF4444" />
+                  <line x1="24" y1="68" x2="24" y2="90" stroke="#F5C451" strokeWidth="1.6" />
+                  <circle cx="24" cy="74" r="2.4" fill="#EF4444" />
                 </svg>
               </div>
             ))}
@@ -492,13 +507,13 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
             <svg
               viewBox="0 0 1200 54"
               preserveAspectRatio="none"
-              className="rfx-bunting-wave absolute top-0 left-0 w-full h-12 opacity-60"
+              className="rfx-bunting-wave absolute top-0 left-0 w-full h-12 opacity-80"
             >
               <path
                 d="M0,4 Q300,26 600,8 T1200,6"
                 fill="none"
-                stroke="rgba(255,255,255,0.28)"
-                strokeWidth="1.2"
+                stroke="rgba(255,255,255,0.42)"
+                strokeWidth="1.4"
               />
               {Array.from({ length: 14 }).map((_, i) => {
                 const x = 40 + i * 84;
@@ -506,8 +521,8 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
                 return (
                   <polygon
                     key={`pennant-${i}`}
-                    points={`${x},10 ${x + 32},12 ${x + 16},34`}
-                    fill={isRed ? 'rgba(239, 68, 68, 0.65)' : 'rgba(255, 255, 255, 0.55)'}
+                    points={`${x},10 ${x + 32},12 ${x + 16},36`}
+                    fill={isRed ? 'rgba(239, 68, 68, 0.85)' : 'rgba(255, 255, 255, 0.78)'}
                   />
                 );
               })}
@@ -518,9 +533,9 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
                 className="rfx-petal-drift absolute top-0 rounded-[2px]"
                 style={{
                   left: `${leftPct}%`,
-                  width: '6px',
-                  height: '4px',
-                  backgroundColor: i % 2 === 0 ? 'rgba(239, 68, 68, 0.55)' : 'rgba(255, 255, 255, 0.52)',
+                  width: '7px',
+                  height: '4.5px',
+                  backgroundColor: i % 2 === 0 ? 'rgba(239, 68, 68, 0.78)' : 'rgba(255, 255, 255, 0.75)',
                   ['--rfx-dur' as string]: `${11 + (i % 3) * 2.5}s`,
                   ['--rfx-delay' as string]: `${-(i * 1.6)}s`,
                   ['--rfx-dx' as string]: `${i % 2 === 0 ? 30 : -28}px`,
@@ -536,22 +551,22 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
             {[12, 31, 56, 78, 89].map((leftPct, i) => (
               <div
                 key={`lotus-${i}`}
-                className="rfx-mote-rise absolute bottom-0 opacity-60"
+                className="rfx-mote-rise absolute bottom-0 opacity-85 drop-shadow-[0_0_10px_rgba(251,191,36,0.4)]"
                 style={{
                   left: `${leftPct}%`,
                   ['--rfx-dur' as string]: `${16 + (i % 3) * 3.5}s`,
                   ['--rfx-delay' as string]: `${-(i * 3.2)}s`,
                 }}
               >
-                <svg width="26" height="24" viewBox="0 0 28 24">
-                  <ellipse cx="14" cy="14" rx="11" ry="6" fill="rgba(251, 191, 36, 0.16)" />
+                <svg width="34" height="30" viewBox="0 0 28 24">
+                  <ellipse cx="14" cy="14" rx="11" ry="6" fill="rgba(251, 191, 36, 0.25)" />
                   <path
                     d="M14,4 Q18,10 14,17 Q10,10 14,4 Z"
-                    fill="rgba(251, 191, 36, 0.55)"
+                    fill="rgba(251, 191, 36, 0.85)"
                   />
                   <path
                     d="M14,17 Q7,12 5,7 Q11,11 14,17 Z M14,17 Q21,12 23,7 Q17,11 14,17 Z"
-                    fill="rgba(196, 181, 253, 0.45)"
+                    fill="rgba(196, 181, 253, 0.72)"
                   />
                 </svg>
               </div>
@@ -565,24 +580,24 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
             {[10, 26, 74, 88].map((leftPct, i) => (
               <div
                 key={`bday-b-${i}`}
-                className="rfx-mote-rise absolute bottom-0 opacity-45"
+                className="rfx-mote-rise absolute bottom-0 opacity-75"
                 style={{
                   left: `${leftPct}%`,
                   ['--rfx-dur' as string]: `${14 + (i % 2) * 3.5}s`,
                   ['--rfx-delay' as string]: `${-(i * 3.1)}s`,
                 }}
               >
-                <svg width="24" height="44" viewBox="0 0 24 44">
+                <svg width="28" height="50" viewBox="0 0 24 44">
                   <ellipse
                     cx="12"
                     cy="14"
                     rx="9"
                     ry="11"
-                    fill={i % 2 === 0 ? 'rgba(196, 241, 53, 0.36)' : 'rgba(245, 196, 81, 0.38)'}
+                    fill={i % 2 === 0 ? 'rgba(196, 241, 53, 0.5)' : 'rgba(245, 196, 81, 0.52)'}
                     stroke={i % 2 === 0 ? '#C4F135' : '#F5C451'}
-                    strokeWidth="1"
+                    strokeWidth="1.2"
                   />
-                  <path d="M12,25 Q10,33 13,42" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+                  <path d="M12,25 Q10,33 13,42" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" />
                 </svg>
               </div>
             ))}

@@ -93,7 +93,7 @@ export function saveVoiceTtsEnabled(enabled: boolean): void {
 
 export function loadAutoListenFollowUpEnabled(): boolean {
   const raw = readSafeStorage(VOICE_AUTOLISTEN_STORAGE_KEY);
-  return raw === null ? true : raw !== '0';
+  return raw === '1';
 }
 
 export function saveAutoListenFollowUpEnabled(enabled: boolean): void {

@@ -7,7 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
@@ -20,7 +25,7 @@ import __TAKT_PACKAGE__.TaktPlaybackStore;
 
 /**
  * Shared event-driven helper for all ReFourX Android home-screen widgets.
- * Handles safe 128px thumbnail decoding, aura tinting, immutable PendingIntents,
+ * Handles rounded 128px thumbnail decoding, aura accent parsing, immutable PendingIntents,
  * and cross-widget refresh broadcasts with zero background polling.
  */
 public final class ReFourXWidgetHelper {
@@ -137,9 +142,37 @@ public final class ReFourXWidgetHelper {
     public static void bindCoverArt(RemoteViews views, int imageViewId, String base64Thumb) {
         Bitmap bmp = decodeThumbnailSafe(base64Thumb);
         if (bmp != null) {
-            views.setImageViewBitmap(imageViewId, bmp);
+            Bitmap rounded = toRoundedBitmap(bmp, 0.22f);
+            views.setImageViewBitmap(imageViewId, rounded != null ? rounded : bmp);
         } else {
             views.setImageViewResource(imageViewId, R.drawable.ic_launcher_foreground);
+        }
+    }
+
+    /**
+     * Rounds album cover corners cleanly across all Android versions (API 21..35)
+     * since RemoteViews ImageView does not clip square bitmaps to drawable corners automatically.
+     */
+    public static Bitmap toRoundedBitmap(Bitmap src, float cornerRatio) {
+        if (src == null || src.getWidth() <= 0 || src.getHeight() <= 0) return null;
+        try {
+            int size = Math.min(src.getWidth(), src.getHeight());
+            int xOff = (src.getWidth() - size) / 2;
+            int yOff = (src.getHeight() - size) / 2;
+            Bitmap squared = (xOff == 0 && yOff == 0)
+                ? src
+                : Bitmap.createBitmap(src, xOff, yOff, size, size);
+
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setShader(new BitmapShader(squared, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            float radius = size * Math.max(0.05f, Math.min(0.5f, cornerRatio));
+            canvas.drawRoundRect(new RectF(0f, 0f, size, size), radius, radius, paint);
+            return out;
+        } catch (Throwable t) {
+            Log.w(TAG, "Rounded widget cover bitmap skipped", t);
+            return src;
         }
     }
 
@@ -156,7 +189,7 @@ public final class ReFourXWidgetHelper {
                 return null;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
         } catch (Throwable t) {
             Log.w(TAG, "Widget thumbnail decode skipped", t);

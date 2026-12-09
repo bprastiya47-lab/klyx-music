@@ -2872,9 +2872,11 @@ export default function App() {
             );
             return;
           }
+          setCurhatCompanion(null);
           const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
             const top = safe[0];
+            player.setVoiceAudioDucking(false);
             await player.playTrack(top, safe);
             await speakAndRestore(
               buildVoiceConfirmationText(intent.type, intent.language, {
@@ -2898,84 +2900,94 @@ export default function App() {
             intent.language,
             intent.curhatCategory
           );
+          const isEmotionalCurhat =
+            reply.category === 'heartbreak' ||
+            reply.category === 'burnout' ||
+            reply.category === 'lonely' ||
+            reply.category === 'motivation' ||
+            reply.category === 'in_love';
+
           setCurhatCompanion({
             active: true,
             userMessage: userMsg,
             reply,
             therapyTracks: [],
-            isSearchingTherapy: true,
+            isSearchingTherapy: isEmotionalCurhat,
           });
 
-          // Speak warm empathetic reply immediately while resolving 5 deduplicated healing/therapy tracks in parallel
+          // Speak warm reply immediately; only curate & auto-play therapy queue for genuine emotional curhat
           const ttsPromise = speakAndRestore(reply.ttsText, {
             moodLabel: reply.moodLabel,
             category: reply.category,
           });
-          const rawCollected: Track[] = [];
-          const seenIds = new Set<string>();
 
-          for (const q of reply.therapyQueries) {
-            if (rawCollected.length >= 12) break;
-            try {
-              const res = await searchFullCatalog(q, 'all', {
-                limit: 8,
-                regionCode: preferences.regionCode,
-                language: preferences.language,
-              });
-              for (const tr of res.tracks) {
-                if (!seenIds.has(tr.id)) {
-                  seenIds.add(tr.id);
-                  rawCollected.push(tr);
+          let therapyQueue: Track[] = [];
+          if (isEmotionalCurhat) {
+            const rawCollected: Track[] = [];
+            const seenIds = new Set<string>();
+
+            for (const q of reply.therapyQueries) {
+              if (rawCollected.length >= 12) break;
+              try {
+                const res = await searchFullCatalog(q, 'all', {
+                  limit: 8,
+                  regionCode: preferences.regionCode,
+                  language: preferences.language,
+                });
+                for (const tr of res.tracks) {
+                  if (!seenIds.has(tr.id)) {
+                    seenIds.add(tr.id);
+                    rawCollected.push(tr);
+                  }
                 }
-              }
-            } catch {
-              // Continue with next therapy query or offline fallback
-            }
-          }
-
-          let therapyQueue = buildVoiceDeduplicatedQueue(rawCollected, {
-            query: reply.therapyQueries[0] || userMsg,
-            maxResults: 5,
-          });
-
-          if (therapyQueue.length < 5) {
-            const localFallback = filterBlockedTracks([
-              ...recentlyPlayed,
-              ...shelves.flatMap((s) => s.tracks),
-            ]);
-            const merged = [...therapyQueue];
-            const existingIds = new Set(merged.map((t) => t.id));
-            for (const tr of localFallback) {
-              if (!existingIds.has(tr.id)) {
-                existingIds.add(tr.id);
-                merged.push(tr);
-                if (merged.length >= 5) break;
+              } catch {
+                // Continue with next therapy query or offline fallback
               }
             }
-            therapyQueue = merged.slice(0, 5);
-          }
 
-          setCurhatCompanion((prev) =>
-            prev && prev.active
-              ? {
-                  ...prev,
-                  therapyTracks: therapyQueue,
-                  isSearchingTherapy: false,
+            therapyQueue = buildVoiceDeduplicatedQueue(rawCollected, {
+              query: reply.therapyQueries[0] || userMsg,
+              maxResults: 5,
+            });
+
+            if (therapyQueue.length < 5) {
+              const localFallback = filterBlockedTracks([
+                ...recentlyPlayed,
+                ...shelves.flatMap((s) => s.tracks),
+              ]);
+              const merged = [...therapyQueue];
+              const existingIds = new Set(merged.map((t) => t.id));
+              for (const tr of localFallback) {
+                if (!existingIds.has(tr.id)) {
+                  existingIds.add(tr.id);
+                  merged.push(tr);
+                  if (merged.length >= 5) break;
                 }
-              : prev
-          );
+              }
+              therapyQueue = merged.slice(0, 5);
+            }
+
+            setCurhatCompanion((prev) =>
+              prev && prev.active
+                ? {
+                    ...prev,
+                    therapyTracks: therapyQueue,
+                    isSearchingTherapy: false,
+                  }
+                : prev
+            );
+          }
 
           await ttsPromise;
-          const isLightChatOnly =
-            reply.category === 'greeting' ||
-            reply.category === 'jokes' ||
-            reply.category === 'light_advice';
-          if (therapyQueue.length > 0 && (!isLightChatOnly || !player.isPlaying)) {
+          if (isEmotionalCurhat && therapyQueue.length > 0) {
+            player.setVoiceAudioDucking(false);
             await player.playTrack(therapyQueue[0], therapyQueue);
           }
 
-          // Auto-Listen Follow-Up 5s countdown during curhat (ON by default, toggleable in drawer)
-          startAutoListenFollowUpCountdown(intent.language);
+          // Only run 5s auto-listen countdown if user explicitly enabled Auto-Dengar AND during emotional curhat
+          if (isEmotionalCurhat && autoListenFollowUpRef.current) {
+            startAutoListenFollowUpCountdown(intent.language);
+          }
           return;
         }
         default: {

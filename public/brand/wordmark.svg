@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 48" fill="none" role="img" aria-label="ReFourX">
   <text x="4" y="36" fill="#F4F7F4" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.035em">ReFour</text>
-  <polygon points="196,40 227,8 239,8 208,40" fill="#F4F7F4" />
-  <polygon points="196,8 208,8 239,40 227,40" fill="#C4F135" />
+  <polygon points="196,40 212,24 217,29 207,40.5" fill="#F4F7F4" />
+  <polygon points="218,19 228,7.5 239,8 223,24" fill="#F4F7F4" />
+  <polygon points="196,8 207,7.5 239,40 228,40.5" fill="#C4F135" />
+  <polygon points="217.5,21 220.5,24 217.5,27 214.5,24" fill="#0B0F0C" />
 </svg>

@@ -617,22 +617,26 @@ button:active:not(:disabled) {
 
 @keyframes rfx-santa-arc {
   0% {
-    transform: translate3d(-26vw, 4vh, 0) rotate(-4deg) scale(0.92);
+    transform: translate3d(-24vw, 3vh, 0) rotate(-3deg) scale(0.94);
     opacity: 0;
   }
-  8% {
-    opacity: 0.9;
+  5% {
+    opacity: 0.96;
   }
-  32% {
-    transform: translate3d(38vw, -2vh, 0) rotate(1deg) scale(1);
-    opacity: 0.95;
+  42% {
+    transform: translate3d(42vw, -2vh, 0) rotate(1deg) scale(1.02);
+    opacity: 1;
   }
-  62% {
-    transform: translate3d(108vw, 3vh, 0) rotate(4deg) scale(0.92);
+  78% {
+    transform: translate3d(104vw, 2vh, 0) rotate(3deg) scale(0.94);
+    opacity: 0.92;
+  }
+  84% {
+    transform: translate3d(114vw, 3vh, 0) rotate(4deg) scale(0.92);
     opacity: 0;
   }
   100% {
-    transform: translate3d(108vw, 3vh, 0) rotate(4deg) scale(0.92);
+    transform: translate3d(114vw, 3vh, 0) rotate(4deg) scale(0.92);
     opacity: 0;
   }
 }
@@ -648,10 +652,10 @@ button:active:not(:disabled) {
     opacity: 0;
   }
   12% {
-    opacity: 0.8;
+    opacity: 0.88;
   }
   88% {
-    opacity: 0.65;
+    opacity: 0.72;
   }
   100% {
     transform: translate3d(var(--rfx-dx, 20px), 104vh, 0);
@@ -666,8 +670,8 @@ button:active:not(:disabled) {
 
 @keyframes rfx-twinkle-pulse {
   0%, 100% {
-    opacity: 0.35;
-    transform: scale(0.88);
+    opacity: 0.45;
+    transform: scale(0.9);
   }
   50% {
     opacity: 1;
@@ -685,16 +689,16 @@ button:active:not(:disabled) {
     transform: scale(0.18);
     opacity: 0;
   }
-  12% {
-    transform: scale(0.95);
-    opacity: 0.72;
+  14% {
+    transform: scale(1);
+    opacity: 0.9;
   }
-  34% {
-    transform: scale(1.18) translate3d(0, 12px, 0);
+  40% {
+    transform: scale(1.2) translate3d(0, 12px, 0);
     opacity: 0;
   }
   100% {
-    transform: scale(1.18) translate3d(0, 12px, 0);
+    transform: scale(1.2) translate3d(0, 12px, 0);
     opacity: 0;
   }
 }

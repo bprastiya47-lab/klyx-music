@@ -537,7 +537,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className={`max-h-[620px] max-w-full w-auto h-auto object-contain rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
+        className={`max-h-full max-w-full w-auto h-auto object-contain rounded-xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] border border-white/[0.12] touch-none ${
           brushMode !== 'off' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
         }`}
       />
@@ -2140,7 +2140,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ReFourX Studio Pro Max"
-      className="fixed inset-0 z-[92] bg-[#090909] text-[var(--takt-text)] flex flex-col pt-safe pb-safe overflow-hidden select-none"
+      className="fixed inset-0 z-[92] w-full h-[100dvh] min-h-[100dvh] bg-[#070908] text-[var(--takt-text)] flex flex-col pt-safe overflow-hidden select-none"
     >
       {/* Hidden looping video source for Video Story backgrounds */}
       {videoUrl && (
@@ -2207,14 +2207,14 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         </div>
       </header>
 
-      {/* 2-COLUMN STUDIO WORKSPACE (Desktop: Left 360px Sidebar + Enlarged Center Stage; Mobile: Stage Top + Scrollable Controls Below) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] overflow-y-auto lg:overflow-hidden">
-        {/* RIGHT / TOP: ENLARGED CENTER PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
-        <section className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-4 lg:p-6 bg-[#060606] min-w-0 lg:h-full lg:overflow-hidden gap-3">
-          {/* Large Hero Preview Canvas */}
+      {/* FULL-BLEED 2-COLUMN STUDIO WORKSPACE (Desktop: Left 360px Sidebar + Full-Height Stage; Mobile: Full-Bleed Hero Stage + Scrollable Controls) */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[360px_1fr] overflow-y-auto lg:overflow-hidden">
+        {/* RIGHT / TOP: FULL-VIEWPORT PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
+        <section className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-2 sm:p-3 lg:p-5 bg-[#060606] min-w-0 min-h-[72dvh] lg:min-h-0 lg:h-full lg:overflow-hidden gap-2.5">
+          {/* Full-Height Hero Preview Canvas */}
           <div
             ref={previewHostRef}
-            className="relative h-[56vh] lg:h-[64vh] max-h-[620px] min-h-[320px] w-full flex items-center justify-center overflow-hidden"
+            className="relative flex-1 min-h-[54dvh] lg:min-h-0 w-full flex items-center justify-center overflow-hidden"
           >
             {/* Brush Mode Floating Pill */}
             {brushMode !== 'off' && (
@@ -2455,8 +2455,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           </div>
         </section>
 
-        {/* LEFT CONTROL SIDEBAR (Desktop: 360px scrollable column; Mobile: scrollable control sheet below stage) */}
-        <aside className="order-2 lg:order-1 w-full lg:w-[360px] border-t lg:border-t-0 lg:border-r border-white/10 bg-[#0B0D0C] flex flex-col lg:h-full lg:overflow-y-auto p-4 space-y-4 no-scrollbar">
+        {/* LEFT CONTROL SIDEBAR (Desktop: 360px scrollable column; Mobile: full-width control sheet below stage) */}
+        <aside className="order-2 lg:order-1 w-full lg:w-[360px] border-t lg:border-t-0 lg:border-r border-white/10 bg-[#0B0D0C] flex flex-col lg:h-full lg:overflow-y-auto px-4 pt-4 pb-[max(env(safe-area-inset-bottom),20px)] space-y-4 no-scrollbar">
           {/* 1. Active Song Picker & Camera Switcher */}
           <div className="space-y-2">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">

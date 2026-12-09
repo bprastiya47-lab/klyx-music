@@ -24,9 +24,9 @@ interface ReFourXMarkProps {
 }
 
 /**
- * ReFourX Minimal Geometric "X" Mark:
- * Architectural crossing diagonals on matte obsidian (#0B0F0C) with crisp electric lime (#C4F135)
- * primary beam and crisp off-white (#F4F7F4) secondary beam — zero blurry neon glow.
+ * ReFourX "Obsidian Acoustic Prism X" Brand Mark:
+ * Architectural notched interlocking X monogram framed by twin studio acoustic wave bars
+ * and a precision core diamond in electric lime (#C4F135) + platinum (#F4F7F4) on obsidian (#0B0F0C).
  */
 export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
   size = 26,
@@ -35,6 +35,7 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
 }) => {
   const lime = monochrome ? 'currentColor' : REFOURX_ACCENT_HEX;
   const white = monochrome ? 'currentColor' : REFOURX_WHITE_HEX;
+  const ringStroke = monochrome ? 'currentColor' : '#243128';
 
   if (size <= 18) {
     return (
@@ -46,8 +47,11 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <polygon points="2.5,13.5 10.2,2.5 13.5,2.5 5.8,13.5" fill={white} fillOpacity={monochrome ? 0.65 : 1} />
-        <polygon points="2.5,2.5 5.8,2.5 13.5,13.5 10.2,13.5" fill={lime} />
+        <polygon points="3,12.5 6.8,8.7 8,9.9 5.3,12.7" fill={white} fillOpacity={monochrome ? 0.65 : 1} />
+        <polygon points="8,6.1 10.7,3.3 13,3.5 9.2,7.3" fill={white} fillOpacity={monochrome ? 0.65 : 1} />
+        <polygon points="3,3.5 5.3,3.3 13,12.5 10.7,12.7" fill={lime} />
+        <rect x="1.2" y="6.6" width="1.3" height="2.8" rx="0.65" fill={lime} fillOpacity={monochrome ? 0.75 : 0.9} />
+        <rect x="13.5" y="6.6" width="1.3" height="2.8" rx="0.65" fill={lime} fillOpacity={monochrome ? 0.75 : 0.9} />
       </svg>
     );
   }
@@ -56,17 +60,54 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox="0 0 64 64"
       fill="none"
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      {/* Secondary diagonal (bottom-left -> top-right) */}
-      <polygon points="5,27 20.5,5 27,5 11.5,27" fill={white} fillOpacity={monochrome ? 0.65 : 1} />
-      {/* Subtle obsidian seam cut when full-color */}
-      {!monochrome && <polygon points="4.1,5 12.4,5 27.9,27 19.6,27" fill={REFOURX_OBSIDIAN_HEX} />}
-      {/* Primary diagonal (top-left -> bottom-right) in crisp electric lime */}
-      <polygon points="5,5 11.5,5 27,27 20.5,27" fill={lime} />
+      {/* Precision obsidian squircle frame */}
+      {!monochrome && (
+        <>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill={REFOURX_OBSIDIAN_HEX} />
+          <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke={ringStroke} strokeWidth="1.5" />
+          {/* Split architectural acoustic ring arcs */}
+          <path
+            d="M15 11.5 A24 24 0 0 1 52.5 49"
+            stroke="#1F2C23"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M49 52.5 A24 24 0 0 1 11.5 15"
+            stroke="#1F2C23"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+
+      {/* Twin studio acoustic meter ticks flanking the waist */}
+      <rect x="9.5" y="27.5" width="3.8" height="9" rx="1.9" fill={lime} fillOpacity={monochrome ? 0.7 : 0.92} />
+      <rect x="50.7" y="27.5" width="3.8" height="9" rx="1.9" fill={lime} fillOpacity={monochrome ? 0.7 : 0.92} />
+
+      {/* Split platinum counter-diagonal wings (bottom-left & top-right) */}
+      <polygon
+        points="15,49 27.5,36.5 32,41 23,50"
+        fill={white}
+        fillOpacity={monochrome ? 0.68 : 1}
+      />
+      <polygon
+        points="32,23 41,14 49,15 36.5,27.5"
+        fill={white}
+        fillOpacity={monochrome ? 0.68 : 1}
+      />
+
+      {/* Sculpted electric lime primary prism beam */}
+      <polygon points="15,15 23,14 49,49 41,50" fill={lime} />
+
+      {/* Precision central acoustic diamond core */}
+      {!monochrome && <polygon points="32,28.5 35.5,32 32,35.5 28.5,32" fill={REFOURX_OBSIDIAN_HEX} />}
+      <polygon points="32,30.1 33.9,32 32,33.9 30.1,32" fill={monochrome ? 'currentColor' : REFOURX_WHITE_HEX} />
     </svg>
   );
 };
@@ -79,8 +120,7 @@ interface ReFourXGlyphXProps {
 }
 
 /**
- * Standalone Minimal Geometric "X" Glyph for ReFourX SplashIntro & Wordmark:
- * Crisp electric lime (#C4F135) top-left->bottom-right beam over matte obsidian seam and white crossing beam.
+ * Standalone Sculpted Acoustic Prism "X" Glyph for ReFourX SplashIntro & Wordmark.
  */
 export const ReFourXGlyphX: React.FC<ReFourXGlyphXProps> = ({
   height = 24,
@@ -102,9 +142,14 @@ export const ReFourXGlyphX: React.FC<ReFourXGlyphXProps> = ({
       className={`shrink-0 ${className}`}
       style={style}
     >
-      <polygon points="6,41 34,7 45,7 17,41" fill={white} fillOpacity={monochrome ? 0.68 : 1} />
-      {!monochrome && <polygon points="4.5,7 18.5,7 46.5,41 32.5,41" fill={REFOURX_OBSIDIAN_HEX} />}
-      <polygon points="6,7 17,7 45,41 34,41" fill={lime} />
+      {/* Split platinum counter-diagonal wings */}
+      <polygon points="7,41 21,27 25.5,31.5 16.5,41.5" fill={white} fillOpacity={monochrome ? 0.68 : 1} />
+      <polygon points="26.5,16.5 35.5,6.5 45,7 31,21" fill={white} fillOpacity={monochrome ? 0.68 : 1} />
+      {/* Primary faceted electric lime diagonal */}
+      <polygon points="7,7 16.5,6.5 45,41 35.5,41.5" fill={lime} />
+      {/* Precision obsidian core notch + platinum acoustic node */}
+      {!monochrome && <polygon points="26,20.5 29.5,24 26,27.5 22.5,24" fill={REFOURX_OBSIDIAN_HEX} />}
+      <polygon points="26,22.2 27.8,24 26,25.8 24.2,24" fill={monochrome ? 'currentColor' : REFOURX_WHITE_HEX} />
     </svg>
   );
 };
@@ -146,7 +191,7 @@ interface ReFourXWordmarkProps {
 }
 
 /**
- * Complete ReFourX Wordmark: crisp geometric "ReFour" + two-tone minimal geometric "X".
+ * Complete ReFourX Wordmark: crisp geometric "ReFour" + sculpted acoustic prism "X".
  */
 export const ReFourXWordmark: React.FC<ReFourXWordmarkProps> = ({
   height = 22,
@@ -178,7 +223,7 @@ export const ReFourXLogo: React.FC<ReFourXLogoProps> = ({
   className = '',
 }) => {
   const resolvedSize = size ?? (compact ? 'sm' : 'md');
-  const markSize = resolvedSize === 'lg' ? 38 : resolvedSize === 'md' ? 26 : 20;
+  const markSize = resolvedSize === 'lg' ? 38 : resolvedSize === 'md' ? 28 : 22;
   const wordmarkHeight = resolvedSize === 'lg' ? 30 : resolvedSize === 'md' ? 21 : 17;
 
   return (

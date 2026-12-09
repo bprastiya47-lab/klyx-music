@@ -5,7 +5,36 @@
     android:layout_height="match_parent"
     android:background="@drawable/refourx_widget_bg_obsidian"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="2dp"
+        android:paddingRight="2dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:letterSpacing="0.14"
+            android:maxLines="1"
+            android:text="REFOURX"
+            android:textColor="#FFC4F135"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="Akses Cepat"
+            android:textColor="#889BA89E"
+            android:textSize="10sp" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -23,23 +52,23 @@
             android:background="@drawable/refourx_widget_tile_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="8dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="Lagu Favorit"
                 android:src="@drawable/ic_widget_heart" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Favorit"
                 android:textColor="#FFF4F7F5"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -53,23 +82,23 @@
             android:background="@drawable/refourx_widget_tile_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="8dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="Mix Santai"
                 android:src="@drawable/ic_widget_mood_chill" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Mix Santai"
                 android:textColor="#FFF4F7F5"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -90,23 +119,23 @@
             android:background="@drawable/refourx_widget_tile_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="8dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="Mode Fokus"
                 android:src="@drawable/ic_widget_mood_focus" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Mode Fokus"
                 android:textColor="#FFF4F7F5"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -120,23 +149,23 @@
             android:background="@drawable/refourx_widget_mic_x_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="8dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="Panggil Bot X"
                 android:src="@drawable/ic_widget_mic_x" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Panggil X"
                 android:textColor="#FF0B0F0C"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

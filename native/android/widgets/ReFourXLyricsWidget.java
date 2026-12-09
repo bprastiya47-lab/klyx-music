@@ -11,8 +11,8 @@ import __TAKT_PACKAGE__.TaktPlaybackStore;
 
 /**
  * Widget 2 — ReFourX Live Lyrics & Aura (4x2).
- * Displays 2-3 synchronized lyric lines (prev / active / next) updated strictly on stanza changes
- * over a subtle dynamic aura tinted by the current track's album artwork or celebration palette.
+ * Displays 2-3 synchronized lyric lines (prev / active / next) alongside a sleek dynamic accent bar
+ * over an obsidian glass rounded card with rounded album artwork and hero playback controls.
  */
 public class ReFourXLyricsWidget extends AppWidgetProvider {
 
@@ -33,9 +33,9 @@ public class ReFourXLyricsWidget extends AppWidgetProvider {
     ) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_refourx_lyrics);
 
-        // Apply subtle album/theme aura tint to root background tint on API 31+ safely via backgroundColor fallback
-        int auraColor = ReFourXWidgetHelper.buildSoftAuraTintColor(state.auraRgb, state.accentHex);
-        views.setInt(R.id.widget_lyrics_aura_strip, "setBackgroundColor", auraColor);
+        // Paint sleek vertical accent bar with vibrant album/theme color while keeping outer rounded obsidian card clean
+        int accentColor = ReFourXWidgetHelper.parseSafeColor(state.accentHex, Color.rgb(196, 241, 53));
+        views.setInt(R.id.widget_lyrics_aura_strip, "setBackgroundColor", accentColor);
 
         views.setTextViewText(R.id.widget_lyrics_track, state.title + " • " + state.artist);
         ReFourXWidgetHelper.bindCoverArt(views, R.id.widget_lyrics_cover, state.artworkThumbnailBase64);
@@ -48,10 +48,7 @@ public class ReFourXLyricsWidget extends AppWidgetProvider {
                 state.prevLyricLine != null && !state.prevLyricLine.trim().isEmpty() ? View.VISIBLE : View.GONE
             );
             views.setTextViewText(R.id.widget_lyrics_active, state.activeLyricLine);
-            views.setTextColor(
-                R.id.widget_lyrics_active,
-                ReFourXWidgetHelper.parseSafeColor(state.accentHex, Color.rgb(196, 241, 53))
-            );
+            views.setTextColor(R.id.widget_lyrics_active, accentColor);
             views.setTextViewText(R.id.widget_lyrics_next, state.nextLyricLine);
             views.setViewVisibility(
                 R.id.widget_lyrics_next,
@@ -63,13 +60,13 @@ public class ReFourXLyricsWidget extends AppWidgetProvider {
                 R.id.widget_lyrics_active,
                 state.isPlaying ? "Lirik sinkron tampil otomatis saat tersedia" : "Ketuk Play untuk memulai musik ReFourX"
             );
-            views.setTextColor(R.id.widget_lyrics_active, Color.rgb(241, 245, 242));
+            views.setTextColor(R.id.widget_lyrics_active, Color.rgb(244, 247, 244));
             views.setViewVisibility(R.id.widget_lyrics_next, View.GONE);
         }
 
         views.setImageViewResource(
             R.id.widget_lyrics_play_pause,
-            state.isPlaying ? R.drawable.ic_widget_pause : R.drawable.ic_widget_play
+            state.isPlaying ? R.drawable.ic_widget_pause_dark : R.drawable.ic_widget_play_dark
         );
 
         views.setOnClickPendingIntent(
