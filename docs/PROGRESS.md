@@ -334,3 +334,7 @@ pm run build PASS • uild:server PASS |
 - **Live Listening Insights & Kartu Statistik PNG 9:16**: Mode Statistik Live 100% on-device di `WrappedStoryModal.tsx` (`src/services/listeningInsights.ts`) menampilkan Total Menit Dengar, Top 5 Lagu, Top 5 Artis, grafik batang 24 jam Dark Obsidian Jam Dengar Paling Aktif, dan tombol Simpan Kartu Statistik (PNG) 9:16 Story + Bagikan Story.
 - **GitHub Actions CI**: Verifikasi & pengerasan sintaks YAML `.github/workflows/build-installers.yml` (pemicu `push` branch `main`/`master` & tags `v*` + `workflow_dispatch`, tanpa `paths-ignore`, rilis otomatis v12.0, invarian WinGet tetap terjaga).
 - **Verifikasi**: `build:ico`, `check:brand`, `tsc --noEmit`, `vitest run` (60 file / 396 tes lulus), `android:check`, `security:smoke`, `npm run build`, `npm run build:server`, serta `compile_applet` & `lint_applet` semuanya 0 error.
+
+## Hotfix Android CI — GoogleIdTokenParsingException javac interop (2026-12-09)
+- Memperbaiki error kompilasi Gradle `:app:compileDebugJavaWithJavac` pada `native/android/TaktPlayerPlugin.java` (`exception GoogleIdTokenParsingException is never thrown in body of corresponding try statement`) dengan menangani `GoogleIdTokenParsingException` melalui `instanceof` di dalam `catch (Throwable t)` karena `GoogleIdTokenCredential.createFrom` dari library Kotlin `googleid:1.1.1` tidak mendeklarasikan `@Throws`.
+- Menambahkan uji regresi pada `src/services/__tests__/v121PlaybackInsightsAndCi.test.ts`; `npm run android:check`, Vitest, `compile_applet`, dan `lint_applet` lulus 0 error.

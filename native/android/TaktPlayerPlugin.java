@@ -1957,12 +1957,14 @@ public class TaktPlayerPlugin extends Plugin {
                                 } else {
                                     call.reject("UNAVAILABLE", "Jenis kredensial Google tidak dikenali.");
                                 }
-                            } catch (GoogleIdTokenParsingException parseErr) {
-                                Log.w(TAG, "Failed to parse GoogleIdTokenCredential", parseErr);
-                                call.reject("CREDENTIAL_ERROR", "Gagal memproses token akun Google.");
                             } catch (Throwable t) {
-                                Log.w(TAG, "Unexpected CredentialManager result error", t);
-                                call.reject("CREDENTIAL_ERROR", t.getMessage() != null ? t.getMessage() : "Gagal masuk dengan Google.");
+                                if (t instanceof GoogleIdTokenParsingException) {
+                                    Log.w(TAG, "Failed to parse GoogleIdTokenCredential", t);
+                                    call.reject("CREDENTIAL_ERROR", "Gagal memproses token akun Google.");
+                                } else {
+                                    Log.w(TAG, "Unexpected CredentialManager result error", t);
+                                    call.reject("CREDENTIAL_ERROR", t.getMessage() != null ? t.getMessage() : "Gagal masuk dengan Google.");
+                                }
                             }
                         }
 
