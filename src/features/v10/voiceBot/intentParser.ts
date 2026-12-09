@@ -10,10 +10,16 @@ export type VoiceIntentType =
   | 'play'
   | 'volume_up'
   | 'volume_down'
+  | 'volume_set'
   | 'volume_mute'
+  | 'set_speed'
+  | 'toggle_shuffle'
+  | 'cycle_repeat'
   | 'like'
   | 'block'
   | 'identify_current'
+  | 'whats_next'
+  | 'tell_time'
   | 'play_song'
   | 'search'
   | 'play_playlist'
@@ -39,6 +45,8 @@ export interface ParsedVoiceIntent {
   targetPlaylistName?: string;
   sleepMinutes?: number | 'end-of-track' | null;
   lyricsAction?: 'open' | 'close' | 'toggle';
+  volumePercent?: number;
+  playbackRate?: number;
   moodKey?: 'santai' | 'semangat' | 'fokus' | 'galau' | 'tidur' | 'pesta';
   moodQuery?: string;
   curhatCategory?: CurhatCategory;
@@ -118,6 +126,15 @@ function cleanTargetQuery(raw: string): string {
     .trim();
 }
 
+function stripPoliteFillers(lower: string): string {
+  return lower
+    .replace(/^(?:tolong|coba|bisa|boleh|mohon|please|can\s+you|could\s+you)\s+/i, '')
+    .replace(/\s+(?:dong|ya|yah|nih|deh|aja|saja|sih|sebentar|dulu|sekarang|now|please|pls|bro|bang|kak|guys)$/i, '')
+    .replace(/\s+(?:dong|ya|yah|nih|deh|aja|saja|sih|sebentar|dulu)$/i, '')
+    .replace(/[.?!,]+$/g, '')
+    .trim();
+}
+
 /**
  * Deterministic bilingual Indonesian + English intent parser for hands-free assistant "X".
  * Supports instant offline playback/blocker controls and online search/playlist/mood requests.
@@ -128,6 +145,7 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
   const { hadWakeWord, rest } = stripWakeWord(trimmed);
   const cmd = rest.replace(/\s+/g, ' ').trim();
   const lower = cmd.toLowerCase();
+  const core = stripPoliteFillers(lower);
 
   const base = {
     language,
@@ -147,65 +165,128 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
   // 1. Block current song + duplicates & skip
   if (
     /^(?:blokir(?:\s+lagu(?:\s+ini)?)?|block(?:\s+this)?\s+song|block\s+track|jangan\s+putar\s+lagu\s+ini|jangan\s+putar\s+lagi)$/i.test(
-      lower
+      core
     ) ||
-    /\b(?:blokir\s+lagu|block\s+this\s+song)\b/i.test(lower)
+    /\b(?:blokir\s+lagu|block\s+this\s+song|jangan\s+putar\s+lagu\s+ini)\b/i.test(lower)
   ) {
     return { ...base, type: 'block', isOfflineCapable: true };
   }
 
   // 2. Identify currently playing song
   if (
-    /\b(?:ini\s+lagu\s+apa|lagu\s+apa\s+ini|judul\s+lagu\s+ini|siapa\s+penyanyi(?:nya)?|what\s+song\s+is\s+this|what'?s\s+playing|what\s+is\s+playing|who\s+sings\s+this)\b/i.test(
+    /\b(?:ini\s+lagu\s+apa|lagu\s+apa\s+ini|judul\s+lagu(?:\s+ini)?|lagu\s+yang\s+lagi\s+diputar|siapa\s+penyanyi(?:nya)?|what\s+song\s+is\s+this|what'?s\s+playing|what\s+is\s+playing|who\s+sings\s+this)\b/i.test(
       lower
     )
   ) {
     return { ...base, type: 'identify_current', isOfflineCapable: true };
   }
 
-  // 3. Favorite / Like current song
+  // 2b. What's next in queue ("lagu selanjutnya apa", "antrean berikutnya apa", "what's next")
   if (
-    /^(?:favorit(?:kan)?(?:\s+lagu(?:\s+ini)?)?|suka(?:i)?(?:\s+lagu(?:\s+ini)?)?|like(?:\s+this\s+song)?|favorite(?:\s+this\s+song)?|tambah(?:kan)?\s+ke\s+favorit)$/i.test(
+    /\b(?:lagu\s+(?:selanjutnya|berikutnya)\s+apa|apa\s+lagu\s+(?:selanjutnya|berikutnya)|antrean\s+(?:berikutnya|selanjutnya)|what'?s\s+next|what\s+is\s+next|next\s+up\s+in\s+queue)\b/i.test(
       lower
     )
+  ) {
+    return { ...base, type: 'whats_next', isOfflineCapable: true };
+  }
+
+  // 2c. Real local clock / date query ("jam berapa sekarang", "hari ini hari apa", "what time is it")
+  if (
+    /\b(?:jam\s+berapa(?:\s+sekarang)?|sekarang\s+jam\s+berapa|hari\s+ini\s+hari\s+apa|tanggal\s+berapa(?:\s+hari\s+ini)?|what\s+time\s+is\s+it|what'?s\s+the\s+time|what\s+day\s+is\s+(?:it|today)|what'?s\s+the\s+date)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'tell_time', isOfflineCapable: true };
+  }
+
+  // 3. Favorite / Like current song
+  if (
+    /^(?:favorit(?:kan)?(?:\s+lagu(?:\s+ini)?)?|suka(?:i)?(?:\s+lagu(?:\s+ini)?)?|like(?:\s+this\s+song)?|favorite(?:\s+this\s+song)?|tambah(?:kan)?\s+ke\s+favorit|simpan\s+(?:ke\s+)?favorit)$/i.test(
+      core
+    ) ||
+    /\b(?:suka\s+banget\s+(?:sama\s+)?lagu\s+ini|masukin\s+favorit|tambahin\s+ke\s+favorit)\b/i.test(lower)
   ) {
     return { ...base, type: 'like', isOfflineCapable: true };
   }
 
-  // 4. Volume controls
+  // 4. Volume controls (exact percent, mute, up, down)
   if (
-    /\b(?:mute|unmute|bisukan|matikan\s+suara|senyap)\b/i.test(lower)
+    /\b(?:mute|unmute|bisukan|matikan\s+suara|senyap|nyalakan\s+suara)\b/i.test(lower)
   ) {
     return { ...base, type: 'volume_mute', isOfflineCapable: true };
   }
+  const volSetMatch = lower.match(
+    /\b(?:volume|suara)\s+(?:ke\s+|di\s+|jadi\s+|to\s+)?(?:(\d{1,3})\s*(?:%|persen|percent)?|(setengah|half|penuh|maksimal|max|full))\b/i
+  );
+  if (volSetMatch) {
+    let pct = 50;
+    if (volSetMatch[1]) {
+      pct = Math.max(0, Math.min(100, Number(volSetMatch[1])));
+    } else if (/penuh|maksimal|max|full/i.test(volSetMatch[2] || '')) {
+      pct = 100;
+    }
+    return { ...base, type: 'volume_set', volumePercent: pct, isOfflineCapable: true };
+  }
   if (
-    /\b(?:volume\s+(?:naik|up|tinggi|tambah|besar)|naikkan\s+volume|besarkan\s+(?:volume|suara)|keraskan(?:\s+suara)?|louder|turn\s+(?:it\s+)?up)\b/i.test(
+    /\b(?:volume\s+(?:naik|up|tinggi|tambah|besar|gedein)|naik(?:in|kan)\s+(?:volume|suara)|besar(?:in|kan)\s+(?:volume|suara)|gede(?:in|kan)\s+(?:volume|suara)|keras(?:in|kan)(?:\s+suara)?|kenceng(?:in|kan)(?:\s+(?:volume|suara))?|kencang(?:in|kan)(?:\s+(?:volume|suara))?|lebih\s+keras|louder|turn\s+(?:it\s+)?up)\b/i.test(
       lower
     )
   ) {
     return { ...base, type: 'volume_up', isOfflineCapable: true };
   }
   if (
-    /\b(?:volume\s+(?:turun|down|rendah|kurang|kecil)|turunkan\s+volume|kecilkan\s+(?:volume|suara)|pelankan(?:\s+suara)?|quieter|softer|turn\s+(?:it\s+)?down)\b/i.test(
+    /\b(?:volume\s+(?:turun|down|rendah|kurang|kecil|kecilin)|turun(?:in|kan)\s+(?:volume|suara)|kecil(?:in|kan)\s+(?:volume|suara)|pelan(?:in|kan)(?:\s+(?:volume|suara))?|agak\s+pelan\s+suara|quieter|softer|turn\s+(?:it\s+)?down)\b/i.test(
       lower
     )
   ) {
     return { ...base, type: 'volume_down', isOfflineCapable: true };
   }
 
+  // 4b. Playback speed control ("kecepatan 1.25", "speed 1.5", "kecepatan normal")
+  const speedMatch = lower.match(
+    /\b(?:kecepatan|speed|playback\s+speed|kecepatan\s+putar)\s+(?:ke\s+|jadi\s+|to\s+)?(?:(normal|standar|biasa|1x)|(0\.\d{1,2}|1(?:\.\d{1,2})?)x?)\b/i
+  );
+  if (speedMatch) {
+    const rate = speedMatch[1]
+      ? 1
+      : Math.max(0.75, Math.min(1.5, Number(speedMatch[2] || '1')));
+    return {
+      ...base,
+      type: 'set_speed',
+      playbackRate: Number.isFinite(rate) ? rate : 1,
+      isOfflineCapable: true,
+    };
+  }
+
+  // 4c. Shuffle & Repeat mode toggles
+  if (
+    /\b(?:(?:nyalain|nyalakan|aktifkan|matikan|toggle)?\s*(?:mode\s+)?(?:shuffle|acak(?:\s+lagu)?)|acak\s+antrean)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'toggle_shuffle', isOfflineCapable: true };
+  }
+  if (
+    /\b(?:(?:nyalain|nyalakan|aktifkan|matikan|ganti)?\s*(?:mode\s+)?(?:repeat|loop(?:\s+lagu)?)|ulang\s+terus(?:\s+lagu\s+ini)?)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'cycle_repeat', isOfflineCapable: true };
+  }
+
   // 5. Repeat / Restart current song
   if (
-    /^(?:ulang(?:\s+lagu(?:\s+ini)?)?|ulangi(?:\s+lagu)?|dari\s+awal|repeat(?:\s+song)?|restart(?:\s+song)?|play\s+again)$/i.test(
-      lower
+    /^(?:ulang(?:i|in)?(?:\s+lagu(?:\s+ini)?)?(?:\s+dari\s+awal)?|putar\s+(?:ulang|lagi)(?:\s+dari\s+awal)?|dari\s+awal|repeat(?:\s+song)?|restart(?:\s+song)?|play\s+again)$/i.test(
+      core
     )
   ) {
     return { ...base, type: 'repeat_track', isOfflineCapable: true };
   }
 
-  // 6. Next / Skip track
+  // 6. Next / Skip track (supports natural phrasing like "ganti lagu dong", "skip lagu ini", "next aja")
   if (
-    /^(?:next(?:\s+song|\s+track)?|lanjut(?:\s+lagu)?|berikutnya|lagu\s+berikutnya|lagu\s+selanjutnya|selanjutnya|lewati(?:\s+lagu(?:\s+ini)?)?|skip(?:\s+song|\s+track)?)$/i.test(
-      lower
+    /^(?:next(?:\s+song|\s+track)?|lanjut(?:\s+lagu)?|berikutnya|lagu\s+berikutnya|lagu\s+selanjutnya|selanjutnya|lewati(?:\s+lagu(?:\s+ini)?)?|skip(?:\s+(?:this\s+)?(?:song|track)|(?:\s+lagu(?:\s+ini)?))?|ganti\s+lagu|ganti\s+ke\s+lagu\s+(?:berikutnya|selanjutnya))$/i.test(
+      core
     )
   ) {
     return { ...base, type: 'next', isOfflineCapable: true };
@@ -213,15 +294,19 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
 
   // 7. Previous track
   if (
-    /^(?:prev|previous(?:\s+song|\s+track)?|sebelumnya|lagu\s+sebelumnya|back|kembali|putar\s+sebelumnya)$/i.test(
-      lower
+    /^(?:prev|previous(?:\s+song|\s+track)?|sebelumnya|lagu\s+sebelumnya|back|kembali(?:\s+ke\s+lagu\s+sebelumnya)?|putar\s+sebelumnya|balik\s+ke\s+lagu\s+(?:tadi|sebelumnya))$/i.test(
+      core
     )
   ) {
     return { ...base, type: 'prev', isOfflineCapable: true };
   }
 
-  // 8. Pause / Stop
-  if (/^(?:pause|berhenti|jeda|stop|hentikan(?:\s+musik|\s+lagu)?)$/i.test(lower)) {
+  // 8. Pause / Stop (supports "berhenti dulu", "matiin lagunya", "pause sebentar")
+  if (
+    /^(?:pause(?:\s+(?:the\s+)?(?:music|song|track))?|berhenti(?:\s+musik|\s+lagu)?|jeda(?:\s+musik|\s+lagu)?|stop(?:\s+(?:the\s+)?(?:music|song|track))?|henti(?:kan)?(?:\s+musik|\s+lagu)?|mati(?:in|kan)\s+(?:musik(?:nya)?|lagu(?:nya)?)|diam(?:\s+dulu)?)$/i.test(
+      core
+    )
+  ) {
     return { ...base, type: 'pause', isOfflineCapable: true };
   }
 
@@ -395,8 +480,12 @@ export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
     }
   }
 
-  // 13. Plain Play / Resume (offline)
-  if (/^(?:play|putar|lanjutkan|resume|mulai|putar\s+lagu|play\s+music)$/i.test(lower)) {
+  // 13. Plain Play / Resume (offline, supports "lanjutin lagunya", "nyalain musiknya", "mulai lagi")
+  if (
+    /^(?:play|putar|lanjut(?:kan|in)?(?:\s+(?:lagi|lagu(?:nya)?|musik(?:nya)?))?|resume(?:\s+(?:music|song))?|mulai(?:\s+(?:lagi|lagu(?:nya)?|musik(?:nya)?))?|putar\s+lagu|play\s+music|nyala(?:in|kan)\s+(?:lagu(?:nya)?|musik(?:nya)?))$/i.test(
+      core
+    )
+  ) {
     return { ...base, type: 'play', isOfflineCapable: true };
   }
 

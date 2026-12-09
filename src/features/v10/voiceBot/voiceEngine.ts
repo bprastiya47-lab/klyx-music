@@ -320,32 +320,47 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
         callbacks.onDuckAudio(true);
         callbacks.onTranscript(clean, isFinal);
 
-        if (parsed.type === 'wake_only') {
-          if (isFinal) {
-            // Wake-word alone ("Hai X" / "Hello X") -> open Companion Drawer, greet naturally, then auto-listen
-            stopRecognitionSafe();
-            activeSession = true;
-            sessionGen += 1;
-            const myGen = sessionGen;
-            void handleParsedIntent(parsed, myGen);
-          }
-          return;
+        if (activeSilenceTimer !== null) {
+          window.clearTimeout(activeSilenceTimer);
+          activeSilenceTimer = null;
         }
 
-        if (isFinal) {
+        const commitStandby = () => {
           stopRecognitionSafe();
           activeSession = true;
           sessionGen += 1;
           const myGen = sessionGen;
           void handleParsedIntent(parsed, myGen);
+        };
+
+        if (isFinal) {
+          commitStandby();
+          return;
+        }
+
+        // Fast-settle crisp wake + offline command (e.g. "Hello X skip", "Hai X pause") without waiting 2s for browser isFinal
+        const isFastStandbyCommand =
+          parsed.type !== 'wake_only' &&
+          parsed.type !== 'curhat' &&
+          parsed.type !== 'play_song' &&
+          parsed.type !== 'search' &&
+          parsed.isOfflineCapable;
+        if (isFastStandbyCommand) {
+          activeSilenceTimer = window.setTimeout(() => {
+            if (disposed || activeSession) return;
+            commitStandby();
+          }, 480);
         }
         return;
       }
 
-      // Active listening mode
+      // Active listening mode: ignore single-character accidental mic pops unless explicit wake "x"
+      if (clean.length < 2 && clean.toLowerCase() !== 'x') return;
+
       callbacks.onTranscript(clean, isFinal);
       if (activeSilenceTimer !== null) {
         window.clearTimeout(activeSilenceTimer);
+        activeSilenceTimer = null;
       }
 
       if (isFinal) {
@@ -354,14 +369,21 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
         const myGen = sessionGen;
         void handleParsedIntent(parsed, myGen);
       } else {
-        // Fallback settle if browser delays final flag
+        // Snappy settle: 480ms for crisp transport controls, 850ms for natural queries/chat (down from sluggish 1800ms)
+        const preview = parseVoiceIntent(clean);
+        const isInstantTransport =
+          preview.isOfflineCapable &&
+          preview.type !== 'curhat' &&
+          preview.type !== 'unknown' &&
+          preview.type !== 'wake_only';
+        const settleMs = isInstantTransport ? 480 : 850;
         const myGen = sessionGen;
         activeSilenceTimer = window.setTimeout(() => {
           if (!activeSession || disposed || myGen !== sessionGen) return;
           stopRecognitionSafe();
           const parsed = parseVoiceIntent(clean);
           void handleParsedIntent(parsed, myGen);
-        }, 1800);
+        }, settleMs);
       }
     };
 

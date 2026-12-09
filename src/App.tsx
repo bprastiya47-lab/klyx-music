@@ -2666,6 +2666,16 @@ export default function App() {
           );
           return;
         }
+        case 'volume_set': {
+          const pct = Math.max(0, Math.min(100, intent.volumePercent ?? 50));
+          player.setVolume(Math.round(pct) / 100);
+          await speakAndRestore(
+            buildVoiceConfirmationText('volume_set', intent.language, {
+              volumePercent: Math.round(pct),
+            })
+          );
+          return;
+        }
         case 'volume_mute': {
           const willMute = player.volume > 0.01;
           if (willMute) {
@@ -2676,6 +2686,35 @@ export default function App() {
           }
           await speakAndRestore(
             buildVoiceConfirmationText('volume_mute', intent.language, { muted: willMute })
+          );
+          return;
+        }
+        case 'set_speed': {
+          const rate = Math.max(0.75, Math.min(1.5, intent.playbackRate ?? 1));
+          player.setPlaybackRate(rate);
+          await speakAndRestore(
+            buildVoiceConfirmationText('set_speed', intent.language, { playbackRate: rate })
+          );
+          return;
+        }
+        case 'toggle_shuffle': {
+          const nextShuffle = !player.shuffle;
+          player.toggleShuffle();
+          await speakAndRestore(
+            buildVoiceConfirmationText('toggle_shuffle', intent.language, {
+              shuffleEnabled: nextShuffle,
+            })
+          );
+          return;
+        }
+        case 'cycle_repeat': {
+          const nextRepeat: 'off' | 'all' | 'one' =
+            player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off';
+          player.cycleRepeat();
+          await speakAndRestore(
+            buildVoiceConfirmationText('cycle_repeat', intent.language, {
+              repeatMode: nextRepeat,
+            })
           );
           return;
         }
@@ -2706,6 +2745,42 @@ export default function App() {
               trackTitle: curr?.title,
               trackArtist: curr?.artist,
             })
+          );
+          return;
+        }
+        case 'whats_next': {
+          const upcoming =
+            player.queueIndex >= 0 && player.queueIndex + 1 < player.queue.length
+              ? player.queue[player.queueIndex + 1]
+              : null;
+          await speakAndRestore(
+            buildVoiceConfirmationText('whats_next', intent.language, {
+              nextTrackTitle: upcoming?.title,
+              nextTrackArtist: upcoming?.artist,
+            })
+          );
+          return;
+        }
+        case 'tell_time': {
+          const now = new Date();
+          const isEn = intent.language === 'en-US';
+          const locale = isEn ? 'en-US' : 'id-ID';
+          const timeStr = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+          const dateStr = now.toLocaleDateString(locale, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          });
+          const wantsDate = /hari\s+apa|tanggal|day|date/i.test(intent.cleanedCommand);
+          const timeText = wantsDate
+            ? isEn
+              ? `Today is ${dateStr}, and it is ${timeStr}.`
+              : `Hari ini ${dateStr}, sekarang jam ${timeStr}.`
+            : isEn
+              ? `It is ${timeStr} right now.`
+              : `Sekarang jam ${timeStr}.`;
+          await speakAndRestore(
+            buildVoiceConfirmationText('tell_time', intent.language, { timeText })
           );
           return;
         }
@@ -2851,9 +2926,15 @@ export default function App() {
         }
         case 'play_mood': {
           const q = intent.moodQuery || intent.query || 'chill music';
+          setVoiceFeedbackText(
+            intent.language === 'en-US'
+              ? `Finding ${intent.moodKey || 'mood'} songs...`
+              : `Mencari lagu mood ${intent.moodKey || 'pilihan'}...`
+          );
           const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
-            await player.playTrack(safe[0], safe);
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(safe[0], safe);
           }
           await speakAndRestore(
             buildVoiceConfirmationText('play_mood', intent.language, {
@@ -2873,11 +2954,15 @@ export default function App() {
             return;
           }
           setCurhatCompanion(null);
+          setVoiceFeedbackText(
+            intent.language === 'en-US' ? `Searching "${q}"...` : `Mencari "${q}"...`
+          );
           const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
             const top = safe[0];
             player.setVoiceAudioDucking(false);
-            await player.playTrack(top, safe);
+            // Start playback immediately without blocking Bot X's spoken confirmation on stream buffering
+            void player.playTrack(top, safe);
             await speakAndRestore(
               buildVoiceConfirmationText(intent.type, intent.language, {
                 found: true,

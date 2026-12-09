@@ -495,16 +495,16 @@ const CURHAT_PROFILES: readonly CurhatCategoryProfile[] = [
       /\b(?:talk\s+to\s+me|can\s+we\s+talk|vent|listen\s+to\s+me|had\s+a\s+long\s+day|just\s+chatting)\b/i,
     ],
     repliesId: [
-      'Halo sahabat! X selalu siap dengerin kok—mau cerita soal hari ini, hal random, atau pengen musik tertentu, tumpahin aja semuanya di sini. Sambil kita ngobrol santai, X puterin 5 lagu chill yang enak buat nemenin ya.',
-      'Seru banget nih ngobrol bareng kamu! Gimana kelanjutannya atau apa lagi yang lagi seru hari ini? X siapin 5 lagu santai biar obrolan kita makin nyaman.',
-      'Sini duduk santai dulu bareng X! Apa nih yang lagi paling bikin kamu kepikiran hari ini? Sambil kamu cerita, X antrekan 5 lagu easy listening biar suasananya makin pas.',
-      'Wah menarik banget sih! X selalu seneng denger cerita random dari kamu. Cerita lebih banyak lagi dong, atau bilang aja kalau mau sambil ditemenin lagu tertentu!',
+      'Halo! X denger kok. Mau muter lagu tertentu, ganti suasana musik, atau ngobrol santai aja nih?',
+      'Siap, X dengerin! Cerita aja lanjutannya, atau bilang langsung kalau mau X puterin lagu favoritmu.',
+      'Asik nih! Lanjut aja ceritanya — kalau butuh lagu buat nemenin, tinggal sebut judul atau artisnya ya.',
+      'Oke, X nyimak! Ada yang lagi pengen dibahas atau mau langsung dengerin lagu sesuatu?',
     ],
     repliesEn: [
-      'Hey friend! I am always here to hang out and listen—whether you want to vent, chat about your day, or share something random. I queued 5 easygoing chill tracks to keep us company.',
-      'Love chatting with you! Tell me more about how that is going—I put on 5 smooth chill songs while we catch up.',
-      'Always happy to talk! What else has been on your mind today? In the meantime, I lined up 5 cozy tracks for a relaxed background vibe.',
-      'Oh interesting! I am totally here for random chats anytime. Keep going, or let me know if you want a specific soundtrack for the moment!',
+      'Hey! I am listening — want to play a specific song, switch the vibe, or just hang out and chat?',
+      'Gotcha, I am all ears! Keep talking, or just name a song or artist anytime you want music.',
+      'Nice! Tell me more — or let me know if you want me to spin a track for the moment.',
+      'Sounds good, I am right here! Anything you want to talk about or listen to next?',
     ],
     quickChipsId: [
       'Ceritain jokes receh dong',
@@ -683,8 +683,20 @@ export function generateCurhatReply(
 
   let replyText = pool[nextIdx] || pool[0];
 
-  // Contextual polish for specific conversational questions (100% on-device)
-  if (
+  // Contextual polish for mic tests, user corrections, identity, thanks, and A-vs-B choices
+  if (/^(?:(?:tes|test|testing|cek|check)(?:\s+(?:sound|mic|1\s*2\s*3|satu\s+dua\s+tiga))?|1\s*2\s*3|satu\s+dua\s+tiga|halo\s+halo)[\s!?.]*$/i.test(userText.trim())) {
+    replyText = isEn
+      ? 'Loud and clear! X is ready — tell me a song to play or ask anything.'
+      : 'Masuk, suaramu jelas banget! X siap — mau putar lagu apa sekarang?';
+  } else if (
+    /\b(?:ngaco|plenger|salah\s+lagu|bukan\s+itu|bukan\s+gitu|gak\s+nyambung|ga\s+nyambung|nggak\s+nyambung|kok\s+gitu|apa\s+sih|maksudnya\s+apa|wrong\s+song|not\s+that|makes\s+no\s+sense)\b/i.test(
+      userText
+    )
+  ) {
+    replyText = isEn
+      ? 'My bad! Tell me the exact song title like "play Starboy" or a quick control like "skip" or "pause" and I will get it right.'
+      : 'Maaf kalau X kurang tepat barusan! Coba sebut langsung judulnya, misalnya "putar lagu Kartonyono Medot Janji", atau perintah seperti "lanjut" dan "jeda".';
+  } else if (
     category === 'greeting' &&
     /\b(?:siapa\s+kamu|kamu\s+siapa|nama\s+kamu|kamu\s+bisa\s+apa|who\s+are\s+you|what'?s\s+your\s+name|what\s+is\s+your\s+name|what\s+can\s+you\s+do)\b/i.test(
       userText
@@ -692,12 +704,12 @@ export function generateCurhatReply(
   ) {
     const identityPool = isEn
       ? [
-          'I am X, your ReFourX music companion! I run right on your device to play songs, adjust vibes, set sleep timers, tell jokes, or just chat like a real friend anytime.',
-          'Hey! My name is X — your personal music buddy inside ReFourX. Ask me to play tracks, match your mood, or just hang out and talk whenever you want!',
+          'I am X, your ReFourX music companion! Ask me to play songs, skip, change speed, set a sleep timer, or just chat anytime.',
+          'Hey! My name is X — your personal music buddy inside ReFourX. I can play tracks, match your mood, or hang out and talk whenever you want!',
         ]
       : [
-          'Kenalin, aku X — teman musik sekaligus asisten suara di ReFourX! Aku jalan 100% langsung di perangkatmu buat muter lagu, atur mood, setel sleep timer, lempar jokes receh, sampai jadi temen curhat kapan aja.',
-          'Aku X, sahabat musik kamu di ReFourX! Tinggal panggil aja buat putar lagu, cari vibe santai atau semangat, atau sekadar ngobrol santai pas lagi gabut.',
+          'Kenalin, aku X — asisten suara di ReFourX! Kamu bisa suruh aku putar lagu, atur volume atau kecepatan, setel sleep timer, sampai ngobrol santai kapan aja.',
+          'Aku X, teman musik kamu di ReFourX! Tinggal bilang aja mau putar lagu apa, ganti mood, atau sekadar ngobrol santai.',
         ];
     replyText = identityPool[nextIdx % identityPool.length];
   } else if (
@@ -705,8 +717,8 @@ export function generateCurhatReply(
     /\b(?:makasih|terima\s+kasih|thank\s+you|thanks)\b/i.test(userText)
   ) {
     replyText = isEn
-      ? 'Anytime, friend! Always happy to help — just call me whenever you want another song or a chat.'
-      : 'Sama-sama sahabat! Seneng banget bisa nemenin kamu — panggil X lagi aja kapan pun mau muter lagu atau ngobrol ya.';
+      ? 'Anytime! Just call me whenever you want another song or a quick chat.'
+      : 'Sama-sama! Panggil X lagi aja kapan pun mau putar lagu atau ngobrol ya.';
   } else if (category === 'light_advice') {
     const choiceMatch = userText.match(
       /(?:mending|pilih|enaknya|menurut\s+kamu|should\s+i\s+(?:pick|choose|have|get|drink|eat))?\s*([a-z0-9\s]{2,24}?)\s+(?:atau|or)\s+([a-z0-9\s]{2,24}?)[?!.,]*$/i
@@ -718,8 +730,8 @@ export function generateCurhatReply(
         const picked = (userText.length + nextIdx) % 2 === 0 ? optA : optB;
         const other = picked === optA ? optB : optA;
         replyText = isEn
-          ? `Ooh tough call, but I would go with ${picked} right now! Feels like the smoother vibe — and you can always save ${other} for later. What do you think?`
-          : `Hmm pilihan seru nih! Kalau kata X sih gas pilih ${picked} dulu sekarang biar makin pas mood-nya, nanti ${other} bisa nyusul belakangan. Setuju nggak nih?`;
+          ? `Tough call, but I would go with ${picked} right now! You can always save ${other} for later. What do you think?`
+          : `Kalau kata X sih pilih ${picked} dulu sekarang biar makin pas, nanti ${other} bisa nyusul belakangan. Setuju nggak?`;
       }
     }
   }

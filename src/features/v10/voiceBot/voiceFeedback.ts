@@ -12,10 +12,26 @@ export interface VoiceFeedbackContext {
   playlistName?: string;
   moodKey?: string;
   volumePercent?: number;
+  playbackRate?: number;
+  shuffleEnabled?: boolean;
+  repeatMode?: 'off' | 'all' | 'one';
+  nextTrackTitle?: string;
+  nextTrackArtist?: string;
+  timeText?: string;
   muted?: boolean;
   found?: boolean;
   sleepMinutes?: number | 'end-of-track' | null;
   lyricsOpened?: boolean;
+}
+
+function cleanSpokenTitle(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\s*[\(\[\{【（][^)\]}】）]*[\)\]\}】）]/g, ' ')
+    .replace(/\s*[\(\[\{【（]\s*(?:official|video|klip|mv|lirik|lyrics|audio|live|hd|4k).*$/i, '')
+    .replace(/\s*\|.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -27,6 +43,8 @@ export function buildVoiceConfirmationText(
   ctx: VoiceFeedbackContext = {}
 ): string {
   const isEn = lang === 'en-US';
+  const spokenTitle = cleanSpokenTitle(ctx.trackTitle);
+  const spokenNextTitle = cleanSpokenTitle(ctx.nextTrackTitle);
   switch (intent) {
     case 'wake_only':
       return pickWakeGreeting(lang);
@@ -48,6 +66,10 @@ export function buildVoiceConfirmationText(
       return isEn
         ? `Volume down${ctx.volumePercent !== undefined ? ` to ${ctx.volumePercent} percent` : ''}.`
         : `Volume diturunkan${ctx.volumePercent !== undefined ? ` ke ${ctx.volumePercent} persen` : ''}.`;
+    case 'volume_set':
+      return isEn
+        ? `Volume set to ${ctx.volumePercent ?? 50} percent.`
+        : `Volume diatur ke ${ctx.volumePercent ?? 50} persen.`;
     case 'volume_mute':
       return ctx.muted
         ? isEn
@@ -56,35 +78,72 @@ export function buildVoiceConfirmationText(
         : isEn
           ? 'Audio unmuted.'
           : 'Suara diaktifkan kembali.';
-    case 'like':
-      return ctx.trackTitle
+    case 'set_speed': {
+      const rate = ctx.playbackRate ?? 1;
+      return isEn
+        ? rate === 1
+          ? 'Playback speed back to normal.'
+          : `Playback speed set to ${rate}x.`
+        : rate === 1
+          ? 'Kecepatan putar kembali normal.'
+          : `Kecepatan putar diatur ke ${rate} kali.`;
+    }
+    case 'toggle_shuffle':
+      return ctx.shuffleEnabled
         ? isEn
-          ? `Added ${ctx.trackTitle} to favorites.`
-          : `${ctx.trackTitle} ditambahkan ke favorit.`
+          ? 'Shuffle turned on.'
+          : 'Mode acak dinyalakan.'
+        : isEn
+          ? 'Shuffle turned off.'
+          : 'Mode acak dimatikan.';
+    case 'cycle_repeat':
+      if (ctx.repeatMode === 'one') {
+        return isEn ? 'Repeat one song enabled.' : 'Mode ulang satu lagu aktif.';
+      }
+      if (ctx.repeatMode === 'all') {
+        return isEn ? 'Repeat all queue enabled.' : 'Mode ulang semua antrean aktif.';
+      }
+      return isEn ? 'Repeat turned off.' : 'Mode ulang dimatikan.';
+    case 'like':
+      return spokenTitle
+        ? isEn
+          ? `Added ${spokenTitle} to favorites.`
+          : `${spokenTitle} ditambahkan ke favorit.`
         : isEn
           ? 'Added to favorites.'
           : 'Ditambahkan ke favorit.';
     case 'block':
-      return ctx.trackTitle
+      return spokenTitle
         ? isEn
-          ? `Blocked ${ctx.trackTitle} and its duplicates. Skipping next.`
-          : `${ctx.trackTitle} dan semua duplikatnya diblokir. Lanjut ke lagu berikutnya.`
+          ? `Blocked ${spokenTitle} and its duplicates. Skipping next.`
+          : `${spokenTitle} dan semua duplikatnya diblokir. Lanjut ke lagu berikutnya.`
         : isEn
           ? 'Track blocked. Skipping next.'
           : 'Lagu diblokir. Lanjut ke lagu berikutnya.';
     case 'identify_current':
-      if (ctx.trackTitle) {
+      if (spokenTitle) {
         return isEn
-          ? `Now playing ${ctx.trackTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
-          : `Sedang memutar ${ctx.trackTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
+          ? `Now playing ${spokenTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
+          : `Sedang memutar ${spokenTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
       }
       return isEn ? 'No song is currently playing.' : 'Belum ada lagu yang sedang diputar.';
+    case 'whats_next':
+      if (spokenNextTitle) {
+        return isEn
+          ? `Up next is ${spokenNextTitle}${ctx.nextTrackArtist ? ` by ${ctx.nextTrackArtist}` : ''}.`
+          : `Lagu berikutnya adalah ${spokenNextTitle}${ctx.nextTrackArtist ? ` oleh ${ctx.nextTrackArtist}` : ''}.`;
+      }
+      return isEn
+        ? 'No upcoming track queued yet — Auto-Radio will pick a matching song next.'
+        : 'Antrean berikutnya masih kosong, nanti Antrean Pintar otomatis carikan lagu selaras.';
+    case 'tell_time':
+      return ctx.timeText || (isEn ? 'Checking local time.' : 'Mengecek waktu sekarang.');
     case 'play_song':
     case 'search':
-      if (ctx.found && ctx.trackTitle) {
+      if (ctx.found && spokenTitle) {
         return isEn
-          ? `Playing ${ctx.trackTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
-          : `Memutar ${ctx.trackTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
+          ? `Playing ${spokenTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
+          : `Memutar ${spokenTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
       }
       return isEn
         ? 'Sorry, I could not find an available match for that song.'

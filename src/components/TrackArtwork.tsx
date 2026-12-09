@@ -104,15 +104,24 @@ export function buildTrackArtworkCandidates(
   }
 
   // Always include direct YouTube thumbnail fallbacks when videoId is available.
-  // Prefer maxresdefault/mqdefault (clean 16:9 without baked-in black bars) before hqdefault (4:3 letterboxed).
-  const vid =
-    track.videoId ||
-    (track.id?.startsWith('yt-') && track.id.length === 14 ? track.id.slice(3) : undefined);
-  if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+  // Extract 11-char videoId from track.videoId, track.id (yt-/yt_), or embedded ytimg URLs.
+  const extractYtId = (): string | undefined => {
+    if (track.videoId && /^[A-Za-z0-9_-]{11}$/.test(track.videoId)) return track.videoId;
+    const idMatch = track.id?.match(/^(?:yt[-_:])?([A-Za-z0-9_-]{11})$/);
+    if (idMatch) return idMatch[1];
+    for (const u of [track.artworkHdUrl, track.artworkUrl]) {
+      const urlMatch = u?.match(/(?:ytimg\.com|youtube\.com)\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\//i);
+      if (urlMatch) return urlMatch[1];
+    }
+    return undefined;
+  };
+  const vid = extractYtId();
+  if (vid) {
     if (preferHd) {
       pushUnique(`https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`);
       pushUnique(`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`);
       pushUnique(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+      pushUnique(`https://i.ytimg.com/vi/${vid}/sddefault.jpg`);
     } else {
       pushUnique(`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`);
       pushUnique(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
@@ -136,7 +145,17 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   size = 'sm',
   className = 'w-12 h-12 rounded-sm',
 }) => {
-  const [candidateIdx, setCandidateIdx] = useState(0);
+  const trackArtSignature = `${track.id}|${track.videoId || ''}|${track.artworkUrl || ''}|${track.artworkHdUrl || ''}|${preferHd ? '1' : '0'}`;
+  const [candidateState, setCandidateState] = useState<{ sig: string; idx: number }>({
+    sig: trackArtSignature,
+    idx: 0,
+  });
+  const candidateIdx = candidateState.sig === trackArtSignature ? candidateState.idx : 0;
+  const advanceCandidate = () =>
+    setCandidateState((prev) => ({
+      sig: trackArtSignature,
+      idx: (prev.sig === trackArtSignature ? prev.idx : 0) + 1,
+    }));
   const [localArtUrl, setLocalArtUrl] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [isNonSquareImg, setIsNonSquareImg] = useState(false);
@@ -157,8 +176,8 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
   }, [extraDataSaver, localArtUrl, candidateIdx, remoteCandidates]);
 
   useEffect(() => {
-    setCandidateIdx(0);
-  }, [track.id, track.artworkUrl, track.artworkHdUrl, track.videoId, preferHd]);
+    setCandidateState({ sig: trackArtSignature, idx: 0 });
+  }, [trackArtSignature]);
 
   // Prioritize local IndexedDB thumbnail when saved offline (0 KB network!)
   useEffect(() => {
@@ -233,6 +252,16 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           const el = e.currentTarget;
+          // YouTube returns a 120x90 grey stub image when maxresdefault/sddefault does not exist -> skip to next!
+          if (
+            !localArtUrl &&
+            el.naturalWidth <= 120 &&
+            el.naturalHeight <= 90 &&
+            /(?:maxresdefault|sddefault)\.jpg/i.test(src)
+          ) {
+            advanceCandidate();
+            return;
+          }
           setImgLoaded(true);
           setIsNonSquareImg(el.naturalHeight > 0 && el.naturalWidth / el.naturalHeight > 1.2);
           if (!localArtUrl) {
@@ -243,7 +272,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
           if (localArtUrl) {
             setLocalArtUrl(null);
           } else {
-            setCandidateIdx((prev) => prev + 1);
+            advanceCandidate();
           }
         }}
         className={`relative z-10 w-full h-full object-cover block transition-opacity duration-200 ${

@@ -35,6 +35,9 @@ export const STRICT_TITLE_SIMILARITY_MIN = 0.6;
 const BRACKET_NOISE_RE =
   /\s*[\(\[\{【（][^)\]}】）]*[\)\]\}】）]/g;
 
+const UNCLOSED_TRAILING_BRACKET_NOISE_RE =
+  /\s*[\(\[\{【（]\s*(?:official|video|klip|mv\b|lirik|lyrics|audio|live|hd\b|4k\b|feat\.?|ft\.?|cover|remix|rmx|full|version|versi|ost\b|prod\.?).*$/i;
+
 const TRAILING_PIPE_BY_NOISE_RE =
   /\s*[\|•·]\s*(?:by\b|official|music|musik|video|audio|lirik|lyrics|dc\s*musik|live|remix|rmx|cover|viral|tiktok|full\s*bass|bass\s*beton|style\s*enaff|channel|vevo|topic|dj\b).*$/i;
 
@@ -44,7 +47,7 @@ const TRAILING_BY_REMIXER_RE =
 const FEAT_INLINE_RE = /\s+(?:feat\.?|ft\.?|featuring|with)\s+[^-\(\[\|]+/gi;
 
 const REMIX_PREFIX_SUFFIX_RE =
-  /(?:^\s*dj\s+|\b(?:dj|remix|rmx|style\s*enaff|enaff|bass\s*beton|slowed(?:\s*\+\s*reverb)?|reverb|sped\s*up|speed\s*up|nightcore|full\s*bass|bass\s*glerr|jedag\s*jedug|jj|koplo|dangdut\s*koplo|viral\s*tiktok|tiktok\s*viral|tik\s*tok|official\s+music\s+video|official\s+lyric\s+video|official\s+video|official\s+audio|lyric\s+video|music\s+video|cover|live|acoustic|akustik|mashup|bootleg|edit|breakbeat|funkot|fvnky)\b)/gi;
+  /(?:^\s*dj\s+|\b(?:dj|remix|rmx|style\s*enaff|enaff|bass\s*beton|slowed(?:\s*\+\s*reverb)?|reverb|sped\s*up|speed\s*up|nightcore|full\s*bass|bass\s*glerr|jedag\s*jedug|jj|koplo|dangdut\s*koplo|viral\s*tiktok|tiktok\s*viral|tik\s*tok|official\s+music\s+video|official\s+lyric\s+video|official\s+video\s+klip|official\s+video|official\s+klip|official\s+mv|official\s+audio|video\s+klip|lyric\s+video|music\s+video|lirik\s+lagu|cover|live|acoustic|akustik|mashup|bootleg|edit|breakbeat|funkot|fvnky)\b)/gi;
 
 const EMOJI_RE =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu;
@@ -109,12 +112,15 @@ function cleanBaseTitle(rawTitle: string): string {
     if (next === t) break;
     t = next;
   }
+  // Strip unclosed truncated YouTube bracket noise e.g. "KARTONYONO MEDOT JANJI (Official Video Klip..."
   t = t
+    .replace(UNCLOSED_TRAILING_BRACKET_NOISE_RE, '')
     .replace(TRAILING_PIPE_BY_NOISE_RE, '')
     .replace(/\s*\|\s*.*$/, '')
     .replace(TRAILING_BY_REMIXER_RE, '')
     .replace(FEAT_INLINE_RE, '')
     .replace(/\s+[-–—]\s*$/, '')
+    .replace(/\s*\.{2,}$/, '')
     .replace(/\s+/g, ' ')
     .trim();
   return t;

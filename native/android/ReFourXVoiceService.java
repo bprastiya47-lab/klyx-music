@@ -68,7 +68,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     private static final long ACTIVE_WINDOW_TIMEOUT_MS = 12_000L;
     private static final long STANDBY_WAKELOCK_RENEW_MS = 10L * 60L * 1000L;
-    private static final long STANDBY_POST_CAPTURE_COOLDOWN_MS = 2_200L;
+    private static final long STANDBY_POST_CAPTURE_COOLDOWN_MS = 1_500L;
     private static final long STANDBY_FALLBACK_POLL_MS = 5_500L;
     private static final long MAX_BACKOFF_MS = 12_000L;
     private static final long CALL_PAUSE_RETRY_MS = 5_000L;
@@ -76,9 +76,9 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     // Silent AudioRecord VAD gate parameters (zero AudioFocus steal, zero system beep chimes)
     private static final int VAD_SAMPLE_RATE_HZ = 16_000;
     private static final int VAD_FRAME_SAMPLES = 320; // 20ms frame at 16kHz
-    private static final double VAD_MIN_VOICE_RMS = 1_350.0;
-    private static final double VAD_NOISE_MULTIPLIER = 2.6;
-    private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES = 8; // ~160ms voice onset
+    private static final double VAD_MIN_VOICE_RMS = 1_050.0;
+    private static final double VAD_NOISE_MULTIPLIER = 2.4;
+    private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES = 5; // ~100ms crisp voice onset
 
     private static final String[] WAKE_GREETINGS_ID = new String[]{
         "Hai! Ada apa nih? Mau muter lagu atau cerita?",
@@ -1139,13 +1139,23 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         return count;
     }
 
+    private static String stripPoliteFillers(String lower) {
+        return lower
+            .replaceFirst("^(tolong|coba|bisa|boleh|mohon|please|can\\s+you|could\\s+you)\\s+", "")
+            .replaceFirst("\\s+(dong|ya|yah|nih|deh|aja|saja|sih|sebentar|dulu|sekarang|now|please|pls)$", "")
+            .replaceFirst("\\s+(dong|ya|yah|nih|deh|aja|saja|sih|sebentar|dulu)$", "")
+            .replaceAll("[.?!,]+$", "")
+            .trim();
+    }
+
     private void executeCommandAndRespond(String rawTranscript, String command, String lang) {
         String lower = command.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        String core = stripPoliteFillers(lower);
         boolean isEn = "en-US".equals(lang);
         TaktPlaybackService playback = TaktPlaybackService.instance;
 
         // 1. Direct Native Transport Controls (work 100% reliably with screen off & WebView frozen)
-        if (lower.matches("^(next(\\s+song|\\s+track)?|lanjut(\\s+lagu)?|berikutnya|lagu\\s+berikutnya|lagu\\s+selanjutnya|selanjutnya|lewati(\\s+lagu(\\s+ini)?)?|skip(\\s+song|\\s+track)?)$")) {
+        if (core.matches("^(next(\\s+song|\\s+track)?|lanjut(\\s+lagu)?|berikutnya|lagu\\s+berikutnya|lagu\\s+selanjutnya|selanjutnya|lewati(\\s+lagu(\\s+ini)?)?|skip(\\s+(this\\s+)?(song|track)|\\s+lagu(\\s+ini)?)?|ganti\\s+lagu)$")) {
             if (playback != null) {
                 playback.executeVoiceTransport("NEXT");
             }
@@ -1154,7 +1164,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches("^(prev|previous(\\s+song|\\s+track)?|sebelumnya|lagu\\s+sebelumnya|back|kembali|putar\\s+sebelumnya)$")) {
+        if (core.matches("^(prev|previous(\\s+song|\\s+track)?|sebelumnya|lagu\\s+sebelumnya|back|kembali|putar\\s+sebelumnya)$")) {
             if (playback != null) {
                 playback.executeVoiceTransport("PREV");
             }
@@ -1163,7 +1173,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches("^(pause|berhenti|jeda|stop|hentikan(\\s+musik|\\s+lagu)?)$")) {
+        if (core.matches("^(pause(\\s+(the\\s+)?(music|song|track))?|berhenti(\\s+musik|\\s+lagu)?|jeda(\\s+musik|\\s+lagu)?|stop(\\s+(the\\s+)?(music|song|track))?|henti(kan)?(\\s+musik|\\s+lagu)?|mati(in|kan)\\s+(musik(nya)?|lagu(nya)?)|diam)$")) {
             if (playback != null) {
                 playback.executeVoiceTransport("PAUSE");
             }
@@ -1172,7 +1182,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches("^(ulang(\\s+lagu(\\s+ini)?)?|ulangi(\\s+lagu)?|dari\\s+awal|repeat(\\s+song)?|restart(\\s+song)?|play\\s+again)$")) {
+        if (core.matches("^(ulang(i|in)?(\\s+lagu(\\s+ini)?)?|putar\\s+(ulang|lagi)(\\s+dari\\s+awal)?|dari\\s+awal|repeat(\\s+song)?|restart(\\s+song)?|play\\s+again)$")) {
             if (playback != null) {
                 playback.executeVoiceTransport("REPEAT");
             }
@@ -1181,7 +1191,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches("^(play|putar|lanjutkan|resume|mulai|putar\\s+lagu|play\\s+music)$")) {
+        if (core.matches("^(play|putar|lanjut(kan|in)?(\\s+(lagi|lagu(nya)?|musik(nya)?))?|resume(\\s+(music|song))?|mulai(\\s+(lagi|lagu(nya)?|musik(nya)?))?|putar\\s+lagu|play\\s+music|nyala(in|kan)\\s+(lagu(nya)?|musik(nya)?))$")) {
             if (playback != null) {
                 playback.executeVoiceTransport("PLAY");
             }
@@ -1190,7 +1200,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu\\s+ini|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|what\\s+is\\s+playing).*")) {
+        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu(\\s+ini)?|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|what\\s+is\\s+playing).*")) {
             String announcement = playback != null ? playback.getCurrentTrackAnnouncement(isEn) : null;
             if (announcement == null || announcement.isEmpty()) {
                 announcement = isEn ? "No track is currently playing." : "Belum ada lagu yang sedang diputar.";
@@ -1200,14 +1210,14 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
 
-        if (lower.matches(".*(volume\\s+(naik|up|tinggi|tambah|besar)|naikkan\\s+volume|besarkan\\s+(volume|suara)|keraskan|louder|turn\\s+(it\\s+)?up).*")) {
+        if (lower.matches(".*(volume\\s+(naik|up|tinggi|tambah|besar|gedein)|naik(in|kan)\\s+(volume|suara)|besar(in|kan)\\s+(volume|suara)|gede(in|kan)\\s+(volume|suara)|keras(in|kan)|kenceng(in|kan)|kencang(in|kan)|lebih\\s+keras|louder|turn\\s+(it\\s+)?up).*")) {
             adjustSystemMusicVolume(AudioManager.ADJUST_RAISE);
             TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "volume_up", "", lang, true);
             finishWithSpeech(isEn ? "Volume up." : "Volume dinaikkan.", lang);
             return;
         }
 
-        if (lower.matches(".*(volume\\s+(turun|down|rendah|kurang|kecil)|turunkan\\s+volume|kecilkan\\s+(volume|suara)|pelankan|quieter|softer|turn\\s+(it\\s+)?down).*")) {
+        if (lower.matches(".*(volume\\s+(turun|down|rendah|kurang|kecil|kecilin)|turun(in|kan)\\s+(volume|suara)|kecil(in|kan)\\s+(volume|suara)|pelan(in|kan)|quieter|softer|turn\\s+(it\\s+)?down).*")) {
             adjustSystemMusicVolume(AudioManager.ADJUST_LOWER);
             TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "volume_down", "", lang, true);
             finishWithSpeech(isEn ? "Volume down." : "Volume diturunkan.", lang);
