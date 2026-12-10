@@ -355,7 +355,7 @@ jobs:
           cat winget-manifest/Ohternyatapedia.TAKT.yaml
 
       - name: Create Release
-        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.1.{0}', github.run_number) }}
           name: ReFourX ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.1.{0}', github.run_number) }}
