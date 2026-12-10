@@ -63,6 +63,8 @@ export function inferMusicalGenreLabel(
       return 'K-Pop';
     case 'jpop':
       return 'J-Pop';
+    case 'mandopop':
+      return 'Mandopop';
     case 'afrobeats':
       return 'Afrobeats';
     case 'latin':
@@ -73,6 +75,10 @@ export function inferMusicalGenreLabel(
       return 'Arabic Pop';
     case 'phonk':
       return 'Phonk / Electronic';
+    case 'en-holiday':
+      return 'Holiday & Seasonal';
+    case 'foreign-other':
+      return 'World Music';
     case 'en-pop':
     case 'en-sad':
     default:

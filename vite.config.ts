@@ -92,6 +92,7 @@ export default defineConfig(() => {
           navigateFallback: null,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/**', 'assets/aistudio/**'],
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) =>
@@ -221,6 +222,34 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (
+              normalized.includes('/node_modules/motion/') ||
+              normalized.includes('/node_modules/motion-dom/') ||
+              normalized.includes('/node_modules/motion-utils/') ||
+              normalized.includes('/node_modules/framer-motion/')
+            ) {
+              return 'vendor-motion';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {

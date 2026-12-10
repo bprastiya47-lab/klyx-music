@@ -158,6 +158,44 @@ public class TaktNativeLogicTest {
 
         assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5"));
         assertEquals("dQw4w9WgXcQ", RadioFilter.extractVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"));
+
+        // Seed-aware foreign language blocker: English Holiday seed MUST block Indian/Bollywood/Arabic/K-Pop
+        List<RadioFilter.Candidate> mixed = Arrays.asList(
+            new RadioFilter.Candidate("vidIndia001", "Kesariya (Full Video Song)", "Arijit Singh - T-Series", "", 260, false),
+            new RadioFilter.Candidate("vidIndia002", "Jo Tum Mere Ho", "Anuv Jain", "", 240, false),
+            new RadioFilter.Candidate("vidIndia003", "Heeriye", "Zee Music Company", "", 210, false),
+            new RadioFilter.Candidate("vidIndia004", "तुम ही हो", "Hindi Romantic", "", 250, false),
+            new RadioFilter.Candidate("vidArab0001", "Tamally Maak", "Amr Diab", "", 230, false),
+            new RadioFilter.Candidate("vidEnOk0001", "Last Christmas", "Wham!", "", 262, false),
+            new RadioFilter.Candidate("vidEnOk0002", "Snowman", "Sia", "", 165, false)
+        );
+        List<RadioFilter.Candidate> holidayFiltered = RadioFilter.filterCandidatesForSeed(
+            "Merry Christmas Please Don't Go",
+            "Bleachers",
+            mixed,
+            Collections.<String>emptySet(),
+            Collections.<String>emptySet(),
+            1,
+            50,
+            10
+        );
+        assertEquals(2, holidayFiltered.size());
+        assertEquals("vidEnOk0001", holidayFiltered.get(0).videoId);
+        assertEquals("vidEnOk0002", holidayFiltered.get(1).videoId);
+
+        // Conversely, an Indian/Bollywood seed MUST keep Bollywood candidates and reject English/Arabic
+        List<RadioFilter.Candidate> bollyFiltered = RadioFilter.filterCandidatesForSeed(
+            "Tum Hi Ho",
+            "Arijit Singh",
+            mixed,
+            Collections.<String>emptySet(),
+            Collections.<String>emptySet(),
+            1,
+            50,
+            10
+        );
+        assertEquals(4, bollyFiltered.size());
+        assertEquals("vidIndia001", bollyFiltered.get(0).videoId);
     }
 
     @Test

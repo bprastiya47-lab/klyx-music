@@ -216,12 +216,18 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     ? 'Ketuk untuk bicara atau curhat dengan X'
                     : 'Buka Chat Interaktif Teman Curhat X'
             }
-            className={`min-h-[46px] min-w-[46px] px-3.5 rounded-full border transition-transform active:scale-95 flex items-center gap-2 cursor-pointer shadow-xl ${
+            className={`relative min-h-[46px] min-w-[46px] px-3.5 rounded-full border transition-transform active:scale-95 flex items-center gap-2 cursor-pointer shadow-xl ${
               handsFreeEnabled || screenOffStandbyActive
                 ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135] font-bold'
                 : 'bg-[#121713]/95 text-[#F4F7F4] border-white/[0.14] hover:border-[#C4F135]/60 backdrop-blur-md'
             }`}
           >
+            {(handsFreeEnabled || screenOffStandbyActive) && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#C4F135]/45 motion-safe:animate-pulse"
+              />
+            )}
             <span className="font-display text-sm font-extrabold tracking-tight leading-none">
               X
             </span>
@@ -428,9 +434,11 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               {/* Live Interim Transcript / Typing Indicator / Non-blocking Error */}
               {(status === 'listening' || status === 'processing' || transcript || (feedbackText && turns.length === 0) || errorText) && (
                 <div className="rounded-2xl bg-[#0B0F0C] border border-white/[0.08] px-3.5 py-2.5 text-xs space-y-1">
-                  {transcript && (
+                  {transcript ? (
                     <p className="text-[#F4F7F4] font-medium">&ldquo;{transcript}&rdquo;</p>
-                  )}
+                  ) : status === 'listening' ? (
+                    <p className="text-[#A1A8A3]">Silakan bicara — X sedang mendengarkan...</p>
+                  ) : null}
                   {status === 'processing' && (
                     <div className="flex items-center gap-2 text-[#C4F135]">
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />

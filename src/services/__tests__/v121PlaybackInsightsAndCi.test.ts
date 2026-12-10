@@ -227,7 +227,7 @@ describe('ReFourX v12.1 — GitHub Actions build-installers.yml Integrity', () =
     expect(raw).toMatch(/^\s{2}create-release:\s*$/m);
     expect(raw).toMatch(/needs:\s*\[build-windows-exe,\s*build-android-apk\]/);
     expect(raw).toContain('PackageIdentifier: Ohternyatapedia.TAKT');
-    expect(raw).toContain('TAKT_VERSION_NAME: "12.0.${{ github.run_number }}"');
+    expect(raw).toContain('TAKT_VERSION_NAME: "12.1.${{ github.run_number }}"');
   });
 
   it('guards TaktPlayerPlugin.java against Kotlin-interop checked catch(GoogleIdTokenParsingException)', () => {

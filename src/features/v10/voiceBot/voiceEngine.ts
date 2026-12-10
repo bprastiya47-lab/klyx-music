@@ -1,7 +1,8 @@
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 import {
-  hasWakeWord,
+  MAX_VOICE_STT_ALTERNATIVES,
   parseVoiceIntent,
+  selectBestVoiceAlternative,
   type ParsedVoiceIntent,
   type VoiceCommandLanguage,
 } from './intentParser';
@@ -202,8 +203,10 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
   let disposed = false;
   let restartTimer: number | null = null;
   let activeSilenceTimer: number | null = null;
-  let micStream: MediaStream | null = null;
   let consecutiveErrors = 0;
+  let activeStartedAtMs = 0;
+  let activeNoSpeechRetried = false;
+  let activeHadTranscript = false;
 
   const clearTimers = () => {
     if (restartTimer !== null) {
@@ -251,9 +254,9 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       return;
     }
     activeSession = false;
+    activeNoSpeechRetried = false;
+    activeHadTranscript = false;
     clearTimers();
-    releaseMicStream(micStream);
-    micStream = null;
     if (standbyEnabled && !disposed) {
       callbacks.onStatusChange('standby');
       scheduleStandbyRestart();
@@ -290,7 +293,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     rec.lang = lang;
     rec.continuous = mode === 'standby';
     rec.interimResults = true;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = MAX_VOICE_STT_ALTERNATIVES;
 
     rec.onstart = () => {
       consecutiveErrors = 0;
@@ -302,20 +305,38 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     };
 
     rec.onresult = (ev) => {
-      let fullText = '';
       let isFinal = false;
+      let maxAltCount = 1;
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
-        const alt = res[0]?.transcript || '';
-        fullText += alt;
         if (res.isFinal) isFinal = true;
+        if (res.length > maxAltCount) {
+          maxAltCount = Math.min(MAX_VOICE_STT_ALTERNATIVES, res.length);
+        }
       }
-      const clean = fullText.trim();
-      if (!clean) return;
+
+      const candidates: string[] = [];
+      const seen = new Set<string>();
+      for (let altIdx = 0; altIdx < maxAltCount; altIdx++) {
+        let joined = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          const chunk = res[altIdx]?.transcript || res[0]?.transcript || '';
+          joined += chunk;
+        }
+        const normalized = joined.trim();
+        if (normalized && !seen.has(normalized.toLowerCase())) {
+          seen.add(normalized.toLowerCase());
+          candidates.push(normalized);
+        }
+      }
+
+      if (candidates.length === 0) return;
 
       if (mode === 'standby') {
-        if (!hasWakeWord(clean)) return;
-        const parsed = parseVoiceIntent(clean);
+        const best = selectBestVoiceAlternative(candidates, 'standby');
+        if (!best) return;
+        const { transcript: clean, intent: parsed } = best;
         // Immediate ducking when wake-word is heard
         callbacks.onDuckAudio(true);
         callbacks.onTranscript(clean, isFinal);
@@ -338,25 +359,30 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
           return;
         }
 
-        // Fast-settle crisp wake + offline command (e.g. "Hello X skip", "Hai X pause") without waiting 2s for browser isFinal
+        // Fast-settle 550ms for wake_only ("Hai X" / "Hello X") and crisp offline transport controls
         const isFastStandbyCommand =
-          parsed.type !== 'wake_only' &&
-          parsed.type !== 'curhat' &&
-          parsed.type !== 'play_song' &&
-          parsed.type !== 'search' &&
-          parsed.isOfflineCapable;
+          parsed.type === 'wake_only' ||
+          (parsed.type !== 'curhat' &&
+            parsed.type !== 'play_song' &&
+            parsed.type !== 'search' &&
+            parsed.isOfflineCapable);
         if (isFastStandbyCommand) {
           activeSilenceTimer = window.setTimeout(() => {
             if (disposed || activeSession) return;
             commitStandby();
-          }, 480);
+          }, 550);
         }
         return;
       }
 
+      const best = selectBestVoiceAlternative(candidates, 'active');
+      if (!best) return;
+      const { transcript: clean, intent: parsed } = best;
+
       // Active listening mode: ignore single-character accidental mic pops unless explicit wake "x"
       if (clean.length < 2 && clean.toLowerCase() !== 'x') return;
 
+      activeHadTranscript = true;
       callbacks.onTranscript(clean, isFinal);
       if (activeSilenceTimer !== null) {
         window.clearTimeout(activeSilenceTimer);
@@ -365,23 +391,20 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
 
       if (isFinal) {
         stopRecognitionSafe();
-        const parsed = parseVoiceIntent(clean);
         const myGen = sessionGen;
         void handleParsedIntent(parsed, myGen);
       } else {
-        // Snappy settle: 480ms for crisp transport controls, 850ms for natural queries/chat (down from sluggish 1800ms)
-        const preview = parseVoiceIntent(clean);
+        // 550ms for instant transport controls (skip/pause/next), 1500ms for song search / curhat / free chat
         const isInstantTransport =
-          preview.isOfflineCapable &&
-          preview.type !== 'curhat' &&
-          preview.type !== 'unknown' &&
-          preview.type !== 'wake_only';
-        const settleMs = isInstantTransport ? 480 : 850;
+          parsed.isOfflineCapable &&
+          parsed.type !== 'curhat' &&
+          parsed.type !== 'unknown' &&
+          parsed.type !== 'wake_only';
+        const settleMs = isInstantTransport ? 550 : 1500;
         const myGen = sessionGen;
         activeSilenceTimer = window.setTimeout(() => {
           if (!activeSession || disposed || myGen !== sessionGen) return;
           stopRecognitionSafe();
-          const parsed = parseVoiceIntent(clean);
           void handleParsedIntent(parsed, myGen);
         }, settleMs);
       }
@@ -402,6 +425,30 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       }
       if (code === 'no-speech' || code === 'aborted') {
         if (mode === 'active') {
+          const elapsedMs = Date.now() - activeStartedAtMs;
+          if (
+            code === 'no-speech' &&
+            !activeNoSpeechRetried &&
+            !activeHadTranscript &&
+            elapsedMs < 2000 &&
+            activeSession &&
+            !disposed
+          ) {
+            activeNoSpeechRetried = true;
+            const myGen = sessionGen;
+            stopRecognitionSafe();
+            restartTimer = window.setTimeout(() => {
+              if (!disposed && activeSession && myGen === sessionGen) {
+                launchRecognition('active', lang);
+              }
+            }, 120);
+            return;
+          }
+          if (code === 'no-speech' && !activeHadTranscript) {
+            callbacks.onError(
+              'X belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah'
+            );
+          }
           callbacks.onDuckAudio(false);
           finishActiveSession();
         }
@@ -422,6 +469,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       }
       if (disposed) return;
       if (mode === 'active' && activeSession) {
+        // Keep session alive if an early no-speech auto-retry timer is pending
+        if (restartTimer !== null) return;
         callbacks.onDuckAudio(false);
         finishActiveSession();
       } else if (mode === 'standby' && standbyEnabled && !activeSession) {
@@ -469,39 +518,34 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       sessionGen += 1;
       const myGen = sessionGen;
       activeSession = true;
+      activeStartedAtMs = Date.now();
+      activeNoSpeechRetried = false;
+      activeHadTranscript = false;
       // Immediately duck music volume to 15% in 150ms across TWS/wired/speaker
       callbacks.onDuckAudio(true);
       callbacks.onStatusChange('listening');
       callbacks.onTranscript('', false);
 
-      // Prime mic constraints (non-blocking) for Bluetooth TWS / wired headset clarity
-      void primeVoiceMicRoute().then((stream) => {
-        if (disposed || !activeSession) {
-          releaseMicStream(stream);
-          return;
-        }
-        releaseMicStream(micStream);
-        micStream = stream;
-      });
-
+      // Start SpeechRecognition directly without opening a parallel getUserMedia stream
+      // (avoids mic device contention / no-speech / aborted errors in browsers & WebView)
       launchRecognition('active', preferredLang);
 
-      // Auto-close if user stays silent for 8 seconds
+      // Auto-close if user stays silent for 9 seconds
       activeSilenceTimer = window.setTimeout(() => {
         if (!activeSession || disposed || myGen !== sessionGen) return;
         stopRecognitionSafe();
         callbacks.onDuckAudio(false);
         finishActiveSession(myGen);
-      }, 8000);
+      }, 9000);
     },
 
     cancelListening() {
       sessionGen += 1;
       clearTimers();
       stopRecognitionSafe();
-      releaseMicStream(micStream);
-      micStream = null;
       activeSession = false;
+      activeNoSpeechRetried = false;
+      activeHadTranscript = false;
       callbacks.onDuckAudio(false);
       if (standbyEnabled && !disposed) {
         callbacks.onStatusChange('standby');
@@ -531,8 +575,6 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       activeSession = false;
       clearTimers();
       stopRecognitionSafe();
-      releaseMicStream(micStream);
-      micStream = null;
       callbacks.onDuckAudio(false);
     },
   };

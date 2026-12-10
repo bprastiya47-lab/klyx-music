@@ -170,6 +170,16 @@ public class TaktPlayerPlugin extends Plugin {
         String audioRoute,
         String phase
     ) {
+        dispatchNativeVoiceStatus(standbyRunning, listening, audioRoute, phase, null);
+    }
+
+    public static void dispatchNativeVoiceStatus(
+        boolean standbyRunning,
+        boolean listening,
+        String audioRoute,
+        String phase,
+        @Nullable String message
+    ) {
         TaktPlayerPlugin plugin = activeInstance;
         if (plugin == null) return;
         JSObject payload = new JSObject();
@@ -177,13 +187,28 @@ public class TaktPlayerPlugin extends Plugin {
         payload.put("listening", listening);
         payload.put("audioRoute", audioRoute != null ? audioRoute : "speaker");
         payload.put("phase", phase != null ? phase : "idle");
+        if (message != null && !message.trim().isEmpty()) {
+            payload.put("message", message.trim());
+        }
         payload.put("timestamp", System.currentTimeMillis());
         plugin.emitOrBufferEvent("nativeVoiceStatus", payload);
+    }
+
+    public static void dispatchNativeVoicePartial(String transcript, boolean isFinal) {
+        if (transcript == null || transcript.trim().isEmpty()) return;
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("transcript", transcript.trim());
+        payload.put("isFinal", isFinal);
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("nativeVoicePartial", payload);
     }
 
     @Override
     public void load() {
         activeInstance = this;
+        ReFourXVoiceService.setAppForeground(foregroundActive);
         TaktPlaybackService.setServiceEventListener(new TaktPlaybackService.ServiceEventListener() {
             @Override
             public void onItemFailed(String mediaId, ErrorKind kind, String message) {
@@ -1014,6 +1039,7 @@ public class TaktPlayerPlugin extends Plugin {
     public void setForegroundActive(PluginCall call) {
         try {
             foregroundActive = Boolean.TRUE.equals(call.getBoolean("active", true));
+            ReFourXVoiceService.setAppForeground(foregroundActive);
             if (foregroundActive) {
                 mainHandler.post(() -> {
                     flushBackgroundEventBuffer();
@@ -1584,6 +1610,24 @@ public class TaktPlayerPlugin extends Plugin {
         } catch (Throwable t) {
             Log.e(TAG, "triggerNativeVoiceListening failed", t);
             call.reject("VOICE_TRIGGER_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal memulai pendengaran suara native.");
+        }
+    }
+
+    @PluginMethod
+    public void cancelNativeVoiceListening(PluginCall call) {
+        try {
+            ReFourXVoiceService.cancelActiveListening(getContext());
+            if (nativeTts != null) {
+                try {
+                    nativeTts.stop();
+                } catch (Throwable ignored) {}
+            }
+            JSObject out = new JSObject();
+            out.put("cancelled", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "cancelNativeVoiceListening failed", t);
+            call.reject("VOICE_CANCEL_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal membatalkan pendengaran suara native.");
         }
     }
 

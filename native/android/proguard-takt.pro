@@ -8,12 +8,23 @@
 -keep class id.my.ohternyatapedia.takt.PlaybackErrorPolicy { *; }
 -keep class id.my.ohternyatapedia.takt.ResolveException { *; }
 -keep class id.my.ohternyatapedia.takt.ErrorKind { *; }
+-keep class id.my.ohternyatapedia.takt.ReFourXVoiceService { *; }
+-keep class id.my.ohternyatapedia.takt.ReFourXVoiceService$* { *; }
+-keep class id.my.ohternyatapedia.takt.TaktVaultPlugin { *; }
+-keep class id.my.ohternyatapedia.takt.TaktVaultValidator { *; }
+-keep class id.my.ohternyatapedia.takt.widgets.** { *; }
 
 # Keep Capacitor plugin annotations and bridge methods
 -keepattributes *Annotation*
 -keep class * extends com.getcapacitor.Plugin {
     @com.getcapacitor.PluginMethod <methods>;
 }
+
+# AndroidX Credentials & Google Identity rules
+-dontwarn androidx.credentials.**
+-keep class androidx.credentials.** { *; }
+-dontwarn com.google.android.libraries.identity.googleid.**
+-keep class com.google.android.libraries.identity.googleid.** { *; }
 
 # Media3 / ExoPlayer rules
 -dontwarn androidx.media3.**

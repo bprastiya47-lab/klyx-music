@@ -97,6 +97,16 @@ import {
 } from '../features/v10/widgets/widgetBridge';
 import { BlockedTracksSettingsSection } from '../features/v10/songBlocker/BlockedTracksSettingsSection';
 import { VoiceScreenOffSettingsSection } from '../features/v10/voiceBot/VoiceScreenOffSettingsSection';
+import { APP_VERSION } from '../brand/brand';
+import {
+  checkForAppUpdateNow,
+  clearTemporarySafeCaches,
+  estimateAppStorage,
+  getInstalledAppVersion,
+  reloadWithFreshBundle,
+  type AppVersionManifest,
+  type StorageUsageEstimate,
+} from '../services/autoUpdater';
 import { checkAndRequestPersistentStorage } from '../services/storagePersistence';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { FestivalPreviewMode } from '../utils/festivalThemes';
@@ -118,6 +128,7 @@ interface SettingsModalProps {
   onOpenBooster?: () => void;
   onOpenProfile?: () => void;
   onSimulateBirthday?: () => void;
+  onShowToast?: (message: string) => void;
   boostPercent?: number;
   initialFocusSection?: 'diagnostics' | null;
   playbackDiagnostics?: {
@@ -202,6 +213,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenBooster,
   onOpenProfile,
   onSimulateBirthday,
+  onShowToast,
   boostPercent = 100,
   initialFocusSection = null,
   playbackDiagnostics,
@@ -219,6 +231,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [cacheNotice, setCacheNotice] = useState<string | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [storageEstimate, setStorageEstimate] = useState<StorageUsageEstimate | null>(null);
+  const [installedVersion, setInstalledVersion] = useState<string>(APP_VERSION);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<'idle' | 'available' | 'up-to-date' | 'offline' | 'error'>('idle');
+  const [latestUpdateManifest, setLatestUpdateManifest] = useState<AppVersionManifest | null>(null);
   const [whisperNotice, setWhisperNotice] = useState<string | null>(null);
   const [kidsEnabled, setKidsEnabled] = useState(() => loadKidsModeConfig().enabled);
 
@@ -239,10 +257,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setAdvancedOpen(true);
     }
     void getAuthDiagnostics().then(setAuthDiag);
+    void estimateAppStorage().then(setStorageEstimate);
+    void getInstalledAppVersion().then(setInstalledVersion);
     if (isNativeAndroid) {
       void isIgnoringAndroidBatteryOptimizations().then(setIgnoringBatteryOpt);
     }
   }, [authState.status, initialFocusSection, isNativeAndroid, open]);
+
+  const handleCheckUpdateNow = async () => {
+    triggerHaptic(6);
+    setUpdateChecking(true);
+    try {
+      const result = await checkForAppUpdateNow();
+      setInstalledVersion(result.installedVersion);
+      setLatestUpdateManifest(result.latest);
+      setUpdateCheckStatus(result.status);
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleClearTempCacheNow = async () => {
+    if (clearingCache) return;
+    triggerHaptic(6);
+    setClearingCache(true);
+    try {
+      onClearApiCache();
+      onClearSearchHistory();
+      await clearAllCachedLyrics();
+      const { estimatedFreedBytes } = await clearTemporarySafeCaches();
+      const updatedEstimate = await estimateAppStorage();
+      setStorageEstimate(updatedEstimate);
+
+      const freedLabel =
+        estimatedFreedBytes >= 1024 * 1024
+          ? `${(estimatedFreedBytes / (1024 * 1024)).toFixed(1)} MB`
+          : estimatedFreedBytes > 0
+            ? formatBytes(estimatedFreedBytes)
+            : null;
+      const msg = freedLabel
+        ? `Cache sementara dibersihkan (${freedLabel} dibebaskan) · Lagu offline, playlist, & akun tetap aman.`
+        : 'Cache sementara dibersihkan · Lagu offline, playlist, & akun tetap aman.';
+      setCacheNotice(msg);
+      onShowToast?.(msg);
+    } finally {
+      setClearingCache(false);
+    }
+  };
 
   const handleRunDiagnostics = async () => {
     setDiagLoading(true);
@@ -771,27 +832,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearApiCache();
-                      onClearSearchHistory();
-                      void clearAllCachedLyrics();
-                      setCacheNotice('Cache katalog, riwayat pencarian, dan lirik lokal dibersihkan.');
-                    }}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Trash2 className="w-4 h-4 text-white/70 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Bersihkan Cache</p>
-                        <p className="text-xs text-white/50 truncate">
-                          {cacheNotice || 'Hapus cache katalog sementara, riwayat cari & cache lirik'}
-                        </p>
+                  {/* Kartu Ringkas Penyimpanan & Cache Aman */}
+                  <div className="px-5 py-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <Trash2 className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-medium text-white">Penyimpanan &amp; Cache</p>
+                          <p className="text-xs text-white/55">
+                            {storageEstimate?.supported ? (
+                              <>
+                                Terpakai{' '}
+                                <span className="font-mono tabular-nums text-white/85">
+                                  {formatBytes(storageEstimate.totalUsageBytes)}
+                                </span>
+                                {storageEstimate.quotaBytes > 0 && (
+                                  <>
+                                    {' '}
+                                    / <span className="font-mono tabular-nums">{formatBytes(storageEstimate.quotaBytes)}</span>
+                                  </>
+                                )}
+                                <span aria-hidden="true"> · </span>
+                                Cache sementara ~{' '}
+                                <span className="font-mono tabular-nums text-white/85">
+                                  {formatBytes(Math.max(0, storageEstimate.totalUsageBytes - offlineUsedBytes))}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                Lagu offline terlindungi:{' '}
+                                <span className="font-mono tabular-nums text-white/85">
+                                  {formatBytes(offlineUsedBytes)}
+                                </span>
+                              </>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-white/45">
+                            {cacheNotice || 'Aman — tidak menyentuh lagu offline, playlist, atau akun.'}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        disabled={clearingCache}
+                        onClick={() => void handleClearTempCacheNow()}
+                        className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-xs font-semibold text-white whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{clearingCache ? 'Membersihkan...' : 'Bersihkan Cache Sementara'}</span>
+                      </button>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
-                  </button>
+                  </div>
                 </div>
               </section>
 
@@ -1310,17 +1401,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <section className="space-y-3">
                 <h3 className="px-1 text-sm font-semibold text-white/90">Tentang</h3>
                 <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
-                  <div className="px-5 py-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <Info className="w-4 h-4 text-white/60 shrink-0" />
-                      <div>
-                        <p className="text-sm font-medium text-white">Versi ReFourX</p>
-                        <p className="text-xs text-white/50">
-                          ReFourX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android Mandiri' : 'Web'}
-                        </p>
+                  <div className="px-5 py-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Info className="w-4 h-4 text-white/60 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-white">Versi ReFourX</p>
+                          <p className="text-xs text-white/50">
+                            ReFourX {isDesktop ? 'Desktop' : isNativeAndroid ? 'Android Mandiri' : 'Web'}{' '}
+                            <span aria-hidden="true">·</span>{' '}
+                            <span className="font-mono tabular-nums text-white/80">v{installedVersion}</span>
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        disabled={updateChecking}
+                        onClick={() => void handleCheckUpdateNow()}
+                        className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-55"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+                        <span>{updateChecking ? 'Memeriksa...' : 'Cek Pembaruan Sekarang'}</span>
+                      </button>
                     </div>
-                    <span className="font-mono tabular-nums text-xs text-white/50">11.0.0</span>
+
+                    {updateCheckStatus === 'available' && latestUpdateManifest && (
+                      <div className="rounded-xl bg-[#111612] border border-[#C4F135]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-semibold text-white">
+                            Pembaruan Tersedia{' '}
+                            <span className="font-mono tabular-nums text-[#C4F135]">
+                              v{latestUpdateManifest.version}
+                            </span>
+                          </p>
+                          <p className="text-xs text-white/55">
+                            {latestUpdateManifest.source === 'github-releases'
+                              ? 'Rilis resmi APK Android dari GitHub Releases'
+                              : 'Versi web terbaru siap dimuat ulang'}
+                            {latestUpdateManifest.buildTime ? (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span>{new Date(latestUpdateManifest.buildTime).toLocaleDateString('id-ID')}</span>
+                              </>
+                            ) : null}
+                          </p>
+                        </div>
+                        {latestUpdateManifest.downloadUrl ? (
+                          <a
+                            href={latestUpdateManifest.downloadUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Unduh Pembaruan</span>
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void reloadWithFreshBundle()}
+                            className="min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Muat Ulang Versi Baru</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {updateCheckStatus === 'up-to-date' && (
+                      <p className="text-xs text-[#C4F135] flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          ReFourX sudah versi terbaru (
+                          <span className="font-mono tabular-nums">v{installedVersion}</span>).
+                        </span>
+                      </p>
+                    )}
+
+                    {updateCheckStatus === 'offline' && (
+                      <p className="text-xs text-amber-300">
+                        Perangkat sedang offline. Sambungkan internet untuk memeriksa pembaruan.
+                      </p>
+                    )}
+
+                    {updateCheckStatus === 'error' && (
+                      <p className="text-xs text-rose-300">
+                        Gagal menghubungi server rilis. Coba periksa kembali beberapa saat lagi.
+                      </p>
+                    )}
                   </div>
 
                   {/* Collapsible Advanced & Diagnostics Section */}
@@ -1455,7 +1624,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 navigator.clipboard
                                   ?.writeText(
                                     exportDiagReport({
-                                      appVersion: '7.0.0',
+                                      appVersion: installedVersion || APP_VERSION,
                                       engineKind: playbackDiagnostics?.activeEngineKind || 'web',
                                       platform: isDesktop
                                         ? 'desktop'

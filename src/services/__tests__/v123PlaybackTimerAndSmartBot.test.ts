@@ -120,9 +120,9 @@ describe('v12.3 Overall Song Playback/Timer/Art/Lyrics Fix & Responsive Accurate
     it('uses snappy settle timers in voiceEngine.ts and faster silent VAD onset in ReFourXVoiceService.java', () => {
       const voiceEngine = readText('src/features/v10/voiceBot/voiceEngine.ts');
       const javaVoice = readText('native/android/ReFourXVoiceService.java');
-      expect(voiceEngine).toContain('const settleMs = isInstantTransport ? 480 : 850;');
+      expect(voiceEngine).toContain('const settleMs = isInstantTransport ? 550 : 1500;');
       expect(voiceEngine).not.toContain(', 1800);');
-      expect(javaVoice).toContain('VAD_TRIGGER_CONSECUTIVE_FRAMES = 5;');
+      expect(javaVoice).toContain('VAD_TRIGGER_CONSECUTIVE_FRAMES = 3;');
       expect(javaVoice).toContain('stripPoliteFillers');
     });
   });

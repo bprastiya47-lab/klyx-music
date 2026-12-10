@@ -30,11 +30,15 @@ import {
   parseLrc,
 } from '../utils/colorAndLyrics';
 import {
+  analyzeTrackCategory,
   analyzeTrackPsychology,
   canonicalTitleKey,
   detectStrictVibeProfile,
+  isLanguageFamilyCompatible,
+  isSmartQueueCandidateCompatible,
   isStrictVibeCompatible,
   normalizeTrackMetadata,
+  type SmartQueueMode,
   type StrictVibeProfile,
 } from '../utils/musicPsychology';
 import {
@@ -1032,6 +1036,7 @@ export interface SmartQueuePersonalizationOptions {
   listenHistory?: Array<{ title: string; artist: string }>;
   targetCount?: number;
   batchOffset?: number;
+  mode?: SmartQueueMode;
 }
 
 const CORPUS_ENTRIES: ReadonlyArray<{ category: string; query: string }> = Array.isArray(
@@ -1049,12 +1054,28 @@ const CORPUS_ENTRIES: ReadonlyArray<{ category: string; query: string }> = Array
     )
   : [];
 
+const HOLIDAY_ENGLISH_SEEDS: readonly string[] = [
+  'Wham! - Last Christmas',
+  'Sia - Snowman',
+  'Coldplay - Christmas Lights',
+  'Bleachers - Rollercoaster',
+  'Ariana Grande - Santa Tell Me',
+  'Mariah Carey - All I Want for Christmas Is You',
+  'Michael Buble - Its Beginning to Look a Lot Like Christmas',
+  'Laufey - Winter Wonderland',
+  'Taylor Swift - Christmas Tree Farm',
+  'Sam Smith - Have Yourself a Merry Little Christmas',
+  'Phoebe Bridgers - Savior Complex',
+  'Justin Bieber - Mistletoe',
+];
+
 const VIBE_TO_CORPUS_CATEGORIES: Record<StrictVibeProfile, readonly string[]> = {
   'dj-jawa': ['dj-remix-tiktok'],
   'dj-remix': ['dj-remix-tiktok'],
   'indo-sad': ['indo-pop', 'indo-rock-2000s'],
   'indo-pop': ['indo-pop', 'indo-rock-2000s'],
   'musik-timur': ['musik-timur'],
+  'en-holiday': ['global-pop'],
   'en-sad': ['global-pop', 'rnb-soul', 'global-rock'],
   'en-rock': ['global-rock', 'metal'],
   'en-hiphop': ['hiphop', 'rnb-soul', 'global-pop'],
@@ -1062,6 +1083,7 @@ const VIBE_TO_CORPUS_CATEGORIES: Record<StrictVibeProfile, readonly string[]> = 
   'dangdut-klasik': ['dangdut-klasik'],
   kpop: ['kpop'],
   jpop: ['jpop', 'anime-game-ost'],
+  mandopop: ['mandopop-cantopop'],
   bollywood: ['indian'],
   arabic: ['arabic'],
   latin: ['latin'],
@@ -1070,6 +1092,7 @@ const VIBE_TO_CORPUS_CATEGORIES: Record<StrictVibeProfile, readonly string[]> = 
   phonk: ['phonk-speedup', 'edm-electronic'],
   lofi: ['lofi'],
   'en-pop': ['global-pop', 'rnb-soul'],
+  'foreign-other': ['non-latin-native'],
 };
 
 const CLUSTER_TO_CORPUS_CATEGORIES: Record<string, readonly string[]> = {
@@ -1112,6 +1135,7 @@ export function detectSmartQueueSubGenreCluster(track: Track): SmartQueueSubGenr
       return 'kpop-jpop';
     case 'afrobeats':
       return 'afrobeats-amapiano';
+    case 'en-holiday':
     case 'en-pop':
     case 'en-sad':
     case 'en-hiphop':
@@ -1122,18 +1146,58 @@ export function detectSmartQueueSubGenreCluster(track: Track): SmartQueueSubGenr
 }
 
 /**
- * Picks concrete Artist - Track seed queries from `scripts/playback-corpus.json` matched to the
- * active track's normalized cluster/vibe + blended with the user's recent listenHistory & liked artists.
+ * Picks concrete Artist - Track seed queries matched to the active track's strict language/vibe,
+ * and ONLY blends user listenHistory/liked artists that match the active track's language & vibe
+ * (never leaks Indian/Bollywood or unrelated foreign artists into an English/Indonesian queue).
  */
 export function buildPersonalizedCorpusSeeds(
   seedTrack: Track,
   options?: SmartQueuePersonalizationOptions,
   count = 6
 ): string[] {
+  const mode: SmartQueueMode = options?.mode || 'strict';
   const psych = analyzeTrackPsychology(seedTrack);
+  const seedCat = analyzeTrackCategory(seedTrack);
   const cluster = detectNormalizedCluster(seedTrack);
-  // Strict sub-genre & era routing: DJ Remix / Classic Dangdut ALWAYS use their own
-  // isolated corpus category and never fall into broad regional buckets.
+  const queries: string[] = [];
+  const seen = new Set<string>();
+  const seedLower = `${seedTrack.title} ${seedTrack.artist}`.toLowerCase();
+  const offset = Math.max(0, options?.batchOffset ?? 0);
+
+  // In artist mode, prioritize concrete queries for the active artist first
+  if (
+    mode === 'artist' &&
+    psych.cleanArtist &&
+    psych.cleanArtist.length >= 2 &&
+    !/^(takt studio|klyx studio|refourx studio|youtube audio)$/i.test(psych.cleanArtist)
+  ) {
+    for (const q of [
+      `${psych.cleanArtist} official audio`,
+      `${psych.cleanArtist} best songs official audio`,
+      `${psych.cleanArtist} acoustic live official`,
+    ]) {
+      const key = q.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        queries.push(q);
+      }
+    }
+  }
+
+  // Dedicated English holiday/seasonal seed pool (e.g. "Merry Christmas Please Don't Go")
+  if (seedCat.vibeProfile === 'en-holiday') {
+    const startIdx = (offset * 3) % HOLIDAY_ENGLISH_SEEDS.length;
+    for (let i = 0; i < HOLIDAY_ENGLISH_SEEDS.length && queries.length < count; i++) {
+      const q = HOLIDAY_ENGLISH_SEEDS[(startIdx + i) % HOLIDAY_ENGLISH_SEEDS.length];
+      const key = q.toLowerCase();
+      if (seen.has(key) || seedLower.includes(key)) continue;
+      seen.add(key);
+      queries.push(q);
+    }
+    return queries;
+  }
+
+  // Strict sub-genre, language & era routing
   const vibeCats = VIBE_TO_CORPUS_CATEGORIES[psych.vibeProfile];
   const useStrictVibeCats =
     psych.vibeProfile === 'dj-jawa' ||
@@ -1142,21 +1206,20 @@ export function buildPersonalizedCorpusSeeds(
     psych.vibeProfile === 'musik-timur' ||
     psych.vibeProfile === 'kpop' ||
     psych.vibeProfile === 'jpop' ||
+    psych.vibeProfile === 'mandopop' ||
+    psych.vibeProfile === 'bollywood' ||
+    psych.vibeProfile === 'arabic' ||
+    psych.vibeProfile === 'latin' ||
     psych.vibeProfile === 'afrobeats';
   const primaryCats = useStrictVibeCats
     ? vibeCats
     : cluster
       ? CLUSTER_TO_CORPUS_CATEGORIES[cluster] || vibeCats
-      : vibeCats || ['global-pop', 'indo-pop'];
+      : vibeCats || ['global-pop'];
 
   const matchingPool = CORPUS_ENTRIES.filter((entry) => primaryCats.includes(entry.category));
-  const orderedPool = matchingPool.length > 0 ? matchingPool : CORPUS_ENTRIES;
+  const orderedPool = matchingPool.length > 0 ? matchingPool : CORPUS_ENTRIES.filter((e) => e.category === 'global-pop');
 
-  const queries: string[] = [];
-  const seen = new Set<string>();
-  const seedLower = `${seedTrack.title} ${seedTrack.artist}`.toLowerCase();
-
-  const offset = Math.max(0, options?.batchOffset ?? 0);
   const step = 3;
   const startIdx = orderedPool.length > 0 ? (offset * step) % orderedPool.length : 0;
 
@@ -1169,23 +1232,39 @@ export function buildPersonalizedCorpusSeeds(
     queries.push(q);
   }
 
-  // Blend in 1-2 personalized artist queries from user's listenHistory & likedTracks
-  const personalArtists: string[] = [];
+  // Blend in at most 1 personalized artist query ONLY if it matches the seed's language & vibe
+  const compatiblePersonalArtists: string[] = [];
   if (options?.likedTracks) {
-    for (const tr of options.likedTracks.slice(0, 12)) {
+    for (const tr of options.likedTracks.slice(0, 16)) {
+      if (!isSmartQueueCandidateCompatible(seedTrack, tr, mode)) continue;
       const a = normalizeTrackMetadata(tr.title, tr.artist).cleanArtist || tr.artist;
-      if (a && a.length >= 2 && !personalArtists.includes(a)) personalArtists.push(a);
+      if (a && a.length >= 2 && !compatiblePersonalArtists.includes(a)) {
+        compatiblePersonalArtists.push(a);
+      }
     }
   }
   if (options?.listenHistory) {
-    for (const item of options.listenHistory.slice(0, 12)) {
+    for (const item of options.listenHistory.slice(0, 16)) {
+      const synthetic: Track = {
+        id: `hist-${item.title}-${item.artist}`,
+        title: item.title,
+        artist: item.artist,
+        genre: '',
+        duration: 210,
+        artworkUrl: null,
+        streamUrl: null,
+        source: 'youtube',
+      };
+      if (!isSmartQueueCandidateCompatible(seedTrack, synthetic, mode)) continue;
       const a = (item.artist || '').trim();
-      if (a && a.length >= 2 && !personalArtists.includes(a)) personalArtists.push(a);
+      if (a && a.length >= 2 && !compatiblePersonalArtists.includes(a)) {
+        compatiblePersonalArtists.push(a);
+      }
     }
   }
 
-  if (personalArtists.length > 0) {
-    const pickedArtist = personalArtists[offset % personalArtists.length];
+  if (compatiblePersonalArtists.length > 0) {
+    const pickedArtist = compatiblePersonalArtists[offset % compatiblePersonalArtists.length];
     const personalQuery = `${pickedArtist} official audio`;
     if (!seen.has(personalQuery.toLowerCase())) {
       queries.push(personalQuery);
@@ -1196,34 +1275,70 @@ export function buildPersonalizedCorpusSeeds(
 }
 
 /**
- * Scores a candidate track against the seed track by Language/Region DNA, BPM closeness (<=22),
- * Circumplex Mood alignment, genre harmony, and optional user listenHistory/liked artist affinity.
+ * Scores a candidate track against the seed track by Language Family, Genre/Vibe harmony,
+ * BPM closeness (<=22), Circumplex Mood alignment, active SmartQueueMode, and safe user affinity.
  */
 export function scoreSmartQueueCandidate(
   seed: Track,
   candidate: Track,
   personalization?: SmartQueuePersonalizationOptions
 ): number {
+  const mode: SmartQueueMode = personalization?.mode || 'strict';
   const seedPsych = analyzeTrackPsychology(seed);
   const candPsych = analyzeTrackPsychology(candidate);
+  const seedCat = analyzeTrackCategory(seed);
+  const candCat = analyzeTrackCategory(candidate);
 
   let score = 0;
 
-  // 1. Language / cultural style match + normalized regional/genre cluster affinity
+  // 1. Strict Language Family & cultural style alignment
+  if (seedCat.languageFamily === candCat.languageFamily) {
+    score += 52;
+  } else if (isLanguageFamilyCompatible(seedCat.languageFamily, candCat.languageFamily)) {
+    score += 12;
+  } else {
+    score -= 90;
+  }
+
   const seedCluster = detectNormalizedCluster(seed);
   const candCluster = detectNormalizedCluster(candidate);
   if (seedCluster && candCluster && seedCluster === candCluster) {
     score += 24;
   }
   if (seedPsych.languageProfile === candPsych.languageProfile) {
-    score += 48;
+    score += 36;
   } else if (
     (seedPsych.languageProfile === 'id' && candPsych.languageProfile === 'dangdut') ||
     (seedPsych.languageProfile === 'dangdut' && candPsych.languageProfile === 'id')
   ) {
-    score -= 10;
+    score -= 14;
   } else if (seedPsych.languageProfile !== 'global' && candPsych.languageProfile !== 'global') {
-    score -= 34;
+    score -= 38;
+  }
+
+  // Seasonal holiday alignment bonus
+  if (seedCat.isSeasonalHoliday && candCat.isSeasonalHoliday) {
+    score += 38;
+  }
+
+  // Mode-specific scoring adjustments
+  const seedArtistLower = (seedPsych.cleanArtist || seed.artist || '').toLowerCase().trim();
+  const candArtistLower = (candPsych.cleanArtist || candidate.artist || '').toLowerCase().trim();
+  const isSameArtist =
+    seedArtistLower.length >= 2 &&
+    candArtistLower.length >= 2 &&
+    (seedArtistLower === candArtistLower ||
+      seedArtistLower.includes(candArtistLower) ||
+      candArtistLower.includes(seedArtistLower));
+
+  if (mode === 'artist' && isSameArtist) {
+    score += 46;
+  } else if (mode === 'chill') {
+    if (candCat.moodTier === 'melancholic' || candCat.moodTier === 'chill') score += 26;
+    else if (candCat.moodTier === 'intense' || candCat.moodTier === 'upbeat') score -= 20;
+  } else if (mode === 'energetic') {
+    if (candCat.moodTier === 'upbeat' || candCat.moodTier === 'intense') score += 26;
+    else if (candCat.moodTier === 'melancholic' || candCat.moodTier === 'chill') score -= 14;
   }
 
   // 2. BPM closeness (target diff <= 22 BPM)
@@ -1290,7 +1405,8 @@ export function rankSmartQueueCandidates(
   candidates: Track[],
   excludeTrackIds: string[] = [],
   excludeTitles: string[] = [],
-  maxResults = 10
+  maxResults = 10,
+  mode: SmartQueueMode = 'strict'
 ): Track[] {
   const excludedIds = new Set(excludeTrackIds);
   excludedIds.add(seedTrack.id);
@@ -1303,7 +1419,16 @@ export function rankSmartQueueCandidates(
     if (k.length >= 4) blockedTitleKeys.add(k);
   }
 
-  const seedVibe = detectStrictVibeProfile(seedTrack);
+  const seedCat = analyzeTrackCategory(seedTrack);
+  const seedVibe = seedCat.vibeProfile;
+  const seedArtistKey = (
+    normalizeTrackMetadata(seedTrack.title, seedTrack.artist).cleanArtist ||
+    seedTrack.artist ||
+    ''
+  )
+    .toLowerCase()
+    .trim();
+
   const scored: Array<{ track: Track; score: number; artistKey: string; titleKey: string }> = [];
   const seenIds = new Set<string>(excludedIds);
 
@@ -1314,19 +1439,19 @@ export function rankSmartQueueCandidates(
     if (!isAutoQueueDurationValid(cand)) continue;
     if (isSameSongDuplicate(seedTrack.title, cand.title)) continue;
 
-    // HARD VIBE / LANGUAGE / ERA / SUB-GENRE LOCK: strictly reject incompatible vibes!
-    const candVibe = detectStrictVibeProfile(cand);
-    if (!isStrictVibeCompatible(seedVibe, candVibe)) continue;
+    // HARD LANGUAGE + VIBE + MODE LOCK: strictly reject non-relevant foreign languages & incompatible vibes!
+    if (!isSmartQueueCandidateCompatible(seedTrack, cand, mode)) continue;
 
+    const candVibe = detectStrictVibeProfile(cand);
     const candNorm = normalizeTrackMetadata(cand.title, cand.artist);
     const titleKey = extractCoreSongTitleKey(cand.title, cand.artist);
     if (hasCoreSongMatch(titleKey, blockedTitleKeys)) continue;
 
     seenIds.add(cand.id);
-    const exactVibeBonus = candVibe === seedVibe ? 40 : 12;
+    const exactVibeBonus = candVibe === seedVibe ? 40 : isStrictVibeCompatible(seedVibe, candVibe) ? 14 : 0;
     scored.push({
       track: cand,
-      score: scoreSmartQueueCandidate(seedTrack, cand) + exactVibeBonus,
+      score: scoreSmartQueueCandidate(seedTrack, cand, { mode }) + exactVibeBonus,
       artistKey: (candNorm.cleanArtist || cand.artist || 'unknown').toLowerCase().trim(),
       titleKey,
     });
@@ -1344,9 +1469,11 @@ export function rankSmartQueueCandidates(
     // Prevent same-song covers/remixes back-to-back within the generated queue itself
     if (hasCoreSongMatch(entry.titleKey, acceptedTitleKeys)) continue;
 
-    // Max 2 tracks from the same artist for variety
+    // Artist diversity cap: max 2 per artist (or up to 4 for seed artist in `artist` mode)
+    const maxForArtist =
+      mode === 'artist' && seedArtistKey.length >= 2 && entry.artistKey === seedArtistKey ? 4 : 2;
     const currentArtistCount = artistCounts.get(entry.artistKey) || 0;
-    if (currentArtistCount >= 2) continue;
+    if (currentArtistCount >= maxForArtist) continue;
 
     artistCounts.set(entry.artistKey, currentArtistCount + 1);
     if (entry.titleKey.length >= 4) acceptedTitleKeys.add(entry.titleKey);
@@ -1356,17 +1483,61 @@ export function rankSmartQueueCandidates(
   return result;
 }
 
+function resolveRegionForVibe(vibe: StrictVibeProfile, fallbackRegion: RegionCode): RegionCode | undefined {
+  switch (vibe) {
+    case 'en-holiday':
+    case 'en-pop':
+    case 'en-sad':
+    case 'en-rock':
+    case 'en-hiphop':
+    case 'jazz-classical':
+    case 'lofi':
+      return 'US';
+    case 'indo-pop':
+    case 'indo-sad':
+    case 'dangdut':
+    case 'dangdut-klasik':
+    case 'dj-jawa':
+    case 'dj-remix':
+    case 'musik-timur':
+      return 'ID';
+    case 'kpop':
+      return 'KR';
+    case 'jpop':
+      return 'JP';
+    case 'bollywood':
+      return 'IN';
+    case 'arabic':
+      return 'SA';
+    case 'latin':
+      return 'BR';
+    case 'afrobeats':
+      return 'NG';
+    default:
+      return fallbackRegion === 'GLOBAL' ? undefined : fallbackRegion;
+  }
+}
+
 function buildSmartRadioQueries(
   cleanArtist: string,
-  vibe: StrictVibeProfile
+  vibe: StrictVibeProfile,
+  mode: SmartQueueMode = 'strict'
 ): [string, string] {
   const safeArtist =
     cleanArtist &&
     cleanArtist !== 'TAKT Studio' &&
     cleanArtist !== 'KLYX Studio' &&
+    cleanArtist !== 'ReFourX Studio' &&
     cleanArtist !== 'YouTube Audio'
       ? cleanArtist
       : '';
+
+  if (mode === 'artist' && safeArtist) {
+    return [
+      `${safeArtist} official audio`,
+      `${safeArtist} similar artists official audio`,
+    ];
+  }
 
   switch (vibe) {
     case 'dj-jawa':
@@ -1382,12 +1553,16 @@ function buildSmartRadioQueries(
     case 'indo-sad':
       return [
         safeArtist ? `${safeArtist} pop indonesia galau official audio` : 'lagu galau indonesia sedih ballad official audio',
-        'lagu pop indonesia galau bernadya mahalini lyodra nadin amizah juicy luicy official audio',
+        mode === 'energetic'
+          ? 'tulus rizky febian sheila on 7 maliq pop indonesia official audio'
+          : 'lagu pop indonesia galau bernadya mahalini lyodra nadin amizah juicy luicy official audio',
       ];
     case 'indo-pop':
       return [
         safeArtist ? `${safeArtist} pop indonesia official audio` : 'pop indonesia indie modern official audio',
-        'tulus hindia nadin amizah rizky febian sal priadi official audio',
+        mode === 'chill'
+          ? 'nadin amizah bernadya tulus sal priadi hindia akustik official audio'
+          : 'tulus hindia nadin amizah rizky febian sal priadi sheila on 7 official audio',
       ];
     case 'musik-timur':
       return [
@@ -1399,20 +1574,35 @@ function buildSmartRadioQueries(
         safeArtist ? `${safeArtist} dangdut klasik official audio` : 'dangdut klasik 80an 90an official audio',
         'rhoma irama mansyur s evie tamala elvy sukaesih rita sugiarto official audio',
       ];
+    case 'en-holiday':
+      return [
+        safeArtist
+          ? `${safeArtist} christmas holiday indie pop official audio`
+          : 'english christmas indie pop ballad official audio',
+        mode === 'energetic'
+          ? 'wham last christmas ariana grande santa tell me mariah carey kelly clarkson christmas official audio'
+          : 'sia snowman coldplay christmas lights laufey winter wonderland michael buble christmas official audio',
+      ];
     case 'en-sad':
       return [
-        safeArtist ? `${safeArtist} sad ballad official audio` : 'english sad heartbreak ballad official audio',
-        'sad emotional songs billie eilish joji conan gray adele lewis capaldi keshi official audio',
+        safeArtist ? `${safeArtist} indie sad ballad official audio` : 'english sad heartbreak ballad official audio',
+        mode === 'energetic'
+          ? 'the 1975 bleachers lorde taylor swift dua lipa official audio'
+          : 'sad emotional songs billie eilish joji conan gray adele lewis capaldi keshi phoebe bridgers official audio',
       ];
     case 'en-rock':
       return [
         safeArtist ? `${safeArtist} alternative rock official audio` : 'alternative rock classic hits official audio',
-        'indie rock alternative hits official audio',
+        mode === 'chill'
+          ? 'coldplay radiohead cigarettes after sex acoustic indie rock official audio'
+          : 'arctic monkeys linkin park coldplay green day oasis official audio',
       ];
     case 'en-hiphop':
       return [
-        safeArtist ? `${safeArtist} hip hop rnb official audio` : 'hip hop rnb top hits official audio',
-        'english rap rnb chill hits official audio',
+        safeArtist ? `${safeArtist} hip hop rnb official audio` : 'english hip hop rnb top hits official audio',
+        mode === 'chill'
+          ? 'frank ocean sza daniel caesar keshi chill rnb official audio'
+          : 'kendrick lamar drake travis scott post malone sza official audio',
       ];
     case 'dangdut':
       return [
@@ -1422,32 +1612,41 @@ function buildSmartRadioQueries(
     case 'kpop':
       return [
         safeArtist ? `${safeArtist} kpop official audio` : 'kpop top hits official audio',
-        'korean pop kpop hits official audio',
+        mode === 'chill'
+          ? 'iu newjeans taeyeon korean ballad kpop official audio'
+          : 'newjeans aespa bts blackpink ive le sserafim kpop official audio',
       ];
     case 'jpop':
       return [
         safeArtist ? `${safeArtist} jpop official audio` : 'jpop top hits official audio',
-        'japanese pop anime ost city pop hits official audio',
+        mode === 'chill'
+          ? 'fujii kaze aimyon city pop miki matsubara mariya takeuchi official audio'
+          : 'yoasobi kenshi yonezu vaundy ado radwimps jpop official audio',
+      ];
+    case 'mandopop':
+      return [
+        safeArtist ? `${safeArtist} mandopop official audio` : 'jay chou jj lin eric chou mandopop official audio',
+        'mandopop cantopop chinese pop hits official audio',
       ];
     case 'bollywood':
       return [
         safeArtist ? `${safeArtist} bollywood official audio` : 'bollywood hindi romantic top songs official audio',
-        'arijit singh bollywood hindi punjabi hits official audio',
+        'arijit singh pritam shreya ghoshal bollywood hindi hits official audio',
       ];
     case 'arabic':
       return [
         safeArtist ? `${safeArtist} arabic pop official audio` : 'arabic pop khaleeji top songs official audio',
-        'arabic modern pop music hits official audio',
+        'amr diab nancy ajram tamer hosny arabic pop official audio',
       ];
     case 'latin':
       return [
         safeArtist ? `${safeArtist} latin reggaeton official audio` : 'latin pop reggaeton top hits official audio',
-        'reggaeton latin pop hits official audio',
+        'bad bunny karol g rauw alejandro feid latin pop official audio',
       ];
     case 'afrobeats':
       return [
         safeArtist ? `${safeArtist} afrobeats amapiano official audio` : 'afrobeats amapiano top songs official audio',
-        'afrobeats amapiano chill groove hits official audio',
+        'burna boy wizkid rema tems tyla afrobeats official audio',
       ];
     case 'jazz-classical':
       return [
@@ -1464,21 +1663,28 @@ function buildSmartRadioQueries(
         safeArtist ? `${safeArtist} lofi official audio` : 'lofi chill beats instrumental',
         'chillhop ambient study focus instrumental',
       ];
+    case 'foreign-other':
+      return [
+        safeArtist ? `${safeArtist} official audio` : 'indie acoustic official audio',
+        safeArtist ? `${safeArtist} top songs` : 'world acoustic songs official audio',
+      ];
     case 'en-pop':
     default:
       return [
-        safeArtist ? `${safeArtist} global pop official audio` : 'english pop hits official audio',
-        'top english pop hits global official audio',
+        safeArtist ? `${safeArtist} english pop official audio` : 'the weeknd dua lipa bruno mars taylor swift official audio',
+        mode === 'chill'
+          ? 'billie eilish laufey clairo gracie abrams lana del rey official audio'
+          : 'sabrina carpenter harry styles dua lipa bruno mars ed sheeran official audio',
       ];
   }
 }
 
 /**
  * Infinite Personalized Smart Auto-Radio / Queue Engine:
- * - Fetches 8-10 unique real tracks per batch (no 3-track cap!).
- * - Blends active track's normalized cluster/vibe + user's listenHistory & liked artists
- *   + concrete `Artist - Track` seeds from `scripts/playback-corpus.json`.
- * - Strictly excludes multi-song compilations and tracks played in the last 30 items.
+ * - Fetches 8-10 unique real tracks per batch strictly locked to the active track's
+ *   language family, genre/sub-genre, mood, seasonal context, and chosen SmartQueueMode.
+ * - Automatically blocks non-relevant foreign languages (India/Bollywood, Arabic, K-Pop, J-Pop,
+ *   Mandopop, Thai, Vietnamese, Cyrillic, etc.) unless the seed itself belongs to that language.
  */
 export async function fetchAutoRadioTracks(
   seedTrack: Track,
@@ -1487,12 +1693,13 @@ export async function fetchAutoRadioTracks(
   excludeTitles: string[] = [],
   options?: SmartQueuePersonalizationOptions
 ): Promise<Track[]> {
+  const mode: SmartQueueMode = options?.mode || 'strict';
   const targetCount = Math.max(8, Math.min(12, options?.targetCount ?? 10));
   const psych = analyzeTrackPsychology(seedTrack);
-  const [queryA, queryB] = buildSmartRadioQueries(psych.cleanArtist, psych.vibeProfile);
+  const [queryA, queryB] = buildSmartRadioQueries(psych.cleanArtist, psych.vibeProfile, mode);
   const corpusSeeds = buildPersonalizedCorpusSeeds(seedTrack, options, 6);
   const allowUnofficial = psych.vibeProfile === 'dj-jawa' || psych.vibeProfile === 'dj-remix';
-  const regionParam = regionCode === 'GLOBAL' ? undefined : regionCode;
+  const regionParam = resolveRegionForVibe(psych.vibeProfile, regionCode);
 
   // Merge last-30 history exclusions into excludeIds & excludeTitles
   const mergedExcludeIds = Array.from(
@@ -1532,10 +1739,11 @@ export async function fetchAutoRadioTracks(
     pool,
     mergedExcludeIds,
     mergedExcludeTitles,
-    targetCount
+    targetCount,
+    mode
   );
 
-  // If strict pass yielded fewer than 8 real tracks, hydrate with more concrete corpus seeds
+  // If strict pass yielded fewer than 8 real tracks, hydrate with more concrete vibe-locked corpus seeds
   if (ranked.length < 8 && corpusSeeds.length > 4) {
     const pass2Queries = [
       ...corpusSeeds.slice(4),
@@ -1566,14 +1774,14 @@ export async function fetchAutoRadioTracks(
       pool,
       mergedExcludeIds,
       mergedExcludeTitles,
-      targetCount
+      targetCount,
+      mode
     );
   }
 
-  // Final safety backfill from the already-fetched real corpus pool — STILL strictly
-  // enforcing sub-genre/era vibe lock, 90s–360s duration cap, and core-song deduplication!
+  // Final safety backfill from the already-fetched pool — STILL strictly enforcing
+  // hard foreign-language lock, mode compatibility, 90s–360s duration cap, and deduplication!
   if (ranked.length < 8 && pool.length > 0) {
-    const seedVibe = detectStrictVibeProfile(seedTrack);
     const usedIds = new Set<string>([seedTrack.id, ...mergedExcludeIds, ...ranked.map((t) => t.id)]);
     const usedTitles = new Set<string>(
       [
@@ -1587,7 +1795,7 @@ export async function fetchAutoRadioTracks(
         if (!cand || usedIds.has(cand.id)) return false;
         if (isCompilationOrSpamTrack(cand)) return false;
         if (!isAutoQueueDurationValid(cand)) return false;
-        if (!isStrictVibeCompatible(seedVibe, detectStrictVibeProfile(cand))) return false;
+        if (!isSmartQueueCandidateCompatible(seedTrack, cand, mode)) return false;
         if (isSameSongDuplicate(seedTrack.title, cand.title)) return false;
         const key = extractCoreSongTitleKey(cand.title, cand.artist);
         if (hasCoreSongMatch(key, usedTitles)) return false;

@@ -15,8 +15,38 @@ import {
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
-import { detectStrictVibeProfile, getVibeDisplayLabel } from '../utils/musicPsychology';
+import {
+  analyzeTrackCategory,
+  type SmartQueueMode,
+} from '../utils/musicPsychology';
 import { TrackArtwork } from './TrackArtwork';
+
+const SMART_QUEUE_MODES: ReadonlyArray<{
+  id: SmartQueueMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'strict',
+    label: 'Senada',
+    description: 'Kunci ketat bahasa, genre, dan suasana lagu aktif',
+  },
+  {
+    id: 'artist',
+    label: 'Artis Mirip',
+    description: 'Fokus artis yang sama dan artis serumpun',
+  },
+  {
+    id: 'chill',
+    label: 'Santai',
+    description: 'Tempo tenang dan melankolis dalam bahasa yang sama',
+  },
+  {
+    id: 'energetic',
+    label: 'Semangat',
+    description: 'Ritme lebih cerah dan energik dalam bahasa yang sama',
+  },
+];
 
 interface QueueDrawerProps {
   open: boolean;
@@ -24,6 +54,8 @@ interface QueueDrawerProps {
   offlineIds: Set<string>;
   extraDataSaver?: boolean;
   seedTrackTitle?: string | null;
+  smartQueueMode?: SmartQueueMode;
+  onChangeSmartQueueMode?: (mode: SmartQueueMode) => void;
   refreshingSmartQueue?: boolean;
   onRefreshSmartQueue?: () => void;
   onToast?: (msg: string) => void;
@@ -37,6 +69,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   offlineIds,
   extraDataSaver = false,
   seedTrackTitle,
+  smartQueueMode = 'strict',
+  onChangeSmartQueueMode,
   refreshingSmartQueue = false,
   onRefreshSmartQueue,
   onToast,
@@ -63,9 +97,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
     .filter(({ idx }) => idx < currentIdx);
 
   const activeSeedTitle = seedTrackTitle || currentTrack?.title || null;
-  const activeVibeLabel = currentTrack
-    ? getVibeDisplayLabel(detectStrictVibeProfile(currentTrack))
-    : null;
+  const activeCategory = currentTrack ? analyzeTrackCategory(currentTrack) : null;
+  const activeVibeLabel = activeCategory?.summaryLabel ?? null;
 
   const handleDeduplicate = () => {
     triggerHaptic(6);
@@ -245,15 +278,15 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
         </div>
 
         {/* Header */}
-        <div className="px-4 sm:px-5 pt-3 pb-3.5 border-b border-white/[0.08] space-y-2.5">
+        <div className="px-4 sm:px-5 pt-3 pb-3.5 border-b border-white/[0.08] space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-[#FFFFFF]">Antrean</h2>
-              <p className="text-[11px] text-white/60 truncate mt-0.5">
+              <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
                 {player.isPlaylistContext
                   ? `Mode Playlist · ${player.queue.length} lagu`
                   : activeVibeLabel
-                    ? `Radio Lagu · Terkunci ke ${activeVibeLabel}`
+                    ? `Terkunci · ${activeVibeLabel}`
                     : `${player.queue.length} trek dalam daftar`}
               </p>
             </div>
@@ -261,11 +294,50 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Tutup antrean"
-              className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center text-white/85 shrink-0 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 rounded-full hover:bg-white/[0.10] flex items-center justify-center text-white/85 shrink-0 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Quick Queue Mode Selector (Hidden in strict Playlist/Offline mode) */}
+          {!player.isPlaylistContext && currentTrack && onChangeSmartQueueMode && (
+            <div className="space-y-1.5">
+              <div
+                role="radiogroup"
+                aria-label="Mode antrean otomatis"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#141414] border border-white/[0.08]"
+              >
+                {SMART_QUEUE_MODES.map((m) => {
+                  const active = smartQueueMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={m.description}
+                      disabled={refreshingSmartQueue}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onChangeSmartQueueMode(m.id);
+                      }}
+                      className={`min-h-[40px] px-1.5 rounded-lg text-[11px] whitespace-nowrap transition-colors cursor-pointer disabled:opacity-60 ${
+                        active
+                          ? 'bg-[#FFFFFF] text-[#090909] font-bold shadow-sm'
+                          : 'text-[#A1A1AA] hover:text-white hover:bg-white/[0.06] font-medium'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10.5px] text-white/45 truncate px-0.5">
+                {SMART_QUEUE_MODES.find((m) => m.id === smartQueueMode)?.description}
+              </p>
+            </div>
+          )}
 
           {/* Smart Queue Actions Bar */}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -277,14 +349,14 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   triggerHaptic(8);
                   onRefreshSmartQueue();
                 }}
-                className="h-8 px-3 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {refreshingSmartQueue ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <RefreshCw className="w-3.5 h-3.5" />
                 )}
-                <span>Segarkan Radio Lagu</span>
+                <span>Segarkan Radio</span>
               </button>
             )}
 
@@ -293,7 +365,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleDeduplicate}
-                  className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.10] text-[11px] font-semibold text-white/85 inline-flex items-center gap-1 cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-white/[0.10] text-[11px] font-semibold text-white/85 inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3 h-3" />
                   <span>Hapus Duplikat</span>
@@ -305,7 +377,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     player.clearQueue();
                     onToast?.('Antrean dibersihkan.');
                   }}
-                  className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-semibold text-white/70 cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-white/[0.08] text-[11px] font-semibold text-[#A1A1AA] hover:text-white cursor-pointer transition-colors"
                 >
                   Bersihkan
                 </button>

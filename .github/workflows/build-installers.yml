@@ -60,8 +60,11 @@ jobs:
           VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_PUBLIC_SITE_URL: ${{ secrets.VITE_PUBLIC_SITE_URL }}
+          VITE_SPOTIFY_REDIRECT_URI: ${{ secrets.VITE_SPOTIFY_REDIRECT_URI }}
           REFOURX_API_BASE: https://refourx.vercel.app
         run: |
+          node -e "const fs = require('fs'); fs.rmSync('public/assets/aistudio', { recursive: true, force: true }); fs.rmSync('.aistudio', { recursive: true, force: true });"
           npm run build:ico
           npm run build
           npm run build:server
@@ -212,14 +215,19 @@ jobs:
           npm run android:check
 
       - name: Build Web bundle
+        shell: bash
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
           VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_PUBLIC_SITE_URL: ${{ secrets.VITE_PUBLIC_SITE_URL }}
+          VITE_SPOTIFY_REDIRECT_URI: ${{ secrets.VITE_SPOTIFY_REDIRECT_URI }}
           REFOURX_API_BASE: https://refourx.vercel.app
           VITE_APK_STANDALONE: "1"
-        run: npm run build
+        run: |
+          rm -rf public/assets/aistudio .aistudio
+          npm run build
 
       - name: Prepare Capacitor Android project
         env:
@@ -237,7 +245,7 @@ jobs:
           TAKT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TAKT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TAKT_VERSION_CODE: "${{ github.run_number }}"
-          TAKT_VERSION_NAME: "12.0.${{ github.run_number }}"
+          TAKT_VERSION_NAME: "12.1.${{ github.run_number }}"
         run: |
           echo "$ANDROID_KEYSTORE_B64" | base64 --decode > /tmp/takt-release.jks
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
@@ -255,13 +263,13 @@ jobs:
             echo "Gradle build attempt $attempt failed (possibly Maven 429), retrying in 15s..."
             sleep 15
           done
-          APK_OUT="../ReFourX-v12.0.${{ github.run_number }}.apk"
+          APK_OUT="../ReFourX-v12.1.${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs "ReFourX-v12.0.${{ github.run_number }}.apk"
-          sha256sum "ReFourX-v12.0.${{ github.run_number }}.apk" > SHA256SUMS-android.txt
+          "$APKSIGNER" verify --print-certs "ReFourX-v12.1.${{ github.run_number }}.apk"
+          sha256sum "ReFourX-v12.1.${{ github.run_number }}.apk" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
@@ -300,7 +308,7 @@ jobs:
         run: |
           RELEASE_TAG="${GITHUB_REF_NAME}"
           if [[ "$RELEASE_TAG" != v* ]]; then
-            RELEASE_TAG="v12.0.${GITHUB_RUN_NUMBER}"
+            RELEASE_TAG="v12.1.${GITHUB_RUN_NUMBER}"
           fi
           PKG_VERSION="${RELEASE_TAG#v}"
           EXE_FILE=$(find ReFourX-Windows -maxdepth 1 -type f -iname "*Setup*.exe" | sort | head -n 1 || true)
@@ -349,8 +357,8 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.0.{0}', github.run_number) }}
-          name: ReFourX ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.0.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.1.{0}', github.run_number) }}
+          name: ReFourX ${{ startsWith(github.ref_name, 'v') && github.ref_name || format('v12.1.{0}', github.run_number) }}
           files: |
             ReFourX-Windows/*.exe
             ReFourX-Windows/*.zip

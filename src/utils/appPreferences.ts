@@ -1,6 +1,9 @@
 import { BRAND } from '../brand/brand';
 import type { FestivalPreviewMode } from './festivalThemes';
+import type { SmartQueueMode } from './musicPsychology';
 import { triggerHapticPattern } from '../features/v9/core/ergonomicsEngine';
+
+export type { SmartQueueMode };
 
 export type AudioQuality = 'auto' | 'low' | 'normal' | 'high';
 export type EffectiveAudioQuality = 'low' | 'normal' | 'high';
@@ -158,6 +161,7 @@ export interface AppPreferences {
   autoMixEnabled: boolean;
   regionCode: RegionCode;
   autoRadioEnabled: boolean;
+  smartQueueMode?: SmartQueueMode;
   skipSilenceEnabled: boolean;
   loadTimeoutSec: number; // 10 to 60 seconds, or 0 for unlimited (cancel button only)
   videoMode: VideoModePreference; // 'auto' | 'now-playing' | 'hidden'
@@ -197,6 +201,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   autoMixEnabled: true,
   regionCode: 'ID',
   autoRadioEnabled: true,
+  smartQueueMode: 'strict',
   skipSilenceEnabled: false,
   loadTimeoutSec: 30,
   videoMode: 'auto',
@@ -311,6 +316,13 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.autoRadioEnabled === 'boolean'
           ? parsed.autoRadioEnabled
           : DEFAULT_PREFERENCES.autoRadioEnabled,
+      smartQueueMode:
+        parsed.smartQueueMode === 'strict' ||
+        parsed.smartQueueMode === 'artist' ||
+        parsed.smartQueueMode === 'chill' ||
+        parsed.smartQueueMode === 'energetic'
+          ? parsed.smartQueueMode
+          : 'strict',
       skipSilenceEnabled:
         typeof parsed.skipSilenceEnabled === 'boolean'
           ? parsed.skipSilenceEnabled

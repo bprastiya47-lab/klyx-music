@@ -1,11 +1,13 @@
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { APP_VERSION } from '../brand/brand';
 import { isStandaloneNativeApk } from '../lib/api';
 
 /**
  * Cross-Platform App Version Auto-Update Poller (Web, PWA, Standalone Android APK, iOS, Electron).
  * - Web/PWA: Polls `./version.json` on the current origin with `cache: 'no-store'`.
  * - Standalone Android APK: Polls GitHub Releases API directly (`GITHUB_RELEASES_LATEST_URL`)
- *   so APK updates never depend on Vercel web hosting.
+ *   and compares semantic version (`compareSemver`) against actual installed APK version.
  */
 
 export interface AppVersionManifest {
@@ -14,6 +16,18 @@ export interface AppVersionManifest {
   buildId: string;
   downloadUrl?: string;
   source?: 'web' | 'github-releases';
+}
+
+export interface ManualUpdateCheckResult {
+  status: 'available' | 'up-to-date' | 'offline' | 'error';
+  installedVersion: string;
+  latest: AppVersionManifest | null;
+}
+
+export interface StorageUsageEstimate {
+  supported: boolean;
+  totalUsageBytes: number;
+  quotaBytes: number;
 }
 
 export const GITHUB_RELEASES_LATEST_URL =
@@ -33,6 +47,75 @@ const PROTECTED_CACHE_PREFIXES = [
 
 function isProtectedCacheKey(key: string): boolean {
   return PROTECTED_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+function parseSemverParts(raw: string): { nums: number[]; pre: string } {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split('+')[0]
+    .trim();
+  if (!cleaned) return { nums: [0, 0, 0], pre: '' };
+  const dashIdx = cleaned.indexOf('-');
+  const mainPart = dashIdx >= 0 ? cleaned.slice(0, dashIdx) : cleaned;
+  const prePart = dashIdx >= 0 ? cleaned.slice(dashIdx + 1).trim() : '';
+  const nums = mainPart
+    .split('.')
+    .map((seg) => {
+      const m = seg.match(/\d+/);
+      return m ? Number(m[0]) : 0;
+    });
+  while (nums.length < 3) nums.push(0);
+  return { nums, pre: prePart };
+}
+
+/**
+ * Compares two semantic version strings (e.g. "12.1.42" vs "v12.1.0").
+ * Returns `1` if `a > b`, `-1` if `a < b`, or `0` if equal.
+ */
+export function compareSemver(a: string, b: string): -1 | 0 | 1 {
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
+  const maxLen = Math.max(pa.nums.length, pb.nums.length);
+  for (let i = 0; i < maxLen; i++) {
+    const na = pa.nums[i] ?? 0;
+    const nb = pb.nums[i] ?? 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  if (!pa.pre && pb.pre) return 1;
+  if (pa.pre && !pb.pre) return -1;
+  if (pa.pre && pb.pre) {
+    if (pa.pre > pb.pre) return 1;
+    if (pa.pre < pb.pre) return -1;
+  }
+  return 0;
+}
+
+/**
+ * Returns the actual installed application version:
+ * - Native Android/iOS: reads Capacitor `App.getInfo().version`, falling back to `APP_VERSION`.
+ * - Web/Desktop: returns `APP_VERSION` synced from `package.json`.
+ */
+export async function getInstalledAppVersion(): Promise<string> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const info = await CapacitorApp.getInfo();
+      if (info?.version && String(info.version).trim()) {
+        return String(info.version).trim();
+      }
+    }
+  } catch {
+    // Fallback to bundled APP_VERSION
+  }
+  return APP_VERSION;
+}
+
+export function isManifestNewerThanVersion(
+  manifest: Pick<AppVersionManifest, 'version'>,
+  installedVersion: string
+): boolean {
+  return compareSemver(manifest.version, installedVersion) > 0;
 }
 
 function isSafeGitHubReleaseAssetUrl(url: unknown): url is string {
@@ -87,7 +170,7 @@ export function parseGitHubReleaseToManifest(payload: unknown): AppVersionManife
       : undefined;
 
   return {
-    version: cleanVersion || '11.0.0',
+    version: cleanVersion || APP_VERSION,
     buildTime: String(raw.published_at || ''),
     buildId: `github-${buildId}`,
     downloadUrl,
@@ -161,6 +244,57 @@ export async function purgeStaleWorkboxCaches(): Promise<void> {
   }
 }
 
+export async function estimateAppStorage(): Promise<StorageUsageEstimate> {
+  if (typeof navigator === 'undefined' || typeof navigator.storage?.estimate !== 'function') {
+    return { supported: false, totalUsageBytes: 0, quotaBytes: 0 };
+  }
+  try {
+    const est = await navigator.storage.estimate();
+    return {
+      supported: true,
+      totalUsageBytes: Math.max(0, Number(est?.usage || 0)),
+      quotaBytes: Math.max(0, Number(est?.quota || 0)),
+    };
+  } catch {
+    return { supported: false, totalUsageBytes: 0, quotaBytes: 0 };
+  }
+}
+
+/**
+ * Safely clears only temporary Cache API buckets (API responses, HTML navigation, stale precaches),
+ * strictly preserving offline audio downloads, Whisper weights, playlists, and user account state.
+ */
+export async function clearTemporarySafeCaches(): Promise<{
+  deletedCacheKeys: string[];
+  estimatedFreedBytes: number;
+}> {
+  const before = await estimateAppStorage();
+  const deletedCacheKeys: string[] = [];
+
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const keys = await window.caches.keys();
+      const safeToDelete = keys.filter((k) => !isProtectedCacheKey(k));
+      await Promise.all(
+        safeToDelete.map(async (k) => {
+          const ok = await window.caches.delete(k);
+          if (ok) deletedCacheKeys.push(k);
+        })
+      );
+    } catch {
+      // Ignore cache API errors
+    }
+  }
+
+  const after = await estimateAppStorage();
+  const estimatedFreedBytes =
+    before.supported && after.supported
+      ? Math.max(0, before.totalUsageBytes - after.totalUsageBytes)
+      : 0;
+
+  return { deletedCacheKeys, estimatedFreedBytes };
+}
+
 export async function reloadWithFreshBundle(): Promise<void> {
   await purgeStaleWorkboxCaches();
   if (typeof window !== 'undefined') {
@@ -202,7 +336,7 @@ export async function checkLatestAppVersion(
       return null;
     }
     return {
-      version: String(data.version || '11.0.0'),
+      version: String(data.version || APP_VERSION),
       buildTime: String(data.buildTime || ''),
       buildId: data.buildId.trim(),
       source: 'web',
@@ -213,13 +347,56 @@ export async function checkLatestAppVersion(
 }
 
 /**
+ * On-demand version check triggered by "Cek Pembaruan Sekarang" in SettingsModal.
+ * Compares `latest.version` against installed APK/app version via `compareSemver`.
+ */
+export async function checkForAppUpdateNow(opts?: {
+  fetchFn?: typeof fetch;
+  standaloneApk?: boolean;
+  installedVersion?: string;
+}): Promise<ManualUpdateCheckResult> {
+  const installedVersion = opts?.installedVersion ?? (await getInstalledAppVersion());
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { status: 'offline', installedVersion, latest: null };
+  }
+
+  const latest = await checkLatestAppVersion(opts?.fetchFn ?? fetch, {
+    standaloneApk: opts?.standaloneApk,
+  });
+  if (!latest) {
+    return { status: 'error', installedVersion, latest: null };
+  }
+
+  const semverNewer = isManifestNewerThanVersion(latest, installedVersion);
+  let webBuildChanged = false;
+  if (latest.source === 'web' && typeof sessionStorage !== 'undefined') {
+    try {
+      const activeBuild =
+        sessionStorage.getItem(VERSION_STORAGE_KEY) ||
+        sessionStorage.getItem(LEGACY_VERSION_STORAGE_KEY);
+      if (activeBuild && activeBuild !== latest.buildId) {
+        webBuildChanged = true;
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+
+  if (semverNewer || webBuildChanged) {
+    return { status: 'available', installedVersion, latest };
+  }
+  return { status: 'up-to-date', installedVersion, latest };
+}
+
+/**
  * Starts silent background version polling on startup, every 15 minutes, and on tab focus/reconnect.
- * Never triggers an automatic `window.location.reload()` loop on web (`!Capacitor.isNativePlatform()`).
- * Returns a cleanup function that stops all timers and listeners.
+ * - On standalone Android APK: compares installed semver against GitHub Releases latest version.
+ * - On Web/PWA: compares session buildId & semver against `./version.json` without reload loops.
  */
 export function startVersionAutoCheck(
   onUpdateAvailable: (manifest: AppVersionManifest) => void,
-  intervalMs = DEFAULT_POLL_INTERVAL_MS
+  intervalMs = DEFAULT_POLL_INTERVAL_MS,
+  opts?: { fetchFn?: typeof fetch; standaloneApk?: boolean; installedVersion?: string }
 ): () => void {
   if (typeof window === 'undefined') return () => {};
 
@@ -241,8 +418,28 @@ export function startVersionAutoCheck(
     if (!force && now - lastCheckedAt < 60_000) return;
     lastCheckedAt = now;
 
-    const latest = await checkLatestAppVersion();
+    const latest = await checkLatestAppVersion(opts?.fetchFn ?? fetch, {
+      standaloneApk: opts?.standaloneApk,
+    });
     if (!latest) return;
+
+    // Standalone APK compares actual installed version against GitHub Releases semver
+    if (latest.source === 'github-releases') {
+      const installedVersion = opts?.installedVersion ?? (await getInstalledAppVersion());
+      if (isManifestNewerThanVersion(latest, installedVersion)) {
+        notified = true;
+        try {
+          sessionStorage.setItem(VERSION_STORAGE_KEY, latest.buildId);
+        } catch {
+          // Ignore storage errors
+        }
+        onUpdateAvailable(latest);
+        window.dispatchEvent(
+          new CustomEvent('klyx:app-update-available', { detail: latest })
+        );
+      }
+      return;
+    }
 
     if (!initialBuildId) {
       initialBuildId = latest.buildId;

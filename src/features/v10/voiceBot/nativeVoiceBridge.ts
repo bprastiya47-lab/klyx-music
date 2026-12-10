@@ -80,6 +80,7 @@ interface TaktPlayerVoicePlugin {
     source?: string;
     language?: string;
   }) => Promise<{ triggered?: boolean; permissionRequested?: boolean; audioRoute?: string }>;
+  cancelNativeVoiceListening?: () => Promise<{ cancelled?: boolean }>;
   getScreenOffVoiceStatus?: () => Promise<{
     supported?: boolean;
     standbyEnabled?: boolean;
@@ -278,6 +279,17 @@ export async function triggerNativeScreenOffVoiceListening(
   }
 }
 
+export async function cancelNativeVoiceListening(): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.cancelNativeVoiceListening) return false;
+  try {
+    const res = await plugin.cancelNativeVoiceListening();
+    return Boolean(res?.cancelled ?? true);
+  } catch {
+    return false;
+  }
+}
+
 export async function speakNativeAndroidTts(
   text: string,
   language: 'id-ID' | 'en-US' = 'id-ID'
@@ -381,6 +393,7 @@ export function subscribeNativeVoiceStatus(
     listening: boolean;
     audioRoute: 'bluetooth_tws' | 'wired_headset' | 'speaker';
     phase: string;
+    message?: string;
   }) => void
 ): () => void {
   const plugin = getNativeTaktPlayerPlugin();
@@ -393,11 +406,46 @@ export function subscribeNativeVoiceStatus(
       const rawRoute = String(payload?.audioRoute || 'speaker');
       const audioRoute: 'bluetooth_tws' | 'wired_headset' | 'speaker' =
         rawRoute === 'bluetooth_tws' || rawRoute === 'wired_headset' ? rawRoute : 'speaker';
+      const rawMessage = typeof payload?.message === 'string' ? payload.message.trim() : '';
       handler({
         standbyRunning: Boolean(payload?.standbyRunning),
         listening: Boolean(payload?.listening),
         audioRoute,
         phase: String(payload?.phase || 'idle'),
+        message: rawMessage || undefined,
+      });
+    })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove();
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn();
+  };
+}
+
+export function subscribeNativeVoicePartial(
+  handler: (event: { transcript: string; isFinal: boolean; timestamp: number }) => void
+): () => void {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.addListener) return () => {};
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void plugin
+    .addListener('nativeVoicePartial', (payload) => {
+      if (disposed) return;
+      const transcript = String(payload?.transcript || '').trim();
+      if (!transcript) return;
+      handler({
+        transcript,
+        isFinal: Boolean(payload?.isFinal),
+        timestamp: Number(payload?.timestamp || Date.now()),
       });
     })
     .then((handle) => {

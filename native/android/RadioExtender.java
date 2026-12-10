@@ -37,10 +37,12 @@ public final class RadioExtender {
             return Collections.emptyList();
         }
 
-        // 1. Primary: NewPipeExtractor related items
+        // 1. Primary: NewPipeExtractor related items (strictly seed-language & genre filtered)
         if (seedVideoId != null && !seedVideoId.trim().isEmpty()) {
             List<RadioFilter.Candidate> rawRelated = TaktStreamResolver.fetchRelatedFromNewPipe(seedVideoId);
-            List<RadioFilter.Candidate> filtered = RadioFilter.filterCandidates(
+            List<RadioFilter.Candidate> filtered = RadioFilter.filterCandidatesForSeed(
+                seedTitle,
+                seedArtist,
                 rawRelated,
                 existingVideoIds,
                 recentlyPlayedIds,
@@ -54,9 +56,11 @@ public final class RadioExtender {
             }
         }
 
-        // 2. Fallback: TAKT server /api/suggest
+        // 2. Fallback: TAKT server /api/suggest (strictly seed-language & genre filtered)
         List<RadioFilter.Candidate> serverRaw = fetchFromServerSuggest(seedTitle, seedArtist);
-        List<RadioFilter.Candidate> serverFiltered = RadioFilter.filterCandidates(
+        List<RadioFilter.Candidate> serverFiltered = RadioFilter.filterCandidatesForSeed(
+            seedTitle,
+            seedArtist,
             serverRaw,
             existingVideoIds,
             recentlyPlayedIds,

@@ -53,11 +53,22 @@ export interface ParsedVoiceIntent {
   isOfflineCapable: boolean;
 }
 
-const WAKE_WORD_PREFIX_RE =
-  /^\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\s*[,:]?\s*(?:x|eks|ex)\b|(?:x|eks)\s*[,:]\s*|(?:x|eks)\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|tambah|tambahin|tambahkan|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?)\b))/i;
+const WAKE_FILLER_PREFIX = '(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}';
+const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|yo)';
+const WAKE_PHONETIC_X = '(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)';
+const WAKE_MERGED_GLITCH = '(?:hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
+const WAKE_DIRECT_CMD_LOOKAHEAD =
+  '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|tambah|tambahin|tambahkan|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?)\\b)';
 
-const STANDALONE_WAKE_RE =
-  /^\s*(?:(?:halo|hallo|helo|hello|hey|hei|hai|ok|oke|okay|yo)\s*[,:]?\s*(?:x|eks|ex)|(?:x|eks))\s*[!.,?]*$/i;
+const WAKE_WORD_PREFIX_RE = new RegExp(
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*${WAKE_PHONETIC_X}\\b|${WAKE_MERGED_GLITCH}\\b|(?:x|eks)\\s*[,:]\\s*|(?:x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
+  'i'
+);
+
+const STANDALONE_WAKE_RE = new RegExp(
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*${WAKE_PHONETIC_X}|${WAKE_MERGED_GLITCH}|(?:x|eks))\\s*[!.,?]*$`,
+  'i'
+);
 
 const INDONESIAN_HINT_RE =
   /\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favoritkan|suka|blokir|ini|apa|cari|carikan|berjudul|santai|semangat|fokus|galau|tidur|pesta)\b/i;
@@ -107,6 +118,53 @@ export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest:
     return { hadWakeWord: true, rest };
   }
   return { hadWakeWord: false, rest: clean };
+}
+
+export const MAX_VOICE_STT_ALTERNATIVES = 5;
+
+/**
+ * Scans up to 5 STT transcript alternatives:
+ * - In `standby` mode, returns the first alternative matching the fuzzy wake-word.
+ * - In `active` mode, prefers the first alternative producing a concrete non-unknown intent
+ *   (prioritizing explicit music/playback commands over generic casual_chat fallback).
+ */
+export function selectBestVoiceAlternative(
+  alternatives: ReadonlyArray<string | null | undefined>,
+  mode: 'standby' | 'active'
+): { transcript: string; intent: ParsedVoiceIntent } | null {
+  const cleaned: string[] = [];
+  for (const raw of alternatives) {
+    if (cleaned.length >= MAX_VOICE_STT_ALTERNATIVES) break;
+    const text = (raw || '').trim();
+    if (text) cleaned.push(text);
+  }
+  if (cleaned.length === 0) return null;
+
+  if (mode === 'standby') {
+    for (const candidate of cleaned) {
+      if (hasWakeWord(candidate)) {
+        return { transcript: candidate, intent: parseVoiceIntent(candidate) };
+      }
+    }
+    return null;
+  }
+
+  const parsedPairs = cleaned.map((transcript) => ({
+    transcript,
+    intent: parseVoiceIntent(transcript),
+  }));
+
+  const explicitIntent = parsedPairs.find(
+    ({ intent }) =>
+      intent.type !== 'unknown' &&
+      !(intent.type === 'curhat' && intent.curhatCategory === 'casual_chat')
+  );
+  if (explicitIntent) return explicitIntent;
+
+  const anyKnown = parsedPairs.find(({ intent }) => intent.type !== 'unknown');
+  if (anyKnown) return anyKnown;
+
+  return parsedPairs[0];
 }
 
 export function detectCommandLanguage(transcript: string): VoiceCommandLanguage {

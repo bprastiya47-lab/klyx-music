@@ -354,3 +354,48 @@ pm run build PASS • uild:server PASS |
 - **Sampul Album & Pembersihan Judul Lirik (`TrackArtwork.tsx`, `src/services/lyrics/match.ts`)**: Memperkuat ekstraksi ID YouTube dari `videoId`/`id`/URL thumbnail, mendeteksi gambar stub 120×90 YouTube pada `maxresdefault`/`sddefault`, mereset indeks kandidat secara sinkron saat pindah lagu, serta membersihkan kurung buka tak tertutup seperti `(Official Video Klip...` agar pencarian lirik otomatis & manual langsung cocok.
 - **Bot Suara X Lebih Responsif & Tidak Ngaco (`intentParser.ts`, `curhatEngine.ts`, `voiceEngine.ts`, `voiceFeedback.ts`, `App.tsx`, `ReFourXVoiceService.java`)**: Menghapus klaim palsu "5 lagu" di `casual_chat`, menambahkan pembersihan filler sopan (`tolong`, `dong`, `dulu`, `sebentar`), mendukung perintah baru (`volume_set`, `set_speed`, `toggle_shuffle`, `cycle_repeat`, `whats_next`, `tell_time`), menangani tes mic & koreksi pengguna secara natural, membersihkan judul YouTube saat TTS bicara, mempercepat settle time (480ms/850ms) dan VAD Android (100ms), serta memulai pemutaran tanpa memblokir balasan suara X.
 - **Verifikasi**: `check:brand` PASS, `tsc --noEmit` 0 error, `vitest run` 62 file / 417 tes PASS (termasuk `v123PlaybackTimerAndSmartBot.test.ts`), `android:check` PASS, `security:smoke` PASS, `npm run build` & `npm run build:server` PASS; `compile_applet` & `lint_applet` diverifikasi.
+
+
+### ReFourX v12.4 — Pembaruan Total Kategorisasi Lagu, Blokir Bahasa Asing Non-Relevan, Penyelarasan Auto-Radio Android Native, & Pemilih Mode Antrean Cepat (Started 2026-12-10)
+- Memulai implementasi sesuai rencana yang disetujui: mesin klasifikasi multi-sumbu (Bahasa/Aksara × Genre × Suasana × Musiman), gerbang blokir otomatis lagu India/Bollywood & bahasa asing non-relevan di Web & Android Native, serta pemilih mode antrean cepat Dark Obsidian di `QueueDrawer.tsx`.
+## ReFourX v12.4 — Selesai & Terverifikasi (2026-12-10)
+- **Klasifikasi Multi-Sumbu & Gerbang Blokir Bahasa Asing (`src/utils/musicPsychology.ts`, `src/services/wrappedStore.ts`)**: Menambahkan `analyzeTrackCategory`, `isSouthAsianOrIndianTrackText`, `isLanguageFamilyCompatible`, dan `isSmartQueueCandidateCompatible` dengan deteksi menyeluruh 15+ keluarga bahasa/aksara (seluruh aksara Asia Selatan `\u0900-\u0dff`, label India seperti T-Series/Zee Music/Sony Music India/YRF/Tips/Saregama/Speed Records, ratusan artis & pasangan kata romanisasi Hindi/Punjabi/Tamil/Telugu/Urdu, Mandopop terpisah dari J-Pop, K-Pop, Arab, Latin, Afrobeats, Thailand, Vietnam, Kiril, Turki, serta kategori musiman `en-holiday` untuk lagu Natal seperti *"Merry Christmas, Please Don't Go"*). Lagu berbahasa asing non-relevan diblokir otomatis kecuali lagu aktif memang berasal dari bahasa tersebut.
+- **Smart Queue Anti-Bocor & 4 Mode Kurasi (`src/services/musicEngine.ts`, `src/utils/appPreferences.ts`, `src/App.tsx`)**: Menghapus kueri generik rawan polusi, mengunci wilayah pencarian sesuai bahasa lagu aktif, memfilter artis personalisasi riwayat/suka agar tidak membocorkan bahasa lain, menyediakan daftar seed musiman `HOLIDAY_ENGLISH_SEEDS`, serta mendukung 4 mode antrean cepat tersimpan lokal (`strict` / Senada, `artist` / Artis Mirip, `chill` / Santai, `energetic` / Semangat).
+- **Pemilih Mode Antrean Cepat Dark Obsidian (`src/components/QueueDrawer.tsx`)**: Menambahkan kontrol segmen 4 mode ergonomis (`min-h-[40px]`–`44px`, kontras tinggi, tanpa pill metadata dekoratif) dengan teks kunci bahasa + genre jujur di header Antrean yang langsung menyegarkan antrean tanpa memutus lagu aktif.
+- **Sinkronisasi Android Native Auto-Radio (`native/android/RadioFilter.java`, `native/android/RadioExtender.java`, `native/android/test/TaktNativeLogicTest.java`)**: Menambahkan `filterCandidatesForSeed`, `detectLanguageBucket`, dan `isSeedLanguageCompatible` pada jalur Auto-Radio layar mati Android + unit test JUnit.
+- **Verifikasi**: `check:brand` PASS, `tsc --noEmit` 0 error, `vitest run` 63 file / 425 tes PASS (termasuk `v124SmartQueueCategorization.test.ts`), `android:check` PASS, `security:smoke` PASS, `build:server` PASS, serta `compile_applet` & `lint_applet` diverifikasi.
+
+---
+
+### ReFourX v12.1 — Final Polish & Overhaul Bot Suara "X" (Ultra-Sensitif & Anti-Budeg)
+- **Status:** `IN_PROGRESS` (2026-12-10)
+- **Lingkup:**
+  1. Fuzzy wake-word fonetik "X" + pemindaian 5 alternatif STT (`intentParser.ts`, `voiceEngine.ts`, `ReFourXVoiceService.java`).
+  2. Overhaul Android Native `ReFourXVoiceService.java` & `TaktPlayerPlugin.java` (VAD RMS 420 / 1.65x / 3 frame, siaga langsung foreground tanpa jeda VAD, cooldown 450ms, partial live transcript ke JS, silence timeout 2600/2000/1500ms, 1x auto-retry, dan `cancelNativeVoiceListening()`).
+  3. Perbaikan konflik `getUserMedia` paralel & timing settle (`550ms` wake/kontrol, `1500ms` query/curhat, 1x retry `no-speech`) di `voiceEngine.ts` + denyut halus tombol X siaga.
+  4. Pembersihan 36 MB media sampah (`public/assets/aistudio/`), `globIgnores`, dan `manualChunks` di `vite.config.ts`.
+  5. ProGuard Android lengkap, versi `12.1.0`, semver APK auto-updater (`compareSemver`), tombol "Cek Pembaruan Sekarang" + kartu versi, kartu "Penyimpanan & Cache" dengan pembersih aman, CSP `api.github.com`, dan penerusan secrets di CI.
+
+## ReFourX v12.1 — Final Polish & Overhaul Bot Suara "X" — Selesai & Terverifikasi (2026-12-10)
+- **Status:** `DONE`
+- **Bot Suara "X" Ultra-Sensitif & Anti-Budeg (`intentParser.ts`, `voiceEngine.ts`, `nativeVoiceBridge.ts`, `VoiceOrbOverlay.tsx`, `App.tsx`, `ReFourXVoiceService.java`, `TaktPlayerPlugin.java`)**:
+  - Memperluas pencocokan fonetik wake-word `"X"` (`x|eks|ex|exs|ek|iks|ix|axe|ax|es|10` setelah sapaan), gabungan salah sambung STT (`hayek`, `haiek`, `haiex`, `halox`, `hellox`, `heyx`, `heix`, `okx`, `okex`), serta 0–2 filler awal (`eh`, `uh`, `nah`, `bang`, `bro`, `tolong`, `coba`, `yo`) sambil tetap menolak false positive umum.
+  - Memindai hingga 5 alternatif transkripsi (`MAX_VOICE_STT_ALTERNATIVES = 5`, `EXTRA_MAX_RESULTS = 5`) via `selectBestVoiceAlternative` di Web/Desktop dan `pickBestTranscript` di Android Native.
+  - Menurunkan ambang VAD Android ke `420.0` RMS / `1.65x` noise / `3` frame (~60ms) / cooldown `450ms`, mengaktifkan `SpeechRecognizer` siaga langsung saat foreground layar menyala (VAD senyap hanya saat background/layar mati), meneruskan transkrip live parsial (`nativeVoicePartial`) di mode aktif, memperpanjang silence timeout mode aktif (`2600/2000/1500ms`), menambahkan 1× auto-retry diam-diam + pesan ramah bahasa Indonesia saat `no_match`, serta menghubungkan `cancelNativeVoiceListening()` ke tombol batal.
+  - Menghapus konflik `getUserMedia` paralel di `voiceEngine.ts`, menyesuaikan settle timer (`550ms` wake/kontrol instan, `1500ms` pencarian/curhat), menambahkan 1× auto-retry `no-speech` awal (<2 detik), serta menambahkan indikator denyut halus (`motion-safe:animate-pulse`) di tombol X saat Hands-Free siaga.
+- **Pembersihan Media Sampah 36 MB & Optimasi Build (`public/assets/aistudio/`, `vite.config.ts`, `.github/workflows/build-installers.yml`)**:
+  - Menghapus `public/assets/aistudio/` dari workspace (verifikasi `find dist -name '*.mp4' -o -path '*aistudio*'` kosong; `dist` bersih 30 MB tanpa video WhatsApp/screenshot).
+  - Menambahkan `globIgnores` untuk `assets/aistudio/**` dan `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`) di `vite.config.ts`, serta guard penghapusan pra-build dan penerusan secrets `VITE_PUBLIC_SITE_URL` + `VITE_SPOTIFY_REDIRECT_URI` di `.github/workflows/build-installers.yml`.
+- **ProGuard Android, Deteksi Update APK Semver Akurat, & Manajer Cache (`proguard-takt.pro`, `package.json`, `vercel.json`, `autoUpdater.ts`, `SettingsModal.tsx`)**:
+  - Menambahkan aturan `-keep`/`-dontwarn` untuk `ReFourXVoiceService`, `TaktVaultPlugin`, `TaktVaultValidator`, `widgets.**`, `androidx.credentials.**`, dan `com.google.android.libraries.identity.googleid.**`.
+  - Memperbarui versi ke `12.1.0` (`package.json`, `APP_VERSION`, dan nama APK CI `ReFourX-v12.1.${{ github.run_number }}.apk`), menambahkan `https://api.github.com` ke CSP `vercel.json`, serta mengimplementasikan `compareSemver`, `getInstalledAppVersion()`, `checkForAppUpdateNow()`, `estimateAppStorage()`, dan `clearTemporarySafeCaches()` (tetap melindungi cache audio offline & Whisper).
+  - Menambahkan tombol **"Cek Pembaruan Sekarang"** dengan kartu rilis inline + tombol unduh dan kartu **"Penyimpanan & Cache"** dengan tombol **"Bersihkan Cache Sementara"** (toast MB/KB dibebaskan) di `SettingsModal.tsx`.
+- **Verifikasi**:
+  - `npm run check:brand`: PASS
+  - `npx tsc --noEmit`: PASS (0 error)
+  - `npx vitest run`: PASS (64 file / 438 tes, termasuk 13 tes baru di `v121VoiceAndPolish.test.ts`)
+  - `npm run android:check`: PASS
+  - `npm run security:smoke`: PASS
+  - `npm run build` & `npm run build:server`: PASS (0 `.mp4`/aistudio di `dist/`, vendor chunks terbentuk)
+  - `npm run test:java`: tidak dijalankan secara lokal karena JDK (`javac`) tidak tersedia di container (verifikasi CI Android tetap aktif via GitHub Actions).
+  - `compile_applet` & `lint_applet`: diverifikasi pada tahap akhir.

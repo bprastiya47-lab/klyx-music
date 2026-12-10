@@ -168,6 +168,7 @@ import {
   type CurhatTurn,
 } from './features/v10/voiceBot/curhatEngine';
 import {
+  cancelNativeVoiceListening,
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
   mapNativeRouteToVoiceAudioRoute,
@@ -175,6 +176,7 @@ import {
   startNativeScreenOffVoiceStandby,
   stopNativeScreenOffVoiceStandby,
   subscribeNativeVoiceCommands,
+  subscribeNativeVoicePartial,
   subscribeNativeVoiceStatus,
   triggerNativeScreenOffVoiceListening,
 } from './features/v10/voiceBot/nativeVoiceBridge';
@@ -833,11 +835,12 @@ export default function App() {
   playlistsRef.current = playlists;
 
   const buildSmartQueueContext = useCallback(
-    (seedTrack: Track, extraQueueTracks: Track[] = []) => {
+    (seedTrack: Track, extraQueueTracks: Track[] = [], overrideMode?: AppPreferences['smartQueueMode']) => {
       const recent30 = recentlyPlayedRef.current.slice(0, 30);
       const likedPl = playlistsRef.current.find((pl) => pl.id === 'liked-songs');
       const likedTracks = likedPl ? likedPl.tracks.slice(0, 30) : [];
       const listenHistory = loadListenHistory().slice(0, 30);
+      const mode = overrideMode ?? preferencesRef.current.smartQueueMode ?? 'strict';
       const excludeIds = Array.from(
         new Set([
           seedTrack.id,
@@ -862,6 +865,7 @@ export default function App() {
           listenHistory,
           targetCount: 10,
           batchOffset: smartQueueBatchRef.current++,
+          mode,
         },
       };
     },
@@ -871,7 +875,8 @@ export default function App() {
   const handleQueueEnded = useCallback(
     async (lastTrack: Track): Promise<Track[]> => {
       const prefs = preferencesRef.current;
-      const ctx = buildSmartQueueContext(lastTrack);
+      const mode = prefs.smartQueueMode ?? 'strict';
+      const ctx = buildSmartQueueContext(lastTrack, [], mode);
       if (prefs.autoRadioEnabled && (typeof navigator === 'undefined' || navigator.onLine)) {
         const radioTracks = await fetchAutoRadioTracks(
           lastTrack,
@@ -891,7 +896,7 @@ export default function App() {
           ...shelvesRef.current.flatMap((s) => s.tracks),
           ...recentlyPlayedRef.current,
         ]);
-        return rankSmartQueueCandidates(lastTrack, pool, ctx.excludeIds, ctx.excludeTitles, 10);
+        return rankSmartQueueCandidates(lastTrack, pool, ctx.excludeIds, ctx.excludeTitles, 10, mode);
       }
       return [];
     },
@@ -1019,36 +1024,60 @@ export default function App() {
     preferences.regionCode,
   ]);
 
-  const handleRefreshSmartQueue = useCallback(async () => {
-    const active = player.currentTrack;
-    if (!active || refreshingSmartQueue) return;
-    setRefreshingSmartQueue(true);
-    try {
-      const ctx = buildSmartQueueContext(active, player.queue);
-      const fresh = await fetchAutoRadioTracks(
-        active,
-        ctx.excludeIds,
-        preferencesRef.current.regionCode,
-        ctx.excludeTitles,
-        ctx.options
-      );
-      if (fresh.length > 0) {
-        // Light Fisher-Yates shuffle on top-ranked matches for fresh variety
-        const shuffled = [...fresh];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  const handleRefreshSmartQueue = useCallback(
+    async (overrideMode?: AppPreferences['smartQueueMode']) => {
+      const active = player.currentTrack;
+      if (!active || refreshingSmartQueue) return;
+      const mode = overrideMode ?? preferencesRef.current.smartQueueMode ?? 'strict';
+      setRefreshingSmartQueue(true);
+      try {
+        const ctx = buildSmartQueueContext(active, overrideMode ? [] : player.queue, mode);
+        const fresh = await fetchAutoRadioTracks(
+          active,
+          ctx.excludeIds,
+          preferencesRef.current.regionCode,
+          ctx.excludeTitles,
+          ctx.options
+        );
+        if (fresh.length > 0) {
+          const ordered = [...fresh];
+          if (mode !== 'artist') {
+            for (let i = ordered.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+            }
+          }
+          player.replaceUpcomingQueue(ordered);
+          setSmartQueueSeedTitle(active.title);
+          const modeLabels: Record<NonNullable<AppPreferences['smartQueueMode']>, string> = {
+            strict: 'Senada',
+            artist: 'Artis Mirip',
+            chill: 'Santai',
+            energetic: 'Semangat',
+          };
+          showToast(
+            overrideMode
+              ? `Mode antrean: ${modeLabels[mode]} (${ordered.length} lagu selaras).`
+              : `Antrean Pintar diperbarui (${ordered.length} lagu selaras).`
+          );
+        } else {
+          showToast('Belum ada rekomendasi baru yang benar-benar selaras.');
         }
-        player.replaceUpcomingQueue(shuffled);
-        setSmartQueueSeedTitle(active.title);
-        showToast(`Antrean Pintar diperbarui (${shuffled.length} lagu selaras).`);
-      } else {
-        showToast('Belum ada rekomendasi baru untuk lagu ini.');
+      } finally {
+        setRefreshingSmartQueue(false);
       }
-    } finally {
-      setRefreshingSmartQueue(false);
-    }
-  }, [buildSmartQueueContext, player, refreshingSmartQueue, showToast]);
+    },
+    [buildSmartQueueContext, player, refreshingSmartQueue, showToast]
+  );
+
+  const handleChangeSmartQueueMode = useCallback(
+    (nextMode: NonNullable<AppPreferences['smartQueueMode']>) => {
+      if ((preferencesRef.current.smartQueueMode ?? 'strict') === nextMode) return;
+      handleUpdatePreferences({ smartQueueMode: nextMode });
+      void handleRefreshSmartQueue(nextMode);
+    },
+    [handleRefreshSmartQueue, handleUpdatePreferences]
+  );
 
   const offlineIds = useMemo(() => new Set(offlineTracks.map((t) => t.id)), [offlineTracks]);
   const likedIds = useMemo(() => getLikedTrackIds(playlists), [playlists]);
@@ -1174,7 +1203,14 @@ export default function App() {
     const pool = dedupeHomeTracks([...shelves.flatMap((s) => s.tracks), ...recentlyPlayed]);
     const existingIds = Array.from(new Set([...player.queue.map((t) => t.id), seed.id]));
     const existingTitles = player.queue.map((t) => t.title);
-    const strictMatches = rankSmartQueueCandidates(seed, pool, existingIds, existingTitles, 8);
+    const strictMatches = rankSmartQueueCandidates(
+      seed,
+      pool,
+      existingIds,
+      existingTitles,
+      8,
+      preferences.smartQueueMode ?? 'strict'
+    );
 
     if (strictMatches.length > 0) {
       autoMixLastTrackIdRef.current = seed.id;
@@ -1183,6 +1219,7 @@ export default function App() {
   }, [
     player,
     preferences.autoMixEnabled,
+    preferences.smartQueueMode,
     recentlyPlayed,
     shelves,
   ]);
@@ -3147,12 +3184,24 @@ export default function App() {
         voiceControllerRef.current?.stopStandby();
       }
       if (ev.listening) {
+        setVoiceErrorText(null);
         setVoiceStatus('listening');
+      } else if (ev.phase === 'no_match') {
+        if (ev.message) {
+          setVoiceErrorText(ev.message);
+        }
+        setVoiceStatus(ev.standbyRunning ? 'standby' : 'idle');
       } else if (ev.phase === 'standby') {
         setVoiceStatus('standby');
       } else if (ev.phase === 'stopped' || ev.phase === 'idle') {
         setVoiceStatus('idle');
       }
+    });
+
+    const unsubPartial = subscribeNativeVoicePartial((ev) => {
+      if (!active) return;
+      setVoiceErrorText(null);
+      setVoiceTranscript(ev.transcript);
     });
 
     const unsubCmd = subscribeNativeVoiceCommands((ev) => {
@@ -3191,6 +3240,7 @@ export default function App() {
     return () => {
       active = false;
       unsubStatus();
+      unsubPartial();
       unsubCmd();
     };
   }, []);
@@ -3203,6 +3253,9 @@ export default function App() {
     cancelAutoListenCountdown();
     stopVoiceFeedback();
     voiceControllerRef.current?.cancelListening();
+    if (isAndroidScreenOffVoiceSupported()) {
+      void cancelNativeVoiceListening();
+    }
     setVoiceStatus((prev) => (prev === 'standby' ? 'standby' : 'idle'));
     setVoiceErrorText(null);
   }, [cancelAutoListenCountdown]);
@@ -4050,6 +4103,8 @@ export default function App() {
         offlineIds={offlineIds}
         extraDataSaver={extraDataSaver}
         seedTrackTitle={smartQueueSeedTitle}
+        smartQueueMode={preferences.smartQueueMode ?? 'strict'}
+        onChangeSmartQueueMode={handleChangeSmartQueueMode}
         refreshingSmartQueue={refreshingSmartQueue}
         onRefreshSmartQueue={() => void handleRefreshSmartQueue()}
         onToast={showToast}
@@ -4514,6 +4569,7 @@ export default function App() {
             }}
             boostPercent={player.boostPercent}
             initialFocusSection={settingsFocusSection}
+            onShowToast={showToast}
             playbackDiagnostics={{
               activeEngineKind: player.activeEngineKind,
               queueParityInSync: player.queueParityInSync,
