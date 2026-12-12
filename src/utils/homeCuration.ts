@@ -1,12 +1,105 @@
-import type { HomeShelf, Track } from '../types/music';
+import type { CustomPlaylist, HomeShelf, Track } from '../types/music';
 import { BUILTIN_STUDIO_TRACKS } from '../audio/builtinCatalog';
 import { cleanLyricQueryTitle, computeStrictTitleOverlap } from '../services/lyricsEngine';
+import { readSafeStorage, writeSafeStorage } from './safeStorage';
 import {
   canonicalTitleKey,
   computeListenerCircumplexState,
   normalizeTrackMetadata,
   rankTracksByPsychology,
 } from './musicPsychology';
+
+// =============================================================================
+// EXCLUDE FROM TASTE PROFILE (PLAYLIST & TRACK LEVEL)
+// =============================================================================
+
+const TASTE_EXCLUSION_STORAGE_KEY = 'refourx_taste_exclusions_v1';
+
+export interface TasteExclusionState {
+  excludedTrackIds: string[];
+  excludedPlaylistIds: string[];
+}
+
+export function loadTasteExclusions(): TasteExclusionState {
+  const raw = readSafeStorage(TASTE_EXCLUSION_STORAGE_KEY);
+  if (!raw) return { excludedTrackIds: [], excludedPlaylistIds: [] };
+  try {
+    const parsed = JSON.parse(raw) as Partial<TasteExclusionState>;
+    return {
+      excludedTrackIds: Array.isArray(parsed.excludedTrackIds)
+        ? parsed.excludedTrackIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      excludedPlaylistIds: Array.isArray(parsed.excludedPlaylistIds)
+        ? parsed.excludedPlaylistIds.filter((id): id is string => typeof id === 'string')
+        : [],
+    };
+  } catch {
+    return { excludedTrackIds: [], excludedPlaylistIds: [] };
+  }
+}
+
+export function saveTasteExclusions(state: TasteExclusionState): TasteExclusionState {
+  const deduped: TasteExclusionState = {
+    excludedTrackIds: Array.from(new Set(state.excludedTrackIds)).slice(0, 1000),
+    excludedPlaylistIds: Array.from(new Set(state.excludedPlaylistIds)).slice(0, 200),
+  };
+  writeSafeStorage(TASTE_EXCLUSION_STORAGE_KEY, JSON.stringify(deduped));
+  return deduped;
+}
+
+export function toggleTrackTasteExclusion(trackId: string): {
+  excluded: boolean;
+  state: TasteExclusionState;
+} {
+  const cur = loadTasteExclusions();
+  const exists = cur.excludedTrackIds.includes(trackId);
+  const next = saveTasteExclusions({
+    ...cur,
+    excludedTrackIds: exists
+      ? cur.excludedTrackIds.filter((id) => id !== trackId)
+      : [...cur.excludedTrackIds, trackId],
+  });
+  return { excluded: !exists, state: next };
+}
+
+export function togglePlaylistTasteExclusion(playlistId: string): {
+  excluded: boolean;
+  state: TasteExclusionState;
+} {
+  const cur = loadTasteExclusions();
+  const exists = cur.excludedPlaylistIds.includes(playlistId);
+  const next = saveTasteExclusions({
+    ...cur,
+    excludedPlaylistIds: exists
+      ? cur.excludedPlaylistIds.filter((id) => id !== playlistId)
+      : [...cur.excludedPlaylistIds, playlistId],
+  });
+  return { excluded: !exists, state: next };
+}
+
+export function resolveExcludedTasteTrackIds(
+  state: TasteExclusionState = loadTasteExclusions(),
+  playlists: readonly CustomPlaylist[] = []
+): Set<string> {
+  const ids = new Set<string>(state.excludedTrackIds);
+  const plSet = new Set<string>(state.excludedPlaylistIds);
+  for (const pl of playlists) {
+    if (pl.excludeFromTaste || plSet.has(pl.id)) {
+      for (const tr of pl.tracks) {
+        if (tr?.id) ids.add(tr.id);
+      }
+    }
+  }
+  return ids;
+}
+
+export function filterTasteProfileTracks(
+  tracks: readonly Track[],
+  excludedTrackIds: ReadonlySet<string> = resolveExcludedTasteTrackIds()
+): Track[] {
+  if (excludedTrackIds.size === 0) return [...tracks];
+  return tracks.filter((tr) => !excludedTrackIds.has(tr.id));
+}
 
 const COMPILATION_TITLE_RE =
   /full\s*album|no\s*iklan|tanpa\s*iklan|\b\d+\s*jam\b|\b\d+\s*hours?\b|non\s*stop|nonstop|kompilasi|compilation|megamix|kumpulan\s*lagu|\btop\s*\d{1,3}\b|best\s+songs?\s+of\s+20\d{2}|biggest\s+songs?\b|\bmsmojo\b|\bwatchmojo\b|\byouquiz\b/i;
@@ -79,6 +172,42 @@ export function isCleanHomeTrack(track: Track): boolean {
   if (COMPILATION_TITLE_RE.test(metaHay)) return false;
   if (isNonMusicBroadcastOrJunk(track)) return false;
   return true;
+}
+
+const DISPLAY_TITLE_TAG_RE =
+  /\s*[\(\[\{]\s*(?:official\s+(?:music\s+|lyric\s+|audio\s+|visualizer\s+)?(?:video|audio|mv|m\/v|lyric\s*video|visualizer)|music\s+video|lyric\s+video|lyrics?|audio\s+only|official|hd|4k|uhd|hq|full\s+hd|1080p|720p|mv|m\/v|visualizer|clip\s+officiel|video\s+oficial)\s*[\)\]\}]\s*/gi;
+
+const DISPLAY_TITLE_TRAILING_RE =
+  /\s*(?:\||\/\/|—|–|-)\s*(?:official\s+(?:music\s+|lyric\s+|audio\s+)?(?:video|audio|mv|visualizer)|lyrics?\s*video|official\s+mv|hd|4k)\s*$/i;
+
+/**
+ * Strips redundant streaming/YouTube video suffixes from track titles for clean editorial UI cards.
+ */
+export function cleanDisplayTitle(rawTitle: string): string {
+  const input = String(rawTitle || '').trim();
+  if (!input) return '';
+  const cleaned = input
+    .replace(DISPLAY_TITLE_TAG_RE, ' ')
+    .replace(DISPLAY_TITLE_TRAILING_RE, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—|:]+|[\s\-–—|:]+$/g, '')
+    .trim();
+  return cleaned || input;
+}
+
+function getNormalizedSpeedDialKey(track: Track): string {
+  const titleNorm = cleanDisplayTitle(track.title)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u00c0-\u024f\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const artistNorm = String(track.artist || '')
+    .toLowerCase()
+    .replace(/\s*-\s*topic\s*$/i, '')
+    .replace(/[^a-z0-9\u00c0-\u024f\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${titleNorm}::${artistNorm}`;
 }
 
 function getTrackSongKey(track: Track): string {
@@ -421,10 +550,21 @@ export interface CuratedHomeSections {
 export function buildHomeCuratedSections(
   shelves: HomeShelf[],
   recentlyPlayed: Track[],
-  date = new Date()
+  date = new Date(),
+  options?: {
+    excludedFromTasteIds?: ReadonlySet<string>;
+    playlists?: readonly CustomPlaylist[];
+  }
 ): CuratedHomeSections {
   const cleanRecent = dedupeHomeTracks(recentlyPlayed);
-  const psychState = computeListenerCircumplexState(cleanRecent, date);
+  const tasteExcludedIds =
+    options?.excludedFromTasteIds ??
+    resolveExcludedTasteTrackIds(loadTasteExclusions(), options?.playlists ?? []);
+  const tasteEligibleRecent = filterTasteProfileTracks(cleanRecent, tasteExcludedIds);
+  const psychState = computeListenerCircumplexState(
+    tasteEligibleRecent.length > 0 ? tasteEligibleRecent : [],
+    date
+  );
 
   const onlineShelves: HomeShelf[] = [];
   const studioShelves: HomeShelf[] = [];
@@ -507,7 +647,11 @@ export function buildHomeCuratedSections(
     (cand) => !cleanRecent.some((rec) => areTracksSameSong(rec, cand))
   );
 
-  const rankedFresh = rankTracksByPsychology(freshCatalogCandidates, cleanRecent, date);
+  const rankedFresh = rankTracksByPsychology(
+    filterTasteProfileTracks(freshCatalogCandidates, tasteExcludedIds),
+    tasteEligibleRecent,
+    date
+  );
 
   const recommendedTracks: Track[] = [];
   const artistCounts = new Map<string, number>();
@@ -532,7 +676,11 @@ export function buildHomeCuratedSections(
   }
   // Only fall back to non-fresh catalog if online catalog is severely depleted (e.g. offline)
   if (recommendedTracks.length < 4) {
-    const fallbackRanked = rankTracksByPsychology(catalogPool, cleanRecent, date);
+    const fallbackRanked = rankTracksByPsychology(
+      filterTasteProfileTracks(catalogPool, tasteExcludedIds),
+      tasteEligibleRecent,
+      date
+    );
     for (const tr of fallbackRanked) pushRecommended(tr, false);
   }
 
@@ -572,3 +720,139 @@ export function buildFestivalShelfSpec(festival: {
     mode: 'all',
   };
 }
+
+// =============================================================================
+// SMART FILTERS (MOOD, AKTIVITAS, GENRE, SUMBER) & SPEED DIAL 3x3
+// =============================================================================
+
+export type HomeSmartFilterGroup = 'all' | 'mood' | 'activity' | 'genre' | 'source';
+
+export interface HomeSmartFilterChip {
+  id: string;
+  label: string;
+  group: HomeSmartFilterGroup;
+  keywords: readonly string[];
+  sourceFilter?: Track['source'] | 'offline';
+}
+
+export const HOME_SMART_FILTERS: readonly HomeSmartFilterChip[] = [
+  { id: 'all', label: 'Semua', group: 'all', keywords: [] },
+  {
+    id: 'mood-fokus',
+    label: 'Fokus',
+    group: 'activity',
+    keywords: ['focus', 'lofi', 'lo-fi', 'piano', 'instrumental', 'ambient', 'study'],
+  },
+  {
+    id: 'mood-santai',
+    label: 'Santai',
+    group: 'mood',
+    keywords: ['chill', 'santai', 'acoustic', 'akustik', 'indie', 'r&b', 'rnb', 'soul'],
+  },
+  {
+    id: 'mood-energi',
+    label: 'Energi & Olahraga',
+    group: 'activity',
+    keywords: ['workout', 'remix', 'electronic', 'edm', 'dance', 'hip', 'rap', 'club', 'dj', 'koplo'],
+  },
+  {
+    id: 'mood-malam',
+    label: 'Malam & Galau',
+    group: 'mood',
+    keywords: ['galau', 'malam', 'ballad', 'slow', 'sedih', 'rindu', 'sleep', 'night'],
+  },
+  {
+    id: 'genre-indo',
+    label: 'Pop & Lokal ID',
+    group: 'genre',
+    keywords: ['indonesia', 'indo', 'jawa', 'sunda', 'koplo', 'dangdut', 'melayu', 'minang', 'timur'],
+  },
+  {
+    id: 'source-offline',
+    label: 'Offline Siap Putar',
+    group: 'source',
+    keywords: [],
+    sourceFilter: 'offline',
+  },
+  {
+    id: 'source-radio',
+    label: 'Radio Live',
+    group: 'source',
+    keywords: ['radio', 'fm'],
+    sourceFilter: 'radio',
+  },
+];
+
+export function applySmartFilterToTracks(
+  tracks: readonly Track[],
+  filterId: string,
+  offlineIds?: ReadonlySet<string>
+): Track[] {
+  if (!filterId || filterId === 'all') return [...tracks];
+  const chip = HOME_SMART_FILTERS.find((c) => c.id === filterId);
+  if (!chip) return [...tracks];
+
+  if (chip.sourceFilter === 'offline') {
+    if (!offlineIds) return [];
+    return tracks.filter((t) => offlineIds.has(t.id));
+  }
+  if (chip.sourceFilter) {
+    return tracks.filter(
+      (t) =>
+        t.source === chip.sourceFilter ||
+        chip.keywords.some((kw) => `${t.title} ${t.genre || ''}`.toLowerCase().includes(kw))
+    );
+  }
+
+  return tracks.filter((t) => {
+    const hay = `${t.title} ${t.artist} ${t.album || ''} ${t.genre || ''}`.toLowerCase();
+    return chip.keywords.some((kw) => hay.includes(kw));
+  });
+}
+
+/**
+ * Builds the YouTube Music-inspired Speed Dial 3x3 grid (up to 9 top tracks/artists)
+ * sorted by listening frequency + recency, falling back smoothly to curated catalog.
+ */
+export function buildSpeedDialGrid(
+  recentlyPlayed: readonly Track[],
+  fallbackPool: readonly Track[],
+  playCounts?: Readonly<Record<string, number>>,
+  maxItems = 9
+): Track[] {
+  const cap = Math.max(1, Math.min(9, maxItems));
+  const merged = new Map<string, { track: Track; score: number }>();
+
+  recentlyPlayed.forEach((tr, idx) => {
+    if (!tr?.id || !isCleanHomeTrack(tr)) return;
+    const freq = playCounts?.[tr.id] ?? 1;
+    const recencyBonus = Math.max(0, 20 - idx) * 0.25;
+    const score = freq * 10 + recencyBonus;
+    const prev = merged.get(tr.id);
+    if (!prev || score > prev.score) {
+      merged.set(tr.id, { track: tr, score });
+    }
+  });
+
+  const ranked = Array.from(merged.values())
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.track);
+
+  const result: Track[] = [];
+  const seenKeys = new Set<string>();
+  const pushUnique = (tr: Track) => {
+    if (result.length >= cap) return;
+    if (!isCleanHomeTrack(tr)) return;
+    const normKey = getNormalizedSpeedDialKey(tr);
+    if (normKey !== '::' && seenKeys.has(normKey)) return;
+    if (result.some((existing) => areTracksSameSong(existing, tr))) return;
+    if (normKey !== '::') seenKeys.add(normKey);
+    result.push(tr);
+  };
+
+  for (const tr of ranked) pushUnique(tr);
+  for (const tr of fallbackPool) pushUnique(tr);
+
+  return result;
+}
+

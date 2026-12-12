@@ -2,16 +2,22 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import {
   applyFxPreset,
   applyNightComfortEqTrim,
+  classifyAudioOutputCategory,
   DEFAULT_DSP_PRO_STATE,
+  DEFAULT_PARAMETRIC_EQ_BANDS,
   detectActiveAudioOutputLabel,
   EQ_10_BAND_FREQUENCIES,
   generateImpulseResponseSamples,
   getDeviceEqProfile,
   isNightComfortHours,
   mapTenBandToFiveBandEq,
+  recommendAutoEqForOutput,
+  sanitizeParametricEqBand,
   saveDeviceEqProfile,
+  type AudioOutputCategory,
   type DspProState,
   type FxPresetId,
+  type ParametricEqBand,
   type ReverbRoomType,
 } from '../../player/dspPro';
 import {
@@ -20,15 +26,15 @@ import {
   type AudioVibePresetId,
 } from '../../player/audioVibeLab';
 import {
-  computeAdaptiveLufsGain,
   computeKaraokeVocalRemoverParams,
   computeSCurveEnvelopeVolume,
-  estimateBufferLufs,
   matchAutoEqForBluetoothDevice,
+  TrackLoudnessNormalizer,
 } from '../../features/v9/audio/proAudioDspEngine';
 import type { NativeAndroidPlayerEngine } from '../../player/engine/nativeAndroid';
 import {
   applyBoosterGainRamp,
+  applyBoosterLimiterSafety,
   attachBoosterChain,
   clampBoostPercent,
   clearTrackBoostPercent,
@@ -44,6 +50,7 @@ import {
 import { prefetchResolve } from '../../services/musicEngine';
 import { EQ_PRESETS, type EqPresetId, type Track } from '../../types/music';
 import { resolveEffectiveQuality, type AudioQuality } from '../../utils/appPreferences';
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 const EQ_STORAGE_KEY = 'takt_eq_settings_v1';
 
@@ -64,7 +71,7 @@ export function expandFiveToTenBand(g5: [number, number, number, number, number]
 
 export function loadStoredEq(): StoredEq {
   try {
-    const raw = localStorage.getItem(EQ_STORAGE_KEY);
+    const raw = readSafeStorage(EQ_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoredEq;
       if (Array.isArray(parsed.gains10) && parsed.gains10.length === 10) {
@@ -187,15 +194,19 @@ export function useAudioGraph({
   const [nativeBoostUnsupported, setNativeBoostUnsupported] = useState(false);
   const [perTrackBoostPercent, setPerTrackBoostPercent] = useState<number | null>(null);
 
-  // Pillar 3: Smart Volume Leveling, Adaptive Night Comfort (>22:00), & Per-Device Bluetooth EQ
+  // Pillar 3: Smart Volume Leveling, Adaptive Night Comfort (>22:00), & Per-Device Output Auto-EQ
   const [smartLevelingEnabled, setSmartLevelingEnabled] = useState<boolean>(true);
   const [nightComfortActive, setNightComfortActive] = useState<boolean>(() => isNightComfortHours());
   const [activeAudioDeviceLabel, setActiveAudioDeviceLabel] = useState<string>('Speaker Perangkat');
-  const levelingGainRef = useRef<number>(1);
+  const [activeAudioDeviceCategory, setActiveAudioDeviceCategory] =
+    useState<AudioOutputCategory>('speaker');
+  const [autoDeviceEqEnabled, setAutoDeviceEqEnabled] = useState<boolean>(true);
+  const loudnessNormalizerRef = useRef<TrackLoudnessNormalizer>(new TrackLoudnessNormalizer());
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const filterNodesRef = useRef<BiquadFilterNode[]>([]);
+  const parametricNodesRef = useRef<BiquadFilterNode[]>([]);
   const bassBoostNodeRef = useRef<BiquadFilterNode | null>(null);
   const lofiFilterNodeRef = useRef<BiquadFilterNode | null>(null);
   const vocalNotchNodeRef = useRef<BiquadFilterNode | null>(null);
@@ -236,17 +247,43 @@ export function useAudioGraph({
     const ctx = audioCtxRef.current;
     if (!ctx) return;
     const now = ctx.currentTime;
+    const bypassed = Boolean(state.abBypassEnabled);
+
+    // Sync 10-band EQ filters respecting A/B Bypass & Parametric mode
+    const eqFilters = filterNodesRef.current;
+    if (eqFilters.length === 10) {
+      const use10Band = eqEnabledRef.current && !bypassed && !state.parametricEnabled;
+      eqFilters.forEach((filter, idx) => {
+        filter.gain.setTargetAtTime(use10Band ? (state.gains10[idx] ?? 0) : 0, now, 0.015);
+      });
+    }
+
+    // Sync Parametric EQ bands (frequency, Q, gain, filter type)
+    const pNodes = parametricNodesRef.current;
+    const pBands = state.parametricBands ?? DEFAULT_PARAMETRIC_EQ_BANDS;
+    if (pNodes.length === pBands.length) {
+      const useParametric = eqEnabledRef.current && !bypassed && Boolean(state.parametricEnabled);
+      pNodes.forEach((node, idx) => {
+        const band = sanitizeParametricEqBand(pBands[idx]);
+        if (node.type !== band.type) {
+          node.type = band.type;
+        }
+        node.frequency.setTargetAtTime(band.frequency, now, 0.015);
+        node.Q.setTargetAtTime(band.q, now, 0.015);
+        node.gain.setTargetAtTime(useParametric && band.enabled ? band.gainDb : 0, now, 0.015);
+      });
+    }
 
     if (bassBoostNodeRef.current) {
       bassBoostNodeRef.current.gain.setTargetAtTime(
-        Math.max(0, Math.min(12, state.bassBoostDb)),
+        bypassed ? 0 : Math.max(0, Math.min(12, state.bassBoostDb)),
         now,
         0.02
       );
     }
 
     if (lofiFilterNodeRef.current) {
-      if (state.lofiRadioEnabled) {
+      if (!bypassed && state.lofiRadioEnabled) {
         lofiFilterNodeRef.current.type = 'lowpass';
         lofiFilterNodeRef.current.frequency.setTargetAtTime(2600, now, 0.03);
         lofiFilterNodeRef.current.Q.setTargetAtTime(1.4, now, 0.03);
@@ -257,7 +294,7 @@ export function useAudioGraph({
       }
     }
 
-    const karaokeParams = computeKaraokeVocalRemoverParams(state.vocalDucking);
+    const karaokeParams = computeKaraokeVocalRemoverParams(bypassed ? 0 : state.vocalDucking);
     if (karaokeCrossGainLRef.current && karaokeCrossGainRRef.current) {
       karaokeCrossGainLRef.current.gain.setTargetAtTime(karaokeParams.crossCancelGain, now, 0.025);
       karaokeCrossGainRRef.current.gain.setTargetAtTime(karaokeParams.crossCancelGain, now, 0.025);
@@ -282,34 +319,38 @@ export function useAudioGraph({
       convolverNodeRef.current.buffer = buf;
     }
     if (reverbDryGainRef.current && reverbWetGainRef.current) {
-      const wet = Math.max(0, Math.min(1, state.reverbMix / 100)) * 0.72;
+      const wet = bypassed ? 0 : Math.max(0, Math.min(1, state.reverbMix / 100)) * 0.72;
       reverbDryGainRef.current.gain.setTargetAtTime(1 - wet * 0.35, now, 0.03);
       reverbWetGainRef.current.gain.setTargetAtTime(wet, now, 0.03);
     }
 
     if (eightDLfoDepthRef.current) {
-      const depth = state.eightDEnabled
-        ? Math.max(0.55, Math.min(0.92, (state.spatialWidth || 85) / 100))
-        : 0;
+      const depth =
+        !bypassed && state.eightDEnabled
+          ? Math.max(0.55, Math.min(0.92, (state.spatialWidth || 85) / 100))
+          : 0;
       eightDLfoDepthRef.current.gain.setTargetAtTime(depth, now, 0.08);
     }
-    if (!state.eightDEnabled && eightDPannerRef.current) {
+    if ((bypassed || !state.eightDEnabled) && eightDPannerRef.current) {
       eightDPannerRef.current.pan.setTargetAtTime(0, now, 0.08);
     }
   }, []);
 
   const syncEqFilters = useCallback(
     (enabled: boolean, gains10: readonly number[]) => {
+      const bypassed = Boolean(dspProRef.current.abBypassEnabled);
+      const effectiveEnabled = enabled && !bypassed;
       const gains5 = mapTenBandToFiveBandEq(gains10);
       if (nativeEngineRef.current) {
-        nativeEngineRef.current.applyEq(enabled ? gains5 : [0, 0, 0, 0, 0]);
+        nativeEngineRef.current.applyEq(effectiveEnabled ? gains5 : [0, 0, 0, 0, 0]);
       }
       const ctx = audioCtxRef.current;
       const filters = filterNodesRef.current;
       if (!ctx || filters.length !== 10) return;
       const now = ctx.currentTime;
+      const use10Band = effectiveEnabled && !dspProRef.current.parametricEnabled;
       filters.forEach((filter, idx) => {
-        filter.gain.setTargetAtTime(enabled ? (gains10[idx] ?? 0) : 0, now, 0.015);
+        filter.gain.setTargetAtTime(use10Band ? (gains10[idx] ?? 0) : 0, now, 0.015);
       });
     },
     [nativeEngineRef]
@@ -392,10 +433,31 @@ export function useAudioGraph({
         lfo.start();
       }
 
+      const parametricBands = dspProRef.current.parametricBands ?? DEFAULT_PARAMETRIC_EQ_BANDS;
+      const parametricNodes = parametricBands.map((rawBand) => {
+        const band = sanitizeParametricEqBand(rawBand);
+        const node = ctx.createBiquadFilter();
+        node.type = band.type;
+        node.frequency.value = band.frequency;
+        node.Q.value = band.q;
+        node.gain.value =
+          eqEnabledRef.current &&
+          !dspProRef.current.abBypassEnabled &&
+          dspProRef.current.parametricEnabled &&
+          band.enabled
+            ? band.gainDb
+            : 0;
+        return node;
+      });
+
       let prevNode: AudioNode = source;
       for (const f of filters) {
         prevNode.connect(f);
         prevNode = f;
+      }
+      for (const pf of parametricNodes) {
+        prevNode.connect(pf);
+        prevNode = pf;
       }
       prevNode.connect(bassBoost);
       bassBoost.connect(lofiFilter);
@@ -427,6 +489,7 @@ export function useAudioGraph({
         ctx.destination,
         boostPercentRef.current
       );
+      applyBoosterLimiterSafety(boosterChain.limiterNode, boostPercentRef.current);
       boostGainNodeRef.current = boosterChain.gainNode;
       boostLimiterNodeRef.current = boosterChain.limiterNode;
       voiceDuckGainNodeRef.current = voiceDuckGain;
@@ -435,6 +498,7 @@ export function useAudioGraph({
       audioCtxRef.current = ctx;
       sourceNodeRef.current = source;
       filterNodesRef.current = filters;
+      parametricNodesRef.current = parametricNodes;
       bassBoostNodeRef.current = bassBoost;
       lofiFilterNodeRef.current = lofiFilter;
       vocalNotchNodeRef.current = vocalNotch;
@@ -466,6 +530,7 @@ export function useAudioGraph({
       audioCtxRef.current = null;
       sourceNodeRef.current = null;
       filterNodesRef.current = [];
+      parametricNodesRef.current = [];
       analyserRef.current = null;
       voiceDuckGainNodeRef.current = null;
     }
@@ -474,14 +539,10 @@ export function useAudioGraph({
   const persistEq = useCallback(
     (enabled: boolean, preset: EqPresetId, gains10: number[]) => {
       const gains5 = mapTenBandToFiveBandEq(gains10);
-      try {
-        localStorage.setItem(
-          EQ_STORAGE_KEY,
-          JSON.stringify({ enabled, preset, gains: gains5, gains10 })
-        );
-      } catch {
-        // Ignore
-      }
+      writeSafeStorage(
+        EQ_STORAGE_KEY,
+        JSON.stringify({ enabled, preset, gains: gains5, gains10 })
+      );
       syncEqFilters(enabled, gains10);
     },
     [syncEqFilters]
@@ -682,12 +743,50 @@ export function useAudioGraph({
       if (!audioCtxRef.current && dspAudioRef.current) {
         ensureWebAudioGraph();
       }
+      if (boostLimiterNodeRef.current) {
+        applyBoosterLimiterSafety(boostLimiterNodeRef.current, clamped);
+      }
       if (boostGainNodeRef.current && audioCtxRef.current) {
         applyBoosterGainRamp(boostGainNodeRef.current, audioCtxRef.current.currentTime, clamped);
       }
     },
     [activeChannelRef, dspAudioRef, ensureWebAudioGraph, nativeEngineRef]
   );
+
+  const setParametricEnabled = useCallback(
+    (enabled: boolean) => {
+      updateDspPro({ parametricEnabled: enabled });
+    },
+    [updateDspPro]
+  );
+
+  const updateParametricBand = useCallback(
+    (bandIndex: number, patch: Partial<ParametricEqBand>) => {
+      const current = dspProRef.current.parametricBands ?? DEFAULT_PARAMETRIC_EQ_BANDS;
+      if (bandIndex < 0 || bandIndex >= current.length) return;
+      const nextBands = current.map((band, idx) =>
+        idx === bandIndex ? sanitizeParametricEqBand({ ...band, ...patch }) : band
+      );
+      updateDspPro({ parametricBands: nextBands, parametricEnabled: true });
+    },
+    [updateDspPro]
+  );
+
+  const resetParametricEq = useCallback(() => {
+    updateDspPro({
+      parametricBands: DEFAULT_PARAMETRIC_EQ_BANDS.map((b) => ({ ...b })),
+    });
+  }, [updateDspPro]);
+
+  const toggleAbBypass = useCallback(() => {
+    const nextBypass = !dspProRef.current.abBypassEnabled;
+    updateDspPro({ abBypassEnabled: nextBypass });
+    if (nativeEngineRef.current) {
+      nativeEngineRef.current.applyEq(
+        !nextBypass && eqEnabledRef.current ? eqGainsRef.current : [0, 0, 0, 0, 0]
+      );
+    }
+  }, [nativeEngineRef, updateDspPro]);
 
   const toggleSavePerTrackBoost = useCallback(
     async (save: boolean) => {
@@ -808,13 +907,16 @@ export function useAudioGraph({
     };
   }, [currentTrack?.id, setBoostPercent]);
 
-  // Pillar 3: Auto-detect active Bluetooth/audio output device & recall its saved EQ/Booster profile
+  // Pillar 3 + Sprint 2A: Auto-detect active output device (Speaker / Wired / Bluetooth TWS) & adapt EQ profile
   useEffect(() => {
     let active = true;
     const probeDevice = async () => {
       const label = await detectActiveAudioOutputLabel();
       if (!active) return;
+      const category = classifyAudioOutputCategory(label);
       setActiveAudioDeviceLabel(label);
+      setActiveAudioDeviceCategory(category);
+      if (!autoDeviceEqEnabled) return;
       const saved = getDeviceEqProfile(label);
       if (saved) {
         setEq10Gains(saved.gains10);
@@ -831,6 +933,10 @@ export function useAudioGraph({
             bassBoostDb: autoSuggested.recommendedBassBoostDb,
             reverbRoom: autoSuggested.recommendedRoom,
           }));
+        } else if (category !== 'speaker') {
+          const recommended = recommendAutoEqForOutput(label, category);
+          setEq10Gains([...recommended.gains]);
+          setEqGains(mapTenBandToFiveBandEq(recommended.gains));
         }
       }
     };
@@ -841,36 +947,39 @@ export function useAudioGraph({
       active = false;
       navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
     };
-  }, [setBoostPercent]);
+  }, [autoDeviceEqEnabled, setBoostPercent]);
 
-  // Pillar 3: Smart Volume Leveling — continuously stabilizes loudness between tracks via AnalyserNode
+  // Pillar 3 + Sprint 2A: Measured LUFS Smart Volume Leveling — consistent -14 LUFS across sources
   useEffect(() => {
     if (!smartLevelingEnabled || !isPlaying || activeChannelRef.current !== 'dsp') return;
     const analyser = analyserRef.current;
     const audioEl = dspAudioRef.current;
     if (!analyser || !audioEl) return;
     const buf = new Float32Array(analyser.fftSize);
+    const activeTrackId = currentTrack?.id ?? 'active';
     const timer = window.setInterval(() => {
       try {
         analyser.getFloatTimeDomainData(buf);
-        const measuredLufs = estimateBufferLufs(buf);
-        if (measuredLufs > -46) {
-          const norm = computeAdaptiveLufsGain(
-            measuredLufs,
-            dspProRef.current.targetLufs || -14,
-            levelingGainRef.current
-          );
-          levelingGainRef.current = norm.smoothedGain;
-          if (boostGainNodeRef.current && boostPercentRef.current === 100 && audioCtxRef.current) {
-            const gainParam = boostGainNodeRef.current.gain;
-            if (typeof gainParam.linearRampToValueAtTime === 'function') {
-              gainParam.linearRampToValueAtTime(
-                levelingGainRef.current,
-                audioCtxRef.current.currentTime + 0.25
-              );
-            } else {
-              gainParam.value = levelingGainRef.current;
-            }
+        const step = loudnessNormalizerRef.current.ingestBuffer(
+          activeTrackId,
+          buf,
+          dspProRef.current.targetLufs || -14
+        );
+        if (
+          step.measuredLufs > -46 &&
+          boostGainNodeRef.current &&
+          boostPercentRef.current === 100 &&
+          !dspProRef.current.abBypassEnabled &&
+          audioCtxRef.current
+        ) {
+          const gainParam = boostGainNodeRef.current.gain;
+          if (typeof gainParam.linearRampToValueAtTime === 'function') {
+            gainParam.linearRampToValueAtTime(
+              step.gainLinear,
+              audioCtxRef.current.currentTime + 0.25
+            );
+          } else {
+            gainParam.value = step.gainLinear;
           }
         }
       } catch {
@@ -878,7 +987,7 @@ export function useAudioGraph({
       }
     }, 600);
     return () => window.clearInterval(timer);
-  }, [activeChannelRef, dspAudioRef, isPlaying, smartLevelingEnabled]);
+  }, [activeChannelRef, currentTrack?.id, dspAudioRef, isPlaying, smartLevelingEnabled]);
 
   // Pillar 3: Adaptive Night Comfort high-frequency softening (>22:00)
   useEffect(() => {
@@ -886,11 +995,15 @@ export function useAudioGraph({
     const ctx = audioCtxRef.current;
     if (ctx && filterNodesRef.current.length === 10) {
       const now = ctx.currentTime;
+      const use10Band =
+        eqEnabledRef.current &&
+        !dspProRef.current.abBypassEnabled &&
+        !dspProRef.current.parametricEnabled;
       filterNodesRef.current.forEach((node, i) => {
-        node.gain.setTargetAtTime(eqEnabledRef.current ? trimmed[i] : 0, now, 0.05);
+        node.gain.setTargetAtTime(use10Band ? trimmed[i] : 0, now, 0.05);
       });
     }
-  }, [nightComfortActive, eq10Gains, eqEnabled]);
+  }, [nightComfortActive, eq10Gains, eqEnabled, dspPro.abBypassEnabled, dspPro.parametricEnabled]);
 
   const saveCurrentDeviceEqProfile = useCallback(() => {
     return saveDeviceEqProfile(activeAudioDeviceLabel, eq10GainsRef.current, boostPercentRef.current);
@@ -1014,7 +1127,14 @@ export function useAudioGraph({
     nightComfortActive,
     setNightComfortActive,
     activeAudioDeviceLabel,
+    activeAudioDeviceCategory,
+    autoDeviceEqEnabled,
+    setAutoDeviceEqEnabled,
     saveCurrentDeviceEqProfile,
+    setParametricEnabled,
+    updateParametricBand,
+    resetParametricEq,
+    toggleAbBypass,
     voiceDuckingActive,
     setVoiceAudioDucking,
     ensureWebAudioGraph,

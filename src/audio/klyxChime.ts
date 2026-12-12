@@ -2,45 +2,45 @@ import { loadAppPreferences } from '../utils/appPreferences';
 import type { FestivalThemeId } from '../utils/festivalThemes';
 
 /**
- * KLYX Branded Startup Audio Chime (Zero-Dependency Web Audio API):
- * - Phase 1 (X lands): Warm sub-bass thump (82Hz -> 46Hz triangle + sine)
- * - Phase 2 (KLYX reveals): Warm analog chord (F#3, C#4, E4, G#4, B4) — or celebratory
- *   harmonic voicing matching active Full-App Celebration Theme (Ramadan, Imlek, New Year, Birthday).
+ * ReFourX v13 Two-Stage Acoustic Startup Chime (Zero-Dependency Web Audio API):
+ * - Stage 1 (Ribbons meet & knot locks): Warm muted acoustic fundamental resonance (D3 + A3 soft felt harmonic)
+ * - Stage 2 (Electric lime bevel gleam & ReFourX reveal): Crisp bright brief acoustic harmonic shimmer
+ * - Strictly honors system silent/mute preferences, prefers-reduced-motion, and NEVER interrupts
+ *   active audio/music playback.
  */
 
-// F#3, C#4, E4, G#4, B4 (F#m11 warm analog voicing)
-const ANALOG_CHORD_HZ = [185.0, 277.18, 329.63, 415.3, 493.88] as const;
+// Crisp modern acoustic major-9 / fifth shimmer (D4, A4, E5, F#5)
+const ACOUSTIC_CHORD_HZ = [293.66, 440.0, 659.25, 739.99] as const;
 
 export function getCelebrationChimeChordHz(themeId?: FestivalThemeId | null): readonly number[] {
   switch (themeId) {
     case 'islamic':
-      // Warm Hijaz-inspired peaceful resonant fifth + minor second shimmer
-      return [196.0, 293.66, 369.99, 440.0, 587.33];
+      return [293.66, 440.0, 587.33, 739.99];
     case 'imlek':
-      // Classic Chinese pentatonic silk-gold shimmer (D, E, F#, A, B)
       return [293.66, 329.63, 369.99, 440.0, 493.88];
     case 'new-year':
     case 'birthday':
-      // Bright celebratory Lydian champagne sparkle
-      return [220.0, 277.18, 329.63, 415.3, 554.37];
+      return [293.66, 440.0, 554.37, 659.25, 880.0];
     case 'christmas':
-      // Warm major-9 winter hearth chord
-      return [174.61, 220.0, 261.63, 329.63, 392.0];
+      return [261.63, 329.63, 392.0, 493.88, 587.33];
     case 'independence-id':
-      // Heroic major brass-like fifth voicing
-      return [196.0, 246.94, 293.66, 392.0, 493.88];
+      return [293.66, 369.99, 440.0, 587.33];
     default:
-      return ANALOG_CHORD_HZ;
+      return ACOUSTIC_CHORD_HZ;
   }
 }
 
 export interface KlyxIntroChimeOptions {
   enabled?: boolean;
   volume?: number;
-  /** Delay in ms before the warm analog chord blooms (synchronized with Phase 2 reveal). */
+  /** Delay in ms before Stage 1 soft fundamental resonance (ribbon wings meeting). */
+  lockDelayMs?: number;
+  /** Delay in ms before Stage 2 bright harmonic shimmer (electric lime bevel gleam). */
   chordDelayMs?: number;
   /** Optional active celebration theme to color the harmonic voicing. */
   festivalThemeId?: FestivalThemeId | null;
+  /** Explicit flag indicating active music playback; when true, chime skips cleanly. */
+  isMediaPlaying?: boolean;
 }
 
 export interface KlyxIntroChimeHandle {
@@ -58,6 +58,27 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * Detects whether any <audio> or <video> element is actively playing audible media,
+ * ensuring the intro chime never interrupts or clashes with ongoing music playback.
+ */
+export function isActiveMediaPlaying(explicitFlag?: boolean): boolean {
+  if (explicitFlag === true) return true;
+  if (typeof document === 'undefined') return false;
+  try {
+    const mediaNodes = document.querySelectorAll<HTMLMediaElement>('audio, video');
+    for (let i = 0; i < mediaNodes.length; i++) {
+      const el = mediaNodes[i];
+      if (!el.paused && !el.ended && !el.muted && el.volume > 0 && el.readyState >= 2) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore DOM query errors in non-browser environments
+  }
+  return false;
+}
+
 function getAudioContextCtor(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
   return (
@@ -67,89 +88,90 @@ function getAudioContextCtor(): typeof AudioContext | null {
   );
 }
 
-function scheduleKlyxSynth(
+function scheduleTwoStageAcousticChime(
   ctx: AudioContext,
   volume: number,
+  lockDelaySec: number,
   chordDelaySec: number,
   festivalThemeId?: FestivalThemeId | null
 ): void {
   const now = ctx.currentTime + 0.015;
   const masterGain = ctx.createGain();
-  const vol = Math.max(0.05, Math.min(0.4, volume));
+  const vol = Math.max(0.04, Math.min(0.26, volume));
 
   masterGain.gain.setValueAtTime(0.0001, now);
   masterGain.gain.linearRampToValueAtTime(vol, now + 0.025);
-  masterGain.gain.setValueAtTime(vol, now + chordDelaySec + 0.95);
-  masterGain.gain.exponentialRampToValueAtTime(0.0001, now + chordDelaySec + 1.55);
+  masterGain.gain.setValueAtTime(vol, now + chordDelaySec + 0.45);
+  masterGain.gain.exponentialRampToValueAtTime(0.0001, now + chordDelaySec + 0.96);
   masterGain.connect(ctx.destination);
 
-  // 1. Warm sub-bass thump (82Hz -> 46Hz triangle + sine) when X lands
-  const subTri = ctx.createOscillator();
-  const subSine = ctx.createOscillator();
-  const subGain = ctx.createGain();
-  const subFilter = ctx.createBiquadFilter();
+  // Stage 1: Soft warm acoustic fundamental resonance as the folded titanium ribbons meet
+  const stage1Start = now + Math.max(0, lockDelaySec);
+  const fundBus = ctx.createGain();
+  const fundFilter = ctx.createBiquadFilter();
+  fundFilter.type = 'lowpass';
+  fundFilter.frequency.setValueAtTime(520, stage1Start);
+  fundFilter.frequency.exponentialRampToValueAtTime(190, stage1Start + 0.34);
 
-  subFilter.type = 'lowpass';
-  subFilter.frequency.setValueAtTime(220, now);
-  subFilter.frequency.exponentialRampToValueAtTime(90, now + 0.38);
+  fundBus.gain.setValueAtTime(0.0001, stage1Start);
+  fundBus.gain.linearRampToValueAtTime(0.42, stage1Start + 0.018);
+  fundBus.gain.exponentialRampToValueAtTime(0.0008, stage1Start + 0.38);
 
-  subTri.type = 'triangle';
-  subTri.frequency.setValueAtTime(82, now);
-  subTri.frequency.exponentialRampToValueAtTime(46, now + 0.34);
+  fundFilter.connect(fundBus);
+  fundBus.connect(masterGain);
 
-  subSine.type = 'sine';
-  subSine.frequency.setValueAtTime(82, now);
-  subSine.frequency.exponentialRampToValueAtTime(46, now + 0.34);
+  // D3 (146.83 Hz) warm fundamental + A3 (220.00 Hz) quiet fifth overtone
+  [
+    { freq: 146.83, type: 'sine' as OscillatorType, gain: 0.72 },
+    { freq: 220.0, type: 'triangle' as OscillatorType, gain: 0.24 },
+  ].forEach((voice) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = voice.type;
+    osc.frequency.setValueAtTime(voice.freq, stage1Start);
+    g.gain.setValueAtTime(voice.gain, stage1Start);
+    osc.connect(g);
+    g.connect(fundFilter);
+    osc.start(stage1Start);
+    osc.stop(stage1Start + 0.4);
+  });
 
-  subGain.gain.setValueAtTime(0.0001, now);
-  subGain.gain.linearRampToValueAtTime(0.72, now + 0.015);
-  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+  // Stage 2: Crisp bright brief acoustic harmonic shimmer as the 4 electric lime bevels gleam
+  const stage2Start = now + Math.max(lockDelaySec + 0.08, chordDelaySec);
+  const shimmerBus = ctx.createGain();
+  const shimmerFilter = ctx.createBiquadFilter();
+  shimmerFilter.type = 'lowpass';
+  shimmerFilter.Q.setValueAtTime(0.9, stage2Start);
+  shimmerFilter.frequency.setValueAtTime(3200, stage2Start);
+  shimmerFilter.frequency.exponentialRampToValueAtTime(860, stage2Start + 0.72);
 
-  subTri.connect(subFilter);
-  subSine.connect(subFilter);
-  subFilter.connect(subGain);
-  subGain.connect(masterGain);
+  shimmerBus.gain.setValueAtTime(0.0001, stage2Start);
+  shimmerBus.gain.linearRampToValueAtTime(0.56, stage2Start + 0.014);
+  shimmerBus.gain.exponentialRampToValueAtTime(0.0001, stage2Start + 0.86);
 
-  subTri.start(now);
-  subSine.start(now);
-  subTri.stop(now + 0.48);
-  subSine.stop(now + 0.48);
-
-  // 2. Warm analog chord (F#3, C#4, E4, G#4, B4) with lowpass sweep (1800Hz -> 420Hz)
-  const chordStart = now + Math.max(0, chordDelaySec);
-  const chordBus = ctx.createGain();
-  const chordFilter = ctx.createBiquadFilter();
-  chordFilter.type = 'lowpass';
-  chordFilter.Q.setValueAtTime(1.1, chordStart);
-  chordFilter.frequency.setValueAtTime(1800, chordStart);
-  chordFilter.frequency.exponentialRampToValueAtTime(420, chordStart + 1.15);
-
-  chordBus.gain.setValueAtTime(0.0001, chordStart);
-  chordBus.gain.linearRampToValueAtTime(0.55, chordStart + 0.08);
-  chordBus.gain.exponentialRampToValueAtTime(0.0001, chordStart + 1.38);
-
-  chordFilter.connect(chordBus);
-  chordBus.connect(masterGain);
+  shimmerFilter.connect(shimmerBus);
+  shimmerBus.connect(masterGain);
 
   getCelebrationChimeChordHz(festivalThemeId).forEach((freq, idx) => {
     const osc = ctx.createOscillator();
     const voiceGain = ctx.createGain();
-    const detuneCents = (idx - 2) * 3.5;
+    const staggerSec = idx * 0.024;
+    const voiceStart = stage2Start + staggerSec;
 
-    osc.type = idx < 2 ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(freq, chordStart);
-    osc.detune.setValueAtTime(detuneCents, chordStart);
+    osc.type = idx === 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, voiceStart);
+    osc.detune.setValueAtTime((idx - 1.5) * 1.8, voiceStart);
 
-    const voiceLevel = 0.28 / (1 + idx * 0.14);
-    voiceGain.gain.setValueAtTime(0.0001, chordStart);
-    voiceGain.gain.linearRampToValueAtTime(voiceLevel, chordStart + 0.04 + idx * 0.018);
-    voiceGain.gain.exponentialRampToValueAtTime(0.0001, chordStart + 1.32);
+    const voiceLevel = 0.27 / (1 + idx * 0.2);
+    voiceGain.gain.setValueAtTime(0.0001, voiceStart);
+    voiceGain.gain.linearRampToValueAtTime(voiceLevel, voiceStart + 0.012);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, voiceStart + 0.78);
 
     osc.connect(voiceGain);
-    voiceGain.connect(chordFilter);
+    voiceGain.connect(shimmerFilter);
 
-    osc.start(chordStart);
-    osc.stop(chordStart + 1.36);
+    osc.start(voiceStart);
+    osc.stop(voiceStart + 0.82);
   });
 }
 
@@ -163,6 +185,7 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
 
   if (options?.enabled === false) return noopHandle;
   if (prefersReducedMotion()) return noopHandle;
+  if (isActiveMediaPlaying(options?.isMediaPlaying)) return noopHandle;
 
   try {
     const prefs = loadAppPreferences();
@@ -174,8 +197,9 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
   const AudioCtx = getAudioContextCtor();
   if (!AudioCtx) return noopHandle;
 
-  const volume = options?.volume ?? 0.24;
-  const chordDelaySec = Math.max(0, (options?.chordDelayMs ?? 550) / 1000);
+  const volume = options?.volume ?? 0.2;
+  const lockDelaySec = Math.max(0, (options?.lockDelayMs ?? 120) / 1000);
+  const chordDelaySec = Math.max(0, (options?.chordDelayMs ?? 480) / 1000);
 
   try {
     const ctx = new AudioCtx();
@@ -193,12 +217,17 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
       }, delayMs);
     };
 
-    const triggerPlayback = (overrideChordDelaySec?: number) => {
+    const triggerPlayback = (overrideLockSec?: number, overrideChordSec?: number) => {
       if (scheduled || closed) return;
+      if (isActiveMediaPlaying(options?.isMediaPlaying)) {
+        stop();
+        return;
+      }
       scheduled = true;
-      const delay = overrideChordDelaySec ?? chordDelaySec;
-      scheduleKlyxSynth(ctx, volume, delay, options?.festivalThemeId);
-      closeSoon(Math.round((delay + 1.75) * 1000));
+      const lDelay = overrideLockSec ?? lockDelaySec;
+      const cDelay = overrideChordSec ?? chordDelaySec;
+      scheduleTwoStageAcousticChime(ctx, volume, lDelay, cDelay, options?.festivalThemeId);
+      closeSoon(Math.round((cDelay + 1.15) * 1000));
     };
 
     const stop = () => {
@@ -222,7 +251,6 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
       };
     }
 
-    // Attempt automatic resume; if browser autoplay policy blocks it, remain ready for 1-tap unlock
     let isBlocked = true;
     ctx
       .resume()
@@ -237,13 +265,12 @@ export function startKlyxIntroChime(options?: KlyxIntroChimeOptions): KlyxIntroC
       });
 
     const unlock = async (): Promise<boolean> => {
-      if (closed) return false;
+      if (closed || isActiveMediaPlaying(options?.isMediaPlaying)) return false;
       try {
         await ctx.resume();
         if (ctx.state === 'running') {
           isBlocked = false;
-          // Play with tighter chord bloom when unlocked mid-intro
-          triggerPlayback(0.12);
+          triggerPlayback(0.02, 0.14);
           return true;
         }
       } catch {

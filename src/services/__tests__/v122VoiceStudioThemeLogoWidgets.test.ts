@@ -113,12 +113,13 @@ describe('v12.2 Voice X strict wake-word, silent VAD, smart music intent, Studio
     });
   });
 
-  describe('5. Obsidian Acoustic Prism X logo & upgraded Android Obsidian Glass widgets', () => {
-    it('ships the updated Obsidian Acoustic Prism X vector mark & adaptive launcher foreground', () => {
+  describe('5. ReFourX Sculptural Folded-Ribbon X logo & upgraded Android Obsidian Glass widgets', () => {
+    it('ships the updated Sculptural Folded-Ribbon X vector mark & adaptive launcher foreground', () => {
       const markSvg = readText('public/brand/mark.svg');
       const adaptiveFg = readText('native/android/res/drawable/ic_launcher_foreground.xml');
-      expect(markSvg).toContain('Twin studio acoustic wave bars');
-      expect(markSvg).toContain('Precision central acoustic diamond core');
+      expect(markSvg).toContain('sculptural-folded-ribbon-x');
+      expect(markSvg).toContain('#C8D0CA');
+      expect(markSvg).toContain('#F4F7F4');
       expect(markSvg).toContain('#C4F135');
       expect(adaptiveFg).toContain('#C4F135');
       expect(adaptiveFg).toContain('#F4F7F4');

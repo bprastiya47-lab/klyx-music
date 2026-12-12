@@ -153,10 +153,45 @@ function scoreArtistMatch(queryArtist: string, candidateArtist: string, candidat
   return best;
 }
 
+const REACTION_VIDEO_RE = /\b(reaction|reaksi|reacts?\s+to|first\s+time\s+hearing|vocal\s+coach\s+reacts)\b/i;
+const TUTORIAL_VIDEO_RE = /\b(tutorial|guitar\s+lesson|piano\s+lesson|chord\s+tutorial|how\s+to\s+play|belajar\s+(?:gitar|piano|kunci)|fingerstyle\s+lesson|drum\s+lesson)\b/i;
+const KARAOKE_VIDEO_RE = /\b(karaoke|minus\s*one|no\s+vocals|sing\s+along|instrumental\s+version|off\s+vocal)\b/i;
+const AMATEUR_COVER_RE = /\b(amateur\s+cover|bedroom\s+cover|vocal\s+cover|guitar\s+cover|piano\s+cover|drum\s+cover|violin\s+cover|ukulele\s+cover|fingerstyle\s+cover|cover\s+by\b|\(\s*cover\s*\)|\[\s*cover\s*\])\b/i;
+
+/**
+ * Computes automatic score penalty for reaction videos, tutorials, karaoke tracks,
+ * and amateur covers unless the imported entry itself explicitly requests that type.
+ */
+export function computeUnwantedVariantPenalty(
+  entryTitle: string,
+  candidateTitle: string,
+  candidateArtist = ''
+): number {
+  const queryText = entryTitle.toLowerCase();
+  const candText = `${candidateTitle} ${candidateArtist}`.toLowerCase();
+  let penalty = 0;
+
+  if (REACTION_VIDEO_RE.test(candText) && !REACTION_VIDEO_RE.test(queryText)) {
+    penalty += 0.42;
+  }
+  if (TUTORIAL_VIDEO_RE.test(candText) && !TUTORIAL_VIDEO_RE.test(queryText)) {
+    penalty += 0.38;
+  }
+  if (KARAOKE_VIDEO_RE.test(candText) && !KARAOKE_VIDEO_RE.test(queryText)) {
+    penalty += 0.32;
+  }
+  if (AMATEUR_COVER_RE.test(candText) && !/\bcover\b/i.test(queryText)) {
+    penalty += 0.28;
+  }
+
+  return Math.min(0.65, Math.round(penalty * 1000) / 1000);
+}
+
 /**
  * I9: Scores a candidate track against an imported entry on a 0..1 scale.
  * Combines normalized title similarity (0.55), artist similarity (0.30),
- * duration closeness (0.15), and ISRC exact-match bonus (+0.20, clamped to 1.0).
+ * duration closeness (0.15), ISRC exact-match bonus (+0.25, clamped to 1.0),
+ * and automatic penalties for reaction videos, tutorials, karaoke, and amateur covers.
  */
 export function scoreImportCandidate(
   entry: Pick<ImportedTrackEntry, 'title' | 'artist' | 'durationSec' | 'isrc'>,
@@ -203,6 +238,16 @@ export function scoreImportCandidate(
 
   if (isrcExact) {
     total = Math.min(1, total + 0.25);
+  }
+
+  // Automatic penalty for reaction videos, tutorials, karaoke, and amateur covers
+  const unwantedPenalty = computeUnwantedVariantPenalty(
+    entry.title,
+    candidate.title,
+    candidate.artist
+  );
+  if (unwantedPenalty > 0) {
+    total -= unwantedPenalty;
   }
 
   // Slight penalty for 30s preview-only tracks so full tracks win tie-breaks

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,22 +17,40 @@ export interface YtdlpResolveResult {
   quality: StreamQuality;
 }
 
-const YTDLP_TIMEOUT_MS = 8_000;
+export const YTDLP_TIMEOUT_MS = 10_000;
+export const YTDLP_ZOMBIE_KILL_MS = 15_000;
+export const YTDLP_MAX_CONCURRENT = 2;
+export const YTDLP_MAX_QUEUE = 8;
+
 const CACHE_TTL_MS = 25 * 60 * 1000;
-const MAX_CONCURRENT = 2;
-const MAX_QUEUE = 8;
+const MAX_STDOUT_BYTES = 512 * 1024;
 
 const cache = new Map<string, { url: string; expiresAt: number }>();
 let verifiedBinaryCache: { path: string; mtimeMs: number; size: number; valid: boolean } | null = null;
 let activeCount = 0;
 const waitQueue: Array<() => void> = [];
+const activeChildren = new Set<ChildProcess>();
+
+export function getYtdlpQueueStats(): {
+  active: number;
+  queued: number;
+  maxConcurrent: number;
+  zombieKillMs: number;
+} {
+  return {
+    active: activeCount,
+    queued: waitQueue.length,
+    maxConcurrent: YTDLP_MAX_CONCURRENT,
+    zombieKillMs: YTDLP_ZOMBIE_KILL_MS,
+  };
+}
 
 function acquireSlot(): Promise<void> {
-  if (activeCount < MAX_CONCURRENT) {
+  if (activeCount < YTDLP_MAX_CONCURRENT) {
     activeCount += 1;
     return Promise.resolve();
   }
-  if (waitQueue.length >= MAX_QUEUE) {
+  if (waitQueue.length >= YTDLP_MAX_QUEUE) {
     return Promise.reject(new Error('YTDLP_QUEUE_FULL'));
   }
   return new Promise<void>((resolve) => {
@@ -47,6 +65,27 @@ function releaseSlot(): void {
   activeCount = Math.max(0, activeCount - 1);
   const next = waitQueue.shift();
   if (next) next();
+}
+
+/**
+ * Terminates a child process gracefully first, then escalates to SIGKILL to eliminate zombies.
+ */
+export function terminateChildProcessSafely(child: ChildProcess): void {
+  if (child.killed || child.exitCode !== null) return;
+  try {
+    child.kill('SIGTERM');
+  } catch {
+    // Ignore if already exited
+  }
+  setTimeout(() => {
+    if (child.exitCode === null) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Ignore if already exited
+      }
+    }
+  }, 1500).unref();
 }
 
 /**
@@ -121,12 +160,89 @@ function formatSelectorForQuality(quality: StreamQuality): string {
 }
 
 function minimalSafeEnv(): NodeJS.ProcessEnv {
+  if (process.platform === 'win32') {
+    return {
+      SystemRoot: process.env.SystemRoot || 'C:\\Windows',
+      TEMP: process.env.TEMP || process.env.TMP || '',
+      TMP: process.env.TMP || process.env.TEMP || '',
+      LANG: 'C.UTF-8',
+    };
+  }
   return {
-    SystemRoot: process.env.SystemRoot || 'C:\\Windows',
-    TEMP: process.env.TEMP || process.env.TMP || '',
-    TMP: process.env.TMP || process.env.TEMP || '',
+    TMPDIR: process.env.TMPDIR || '/tmp',
+    TEMP: process.env.TEMP || process.env.TMPDIR || '/tmp',
+    TMP: process.env.TMP || process.env.TMPDIR || '/tmp',
+    HOME: process.env.HOME || '/tmp',
     LANG: 'C.UTF-8',
   };
+}
+
+function runSpawnWithZombieGuard(bin: string, args: string[]): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn(bin, args, {
+      shell: false,
+      env: minimalSafeEnv(),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    activeChildren.add(child);
+
+    let stdout = '';
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(softTimer);
+      clearTimeout(zombieTimer);
+      activeChildren.delete(child);
+    };
+
+    const fail = (reason: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      terminateChildProcessSafely(child);
+      reject(new Error(reason));
+    };
+
+    const softTimer = setTimeout(() => {
+      fail('EXTRACTOR_BROKEN: yt-dlp timeout');
+    }, YTDLP_TIMEOUT_MS);
+
+    // Hard 15-second zombie killer (SIGKILL) guaranteeing zero orphan/hung processes
+    const zombieTimer = setTimeout(() => {
+      if (child.exitCode === null) {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // Ignore
+        }
+      }
+      fail('EXTRACTOR_BROKEN: yt-dlp zombie killed after 15s');
+    }, YTDLP_ZOMBIE_KILL_MS);
+    zombieTimer.unref();
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+      if (Buffer.byteLength(stdout, 'utf8') > MAX_STDOUT_BYTES) {
+        fail('EXTRACTOR_BROKEN: yt-dlp output exceeded limit');
+      }
+    });
+
+    child.on('error', () => {
+      fail('EXTRACTOR_BROKEN: yt-dlp spawn failed');
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (code !== 0) {
+        reject(new Error('EXTRACTOR_BROKEN: yt-dlp execution failed'));
+        return;
+      }
+      resolve(stdout);
+    });
+  });
 }
 
 export async function resolveWithYtdlp(
@@ -171,26 +287,7 @@ export async function resolveWithYtdlp(
       watchUrl,
     ];
 
-    const stdout = await new Promise<string>((resolve, reject) => {
-      execFile(
-        bin,
-        args,
-        {
-          shell: false,
-          env: minimalSafeEnv(),
-          timeout: YTDLP_TIMEOUT_MS,
-          windowsHide: true,
-          maxBuffer: 512 * 1024,
-        },
-        (error, out) => {
-          if (error) {
-            reject(new Error('EXTRACTOR_BROKEN: yt-dlp execution failed'));
-            return;
-          }
-          resolve(out);
-        }
-      );
-    });
+    const stdout = await runSpawnWithZombieGuard(bin, args);
 
     const firstUrl = stdout
       .split(/\r?\n/)

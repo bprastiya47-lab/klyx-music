@@ -1,8 +1,9 @@
 /**
  * KLYX Playable Song-Clip Stories Store.
- * Persists user & community Song-Clip Stories locally in `localStorage` (works in Guest Mode)
+ * Persists user & community Song-Clip Stories locally in `safeStorage` (works in Guest Mode)
  * and syncs best-effort to Supabase `klyx_stories` when configured and signed in.
  */
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 import type { Track } from '../../types/music';
 import { getSupabaseConfig, getValidAccessToken } from './supabaseClient';
@@ -131,10 +132,7 @@ const COMMUNITY_SEED_STORIES: KlyxStoryItem[] = [
 function readUserStories(): KlyxStoryItem[] {
   const now = Date.now();
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
-      return memoryFallbackStories.filter((s) => s && s.id && s.track && s.expiresAt > now);
-    }
-    const raw = localStorage.getItem(STORIES_LOCAL_STORAGE_ID);
+    const raw = readSafeStorage(STORIES_LOCAL_STORAGE_ID);
     if (!raw) {
       return memoryFallbackStories.filter((s) => s && s.id && s.track && s.expiresAt > now);
     }
@@ -149,14 +147,7 @@ function readUserStories(): KlyxStoryItem[] {
 function writeUserStories(stories: KlyxStoryItem[]): void {
   const trimmed = stories.slice(0, 40);
   memoryFallbackStories = trimmed;
-  try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') {
-      return;
-    }
-    localStorage.setItem(STORIES_LOCAL_STORAGE_ID, JSON.stringify(trimmed));
-  } catch {
-    // ignore storage quota errors; memoryFallbackStories keeps session state intact
-  }
+  writeSafeStorage(STORIES_LOCAL_STORAGE_ID, JSON.stringify(trimmed));
 }
 
 export function loadKlyxStories(): KlyxStoryItem[] {

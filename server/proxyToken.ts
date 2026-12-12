@@ -27,10 +27,16 @@ function isProductionEnv(): boolean {
 
 export function getActiveSigningSecrets(): string[] {
   const primary = process.env.PROXY_SIGNING_SECRET?.trim();
-  const prev = process.env.PROXY_SIGNING_SECRET_PREV?.trim();
+  const prevAliases = [
+    process.env.PROXY_SIGNING_SECRET_PREV?.trim(),
+    process.env.PROXY_SIGNING_SECRET_PREVIOUS?.trim(),
+    ...(process.env.PROXY_SIGNING_SECRET_FALLBACKS || '')
+      .split(',')
+      .map((s) => s.trim()),
+  ].filter((s): s is string => Boolean(s && s !== primary));
 
   if (primary) {
-    return prev ? [primary, prev] : [primary];
+    return Array.from(new Set([primary, ...prevAliases]));
   }
 
   if (isProductionEnv()) {
@@ -84,6 +90,7 @@ export function verifyProxyToken(
   expectedSid?: string
 ): {
   valid: boolean;
+  keySlot?: 'primary' | 'previous';
   reason?: 'NOT_CONFIGURED' | 'EXPIRED' | 'INVALID_FORMAT' | 'INVALID_SIGNATURE' | 'SESSION_MISMATCH';
 } {
   const secrets = getActiveSigningSecrets();
@@ -111,10 +118,10 @@ export function verifyProxyToken(
   }
 
   const msg = buildSigningMessage(payload);
-  for (const secret of secrets) {
-    const expected = computeHmac(secret, msg);
+  for (let i = 0; i < secrets.length; i++) {
+    const expected = computeHmac(secrets[i], msg);
     if (provided.length === expected.length && crypto.timingSafeEqual(provided, expected)) {
-      return { valid: true };
+      return { valid: true, keySlot: i === 0 ? 'primary' : 'previous' };
     }
   }
 

@@ -34,11 +34,48 @@ function timingSafeTokenMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const STRICT_LOOPBACK_HOST = '127.0.0.1';
+
+async function listenWithDynamicFallback(
+  server: http.Server,
+  preferredPort: number
+): Promise<number> {
+  const tryListen = (p: number) =>
+    new Promise<number>((resolve, reject) => {
+      const onErr = (err: NodeJS.ErrnoException) => {
+        server.removeListener('listening', onListen);
+        reject(err);
+      };
+      const onListen = () => {
+        server.removeListener('error', onErr);
+        const addr = server.address() as AddressInfo;
+        resolve(addr.port);
+      };
+      server.once('error', onErr);
+      server.once('listening', onListen);
+      server.listen(p, STRICT_LOOPBACK_HOST);
+    });
+
+  try {
+    return await tryListen(preferredPort);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (preferredPort > 0 && (code === 'EADDRINUSE' || code === 'EACCES')) {
+      return tryListen(0);
+    }
+    throw err;
+  }
+}
+
 export async function startDesktopServer(
   options: DesktopServerOptions
 ): Promise<DesktopServerHandle> {
-  const host = options.host || '127.0.0.1';
-  const port = typeof options.port === 'number' ? options.port : 0;
+  // Always enforce strict loopback binding regardless of caller options (prevents LAN exposure)
+  const host = STRICT_LOOPBACK_HOST;
+  const requestedPort =
+    typeof options.port === 'number' && Number.isInteger(options.port) && options.port >= 0
+      ? options.port
+      : 0;
   const staticDir = path.resolve(options.staticDir);
   const enableYtdlp =
     typeof options.enableYtdlp === 'boolean' ? options.enableYtdlp : process.platform === 'win32';
@@ -48,7 +85,7 @@ export async function startDesktopServer(
   app.disable('x-powered-by');
   app.set('trust proxy', false);
 
-  let boundPort = port;
+  let boundPort = requestedPort;
 
   // 1. Strict Host header validation (mitigates DNS rebinding against local desktop server)
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -146,17 +183,7 @@ export async function startDesktopServer(
   });
 
   const server = http.createServer(app);
-
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      server.removeListener('error', reject);
-      resolve();
-    });
-  });
-
-  const addr = server.address() as AddressInfo;
-  boundPort = addr.port;
+  boundPort = await listenWithDynamicFallback(server, requestedPort);
   const url = `http://${host}:${boundPort}`;
 
   return {

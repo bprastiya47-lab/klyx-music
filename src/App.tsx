@@ -5,6 +5,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
 import { DynamicIslandPlayer } from './components/DynamicIslandPlayer';
+import {
+  DesktopRightDock,
+  loadDesktopRightDockPrefs,
+  saveDesktopRightDockPrefs,
+  type DesktopRightDockTab,
+} from './components/DesktopRightDock';
+import { LyricsFullscreenView } from './components/LyricsFullscreenView';
 import { FloatingTopBar, type TopBarCategory } from './components/FloatingTopBar';
 import { HomeView, type SavedSessionResume } from './components/HomeView';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -15,6 +22,7 @@ import { EntryGateScreen } from './components/EntryGateScreen';
 import { XKilatLoader } from './components/XKilatLoader';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { FestivalLiveBackdrop } from './components/FestivalLiveBackdrop';
+import { prefetchNextTrackLyricsIfNeeded } from './services/lyrics/lyricsStore';
 import { APP_VERSION, BRAND, isAcceptedNativeScheme } from './brand/brand';
 import { startVersionAutoCheck } from './services/autoUpdater';
 import {
@@ -48,6 +56,22 @@ import {
 } from './db/offlineStore';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useScreenWakeLock } from './hooks/useScreenWakeLock';
+import {
+  clearDiscordPresence,
+  syncDiscordPresence,
+} from './services/integrations/discordRpc';
+import {
+  flushOfflineScrobbleQueue,
+  shouldScrobbleTrack,
+  submitTrackScrobble,
+} from './services/integrations/scrobbler';
+import { createHybridTrackFromLocalFile } from './services/hybridLibrary';
+import { parseAppDeepLink } from './utils/deepLinkRouter';
+import {
+  canStartOfflineDownload,
+  loadSmartOfflineSettings,
+} from './services/offlineCache';
 import {
   downloadTrackBundle,
   fetchAutoRadioTracks,
@@ -70,10 +94,17 @@ import {
 import {
   applyAccentTheme,
   applyNightComfortAttribute,
+  isSafeModeSessionActive,
   loadAppPreferences,
   saveAppPreferences,
+  toggleUltraBatterySaverPreferences,
   type AppPreferences,
 } from './utils/appPreferences';
+import { readSafeStorage, removeSafeStorage } from './utils/safeStorage';
+import { createMultiTabPlaybackGuard } from './services/multiTabGuard';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AppModalRegistry } from './components/AppModalRegistry';
+import { useAppNavigation, useGlobalAppShortcuts } from './hooks/useAppNavigation';
 import {
   getLongTrackResumePosition,
   saveLongTrackResumePosition,
@@ -139,6 +170,7 @@ import {
 import {
   blockTrack,
   filterBlockedTracks,
+  isTrackBlocked,
   type BlockMode,
 } from './features/v10/songBlocker/blockerEngine';
 import {
@@ -161,10 +193,12 @@ import {
   stopVoiceFeedback,
 } from './features/v10/voiceBot/voiceFeedback';
 import { parseVoiceIntent, type ParsedVoiceIntent } from './features/v10/voiceBot/intentParser';
+import { correctVoiceSearchQuery } from './features/v10/voiceBot/searchDeduplicate';
 import {
   appendCurhatTurn,
   generateContextualCurhatReply,
   pickWakeGreeting,
+  recommendCurhatTracksFromCatalog,
   type CurhatTurn,
 } from './features/v10/voiceBot/curhatEngine';
 import {
@@ -198,102 +232,59 @@ import {
   useWidgetPrefs,
   type WidgetActionPayload,
 } from './features/v10/widgets/widgetBridge';
+import {
+  cleanMediaDisplayArtist,
+  cleanMediaDisplayTitle,
+  updateMediaSessionLyricLine,
+} from './lib/mediaLifecycle';
+import {
+  setLockscreenLyricsConfigNative,
+  updateLockscreenLyricNative,
+} from './player/engine/nativeAndroid';
+import { updateIosLockscreenLyric } from './player/iosPlayback';
 
-// Perceptual performance: code-split secondary views & heavy modals
-const ArtistProfileView = lazy(() =>
-  import('./components/ArtistProfileView').then((m) => ({ default: m.ArtistProfileView }))
-);
-const MoodCompassModal = lazy(() =>
-  import('./components/MoodCompassModal').then((m) => ({ default: m.MoodCompassModal }))
-);
-const TimeCapsuleModal = lazy(() =>
-  import('./components/TimeCapsuleModal').then((m) => ({ default: m.TimeCapsuleModal }))
-);
-const SoundcheckModal = lazy(() =>
-  import('./components/SoundcheckModal').then((m) => ({ default: m.SoundcheckModal }))
-);
-const WrappedStoryModal = lazy(() =>
-  import('./components/WrappedStoryModal').then((m) => ({ default: m.WrappedStoryModal }))
-);
-const SongClipStoryComposerModal = lazy(() =>
-  import('./components/SongClipStoryComposerModal').then((m) => ({
-    default: m.SongClipStoryComposerModal,
-  }))
-);
-const StoryViewerModal = lazy(() =>
-  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }))
-);
 import {
   loadKlyxStories,
   reactToKlyxStory,
   replyToKlyxStory,
   type KlyxStoryItem,
 } from './services/social/storyStore';
-const BirthdayCelebrationModal = lazy(() =>
-  import('./components/BirthdayCelebrationModal').then((m) => ({
-    default: m.BirthdayCelebrationModal,
-  }))
-);
 import { OnboardingMiniModal, shouldShowOnboarding } from './components/OnboardingMiniModal';
-const CommandPalette = lazy(() =>
-  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
-);
-const DrivingModeModal = lazy(() =>
-  import('./components/DrivingModeModal').then((m) => ({ default: m.DrivingModeModal }))
-);
-const EqualizerModal = lazy(() =>
-  import('./components/EqualizerModal').then((m) => ({ default: m.EqualizerModal }))
-);
+import { WhatsNewV13Modal } from './components/WhatsNewV13Modal';
+import { SourceStatusView } from './components/SourceStatusView';
+import {
+  getDemoShowcaseCatalog,
+  isDemoShowcaseMode,
+  isSourceStatusRoute,
+  shouldShowWhatsNew,
+} from './utils/demoAndRelease';
+
+// Perceptual performance: code-split primary secondary views (modals live in AppModalRegistry)
 const OfflineDeckView = lazy(() =>
   import('./components/OfflineDeckView').then((m) => ({ default: m.OfflineDeckView }))
 );
 const PlaylistsView = lazy(() =>
   import('./components/PlaylistsView').then((m) => ({ default: m.PlaylistsView }))
 );
-const SettingsModal = lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-const ProfileModal = lazy(() =>
-  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
-);
 const SocialHubView = lazy(() =>
   import('./components/SocialHubView').then((m) => ({ default: m.SocialHubView }))
-);
-const KlyxListenModal = lazy(() =>
-  import('./components/KlyxListenModal').then((m) => ({ default: m.KlyxListenModal }))
 );
 const KlyxStudioModal = lazy(() =>
   import('./components/KlyxStudioModal').then((m) => ({ default: m.KlyxStudioModal }))
 );
-const VolumeBoosterModal = lazy(() =>
-  import('./components/VolumeBoosterModal').then((m) => ({ default: m.VolumeBoosterModal }))
-);
 const KlyxCamModal = lazy(() =>
   import('./components/KlyxCamModal').then((m) => ({ default: m.KlyxCamModal }))
 );
-
-function ModalSuspenseFallback({ label = 'Memuat...' }: { label?: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label={label}
-      className="fixed inset-0 z-[95] flex items-center justify-center bg-[#060606]/65 backdrop-blur-sm"
-    >
-      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/90 px-4 py-3 shadow-2xl">
-        <XKilatLoader variant="mini" size={18} />
-        <span className="text-xs font-medium text-white/85">{label}</span>
-      </div>
-    </div>
-  );
-}
+const WrappedStoryModal = lazy(() =>
+  import('./components/WrappedStoryModal').then((m) => ({ default: m.WrappedStoryModal }))
+);
 
 const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
 const MAX_CONCURRENT_DOWNLOADS = 2;
 
 function loadSavedSession(): SavedSessionResume | null {
   try {
-    const raw = localStorage.getItem(LAST_SESSION_STORAGE_KEY);
+    const raw = readSafeStorage(LAST_SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedSessionResume>;
     if (!parsed?.track?.id || !parsed?.track?.title) return null;
@@ -347,6 +338,7 @@ export default function App() {
       lastSeenVersion: loadLastIntroVersion(),
       currentVersion: APP_VERSION,
       reducedMotion: prefersReduced,
+      firstVisitOnly: true,
     });
   });
   const [showSplash, setShowSplash] = useState<boolean>(() => introModeResolved !== 'off');
@@ -357,40 +349,76 @@ export default function App() {
   const prevEntryChoiceRef = useRef<EntryChoice>(entryChoice);
   const [guestBackupDialogOpen, setGuestBackupDialogOpen] = useState(false);
 
-  // Primary 4-tab navigation: Home, Search, Playlists, Offline Deck
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
-    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'home'
-  );
+  // Primary navigation & modal open states (extracted to useAppNavigation hook)
+  const {
+    activeTab,
+    setActiveTab,
+    islandExpanded,
+    setIslandExpanded,
+    queueOpen,
+    setQueueOpen,
+    eqOpen,
+    setEqOpen,
+    boosterOpen,
+    setBoosterOpen,
+    camOpen,
+    setCamOpen,
+    listenOpen,
+    setListenOpen,
+    profileOpen,
+    setProfileOpen,
+    settingsOpen,
+    setSettingsOpen,
+    commandPaletteOpen,
+    setCommandPaletteOpen,
+    drivingOpen,
+    setDrivingOpen,
+    studioOpen,
+    setStudioOpen,
+    moodCompassOpen,
+    setMoodCompassOpen,
+    timeCapsuleOpen,
+    setTimeCapsuleOpen,
+    soundcheckOpen,
+    setSoundcheckOpen,
+    wrappedStoryOpen,
+    setWrappedStoryOpen,
+    birthdayOpen,
+    setBirthdayOpen,
+    selectedArtistName,
+    setSelectedArtistName,
+    settingsFocusSection,
+    setSettingsFocusSection,
+  } = useAppNavigation();
 
-  // Overlays & Modals
-  const [islandExpanded, setIslandExpanded] = useState(false);
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [eqOpen, setEqOpen] = useState(false);
-  const [boosterOpen, setBoosterOpen] = useState(false);
+  const demoShowcaseMode = useMemo(() => isDemoShowcaseMode(), []);
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
+  const [sourceStatusFullPage, setSourceStatusFullPage] = useState<boolean>(() =>
+    isSourceStatusRoute()
+  );
+  const [sourceStatusOpen, setSourceStatusOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(
+    () => !isDemoShowcaseMode() && !isSourceStatusRoute() && shouldShowWhatsNew(APP_VERSION)
+  );
   const [highBoostConfirmed, setHighBoostConfirmed] = useState(false);
-  const [camOpen, setCamOpen] = useState(false);
-  const [listenOpen, setListenOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [drivingOpen, setDrivingOpen] = useState(false);
-  const [studioOpen, setStudioOpen] = useState(false);
   const [studioCustomLyrics, setStudioCustomLyrics] = useState<string[] | null>(null);
   const [pendingDmMomentText, setPendingDmMomentText] = useState<string | null>(null);
-  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
-  const [moodCompassOpen, setMoodCompassOpen] = useState(false);
-  const [timeCapsuleOpen, setTimeCapsuleOpen] = useState(false);
-  const [soundcheckOpen, setSoundcheckOpen] = useState(false);
-  const [wrappedStoryOpen, setWrappedStoryOpen] = useState(false);
-  const [birthdayOpen, setBirthdayOpen] = useState(false);
   const [simulateBirthdayActive, setSimulateBirthdayActive] = useState(false);
-  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => shouldShowOnboarding());
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
+    () => !isDemoShowcaseMode() && !isSourceStatusRoute() && shouldShowOnboarding()
+  );
   const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
-  const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
+  const [safeModeActive, setSafeModeActive] = useState<boolean>(() => isSafeModeSessionActive());
   const [batteryState, setBatteryState] = useState<{ level: number | null; charging: boolean | null }>({
     level: null,
     charging: null,
   });
+
+  useEffect(() => {
+    const onSafeModeChange = () => setSafeModeActive(isSafeModeSessionActive());
+    window.addEventListener('refourx:safe-mode-change', onSafeModeChange);
+    return () => window.removeEventListener('refourx:safe-mode-change', onSafeModeChange);
+  }, []);
   const [undoToast, setUndoToast] = useState<{ message: string; onUndo: () => void } | null>(null);
   const undoToastTimerRef = useRef<number | null>(null);
 
@@ -472,17 +500,7 @@ export default function App() {
     }
   }, [preferences.birthDate, showSplash]);
 
-  // Global Ctrl+K / Cmd+K shortcut for TAKT Hub Command Palette
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  // Global shortcuts (Ctrl+K, Esc, /, Space, Arrow, V) are consolidated in useGlobalAppShortcuts below.
   const [contextTrack, setContextTrack] = useState<Track | null>(null);
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
 
@@ -516,6 +534,13 @@ export default function App() {
 
   // Full-Length Global Progressive Search State + Pagination
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [desktopRightDockOpen, setDesktopRightDockOpen] = useState<boolean>(
+    () => loadDesktopRightDockPrefs().open
+  );
+  const [desktopRightDockTab, setDesktopRightDockTab] = useState<DesktopRightDockTab>(
+    () => loadDesktopRightDockPrefs().activeTab
+  );
+  const [dockLyricsFullscreenOpen, setDockLyricsFullscreenOpen] = useState(false);
   const [activeTopCategory, setActiveTopCategory] = useState<TopBarCategory>('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -548,6 +573,8 @@ export default function App() {
     Array<{ track: Track; silent: boolean; resolve: (ok: boolean) => void }>
   >([]);
   const activeDownloadsCountRef = useRef<number>(0);
+  const downloadsPausedRef = useRef<boolean>(false);
+  const [downloadsPaused, setDownloadsPaused] = useState(false);
   const [isSavingStarter, setIsSavingStarter] = useState(false);
 
   // Toast feedback, Track Diagnostic modal & Service Worker auto-update prompt
@@ -785,7 +812,7 @@ export default function App() {
     showToast,
   ]);
 
-  const entryView = resolveEntryView(authState.status, entryChoice);
+  const entryView = demoShowcaseMode ? 'app' : resolveEntryView(authState.status, entryChoice);
 
   // Android hardware Back button exits cleanly when user is on the Front Door (K18)
   useEffect(() => {
@@ -957,6 +984,58 @@ export default function App() {
     });
   }, [player.currentTrack, player.currentTime, player.isPlaying, player.queue, player.queueIndex]);
 
+  // Multi-Tab Playback Lock via BroadcastChannel('refourx_playback_lock'):
+  // Pause older tab with a short toast when another ReFourX tab claims playback.
+  const multiTabGuardRef = useRef<ReturnType<typeof createMultiTabPlaybackGuard> | null>(null);
+  const isPlayingRef = useRef(player.isPlaying);
+  isPlayingRef.current = player.isPlaying;
+  const togglePlayPauseRef = useRef(player.togglePlayPause);
+  togglePlayPauseRef.current = player.togglePlayPause;
+
+  useEffect(() => {
+    const guard = createMultiTabPlaybackGuard(() => {
+      if (isPlayingRef.current) {
+        void togglePlayPauseRef.current();
+        showToast('Pemutaran dipindahkan ke tab ReFourX lain');
+      }
+    });
+    multiTabGuardRef.current = guard;
+    return () => {
+      guard.dispose();
+      multiTabGuardRef.current = null;
+    };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (player.isPlaying) {
+      multiTabGuardRef.current?.claimPlayback(player.currentTrack?.title);
+    }
+  }, [player.isPlaying, player.currentTrack?.id, player.currentTrack?.title]);
+
+  // ReFourX v13 Sprint 4A: Prefetch next track lyrics once active track reaches >= 50% progress
+  useEffect(() => {
+    if (!isOnline || extraDataSaver || player.duration <= 0) return;
+    const ratio = player.currentTime / player.duration;
+    if (ratio < 0.5) return;
+    const nextTrack = player.queue[player.queueIndex + 1];
+    if (!nextTrack) return;
+    void prefetchNextTrackLyricsIfNeeded(ratio, {
+      id: nextTrack.id,
+      title: nextTrack.title,
+      artist: nextTrack.artist,
+      album: nextTrack.album,
+      durationSec: nextTrack.duration,
+      videoId: nextTrack.videoId,
+    });
+  }, [
+    isOnline,
+    extraDataSaver,
+    player.currentTime,
+    player.duration,
+    player.queue,
+    player.queueIndex,
+  ]);
+
   // Infinite Personalized Smart Queue: whenever remaining tracks <= 2 (or initial single-track play),
   // continuously fetch & append 8-10 unique real tracks (NEVER inside a Playlist/Offline Deck!).
   useEffect(() => {
@@ -1096,28 +1175,21 @@ export default function App() {
     return dataTracker.subscribe(setDataStats);
   }, []);
 
-  // Sprint 3: Windows Electron Desktop Discord Rich Presence (optional, toggleable in Settings)
-  useEffect(() => {
-    const desktop = (
-      window as unknown as {
-        taktDesktop?: {
-          setDiscordPresence?: (p: { title: string; artist: string; remainingSec: number }) => Promise<boolean>;
-          clearDiscordPresence?: () => Promise<boolean>;
-        };
-      }
-    ).taktDesktop;
-    if (!desktop?.setDiscordPresence) return;
+  // Keep screen awake during Fullscreen Lyrics and Driving Mode (Screen Wake Lock API)
+  useScreenWakeLock(islandExpanded || drivingOpen);
 
+  // Desktop Discord Rich Presence (opt-in, PII-stripped)
+  useEffect(() => {
     if (preferences.discordRpcEnabled === false || !player.currentTrack || !player.isPlaying) {
-      void desktop.clearDiscordPresence?.();
+      void clearDiscordPresence();
       return;
     }
-
-    const remainingSec = Math.max(0, (player.duration || 0) - (player.currentTime || 0));
-    void desktop.setDiscordPresence({
+    void syncDiscordPresence({
       title: player.currentTrack.title,
       artist: player.currentTrack.artist,
-      remainingSec,
+      durationSec: player.duration,
+      currentTimeSec: player.currentTime,
+      isPlaying: player.isPlaying,
     });
   }, [
     player.currentTrack,
@@ -1126,11 +1198,106 @@ export default function App() {
     preferences.discordRpcEnabled,
   ]);
 
-  // Support deep-link ?v=VIDEO_ID (direct playback) and ?q=... shared track URLs on launch (K11)
+  // Optional Last.fm & ListenBrainz Scrobbling (submits once per track play past threshold, queues if offline)
+  const scrobbledTrackKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const tr = player.currentTrack;
+    if (!tr || !player.isPlaying) return;
+    const playKey = `${tr.id}:${Math.floor(player.duration || 0)}`;
+    if (scrobbledTrackKeyRef.current === playKey) return;
+    if (!shouldScrobbleTrack(player.currentTime || 0, player.duration || tr.duration || 0)) return;
+    scrobbledTrackKeyRef.current = playKey;
+    void submitTrackScrobble(
+      {
+        title: tr.title,
+        artist: tr.artist,
+        album: tr.album,
+        durationSec: player.duration || tr.duration,
+        listenedAtSec: Math.floor(Date.now() / 1000),
+      },
+      { isOnline }
+    );
+  }, [isOnline, player.currentTime, player.currentTrack, player.duration, player.isPlaying]);
+
+  // Support clean SPA deep links (/track/:id, /playlist/:id, /artist/:id), Web Share Target, ?v= & ?q=
   const deepLinkHandledRef = useRef(false);
   useEffect(() => {
     if (typeof window === 'undefined' || deepLinkHandledRef.current) return;
     deepLinkHandledRef.current = true;
+
+    // PWA File Handlers API (.mp3/.flac/.wav/.ogg opened from OS)
+    const launchQueue = (
+      window as unknown as {
+        launchQueue?: {
+          setConsumer: (
+            cb: (params: { files?: Array<{ getFile: () => Promise<File> }> }) => void
+          ) => void;
+        };
+      }
+    ).launchQueue;
+    if (launchQueue?.setConsumer) {
+      launchQueue.setConsumer((launchParams) => {
+        const handles = launchParams?.files ?? [];
+        if (handles.length === 0) return;
+        void Promise.all(handles.map((h) => h.getFile().catch(() => null))).then(async (files) => {
+          const playable: Track[] = [];
+          for (const f of files) {
+            if (!f) continue;
+            const res = await createHybridTrackFromLocalFile(f);
+            if (res.ok) playable.push(res.track);
+          }
+          if (playable.length > 0) {
+            void player.playTrack(playable[0], playable);
+            showToast(`Memutar ${playable.length} berkas audio lokal.`);
+          }
+        });
+      });
+    }
+
+    const parsedRoute = parseAppDeepLink(window.location.href);
+    if (parsedRoute.kind === 'offline') {
+      setActiveTab('offline');
+      return;
+    }
+    if (parsedRoute.kind === 'artist') {
+      setSelectedArtistName(parsedRoute.id);
+      return;
+    }
+    if (parsedRoute.kind === 'playlist') {
+      setActiveTab('playlists');
+      const localMatch = playlists.find(
+        (pl) => pl.id === parsedRoute.id || pl.name.toLowerCase() === parsedRoute.id.toLowerCase()
+      );
+      if (localMatch && localMatch.tracks.length > 0) {
+        void player.playTrack(localMatch.tracks[0], localMatch.tracks);
+        showToast(`Membuka playlist "${localMatch.name}"`);
+      }
+      return;
+    }
+    if (parsedRoute.kind === 'track') {
+      const targetId = parsedRoute.id;
+      const localFound = [...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)].find(
+        (t) => t.id === targetId || t.videoId === targetId
+      );
+      if (localFound) {
+        void player.playTrack(localFound);
+        return;
+      }
+      void searchFullCatalog(targetId, 'all', { limit: 3, expandUnofficial: false })
+        .then((res) => {
+          const hit = res.tracks.find((t) => t.id === targetId || t.videoId === targetId) || res.tracks[0];
+          if (hit) void player.playTrack(hit);
+        })
+        .catch(() => {});
+      return;
+    }
+    if (parsedRoute.kind === 'share-target' && parsedRoute.query) {
+      setActiveTab('search');
+      setSearchInput(parsedRoute.query);
+      setDebouncedQuery(parsedRoute.query);
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     const sharedVideoId = params.get('v')?.trim();
     if (sharedVideoId && /^[A-Za-z0-9_-]{11}$/.test(sharedVideoId)) {
@@ -1168,7 +1335,7 @@ export default function App() {
       setSearchInput(sharedQuery);
       setDebouncedQuery(sharedQuery);
     }
-  }, [player]);
+  }, [player, playlists, recentlyPlayed, setActiveTab, setSelectedArtistName, showToast]);
 
   const refreshOfflineVault = useCallback(async () => {
     const items = await getAllOfflineTracks();
@@ -1187,6 +1354,7 @@ export default function App() {
       showToast('Koneksi terputus — ReFourX otomatis beralih ke Offline Deck.');
     } else if (!prevOnlineRef.current && isOnline) {
       showToast('Koneksi aktif kembali — katalog global penuh siap.');
+      void flushOfflineScrobbleQueue({ isOnline: true });
     }
     prevOnlineRef.current = isOnline;
   }, [isOnline, showToast]);
@@ -1385,81 +1553,38 @@ export default function App() {
     searchNextPageToken,
   ]);
 
-  // Desktop Keyboard Shortcuts (K12): Space, ArrowLeft/Right (±5s), Shift+Arrow (prev/next), / (search), Esc
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (profileOpen) {
-          setProfileOpen(false);
-        } else if (settingsOpen) {
-          setSettingsOpen(false);
-          setSettingsFocusSection(null);
-        } else if (listenOpen) setListenOpen(false);
-        else if (contextTrack) setContextTrack(null);
-        else if (eqOpen) setEqOpen(false);
-        else if (queueOpen) setQueueOpen(false);
-        else if (islandExpanded) setIslandExpanded(false);
-        return;
-      }
-
-      const isTyping =
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        (e.target instanceof HTMLElement && e.target.isContentEditable);
-
-      if (e.key === '/' && !isTyping && !profileOpen && !settingsOpen && !listenOpen && !eqOpen) {
-        e.preventDefault();
-        setIslandExpanded(false);
-        setActiveTab('search');
-        window.setTimeout(() => searchInputRef.current?.focus(), 60);
-        return;
-      }
-
-      if (isTyping || listenOpen || profileOpen || settingsOpen || !player.currentTrack) return;
-
-      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        void player.togglePlayPause();
-      } else if (e.key === 'ArrowRight' && e.shiftKey) {
-        e.preventDefault();
-        void player.nextTrack();
-      } else if (e.key === 'ArrowLeft' && e.shiftKey) {
-        e.preventDefault();
-        void player.prevTrack();
-      } else if (e.key === 'ArrowRight' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        player.seekTo(Math.min(player.duration || player.currentTime + 5, player.currentTime + 5));
-      } else if (e.key === 'ArrowLeft' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        player.seekTo(Math.max(0, player.currentTime - 5));
-      } else if (e.key.toLowerCase() === 'v' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        const cur = preferencesRef.current.videoMode;
-        const next = cur === 'auto' ? 'now-playing' : cur === 'now-playing' ? 'hidden' : 'auto';
-        handleUpdatePreferences({ videoMode: next });
-        const label =
-          next === 'auto'
-            ? 'Otomatis'
-            : next === 'now-playing'
-              ? 'Hanya di Now Playing'
-              : 'Sembunyikan';
-        showToast(`Mode Video: ${label}`);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    contextTrack,
-    eqOpen,
-    handleUpdatePreferences,
-    islandExpanded,
-    listenOpen,
-    player,
+  // Global Desktop Keyboard Shortcuts (extracted to useGlobalAppShortcuts)
+  const getVideoMode = useCallback(() => preferencesRef.current.videoMode, []);
+  useGlobalAppShortcuts({
     profileOpen,
-    queueOpen,
+    setProfileOpen,
     settingsOpen,
+    setSettingsOpen,
+    setSettingsFocusSection,
+    listenOpen,
+    setListenOpen,
+    contextTrack,
+    setContextTrack,
+    eqOpen,
+    setEqOpen,
+    queueOpen,
+    setQueueOpen,
+    islandExpanded,
+    setIslandExpanded,
+    setCommandPaletteOpen,
+    setActiveTab,
+    searchInputRef,
+    currentTrack: player.currentTrack,
+    currentTime: player.currentTime,
+    duration: player.duration,
+    togglePlayPause: player.togglePlayPause,
+    nextTrack: player.nextTrack,
+    prevTrack: player.prevTrack,
+    seekTo: player.seekTo,
+    getVideoMode,
+    onUpdatePreferences: handleUpdatePreferences,
     showToast,
-  ]);
+  });
 
   const handleToggleExtraDataSaver = useCallback(() => {
     setExtraDataSaver((prev) => {
@@ -1576,11 +1701,7 @@ export default function App() {
 
   const handleDismissSavedSession = useCallback(() => {
     setSavedSession(null);
-    try {
-      localStorage.removeItem(LAST_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    removeSafeStorage(LAST_SESSION_STORAGE_KEY);
   }, []);
 
   const handleShufflePlayTracks = useCallback(
@@ -1710,6 +1831,7 @@ export default function App() {
   );
 
   pumpDownloadQueueRef.current = () => {
+    if (downloadsPausedRef.current) return;
     while (
       activeDownloadsCountRef.current < MAX_CONCURRENT_DOWNLOADS &&
       downloadQueueRef.current.length > 0
@@ -1724,6 +1846,35 @@ export default function App() {
     }
   };
 
+  const handleTogglePauseDownloads = useCallback(() => {
+    const nextPaused = !downloadsPausedRef.current;
+    downloadsPausedRef.current = nextPaused;
+    setDownloadsPaused(nextPaused);
+    if (!nextPaused) {
+      pumpDownloadQueueRef.current();
+      showToast('Antrean unduhan dilanjutkan.');
+    } else {
+      showToast('Antrean unduhan dijeda.');
+    }
+  }, [showToast]);
+
+  const handleCancelAllDownloads = useCallback(() => {
+    for (const [, controller] of downloadControllersRef.current) {
+      controller.abort();
+    }
+    downloadControllersRef.current.clear();
+    while (downloadQueueRef.current.length > 0) {
+      const removed = downloadQueueRef.current.shift()!;
+      removed.resolve(false);
+    }
+    downloadsPausedRef.current = false;
+    setDownloadsPaused(false);
+    setDownloads({});
+    setDownloadTracks({});
+    setBatchProgress(null);
+    showToast('Seluruh antrean unduhan dibatalkan.');
+  }, [showToast]);
+
   const handleDownloadTrack = useCallback(
     async (track: Track, silent = false, forceRetry = false) => {
       if (
@@ -1734,14 +1885,24 @@ export default function App() {
         return true;
       }
 
-      const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
-      if (offlineUsedBytes >= limitBytes) {
+      const wifiGuard = canStartOfflineDownload(loadSmartOfflineSettings());
+      if (!wifiGuard.allowed) {
         if (!silent) {
-          showToast(
-            `Batas kuota offline (${preferences.offlineLimitMb} MB) tercapai. Naikkan batas di Pengaturan atau hapus lagu lama.`
-          );
+          showToast(wifiGuard.reason || 'Unduhan dibatasi oleh setelan Hanya Wi-Fi.');
         }
         return false;
+      }
+
+      if (preferences.offlineLimitMb > 0) {
+        const limitBytes = preferences.offlineLimitMb * 1024 * 1024;
+        if (offlineUsedBytes >= limitBytes) {
+          if (!silent) {
+            showToast(
+              `Batas kuota offline (${preferences.offlineLimitMb} MB) tercapai. Naikkan batas di Pengaturan atau hapus lagu lama.`
+            );
+          }
+          return false;
+        }
       }
 
       setDownloadTracks((prev) => ({ ...prev, [track.id]: track }));
@@ -1938,6 +2099,27 @@ export default function App() {
       );
     },
     [updatePlaylists]
+  );
+
+  const handleUpdatePlaylistMixTransition = useCallback(
+    (playlistId: string, config: CustomPlaylist['mixTransition']) => {
+      updatePlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === playlistId ? { ...pl, mixTransition: config, updatedAt: Date.now() } : pl
+        )
+      );
+      if (selectedPlaylistId === playlistId) {
+        player.setActivePlaylistMixTransition(config ?? null);
+      }
+      showToast(
+        config?.mode === 'instant-cut'
+          ? 'Transisi playlist: Potong Instan.'
+          : config?.mode === 'fade'
+            ? `Transisi playlist: Fade ${config.durationSec} dtk.`
+            : `Transisi playlist: Crossfade ${config?.durationSec ?? 4} dtk.`
+      );
+    },
+    [player, selectedPlaylistId, showToast, updatePlaylists]
   );
 
   const handleExportPlaylists = useCallback(() => {
@@ -2431,7 +2613,13 @@ export default function App() {
       ];
       const entry = blockTrack(track, mode, knownSnapshot);
       void player.purgeBlockedFromQueueAndSkip();
-      if (mode === 'artist') {
+      if (mode === 'snooze_30d') {
+        showToast(`"${track.title}" di-snooze selama 30 hari dari pencarian dan antrean.`);
+      } else if (mode === 'channel') {
+        showToast(
+          `Kanal "${track.channelName || track.artist}" diblokir dari pencarian dan antrean.`
+        );
+      } else if (mode === 'artist') {
         showToast(`Artis "${track.artist}" diblokir dari rekomendasi dan antrean.`);
       } else if (mode === 'exact_only') {
         showToast(`"${track.title}" (versi ini saja) diblokir.`);
@@ -2620,51 +2808,65 @@ export default function App() {
     };
 
     const searchDeduplicatedTracks = async (query: string, maxResults = 10): Promise<Track[]> => {
-      const res = await searchFullCatalog(query, 'all', {
+      const phonetic = correctVoiceSearchQuery(query);
+      const effectiveQuery = phonetic.corrected || query;
+      const res = await searchFullCatalog(effectiveQuery, 'all', {
         limit: Math.max(12, maxResults * 2),
         regionCode: preferences.regionCode,
         language: preferences.language,
       });
-      const deduped = buildVoiceDeduplicatedQueue(res.tracks, { query, maxResults });
+      const deduped = buildVoiceDeduplicatedQueue(res.tracks, {
+        query: effectiveQuery,
+        maxResults,
+      });
       if (deduped.length > 0) return deduped;
       return filterBlockedTracks(res.tracks).slice(0, maxResults);
     };
 
-    try {
-      switch (intent.type) {
+    const runSingleVoiceIntent = async (
+      subIntent: ParsedVoiceIntent,
+      suppressSpeak: boolean
+    ): Promise<string> => {
+      const replyAndMaybeSpeak = async (
+        text: string,
+        opts?: { skipChatLog?: boolean; moodLabel?: string; category?: CurhatTurn['category'] }
+      ): Promise<string> => {
+        if (!suppressSpeak) {
+          await speakAndRestore(text, opts);
+        }
+        return text;
+      };
+
+      switch (subIntent.type) {
         case 'wake_only': {
-          const msg = pickWakeGreeting(intent.language);
+          const msg = pickWakeGreeting(subIntent.language);
           setVoiceDrawerOpen(true);
-          await speakAndRestore(msg, { category: 'greeting' });
-          if (isAndroidScreenOffVoiceSupported() || isVoiceRecognitionSupported()) {
-            void startVoiceListeningForSource('auto_listen_followup', intent.language);
+          await replyAndMaybeSpeak(msg, { category: 'greeting' });
+          if (!suppressSpeak && (isAndroidScreenOffVoiceSupported() || isVoiceRecognitionSupported())) {
+            void startVoiceListeningForSource('auto_listen_followup', subIntent.language);
           }
-          return;
+          return msg;
         }
         case 'next': {
           await player.nextTrack();
-          await speakAndRestore(buildVoiceConfirmationText('next', intent.language));
-          return;
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('next', subIntent.language));
         }
         case 'prev': {
           await player.prevTrack();
-          await speakAndRestore(buildVoiceConfirmationText('prev', intent.language));
-          return;
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('prev', subIntent.language));
         }
         case 'repeat_track': {
           player.seekTo(0);
           if (!player.isPlaying && player.currentTrack) {
             await player.togglePlayPause();
           }
-          await speakAndRestore(buildVoiceConfirmationText('repeat_track', intent.language));
-          return;
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('repeat_track', subIntent.language));
         }
         case 'pause': {
           if (player.isPlaying) {
             await player.togglePlayPause();
           }
-          await speakAndRestore(buildVoiceConfirmationText('pause', intent.language));
-          return;
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('pause', subIntent.language));
         }
         case 'play': {
           if (!player.isPlaying) {
@@ -2680,38 +2882,34 @@ export default function App() {
               }
             }
           }
-          await speakAndRestore(buildVoiceConfirmationText('play', intent.language));
-          return;
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('play', subIntent.language));
         }
         case 'volume_up': {
           const nextVol = Math.min(1, Math.round((player.volume + 0.15) * 100) / 100);
           player.setVolume(nextVol);
-          await speakAndRestore(
-            buildVoiceConfirmationText('volume_up', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('volume_up', subIntent.language, {
               volumePercent: Math.round(nextVol * 100),
             })
           );
-          return;
         }
         case 'volume_down': {
           const nextVol = Math.max(0.05, Math.round((player.volume - 0.15) * 100) / 100);
           player.setVolume(nextVol);
-          await speakAndRestore(
-            buildVoiceConfirmationText('volume_down', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('volume_down', subIntent.language, {
               volumePercent: Math.round(nextVol * 100),
             })
           );
-          return;
         }
         case 'volume_set': {
-          const pct = Math.max(0, Math.min(100, intent.volumePercent ?? 50));
+          const pct = Math.max(0, Math.min(100, subIntent.volumePercent ?? 50));
           player.setVolume(Math.round(pct) / 100);
-          await speakAndRestore(
-            buildVoiceConfirmationText('volume_set', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('volume_set', subIntent.language, {
               volumePercent: Math.round(pct),
             })
           );
-          return;
         }
         case 'volume_mute': {
           const willMute = player.volume > 0.01;
@@ -2721,86 +2919,140 @@ export default function App() {
           } else {
             player.setVolume(preMuteVoiceVolumeRef.current || 0.8);
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('volume_mute', intent.language, { muted: willMute })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('volume_mute', subIntent.language, { muted: willMute })
           );
-          return;
         }
         case 'set_speed': {
-          const rate = Math.max(0.75, Math.min(1.5, intent.playbackRate ?? 1));
+          const rate = Math.max(0.75, Math.min(1.5, subIntent.playbackRate ?? 1));
           player.setPlaybackRate(rate);
-          await speakAndRestore(
-            buildVoiceConfirmationText('set_speed', intent.language, { playbackRate: rate })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('set_speed', subIntent.language, { playbackRate: rate })
           );
-          return;
         }
         case 'toggle_shuffle': {
           const nextShuffle = !player.shuffle;
           player.toggleShuffle();
-          await speakAndRestore(
-            buildVoiceConfirmationText('toggle_shuffle', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('toggle_shuffle', subIntent.language, {
               shuffleEnabled: nextShuffle,
             })
           );
-          return;
         }
         case 'cycle_repeat': {
           const nextRepeat: 'off' | 'all' | 'one' =
             player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off';
           player.cycleRepeat();
-          await speakAndRestore(
-            buildVoiceConfirmationText('cycle_repeat', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('cycle_repeat', subIntent.language, {
               repeatMode: nextRepeat,
             })
           );
-          return;
         }
         case 'like': {
           const curr = player.currentTrack;
           if (curr && !likedIds.has(curr.id)) {
             handleToggleLike(curr);
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('like', intent.language, { trackTitle: curr?.title })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('like', subIntent.language, { trackTitle: curr?.title })
           );
-          return;
         }
         case 'block': {
           const curr = player.currentTrack;
           if (curr) {
             handleBlockTrack(curr, 'track_and_duplicates');
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('block', intent.language, { trackTitle: curr?.title })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('block', subIntent.language, { trackTitle: curr?.title })
           );
-          return;
+        }
+        case 'eq_control': {
+          const action = subIntent.eqAction ?? 'open';
+          if (action === 'open') {
+            setEqOpen(true);
+          } else if (action === 'close') {
+            setEqOpen(false);
+          } else if (action === 'bass_boost_on') {
+            player.setEqEnabled(true);
+            player.applyEqPreset('bass-boost');
+          } else if (action === 'bass_boost_off') {
+            player.applyEqPreset('flat');
+          } else if (action === 'preset') {
+            const rawPreset = (subIntent.eqPresetName || 'flat').toLowerCase();
+            const mappedPreset: 'flat' | 'bass-boost' | 'vocal-clarity' | 'late-night' =
+              rawPreset.includes('bass')
+                ? 'bass-boost'
+                : rawPreset.includes('vocal') || rawPreset.includes('vokal')
+                  ? 'vocal-clarity'
+                  : rawPreset.includes('night') || rawPreset.includes('malam')
+                    ? 'late-night'
+                    : 'flat';
+            player.setEqEnabled(true);
+            player.applyEqPreset(mappedPreset);
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('eq_control', subIntent.language, {
+              eqAction: action,
+              eqPresetName: subIntent.eqPresetName,
+            })
+          );
+        }
+        case 'booster_control': {
+          const action = subIntent.boosterAction ?? 'open';
+          let appliedPercent = subIntent.boosterPercent;
+          if (action === 'open') {
+            setBoosterOpen(true);
+          } else if (action === 'off') {
+            appliedPercent = 100;
+            player.setBoostPercent(100);
+          } else if (action === 'on') {
+            appliedPercent = Math.max(120, Math.min(200, subIntent.boosterPercent ?? 150));
+            player.setBoostPercent(appliedPercent);
+          } else if (action === 'set_percent') {
+            appliedPercent = Math.max(100, Math.min(300, Math.round(subIntent.boosterPercent ?? 150)));
+            player.setBoostPercent(appliedPercent);
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('booster_control', subIntent.language, {
+              boosterAction: action,
+              boosterPercent: appliedPercent,
+            })
+          );
+        }
+        case 'driving_mode': {
+          const shouldOpen = subIntent.drivingAction !== 'close';
+          setDrivingOpen(shouldOpen);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('driving_mode', subIntent.language, {
+              drivingOpened: shouldOpen,
+            })
+          );
         }
         case 'identify_current': {
           const curr = player.currentTrack;
-          await speakAndRestore(
-            buildVoiceConfirmationText('identify_current', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('identify_current', subIntent.language, {
               trackTitle: curr?.title,
               trackArtist: curr?.artist,
             })
           );
-          return;
         }
         case 'whats_next': {
           const upcoming =
             player.queueIndex >= 0 && player.queueIndex + 1 < player.queue.length
               ? player.queue[player.queueIndex + 1]
               : null;
-          await speakAndRestore(
-            buildVoiceConfirmationText('whats_next', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('whats_next', subIntent.language, {
               nextTrackTitle: upcoming?.title,
               nextTrackArtist: upcoming?.artist,
             })
           );
-          return;
         }
         case 'tell_time': {
           const now = new Date();
-          const isEn = intent.language === 'en-US';
+          const isEn = subIntent.language === 'en-US';
           const locale = isEn ? 'en-US' : 'id-ID';
           const timeStr = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
           const dateStr = now.toLocaleDateString(locale, {
@@ -2808,7 +3060,7 @@ export default function App() {
             day: 'numeric',
             month: 'long',
           });
-          const wantsDate = /hari\s+apa|tanggal|day|date/i.test(intent.cleanedCommand);
+          const wantsDate = /hari\s+apa|tanggal|day|date/i.test(subIntent.cleanedCommand);
           const timeText = wantsDate
             ? isEn
               ? `Today is ${dateStr}, and it is ${timeStr}.`
@@ -2816,22 +3068,21 @@ export default function App() {
             : isEn
               ? `It is ${timeStr} right now.`
               : `Sekarang jam ${timeStr}.`;
-          await speakAndRestore(
-            buildVoiceConfirmationText('tell_time', intent.language, { timeText })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('tell_time', subIntent.language, { timeText })
           );
-          return;
         }
         case 'sleep_timer': {
-          const requested = intent.sleepMinutes;
+          const requested = subIntent.sleepMinutes;
           if (requested === null || requested === 0) {
             player.setSleepTimer(null);
-            await speakAndRestore(
-              buildVoiceConfirmationText('sleep_timer', intent.language, { sleepMinutes: null })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('sleep_timer', subIntent.language, { sleepMinutes: null })
             );
           } else if (requested === 'end-of-track') {
             player.setSleepTimer('end-of-track');
-            await speakAndRestore(
-              buildVoiceConfirmationText('sleep_timer', intent.language, {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('sleep_timer', subIntent.language, {
                 sleepMinutes: 'end-of-track',
               })
             );
@@ -2840,31 +3091,30 @@ export default function App() {
             const snapped: 15 | 30 | 45 | 60 =
               mins <= 22 ? 15 : mins <= 37 ? 30 : mins <= 52 ? 45 : 60;
             player.setSleepTimer(snapped);
-            await speakAndRestore(
-              buildVoiceConfirmationText('sleep_timer', intent.language, { sleepMinutes: snapped })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('sleep_timer', subIntent.language, {
+                sleepMinutes: snapped,
+              })
             );
           }
-          return;
         }
         case 'lyrics_mode': {
-          const shouldOpen = intent.lyricsAction !== 'close';
+          const shouldOpen = subIntent.lyricsAction !== 'close';
           setIslandExpanded(shouldOpen);
-          await speakAndRestore(
-            buildVoiceConfirmationText('lyrics_mode', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('lyrics_mode', subIntent.language, {
               lyricsOpened: shouldOpen,
             })
           );
-          return;
         }
         case 'add_to_playlist': {
           const curr = player.currentTrack;
           if (!curr) {
-            await speakAndRestore(
-              buildVoiceConfirmationText('add_to_playlist', intent.language, { found: false })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('add_to_playlist', subIntent.language, { found: false })
             );
-            return;
           }
-          const desiredName = (intent.targetPlaylistName || 'Favorit X').trim();
+          const desiredName = (subIntent.targetPlaylistName || 'Favorit X').trim();
           const lower = desiredName.toLowerCase();
           const existing = playlists.find(
             (pl) =>
@@ -2874,8 +3124,8 @@ export default function App() {
           );
           if (existing) {
             handleAddTrackToPlaylist(existing.id, curr);
-            await speakAndRestore(
-              buildVoiceConfirmationText('add_to_playlist', intent.language, {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('add_to_playlist', subIntent.language, {
                 found: true,
                 trackTitle: curr.title,
                 playlistName: existing.name,
@@ -2883,15 +3133,14 @@ export default function App() {
             );
           } else {
             handleQuickCreatePlaylistWithTrack(desiredName, curr);
-            await speakAndRestore(
-              buildVoiceConfirmationText('add_to_playlist', intent.language, {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('add_to_playlist', subIntent.language, {
                 found: true,
                 trackTitle: curr.title,
                 playlistName: desiredName,
               })
             );
           }
-          return;
         }
         case 'tempo_slower': {
           const baseArtist = player.currentTrack?.artist;
@@ -2902,10 +3151,11 @@ export default function App() {
           if (safe.length > 0) {
             await player.playTrack(safe[0], safe);
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('tempo_slower', intent.language, { found: safe.length > 0 })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('tempo_slower', subIntent.language, {
+              found: safe.length > 0,
+            })
           );
-          return;
         }
         case 'tempo_faster': {
           const baseArtist = player.currentTrack?.artist;
@@ -2916,10 +3166,11 @@ export default function App() {
           if (safe.length > 0) {
             await player.playTrack(safe[0], safe);
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('tempo_faster', intent.language, { found: safe.length > 0 })
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('tempo_faster', subIntent.language, {
+              found: safe.length > 0,
+            })
           );
-          return;
         }
         case 'play_similar': {
           const curr = player.currentTrack;
@@ -2929,16 +3180,15 @@ export default function App() {
           if (safe.length > 0) {
             await player.playTrack(safe[0], safe.slice(0, 8));
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('play_similar', intent.language, {
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('play_similar', subIntent.language, {
               found: safe.length > 0,
               trackTitle: curr?.title,
             })
           );
-          return;
         }
         case 'play_playlist': {
-          const target = (intent.playlistName || '').toLowerCase();
+          const target = (subIntent.playlistName || '').toLowerCase();
           const matched = playlists.find(
             (pl) =>
               pl.name.toLowerCase() === target ||
@@ -2948,51 +3198,49 @@ export default function App() {
           const safeTracks = matched ? filterBlockedTracks(matched.tracks) : [];
           if (matched && safeTracks.length > 0) {
             await player.playTrack(safeTracks[0], safeTracks);
-            await speakAndRestore(
-              buildVoiceConfirmationText('play_playlist', intent.language, {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('play_playlist', subIntent.language, {
                 found: true,
                 playlistName: matched.name,
               })
             );
           } else {
-            await speakAndRestore(
-              buildVoiceConfirmationText('play_playlist', intent.language, { found: false })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('play_playlist', subIntent.language, { found: false })
             );
           }
-          return;
         }
         case 'play_mood': {
-          const q = intent.moodQuery || intent.query || 'chill music';
+          const q = subIntent.moodQuery || subIntent.query || 'chill music';
           setVoiceFeedbackText(
-            intent.language === 'en-US'
-              ? `Finding ${intent.moodKey || 'mood'} songs...`
-              : `Mencari lagu mood ${intent.moodKey || 'pilihan'}...`
+            subIntent.language === 'en-US'
+              ? `Finding ${subIntent.moodKey || 'mood'} songs...`
+              : `Mencari lagu mood ${subIntent.moodKey || 'pilihan'}...`
           );
           const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
             player.setVoiceAudioDucking(false);
             void player.playTrack(safe[0], safe);
           }
-          await speakAndRestore(
-            buildVoiceConfirmationText('play_mood', intent.language, {
-              moodKey: intent.moodKey,
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('play_mood', subIntent.language, {
+              moodKey: subIntent.moodKey,
               found: safe.length > 0,
             })
           );
-          return;
         }
         case 'play_song':
         case 'search': {
-          const q = intent.query || '';
+          const rawQ = subIntent.query || '';
+          const q = correctVoiceSearchQuery(rawQ).corrected || rawQ;
           if (!q) {
-            await speakAndRestore(
-              buildVoiceConfirmationText('play_song', intent.language, { found: false })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('play_song', subIntent.language, { found: false })
             );
-            return;
           }
           setCurhatCompanion(null);
           setVoiceFeedbackText(
-            intent.language === 'en-US' ? `Searching "${q}"...` : `Mencari "${q}"...`
+            subIntent.language === 'en-US' ? `Searching "${q}"...` : `Mencari "${q}"...`
           );
           const safe = await searchDeduplicatedTracks(q, 10);
           if (safe.length > 0) {
@@ -3000,50 +3248,61 @@ export default function App() {
             player.setVoiceAudioDucking(false);
             // Start playback immediately without blocking Bot X's spoken confirmation on stream buffering
             void player.playTrack(top, safe);
-            await speakAndRestore(
-              buildVoiceConfirmationText(intent.type, intent.language, {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText(subIntent.type, subIntent.language, {
                 found: true,
                 trackTitle: top.title,
                 trackArtist: top.artist,
               })
             );
           } else {
-            await speakAndRestore(
-              buildVoiceConfirmationText(intent.type, intent.language, { found: false })
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText(subIntent.type, subIntent.language, { found: false })
             );
           }
-          return;
         }
         case 'curhat': {
-          const userMsg = intent.cleanedCommand || intent.rawTranscript;
+          const userMsg = subIntent.cleanedCommand || subIntent.rawTranscript;
           const reply = generateContextualCurhatReply(
             userMsg,
             voiceChatTurnsRef.current,
-            intent.language,
-            intent.curhatCategory
+            subIntent.language,
+            subIntent.curhatCategory
           );
           const isEmotionalCurhat =
+            reply.category === 'severe_distress' ||
             reply.category === 'heartbreak' ||
             reply.category === 'burnout' ||
             reply.category === 'lonely' ||
             reply.category === 'motivation' ||
             reply.category === 'in_love';
 
+          const activeCatalogTracks: Track[] = [
+            ...recentlyPlayed,
+            ...shelves.flatMap((s) => s.tracks),
+          ];
+          const catalogMatches = isEmotionalCurhat
+            ? recommendCurhatTracksFromCatalog(reply.category, activeCatalogTracks, {
+                maxResults: 5,
+                isBlocked: (t) => isTrackBlocked(t, { recordDuplicateHit: false }),
+              })
+            : [];
+
           setCurhatCompanion({
             active: true,
             userMessage: userMsg,
             reply,
-            therapyTracks: [],
+            therapyTracks: catalogMatches,
             isSearchingTherapy: isEmotionalCurhat,
           });
 
           // Speak warm reply immediately; only curate & auto-play therapy queue for genuine emotional curhat
-          const ttsPromise = speakAndRestore(reply.ttsText, {
+          const ttsPromise = replyAndMaybeSpeak(reply.ttsText, {
             moodLabel: reply.moodLabel,
             category: reply.category,
           });
 
-          let therapyQueue: Track[] = [];
+          let therapyQueue: Track[] = [...catalogMatches];
           if (isEmotionalCurhat) {
             const rawCollected: Track[] = [];
             const seenIds = new Set<string>();
@@ -3063,20 +3322,28 @@ export default function App() {
                   }
                 }
               } catch {
-                // Continue with next therapy query or offline fallback
+                // Continue with next therapy query or offline catalog fallback
               }
             }
 
-            therapyQueue = buildVoiceDeduplicatedQueue(rawCollected, {
+            const onlineDeduped = buildVoiceDeduplicatedQueue(rawCollected, {
               query: reply.therapyQueries[0] || userMsg,
               maxResults: 5,
             });
 
-            if (therapyQueue.length < 5) {
-              const localFallback = filterBlockedTracks([
-                ...recentlyPlayed,
-                ...shelves.flatMap((s) => s.tracks),
-              ]);
+            if (onlineDeduped.length > 0) {
+              const merged = [...onlineDeduped];
+              const existingIds = new Set(merged.map((t) => t.id));
+              for (const tr of catalogMatches) {
+                if (!existingIds.has(tr.id)) {
+                  existingIds.add(tr.id);
+                  merged.push(tr);
+                  if (merged.length >= 5) break;
+                }
+              }
+              therapyQueue = merged.slice(0, 5);
+            } else if (therapyQueue.length < 5) {
+              const localFallback = filterBlockedTracks(activeCatalogTracks);
               const merged = [...therapyQueue];
               const existingIds = new Set(merged.map((t) => t.id));
               for (const tr of localFallback) {
@@ -3107,14 +3374,32 @@ export default function App() {
           }
 
           // Only run 5s auto-listen countdown if user explicitly enabled Auto-Dengar AND during emotional curhat
-          if (isEmotionalCurhat && autoListenFollowUpRef.current) {
-            startAutoListenFollowUpCountdown(intent.language);
+          if (!suppressSpeak && isEmotionalCurhat && autoListenFollowUpRef.current) {
+            startAutoListenFollowUpCountdown(subIntent.language);
           }
-          return;
+          return reply.ttsText;
         }
         default: {
-          await speakAndRestore(buildVoiceConfirmationText('unknown', intent.language));
+          return replyAndMaybeSpeak(buildVoiceConfirmationText('unknown', subIntent.language));
         }
+      }
+    };
+
+    try {
+      if (intent.type === 'compound' && intent.chainedIntents && intent.chainedIntents.length > 0) {
+        const summaries: string[] = [];
+        for (const sub of intent.chainedIntents) {
+          const text = await runSingleVoiceIntent(sub, true);
+          if (text.trim()) {
+            summaries.push(text.trim());
+          }
+        }
+        const combined = buildVoiceConfirmationText('compound', intent.language, {
+          compoundSummary: summaries.join(' '),
+        });
+        await speakAndRestore(combined);
+      } else {
+        await runSingleVoiceIntent(intent, false);
       }
     } catch {
       player.setVoiceAudioDucking(false);
@@ -3314,6 +3599,48 @@ export default function App() {
     });
   }, [handsFreeVoice, preferences.language, screenOffVoiceActive, showToast]);
 
+  const handleToggleUltraBatterySaver = useCallback(
+    (enable: boolean) => {
+      const currentlyHandsFree = handsFreeVoice || screenOffVoiceActive;
+      const { nextPrefs, nextHandsFreeVoiceEnabled } = toggleUltraBatterySaverPreferences(
+        preferencesRef.current,
+        enable,
+        currentlyHandsFree
+      );
+      setPreferences(nextPrefs);
+      saveAppPreferences(nextPrefs);
+
+      // Sync always-on voice assistant state cleanly (disable when Ultra Saver ON, restore snapshot when OFF)
+      if (!nextHandsFreeVoiceEnabled && currentlyHandsFree) {
+        saveHandsFreeVoiceEnabled(false);
+        setHandsFreeVoice(false);
+        if (isAndroidScreenOffVoiceSupported()) {
+          void stopNativeScreenOffVoiceStandby().then(() => setScreenOffVoiceActive(false));
+        } else {
+          voiceControllerRef.current?.stopStandby();
+        }
+      } else if (nextHandsFreeVoiceEnabled && !currentlyHandsFree) {
+        saveHandsFreeVoiceEnabled(true);
+        setHandsFreeVoice(true);
+        const lang = nextPrefs.language === 'en' ? 'en-US' : 'id-ID';
+        if (isAndroidScreenOffVoiceSupported()) {
+          void startNativeScreenOffVoiceStandby(lang).then((res) => {
+            if (res.started) setScreenOffVoiceActive(true);
+          });
+        } else if (isVoiceRecognitionSupported()) {
+          voiceControllerRef.current?.startStandby();
+        }
+      }
+
+      showToast(
+        enable
+          ? 'Mode Ultra Hemat Baterai aktif — visualizer, animasi tema & wake-word dinonaktifkan sementara.'
+          : 'Mode Ultra Hemat Baterai dimatikan — setelan sebelumnya dipulihkan otomatis.'
+      );
+    },
+    [handsFreeVoice, screenOffVoiceActive, showToast]
+  );
+
   const handleToggleVoiceTts = useCallback(() => {
     setVoiceTtsEnabled((prev) => {
       const next = !prev;
@@ -3380,19 +3707,75 @@ export default function App() {
   );
 
   const currentTrackId = player.currentTrack?.id || null;
-  const currentTrackTitle = player.currentTrack?.title || 'ReFourX Music';
-  const currentTrackArtist = player.currentTrack?.artist || 'Ketuk Putar atau panggil Bot X';
+  const currentTrackTitle = player.currentTrack
+    ? cleanMediaDisplayTitle(player.currentTrack.title)
+    : 'ReFourX Music';
+  const currentTrackArtist = player.currentTrack
+    ? cleanMediaDisplayArtist(player.currentTrack.artist)
+    : 'Ketuk Putar atau panggil Bot X';
   const currentTrackLiked = Boolean(currentTrackId && likedIds.has(currentTrackId));
   const widgetAccentHex = activeFestival?.accentHex || '#C4F135';
   const widgetAuraRgb = player.ambientColor || '196, 241, 53';
   const widgetVoiceListening = voiceStatus === 'listening';
   const widgetThumbReady =
     widgetArtworkThumb.url === currentTrackArtwork ? widgetArtworkThumb.base64 : null;
-  const widgetActiveLyric = widgetPrefs.syncLyricsToNativeWidgets
-    ? widgetLyricWindow.activeLine
-    : '';
-  const widgetPrevLyric = widgetPrefs.syncLyricsToNativeWidgets ? widgetLyricWindow.prevLine : '';
-  const widgetNextLyric = widgetPrefs.syncLyricsToNativeWidgets ? widgetLyricWindow.nextLine : '';
+  const lockscreenLyricsEnabled = preferences.lockscreenLyricsEnabled !== false;
+  const androidLockscreenOverlayEnabled = Boolean(preferences.androidLockscreenOverlayEnabled);
+  const widgetActiveLyric =
+    widgetPrefs.syncLyricsToNativeWidgets && lockscreenLyricsEnabled
+      ? widgetLyricWindow.activeLine
+      : '';
+  const widgetPrevLyric =
+    widgetPrefs.syncLyricsToNativeWidgets && lockscreenLyricsEnabled
+      ? widgetLyricWindow.prevLine
+      : '';
+  const widgetNextLyric =
+    widgetPrefs.syncLyricsToNativeWidgets && lockscreenLyricsEnabled
+      ? widgetLyricWindow.nextLine
+      : '';
+
+  // Event-driven sync of Android lockscreen lyrics preferences
+  useEffect(() => {
+    void setLockscreenLyricsConfigNative({
+      lockscreenLyricsEnabled,
+      androidLockscreenOverlayEnabled,
+    });
+  }, [lockscreenLyricsEnabled, androidLockscreenOverlayEnabled]);
+
+  // Event-driven sync of active synced lyric line to OS lockscreens (Web/PWA/SMTC, Android Media3, iOS MPNowPlayingInfoCenter)
+  useEffect(() => {
+    const activeLine = lockscreenLyricsEnabled ? widgetLyricWindow.activeLine : '';
+    const prevLine = lockscreenLyricsEnabled ? widgetLyricWindow.prevLine : '';
+    const nextLine = lockscreenLyricsEnabled ? widgetLyricWindow.nextLine : '';
+
+    updateMediaSessionLyricLine(
+      player.currentTrack,
+      activeLine,
+      currentTrackArtwork || null,
+      { enabled: lockscreenLyricsEnabled }
+    );
+
+    void updateLockscreenLyricNative({
+      activeLine,
+      prevLine,
+      nextLine,
+      enabled: lockscreenLyricsEnabled,
+    });
+
+    void updateIosLockscreenLyric({
+      activeLine,
+      prevLine,
+      nextLine,
+      enabled: lockscreenLyricsEnabled,
+    });
+  }, [
+    currentTrackArtwork,
+    lockscreenLyricsEnabled,
+    player.currentTrack,
+    widgetLyricWindow.activeLine,
+    widgetLyricWindow.nextLine,
+    widgetLyricWindow.prevLine,
+  ]);
 
   useEffect(() => {
     void syncWidgetSnapshotEventDriven({
@@ -3504,10 +3887,25 @@ export default function App() {
     };
   }, []);
 
+  if (sourceStatusFullPage) {
+    return (
+      <SourceStatusView
+        open
+        fullPage
+        onClose={() => {
+          setSourceStatusFullPage(false);
+          if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/status') {
+            window.history.replaceState({}, '', '/');
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <>
       {/* Single Persistent Top-Level Intro Overlay: never unmounts or restarts when authState transitions */}
-      {showSplash && (
+      {showSplash && !demoShowcaseMode && (
         <SplashIntro
           key={splashKey}
           visible={showSplash}
@@ -3608,7 +4006,7 @@ export default function App() {
       <div
         className={`relative z-10 md:pt-14 flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
           sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-[228px]'
-        }`}
+        } ${desktopRightDockOpen && hasCurrentTrack ? 'lg:pr-[344px]' : ''}`}
       >
         {/* Offline Banner */}
         {!isOnline && (
@@ -3883,12 +4281,19 @@ export default function App() {
                     onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                     onReorderPlaylistTrack={handleReorderPlaylistTrack}
                     onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
+                    onUpdatePlaylistMixTransition={handleUpdatePlaylistMixTransition}
                     onExportPlaylists={handleExportPlaylists}
                     onImportPlaylistsJson={handleImportPlaylistsJson}
                     onImportBundles={handleImportBundles}
                     onImportPublicUrl={handleImportPublicUrl}
                     onResyncPlaylist={handleResyncPlaylist}
-                    onPlayTrack={player.playTrack}
+                    onPlayTrack={(track, contextList) => {
+                      const activePl = selectedPlaylistId
+                        ? playlists.find((p) => p.id === selectedPlaylistId)
+                        : null;
+                      player.setActivePlaylistMixTransition(activePl?.mixTransition ?? null);
+                      void player.playTrack(track, contextList);
+                    }}
                     onTogglePlayPause={player.togglePlayPause}
                     onDownloadTrack={(t) => handleDownloadTrack(t)}
                     onBatchDownloadPlaylist={handleDownloadAllPlaylist}
@@ -3901,32 +4306,38 @@ export default function App() {
               )}
 
               {activeTab === 'social' && (
-                <Suspense
-                  fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
+                <ErrorBoundary
+                  variant="modal"
+                  featureName="ReFourX Sosial"
+                  onClose={() => setActiveTab('home')}
                 >
-                  <SocialHubView
-                    player={player}
-                    userProfile={userProfile}
-                    onUserProfileChange={setUserProfile}
-                    recentTracks={recentlyPlayed}
-                    initialMomentText={pendingDmMomentText}
-                    onClearInitialMoment={() => setPendingDmMomentText(null)}
-                    onPlayTrack={(t) => void player.playTrack(t)}
-                    onOpenAuthSettings={() => setProfileOpen(true)}
-                    onOpenWrappedStory={() => setWrappedStoryOpen(true)}
-                    onOpenStudio={() => setStudioOpen(true)}
-                    onOpenCam={() => setCamOpen(true)}
-                    stories={klyxStories}
-                    onOpenStoryComposer={(t) =>
-                      setStoryComposerState({
-                        open: true,
-                        track: t || player.currentTrack || recentlyPlayed[0] || null,
-                        wrappedBadge: null,
-                      })
-                    }
-                    onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
-                  />
-                </Suspense>
+                  <Suspense
+                    fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
+                  >
+                    <SocialHubView
+                      player={player}
+                      userProfile={userProfile}
+                      onUserProfileChange={setUserProfile}
+                      recentTracks={recentlyPlayed}
+                      initialMomentText={pendingDmMomentText}
+                      onClearInitialMoment={() => setPendingDmMomentText(null)}
+                      onPlayTrack={(t) => void player.playTrack(t)}
+                      onOpenAuthSettings={() => setProfileOpen(true)}
+                      onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+                      onOpenStudio={() => setStudioOpen(true)}
+                      onOpenCam={() => setCamOpen(true)}
+                      stories={klyxStories}
+                      onOpenStoryComposer={(t) =>
+                        setStoryComposerState({
+                          open: true,
+                          track: t || player.currentTrack || recentlyPlayed[0] || null,
+                          wrappedBadge: null,
+                        })
+                      }
+                      onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
               )}
 
               {activeTab === 'offline' && (
@@ -3939,11 +4350,15 @@ export default function App() {
                     extraDataSaver={extraDataSaver}
                     dataStats={dataStats}
                     offlineLimitMb={preferences.offlineLimitMb}
+                    onChangeOfflineLimitMb={(mb) => handleUpdatePreferences({ offlineLimitMb: mb })}
                     currentTrack={player.currentTrack}
                     isPlaying={player.isPlaying}
                     isSavingStarter={isSavingStarter}
                     downloads={downloads}
                     downloadTracks={downloadTracks}
+                    downloadsPaused={downloadsPaused}
+                    onTogglePauseDownloads={handleTogglePauseDownloads}
+                    onCancelAllDownloads={handleCancelAllDownloads}
                     onCancelDownload={handleCancelDownload}
                     onPlayTrack={player.playTrack}
                     onTogglePlayPause={player.togglePlayPause}
@@ -3954,6 +4369,7 @@ export default function App() {
                     onOpenContextMenu={setContextTrack}
                     onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
                     onRefreshOffline={() => void refreshOfflineVault()}
+                    onAddToQueue={player.addToQueue}
                     cacheClearedMsg={cacheClearedMsg}
                   />
                 </Suspense>
@@ -4007,7 +4423,63 @@ export default function App() {
         onOpenDriving={() => setDrivingOpen(true)}
         onOpenArtist={setSelectedArtistName}
         onBlockTrack={handleBlockTrack}
+        rightDockOpen={desktopRightDockOpen}
+        onToggleRightDock={() => {
+          setDesktopRightDockOpen((prev) => {
+            const next = !prev;
+            saveDesktopRightDockPrefs({ open: next, activeTab: desktopRightDockTab });
+            return next;
+          });
+        }}
+        batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
       />
+
+      {/* Desktop Collapsible Right Dock (Lirik & Antrean, lg+ viewports) */}
+      <DesktopRightDock
+        open={desktopRightDockOpen}
+        activeTab={desktopRightDockTab}
+        onChangeTab={(tab) => {
+          setDesktopRightDockTab(tab);
+          saveDesktopRightDockPrefs({ open: desktopRightDockOpen, activeTab: tab });
+        }}
+        onClose={() => {
+          setDesktopRightDockOpen(false);
+          saveDesktopRightDockPrefs({ open: false, activeTab: desktopRightDockTab });
+        }}
+        player={player}
+        extraDataSaver={extraDataSaver}
+        isLiked={Boolean(player.currentTrack && likedIds.has(player.currentTrack.id))}
+        isOfflineSaved={Boolean(player.currentTrack && offlineIds.has(player.currentTrack.id))}
+        onToggleLike={handleToggleLike}
+        onOpenFullscreenLyrics={() => setDockLyricsFullscreenOpen(true)}
+        onToast={showToast}
+      />
+
+      {/* Direct Fullscreen Lyrics triggered from Desktop Right Dock */}
+      <AnimatePresence>
+        {dockLyricsFullscreenOpen && (
+          <LyricsFullscreenView
+            open={dockLyricsFullscreenOpen}
+            player={player}
+            batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive || extraDataSaver)}
+            isOfflineSaved={Boolean(player.currentTrack && offlineIds.has(player.currentTrack.id))}
+            onDownloadTrack={(t) => handleDownloadTrack(t)}
+            onClose={() => setDockLyricsFullscreenOpen(false)}
+            onCreateLyricCard={(lines) => {
+              setDockLyricsFullscreenOpen(false);
+              setStudioCustomLyrics(lines && lines.length > 0 ? lines : null);
+              setStudioOpen(true);
+            }}
+            onShareMomentToDm={(moment) => {
+              setDockLyricsFullscreenOpen(false);
+              setPendingDmMomentText(
+                `Momen "${moment.note}" di ${moment.title} — ${moment.artist}`
+              );
+              setActiveTab('social');
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Mobile Floating Dark-Green Glass Pill Bottom Nav */}
       <MobileBottomNav
@@ -4027,27 +4499,6 @@ export default function App() {
         onOpenDriving={() => setDrivingOpen(true)}
         onToggleExtraDataSaver={handleToggleExtraDataSaver}
       />
-
-      {/* TAKT Listen Acoustic Oscilloscope & Lyric Modal */}
-      {listenOpen && (
-        <Suspense fallback={null}>
-          <KlyxListenModal
-            open={listenOpen}
-            extraDataSaver={extraDataSaver}
-            currentTrack={player.currentTrack}
-            isPlaying={player.isPlaying}
-            offlineIds={offlineIds}
-            downloads={downloads}
-            onClose={() => setListenOpen(false)}
-            onPlayTrack={player.playTrack}
-            onTogglePlayPause={player.togglePlayPause}
-            onDownloadTrack={(t) => handleDownloadTrack(t)}
-            onPauseCurrentBeforeListen={() => {
-              if (player.isPlaying) player.togglePlayPause();
-            }}
-          />
-        </Suspense>
-      )}
 
       {/* Track Context Bottom Sheet */}
       <TrackContextMenu
@@ -4077,25 +4528,6 @@ export default function App() {
         onBlockTrack={handleBlockTrack}
       />
 
-      {/* 5-Band Equalizer & Data Saver Modal */}
-      {eqOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label="Memuat Equalizer..." />}>
-          <EqualizerModal
-            open={eqOpen}
-            player={player}
-            dataStats={dataStats}
-            extraDataSaver={extraDataSaver}
-            cacheClearedMsg={cacheClearedMsg}
-            crossfadeSec={preferences.crossfadeSec}
-            onChangeCrossfade={(sec) => handleUpdatePreferences({ crossfadeSec: sec })}
-            onClose={() => setEqOpen(false)}
-            onToggleExtraDataSaver={handleToggleExtraDataSaver}
-            onClearApiCache={handleClearApiCache}
-            onResetSessionData={handleResetSessionData}
-          />
-        </Suspense>
-      )}
-
       {/* Play Queue Drawer */}
       <QueueDrawer
         open={queueOpen}
@@ -4112,10 +4544,14 @@ export default function App() {
         onClose={() => setQueueOpen(false)}
       />
 
-      {/* Global Subtle Live Holiday Backdrop (GPU-composited, auto-paused on hidden tab / low battery / data saver) */}
+      {/* Global Subtle Live Holiday Backdrop (GPU-composited, auto-paused on hidden tab / low battery / data saver / safe mode) */}
       <FestivalLiveBackdrop
         themeId={activeFestival?.id ?? 'none'}
-        liveAnimationsEnabled={preferences.festivalLiveAnimationsEnabled !== false}
+        liveAnimationsEnabled={
+          preferences.festivalLiveAnimationsEnabled !== false &&
+          !preferences.ultraBatterySaver &&
+          !safeModeActive
+        }
         extraDataSaver={extraDataSaver}
         batteryLevel={batteryState.level}
         batteryCharging={batteryState.charging}
@@ -4143,117 +4579,6 @@ export default function App() {
         </div>
       )}
 
-      {/* KLYX Wrapped 5-Slide Editorial Story Showcase */}
-      {wrappedStoryOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label="Memuat ReFourX Wrapped..." />}>
-          <WrappedStoryModal
-            open={wrappedStoryOpen}
-            listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
-            userAvatarUrl={userProfile?.avatarUrl ?? null}
-            recentTracks={recentlyPlayed}
-            onClose={() => setWrappedStoryOpen(false)}
-            onPlayTrack={(t) => {
-              void player.playTrack(t);
-            }}
-            onOpenSongClipStory={(t, wrappedBadge) => {
-              setWrappedStoryOpen(false);
-              setStoryComposerState({
-                open: true,
-                track: t || player.currentTrack || recentlyPlayed[0] || null,
-                wrappedBadge,
-              });
-            }}
-            onShareToSocial={(payload) => {
-              setPendingDmMomentText(`${payload.title}: ${payload.subtitle}`);
-              setWrappedStoryOpen(false);
-              setActiveTab('social');
-              showToast('Kartu ReFourX Wrapped siap dibagikan di ReFourX Sosial & DM!');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Universal Playable Song-Clip Story Composer */}
-      {storyComposerState.open && (
-        <Suspense fallback={null}>
-          <SongClipStoryComposerModal
-            open={storyComposerState.open}
-            initialTrack={storyComposerState.track}
-            initialWrappedBadge={storyComposerState.wrappedBadge ?? null}
-            recentTracks={recentlyPlayed}
-            authorName={userProfile?.name || preferences.listenerName || 'Pendengar ReFourX'}
-            authorAvatarUrl={userProfile?.avatarUrl ?? null}
-            isPlaying={player.isPlaying}
-            onPreviewTrackClip={(track, startSec) => {
-              if (player.currentTrack?.id === track.id) {
-                player.seekTo(startSec);
-                if (!player.isPlaying) player.togglePlayPause();
-              } else {
-                void player.playTrack(track).then(() => {
-                  window.setTimeout(() => player.seekTo(startSec), 450);
-                });
-              }
-            }}
-            onTogglePlayPause={player.togglePlayPause}
-            onStoryPosted={() => {
-              setKlyxStories(loadKlyxStories());
-              setStoryComposerState({ open: false, track: null, wrappedBadge: null });
-              setActiveTab('social');
-              showToast('Story cuplikan lagu berhasil diposting ke ReFourX Sosial!');
-            }}
-            onClose={() => setStoryComposerState({ open: false, track: null, wrappedBadge: null })}
-          />
-        </Suspense>
-      )}
-
-      {/* Full-Screen 9:16 Playable KLYX Story Viewer */}
-      {storyViewerState.open && klyxStories.length > 0 && (
-        <Suspense fallback={null}>
-          <StoryViewerModal
-            open={storyViewerState.open}
-            stories={klyxStories}
-            initialIndex={storyViewerState.index}
-            viewerName={userProfile?.name || preferences.listenerName || 'Pendengar ReFourX'}
-            onClose={() => setStoryViewerState({ open: false, index: 0 })}
-            onPlayStoryClip={(track, startSec) => {
-              if (player.currentTrack?.id === track.id) {
-                player.seekTo(startSec);
-                if (!player.isPlaying) player.togglePlayPause();
-              } else {
-                void player.playTrack(track).then(() => {
-                  window.setTimeout(() => player.seekTo(startSec), 450);
-                });
-              }
-            }}
-            onPlayFullTrack={(track) => {
-              setStoryViewerState({ open: false, index: 0 });
-              void player.playTrack(track);
-            }}
-            onReact={(storyId, emoji) => {
-              setKlyxStories(reactToKlyxStory(storyId, emoji));
-            }}
-            onReply={(storyId, sender, text) => {
-              setKlyxStories(replyToKlyxStory(storyId, sender, text));
-            }}
-          />
-        </Suspense>
-      )}
-
-      {birthdayOpen && (
-        <Suspense fallback={null}>
-          <BirthdayCelebrationModal
-            open={birthdayOpen}
-            listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
-            birthDate={preferences.birthDate}
-            recentTracks={recentlyPlayed}
-            onClose={() => setBirthdayOpen(false)}
-            onPlayTrack={(t) => {
-              void player.playTrack(t);
-            }}
-          />
-        </Suspense>
-      )}
-
       {!showSplash && onboardingOpen && (
         <OnboardingMiniModal
           open={onboardingOpen}
@@ -4261,203 +4586,48 @@ export default function App() {
         />
       )}
 
-      {/* TAKT v5.0 SIGNATURE MODALS: Mood Compass, Time Capsule & Soundcheck Lab */}
-      {moodCompassOpen && (
-        <Suspense fallback={null}>
-          <MoodCompassModal
-            open={moodCompassOpen}
-            catalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
-            onClose={() => setMoodCompassOpen(false)}
-            onPlayQueue={(tracks, flowLabel) => {
-              if (tracks.length > 0) {
-                void player.playTrack(tracks[0], tracks);
-                if (flowLabel) showToast(`${flowLabel} dimulai (${tracks.length} lagu).`);
+      {!showSplash && !onboardingOpen && !demoShowcaseMode && entryView === 'app' && whatsNewOpen && (
+        <WhatsNewV13Modal
+          open={whatsNewOpen}
+          onClose={() => setWhatsNewOpen(false)}
+          onOpenSourceStatus={() => setSourceStatusOpen(true)}
+        />
+      )}
+
+      <SourceStatusView open={sourceStatusOpen} onClose={() => setSourceStatusOpen(false)} />
+
+      {demoShowcaseMode && !demoBannerDismissed && entryView === 'app' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[88] max-w-[92vw] rounded-2xl bg-[#121713]/95 backdrop-blur-xl border border-[#C4F135]/40 px-3.5 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 text-xs text-white"
+        >
+          <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" aria-hidden="true" />
+          <span className="truncate font-medium">
+            Mode Demo Showcase · Katalog Studio Bebas Royalti
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const catalog = getDemoShowcaseCatalog();
+              if (catalog.length > 0) {
+                void player.playTrack(catalog[0], catalog);
+                showToast(`Memutar katalog demo (${catalog.length} trek bebas royalti).`);
               }
             }}
-          />
-        </Suspense>
-      )}
-
-      {timeCapsuleOpen && (
-        <Suspense fallback={null}>
-          <TimeCapsuleModal
-            open={timeCapsuleOpen}
-            currentTrack={player.currentTrack}
-            onClose={() => setTimeCapsuleOpen(false)}
-            onPlayTrack={(t) => void player.playTrack(t)}
-          />
-        </Suspense>
-      )}
-
-      {soundcheckOpen && (
-        <Suspense fallback={null}>
-          <SoundcheckModal
-            open={soundcheckOpen}
-            safeListeningEnabled={preferences.safeListeningEnabled !== false}
-            onToggleSafeListening={() =>
-              handleUpdatePreferences({
-                safeListeningEnabled: preferences.safeListeningEnabled === false,
-              })
-            }
-            listeningMinutesToday={Math.round(
-              recentlyPlayed.reduce((acc, t) => acc + (t.duration || 180), 0) / 60
-            )}
-            onClose={() => setSoundcheckOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* TAKT v4.5: Full-Screen Artist & Album Universe */}
-      {selectedArtistName && (
-        <Suspense fallback={null}>
-          <ArtistProfileView
-            artistName={selectedArtistName}
-            localCatalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
-            onClose={() => setSelectedArtistName(null)}
-            onPlayTrack={(t, list) => {
-              void player.playTrack(t, list);
-            }}
-            onSelectArtist={setSelectedArtistName}
-            onSearchAlbum={(q) => {
-              setSearchInput(q);
-              setActiveTab('search');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Global Command Palette (Ctrl+K / Cmd+K) */}
-      {commandPaletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            open={commandPaletteOpen}
-            onClose={() => setCommandPaletteOpen(false)}
-            actions={commandActions}
-            searchableTracks={[
-              ...recentlyPlayed,
-              ...playlists.flatMap((pl) => pl.tracks),
-              ...shelves.flatMap((s) => s.tracks),
-            ]}
-            onPlayTrack={(t) => void player.playTrack(t)}
-            onSearchCatalog={(q) => {
-              setSearchInput(q);
-              setDebouncedQuery(q);
-              setActiveTab('search');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* TAKT v4.1 OMEGA LIVE: Driving / Car Mode */}
-      {drivingOpen && (
-        <Suspense fallback={null}>
-          <DrivingModeModal
-            open={drivingOpen}
-            track={player.currentTrack}
-            isPlaying={player.isPlaying}
-            currentTime={player.currentTime}
-            duration={player.duration}
-            isLiked={Boolean(player.currentTrack && likedIds.has(player.currentTrack.id))}
-            onClose={() => setDrivingOpen(false)}
-            onTogglePlay={player.togglePlayPause}
-            onNext={player.nextTrack}
-            onPrev={player.prevTrack}
-            onToggleLike={
-              player.currentTrack
-                ? () => handleToggleLike(player.currentTrack!)
-                : undefined
-            }
-            voiceXActive={voiceStatus === 'listening' || voiceStatus === 'processing' || voiceStatus === 'speaking'}
-            handsFreeXEnabled={handsFreeVoice}
-            voiceXFeedback={voiceFeedbackText || voiceTranscript || voiceErrorText}
-            onTriggerVoiceX={handleActivateVoiceX}
-            onToggleHandsFreeX={handleToggleHandsFreeVoiceX}
-          />
-        </Suspense>
-      )}
-
-      {/* TAKT v4.3: TAKT Studio (Kartu Lirik, Poster 1-5 Lagu, Foto Depth Cutout, 15s Video) */}
-      {studioOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label={`Memuat ${BRAND.features.studio}...`} />}>
-          <KlyxStudioModal
-            open={studioOpen}
-            trackTitle={player.currentTrack?.title || `${BRAND.name} Audio`}
-            artist={player.currentTrack?.artist || `Pendengar ${BRAND.name}`}
-            currentTrack={player.currentTrack}
-            availableTracks={[
-              ...recentlyPlayed,
-              ...playlists.flatMap((pl) => pl.tracks),
-              ...shelves.flatMap((s) => s.tracks),
-            ]}
-            defaultLyrics={
-              studioCustomLyrics ||
-              player.lyrics?.synced?.slice(0, 4).map((l) => l.text) || [
-                'Dengarkan musik tanpa batas',
-                'Dengan ruang gelap hangat ReFourX',
-              ]
-            }
-            playback={{
-              isPlaying: player.isPlaying,
-              duration: player.duration,
-              syncedLyrics: player.lyrics?.synced ?? [],
-              getPlaybackTime: player.getPlaybackTime,
-              seekTo: player.seekTo,
-              togglePlayPause: player.togglePlayPause,
-              getAnalyserNode: player.getAnalyserNode,
-              getAudioCaptureStream: player.getAudioCaptureStream,
-              getActiveAudioUrl: player.getActiveAudioUrl,
-              getActiveChannel: player.getActiveChannel,
-            }}
-            onOpenCam={() => setCamOpen(true)}
-            onClose={() => {
-              setStudioOpen(false);
-              setStudioCustomLyrics(null);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* KLYX v6 Volume Booster Modal (100% - 400% + Limiter + Safety Gate) */}
-      {boosterOpen && (
-        <Suspense fallback={null}>
-          <VolumeBoosterModal
-            open={boosterOpen}
-            onClose={() => setBoosterOpen(false)}
-            boostPercent={player.boostPercent}
-            onChangeBoostPercent={player.setBoostPercent}
-            limiterActive={player.boostLimiterActive}
-            unsupportedReason={player.boostUnsupportedReason}
-            onSwitchToBoostableSource={() => void player.switchToBoostableSource()}
-            currentTrackId={player.currentTrack?.id ?? null}
-            currentTrackTitle={player.currentTrack?.title ?? null}
-            perTrackSavedPercent={player.perTrackBoostPercent}
-            onToggleSavePerTrack={(save) => void player.toggleSavePerTrackBoost(save)}
-            boostRemember={preferences.boostRemember ?? false}
-            onToggleBoostRemember={() =>
-              handleUpdatePreferences({ boostRemember: !(preferences.boostRemember ?? false) })
-            }
-            preferBoostableSource={preferences.boostPreferBoostableSource ?? false}
-            onTogglePreferBoostableSource={() =>
-              handleUpdatePreferences({
-                boostPreferBoostableSource: !(preferences.boostPreferBoostableSource ?? false),
-              })
-            }
-            highBoostConfirmed={highBoostConfirmed}
-            onConfirmHighBoost={() => setHighBoostConfirmed(true)}
-          />
-        </Suspense>
-      )}
-
-      {/* KLYX v6 Cam — Vertical HD Camera + 12 Floating Lyric Filters */}
-      {camOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label={`Memuat ${BRAND.features.cam}...`} />}>
-          <KlyxCamModal
-            open={camOpen}
-            onClose={() => setCamOpen(false)}
-            player={player}
-            fallbackTrack={recentlyPlayed[0] || BUILTIN_STUDIO_TRACKS[0] || null}
-          />
-        </Suspense>
+            className="min-h-[32px] px-2.5 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-[11px] font-extrabold shrink-0 cursor-pointer"
+          >
+            Putar Demo
+          </button>
+          <button
+            type="button"
+            onClick={() => setDemoBannerDismissed(true)}
+            aria-label="Tutup banner mode demo"
+            className="min-h-[32px] px-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white/75 text-[11px] cursor-pointer shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
       )}
 
       {/* K16: One-time opt-in Guest -> Account local backup dialog (default "Nanti", never auto-uploads) */}
@@ -4506,80 +4676,127 @@ export default function App() {
         </div>
       )}
 
-      {/* TAKT Sosial & DM is now a full-screen primary page (activeTab === 'social') */}
-
-      {/* Dedicated User Profile & Account Modal */}
-      {profileOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label="Memuat Profil..." />}>
-          <ProfileModal
-            open={profileOpen}
-            onClose={() => setProfileOpen(false)}
-            preferences={preferences}
-            onUpdatePreferences={handleUpdatePreferences}
-            recentTracks={recentlyPlayed}
-            isGuestMode={authState.status !== 'signedIn' && entryChoice === 'guest'}
-            onOpenFrontDoor={() => {
-              clearEntryChoice();
-              prevEntryChoiceRef.current = 'unset';
-              setEntryChoice('unset');
-            }}
-            onSignOutComplete={() => {
-              setProfileOpen(false);
-              clearEntryChoice();
-              prevEntryChoiceRef.current = 'unset';
-              setEntryChoice('unset');
-            }}
-            userProfile={userProfile}
-            onUserProfileChange={setUserProfile}
-            onOpenWrappedStory={() => setWrappedStoryOpen(true)}
-            onOpenTimeCapsule={() => setTimeCapsuleOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onSimulateBirthday={() => {
-              setSimulateBirthdayActive(true);
-              setBirthdayOpen(true);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Application & Audio Preferences Modal */}
-      {settingsOpen && (
-        <Suspense fallback={<ModalSuspenseFallback label="Memuat Pengaturan..." />}>
-          <SettingsModal
-            open={settingsOpen}
-            onClose={() => {
-              setSettingsOpen(false);
-              setSettingsFocusSection(null);
-            }}
-            preferences={preferences}
-            onUpdatePreferences={handleUpdatePreferences}
-            extraDataSaver={extraDataSaver}
-            onToggleExtraDataSaver={handleToggleExtraDataSaver}
-            offlineUsedBytes={offlineUsedBytes}
-            sessionBytes={totalSessionBytes}
-            onClearApiCache={handleClearApiCache}
-            onClearSearchHistory={handleClearSearchHistory}
-            onReplayIntro={handleReplayIntro}
-            onOpenEq={() => setEqOpen(true)}
-            onOpenBooster={() => setBoosterOpen(true)}
-            onOpenProfile={() => setProfileOpen(true)}
-            onSimulateBirthday={() => {
-              setSimulateBirthdayActive(true);
-              setBirthdayOpen(true);
-            }}
-            boostPercent={player.boostPercent}
-            initialFocusSection={settingsFocusSection}
-            onShowToast={showToast}
-            playbackDiagnostics={{
-              activeEngineKind: player.activeEngineKind,
-              queueParityInSync: player.queueParityInSync,
-              consecutiveNativeFailures: player.consecutiveNativeFailures,
-              lastStateGuard: player.lastStateGuard,
-              failedTracks: player.failedTracks,
-            }}
-          />
-        </Suspense>
-      )}
+      {/* Centralized Lazy-Loaded Secondary Modal Registry with Isolated ErrorBoundaries */}
+      <AppModalRegistry
+        StudioModalLazy={KlyxStudioModal}
+        CamModalLazy={KlyxCamModal}
+        WrappedModalLazy={WrappedStoryModal}
+        player={player}
+        preferences={preferences}
+        onUpdatePreferences={handleUpdatePreferences}
+        userProfile={userProfile}
+        onUserProfileChange={setUserProfile}
+        isGuestMode={authState.status !== 'signedIn' && entryChoice === 'guest'}
+        onOpenFrontDoor={() => {
+          clearEntryChoice();
+          prevEntryChoiceRef.current = 'unset';
+          setEntryChoice('unset');
+        }}
+        onSignOutComplete={() => {
+          setProfileOpen(false);
+          clearEntryChoice();
+          prevEntryChoiceRef.current = 'unset';
+          setEntryChoice('unset');
+        }}
+        extraDataSaver={extraDataSaver}
+        onToggleExtraDataSaver={handleToggleExtraDataSaver}
+        dataStats={dataStats}
+        offlineIds={offlineIds}
+        likedIds={likedIds}
+        downloads={downloads}
+        offlineUsedBytes={offlineUsedBytes}
+        totalSessionBytes={totalSessionBytes}
+        cacheClearedMsg={cacheClearedMsg}
+        playlists={playlists}
+        recentlyPlayed={recentlyPlayed}
+        shelves={shelves}
+        klyxStories={klyxStories}
+        onRefreshStories={() => setKlyxStories(loadKlyxStories())}
+        onReactStory={(storyId, emoji) => setKlyxStories(reactToKlyxStory(storyId, emoji))}
+        onReplyStory={(storyId, sender, text) =>
+          setKlyxStories(replyToKlyxStory(storyId, sender, text))
+        }
+        storyComposerState={storyComposerState}
+        onSetStoryComposerState={setStoryComposerState}
+        storyViewerState={storyViewerState}
+        onSetStoryViewerState={setStoryViewerState}
+        listenOpen={listenOpen}
+        onCloseListen={() => setListenOpen(false)}
+        eqOpen={eqOpen}
+        onCloseEq={() => setEqOpen(false)}
+        wrappedStoryOpen={wrappedStoryOpen}
+        onCloseWrappedStory={() => setWrappedStoryOpen(false)}
+        birthdayOpen={birthdayOpen}
+        onCloseBirthday={() => setBirthdayOpen(false)}
+        moodCompassOpen={moodCompassOpen}
+        onCloseMoodCompass={() => setMoodCompassOpen(false)}
+        timeCapsuleOpen={timeCapsuleOpen}
+        onCloseTimeCapsule={() => setTimeCapsuleOpen(false)}
+        soundcheckOpen={soundcheckOpen}
+        onCloseSoundcheck={() => setSoundcheckOpen(false)}
+        selectedArtistName={selectedArtistName}
+        onSelectArtistName={setSelectedArtistName}
+        commandPaletteOpen={commandPaletteOpen}
+        onCloseCommandPalette={() => setCommandPaletteOpen(false)}
+        commandActions={commandActions}
+        drivingOpen={drivingOpen}
+        onCloseDriving={() => setDrivingOpen(false)}
+        studioOpen={studioOpen}
+        studioCustomLyrics={studioCustomLyrics}
+        onCloseStudio={() => {
+          setStudioOpen(false);
+          setStudioCustomLyrics(null);
+        }}
+        boosterOpen={boosterOpen}
+        onCloseBooster={() => setBoosterOpen(false)}
+        highBoostConfirmed={highBoostConfirmed}
+        onConfirmHighBoost={() => setHighBoostConfirmed(true)}
+        camOpen={camOpen}
+        onOpenCam={() => setCamOpen(true)}
+        onCloseCam={() => setCamOpen(false)}
+        profileOpen={profileOpen}
+        onCloseProfile={() => setProfileOpen(false)}
+        settingsOpen={settingsOpen}
+        settingsFocusSection={settingsFocusSection}
+        onCloseSettings={() => {
+          setSettingsOpen(false);
+          setSettingsFocusSection(null);
+        }}
+        onOpenEq={() => setEqOpen(true)}
+        onOpenBooster={() => setBoosterOpen(true)}
+        onOpenProfile={() => setProfileOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+        onOpenTimeCapsule={() => setTimeCapsuleOpen(true)}
+        onSimulateBirthday={() => {
+          setSimulateBirthdayActive(true);
+          setBirthdayOpen(true);
+        }}
+        onDownloadTrack={(t) => handleDownloadTrack(t)}
+        onClearApiCache={handleClearApiCache}
+        onResetSessionData={handleResetSessionData}
+        onClearSearchHistory={handleClearSearchHistory}
+        onReplayIntro={handleReplayIntro}
+        onOpenWhatsNew={() => setWhatsNewOpen(true)}
+        onOpenSourceStatus={() => setSourceStatusOpen(true)}
+        onSetPendingDmMomentText={setPendingDmMomentText}
+        onSelectTab={setActiveTab}
+        onSearchCatalog={(q) => {
+          setSearchInput(q);
+          setDebouncedQuery(q);
+          setActiveTab('search');
+        }}
+        onShowToast={showToast}
+        onToggleLike={handleToggleLike}
+        voiceStatus={voiceStatus}
+        handsFreeVoice={handsFreeVoice}
+        voiceFeedbackText={voiceFeedbackText}
+        voiceTranscript={voiceTranscript}
+        voiceErrorText={voiceErrorText}
+        onTriggerVoiceX={handleActivateVoiceX}
+        onToggleHandsFreeX={handleToggleHandsFreeVoiceX}
+        onToggleUltraBatterySaver={handleToggleUltraBatterySaver}
+      />
 
       {/* Contextual Android Notification Permission Banner (shown once after first playback, dismissible) */}
       {player.notificationPermissionBanner.visible && (

@@ -15,6 +15,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.util.Base64;
 import android.util.Log;
 import android.widget.RemoteViews;
@@ -32,10 +33,46 @@ public final class ReFourXWidgetHelper {
     private static final String TAG = "ReFourXWidget";
     public static final String BROADCAST_TRANSPORT_ACTION = "id.my.ohternyatapedia.takt.WIDGET_TRANSPORT";
     public static final String EXTRA_TRANSPORT_CMD = "transport_cmd";
+    public static final int MAX_WIDGET_COVER_PX = 256;
+
+    private static volatile String lastPlayerSignature = "";
+    private static volatile String lastLyricsSignature = "";
 
     private ReFourXWidgetHelper() {}
 
+    public static boolean isScreenInteractive(Context context) {
+        if (context == null) return true;
+        try {
+            PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                return pm.isInteractive();
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static String buildPlayerSignature(TaktPlaybackStore.WidgetState state) {
+        if (state == null) return "";
+        int thumbHash = state.artworkThumbnailBase64 != null ? state.artworkThumbnailBase64.hashCode() : 0;
+        return state.trackId + "|" + state.title + "|" + state.artist + "|" + state.isPlaying + "|" + state.voiceListening + "|" + thumbHash;
+    }
+
+    private static String buildLyricsSignature(TaktPlaybackStore.WidgetState state) {
+        if (state == null) return "";
+        int thumbHash = state.artworkThumbnailBase64 != null ? state.artworkThumbnailBase64.hashCode() : 0;
+        return state.trackId + "|" + state.title + "|" + state.artist + "|" + state.isPlaying
+            + "|" + state.activeLyricLine + "|" + state.prevLyricLine + "|" + state.nextLyricLine
+            + "|" + state.accentHex + "|" + thumbHash;
+    }
+
     public static void broadcastRefreshAll(Context context) {
+        broadcastRefreshAll(context, false);
+    }
+
+    public static void broadcastRefreshAll(Context context, boolean force) {
         if (context == null) return;
         try {
             Context appCtx = context.getApplicationContext();
@@ -43,23 +80,33 @@ public final class ReFourXWidgetHelper {
             if (mgr == null) return;
 
             TaktPlaybackStore.WidgetState state = TaktPlaybackStore.loadWidgetState(appCtx);
+            boolean interactive = isScreenInteractive(appCtx);
 
             int[] playerIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXPlayerWidget.class));
             if (playerIds != null && playerIds.length > 0) {
-                for (int id : playerIds) {
-                    ReFourXPlayerWidget.updateAppWidget(appCtx, mgr, id, state);
+                String playerSig = buildPlayerSignature(state);
+                if (force || !playerSig.equals(lastPlayerSignature)) {
+                    lastPlayerSignature = playerSig;
+                    for (int id : playerIds) {
+                        ReFourXPlayerWidget.updateAppWidget(appCtx, mgr, id, state);
+                    }
                 }
             }
 
+            // Skip lyric line RemoteViews pushes while screen is off (PowerManager.isInteractive() == false) to save battery
             int[] lyricsIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXLyricsWidget.class));
-            if (lyricsIds != null && lyricsIds.length > 0) {
-                for (int id : lyricsIds) {
-                    ReFourXLyricsWidget.updateAppWidget(appCtx, mgr, id, state);
+            if (lyricsIds != null && lyricsIds.length > 0 && (force || interactive)) {
+                String lyricsSig = buildLyricsSignature(state);
+                if (force || !lyricsSig.equals(lastLyricsSignature)) {
+                    lastLyricsSignature = lyricsSig;
+                    for (int id : lyricsIds) {
+                        ReFourXLyricsWidget.updateAppWidget(appCtx, mgr, id, state);
+                    }
                 }
             }
 
             int[] moodIds = mgr.getAppWidgetIds(new ComponentName(appCtx, ReFourXQuickMoodWidget.class));
-            if (moodIds != null && moodIds.length > 0) {
+            if (moodIds != null && moodIds.length > 0 && (force || interactive)) {
                 for (int id : moodIds) {
                     ReFourXQuickMoodWidget.updateAppWidget(appCtx, mgr, id, state);
                 }
@@ -185,12 +232,37 @@ public final class ReFourXWidgetHelper {
                 raw = raw.substring(commaIdx + 1);
             }
             byte[] bytes = Base64.decode(raw, Base64.DEFAULT);
-            if (bytes == null || bytes.length == 0 || bytes.length > 120_000) {
+            if (bytes == null || bytes.length == 0 || bytes.length > 160_000) {
                 return null;
             }
+            // Pass 1: inspect dimensions so RemoteViews cover never exceeds 256x256 (prevents TransactionTooLargeException)
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            int sampleSize = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sampleSize > MAX_WIDGET_COVER_PX * 2) {
+                sampleSize *= 2;
+            }
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+            opts.inSampleSize = sampleSize;
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+            if (decoded == null) return null;
+            if (decoded.getWidth() > MAX_WIDGET_COVER_PX || decoded.getHeight() > MAX_WIDGET_COVER_PX) {
+                float scale = Math.min(
+                    (float) MAX_WIDGET_COVER_PX / decoded.getWidth(),
+                    (float) MAX_WIDGET_COVER_PX / decoded.getHeight()
+                );
+                int targetW = Math.max(1, Math.round(decoded.getWidth() * scale));
+                int targetH = Math.max(1, Math.round(decoded.getHeight() * scale));
+                Bitmap scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true);
+                if (scaled != decoded) {
+                    decoded.recycle();
+                }
+                return scaled;
+            }
+            return decoded;
         } catch (Throwable t) {
             Log.w(TAG, "Widget thumbnail decode skipped", t);
             return null;

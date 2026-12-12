@@ -17,14 +17,14 @@
 }
 
 :root {
-  /* KLYX v8 Full-App Global Theme Tokens (Overridden dynamically by festivalThemes.ts) */
+  /* ReFourX v13 Editorial Tonal Surface Tokens (Overridden dynamically by festivalThemes.ts) */
   --klyx-bg-base: #0B0F0C;
-  --klyx-bg-elevated: #111612;
-  --klyx-surface-card: #151B16;
-  --klyx-border-subtle: rgba(244, 247, 244, 0.09);
+  --klyx-bg-elevated: #121714;
+  --klyx-surface-card: #161C18;
+  --klyx-border-subtle: rgba(244, 247, 244, 0.06);
   --klyx-accent-primary: #C4F135;
   --klyx-accent-secondary: #E8F5B3;
-  --klyx-glow: 0 0 18px rgba(196, 241, 53, 0.22);
+  --klyx-glow: none;
   --klyx-pattern-opacity: 0;
 
   /* KLYX v6 Warm Obsidian-Green & Muted Lime Hi-Fi */
@@ -74,25 +74,48 @@
   --takt-border: rgba(255, 255, 255, 0.30);
 }
 
-:root[data-theme="light"] {
-  --ink: #FFFFFF;
-  --panel: #F4F4F5;
-  --panel-elevated: #E4E4E7;
-  --bone: #090909;
-  --lime: #090909;
-  --line: rgba(9, 9, 9, 0.10);
-  --takt-bg: #FFFFFF;
-  --takt-bg-grad: #F4F4F5;
-  --takt-surface: #F4F4F5;
-  --takt-surface-elevated: #E4E4E7;
-  --takt-well: #E4E4E7;
-  --takt-accent: #090909;
-  --takt-accent-hover: #27272A;
-  --takt-accent-fg: #FFFFFF;
+/* ReFourX v13 Light Editorial Matte — Warm Alabaster (#F6F5F2), Stone Surface (#ECEAE4), Charcoal Ink (#18181B) */
+:root[data-theme="light"],
+:root[data-theme="light-editorial"] {
+  --klyx-bg-base: #F6F5F2;
+  --klyx-bg-elevated: #E4E1D8;
+  --klyx-surface-card: #ECEAE4;
+  --klyx-border-subtle: rgba(24, 24, 27, 0.08);
+  --klyx-accent-primary: #3F6212;
+  --klyx-accent-secondary: #365314;
+  --klyx-glow: none;
+
+  --ink: #F6F5F2;
+  --panel: #ECEAE4;
+  --panel-elevated: #E4E1D8;
+  --bone: #18181B;
+  --lime: #3F6212;
+  --line: rgba(24, 24, 27, 0.08);
+
+  --takt-bg: #F6F5F2;
+  --takt-bg-grad: #F6F5F2;
+  --takt-surface: #ECEAE4;
+  --takt-surface-elevated: #E4E1D8;
+  --takt-well: #E4E1D8;
+  --takt-border: rgba(24, 24, 27, 0.08);
+  --takt-accent: #3F6212;
+  --takt-accent-hover: #365314;
+  --takt-accent-fg: #F6F5F2;
   --takt-accent-glow: none;
-  --takt-text: #090909;
+  --takt-accent-rgb: 63, 98, 18;
+  --takt-text: #18181B;
   --takt-text-muted: #52525B;
   --takt-text-dim: #71717A;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb,
+:root[data-theme="light-editorial"] ::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.16);
+}
+
+:root[data-theme="light"] input[type="range"].takt-range::-webkit-slider-runnable-track,
+:root[data-theme="light-editorial"] input[type="range"].takt-range::-webkit-slider-runnable-track {
+  background: rgba(24, 24, 27, 0.14);
 }
 
 :root[data-reduce-glare="true"] {
@@ -256,13 +279,30 @@
 }
 
 .takt-glass-light {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* Editorial Tonal Surface Layering (replaces heavy borders & neon glows) */
+.rfx-surface-tonal {
+  background-color: var(--takt-surface);
+  border: 1px solid var(--takt-border);
+}
+
+.rfx-surface-elevated {
+  background-color: var(--takt-surface-elevated);
+  border: 1px solid var(--takt-border);
+}
+
+/* Strictly numeric tabular alignment for audio timestamps, EQ Hz, and diagnostics */
 .takt-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.rfx-numeric-mono {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -293,9 +333,9 @@ input[type="range"].takt-range::-webkit-slider-thumb {
   height: 14px;
   border-radius: 999px;
   background: var(--takt-accent);
-  border: 2px solid #090909;
+  border: 2px solid var(--takt-bg);
   margin-top: -5px;
-  box-shadow: 0 0 12px rgba(var(--takt-accent-rgb), 0.45);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
 }
 

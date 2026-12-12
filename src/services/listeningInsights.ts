@@ -1,5 +1,10 @@
 import type { Track } from '../types/music';
-import { computeWrappedSummary, type ListenEvent, type WrappedRange } from './wrappedStore';
+import {
+  computeWrappedSummary,
+  inferMusicalGenreLabel,
+  type ListenEvent,
+  type WrappedRange,
+} from './wrappedStore';
 
 export interface TopTrackInsight {
   trackId: string;
@@ -476,3 +481,427 @@ export async function downloadInsightsCardPng(
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 }
+
+// ============================================================================
+// Sprint 6B: Weekly Listening Snapshot (7-Day Editorial Magazine + Local Badges)
+// ============================================================================
+
+export interface WeeklyDailyBar {
+  dayIndex: number; // 0 = 6 days ago ... 6 = today
+  dayLabel: string; // Sen, Sel, ...
+  minutes: number;
+  plays: number;
+  ratioPct: number;
+  isPeak: boolean;
+}
+
+export interface LocalListeningBadge {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  progressLabel: string;
+}
+
+export interface WeeklyListeningSnapshot {
+  weekRangeLabel: string;
+  totalMinutes: number;
+  totalPlays: number;
+  activeDays: number;
+  topTrack: { title: string; artist: string; plays: number } | null;
+  topArtist: { artist: string; plays: number } | null;
+  topGenre: string;
+  moodHeadline: string;
+  dailyBars: WeeklyDailyBar[];
+}
+
+const SHORT_DAY_LABELS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+/**
+ * Computes a 7-day rolling editorial Weekly Listening Snapshot strictly from on-device events.
+ * Zero login, zero external telemetry.
+ */
+export function buildWeeklyListeningSnapshot(
+  events: ListenEvent[],
+  recentTracks: Track[],
+  nowMs: number = Date.now()
+): WeeklyListeningSnapshot {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const endDate = new Date(nowMs);
+  const startOfToday = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
+  const windowStart = startOfToday - 6 * dayMs;
+
+  const weekEvents = events.filter((e) => e.timestamp >= windowStart && e.timestamp <= nowMs + 60_000);
+
+  const buckets = Array.from({ length: 7 }, (_, idx) => {
+    const dayStart = windowStart + idx * dayMs;
+    const d = new Date(dayStart);
+    return {
+      dayIndex: idx,
+      dayLabel: SHORT_DAY_LABELS_ID[d.getDay()],
+      seconds: 0,
+      plays: 0,
+    };
+  });
+
+  const trackCounts = new Map<string, { title: string; artist: string; plays: number }>();
+  const artistCounts = new Map<string, number>();
+  const genreCounts = new Map<string, number>();
+  let nightPlays = 0;
+
+  for (const ev of weekEvents) {
+    const dayIdx = Math.min(6, Math.max(0, Math.floor((ev.timestamp - windowStart) / dayMs)));
+    const listenedSec = Math.round((ev.playedMs || ev.durationMs || 180_000) / 1000);
+    buckets[dayIdx].seconds += Math.max(30, listenedSec);
+    buckets[dayIdx].plays += 1;
+
+    const key = `${ev.title.toLowerCase()}::${ev.artist.toLowerCase()}`;
+    const prev = trackCounts.get(key);
+    if (prev) prev.plays += 1;
+    else trackCounts.set(key, { title: ev.title, artist: ev.artist, plays: 1 });
+
+    artistCounts.set(ev.artist, (artistCounts.get(ev.artist) || 0) + 1);
+
+    const genre = inferMusicalGenreLabel(ev.genre, ev.title, ev.artist);
+    genreCounts.set(genre, (genreCounts.get(genre) || 0) + 1);
+
+    const h = new Date(ev.timestamp).getHours();
+    if (h >= 21 || h <= 4) nightPlays += 1;
+  }
+
+  const maxMinutes = Math.max(1, ...buckets.map((b) => Math.round(b.seconds / 60)));
+  let peakIdx = 0;
+  for (let i = 1; i < buckets.length; i++) {
+    if (buckets[i].seconds > buckets[peakIdx].seconds) peakIdx = i;
+  }
+
+  const dailyBars: WeeklyDailyBar[] = buckets.map((b, i) => {
+    const mins = Math.round(b.seconds / 60);
+    return {
+      dayIndex: i,
+      dayLabel: b.dayLabel,
+      minutes: mins,
+      plays: b.plays,
+      ratioPct: b.plays > 0 ? Math.max(12, Math.round((mins / maxMinutes) * 100)) : 0,
+      isPeak: b.plays > 0 && i === peakIdx,
+    };
+  });
+
+  const totalSec = buckets.reduce((acc, b) => acc + b.seconds, 0);
+  const totalMinutes = Math.max(
+    Math.round(totalSec / 60),
+    weekEvents.length === 0 && recentTracks.length > 0 ? Math.min(recentTracks.length * 3, 18) : 0
+  );
+  const totalPlays = weekEvents.length;
+  const activeDays = buckets.filter((b) => b.plays > 0).length;
+
+  const sortedTracks = [...trackCounts.values()].sort((a, b) => b.plays - a.plays);
+  const sortedArtists = [...artistCounts.entries()].sort((a, b) => b[1] - a[1]);
+  const sortedGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+  const topTrack =
+    sortedTracks[0] ??
+    (recentTracks[0]
+      ? { title: recentTracks[0].title, artist: recentTracks[0].artist, plays: 1 }
+      : null);
+
+  const topArtist =
+    sortedArtists[0]
+      ? { artist: sortedArtists[0][0], plays: sortedArtists[0][1] }
+      : recentTracks[0]
+        ? { artist: recentTracks[0].artist, plays: 1 }
+        : null;
+
+  const topGenre =
+    sortedGenres[0]?.[0] ??
+    (recentTracks[0]
+      ? inferMusicalGenreLabel(recentTracks[0].genre, recentTracks[0].title, recentTracks[0].artist)
+      : 'Indo Pop');
+
+  const nightRatio = totalPlays > 0 ? nightPlays / totalPlays : 0;
+  const moodHeadline =
+    totalPlays === 0
+      ? 'Siap Memulai Pekan Musikmu'
+      : nightRatio >= 0.5
+        ? 'Edisi Larut Malam & Reflektif'
+        : activeDays >= 5
+          ? 'Ritme Stabil Sepanjang Pekan'
+          : `Dominasi Nuansa ${topGenre}`;
+
+  const fmt = (ts: number) =>
+    new Date(ts).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+
+  return {
+    weekRangeLabel: `${fmt(windowStart)} – ${fmt(startOfToday)}`,
+    totalMinutes,
+    totalPlays,
+    activeDays,
+    topTrack,
+    topArtist,
+    topGenre,
+    moodHeadline,
+    dailyBars,
+  };
+}
+
+/**
+ * Calm, non-spam local listening badges computed 100% on-device (no account needed).
+ */
+export function computeLocalAchievementBadges(
+  events: ListenEvent[],
+  recentTracks: Track[]
+): LocalListeningBadge[] {
+  const uniqueGenres = new Set<string>();
+  let nightSessions = 0;
+  const uniqueDays = new Set<string>();
+
+  for (const ev of events) {
+    uniqueGenres.add(inferMusicalGenreLabel(ev.genre, ev.title, ev.artist));
+    const d = new Date(ev.timestamp);
+    const h = d.getHours();
+    if (h >= 21 || h <= 4) nightSessions += 1;
+    uniqueDays.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+  }
+  if (uniqueGenres.size === 0) {
+    for (const t of recentTracks.slice(0, 12)) {
+      uniqueGenres.add(inferMusicalGenreLabel(t.genre, t.title, t.artist));
+    }
+  }
+
+  const totalPlays = Math.max(events.length, recentTracks.length);
+
+  return [
+    {
+      id: 'consistent-listener',
+      title: 'Ritme Konsisten',
+      description: 'Dengarkan musik di minimal 3 hari berbeda.',
+      unlocked: uniqueDays.size >= 3,
+      progressLabel: `${Math.min(uniqueDays.size, 3)}/3 hari`,
+    },
+    {
+      id: 'genre-explorer',
+      title: 'Penjelajah Genre',
+      description: 'Menikmati minimal 3 warna genre berbeda.',
+      unlocked: uniqueGenres.size >= 3,
+      progressLabel: `${Math.min(uniqueGenres.size, 3)}/3 genre`,
+    },
+    {
+      id: 'night-owl',
+      title: 'Penikmat Larut Malam',
+      description: 'Putar minimal 3 lagu antara pukul 21:00–04:00.',
+      unlocked: nightSessions >= 3,
+      progressLabel: `${Math.min(nightSessions, 3)}/3 putaran`,
+    },
+    {
+      id: 'curator-25',
+      title: 'Kurator Pribadi',
+      description: 'Mencapai 25 putaran tercatat di perangkat ini.',
+      unlocked: totalPlays >= 25,
+      progressLabel: `${Math.min(totalPlays, 25)}/25 putaran`,
+    },
+  ];
+}
+
+/**
+ * Renders a 9:16 editorial magazine Weekly Listening Snapshot PNG (1080×1920)
+ * ready for Instagram Story / TikTok with clean domain footer `refourx.vercel.app`.
+ */
+export function renderWeeklySnapshotMagazineCard916(options: {
+  snapshot: WeeklyListeningSnapshot;
+  badges: LocalListeningBadge[];
+  listenerName: string;
+}): HTMLCanvasElement {
+  const { snapshot, badges, listenerName } = options;
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  // Editorial matte obsidian base
+  ctx.fillStyle = '#0B0F0C';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle top-right wash
+  const glow = ctx.createRadialGradient(880, 220, 40, 880, 220, 620);
+  glow.addColorStop(0, 'rgba(196, 241, 53, 0.14)');
+  glow.addColorStop(1, 'rgba(11, 15, 12, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Editorial hairline border
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(56, 56, W - 112, H - 112);
+
+  const padX = 96;
+  const contentW = W - padX * 2;
+
+  // Issue Masthead
+  ctx.fillStyle = '#C4F135';
+  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.fillText('ReFourX · WEEKLY LISTENING SNAPSHOT', padX, 138);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  ctx.font = '500 24px "JetBrains Mono", monospace';
+  ctx.fillText(snapshot.weekRangeLabel.toUpperCase(), padX, 178);
+
+  const handle = `@${(listenerName || 'pendengar').toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'pendengar'}`;
+  const handleW = ctx.measureText(handle).width;
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillText(handle, padX + contentW - handleW, 178);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(padX, 210, contentW, 2);
+
+  // Editorial Headline
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 54px system-ui, -apple-system, sans-serif';
+  ctx.fillText(truncateText(ctx, snapshot.moodHeadline, contentW), padX, 294);
+
+  // Big Minutes Metric
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 132px system-ui, -apple-system, sans-serif';
+  ctx.fillText(snapshot.totalMinutes.toLocaleString('id-ID'), padX, 444);
+
+  ctx.fillStyle = '#C4F135';
+  ctx.font = '700 28px "JetBrains Mono", monospace';
+  ctx.fillText(
+    `MENIT PEKAN INI  ·  ${snapshot.totalPlays} PUTARAN  ·  ${snapshot.activeDays}/7 HARI AKTIF`,
+    padX,
+    498
+  );
+
+  // 7-Day Bar Chart Card
+  const chartY = 554;
+  drawRoundedRectPath(ctx, padX, chartY, contentW, 380, 28);
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#C4F135';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillText('RITME 7 HARI TERAKHIR', padX + 36, chartY + 52);
+
+  const barAreaLeft = padX + 44;
+  const barAreaW = contentW - 88;
+  const barBottom = chartY + 298;
+  const barMaxH = 190;
+  const barGap = 24;
+  const barW = (barAreaW - barGap * 6) / 7;
+
+  snapshot.dailyBars.forEach((bar, i) => {
+    const h = bar.plays > 0 ? Math.max(22, Math.round((bar.ratioPct / 100) * barMaxH)) : 12;
+    const x = barAreaLeft + i * (barW + barGap);
+    const y = barBottom - h;
+    drawRoundedRectPath(ctx, x, y, barW, h, 10);
+    ctx.fillStyle = bar.isPeak
+      ? '#C4F135'
+      : bar.plays > 0
+        ? 'rgba(255,255,255,0.48)'
+        : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+
+    ctx.fillStyle = bar.isPeak ? '#C4F135' : 'rgba(255,255,255,0.62)';
+    ctx.font = '600 22px "JetBrains Mono", monospace';
+    const lblW = ctx.measureText(bar.dayLabel).width;
+    ctx.fillText(bar.dayLabel, x + (barW - lblW) / 2, barBottom + 40);
+  });
+
+  // Top Track & Artist Block
+  const featY = 982;
+  drawRoundedRectPath(ctx, padX, featY, contentW, 300, 28);
+  ctx.fillStyle = '#131915';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(196, 241, 53, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#C4F135';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillText('ANTHEM PEKAN INI', padX + 36, featY + 54);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    truncateText(ctx, snapshot.topTrack?.title || 'Belum ada putaran', contentW - 72),
+    padX + 36,
+    featY + 124
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.font = '600 30px system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    truncateText(
+      ctx,
+      `${snapshot.topArtist?.artist || 'ReFourX'} · ${snapshot.topGenre}`,
+      contentW - 72
+    ),
+    padX + 36,
+    featY + 178
+  );
+
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.font = '600 22px "JetBrains Mono", monospace';
+  ctx.fillText(
+    `${snapshot.topTrack?.plays ?? 0}× diputar pekan ini`,
+    padX + 36,
+    featY + 244
+  );
+
+  // Local Achievement Badges Row
+  const unlockedBadges = badges.filter((b) => b.unlocked);
+  const badgeY = 1336;
+  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillText(
+    `LENCANA LOKAL (${unlockedBadges.length}/${badges.length})`,
+    padX,
+    badgeY
+  );
+
+  const shownBadges = (unlockedBadges.length > 0 ? unlockedBadges : badges).slice(0, 2);
+  shownBadges.forEach((b, idx) => {
+    const by = badgeY + 34 + idx * 124;
+    drawRoundedRectPath(ctx, padX, by, contentW, 102, 20);
+    ctx.fillStyle = b.unlocked ? 'rgba(196, 241, 53, 0.08)' : 'rgba(255, 255, 255, 0.03)';
+    ctx.fill();
+    ctx.strokeStyle = b.unlocked ? 'rgba(196, 241, 53, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = b.unlocked ? '#C4F135' : 'rgba(255,255,255,0.75)';
+    ctx.font = '700 28px system-ui, -apple-system, sans-serif';
+    ctx.fillText(b.title, padX + 30, by + 44);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.60)';
+    ctx.font = '500 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText(truncateText(ctx, b.description, contentW - 220), padX + 30, by + 80);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.font = '600 22px "JetBrains Mono", monospace';
+    const progW = ctx.measureText(b.progressLabel).width;
+    ctx.fillText(b.progressLabel, padX + contentW - 30 - progW, by + 58);
+  });
+
+  // Clean Plain Domain Footer
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(padX, 1746, contentW, 2);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.font = '700 26px "JetBrains Mono", monospace';
+  ctx.fillText('ReFourX', padX, 1806);
+
+  const domain = 'refourx.vercel.app';
+  ctx.fillStyle = 'rgba(255,255,255,0.52)';
+  ctx.font = '600 24px "JetBrains Mono", monospace';
+  const domainW = ctx.measureText(domain).width;
+  ctx.fillText(domain, padX + contentW - domainW, 1806);
+
+  return canvas;
+}
+

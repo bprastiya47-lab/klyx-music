@@ -10,37 +10,67 @@ export interface StorageHealth {
   iosWarning: boolean;
 }
 
-export async function checkAndRequestPersistentStorage(): Promise<StorageHealth> {
+export interface DetailedStorageEstimate extends StorageHealth {
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+  usagePercent: number;
+}
+
+export async function getDetailedStorageEstimate(
+  requestPersist = false
+): Promise<DetailedStorageEstimate> {
   let persisted = false;
-  let usageMb = 0;
-  let quotaMb = 0;
+  let usageBytes = 0;
+  let quotaBytes = 0;
+  let supported = false;
 
   try {
     if (typeof navigator !== 'undefined' && navigator.storage) {
+      supported = true;
       if (typeof navigator.storage.persisted === 'function') {
         persisted = await navigator.storage.persisted();
       }
-      if (!persisted && typeof navigator.storage.persist === 'function') {
+      if (requestPersist && !persisted && typeof navigator.storage.persist === 'function') {
         persisted = await navigator.storage.persist();
       }
       if (typeof navigator.storage.estimate === 'function') {
         const est = await navigator.storage.estimate();
-        usageMb = Math.round(((est.usage || 0) / (1024 * 1024)) * 10) / 10;
-        quotaMb = Math.round(((est.quota || 0) / (1024 * 1024)) * 10) / 10;
+        usageBytes = Math.max(0, Number(est.usage || 0));
+        quotaBytes = Math.max(0, Number(est.quota || 0));
       }
     }
   } catch {
     // Graceful fallback on restricted WebViews
   }
 
+  const usageMb = Math.round((usageBytes / (1024 * 1024)) * 10) / 10;
+  const quotaMb = Math.round((quotaBytes / (1024 * 1024)) * 10) / 10;
+  const usagePercent =
+    quotaBytes > 0 ? Math.min(100, Math.round((usageBytes / quotaBytes) * 1000) / 10) : 0;
+
   const isIos =
     typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
   return {
+    supported,
     persisted,
+    usageBytes,
+    quotaBytes,
     usageMb,
     quotaMb,
+    usagePercent,
     iosWarning: isIos && !persisted,
+  };
+}
+
+export async function checkAndRequestPersistentStorage(): Promise<StorageHealth> {
+  const details = await getDetailedStorageEstimate(true);
+  return {
+    persisted: details.persisted,
+    usageMb: details.usageMb,
+    quotaMb: details.quotaMb,
+    iosWarning: details.iosWarning,
   };
 }
 

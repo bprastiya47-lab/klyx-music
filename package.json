@@ -1,7 +1,7 @@
 {
   "name": "klyx-music",
   "private": true,
-  "version": "12.1.0",
+  "version": "13.0.0",
   "description": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
   "main": "electron/main.cjs",
   "type": "module",
@@ -14,18 +14,20 @@
     "build:ico": "node scripts/generate-ico.mjs",
     "apply:brand": "node scripts/apply-brand.mjs",
     "check:brand": "node scripts/check-brand.mjs",
-    "check-brand": "node scripts/check-brand.mjs",
+    "check:arch": "node scripts/check-arch.mjs",
     "android:prepare": "node scripts/patch-android.mjs",
     "android:check": "node scripts/patch-android.mjs --check",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js electron/server.cjs",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:java": "node scripts/run-java-tests.mjs",
     "test:corpus": "node scripts/test-corpus.mjs",
     "test:lyrics-coverage": "node scripts/test-lyrics-coverage.mjs",
     "security:smoke": "tsx scripts/security-smoke.mjs",
-    "electron:build": "npm run build:brand && npm run build && npm run build:server && electron-builder --win nsis zip --publish never"
+    "electron:build": "npm run build:brand && npm run build && npm run build:server && electron-builder --win nsis zip --publish never",
+    "electron:build:linux": "npm run build:brand && npm run build && npm run build:server && electron-builder --linux AppImage deb rpm --publish never"
   },
   "build": {
     "appId": "id.my.ohternyatapedia.takt",
@@ -46,10 +48,13 @@
       "dist/**/*",
       "electron/**/*",
       "build/icon.ico",
+      "build/ytdlp.sha256",
+      "public/pwa-512x512.png",
       "package.json"
     ],
     "asarUnpack": [
-      "resources/bin/**/*"
+      "resources/bin/**/*",
+      "build/ytdlp.sha256"
     ],
     "win": {
       "target": [
@@ -77,6 +82,36 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "artifactName": "ReFourX-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "AudioVideo;Audio;Player;",
+      "icon": "public/pwa-512x512.png",
+      "desktop": {
+        "Name": "ReFourX Music",
+        "Comment": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
+        "Categories": "AudioVideo;Audio;Player;"
+      },
+      "artifactName": "ReFourX-${version}-${arch}.${ext}"
     }
   },
   "dependencies": {
@@ -87,7 +122,6 @@
     "dotenv": "^17.2.3",
     "express": "5.3.0",
     "express-rate-limit": "^8.7.5",
-    "fake-indexeddb": "^6.2.9",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
@@ -105,6 +139,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

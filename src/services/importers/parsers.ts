@@ -863,8 +863,156 @@ export function parseImportFile(
     return parseM3uPlaylist(rawText, fileName, byteLength);
   }
   const firstLine = trimmed.split(/\r?\n/, 1)[0] || '';
-  if (/track\s*name|artist\s*name/i.test(firstLine)) {
+  if (/track\s*name|artist\s*name|song\s*name|title\s*[,;\t]/i.test(firstLine)) {
     return parseExportifyCsv(rawText, fileName, byteLength);
   }
   return parseFreeTextPlaylist(rawText, defaultNameFromFile(fileName, 'Impor Berkas'), byteLength);
+}
+
+/**
+ * Explicit alias for `.m3u8` / `.m3u` playlist imports (UTF-8 extended M3U8).
+ */
+export function parseM3u8Playlist(
+  rawText: string,
+  fileName = 'playlist.m3u8',
+  byteLength?: number
+): ParseImportFileResult {
+  const res = parseM3uPlaylist(rawText, fileName, byteLength);
+  if (res.ok && res.playlists.length > 0 && fileName.toLowerCase().endsWith('.m3u8')) {
+    res.playlists[0].originLabel = 'Diimpor dari berkas M3U8';
+  }
+  return res;
+}
+
+/**
+ * Explicit alias for generic `.csv` playlist imports (Exportify, Apple Music, Deezer, YouTube Music).
+ */
+export const parseCsvPlaylist = parseExportifyCsv;
+
+export type PublicPlaylistPlatform = 'apple_music' | 'youtube_music' | 'deezer' | 'spotify';
+
+export interface ParsedPublicPlaylistLink {
+  platform: PublicPlaylistPlatform;
+  resourceType: 'playlist' | 'album' | 'track' | 'station';
+  id: string;
+  country?: string;
+  slug?: string;
+  canonicalUrl: string;
+  label: string;
+}
+
+/**
+ * Parses public share links from Apple Music, YouTube Music, Deezer, and Spotify
+ * safely without network calls or unsafe regexes.
+ */
+export function parsePublicPlaylistUrl(rawUrl: string): ParsedPublicPlaylistLink | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.username || parsed.password) return null;
+
+    const host = parsed.hostname.toLowerCase();
+    const segments = parsed.pathname.split('/').filter(Boolean);
+
+    // 1. Apple Music (https://music.apple.com/{country}/playlist/{slug}/{pl.xxx} | /album/{slug}/{id})
+    if (host === 'music.apple.com' || host === 'itunes.apple.com') {
+      const country = segments[0] && /^[a-z]{2}$/i.test(segments[0]) ? segments[0].toLowerCase() : 'id';
+      const offset = /^[a-z]{2}$/i.test(segments[0] || '') ? 1 : 0;
+      const typeSeg = (segments[offset] || '').toLowerCase();
+      if (typeSeg === 'playlist' || typeSeg === 'album' || typeSeg === 'station') {
+        const lastSeg = segments[segments.length - 1] || '';
+        const slug = segments.length > offset + 2 ? decodeURIComponent(segments[offset + 1]) : undefined;
+        if (/^(pl\.[A-Za-z0-9._-]+|ra\.[A-Za-z0-9._-]+|\d{4,20})$/.test(lastSeg)) {
+          return {
+            platform: 'apple_music',
+            resourceType: typeSeg,
+            id: lastSeg,
+            country,
+            slug,
+            canonicalUrl: `https://music.apple.com/${country}/${typeSeg}/${slug ? `${encodeURIComponent(slug)}/` : ''}${lastSeg}`,
+            label: `Apple Music (${typeSeg})`,
+          };
+        }
+      }
+      return null;
+    }
+
+    // 2. YouTube Music & YouTube (https://music.youtube.com/playlist?list=... | watch?v=...)
+    if (
+      host === 'music.youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtu.be'
+    ) {
+      const listId = parsed.searchParams.get('list')?.trim() || '';
+      if (listId && /^[A-Za-z0-9_-]{10,120}$/.test(listId)) {
+        return {
+          platform: 'youtube_music',
+          resourceType: 'playlist',
+          id: listId,
+          canonicalUrl: `https://music.youtube.com/playlist?list=${encodeURIComponent(listId)}`,
+          label: host === 'music.youtube.com' ? 'YouTube Music (playlist)' : 'YouTube (playlist)',
+        };
+      }
+      const vid =
+        host === 'youtu.be'
+          ? (segments[0] || '').trim()
+          : (parsed.searchParams.get('v') || '').trim();
+      if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+        return {
+          platform: 'youtube_music',
+          resourceType: 'track',
+          id: vid,
+          canonicalUrl: `https://music.youtube.com/watch?v=${vid}`,
+          label: host === 'music.youtube.com' ? 'YouTube Music (track)' : 'YouTube (track)',
+        };
+      }
+      return null;
+    }
+
+    // 3. Deezer (https://www.deezer.com/{lang?}/playlist/{id} | /album/{id} | /track/{id})
+    if (host === 'deezer.com' || host === 'www.deezer.com') {
+      const offset = /^[a-z]{2}$/i.test(segments[0] || '') ? 1 : 0;
+      const typeSeg = (segments[offset] || '').toLowerCase();
+      const idSeg = (segments[offset + 1] || '').trim();
+      if (
+        (typeSeg === 'playlist' || typeSeg === 'album' || typeSeg === 'track') &&
+        /^\d{3,20}$/.test(idSeg)
+      ) {
+        return {
+          platform: 'deezer',
+          resourceType: typeSeg,
+          id: idSeg,
+          canonicalUrl: `https://www.deezer.com/${typeSeg}/${idSeg}`,
+          label: `Deezer (${typeSeg})`,
+        };
+      }
+      return null;
+    }
+
+    // 4. Spotify (https://open.spotify.com/playlist|album|track/{id})
+    if (host === 'open.spotify.com') {
+      const offset = segments[0]?.startsWith('intl-') ? 1 : 0;
+      const typeSeg = (segments[offset] || '').toLowerCase();
+      const idSeg = (segments[offset + 1] || '').trim();
+      if (
+        (typeSeg === 'playlist' || typeSeg === 'album' || typeSeg === 'track') &&
+        /^[A-Za-z0-9]{15,32}$/.test(idSeg)
+      ) {
+        return {
+          platform: 'spotify',
+          resourceType: typeSeg,
+          id: idSeg,
+          canonicalUrl: `https://open.spotify.com/${typeSeg}/${idSeg}`,
+          label: `Spotify (${typeSeg})`,
+        };
+      }
+      return null;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }

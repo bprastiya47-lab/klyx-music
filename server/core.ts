@@ -1,4 +1,6 @@
+import express from 'express';
 import type { Express, Request, Response, NextFunction } from 'express';
+import zlib from 'node:zlib';
 import {
   createRateLimitStore,
   getTrustedClientIp,
@@ -18,10 +20,80 @@ import { registerStreamRoutes } from './routes/streamRoutes';
 
 export { serverQuotaGuard, type NormalizedServerTrack };
 
-export const MAX_JSON_PAYLOAD_BYTES = 50 * 1024; // 50 KB strict JSON payload guard
+export const MAX_JSON_PAYLOAD_BYTES = 100 * 1024; // 100 KB strict JSON payload guard
+const MIN_COMPRESS_BYTES = 1024;
 
 /**
- * Registers all KLYX API routes on the given Express app (shared by server.ts, server/desktop.ts & api/index.ts).
+ * Lightweight built-in Brotli/Gzip response compression middleware for JSON & text payloads.
+ * Skips streaming media, already-encoded bodies, and tiny (<1KB) responses.
+ */
+function createResponseCompressionMiddleware() {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
+    const useBrotli = /\bbr\b/.test(acceptEncoding);
+    const useGzip = !useBrotli && /\bgzip\b/.test(acceptEncoding);
+    if ((!useBrotli && !useGzip) || req.path.startsWith('/api/media-proxy')) {
+      next();
+      return;
+    }
+
+    const origSend = res.send.bind(res);
+    res.send = ((body?: unknown): Response => {
+      if (res.headersSent || res.getHeader('Content-Encoding')) {
+        return origSend(body as Parameters<typeof origSend>[0]);
+      }
+
+      const contentType = String(res.getHeader('Content-Type') || '').toLowerCase();
+      const isCompressible =
+        !contentType ||
+        contentType.includes('application/json') ||
+        contentType.includes('text/') ||
+        contentType.includes('application/javascript') ||
+        contentType.includes('application/xml');
+      if (!isCompressible) {
+        return origSend(body as Parameters<typeof origSend>[0]);
+      }
+
+      let rawBuf: Buffer | null = null;
+      if (typeof body === 'string') {
+        rawBuf = Buffer.from(body, 'utf8');
+      } else if (Buffer.isBuffer(body)) {
+        rawBuf = body;
+      } else if (body && typeof body === 'object') {
+        rawBuf = Buffer.from(JSON.stringify(body), 'utf8');
+        if (!contentType) {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        }
+      }
+
+      if (!rawBuf || rawBuf.byteLength < MIN_COMPRESS_BYTES) {
+        return origSend(body as Parameters<typeof origSend>[0]);
+      }
+
+      try {
+        const compressed = useBrotli
+          ? zlib.brotliCompressSync(rawBuf, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+            })
+          : zlib.gzipSync(rawBuf, { level: 6 });
+        res.setHeader('Content-Encoding', useBrotli ? 'br' : 'gzip');
+        const prevVary = String(res.getHeader('Vary') || '');
+        if (!prevVary.toLowerCase().includes('accept-encoding')) {
+          res.setHeader('Vary', prevVary ? `${prevVary}, Accept-Encoding` : 'Accept-Encoding');
+        }
+        res.setHeader('Content-Length', String(compressed.byteLength));
+        return origSend(compressed);
+      } catch {
+        return origSend(body as Parameters<typeof origSend>[0]);
+      }
+    }) as Response['send'];
+
+    next();
+  };
+}
+
+/**
+ * Registers all KLYX / ReFourX API routes on the given Express app (shared by server.ts, server/desktop.ts & api/index.ts).
  */
 export function registerApiRoutes(app: Express): void {
   const rlStore = createRateLimitStore();
@@ -41,13 +113,14 @@ export function registerApiRoutes(app: Express): void {
   };
 
   app.disable('x-powered-by');
+  app.use(createResponseCompressionMiddleware());
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'microphone=(self), camera=(self), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
 
-    // Strict CORS policy locked to official KLYX origins
+    // Strict CORS policy locked to official KLYX / ReFourX origins
     const originHeader = req.headers.origin;
     if (originHeader) {
       const allowedOrigin = resolveAllowedCorsOrigin(req);
@@ -70,14 +143,15 @@ export function registerApiRoutes(app: Express): void {
       }
     }
 
-    // Strict < 50KB JSON Payload Guard -> HTTP 413 Payload Too Large
+    // Strict <= 100KB JSON Payload Guard -> HTTP 413 Payload Too Large
+    // (Audio fingerprint upload route explicitly manages its own bounded limit)
     const contentType = String(req.headers['content-type'] || '').toLowerCase();
     const isJsonPayload = contentType.includes('application/json');
-    if (isJsonPayload) {
+    if (isJsonPayload && req.path !== '/api/recognize/audio') {
       const contentLength = Number(req.headers['content-length'] || 0);
       if (Number.isFinite(contentLength) && contentLength >= MAX_JSON_PAYLOAD_BYTES) {
         res.status(413).json({
-          error: 'Payload JSON melebihi batas maksimum 50KB.',
+          error: 'Payload JSON melebihi batas maksimum 100KB.',
           code: 'PAYLOAD_TOO_LARGE',
           maxBytes: MAX_JSON_PAYLOAD_BYTES,
         });
@@ -145,7 +219,27 @@ export function registerApiRoutes(app: Express): void {
     next();
   });
 
-  // Observability health endpoint: reports server status, uptime, latency & memory/quota snapshot
+  // Express 5 global JSON parser capped at 100KB (exempting audio fingerprint route)
+  const json100k = express.json({ limit: '100kb' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/recognize/audio') {
+      next();
+      return;
+    }
+    json100k(req, res, (err) => {
+      if (err) {
+        const status = (err as { status?: number }).status === 413 ? 413 : 400;
+        res.status(status).json({
+          error: status === 413 ? 'Payload JSON melebihi batas maksimum 100KB.' : 'Format JSON tidak valid.',
+          code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON',
+        });
+        return;
+      }
+      next();
+    });
+  });
+
+  // Lightweight observability health endpoint: NEVER exposes any secret environment variables
   app.get('/api/health', (_req: Request, res: Response) => {
     const startNs = process.hrtime.bigint();
     const mem = process.memoryUsage();

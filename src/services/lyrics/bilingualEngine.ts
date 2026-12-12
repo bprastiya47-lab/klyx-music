@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { translateLyricLine } from '../lyricsAndChords';
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 import type { LyricLine } from './types';
 
 /**
@@ -17,8 +18,25 @@ export interface BilingualLyricLine {
   time: number;
   original: string;
   romanized: string | null;
+  /** Optional alias for romanized/phonetic reading (Romaji / Hangul / Pinyin) */
+  pronunciation?: string | null;
   translation: string | null;
   script: DetectedLyricScript;
+}
+
+export function getPronunciationScriptLabel(script: DetectedLyricScript): string {
+  switch (script) {
+    case 'ja':
+      return 'Romaji';
+    case 'ko':
+      return 'Hangul Romanization';
+    case 'zh':
+      return 'Pinyin';
+    case 'ar':
+      return 'Transliterasi';
+    default:
+      return 'Cara Baca';
+  }
 }
 
 export interface BilingualOptions {
@@ -83,6 +101,14 @@ const ARABIC_MAP: Record<string, string> = {
   ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: 'w', ي: 'y', ى: 'a', ة: 'h',
 };
 
+const JAPANESE_KANJI_READINGS: Record<string, string> = {
+  愛: 'ai', 恋: 'koi', 心: 'kokoro', 夢: 'yume', 星: 'hoshi', 夜: 'yoru', 空: 'sora',
+  海: 'umi', 風: 'kaze', 雨: 'ame', 花: 'hana', 光: 'hikari', 涙: 'namida', 声: 'koe',
+  君: 'kimi', 僕: 'boku', 私: 'watashi', 人: 'hito', 時: 'toki', 今: 'ima', 明日: 'ashita',
+  世界: 'sekai', 未来: 'mirai', 記憶: 'kioku', 笑顔: 'egao', 言葉: 'kotoba', 永遠: 'eien',
+  一人: 'hitori', 二人: 'futari', 好き: 'suki', 大好き: 'daisuki',
+};
+
 const MANDARIN_PINYIN_MAP: Record<string, string> = {
   我: 'wǒ', 你: 'nǐ', 他: 'tā', 她: 'tā', 们: 'men', 的: 'de', 是: 'shì', 不: 'bù',
   在: 'zài', 有: 'yǒu', 爱: 'ài', 心: 'xīn', 梦: 'mèng', 夜: 'yè', 星: 'xīng', 月: 'yuè',
@@ -93,6 +119,10 @@ const MANDARIN_PINYIN_MAP: Record<string, string> = {
   一: 'yī', 起: 'qǐ', 走: 'zǒu', 吧: 'ba', 了: 'le', 吗: 'ma', 好: 'hǎo', 美: 'měi',
   丽: 'lì', 黑: 'hēi', 白: 'bái', 蓝: 'lán', 红: 'hóng', 听: 'tīng', 看: 'kàn', 忘: 'wàng',
   记: 'jì', 给: 'gěi', 会: 'huì', 要: 'yào', 能: 'néng', 就: 'jiù', 都: 'dōu', 和: 'hé',
+  这: 'zhè', 那: 'nà', 什: 'shén', 么: 'me', 为: 'wèi', 谁: 'shuí', 眼: 'yǎn', 睛: 'jīng',
+  手: 'shǒu', 抱: 'bào', 暖: 'nuǎn', 冷: 'lěng', 晚: 'wǎn', 安: 'ān', 晴: 'qíng', 阳: 'yáng',
+  孤: 'gū', 单: 'dān', 幸: 'xìng', 福: 'fú', 快: 'kuài', 乐: 'lè', 伤: 'shāng', 离: 'lí',
+  别: 'bié', 陪: 'péi', 伴: 'bàn', 愿: 'yuàn', 意: 'yì', 错: 'cuò', 过: 'guò', 懂: 'dǒng',
 };
 
 export function romanizeMandarinPinyin(text: string): string {
@@ -131,7 +161,14 @@ function katakanaToHiragana(input: string): string {
 }
 
 export function romanizeJapaneseKana(text: string): string {
-  const hira = katakanaToHiragana(text);
+  let prepped = text;
+  // Replace multi-char & single-char common lyric kanji with Hepburn readings
+  for (const [kanji, reading] of Object.entries(JAPANESE_KANJI_READINGS)) {
+    if (prepped.includes(kanji)) {
+      prepped = prepped.split(kanji).join(` ${reading} `);
+    }
+  }
+  const hira = katakanaToHiragana(prepped);
   let out = '';
   let geminate = false;
   for (let i = 0; i < hira.length; i++) {
@@ -316,19 +353,17 @@ export function lookupLyricWordMeaning(
 }
 
 export function loadVocabDeck(): VocabFlashcard[] {
-  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-    try {
-      const raw = localStorage.getItem(VOCAB_DECK_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as VocabFlashcard[];
-        if (Array.isArray(parsed)) {
-          memoryVocabDeck = parsed;
-          return [...parsed];
-        }
+  try {
+    const raw = readSafeStorage(VOCAB_DECK_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as VocabFlashcard[];
+      if (Array.isArray(parsed)) {
+        memoryVocabDeck = parsed;
+        return [...parsed];
       }
-    } catch {
-      // Fall through to memory deck
     }
+  } catch {
+    // Fall through to memory deck
   }
   return [...memoryVocabDeck];
 }
@@ -336,13 +371,7 @@ export function loadVocabDeck(): VocabFlashcard[] {
 function persistVocabDeck(deck: VocabFlashcard[]): VocabFlashcard[] {
   const trimmed = deck.slice(0, 200);
   memoryVocabDeck = [...trimmed];
-  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-    try {
-      localStorage.setItem(VOCAB_DECK_STORAGE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // Ignore storage quota / restricted environment errors
-    }
-  }
+  writeSafeStorage(VOCAB_DECK_STORAGE_KEY, JSON.stringify(trimmed));
   return trimmed;
 }
 

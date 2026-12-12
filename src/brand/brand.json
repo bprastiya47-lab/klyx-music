@@ -32,6 +32,29 @@
     "defaultOAuthScheme": "takt",
     "acceptedSchemes": ["takt", "klyx", "refourx"]
   },
+  "socialLinks": {
+    "youtube": {
+      "label": "YouTube",
+      "action": "Subscribe",
+      "handle": "@ohternyata",
+      "url": "https://www.youtube.com/@ohternyata",
+      "description": "Demo fitur baru, rangkuman rilis, dan panduan ReFourX Studio."
+    },
+    "tiktok": {
+      "label": "TikTok",
+      "action": "Follow",
+      "handle": "@ohternyata",
+      "url": "https://www.tiktok.com/@ohternyata",
+      "description": "Trik audio singkat, klip lirik estetik, dan pembaruan harian."
+    },
+    "instagram": {
+      "label": "Instagram",
+      "action": "Follow",
+      "handle": "@ohternyata",
+      "url": "https://www.instagram.com/ohternyata",
+      "description": "Pengumuman versi, desain editorial, dan komunitas pendengar."
+    }
+  },
   "internal": {
     "appId": "id.my.ohternyatapedia.takt",
     "legacyProductName": "TAKT",

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * ReFourX Brand Display Guard (v10).
- * Fails with exit code 1 if any user-facing display string still says "TAKT" or "KLYX"
- * outside the explicit allowlist of internal identifiers, keys, schemes, URLs,
- * CSS custom properties, comments, and historical records.
+ * ReFourX Brand Display Guard (v13).
+ * Fails with exit code 1 if any user-facing display string in UI components or
+ * active user documentation still says "TAKT" or "KLYX" outside the explicit
+ * allowlist of internal identifiers, keys, schemes, URLs, CSS custom properties,
+ * code comments, and historical records.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +22,14 @@ const TARGET_FILES = [
   'src/utils/appPreferences.ts',
   'src/services/studioRenderer.ts',
   'src/services/studioVideoEngine.ts',
+  'README.md',
+  'CONTRIBUTING.md',
+  'docs/BRAND.md',
+  'docs/FEATURES.md',
+  'docs/READ_ME_FIRST.md',
+  'docs/THREAT_MODEL.md',
+  'docs/AUDIT.md',
+  'docs/QA_MANUAL.md',
 ];
 
 function collectTsxFiles(relDir) {
@@ -52,6 +61,7 @@ const ALLOWLIST_LINE_PATTERNS = [
   /id\.my\.ohternyatapedia\.takt/,
   /com\.klyx\.music/,
   /refourx\.vercel\.app/,
+  /takt-music\.vercel\.app/,
   /github\.com\/[^\s]*(takt|klyx)-music/,
   /bprastiya47-lab\/(takt|klyx)-music/,
   /(takt|klyx|refourx):\/\//,
@@ -60,13 +70,16 @@ const ALLOWLIST_LINE_PATTERNS = [
   /(takt|klyx|refourx)-[a-z0-9-]+/i,
   /--(takt|klyx|refourx)-[a-z0-9-]+/i,
   /\.klyx\b/i,
-  /TaktLogo|TaktBeatMark|TaktListenModal|TaktStudioModal|TaktPlayer|TaktVault|TaktPlayback/,
-  /KlyxLogo|KlyxMark|KlyxGlyph|KlyxWordmark|KlyxStudio|KlyxCam|KlyxListen|KlyxConnect|KlyxBlend|KlyxIntro|KlyxChime/,
+  /TaktLogo|TaktBeatMark|TaktListenModal|TaktStudioModal|TaktPlayer|TaktVault|TaktPlayback|TaktBoost|TaktStream|TaktNative/,
+  /KlyxLogo|KlyxMark|KlyxGlyph|KlyxWordmark|KlyxStudio|KlyxCam|KlyxListen|KlyxConnect|KlyxBlend|KlyxIntro|KlyxChime|KlyxAudio|KlyxBoost/,
   /TAKT_HUB_ICONS|TAKT_EQ_|TAKT_STUDIO_|TAKT_API_BASE|REFOURX_API_BASE|TAKT_APP_VERSION|TAKT_DISCORD/,
   /KLYX_ACCENT_HEX|KLYX_WHITE_HEX|KLYX_PITCH_BG_HEX|KLYX_/,
   /sebelumnya tampil sebagai/i,
   /sebelumnya bernama tampilan/i,
-  /sebelumnya KLYX/i,
+  /sebelumnya (TAKT|KLYX)/i,
+  /historis|legacy|migrasi|rename|diganti dari|bermigrasi dari|daftar putih|kebocoran/i,
+  /%APPDATA%\\TAKT/,
+  /Ohternyatapedia\.TAKT/,
   /console\.(error|warn|log)\('\[(TAKT|KLYX)/,
   /data-(takt|klyx)/,
   /fileName\s*=|download\s*=.*(takt|klyx)/i,
@@ -75,6 +88,7 @@ const ALLOWLIST_LINE_PATTERNS = [
 
 function stripIdentifierTokens(line) {
   return line
+    .replace(/`[^`]+`/g, '')
     .replace(/<\/?(Takt|Klyx)[A-Za-z0-9_]*\b/g, '')
     .replace(/\b[A-Za-z0-9_]*(Takt|Klyx)[A-Za-z0-9_]*\b/g, '')
     .replace(/\b[A-Z0-9_]*(TAKT|KLYX)[A-Z0-9_]*\b/g, (m) =>
@@ -128,7 +142,7 @@ export function runBrandCheck(rootDir = ROOT) {
     });
   }
 
-  // Ensure brand.json exists and has required ReFourX fields & frozen internal appId
+  // Ensure brand.json exists and has required ReFourX fields, socialLinks & frozen internal appId
   const brandJsonPath = path.join(rootDir, 'src', 'brand', 'brand.json');
   if (!fs.existsSync(brandJsonPath)) {
     violations.push({ file: 'src/brand/brand.json', line: 1, text: 'Missing brand.json' });
@@ -155,6 +169,15 @@ export function runBrandCheck(rootDir = ROOT) {
         text: `Invalid productionOrigin: expected https://refourx.vercel.app, got ${brand.internal?.productionOrigin}`,
       });
     }
+    for (const key of ['youtube', 'tiktok', 'instagram']) {
+      if (!brand.socialLinks?.[key]?.url) {
+        violations.push({
+          file: 'src/brand/brand.json',
+          line: 35,
+          text: `Missing socialLinks.${key}.url in brand.json`,
+        });
+      }
+    }
   }
 
   return violations;
@@ -172,5 +195,5 @@ if (isDirectRun) {
     }
     process.exit(1);
   }
-  console.log('[check-brand] PASS: ReFourX brand verified with zero legacy TAKT/KLYX display strings.');
+  console.log('[check-brand] PASS: ReFourX brand verified across UI & user docs with zero legacy display leaks.');
 }

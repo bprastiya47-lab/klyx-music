@@ -2,7 +2,8 @@
  * TAKT Local Wrapped Store (Schema v1 — 100% on-device, zero telemetry).
  * A play counts ONLY when playedMs >= 30_000 OR playedMs >= durationMs * 0.5.
  */
-
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../utils/safeStorage';
+import { shouldRecordListeningActivity } from './social/dmAndStreak';
 import { detectStrictVibeProfile } from '../utils/musicPsychology';
 
 export const WRAPPED_SCHEMA_VERSION = 1;
@@ -128,7 +129,7 @@ export function isQualifyingPlay(playedMs: number, durationMs: number): boolean 
 
 export function loadWrappedEvents(): ListenEvent[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readSafeStorage(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as { schemaVersion?: number; events?: ListenEvent[] };
     return Array.isArray(parsed.events) ? parsed.events : [];
@@ -138,6 +139,9 @@ export function loadWrappedEvents(): ListenEvent[] {
 }
 
 export function recordWrappedEvent(event: Omit<ListenEvent, 'id'>): boolean {
+  if (!shouldRecordListeningActivity()) {
+    return false;
+  }
   if (!isQualifyingPlay(event.playedMs, event.durationMs)) {
     return false;
   }
@@ -148,23 +152,15 @@ export function recordWrappedEvent(event: Omit<ListenEvent, 'id'>): boolean {
   });
   // Retain up to 5,000 recent qualifying plays locally
   const trimmed = list.slice(-5000);
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ schemaVersion: WRAPPED_SCHEMA_VERSION, events: trimmed })
-    );
-  } catch {
-    // Ignore storage quota
-  }
+  writeSafeStorage(
+    STORAGE_KEY,
+    JSON.stringify({ schemaVersion: WRAPPED_SCHEMA_VERSION, events: trimmed })
+  );
   return true;
 }
 
 export function clearWrappedEvents(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Ignore
-  }
+  removeSafeStorage(STORAGE_KEY);
 }
 
 export function computeWrappedSummary(

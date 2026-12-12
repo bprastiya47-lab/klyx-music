@@ -1,4 +1,5 @@
 import type { LyricsData } from '../types/music';
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 /**
  * TAKT v4.3 — Word-by-Word Karaoke Lyrics, Translation, Romanization,
@@ -38,6 +39,22 @@ export interface GuitarChordDiagram {
   fingers: readonly number[]; // 0 = none/open, 1=index, 2=middle, 3=ring, 4=pinky
   baseFret: number;
   barre?: { fret: number; fromString: number; toString: number };
+}
+
+export interface UkuleleChordDiagram {
+  name: string;
+  frets: readonly number[]; // 4 strings G-C-E-A: -1 muted, 0 open, 1..N fret
+  fingers: readonly number[]; // 0 = none/open, 1..4
+  baseFret: number;
+  barre?: { fret: number; fromString: number; toString: number };
+}
+
+export interface TrackKeyBpmInfo {
+  rootKey: string;
+  scale: 'major' | 'minor';
+  bpm: number;
+  progression: readonly string[];
+  recommendedCapo: number;
 }
 
 const CHROMATIC_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
@@ -237,6 +254,11 @@ function transposeRoot(root: string, semitones: number): string {
   return CHROMATIC_SHARP[nextIdx];
 }
 
+export function clampTransposeSemitones(semitones: number): number {
+  if (!Number.isFinite(semitones)) return 0;
+  return Math.max(-6, Math.min(6, Math.round(semitones)));
+}
+
 /**
  * Transposes any guitar/piano/ukulele chord (including slash chords like C#m7/G#) by semitones.
  */
@@ -259,6 +281,49 @@ export function transposeChord(chord: string, semitones: number): string {
 
 export function computeCapoFret(transposeSemitones: number): number {
   return (12 - (((transposeSemitones % 12) + 12) % 12)) % 12;
+}
+
+/**
+ * Given sounding chords and a Capo fret (0..7), computes the easier physical open chord shapes to finger.
+ */
+export function computeCapoChords(chords: readonly string[], capoFret: number): string[] {
+  const safeCapo = Math.max(0, Math.min(7, Math.round(capoFret || 0)));
+  if (safeCapo === 0) return [...chords];
+  return chords.map((ch) => transposeChord(ch, -safeCapo));
+}
+
+/**
+ * Estimates deterministic root key, scale, BPM, and chord progression from track metadata & lyric cadence.
+ */
+export function detectTrackKeyAndBpm(
+  trackSeed: string,
+  lines?: ReadonlyArray<{ startSec?: number; time?: number; text?: string }>,
+  durationSec = 180
+): TrackKeyBpmInfo {
+  const seedHash = hashString(trackSeed || 'refourx');
+  const progression = PROGRESSION_BANK[seedHash % PROGRESSION_BANK.length];
+  const firstChord = progression[0] || 'C';
+  const isMinor = /m(?!aj)/i.test(firstChord);
+  const rootKey = firstChord.replace(/m(?!aj).*$/i, '') || 'C';
+
+  // Estimate BPM from lyric line density when available, otherwise deterministic musical range (76..138 BPM)
+  let bpm = 78 + (seedHash % 58);
+  if (lines && lines.length >= 6 && durationSec > 30) {
+    const lineRate = lines.length / (durationSec / 60); // lines per minute
+    const estimated = Math.round(Math.max(68, Math.min(156, lineRate * 5.2)));
+    bpm = Math.round(estimated * 0.6 + bpm * 0.4);
+  }
+
+  const sharpKey = /[#b]/.test(firstChord);
+  const recommendedCapo = sharpKey ? 1 : 0;
+
+  return {
+    rootKey,
+    scale: isMinor ? 'minor' : 'major',
+    bpm,
+    progression,
+    recommendedCapo,
+  };
 }
 
 /** Basic guitar fret fingerings (-1 = muted, 0 = open, 1..N = fret) */
@@ -366,6 +431,57 @@ export function getGuitarChordDiagram(chordName: string): GuitarChordDiagram {
   const isMinor = /^m(?!aj)/i.test(suffix);
   const triadKey = isMinor ? `${normalizedRoot}m` : normalizedRoot;
   const fallback = GUITAR_CHORD_DETAILS[triadKey] || GUITAR_CHORD_DETAILS.C;
+  return { name: clean, ...fallback };
+}
+
+const UKULELE_CHORD_DETAILS: Readonly<Record<string, Omit<UkuleleChordDiagram, 'name'>>> = {
+  C: { frets: [0, 0, 0, 3], fingers: [0, 0, 0, 3], baseFret: 1 },
+  G: { frets: [0, 2, 3, 2], fingers: [0, 1, 3, 2], baseFret: 1 },
+  D: { frets: [2, 2, 2, 0], fingers: [1, 2, 3, 0], baseFret: 1 },
+  Am: { frets: [2, 0, 0, 0], fingers: [2, 0, 0, 0], baseFret: 1 },
+  Em: { frets: [0, 4, 3, 2], fingers: [0, 3, 2, 1], baseFret: 1 },
+  F: { frets: [2, 0, 1, 0], fingers: [2, 0, 1, 0], baseFret: 1 },
+  Dm: { frets: [2, 2, 1, 0], fingers: [2, 3, 1, 0], baseFret: 1 },
+  E: { frets: [1, 4, 0, 2], fingers: [1, 4, 0, 2], baseFret: 1 },
+  A: { frets: [2, 1, 0, 0], fingers: [2, 1, 0, 0], baseFret: 1 },
+  Bm: { frets: [4, 2, 2, 2], fingers: [3, 1, 1, 1], baseFret: 2, barre: { fret: 2, fromString: 1, toString: 3 } },
+  'F#m': { frets: [2, 1, 2, 0], fingers: [2, 1, 3, 0], baseFret: 1 },
+  'C#m': { frets: [6, 4, 4, 4], fingers: [3, 1, 1, 1], baseFret: 4, barre: { fret: 4, fromString: 1, toString: 3 } },
+  B: { frets: [4, 3, 2, 2], fingers: [3, 2, 1, 1], baseFret: 2, barre: { fret: 2, fromString: 2, toString: 3 } },
+  B7: { frets: [2, 3, 2, 2], fingers: [1, 2, 1, 1], baseFret: 2, barre: { fret: 2, fromString: 0, toString: 3 } },
+  G7: { frets: [0, 2, 1, 2], fingers: [0, 2, 1, 3], baseFret: 1 },
+  C7: { frets: [0, 0, 0, 1], fingers: [0, 0, 0, 1], baseFret: 1 },
+  D7: { frets: [2, 2, 2, 3], fingers: [1, 1, 1, 2], baseFret: 1 },
+  E7: { frets: [1, 2, 0, 2], fingers: [1, 2, 0, 3], baseFret: 1 },
+  A7: { frets: [0, 1, 0, 0], fingers: [0, 1, 0, 0], baseFret: 1 },
+  Am7: { frets: [0, 0, 0, 0], fingers: [0, 0, 0, 0], baseFret: 1 },
+  Cm: { frets: [0, 3, 3, 3], fingers: [0, 1, 2, 3], baseFret: 1 },
+  Gm: { frets: [0, 2, 3, 1], fingers: [0, 2, 3, 1], baseFret: 1 },
+  Fm: { frets: [1, 0, 1, 3], fingers: [1, 0, 2, 4], baseFret: 1 },
+  'C#': { frets: [1, 1, 1, 4], fingers: [1, 1, 1, 4], baseFret: 1, barre: { fret: 1, fromString: 0, toString: 2 } },
+  'D#': { frets: [0, 3, 3, 1], fingers: [0, 2, 3, 1], baseFret: 1 },
+  'F#': { frets: [3, 1, 2, 1], fingers: [3, 1, 2, 1], baseFret: 1, barre: { fret: 1, fromString: 1, toString: 3 } },
+  'G#': { frets: [5, 3, 4, 3], fingers: [3, 1, 2, 1], baseFret: 3, barre: { fret: 3, fromString: 1, toString: 3 } },
+  'A#': { frets: [3, 2, 1, 1], fingers: [3, 2, 1, 1], baseFret: 1, barre: { fret: 1, fromString: 2, toString: 3 } },
+};
+
+/**
+ * Resolves a 4-string Ukulele (G-C-E-A) SVG fingering diagram for any chord name.
+ */
+export function getUkuleleChordDiagram(chordName: string): UkuleleChordDiagram {
+  const clean = chordName.trim();
+  const baseChord = clean.split('/')[0];
+  const m = baseChord.match(/^([A-G][#b]?)(.*)$/);
+  const normalizedRoot = m ? (FLAT_TO_SHARP[m[1]] || m[1]) : baseChord;
+  const suffix = m ? m[2] : '';
+  const lookupKey = `${normalizedRoot}${suffix}`;
+
+  const exact = UKULELE_CHORD_DETAILS[lookupKey];
+  if (exact) return { name: clean, ...exact };
+
+  const isMinor = /^m(?!aj)/i.test(suffix);
+  const triadKey = isMinor ? `${normalizedRoot}m` : normalizedRoot;
+  const fallback = UKULELE_CHORD_DETAILS[triadKey] || UKULELE_CHORD_DETAILS.C;
   return { name: clean, ...fallback };
 }
 
@@ -540,10 +656,7 @@ let memoryMoments: TimedMoment[] = [];
 
 export function loadTimedMoments(): TimedMoment[] {
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
-      return [...memoryMoments];
-    }
-    const raw = localStorage.getItem(MOMENTS_KEY);
+    const raw = readSafeStorage(MOMENTS_KEY);
     if (!raw) return [...memoryMoments];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as TimedMoment[]) : [];
@@ -567,24 +680,12 @@ export function saveTimedMoment(moment: Omit<TimedMoment, 'id' | 'createdAt'>): 
   };
   const next = [created, ...loadTimedMoments()].slice(0, 200);
   memoryMoments = next;
-  try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(MOMENTS_KEY, JSON.stringify(next));
-    }
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(MOMENTS_KEY, JSON.stringify(next));
   return created;
 }
 
 export function deleteTimedMoment(id: string): void {
   const next = loadTimedMoments().filter((m) => m.id !== id);
   memoryMoments = next;
-  try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(MOMENTS_KEY, JSON.stringify(next));
-    }
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(MOMENTS_KEY, JSON.stringify(next));
 }

@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Moon,
   MoreHorizontal,
+  PanelRight,
   Pause,
   Play,
   Plus,
@@ -35,6 +36,7 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Tv,
@@ -72,6 +74,9 @@ import {
   isLikelyRemixTrack,
 } from '../services/lyricsEngine';
 import { LyricsFullscreenView } from './LyricsFullscreenView';
+import { SmartStudyPomodoroBar } from './player/SmartStudyPomodoroBar';
+import { AdaptiveAmbientBackdrop } from './lyrics/AdaptiveAmbientBackdrop';
+import { cleanDisplayTrackTitle } from '../services/lyrics/match';
 import {
   dismissIosScreenNote,
   hasDismissedIosScreenNote,
@@ -123,6 +128,11 @@ interface DynamicIslandPlayerProps {
   onOpenDriving?: () => void;
   onOpenArtist?: (artistName: string) => void;
   onBlockTrack?: (track: Track, mode: BlockMode) => void;
+  /** Desktop collapsible Right Dock (Lirik & Antrean) controls */
+  rightDockOpen?: boolean;
+  onToggleRightDock?: () => void;
+  /** Battery saver flag to pause animated ambient backdrop */
+  batterySaver?: boolean;
 }
 
 const SLEEP_CYCLE: SleepTimerMinutes[] = [null, 15, 30, 60];
@@ -203,10 +213,14 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   onOpenDriving,
   onOpenArtist,
   onBlockTrack,
+  rightDockOpen = false,
+  onToggleRightDock,
+  batterySaver = false,
 }) => {
   const t = getTranslations(language);
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
-  const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'vinyl' | 'cinema'>('modern');
+  const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'edge' | 'vinyl'>('modern');
+  const [inlineTunerOpen, setInlineTunerOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [moreSheetBlockPicker, setMoreSheetBlockPicker] = useState(false);
   const [momentSavedNote, setMomentSavedNote] = useState<string | null>(null);
@@ -597,6 +611,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
           ? player.providerLabel.slice(0, 11)
           : '128 kbps';
 
+  const displayTrackTitle = cleanDisplayTrackTitle(track.title, track.artist);
+
   const shortMood = psychProfile
     ? psychProfile.quadrantLabel.split(/\s+/)[0]
     : track.genre || 'Netral';
@@ -889,7 +905,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <p className="text-[13px] font-semibold text-white truncate leading-tight">
-                      {track.title}
+                      {displayTrackTitle}
                     </p>
                     {player.isPlaying && !player.isLoading && (
                       <LiveMiniWaveform
@@ -1085,7 +1101,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   className="min-w-0 flex-1 cursor-pointer"
                 >
                   <p className="text-sm font-semibold text-white truncate group-hover:text-[var(--takt-accent)] transition-colors">
-                    {track.title}
+                    {displayTrackTitle}
                   </p>
                   <p className="text-xs text-white/60 truncate mt-0.5">
                     {player.isLoading
@@ -1260,6 +1276,25 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <ListMusic className="w-4 h-4" />
                 </button>
 
+                {onToggleRightDock && (
+                  <button
+                    type="button"
+                    onClick={onToggleRightDock}
+                    aria-label={
+                      rightDockOpen ? 'Tutup panel lirik & antrean' : 'Buka panel lirik & antrean'
+                    }
+                    aria-pressed={rightDockOpen}
+                    title={rightDockOpen ? 'Tutup Panel Samping' : 'Panel Lirik & Antrean'}
+                    className={`hidden lg:flex w-9 h-9 rounded-full border items-center justify-center transition-colors cursor-pointer ${
+                      rightDockOpen
+                        ? 'border-[var(--takt-accent)]/50 bg-[var(--takt-accent)]/14 text-[var(--takt-accent)]'
+                        : 'border-white/[0.08] text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <PanelRight className="w-4 h-4" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => onSetExpanded(true)}
@@ -1283,16 +1318,24 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 isolate bg-[#080909] bg-gradient-to-b from-[#151C18] via-[#0A0C0B] to-[#080909] opacity-100 flex flex-col overflow-hidden overflow-x-hidden max-w-[100vw] w-full overscroll-contain overscroll-x-none"
+            className="fixed inset-0 z-50 isolate bg-[#060807] opacity-100 flex flex-col overflow-hidden overflow-x-hidden max-w-[100vw] w-full overscroll-contain overscroll-x-none"
             role="dialog"
             aria-modal="true"
             aria-label={t.nowPlayingTitle}
           >
+            {/* Adaptive Editorial Ambient Backdrop (auto-pauses on batterySaver / reduced motion) */}
+            <AdaptiveAmbientBackdrop
+              ambientColor={player.ambientColor}
+              batterySaver={batterySaver || extraDataSaver}
+              isPlaying={player.isPlaying}
+              coverUrl={track.artworkUrl ?? undefined}
+            />
+
             {/* 1. Slim Top Bar: Minimize · "Sedang Diputar" · Menu (•••) */}
             <header
               onTouchStart={onExpandedHeaderTouchStart}
               onTouchEnd={onExpandedHeaderTouchEnd}
-              className="relative z-10 shrink-0 px-5 pb-3 border-b border-white/[0.08] bg-[#151C18] flex items-center justify-between gap-2"
+              className="relative z-10 shrink-0 px-5 pb-3 border-b border-white/[0.06] bg-black/25 backdrop-blur-xl flex items-center justify-between gap-2"
               style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
             >
               <button
@@ -1311,11 +1354,12 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   {t.nowPlayingTitle}
                 </p>
-                <div className="inline-flex items-center gap-1 mt-1 p-0.5 rounded-lg bg-[#0B0D0C] border border-white/10">
+                <div className="inline-flex items-center gap-1 mt-1 p-0.5 rounded-lg bg-black/35 border border-white/10 backdrop-blur-md">
                   {(
                     [
                       ['modern', 'Modern'],
-                      ['vinyl', 'Vinyl'],
+                      ['edge', 'Edge'],
+                      ['vinyl', 'Vinyl Matte'],
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -1363,7 +1407,11 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       accentColor={player.ambientColor || 'var(--klyx-accent-primary, #C4F135)'}
                     />
                     <div
-                      className="relative z-10 aspect-square w-full rounded-2xl overflow-hidden bg-[#141716] border border-white/10 shadow-2xl select-none"
+                      className={`relative z-10 aspect-square w-full overflow-hidden select-none transition-all duration-300 ${
+                        playerVisualMode === 'edge'
+                          ? 'rounded-[28px] shadow-[0_28px_72px_rgba(0,0,0,0.72)]'
+                          : 'rounded-2xl bg-[#141716] border border-white/10 shadow-2xl'
+                      }`}
                     onDoubleClick={() => {
                       triggerArtworkDoubleTapLike();
                     }}
@@ -1417,13 +1465,15 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       showExpandedVideo
                     ) &&
                       (playerVisualMode === 'vinyl' ? (
-                        <div className="w-full h-full flex items-center justify-center bg-[#0B0D0C] p-6">
+                        <div className="w-full h-full flex items-center justify-center bg-[#090B0A] p-6">
                           <div
-                            className={`relative w-full h-full rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#181F1A_0px,#181F1A_3px,#090909_4px,#090909_7px)] border border-white/15 shadow-2xl ${
-                              player.isPlaying ? 'animate-[spin_14s_linear_infinite]' : ''
+                            className={`relative w-full h-full rounded-full p-6 bg-[repeating-radial-gradient(circle_at_center,#1A201C_0px,#1A201C_3px,#090909_4px,#090909_7px)] border border-white/15 shadow-2xl ${
+                              player.isPlaying && !batterySaver && !extraDataSaver
+                                ? 'animate-[spin_14s_linear_infinite]'
+                                : ''
                             }`}
                           >
-                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#FFFFFF]/40">
+                            <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#FFFFFF]/35">
                               <TrackArtwork
                                 track={track}
                                 extraDataSaver={false}
@@ -1448,7 +1498,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           isActive
                           preferHd
                           size="lg"
-                          className="w-full h-full rounded-2xl"
+                          className={`w-full h-full ${
+                            playerVisualMode === 'edge' ? 'rounded-[28px]' : 'rounded-2xl'
+                          }`}
                         />
                       ))}
 
@@ -1504,7 +1556,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <h2 className="font-display text-2xl font-bold tracking-tight text-[#FFFFFF] truncate">
-                        {track.title}
+                        {displayTrackTitle}
                       </h2>
                       <button
                         type="button"
@@ -1529,6 +1581,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                             onClick={() => {
                               triggerHaptic(6);
                               setShowExpandedVideo(false);
+                              void player.switchAudioVideoMode('audio');
                             }}
                             aria-pressed={!showExpandedVideo}
                             className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
@@ -1548,18 +1601,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                                 onUpdateVideoMode('auto');
                               }
                               setShowExpandedVideo(true);
+                              void player.switchAudioVideoMode('video');
                             }}
                             aria-pressed={showExpandedVideo}
-                            disabled={!player.youtubeVideoActive}
+                            disabled={!player.youtubeVideoActive && !track.videoId}
                             title={
-                              player.youtubeVideoActive
-                                ? 'Tampilkan video YouTube'
+                              player.youtubeVideoActive || track.videoId
+                                ? 'Tampilkan video YouTube tanpa mengulang detik'
                                 : 'Video hanya tersedia untuk sumber YouTube'
                             }
                             className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                              showExpandedVideo && player.youtubeVideoActive
+                              showExpandedVideo && (player.youtubeVideoActive || track.videoId)
                                 ? 'bg-[#C4F135] text-[#0B0D0C] cursor-pointer'
-                                : player.youtubeVideoActive
+                                : player.youtubeVideoActive || track.videoId
                                   ? 'text-zinc-300 hover:text-white cursor-pointer'
                                   : 'text-zinc-600 cursor-not-allowed'
                             }`}
@@ -1579,6 +1633,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           <RefreshCw className="w-3.5 h-3.5 text-zinc-300" />
                           <span>Ganti Sumber</span>
                         </button>
+                        <SmartStudyPomodoroBar
+                          onEnsureChillPlayback={() => {
+                            if (!player.isPlaying) {
+                              player.togglePlayPause();
+                            }
+                          }}
+                        />
                         <button
                           type="button"
                           disabled={
@@ -1975,19 +2036,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   </div>
                 </div>
 
-                {/* 7. SOLID ELEVATED LYRICS & CHORD CARD (Right Column — Viewport-Locked 2-Row Header) */}
+                {/* 7. BORDERLESS EDITORIAL LYRICS & CHORD STREAM (Right Column) */}
                 <div className="lg:col-span-7 min-w-0 max-w-full w-full">
-                  <div className="bg-[var(--klyx-surface-card,#131615)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.10))] rounded-2xl p-4 sm:p-6 flex flex-col shadow-2xl min-w-0 max-w-full w-full overflow-hidden">
-                    {/* Card Header — 2-Row Anti-Overflow Structure */}
-                    <div className="flex flex-col gap-3 pb-4 mb-4 border-b border-white/10 min-w-0 w-full">
-                      {/* Row 1 (Static): LIRIK & CHORD title left · Visualizer & Layar Penuh right */}
+                  <div className="bg-white/[0.03] backdrop-blur-md rounded-3xl p-4 sm:p-6 flex flex-col min-w-0 max-w-full w-full overflow-hidden">
+                    {/* Editorial Header with Progressive Disclosure Tuner & Sync */}
+                    <div className="flex flex-col gap-3 pb-3.5 mb-3.5 border-b border-white/[0.07] min-w-0 w-full">
                       <div className="flex justify-between items-center gap-2 min-w-0 w-full">
                         <div className="flex items-center gap-2 min-w-0">
-                          <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 whitespace-nowrap">
+                          <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-200 whitespace-nowrap">
                             Lirik &amp; Chord
                           </h3>
                           {enhancedSampleLineCount > 0 && (
-                            <span className="text-[11px] font-medium text-zinc-400 whitespace-nowrap truncate">
+                            <span className="text-[11px] font-medium text-[#C4F135]/80 whitespace-nowrap truncate">
                               · Karaoke
                             </span>
                           )}
@@ -1997,14 +2057,32 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              triggerHaptic(5);
+                              setInlineTunerOpen((v) => !v);
+                            }}
+                            aria-expanded={inlineTunerOpen}
+                            aria-label="Buka atau tutup Tuner dan Sinkronisasi Lirik"
+                            className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                              inlineTunerOpen || player.lyricOffsetMs !== 0 || showInlineChords
+                                ? 'bg-[#C4F135]/18 text-[#C4F135]'
+                                : 'bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 hover:text-white'
+                            }`}
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <span>Tuner &amp; Sync</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
                               triggerHaptic(6);
                               setVisualizerFullscreen(true);
                             }}
                             aria-label="Buka Visualizer"
-                            className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                            className="h-8 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           >
                             <AudioLines className="w-3.5 h-3.5 text-[#B8F21D]" />
-                            <span>Visualizer</span>
+                            <span className="hidden sm:inline">Visualizer</span>
                           </button>
 
                           <button
@@ -2014,7 +2092,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                               setLyricsFullscreen(true);
                             }}
                             aria-label="Perluas lirik layar penuh"
-                            className="h-8 px-2.5 rounded-xl bg-[#0B0D0C] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                            className="h-8 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           >
                             <Maximize2 className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">Layar Penuh</span>
@@ -2022,104 +2100,105 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         </div>
                       </div>
 
-                      {/* Row 2 (Internal Horizontal Scroll Strip): Sync (-0.5s / Sync / +0.5s) + Chord & Capo */}
-                      <div
-                        className="flex items-center gap-2 overflow-x-auto no-scrollbar overscroll-x-contain w-full min-w-0 pb-0.5"
-                        style={{ touchAction: 'pan-x' }}
-                        role="toolbar"
-                        aria-label="Kontrol sinkronisasi lirik dan chord"
-                      >
-                        {/* Per-Track Lyric Sync Calibration Pills (-0.5s / Sync 0.0s / +0.5s) */}
-                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-1.5 py-1 text-[11px] font-mono tabular-nums shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(5);
-                              player.adjustLyricOffset(-500);
-                            }}
-                            aria-label="Majukan lirik 0.5 detik"
-                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
-                          >
-                            -0.5s
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(5);
-                              player.resetLyricOffset();
-                            }}
-                            title="Reset offset lirik ke 0.0s"
-                            aria-label="Reset offset lirik"
-                            className={`px-2 h-6 rounded-md font-bold cursor-pointer whitespace-nowrap shrink-0 ${
-                              player.lyricOffsetMs !== 0
-                                ? 'bg-[#B8F21D] text-[#060606]'
-                                : 'text-zinc-200 hover:text-white'
-                            }`}
-                          >
-                            Sync {formatOffsetLabel(player.lyricOffsetMs)}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(5);
-                              player.adjustLyricOffset(500);
-                            }}
-                            aria-label="Tunda lirik 0.5 detik"
-                            className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
-                          >
-                            +0.5s
-                          </button>
-                        </div>
+                      {/* Collapsible Technical Controls (Hidden by default for clean reading canvas) */}
+                      {inlineTunerOpen && (
+                        <div
+                          className="flex items-center gap-2 overflow-x-auto no-scrollbar overscroll-x-contain w-full min-w-0 pb-0.5"
+                          style={{ touchAction: 'pan-x' }}
+                          role="toolbar"
+                          aria-label="Kontrol sinkronisasi lirik dan chord"
+                        >
+                          <div className="inline-flex items-center gap-1 rounded-xl bg-black/35 border border-white/10 px-1.5 py-1 text-[11px] font-mono tabular-nums shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(5);
+                                player.adjustLyricOffset(-500);
+                              }}
+                              aria-label="Majukan lirik 0.5 detik"
+                              className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
+                            >
+                              -0.5s
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(5);
+                                player.resetLyricOffset();
+                              }}
+                              title="Reset offset lirik ke 0.0s"
+                              aria-label="Reset offset lirik"
+                              className={`px-2 h-6 rounded-md font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                                player.lyricOffsetMs !== 0
+                                  ? 'bg-[#B8F21D] text-[#060606]'
+                                  : 'text-zinc-200 hover:text-white'
+                              }`}
+                            >
+                              Sync {formatOffsetLabel(player.lyricOffsetMs)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(5);
+                                player.adjustLyricOffset(500);
+                              }}
+                              aria-label="Tunda lirik 0.5 detik"
+                              className="px-1.5 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white font-semibold cursor-pointer shrink-0"
+                            >
+                              +0.5s
+                            </button>
+                          </div>
 
-                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#0B0D0C] border border-white/10 px-2 py-1 text-[11px] font-mono tabular-nums shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              setShowInlineChords((v) => !v);
-                            }}
-                            aria-pressed={showInlineChords}
-                            aria-label="Tampilkan atau sembunyikan chord gitar"
-                            className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                              showInlineChords
-                                ? 'bg-[#B8F21D] text-[#060606]'
-                                : 'text-zinc-200 hover:text-white'
-                            }`}
-                          >
-                            Chord {currentChordKeyLabel}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              setShowInlineChords(true);
-                              setChordTranspose((v) => v - 1);
-                            }}
-                            aria-label="Turunkan setengah nada"
-                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
-                          >
-                            −
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              setShowInlineChords(true);
-                              setChordTranspose((v) => v + 1);
-                            }}
-                            aria-label="Naikkan setengah nada"
-                            className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
-                          >
-                            +
-                          </button>
-                          <span className="px-1.5 text-zinc-400 whitespace-nowrap shrink-0">
-                            Capo {currentCapoFret}
-                          </span>
+                          <div className="inline-flex items-center gap-1 rounded-xl bg-black/35 border border-white/10 px-2 py-1 text-[11px] font-mono tabular-nums shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setShowInlineChords((v) => !v);
+                              }}
+                              aria-pressed={showInlineChords}
+                              aria-label="Tampilkan atau sembunyikan chord gitar"
+                              className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                showInlineChords
+                                  ? 'bg-[#B8F21D] text-[#060606]'
+                                  : 'text-zinc-200 hover:text-white'
+                              }`}
+                            >
+                              Chord {currentChordKeyLabel}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setShowInlineChords(true);
+                                setChordTranspose((v) => Math.max(-6, v - 1));
+                              }}
+                              aria-label="Turunkan setengah nada"
+                              className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
+                            >
+                              −
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setShowInlineChords(true);
+                                setChordTranspose((v) => Math.min(6, v + 1));
+                              }}
+                              aria-label="Naikkan setengah nada"
+                              className="w-6 h-6 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
+                            >
+                              +
+                            </button>
+                            <span className="px-1.5 text-zinc-400 whitespace-nowrap shrink-0">
+                              Capo {currentCapoFret}
+                            </span>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
 
-                    {/* Scrollable Lyrics Body with Smooth Auto-Scroll Centering */}
+                    {/* Scrollable Borderless Editorial Lyrics Stream */}
                     <div
                       onWheel={() => {
                         setInlineLyricUserScrolling(true);
@@ -2135,7 +2214,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           setInlineLyricUserScrolling(false);
                         }, 6000);
                       }}
-                      className="max-h-[300px] lg:max-h-[400px] overflow-y-auto space-y-3 pr-2 no-scrollbar"
+                      className="max-h-[320px] lg:max-h-[430px] overflow-y-auto space-y-3.5 pr-2 no-scrollbar"
                     >
                       {player.lyricsLoading ? (
                         <div className="py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
@@ -2145,11 +2224,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       ) : player.lyrics?.synced && player.lyrics.synced.length > 0 ? (
                         player.lyrics.synced.map((line, realIdx) => {
                           const isActive = realIdx === activeLyricIndex;
+                          const dist = Math.abs(realIdx - activeLyricIndex);
                           const karaokeMatch = inlineKaraokeLines[realIdx];
                           const chords =
                             showInlineChords && karaokeMatch?.chords?.length
                               ? karaokeMatch.chords.map((c) => transposeChord(c, chordTranspose))
                               : [];
+                          const depthOpacity = isActive
+                            ? 'opacity-100'
+                            : dist === 1
+                              ? 'opacity-60 hover:opacity-90'
+                              : dist === 2
+                                ? 'opacity-38 hover:opacity-80'
+                                : 'opacity-25 hover:opacity-75';
                           return (
                             <button
                               key={`${line.time}-${realIdx}`}
@@ -2162,22 +2249,18 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                                   computeSeekTimeForLyricSec(line.time, player.lyricOffsetMs)
                                 );
                               }}
-                              className={`block w-full text-left rounded-xl px-2.5 py-1.5 transition-colors duration-200 cursor-pointer ${
-                                isActive
-                                  ? 'bg-white/[0.06]'
-                                  : 'hover:bg-white/[0.03]'
-                              }`}
+                              className={`block w-full text-left py-1 transition-all duration-300 cursor-pointer ${depthOpacity}`}
                             >
                               {chords.length > 0 && (
-                                <span className="block font-mono text-[11px] font-semibold tracking-wide text-[#B8F21D] mb-0.5">
+                                <span className="block font-mono text-[11px] font-semibold tracking-wide text-[#C4F135] mb-0.5">
                                   {chords.join('   ')}
                                 </span>
                               )}
                               <span
-                                className={`block leading-relaxed transition-all duration-200 ${
+                                className={`block leading-snug transition-all duration-300 ${
                                   isActive
-                                    ? 'font-display text-lg sm:text-xl font-bold text-[#FFFFFF]'
-                                    : 'text-sm sm:text-base font-medium text-zinc-400 hover:text-zinc-200'
+                                    ? 'font-display text-xl sm:text-2xl font-bold text-[#FFFFFF]'
+                                    : 'text-base sm:text-lg font-semibold text-white/80'
                                 }`}
                               >
                                 {line.text}
@@ -2573,6 +2656,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             open={lyricsFullscreen}
             player={player}
             initialTranspose={chordTranspose}
+            batterySaver={batterySaver || extraDataSaver}
+            isOfflineSaved={isOfflineSaved}
+            onDownloadTrack={onDownloadTrack}
             onClose={() => setLyricsFullscreen(false)}
             onCreateLyricCard={(lines) => {
               setLyricsFullscreen(false);

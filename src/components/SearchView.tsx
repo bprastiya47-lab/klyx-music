@@ -53,12 +53,14 @@ import {
 } from '../services/sources/providers/radioAndPodcast';
 import { prefetchResolve, recognizeByLyrics } from '../services/musicEngine';
 import { TrackArtwork } from './TrackArtwork';
+import { VirtualTrackList } from './VirtualTrackList';
 import { XKilatLoader } from './XKilatLoader';
 import { AcousticSeedRadioPanel } from '../features/v9/discovery/EditorialDiscoveryWidgets';
 import {
   filterBlockedTracks,
   useBlockedTracks,
 } from '../features/v10/songBlocker/blockerEngine';
+import { isTrackAllowedInKidsMode, loadKidsModeConfig } from '../services/kidsMode';
 
 interface SearchViewProps {
   query: string;
@@ -401,7 +403,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
         ? lyricMatchBanner.tracks
         : results;
     const unblocked = filterBlockedTracks(raw, { entriesOverride: blockedEntries });
-    return unblocked.length > 60 ? unblocked.slice(0, visibleLimit) : unblocked;
+    const kidsCfg = loadKidsModeConfig();
+    const safe = kidsCfg.enabled
+      ? unblocked.filter((tr) => isTrackAllowedInKidsMode(tr, kidsCfg).allowed)
+      : unblocked;
+    return safe.length > 60 ? safe.slice(0, visibleLimit) : safe;
   }, [blockedEntries, lyricMatchBanner, lyricMode, results, visibleLimit]);
 
   const spellingSuggestion = useMemo(() => {
@@ -992,8 +998,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
-            {displayedResults.map((track) => {
+          <VirtualTrackList
+            items={displayedResults}
+            itemHeight={74}
+            gap={8}
+            ariaLabel="Daftar hasil pencarian lagu"
+            getKey={(track) => track.id}
+            renderItem={(track) => {
               const isActive = currentTrack?.id === track.id;
               const isSaved = offlineIds.has(track.id);
               const isLiked = likedIds.has(track.id);
@@ -1003,7 +1014,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
               return (
                 <div
-                  key={track.id}
                   onMouseEnter={() => prefetchResolve(track, effQuality, extraDataSaver)}
                   onTouchStart={(e) => {
                     prefetchResolve(track, effQuality, extraDataSaver);
@@ -1164,8 +1174,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          />
 
           {/* Windowing "Tampilkan lebih banyak" for >60 results */}
           {results.length > visibleLimit && (

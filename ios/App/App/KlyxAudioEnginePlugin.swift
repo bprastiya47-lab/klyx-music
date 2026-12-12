@@ -1,18 +1,21 @@
 import Foundation
 import AVFoundation
+import AVKit
 import MediaPlayer
+import UIKit
 import Capacitor
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
 
-/// Native iOS Capacitor audio & WidgetKit bridge mirroring `native/android/TaktPlaybackService.java`
+/// Native iOS Capacitor audio, AirPlay & WidgetKit bridge mirroring `native/android/TaktPlaybackService.java`
 /// and `TaktPlayerPlugin.java`.
 ///
 /// Uses:
-/// - `AVAudioSession` (`.playback`) for background audio stability and interruption recovery
-/// - `AVAudioEngine` + `AVAudioUnitEQ` (5/10-band EQ + global Volume Booster gain up to +12 dB)
-/// - `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for Lock Screen & Control Center parity
+/// - `AVAudioSession` (`.playback`, `.allowAirPlay`, `.allowBluetoothA2DP`) with interruption & route recovery
+/// - `AVAudioEngine` + 10-band `AVAudioUnitEQ` + `AVAudioUnitDynamicsProcessor` soft limiter
+/// - `MPNowPlayingInfoCenter` (with artwork) + `MPRemoteCommandCenter` for Lock Screen & Control Center parity
+/// - `AVRoutePickerView` bridge for native AirPlay / Bluetooth output selection
 /// - App Groups `UserDefaults` + `WidgetCenter.shared.reloadAllTimelines()` for event-driven widgets
 @objc(KlyxAudioEnginePlugin)
 public class KlyxAudioEnginePlugin: CAPPlugin {
@@ -23,8 +26,9 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
 
     private let audioEngine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
-    private let eqNode = AVAudioUnitEQ(numberOfBands: 5)
-    private let eqFrequencies: [Float] = [60, 230, 910, 3600, 14000]
+    private let eqNode = AVAudioUnitEQ(numberOfBands: 10)
+    private let limiterNode = AVAudioUnitDynamicsProcessor()
+    private let eqFrequencies: [Float] = KlyxBoostMapper.eq10BandFrequencies
 
     private var currentAudioFile: AVAudioFile?
     private var currentRate: Float = 1.0
@@ -32,8 +36,15 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
     private var currentTitle: String = ""
     private var currentArtist: String = ""
     private var currentAlbum: String = ""
+    private var currentArtwork: MPMediaItemArtwork?
     private var currentDurationSec: Double = 0
     private var currentElapsedSec: Double = 0
+    private var currentIsPlaying: Bool = false
+    private var lockscreenLyricsEnabled: Bool = true
+    private var currentActiveLyricLine: String = ""
+    private var currentPrevLyricLine: String = ""
+    private var currentNextLyricLine: String = ""
+    private var lastEmittedLockscreenLyric: String = ""
     private var isEngineConfigured: Bool = false
 
     public override func load() {
@@ -73,10 +84,20 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
         }
         eqNode.globalGain = 0.0
 
+        // Configure AVAudioUnitDynamicsProcessor as an anti-clipping soft limiter
+        limiterNode.threshold = KlyxBoostMapper.softLimiterThresholdDb(forBoostPercent: currentBoostPercent)
+        limiterNode.headRoom = KlyxBoostMapper.softLimiterHeadRoomDb(forBoostPercent: currentBoostPercent)
+        limiterNode.attackTime = 0.005
+        limiterNode.releaseTime = 0.12
+        limiterNode.masterGain = 0.0
+        limiterNode.bypass = false
+
         audioEngine.attach(playerNode)
         audioEngine.attach(eqNode)
+        audioEngine.attach(limiterNode)
         audioEngine.connect(playerNode, to: eqNode, format: nil)
-        audioEngine.connect(eqNode, to: audioEngine.mainMixerNode, format: nil)
+        audioEngine.connect(eqNode, to: limiterNode, format: nil)
+        audioEngine.connect(limiterNode, to: audioEngine.mainMixerNode, format: nil)
         isEngineConfigured = true
     }
 
@@ -176,9 +197,47 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
             playerNode.pause()
             notifyListeners("remoteCommand", data: ["command": "pause", "reason": "headphonesUnplugged"])
         }
+        notifyListeners("audioRouteChanged", data: buildAudioRoutePayload())
+    }
+
+    private func buildAudioRoutePayload() -> [String: Any] {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard let primary = outputs.first else {
+            return [
+                "type": "speaker",
+                "productName": "iPhone Speaker",
+                "isAirPlay": false,
+                "isUsbDac": false
+            ]
+        }
+        let mappedType: String
+        var isAirPlay = false
+        var isUsb = false
+        switch primary.portType {
+        case .airPlay:
+            mappedType = "airplay"
+            isAirPlay = true
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP:
+            mappedType = "bluetooth"
+        case .headphones, .lineOut:
+            mappedType = "wired"
+        case .usbAudio:
+            mappedType = "usb-dac"
+            isUsb = true
+        default:
+            mappedType = "speaker"
+        }
+        return [
+            "type": mappedType,
+            "productName": primary.portName,
+            "portType": primary.portType.rawValue,
+            "isAirPlay": isAirPlay,
+            "isUsbDac": isUsb
+        ]
     }
 
     private func refreshNowPlayingInfo(isPlaying: Bool) {
+        currentIsPlaying = isPlaying
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: currentTitle,
             MPMediaItemPropertyArtist: currentArtist,
@@ -186,10 +245,71 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentElapsedSec,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? currentRate : 0.0
         ]
-        if !currentAlbum.isEmpty {
+        if lockscreenLyricsEnabled && !currentActiveLyricLine.isEmpty {
+            info[MPMediaItemPropertyAlbumTitle] = "♪ \(currentActiveLyricLine)"
+        } else if !currentAlbum.isEmpty {
             info[MPMediaItemPropertyAlbumTitle] = currentAlbum
+        } else {
+            info[MPMediaItemPropertyAlbumTitle] = "ReFourX"
+        }
+        if let artwork = currentArtwork {
+            info[MPMediaItemPropertyArtwork] = artwork
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    @objc func updateLockscreenLyric(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? true
+        let activeRaw = (call.getString("activeLine") ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let prevRaw = (call.getString("prevLine") ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let nextRaw = (call.getString("nextLine") ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let effectiveActive = enabled ? String(activeRaw.prefix(140)) : ""
+        let effectivePrev = enabled ? String(prevRaw.prefix(140)) : ""
+        let effectiveNext = enabled ? String(nextRaw.prefix(140)) : ""
+        let nextSignature = "\(enabled)|\(effectiveActive)|\(effectiveNext)"
+
+        lockscreenLyricsEnabled = enabled
+        currentActiveLyricLine = effectiveActive
+        currentPrevLyricLine = effectivePrev
+        currentNextLyricLine = effectiveNext
+
+        if nextSignature == lastEmittedLockscreenLyric {
+            call.resolve(["ok": true, "deduped": true])
+            return
+        }
+        lastEmittedLockscreenLyric = nextSignature
+
+        DispatchQueue.main.async {
+            self.refreshNowPlayingInfo(isPlaying: self.currentIsPlaying)
+            if let defaults = UserDefaults(suiteName: Self.widgetAppGroupSuite),
+               let raw = defaults.string(forKey: Self.widgetStateKey),
+               let data = raw.data(using: .utf8),
+               var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                json["activeLyricLine"] = effectiveActive
+                json["prevLyricLine"] = effectivePrev
+                json["nextLyricLine"] = effectiveNext
+                json["updatedAt"] = Int(Date().timeIntervalSince1970 * 1000)
+                if let updatedData = try? JSONSerialization.data(withJSONObject: json),
+                   let updatedStr = String(data: updatedData, encoding: .utf8) {
+                    defaults.set(updatedStr, forKey: Self.widgetStateKey)
+                    defaults.synchronize()
+                    #if canImport(WidgetKit)
+                    if #available(iOS 14.0, *) {
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                    #endif
+                }
+            }
+            call.resolve(["ok": true])
+        }
     }
 
     @objc func updateNowPlaying(_ call: CAPPluginCall) {
@@ -202,6 +322,14 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
         if let rate = call.getFloat("rate"), rate > 0 {
             currentRate = rate
         }
+
+        if let base64Thumb = call.getString("artworkThumbnailBase64"),
+           !base64Thumb.isEmpty,
+           let imgData = Data(base64Encoded: base64Thumb),
+           let image = UIImage(data: imgData) {
+            currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+
         DispatchQueue.main.async { [weak self] in
             self?.refreshNowPlayingInfo(isPlaying: isPlaying)
         }
@@ -210,13 +338,13 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
 
     @objc func setEq(_ call: CAPPluginCall) {
         let enabled = call.getBool("enabled") ?? true
-        let rawGains = call.getArray("gains", Double.self) ?? [0, 0, 0, 0, 0]
-        for index in 0..<min(eqNode.bands.count, rawGains.count) {
-            let clamped = max(-12.0, min(12.0, rawGains[index]))
-            eqNode.bands[index].gain = enabled ? Float(clamped) : 0.0
+        let rawGains = call.getArray("gains", Double.self) ?? Array(repeating: 0.0, count: 10)
+        let expanded = KlyxBoostMapper.expandTo10Bands(rawGains)
+        for index in 0..<min(eqNode.bands.count, expanded.count) {
+            eqNode.bands[index].gain = enabled ? expanded[index] : 0.0
             eqNode.bands[index].bypass = !enabled
         }
-        call.resolve(["ok": true, "enabled": enabled])
+        call.resolve(["ok": true, "enabled": enabled, "bands": eqNode.bands.count])
     }
 
     @objc func setBoostPercent(_ call: CAPPluginCall) {
@@ -225,10 +353,13 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
         let db = KlyxBoostMapper.percentToDecibels(clamped)
         currentBoostPercent = clamped
         eqNode.globalGain = db
+        limiterNode.threshold = KlyxBoostMapper.softLimiterThresholdDb(forBoostPercent: clamped)
+        limiterNode.headRoom = KlyxBoostMapper.softLimiterHeadRoomDb(forBoostPercent: clamped)
         call.resolve([
             "supported": true,
             "percent": clamped,
-            "gainDb": db
+            "gainDb": db,
+            "limiterThresholdDb": limiterNode.threshold
         ])
     }
 
@@ -247,13 +378,44 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
 
     @objc func getState(_ call: CAPPluginCall) {
         call.resolve([
-            "engine": "av-audio-engine",
+            "engine": "av-audio-engine-10band-limiter",
             "isRunning": audioEngine.isRunning,
+            "eqBands": eqNode.bands.count,
             "boostPercent": currentBoostPercent,
+            "limiterThresholdDb": limiterNode.threshold,
             "rate": currentRate,
             "positionSec": currentElapsedSec,
             "durationSec": currentDurationSec
         ])
+    }
+
+    @objc func getAudioRoute(_ call: CAPPluginCall) {
+        call.resolve(buildAudioRoutePayload())
+    }
+
+    /// Presents the native iOS `AVRoutePickerView` sheet for AirPlay & Bluetooth audio output selection.
+    @objc func presentAirPlayPicker(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let rootView = self?.bridge?.viewController?.view else {
+                call.resolve(["presented": false])
+                return
+            }
+            let routePicker = AVRoutePickerView(frame: CGRect(x: -100, y: -100, width: 44, height: 44))
+            routePicker.prioritizesVideoDevices = false
+            rootView.addSubview(routePicker)
+            var triggered = false
+            for subview in routePicker.subviews {
+                if let button = subview as? UIButton {
+                    button.sendActions(for: .touchUpInside)
+                    triggered = true
+                    break
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                routePicker.removeFromSuperview()
+            }
+            call.resolve(["presented": triggered])
+        }
     }
 
     private static func sharedWidgetDefaults() -> UserDefaults {
@@ -325,7 +487,8 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
         let action = (comps.queryItems?.first(where: { $0.name == "action" })?.value ?? "").uppercased()
         let allowed: Set<String> = [
             "ACTION_PREV", "ACTION_PLAY_PAUSE", "ACTION_NEXT",
-            "ACTION_LIKE", "ACTION_SUMMON_X", "ACTION_PLAY_MOOD"
+            "ACTION_LIKE", "ACTION_SUMMON_X", "ACTION_PLAY_MOOD",
+            "ACTION_SEARCH", "ACTION_OFFLINE"
         ]
         guard allowed.contains(action) else { return false }
         let moodId = comps.queryItems?.first(where: { $0.name == "mood" })?.value ?? ""

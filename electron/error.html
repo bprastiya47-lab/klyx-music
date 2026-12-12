@@ -7,9 +7,9 @@
     <style>
       :root {
         color-scheme: dark;
-        --bg: #0b0f0c;
-        --card: #131a15;
-        --border: rgba(255, 255, 255, 0.1);
+        --bg: #07080d;
+        --card: #12151f;
+        --border: rgba(255, 255, 255, 0.11);
         --accent: #c6f432;
         --text: #f3f7f4;
         --muted: #9aa79f;
@@ -26,12 +26,35 @@
         padding: 24px;
       }
       .card {
-        max-width: 480px;
+        max-width: 520px;
         width: 100%;
         background: var(--card);
         border: 1px solid var(--border);
         border-radius: 20px;
         padding: 28px;
+      }
+      .badge-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+        gap: 10px;
+      }
+      .brand {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .code-badge {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 11px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 107, 107, 0.35);
+        background: rgba(255, 107, 107, 0.12);
+        color: #ff9c9c;
       }
       h1 {
         margin: 0 0 10px;
@@ -47,7 +70,7 @@
       .reason {
         font-family: ui-monospace, Consolas, monospace;
         font-size: 12px;
-        background: rgba(0, 0, 0, 0.35);
+        background: rgba(0, 0, 0, 0.38);
         border: 1px solid var(--border);
         border-radius: 10px;
         padding: 10px 12px;
@@ -65,14 +88,19 @@
         padding: 0 18px;
         border-radius: 999px;
         border: 1px solid var(--border);
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
         cursor: pointer;
       }
       .primary {
         background: var(--accent);
-        color: #0b0f0c;
+        color: #07080d;
         border-color: transparent;
+      }
+      .offline {
+        background: rgba(198, 244, 50, 0.12);
+        color: var(--accent);
+        border-color: rgba(198, 244, 50, 0.32);
       }
       .secondary {
         background: transparent;
@@ -82,23 +110,33 @@
   </head>
   <body>
     <main class="card">
+      <div class="badge-row">
+        <span class="brand">ReFourX Desktop</span>
+        <span class="code-badge" id="errorCode">RFX-SRV-BOOT</span>
+      </div>
       <h1>ReFourX tidak dapat memulai layanan lokal</h1>
       <p>
-        Server internal gagal berjalan dalam batas waktu 8 detik. Kamu bisa mencoba lagi
-        atau membuka folder log untuk memeriksa penyebabnya.
+        Server internal gagal berjalan dalam batas waktu 8 detik. Kamu bisa mencoba lagi,
+        masuk ke Mode Offline untuk memutar lagu yang sudah tersimpan, atau membuka folder log.
       </p>
       <div class="reason" id="reason">Memuat rincian kesalahan...</div>
       <div class="actions">
-        <button class="primary" id="retryBtn" type="button">Coba lagi</button>
-        <button class="secondary" id="logsBtn" type="button">Buka folder log</button>
+        <button class="primary" id="retryBtn" type="button">Coba Lagi</button>
+        <button class="offline" id="offlineBtn" type="button">Masuk Mode Offline</button>
+        <button class="secondary" id="logsBtn" type="button">Buka Folder Log</button>
       </div>
     </main>
     <script>
       const params = new URLSearchParams(window.location.search);
+      const code = (params.get('code') || 'RFX-SRV-BOOT').slice(0, 32);
       const msg = params.get('reason') || 'Terjadi kesalahan saat memulai server lokal.';
+      document.getElementById('errorCode').textContent = code;
       document.getElementById('reason').textContent = msg;
       document.getElementById('retryBtn').addEventListener('click', () => {
         window.taktDesktop?.retryApp?.();
+      });
+      document.getElementById('offlineBtn').addEventListener('click', () => {
+        window.taktDesktop?.enterOfflineMode?.();
       });
       document.getElementById('logsBtn').addEventListener('click', () => {
         window.taktDesktop?.openLogs?.();

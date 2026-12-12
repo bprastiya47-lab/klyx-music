@@ -19,6 +19,7 @@ public class ReFourXLyricsWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         if (context == null || appWidgetManager == null || appWidgetIds == null) return;
+        if (!ReFourXWidgetHelper.isScreenInteractive(context)) return;
         TaktPlaybackStore.WidgetState state = TaktPlaybackStore.loadWidgetState(context);
         for (int appWidgetId : appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId, state);

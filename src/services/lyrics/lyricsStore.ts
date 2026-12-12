@@ -8,6 +8,8 @@
  */
 
 import { parseLrc } from '../../utils/colorAndLyrics';
+import { readSafeJson, writeSafeJson } from '../../utils/safeStorage';
+import { resolveLyrics } from './providers';
 import type { LyricConfidence, LyricLine, LyricOrigin } from './types';
 
 export interface StoredLyricsSnapshot {
@@ -26,10 +28,27 @@ export interface TrackLyricsRecord {
   key: string;
   trackId: string;
   durationBucket: number;
+  title?: string;
+  artist?: string;
+  syncOffsetSec?: number;
   userEdited: StoredLyricsSnapshot | null;
   autoSource: StoredLyricsSnapshot | null;
   updatedAt: number;
 }
+
+export interface PersonalLyricsSearchHit {
+  trackId: string;
+  title: string;
+  artist: string;
+  matchedLine: string;
+  timeSec: number;
+  isUserEdited: boolean;
+  updatedAt: number;
+}
+
+const LYRICS_OFFSET_STORAGE_KEY = 'refourx_lyric_sync_offsets_v1';
+let memoryOffsets: Record<string, number> = {};
+const prefetchedTrackIds = new Set<string>();
 
 const DB_NAME = 'takt-lyrics-cache';
 const DB_VERSION = 1;
@@ -257,6 +276,7 @@ export async function saveOfflineBundledLyrics(
 
 export async function clearAllCachedLyrics(): Promise<void> {
   memoryFallback.clear();
+  prefetchedTrackIds.clear();
   const db = await openLyricsDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
@@ -276,4 +296,195 @@ export async function clearAllCachedLyrics(): Promise<void> {
       resolve();
     }
   });
+}
+
+// ============================================================================
+// PER-TRACK SYNC OFFSET PERSISTENCE (-15s .. +15s)
+// ============================================================================
+
+function loadOffsetMap(): Record<string, number> {
+  const stored = readSafeJson<Record<string, number>>(LYRICS_OFFSET_STORAGE_KEY, {});
+  if (stored && typeof stored === 'object') {
+    memoryOffsets = { ...memoryOffsets, ...stored };
+  }
+  return { ...memoryOffsets };
+}
+
+export function getTrackLyricOffsetSec(trackId: string): number {
+  if (!trackId) return 0;
+  const val = loadOffsetMap()[trackId];
+  return typeof val === 'number' && Number.isFinite(val) ? val : 0;
+}
+
+export function setTrackLyricOffsetSec(trackId: string, offsetSec: number): number {
+  if (!trackId) return 0;
+  const clamped = Number(Math.max(-15, Math.min(15, Number.isFinite(offsetSec) ? offsetSec : 0)).toFixed(2));
+  const map = loadOffsetMap();
+  if (Math.abs(clamped) < 0.01) {
+    delete map[trackId];
+  } else {
+    map[trackId] = clamped;
+  }
+  memoryOffsets = { ...map };
+  writeSafeJson(LYRICS_OFFSET_STORAGE_KEY, map);
+  return Math.abs(clamped) < 0.01 ? 0 : clamped;
+}
+
+export async function saveTrackLyricsMetadata(
+  trackId: string,
+  durationSec: number | undefined,
+  meta: { title?: string; artist?: string }
+): Promise<void> {
+  const { key } = buildLyricsCacheKey(trackId, durationSec);
+  const existing = await readRecord(key);
+  if (!existing) return;
+  await writeRecord({
+    ...existing,
+    title: meta.title || existing.title,
+    artist: meta.artist || existing.artist,
+    updatedAt: Date.now(),
+  });
+}
+
+// ============================================================================
+// PERSONAL LYRICS LIBRARY SEARCH (IndexedDB + Memory Fallback)
+// ============================================================================
+
+async function readAllRecords(): Promise<TrackLyricsRecord[]> {
+  const byKey = new Map<string, TrackLyricsRecord>();
+  for (const [k, v] of memoryFallback.entries()) {
+    byKey.set(k, v);
+  }
+  const db = await openLyricsDb();
+  if (!db) return Array.from(byKey.values());
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        db.close();
+        const rows = Array.isArray(req.result) ? (req.result as TrackLyricsRecord[]) : [];
+        for (const r of rows) {
+          byKey.set(r.key, r);
+        }
+        resolve(Array.from(byKey.values()));
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(Array.from(byKey.values()));
+      };
+    } catch {
+      db.close();
+      resolve(Array.from(byKey.values()));
+    }
+  });
+}
+
+export async function searchPersonalLyricsLibrary(
+  rawQuery: string,
+  limit = 25
+): Promise<PersonalLyricsSearchHit[]> {
+  const needle = (rawQuery || '').trim().toLowerCase();
+  if (needle.length < 2) return [];
+
+  const records = await readAllRecords();
+  const hits: PersonalLyricsSearchHit[] = [];
+
+  for (const rec of records) {
+    const snap = rec.userEdited ?? rec.autoSource;
+    if (!snap) continue;
+
+    let matchedLine = '';
+    let timeSec = 0;
+
+    for (const line of snap.lines) {
+      if (line.text.toLowerCase().includes(needle)) {
+        matchedLine = line.text;
+        timeSec = line.time;
+        break;
+      }
+    }
+
+    if (!matchedLine && snap.plainText && snap.plainText.toLowerCase().includes(needle)) {
+      const row = snap.plainText
+        .split(/\r?\n/)
+        .find((r) => r.toLowerCase().includes(needle));
+      matchedLine = (row || '').trim();
+    }
+
+    const titleMatch = (rec.title || '').toLowerCase().includes(needle);
+    const artistMatch = (rec.artist || '').toLowerCase().includes(needle);
+
+    if (matchedLine || titleMatch || artistMatch) {
+      hits.push({
+        trackId: rec.trackId,
+        title: rec.title || rec.trackId,
+        artist: rec.artist || '',
+        matchedLine: matchedLine || snap.lines[0]?.text || '',
+        timeSec,
+        isUserEdited: Boolean(rec.userEdited),
+        updatedAt: rec.updatedAt,
+      });
+    }
+  }
+
+  return hits
+    .sort((a, b) => Number(b.isUserEdited) - Number(a.isUserEdited) || b.updatedAt - a.updatedAt)
+    .slice(0, limit);
+}
+
+// ============================================================================
+// NEXT-TRACK LYRICS PRE-FETCH AT >= 50% PLAYBACK PROGRESS
+// ============================================================================
+
+export async function prefetchNextTrackLyricsIfNeeded(
+  progressRatio: number,
+  nextTrack: {
+    id: string;
+    title: string;
+    artist: string;
+    album?: string;
+    durationSec?: number;
+    videoId?: string;
+  } | null
+): Promise<boolean> {
+  if (!nextTrack || !nextTrack.id || !nextTrack.title) return false;
+  if (!Number.isFinite(progressRatio) || progressRatio < 0.5) return false;
+  if (prefetchedTrackIds.has(nextTrack.id)) return false;
+
+  prefetchedTrackIds.add(nextTrack.id);
+
+  try {
+    const existing = await getEffectiveTrackLyrics(nextTrack.id, nextTrack.durationSec);
+    if (existing) return false;
+
+    const { result } = await resolveLyrics({
+      trackId: nextTrack.id,
+      title: nextTrack.title,
+      artist: nextTrack.artist,
+      album: nextTrack.album,
+      durationSec: nextTrack.durationSec,
+      videoId: nextTrack.videoId,
+    });
+    if (!result || result.instrumental) return false;
+
+    await saveAutoTrackLyrics(nextTrack.id, nextTrack.durationSec, {
+      lines: result.lines,
+      plainText: result.plainText,
+      syncedRaw: result.syncedRaw,
+      origin: result.origin,
+      originLabel: result.originLabel,
+      confidence: result.confidence,
+      isSynced: result.isSynced,
+      isApproximate: result.isApproximate,
+    });
+    await saveTrackLyricsMetadata(nextTrack.id, nextTrack.durationSec, {
+      title: nextTrack.title,
+      artist: nextTrack.artist,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

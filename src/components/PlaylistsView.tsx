@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Check,
   Download,
+  EyeOff,
   FileDown,
   FileUp,
   Heart,
@@ -16,6 +17,7 @@ import {
   MoreHorizontal,
   Pause,
   Pencil,
+  Pin,
   Play,
   Plus,
   RefreshCw,
@@ -28,6 +30,11 @@ import {
   X,
 } from 'lucide-react';
 import { generateSmartPlaylists } from '../services/metadataEnricher';
+import {
+  canStartOfflineDownload,
+  estimatePlaylistDownloadBytes,
+  loadSmartOfflineSettings,
+} from '../services/offlineCache';
 import { exportCsvPlaylist, exportM3uPlaylist } from '../services/security/mediaFileGuard';
 import {
   isPlaylistPinLocked,
@@ -52,12 +59,26 @@ import { searchAllSources } from '../services/sources/registry';
 import type { CustomPlaylist, DownloadState, Track, TrackImportReviewCandidate } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import {
+  loadTasteExclusions,
+  togglePlaylistTasteExclusion,
+} from '../utils/homeCuration';
 import { PlaylistCollage } from './PlaylistCollage';
 import {
   PlaylistImportHubModal,
   type PublicLinkImportFeedback,
 } from './PlaylistImportHubModal';
+import { SmartDynamicPlaylistsSection } from './playlists/SmartDynamicPlaylistsSection';
 import { TrackArtwork } from './TrackArtwork';
+import { VirtualTrackList } from './VirtualTrackList';
+import {
+  MAX_LIBRARY_PINS,
+  isLibraryItemPinned,
+  loadLibraryPins,
+  removeLibraryPin,
+  toggleLibraryPin,
+  type PinnedLibraryItem,
+} from '../utils/libraryPinning';
 import {
   formatTrashRemainingDays,
   loadTrashedPlaylists,
@@ -82,6 +103,10 @@ interface PlaylistsViewProps {
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   onReorderPlaylistTrack?: (playlistId: string, fromIdx: number, toIdx: number) => void;
   onUpdatePlaylistTrack?: (playlistId: string, trackId: string, updated: Track) => void;
+  onUpdatePlaylistMixTransition?: (
+    playlistId: string,
+    config: CustomPlaylist['mixTransition']
+  ) => void;
   onExportPlaylists?: () => void;
   onImportPlaylistsJson?: (rawJson: string) => void;
   onImportBundles?: (bundles: ParsedPlaylistBundle[]) => void;
@@ -115,6 +140,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onRemoveTrackFromPlaylist,
   onReorderPlaylistTrack,
   onUpdatePlaylistTrack,
+  onUpdatePlaylistMixTransition,
   onExportPlaylists,
   onImportPlaylistsJson,
   onImportBundles,
@@ -157,6 +183,31 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   const [manualQuery, setManualQuery] = useState('');
   const [manualResults, setManualResults] = useState<Track[]>([]);
   const [manualLoading, setManualLoading] = useState(false);
+  const [excludedPlaylistIds, setExcludedPlaylistIds] = useState<string[]>(
+    () => loadTasteExclusions().excludedPlaylistIds
+  );
+  const [downloadGuardMsg, setDownloadGuardMsg] = useState<string | null>(null);
+  const [pinnedItems, setPinnedItems] = useState<PinnedLibraryItem[]>(() => loadLibraryPins());
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+
+  const handleTogglePinPlaylist = (pl: CustomPlaylist) => {
+    triggerHaptic(6);
+    const res = toggleLibraryPin({
+      id: pl.id,
+      kind: 'playlist',
+      title: pl.name,
+      subtitle: `${pl.tracks.length} lagu`,
+      artworkUrl: pl.tracks[0]?.artworkUrl,
+    });
+    setPinnedItems(res.items);
+    if (res.limitReached) {
+      setPinNotice(`Maksimal ${MAX_LIBRARY_PINS} item disematkan. Lepas satu pin terlebih dahulu.`);
+      window.setTimeout(() => setPinNotice(null), 3200);
+    } else {
+      setPinNotice(res.pinned ? `"${pl.name}" disematkan ke atas Pustaka.` : `Pin "${pl.name}" dilepas.`);
+      window.setTimeout(() => setPinNotice(null), 2200);
+    }
+  };
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
   const allLibraryTracks = playlists.flatMap((p) => p.tracks);
@@ -382,11 +433,92 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             </div>
           </div>
 
+          {/* Sprint 6B: Library Pinning (Max 6 Pinned Albums / Playlists / Artists) */}
+          {pinNotice && (
+            <p
+              role="status"
+              className="rounded-xl bg-[#141414] border border-[var(--takt-accent)]/30 px-3.5 py-2 text-[12px] text-white/85"
+            >
+              {pinNotice}
+            </p>
+          )}
+          {pinnedItems.length > 0 && (
+            <section aria-label="Item disematkan di pustaka" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5">
+                  <Pin className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white/75">
+                    Disematkan ({pinnedItems.length}/{MAX_LIBRARY_PINS})
+                  </h3>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {pinnedItems.map((pin) => {
+                  const linkedPlaylist =
+                    pin.kind === 'playlist' ? playlists.find((p) => p.id === pin.id) : null;
+                  return (
+                    <div
+                      key={`${pin.kind}:${pin.id}`}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        if (linkedPlaylist) {
+                          onSelectPlaylist(linkedPlaylist.id);
+                        }
+                      }}
+                      className={`rounded-2xl bg-[#141414] border border-[var(--takt-accent)]/25 px-3.5 py-2.5 flex items-center gap-3 transition-colors ${
+                        linkedPlaylist ? 'hover:border-[var(--takt-accent)]/55 cursor-pointer' : ''
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-[#0D120F] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                        {pin.artworkUrl ? (
+                          <img
+                            src={pin.artworkUrl}
+                            alt={pin.title}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover aspect-square"
+                          />
+                        ) : (
+                          <Pin className="w-4 h-4 text-[var(--takt-accent)]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-semibold text-white truncate">{pin.title}</p>
+                        <p className="text-[11px] text-white/55 truncate">
+                          {pin.kind === 'playlist'
+                            ? linkedPlaylist
+                              ? `Playlist · ${linkedPlaylist.tracks.length} lagu`
+                              : pin.subtitle || 'Playlist'
+                            : pin.kind === 'artist'
+                              ? `Artis · ${pin.subtitle || 'Disematkan'}`
+                              : `Album · ${pin.subtitle || 'Disematkan'}`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Lepas pin ${pin.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          triggerHaptic(5);
+                          setPinnedItems(removeLibraryPin(pin.kind, pin.id));
+                        }}
+                        className="w-9 h-9 rounded-full text-white/45 hover:text-white hover:bg-white/[0.08] flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Playlist Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {playlists.map((pl) => {
               const totalDur = pl.tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
               const offlineCount = pl.tracks.filter((t) => offlineIds.has(t.id)).length;
+              const pinned = isLibraryItemPinned('playlist', pl.id, pinnedItems);
               return (
                 <div
                   key={pl.id}
@@ -394,7 +526,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     triggerHaptic(6);
                     onSelectPlaylist(pl.id);
                   }}
-                  className="group rounded-[24px] bg-[#141414] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
+                  className="group relative rounded-[24px] bg-[#141414] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
                 >
                   <PlaylistCollage
                     playlistId={pl.id}
@@ -404,7 +536,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     offlineIds={offlineIds}
                     className="w-20 h-20 rounded-2xl shrink-0"
                   />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 pr-7">
                     <div className="flex items-center gap-1.5">
                       {pl.isSystemLiked && (
                         <Heart className="w-4 h-4 text-[var(--takt-accent)] fill-current shrink-0" />
@@ -428,10 +560,33 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       )}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-label={pinned ? `Lepas pin ${pl.name}` : `Sematkan ${pl.name} ke atas pustaka`}
+                    aria-pressed={pinned}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleTogglePinPlaylist(pl);
+                    }}
+                    className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      pinned
+                        ? 'text-[var(--takt-accent)] bg-[var(--takt-accent)]/12'
+                        : 'text-white/35 hover:text-white hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <Pin className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               );
             })}
           </div>
+
+          {/* Sprint 5B: Smart Dynamic Playlists (4 Presets + Custom Rule Builder) */}
+          <SmartDynamicPlaylistsSection
+            playlists={playlists}
+            offlineIds={offlineIds}
+            onPlayTrack={onPlayTrack}
+          />
 
           {/* Feature 9: 7-Day Playlist Trash Bin */}
           {trashedEntries.length > 0 && (
@@ -544,6 +699,23 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   <h2 className="font-display text-[24px] font-bold text-[#FFFFFF] truncate">
                     {selectedPlaylist.name}
                   </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePinPlaylist(selectedPlaylist)}
+                    aria-label={
+                      isLibraryItemPinned('playlist', selectedPlaylist.id, pinnedItems)
+                        ? 'Lepas pin playlist'
+                        : 'Sematkan playlist ke pustaka'
+                    }
+                    aria-pressed={isLibraryItemPinned('playlist', selectedPlaylist.id, pinnedItems)}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      isLibraryItemPinned('playlist', selectedPlaylist.id, pinnedItems)
+                        ? 'bg-[var(--takt-accent)]/15 text-[var(--takt-accent)]'
+                        : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <Pin className="w-3.5 h-3.5" />
+                  </button>
                   {onRenamePlaylist && !selectedPlaylist.isSystemLiked && (
                     <button
                       type="button"
@@ -552,7 +724,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                         setRenameValue(selectedPlaylist.name);
                       }}
                       aria-label="Ubah nama playlist"
-                      className="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+                      className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -723,29 +895,75 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   <span>Putar Playlist</span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={
-                    selectedPlaylist.tracks.length === 0 ||
-                    batchProgress?.playlistId === selectedPlaylist.id
-                  }
-                  onClick={() => onBatchDownloadPlaylist(selectedPlaylist)}
-                  className="h-11 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[#FFFFFF] text-[12.5px] font-medium inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
-                >
-                  {batchProgress?.playlistId === selectedPlaylist.id ? (
+                {(() => {
+                  const est = estimatePlaylistDownloadBytes(
+                    selectedPlaylist.tracks,
+                    'auto',
+                    offlineIds
+                  );
+                  const isExcludedFromTaste = excludedPlaylistIds.includes(selectedPlaylist.id);
+                  return (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />
-                      <span>
-                        {batchProgress.done}/{batchProgress.total}
-                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          selectedPlaylist.tracks.length === 0 ||
+                          batchProgress?.playlistId === selectedPlaylist.id
+                        }
+                        onClick={() => {
+                          const guard = canStartOfflineDownload(loadSmartOfflineSettings());
+                          if (!guard.allowed) {
+                            setDownloadGuardMsg(guard.reason || 'Unduhan dibatasi oleh setelan Wi-Fi.');
+                            return;
+                          }
+                          setDownloadGuardMsg(null);
+                          onBatchDownloadPlaylist(selectedPlaylist);
+                        }}
+                        className="h-11 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[#FFFFFF] text-[12.5px] font-medium inline-flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                      >
+                        {batchProgress?.playlistId === selectedPlaylist.id ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-[var(--takt-accent)]" />
+                            <span>
+                              {batchProgress.done}/{batchProgress.total}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4 text-[var(--takt-accent)]" />
+                            <span>
+                              {est.pendingCount > 0
+                                ? `Unduh Seluruh Playlist (~${est.estimatedMb} MB)`
+                                : 'Semua Sudah Offline'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          const res = togglePlaylistTasteExclusion(selectedPlaylist.id);
+                          setExcludedPlaylistIds(res.state.excludedPlaylistIds);
+                        }}
+                        title="Kecualikan playlist ini agar tidak memengaruhi rekomendasi profil selera"
+                        className={`h-11 px-3.5 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          isExcludedFromTaste
+                            ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                            : 'bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.1] text-white/75'
+                        }`}
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>
+                          {isExcludedFromTaste
+                            ? 'Dikecualikan dari Profil Selera'
+                            : 'Kecualikan dari Profil Selera'}
+                        </span>
+                      </button>
                     </>
-                  ) : (
-                    <>
-                      <Download className="w-4 h-4 text-[var(--takt-accent)]" />
-                      <span>Simpan Semua Offline</span>
-                    </>
-                  )}
-                </button>
+                  );
+                })()}
 
                 {playlists.length > 1 && !selectedPlaylist.isSystemLiked && (
                   <button
@@ -761,6 +979,72 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   </button>
                 )}
               </div>
+              {downloadGuardMsg && (
+                <p className="mt-2 text-[11.5px] text-amber-200">{downloadGuardMsg}</p>
+              )}
+
+              {onUpdatePlaylistMixTransition && (
+                <div className="mt-3 pt-3 border-t border-white/[0.06] flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-white/60">Transisi Mix:</span>
+                  {(
+                    [
+                      ['crossfade', 'Crossfade'],
+                      ['fade', 'Fade-In/Out'],
+                      ['instant-cut', 'Potong Instan'],
+                    ] as const
+                  ).map(([mode, label]) => {
+                    const currentMode = selectedPlaylist.mixTransition?.mode ?? 'crossfade';
+                    const active = Boolean(selectedPlaylist.mixTransition) && currentMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(5);
+                          onUpdatePlaylistMixTransition(selectedPlaylist.id, {
+                            mode,
+                            durationSec:
+                              mode === 'instant-cut'
+                                ? 0
+                                : selectedPlaylist.mixTransition?.durationSec || 4,
+                            autoMixTempoMatch: mode === 'crossfade',
+                          });
+                        }}
+                        className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer ${
+                          active
+                            ? 'bg-[var(--takt-accent)] text-[#090909] font-bold'
+                            : 'bg-white/[0.06] text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                  {selectedPlaylist.mixTransition &&
+                    selectedPlaylist.mixTransition.mode !== 'instant-cut' && (
+                      <label className="inline-flex items-center gap-1.5 text-[11px] text-white/70 ml-1">
+                        <input
+                          type="range"
+                          min={1}
+                          max={12}
+                          step={1}
+                          value={selectedPlaylist.mixTransition.durationSec}
+                          onChange={(e) =>
+                            onUpdatePlaylistMixTransition(selectedPlaylist.id, {
+                              ...selectedPlaylist.mixTransition!,
+                              durationSec: Number(e.target.value),
+                            })
+                          }
+                          aria-label="Durasi transisi playlist"
+                          className="w-20 takt-range"
+                        />
+                        <span className="font-mono tabular-nums text-white">
+                          {selectedPlaylist.mixTransition.durationSec}s
+                        </span>
+                      </label>
+                    )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -776,8 +1060,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
-              {selectedPlaylist.tracks.map((track, idx) => {
+            <VirtualTrackList
+              items={selectedPlaylist.tracks}
+              itemHeight={68}
+              gap={8}
+              overscan={6}
+              ariaLabel={`Daftar lagu ${selectedPlaylist.name}`}
+              getKey={(track, idx) => `${track.id}-${idx}`}
+              renderItem={(track, idx) => {
                 const isActive = currentTrack?.id === track.id;
                 const isSaved = offlineIds.has(track.id);
                 const isDownloading = downloads[track.id]?.status === 'downloading';
@@ -786,13 +1076,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
                 return (
                   <div
-                    key={track.id}
                     onClick={() => {
                       triggerHaptic(6);
                       if (isActive) onTogglePlayPause();
                       else void handlePlayMaybeLazyTrack(track, selectedPlaylist);
                     }}
-                    className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
+                    className={`h-[68px] rounded-[20px] px-3 border flex items-center gap-3 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
                         : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'
@@ -919,8 +1208,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
 
           {/* Selected Playlist Vault PIN Gate + M3U/CSV Export */}

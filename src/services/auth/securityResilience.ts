@@ -302,3 +302,88 @@ export async function checkServerHealth(
     };
   }
 }
+
+export const DEFAULT_CLOCK_SKEW_THRESHOLD_MS = 60_000; // 60 seconds
+
+export interface ClockSkewReport {
+  skewed: boolean;
+  skewMs: number;
+  serverTimeMs: number | null;
+  warning: string | null;
+}
+
+/**
+ * Compares device clock against authoritative server timestamp to catch JWT / TLS / Streak clock drift.
+ */
+export function assessClockSkew(
+  serverTimeMs: number,
+  clientNowMs = Date.now(),
+  thresholdMs = DEFAULT_CLOCK_SKEW_THRESHOLD_MS
+): ClockSkewReport {
+  if (!Number.isFinite(serverTimeMs) || !Number.isFinite(clientNowMs)) {
+    return { skewed: false, skewMs: 0, serverTimeMs: null, warning: null };
+  }
+  const skewMs = Math.round(clientNowMs - serverTimeMs);
+  const absSkewMs = Math.abs(skewMs);
+  const skewed = absSkewMs > Math.max(5_000, thresholdMs);
+  const minutes = Math.max(1, Math.round(absSkewMs / 60_000));
+  const direction = skewMs > 0 ? 'lebih cepat' : 'lebih lambat';
+  return {
+    skewed,
+    skewMs,
+    serverTimeMs,
+    warning: skewed
+      ? `Jam perangkat Anda tampak ${direction} sekitar ${minutes} menit dari waktu server. Aktifkan sinkronisasi waktu otomatis agar login dan streak berjalan lancar.`
+      : null,
+  };
+}
+
+export function assessClockSkewFromDateHeader(
+  dateHeader: string | null | undefined,
+  clientNowMs = Date.now(),
+  thresholdMs = DEFAULT_CLOCK_SKEW_THRESHOLD_MS
+): ClockSkewReport {
+  if (!dateHeader) {
+    return { skewed: false, skewMs: 0, serverTimeMs: null, warning: null };
+  }
+  const parsed = Date.parse(dateHeader);
+  if (!Number.isFinite(parsed)) {
+    return { skewed: false, skewMs: 0, serverTimeMs: null, warning: null };
+  }
+  return assessClockSkew(parsed, clientNowMs, thresholdMs);
+}
+
+export async function detectDeviceClockSkew(
+  baseUrl = '',
+  fetchFn: typeof fetch = fetch,
+  thresholdMs = DEFAULT_CLOCK_SKEW_THRESHOLD_MS
+): Promise<ClockSkewReport> {
+  try {
+    const t0 = Date.now();
+    const url = `${baseUrl.replace(/\/+$/, '')}/api/health`;
+    const res = await fetchFn(url, { cache: 'no-store' });
+    const t1 = Date.now();
+    const midpointMs = Math.round((t0 + t1) / 2);
+
+    const dateHeader = res.headers?.get?.('date');
+    if (dateHeader) {
+      const headerReport = assessClockSkewFromDateHeader(dateHeader, midpointMs, thresholdMs);
+      if (headerReport.serverTimeMs !== null) {
+        return headerReport;
+      }
+    }
+    if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { timestamp?: string } | null;
+      if (body?.timestamp) {
+        const tsMs = Date.parse(body.timestamp);
+        if (Number.isFinite(tsMs)) {
+          return assessClockSkew(tsMs, midpointMs, thresholdMs);
+        }
+      }
+    }
+  } catch {
+    // Offline or unreachable server — do not falsely alarm user
+  }
+  return { skewed: false, skewMs: 0, serverTimeMs: null, warning: null };
+}
+

@@ -36,14 +36,32 @@ export const LYRIC_CARD_DIMENSIONS: Record<LyricCardAspectRatio, LyricCardRatioS
   },
 };
 
+export type LyricCardTemplateId =
+  | 'matte-dark'
+  | 'swiss-minimal'
+  | 'film-35mm'
+  | 'alabaster-light';
+
+export const EDITORIAL_QUOTE_TEMPLATES: ReadonlyArray<{
+  id: LyricCardTemplateId;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'matte-dark', label: 'Matte Dark', subtitle: 'Obsidian fokus lirik' },
+  { id: 'swiss-minimal', label: 'Swiss Minimal', subtitle: 'Grid tipografi bersih' },
+  { id: 'film-35mm', label: 'Film 35mm', subtitle: 'Serif analog hangat' },
+  { id: 'alabaster-light', label: 'Alabaster Light', subtitle: 'Kertas porselen cerah' },
+];
+
 export const LYRIC_CARD_WATERMARK = BRAND.name; // 'ReFourX'
 export const LYRIC_CARD_MAX_LINES = 4;
+export const LYRIC_CARD_EXTENDED_MAX_LINES = 5;
 
 export function sanitizeLyricCardLines(
   lines: readonly string[],
   maxLines = LYRIC_CARD_MAX_LINES
 ): string[] {
-  const limit = Math.max(1, Math.min(LYRIC_CARD_MAX_LINES, Math.floor(maxLines)));
+  const limit = Math.max(1, Math.min(LYRIC_CARD_EXTENDED_MAX_LINES, Math.floor(maxLines)));
   return lines
     .map((line) => line.replace(/[\u0000-\u001f\u007f]/g, ' ').trim())
     .filter((line) => line.length > 0)
@@ -159,7 +177,29 @@ function wrapTextLines(
   text: string,
   maxWidth: number
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+
+  // Handle CJK / non-spaced scripts safely by grapheme/character chunks when spaces are sparse
+  const hasCjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(trimmed);
+  if (hasCjk && !/\s/.test(trimmed)) {
+    const chars = Array.from(trimmed);
+    const rows: string[] = [];
+    let current = '';
+    for (const ch of chars) {
+      const candidate = current + ch;
+      if (current && ctx.measureText(candidate).width > maxWidth) {
+        rows.push(current);
+        current = ch;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) rows.push(current);
+    return rows;
+  }
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const rows: string[] = [];
   let current = words[0];
@@ -183,10 +223,13 @@ export interface RenderLyricQuoteCardOptions {
   ratio: LyricCardAspectRatio;
   artworkImage?: HTMLImageElement | null;
   dominantHex?: string;
+  template?: LyricCardTemplateId;
+  maxLines?: number;
 }
 
 /**
- * Renders a high-resolution editorial Dark Obsidian Lyric Quote Card onto the provided canvas.
+ * Renders a high-resolution editorial Lyric Quote Card onto the provided canvas
+ * across 4 clean editorial templates (Matte Dark, Swiss Minimal, Film 35mm, Alabaster Light).
  */
 export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
   width: number;
@@ -197,11 +240,12 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
   const spec = LYRIC_CARD_DIMENSIONS[opts.ratio] ?? LYRIC_CARD_DIMENSIONS['9:16'];
   const { width, height } = spec;
   const { canvas } = opts;
+  const template: LyricCardTemplateId = opts.template ?? 'matte-dark';
   canvas.width = width;
   canvas.height = height;
 
   const ctx = canvas.getContext('2d');
-  const safeLines = sanitizeLyricCardLines(opts.lines);
+  const safeLines = sanitizeLyricCardLines(opts.lines, opts.maxLines ?? LYRIC_CARD_EXTENDED_MAX_LINES);
   const resolvedHex =
     opts.dominantHex ||
     extractDominantColorFromImage(opts.artworkImage ?? null, '#243528');
@@ -210,11 +254,21 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
     return { width, height, dominantHex: resolvedHex, watermark: LYRIC_CARD_WATERMARK };
   }
 
-  const rgb = parseHexRgb(resolvedHex) ?? [36, 53, 40];
-  const accentSafe = ensureAccessibleColor(resolvedHex, '#0B0F0C', '#C4F135', 4.5);
+  const isLight = template === 'alabaster-light';
+  const isFilm = template === 'film-35mm';
+  const isSwiss = template === 'swiss-minimal';
 
-  // 1. Deep Obsidian Base + Dominant Cover Ambient Radial Glow
-  ctx.fillStyle = '#0B0F0C';
+  const rgb = parseHexRgb(resolvedHex) ?? [36, 53, 40];
+  const accentSafe = isLight
+    ? '#2C4930'
+    : isFilm
+      ? '#E2B37B'
+      : isSwiss
+        ? '#F4F4F0'
+        : ensureAccessibleColor(resolvedHex, '#0B0F0C', '#C4F135', 4.5);
+
+  // 1. Editorial Base Surface + Subtle Dominant Palette Wash
+  ctx.fillStyle = isLight ? '#F2EDE2' : isFilm ? '#16120E' : isSwiss ? '#0F1012' : '#0B0F0C';
   ctx.fillRect(0, 0, width, height);
 
   const topGlow = ctx.createRadialGradient(
@@ -252,11 +306,15 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
   const cardH = height - cardY - (opts.ratio === '9:16' ? 168 : outerPad);
 
   ctx.save();
-  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 42);
-  ctx.fillStyle = 'rgba(14, 18, 15, 0.78)';
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, isSwiss ? 18 : 42);
+  ctx.fillStyle = isLight
+    ? 'rgba(255, 253, 248, 0.88)'
+    : isFilm
+      ? 'rgba(25, 20, 16, 0.82)'
+      : 'rgba(14, 18, 15, 0.78)';
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.strokeStyle = isLight ? 'rgba(23, 23, 23, 0.14)' : 'rgba(255, 255, 255, 0.12)';
   ctx.stroke();
   ctx.restore();
 
@@ -372,8 +430,14 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
   ctx.fillRect(contentX, Math.max(quoteTop - 16, cursorY - 24), 44, 5);
   ctx.globalAlpha = 1;
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = isLight ? '#171717' : isFilm ? '#FBF3E4' : '#FFFFFF';
+  const quoteFontFamily = isFilm
+    ? 'italic 600'
+    : '700';
+  const quoteFontStack = isFilm
+    ? 'Georgia, "Times New Roman", serif'
+    : '"Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = `${quoteFontFamily} ${fontSize}px ${quoteFontStack}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
@@ -389,7 +453,7 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
 
   // 5. Bottom Subtle ReFourX Watermark Lockup
   const footerY = cardY + cardH - 72;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.fillStyle = isLight ? 'rgba(23, 23, 23, 0.12)' : 'rgba(255, 255, 255, 0.1)';
   ctx.fillRect(contentX, footerY - 22, contentW, 1.5);
 
   ctx.fillStyle = '#C4F135';

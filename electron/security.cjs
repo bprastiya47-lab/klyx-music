@@ -148,6 +148,64 @@ function resolveLegacyUserDataPath(appDataDir, legacyProductName = 'TAKT') {
   return path.join(cleanDir, cleanName);
 }
 
+const ALLOWED_IPC_INVOKE_CHANNELS = new Set([
+  'takt:open-auth-url',
+  'takt:get-tray-on-close',
+  'takt:set-tray-on-close',
+  'takt:set-always-on-top',
+  'takt:get-media-shortcuts',
+  'takt:set-media-shortcuts',
+  'takt:vault-set',
+  'takt:vault-get',
+  'takt:vault-delete',
+  'takt:vault-clear-all',
+  'takt:discord-rpc-set',
+  'takt:discord-rpc-clear',
+  'takt:check-for-updates',
+  'takt:download-update',
+  'takt:install-update',
+  'takt:widget-state-push',
+  'takt:mini-widget-set-open',
+  'takt:mini-widget-get-open',
+  'takt:mini-widget-set-always-on-top',
+  'takt:mini-widget-set-opacity',
+  'takt:widget-action',
+  'takt:focus-main-window',
+  'takt:get-desktop-diagnostics',
+]);
+
+const ALLOWED_IPC_SEND_CHANNELS = new Set([
+  'takt:open-logs',
+  'takt:retry-app',
+  'takt:enter-offline-mode',
+  'takt:widget-state-request',
+  'takt:auth-listener-ready',
+]);
+
+const ALLOWED_IPC_ON_CHANNELS = new Set([
+  'takt:widget-state',
+  'takt:widget-action',
+  'takt:mini-widget-visibility',
+  'takt:updater-event',
+  'takt:auth-callback',
+  'takt:media-cmd',
+]);
+
+function isAllowedIpcChannel(channel, direction = 'invoke') {
+  if (typeof channel !== 'string') return false;
+  if (direction === 'invoke') return ALLOWED_IPC_INVOKE_CHANNELS.has(channel);
+  if (direction === 'send') return ALLOWED_IPC_SEND_CHANNELS.has(channel);
+  if (direction === 'on') return ALLOWED_IPC_ON_CHANNELS.has(channel);
+  return false;
+}
+
+function isSafeShortcutAccelerator(raw) {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  return /^[A-Za-z0-9+]+$/.test(trimmed);
+}
+
 /**
  * Strict media permission guard for Electron (K30): grants 'media' ONLY for exact own origin.
  */
@@ -159,6 +217,9 @@ function isAllowedMediaPermission(permission, requestingUrl, serverOrigin) {
 module.exports = {
   ALLOWED_MEDIA_COMMANDS,
   ALLOWED_WIDGET_ACTIONS,
+  ALLOWED_IPC_INVOKE_CHANNELS,
+  ALLOWED_IPC_SEND_CHANNELS,
+  ALLOWED_IPC_ON_CHANNELS,
   ACCEPTED_AUTH_PROTOCOLS,
   isSameOrigin,
   isExactErrorPageUrl,
@@ -166,6 +227,8 @@ module.exports = {
   isValidIpcSender,
   isAllowedMediaCommand,
   isAllowedWidgetAction,
+  isAllowedIpcChannel,
+  isSafeShortcutAccelerator,
   isValidTaktAuthCallbackUrl,
   isValidAuthCallbackUrl: isValidTaktAuthCallbackUrl,
   extractTaktAuthUrlFromArgv,

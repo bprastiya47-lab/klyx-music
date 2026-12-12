@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" role="img" aria-label="ReFourX">
-  <rect width="16" height="16" rx="4" fill="#0B0F0C" />
-  <rect x="1.5" y="6.6" width="1.2" height="2.8" rx="0.6" fill="#C4F135" />
-  <rect x="13.3" y="6.6" width="1.2" height="2.8" rx="0.6" fill="#C4F135" />
-  <polygon points="3.5,12.5 6.8,9.2 8,10.4 5.6,12.7" fill="#F4F7F4" />
-  <polygon points="8,5.6 10.4,3.3 12.5,3.5 9.2,6.8" fill="#F4F7F4" />
-  <polygon points="3.5,3.5 5.6,3.3 12.5,12.5 10.4,12.7" fill="#C4F135" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="16" height="16" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
+  <rect width="240" height="240" rx="56" fill="#0B0F0C" />
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M 34 34 L 90 34 L 120 82 L 150 34 L 206 34 L 156 120 L 206 206 L 150 206 L 120 158 L 90 206 L 34 206 L 84 120 Z M 55 48 L 83 48 L 95 96 Z M 185 48 L 145 96 L 157 48 Z M 55 192 L 95 144 L 83 192 Z M 185 192 L 157 192 L 145 144 Z M 120 107 L 130 120 L 120 133 L 110 120 Z" fill="#F4F7F4" />
+  <g stroke="#C4F135" stroke-width="7" stroke-linejoin="miter" fill="none">
+    <path d="M 55 48 L 95 96 L 83 48" />
+    <path d="M 185 48 L 145 96 L 157 48" />
+    <path d="M 55 192 L 95 144 L 83 192" />
+    <path d="M 185 192 L 145 144 L 157 192" />
+  </g>
 </svg>

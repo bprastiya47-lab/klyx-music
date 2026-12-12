@@ -1,3 +1,5 @@
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../utils/safeStorage';
+
 /**
  * Local TAKT Listen History (Shazam-style recognition log, stored 100% on-device).
  */
@@ -18,10 +20,7 @@ let memoryHistory: ListenHistoryEntry[] = [];
 
 export function loadListenHistory(): ListenHistoryEntry[] {
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
-      return [...memoryHistory];
-    }
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readSafeStorage(STORAGE_KEY);
     if (!raw) return [...memoryHistory];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as ListenHistoryEntry[]) : [];
@@ -49,23 +48,11 @@ export function addListenHistoryEntry(entry: Omit<ListenHistoryEntry, 'id' | 're
   ].slice(0, MAX_HISTORY);
 
   memoryHistory = next;
-  try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    }
-  } catch {
-    // Ignore quota errors
-  }
+  writeSafeStorage(STORAGE_KEY, JSON.stringify(next));
   return next;
 }
 
 export function clearListenHistory(): void {
   memoryHistory = [];
-  try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Ignore
-  }
+  removeSafeStorage(STORAGE_KEY);
 }

@@ -50,11 +50,14 @@ import { formatDuration } from '../utils/dataTracker';
 import { extractDominantColor } from '../utils/colorAndLyrics';
 import { analyzeTrackPsychology } from '../utils/musicPsychology';
 import {
+  applySmartFilterToTracks,
   buildFestivalShelfSpec,
   buildHomeCuratedSections,
+  cleanDisplayTitle,
   dedupeHomeTracks,
   isCleanHomeTrack,
 } from '../utils/homeCuration';
+import { SpeedDialAndRadioTuner } from './home/SpeedDialAndRadioTuner';
 import type { FestivalThemeSpec } from '../utils/festivalThemes';
 import {
   fetchLazyHomeShelf,
@@ -720,6 +723,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [dismissedFestivalId, setDismissedFestivalId] = useState<string | null>(null);
   const [albumAccentRgb, setAlbumAccentRgb] = useState<string>('196, 241, 53');
   const [selectedQuickMood, setSelectedQuickMood] = useState<string | null>(null);
+  const [activeSmartFilter, setActiveSmartFilter] = useState<string>('all');
 
   const festivalShelfSpec = useMemo<LazyShelfSpec | null>(
     () => (activeFestival ? buildFestivalShelfSpec(activeFestival) : null),
@@ -927,7 +931,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   Lanjutkan · {formatDuration(savedSession.positionSec)}
                 </p>
                 <p className="text-xs font-semibold text-white truncate leading-tight mt-0.5">
-                  {savedSession.track.title}{' '}
+                  {cleanDisplayTitle(savedSession.track.title)}{' '}
                   <span className="font-normal text-white/55">— {savedSession.track.artist}</span>
                 </p>
               </div>
@@ -1012,6 +1016,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
             <SongMemoryPinInlineBar track={currentTrack || spotlightTrack} />
           </div>
+        )}
+
+        {/* SMART FILTERS + RADIO TUNER + SPEED DIAL 3x3 */}
+        {homeFilter !== 'radio' && (
+          <SpeedDialAndRadioTuner
+            recentlyPlayed={cleanRecent}
+            catalogPool={[
+              ...quickPicks,
+              ...recommendedTracks,
+              ...onlineShelves.flatMap((s) => s.tracks),
+              ...radioTracks,
+            ]}
+            currentTrack={currentTrack}
+            isPlaying={isPlaying}
+            extraDataSaver={extraDataSaver}
+            activeSmartFilter={activeSmartFilter}
+            onSelectSmartFilter={setActiveSmartFilter}
+            onPlayTrack={onPlayTrack}
+            onTogglePlayPause={onTogglePlayPause}
+          />
         )}
       </div>
 
@@ -1102,7 +1126,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     : t.featuredTitle}
                 </span>
                 <p className="font-display text-base sm:text-lg font-bold text-white truncate leading-tight">
-                  {spotlightTrack.title}
+                  {cleanDisplayTitle(spotlightTrack.title)}
                 </p>
                 <p className="text-xs text-white/65 truncate">{spotlightTrack.artist}</p>
                 <div className="flex items-center gap-2 pt-0.5">
@@ -1185,7 +1209,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           active ? 'text-[#C4F135]' : 'text-[#F5F5F2]'
                         }`}
                       >
-                        {track.title}
+                        {cleanDisplayTitle(track.title)}
                       </p>
                       <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
                     </div>
@@ -1314,7 +1338,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     active ? 'text-[#FFFFFF]' : 'text-[#F5F5F2]'
                   }`}
                 >
-                  {track.title}
+                  {cleanDisplayTitle(track.title)}
                 </span>
               </button>
             );
@@ -1348,26 +1372,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* DIREKOMENDASIKAN */}
-      {recommendedTracks.length > 0 && (
-        <ShelfRow
-          id="recommended-psych"
-          title={t.recommendedTitle}
-          subtitle={`${psychState.adaptationLabel} • Target ${psychState.preferredBpm} BPM`}
-          tracks={recommendedTracks}
-          extraDataSaver={extraDataSaver}
-          audioQuality={audioQuality}
-          currentTrack={currentTrack}
-          isPlaying={isPlaying}
-          offlineIds={offlineIds}
-          likedIds={likedIds}
-          seeAllLabel={t.seeAll}
-          onSeeAll={onGoExplore}
-          onPlayTrack={onPlayTrack}
-          onTogglePlayPause={onTogglePlayPause}
-          onToggleLike={onToggleLike}
-          onOpenContextMenu={onOpenContextMenu}
-        />
-      )}
+      {(() => {
+        const filteredRecommended =
+          activeSmartFilter === 'all'
+            ? recommendedTracks
+            : applySmartFilterToTracks(
+                [...recommendedTracks, ...onlineShelves.flatMap((s) => s.tracks), ...radioTracks],
+                activeSmartFilter,
+                offlineIds
+              ).slice(0, 14);
+        return filteredRecommended.length > 0 ? (
+          <ShelfRow
+            id="recommended-psych"
+            title={activeSmartFilter === 'all' ? t.recommendedTitle : 'Hasil Smart Filter'}
+            subtitle={`${psychState.adaptationLabel} • Target ${psychState.preferredBpm} BPM`}
+            tracks={filteredRecommended}
+            extraDataSaver={extraDataSaver}
+            audioQuality={audioQuality}
+            currentTrack={currentTrack}
+            isPlaying={isPlaying}
+            offlineIds={offlineIds}
+            likedIds={likedIds}
+            seeAllLabel={t.seeAll}
+            onSeeAll={onGoExplore}
+            onPlayTrack={onPlayTrack}
+            onTogglePlayPause={onTogglePlayPause}
+            onToggleLike={onToggleLike}
+            onOpenContextMenu={onOpenContextMenu}
+          />
+        ) : null;
+      })()}
 
       {/* RECENTLY PLAYED SHELF */}
       {cleanRecent.length > 0 && (

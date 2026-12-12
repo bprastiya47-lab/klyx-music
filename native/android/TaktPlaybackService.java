@@ -1,18 +1,24 @@
 package __TAKT_PACKAGE__;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
-import android.media.audiofx.BassBoost;
-import android.media.audiofx.Equalizer;
-import android.media.audiofx.LoudnessEnhancer;
+import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Log;
+import android.util.LruCache;
 import android.view.KeyEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -44,13 +50,19 @@ import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -64,16 +76,24 @@ import java.util.concurrent.Executors;
 @OptIn(markerClass = UnstableApi.class)
 public class TaktPlaybackService extends MediaSessionService {
     private static final String TAG = "TAKT";
-    private static final double[] TAKT_EQ_CENTER_HZ = {60.0, 230.0, 910.0, 3600.0, 14000.0};
-    private static final long MAX_CACHE_BYTES = 512L * 1024L * 1024L; // 512 MB LRU
+    private static final long MAX_CACHE_BYTES = OfflineCachePolicy.DEFAULT_MEDIA3_CACHE_LIMIT_BYTES; // 512 MB LRU
     private static final long FAILED_ID_TTL_MS = 60L * 1000L;
     private static final long PERIODIC_SAVE_INTERVAL_MS = 15_000L;
+    private static final long PAUSE_FOREGROUND_GRACE_MS = 60_000L;
+    private static final long PLAYBACK_LOCK_TIMEOUT_MS = 15L * 60L * 1000L;
+    public static final long SNAPSHOT_INTERVAL_SCREEN_ON_MS = 250L;
+    public static final long SNAPSHOT_INTERVAL_SCREEN_OFF_MS = 1_000L;
 
     public static final String ACTION_WIDGET_PREV = "id.my.ohternyatapedia.takt.WIDGET_PREV";
     public static final String ACTION_WIDGET_PLAY_PAUSE = "id.my.ohternyatapedia.takt.WIDGET_PLAY_PAUSE";
     public static final String ACTION_WIDGET_NEXT = "id.my.ohternyatapedia.takt.WIDGET_NEXT";
+    public static final String ACTION_LOCKSCREEN_LYRICS_UPDATE =
+        "id.my.ohternyatapedia.takt.LOCKSCREEN_LYRICS_UPDATE";
+    private static final int LOCKSCREEN_ARTWORK_MAX_DIM = 512;
+    private static final int LOCKSCREEN_ARTWORK_MAX_BYTES = 2 * 1024 * 1024;
 
     public static volatile TaktPlaybackService instance;
+    private static volatile boolean screenOff = false;
     private static SimpleCache sharedSimpleCache;
 
     public interface ServiceEventListener {
@@ -87,16 +107,15 @@ public class TaktPlaybackService extends MediaSessionService {
 
     private ExoPlayer player;
     private MediaSession mediaSession;
-    private Equalizer nativeEq;
-    private BassBoost nativeBassBoost;
-    private LoudnessEnhancer nativeLoudness;
-    private float[] lastEqBandsDb = new float[]{0f, 0f, 0f, 0f, 0f};
-    private volatile int lastBoostPercent = TaktBoostMapper.MIN_PERCENT;
-    private volatile boolean loudnessSupported = true;
+    private final AudioDspBridge dspBridge = new AudioDspBridge();
+    private DeviceAudioMonitor deviceAudioMonitor;
 
     private final ExecutorService prefetchExecutor = Executors.newFixedThreadPool(3);
     private final ExecutorService radioExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService retryExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
+    private final LruCache<String, byte[]> artworkBytesCache = new LruCache<>(8);
+    private final ConcurrentHashMap<String, String> originalArtistByMediaId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Integer> retryCounts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> failedIds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Uri> uriRegistry = new ConcurrentHashMap<>();
@@ -109,18 +128,123 @@ public class TaktPlaybackService extends MediaSessionService {
     private volatile boolean errorRecoveryInFlight = false;
     private volatile boolean voiceDucked = false;
     private volatile float preDuckVolume = 1.0f;
+    private volatile boolean lockscreenLyricsEnabled = true;
+    private volatile boolean androidLockscreenOverlayEnabled = false;
+    private volatile String currentLockscreenActiveLyric = "";
+    private volatile String currentLockscreenPrevLyric = "";
+    private volatile String currentLockscreenNextLyric = "";
+    private volatile String lastAppliedLockscreenLyricKey = "";
+    private volatile boolean pendingLyricSyncWhileScreenOff = false;
     private int consecutiveFailures = 0;
     private String lastActiveMediaId = null;
+
+    private PowerManager.WakeLock playbackWakeLock;
+    private WifiManager.WifiLock playbackWifiLock;
+    private boolean screenReceiverRegistered = false;
+
+    private final BroadcastReceiver screenStateReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                screenOff = true;
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                screenOff = false;
+                if (pendingLyricSyncWhileScreenOff) {
+                    pendingLyricSyncWhileScreenOff = false;
+                    mainHandler.post(() -> {
+                        applyLockscreenLyricToActiveItem();
+                        broadcastLockscreenLyricsUpdate();
+                    });
+                }
+                if (androidLockscreenOverlayEnabled && player != null && player.isPlaying()) {
+                    maybeLaunchLockscreenLyricsActivity();
+                }
+            }
+        }
+    };
+
+    private final Runnable detachForegroundAfterPauseTask = () -> {
+        if (player != null && !player.isPlaying()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_DETACH);
+                } else {
+                    stopForeground(false);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Deferred stopForeground(DETACH) skipped", t);
+            }
+            releasePlaybackLocks();
+        }
+    };
 
     private final Runnable periodicSaveTask = new Runnable() {
         @Override
         public void run() {
             if (player != null && player.isPlaying()) {
+                acquirePlaybackLocks();
                 TaktPlaybackStore.save(TaktPlaybackService.this, player);
-                mainHandler.postDelayed(this, PERIODIC_SAVE_INTERVAL_MS);
+                long delay = screenOff ? (PERIODIC_SAVE_INTERVAL_MS * 2L) : PERIODIC_SAVE_INTERVAL_MS;
+                mainHandler.postDelayed(this, delay);
             }
         }
     };
+
+    public static boolean isScreenOff() {
+        return screenOff;
+    }
+
+    public static long getRecommendedSnapshotIntervalMs() {
+        return screenOff ? SNAPSHOT_INTERVAL_SCREEN_OFF_MS : SNAPSHOT_INTERVAL_SCREEN_ON_MS;
+    }
+
+    private void acquirePlaybackLocks() {
+        try {
+            if (playbackWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    playbackWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReFourX:PlaybackWakeLock");
+                    playbackWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (playbackWakeLock != null) {
+                playbackWakeLock.acquire(PLAYBACK_LOCK_TIMEOUT_MS);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed acquiring playback wake lock", t);
+        }
+        try {
+            if (playbackWifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                    playbackWifiLock = wm.createWifiLock(mode, "ReFourX:PlaybackWifiLock");
+                    playbackWifiLock.setReferenceCounted(false);
+                }
+            }
+            if (playbackWifiLock != null && !playbackWifiLock.isHeld()) {
+                playbackWifiLock.acquire();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed acquiring playback wifi lock", t);
+        }
+    }
+
+    private void releasePlaybackLocks() {
+        try {
+            if (playbackWakeLock != null && playbackWakeLock.isHeld()) {
+                playbackWakeLock.release();
+            }
+        } catch (Throwable ignored) {}
+        try {
+            if (playbackWifiLock != null && playbackWifiLock.isHeld()) {
+                playbackWifiLock.release();
+            }
+        } catch (Throwable ignored) {}
+    }
 
     public static void setServiceEventListener(@Nullable ServiceEventListener listener) {
         serviceEventListener = listener;
@@ -269,7 +393,7 @@ public class TaktPlaybackService extends MediaSessionService {
                         getString(R.string.takt_channel_name),
                         NotificationManager.IMPORTANCE_LOW
                     );
-                    ch.setDescription("Kontrol pemutaran musik TAKT di notifikasi dan layar kunci");
+                    ch.setDescription("Kontrol pemutaran musik ReFourX di notifikasi dan layar kunci");
                     ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                     ch.setShowBadge(false);
                     nm.createNotificationChannel(ch);
@@ -284,6 +408,29 @@ public class TaktPlaybackService extends MediaSessionService {
     public void onCreate() {
         super.onCreate();
         instance = this;
+
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                screenOff = !pm.isInteractive();
+            }
+            IntentFilter screenFilter = new IntentFilter();
+            screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+            screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+            registerReceiver(screenStateReceiver, screenFilter);
+            screenReceiverRegistered = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed registering screen state receiver", t);
+        }
+
+        try {
+            deviceAudioMonitor = new DeviceAudioMonitor(this);
+            deviceAudioMonitor.start(snapshot -> {
+                TaktPlayerPlugin.dispatchAudioOutputDeviceChanged(snapshot);
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "DeviceAudioMonitor startup skipped", t);
+        }
 
         ensurePlaybackNotificationChannel();
         // Warm up NewPipeExtractor off main thread so the very first track resolves faster
@@ -387,6 +534,8 @@ public class TaktPlaybackService extends MediaSessionService {
                     explicitStopRequested = false;
                     errorRecoveryInFlight = false;
                     consecutiveFailures = 0;
+                    mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
+                    acquirePlaybackLocks();
                     MediaItem cur = player.getCurrentMediaItem();
                     if (cur != null) {
                         retryCounts.remove(cur.mediaId);
@@ -404,10 +553,14 @@ public class TaktPlaybackService extends MediaSessionService {
                     mainHandler.postDelayed(periodicSaveTask, PERIODIC_SAVE_INTERVAL_MS);
                 } else {
                     mainHandler.removeCallbacks(periodicSaveTask);
+                    releasePlaybackLocks();
+                    mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
+                    mainHandler.postDelayed(detachForegroundAfterPauseTask, PAUSE_FOREGROUND_GRACE_MS);
                     TaktPlaybackStore.save(TaktPlaybackService.this, player);
                 }
                 TaktPlaybackStore.updateWidgetPlaybackMeta(TaktPlaybackService.this, player);
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
+                syncOverlayAndTileState();
             }
 
             @Override
@@ -437,6 +590,10 @@ public class TaktPlaybackService extends MediaSessionService {
                 TaktPlaybackStore.save(TaktPlaybackService.this, player);
                 TaktPlaybackStore.updateWidgetPlaybackMeta(TaktPlaybackService.this, player);
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
+                syncOverlayAndTileState();
+                lastAppliedLockscreenLyricKey = "";
+                ensureArtworkBytesLoadedForCurrentItem();
+                broadcastLockscreenLyricsUpdate();
                 schedulePrefetchForUpcoming();
                 maybeExtendRadioQueue(false);
             }
@@ -808,134 +965,411 @@ public class TaktPlaybackService extends MediaSessionService {
     }
 
     private synchronized void attachAudioEffects(int audioSessionId) {
-        releaseAudioEffects();
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return;
-        try {
-            nativeEq = new Equalizer(0, audioSessionId);
-            nativeEq.setEnabled(true);
-            applyEqBandsInternal(lastEqBandsDb);
-        } catch (Throwable t) {
-            Log.w(TAG, "Native Equalizer unavailable on this device", t);
-            nativeEq = null;
-        }
-        try {
-            nativeBassBoost = new BassBoost(0, audioSessionId);
-            nativeBassBoost.setEnabled(false);
-        } catch (Throwable t) {
-            nativeBassBoost = null;
-        }
-        try {
-            nativeLoudness = new LoudnessEnhancer(audioSessionId);
-            loudnessSupported = true;
-            applyBoostPercentInternal(lastBoostPercent);
-        } catch (Throwable t) {
-            Log.w(TAG, "Native LoudnessEnhancer unavailable on this device", t);
-            nativeLoudness = null;
-            loudnessSupported = false;
-        }
+        dspBridge.attach(audioSessionId);
     }
 
     private synchronized void releaseAudioEffects() {
-        if (nativeEq != null) {
-            try { nativeEq.release(); } catch (Throwable ignored) {}
-            nativeEq = null;
-        }
-        if (nativeBassBoost != null) {
-            try { nativeBassBoost.release(); } catch (Throwable ignored) {}
-            nativeBassBoost = null;
-        }
-        if (nativeLoudness != null) {
-            try { nativeLoudness.release(); } catch (Throwable ignored) {}
-            nativeLoudness = null;
-        }
+        dspBridge.release();
     }
 
-    public synchronized void applyEqBands(float[] fiveBandDb) {
-        if (fiveBandDb == null || fiveBandDb.length == 0) return;
-        float[] copy = new float[5];
-        for (int i = 0; i < 5; i++) {
-            copy[i] = i < fiveBandDb.length ? fiveBandDb[i] : 0f;
-        }
-        lastEqBandsDb = copy;
-        applyEqBandsInternal(copy);
+    public synchronized void applyEqBands(float[] bandsDb) {
+        dspBridge.applyEqBands(bandsDb);
     }
 
-    private void applyEqBandsInternal(float[] fiveBandDb) {
-        if (nativeEq == null) return;
-        try {
-            short numBands = nativeEq.getNumberOfBands();
-            short[] range = nativeEq.getBandLevelRange();
-            short minMb = range[0];
-            short maxMb = range[1];
-            double[] logSrc = new double[TAKT_EQ_CENTER_HZ.length];
-            for (int i = 0; i < TAKT_EQ_CENTER_HZ.length; i++) {
-                logSrc[i] = Math.log10(TAKT_EQ_CENTER_HZ[i]);
-            }
-
-            for (short b = 0; b < numBands; b++) {
-                int centerMilliHz = nativeEq.getCenterFreq(b);
-                double hz = Math.max(20.0, centerMilliHz / 1000.0);
-                double logTarget = Math.log10(hz);
-                double db;
-                if (logTarget <= logSrc[0]) {
-                    db = fiveBandDb[0];
-                } else if (logTarget >= logSrc[logSrc.length - 1]) {
-                    db = fiveBandDb[fiveBandDb.length - 1];
-                } else {
-                    int hi = 1;
-                    while (hi < logSrc.length - 1 && logSrc[hi] < logTarget) {
-                        hi++;
-                    }
-                    int lo = hi - 1;
-                    double t = (logTarget - logSrc[lo]) / (logSrc[hi] - logSrc[lo]);
-                    db = fiveBandDb[lo] + t * (fiveBandDb[hi] - fiveBandDb[lo]);
-                }
-                int mb = (int) Math.round(db * 100.0);
-                short clamped = (short) Math.max(minMb, Math.min(maxMb, mb));
-                nativeEq.setBandLevel(b, clamped);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed applying EQ bands", t);
-        }
+    public synchronized void applyBassBoostStrength(int strengthThousandths) {
+        dspBridge.applyBassBoostStrength(strengthThousandths);
     }
 
     public synchronized boolean applyBoostPercent(int percent) {
-        int clamped = TaktBoostMapper.clampPercent(percent);
-        lastBoostPercent = clamped;
-        return applyBoostPercentInternal(clamped);
+        return dspBridge.applyBoostPercent(percent);
     }
 
-    private boolean applyBoostPercentInternal(int clampedPercent) {
-        if (nativeLoudness == null) {
-            return clampedPercent <= TaktBoostMapper.MIN_PERCENT && loudnessSupported;
+    public synchronized void setUsbDacBitPerfect(boolean enabled) {
+        dspBridge.setUsbDacBitPerfect(enabled);
+    }
+
+    public boolean isUsbDacBitPerfectEnabled() {
+        return dspBridge.isUsbDacBitPerfectEnabled();
+    }
+
+    @NonNull
+    public DeviceAudioMonitor.OutputDeviceSnapshot getActiveAudioOutputDevice() {
+        if (deviceAudioMonitor == null) {
+            deviceAudioMonitor = new DeviceAudioMonitor(this);
         }
-        try {
-            int mb = TaktBoostMapper.percentToMillibels(clampedPercent);
-            if (mb <= 0) {
-                nativeLoudness.setTargetGain(0);
-                nativeLoudness.setEnabled(false);
-            } else {
-                nativeLoudness.setTargetGain(mb);
-                nativeLoudness.setEnabled(true);
-            }
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed applying LoudnessEnhancer gain", t);
-            loudnessSupported = false;
-            return false;
-        }
+        return deviceAudioMonitor.getActiveOutputDevice();
     }
 
     public boolean isBoostSupported() {
-        return loudnessSupported;
+        return dspBridge.isBoostSupported();
     }
 
     public int getLastBoostPercent() {
-        return lastBoostPercent;
+        return dspBridge.getLastBoostPercent();
     }
 
     public boolean isCurrentlyPlaying() {
         return player != null && player.isPlaying();
+    }
+
+    private void syncOverlayAndTileState() {
+        try {
+            String title = "ReFourX Music";
+            String artist = "Siap diputar";
+            boolean playing = player != null && player.isPlaying();
+            if (player != null) {
+                MediaItem cur = player.getCurrentMediaItem();
+                if (cur != null && cur.mediaMetadata != null) {
+                    if (cur.mediaMetadata.title != null && cur.mediaMetadata.title.length() > 0) {
+                        title = cur.mediaMetadata.title.toString();
+                    }
+                    if (cur.mediaMetadata.artist != null && cur.mediaMetadata.artist.length() > 0) {
+                        artist = cur.mediaMetadata.artist.toString();
+                    }
+                }
+            }
+            ReFourXFloatingIslandService.syncPlaybackStateIfRunning(this, title, artist, playing, "#C4F135");
+            ReFourXQuickTileService.requestTileSync(this);
+            broadcastLockscreenLyricsUpdate();
+        } catch (Throwable ignored) {}
+    }
+
+    public void setLockscreenLyricsConfig(boolean lyricsEnabled, boolean overlayEnabled) {
+        boolean changed = (this.lockscreenLyricsEnabled != lyricsEnabled);
+        this.lockscreenLyricsEnabled = lyricsEnabled;
+        this.androidLockscreenOverlayEnabled = overlayEnabled;
+        if (changed) {
+            this.lastAppliedLockscreenLyricKey = "";
+            if (screenOff) {
+                pendingLyricSyncWhileScreenOff = true;
+            } else {
+                mainHandler.post(() -> {
+                    applyLockscreenLyricToActiveItem();
+                    broadcastLockscreenLyricsUpdate();
+                });
+            }
+        }
+    }
+
+    /**
+     * Event-driven synced lyric line bridge for Android 13-16 Media3 lockscreen & optional full-screen overlay.
+     * Avoids CPU wakeups when the screen is off by deferring visual metadata updates until ACTION_SCREEN_ON.
+     */
+    public void updateLockscreenLyric(
+        @Nullable String activeLine,
+        @Nullable String prevLine,
+        @Nullable String nextLine,
+        boolean enabled
+    ) {
+        this.lockscreenLyricsEnabled = enabled;
+        String safeActive = sanitizeSingleLyricLine(activeLine);
+        String safePrev = sanitizeSingleLyricLine(prevLine);
+        String safeNext = sanitizeSingleLyricLine(nextLine);
+        this.currentLockscreenActiveLyric = enabled ? safeActive : "";
+        this.currentLockscreenPrevLyric = enabled ? safePrev : "";
+        this.currentLockscreenNextLyric = enabled ? safeNext : "";
+
+        if (screenOff) {
+            pendingLyricSyncWhileScreenOff = true;
+            return;
+        }
+
+        mainHandler.post(() -> {
+            applyLockscreenLyricToActiveItem();
+            broadcastLockscreenLyricsUpdate();
+        });
+    }
+
+    private static String sanitizeSingleLyricLine(@Nullable String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').trim();
+        if (cleaned.length() > 140) {
+            cleaned = cleaned.substring(0, 140).trim();
+        }
+        return cleaned;
+    }
+
+    private void applyLockscreenLyricToActiveItem() {
+        if (player == null || player.getMediaItemCount() == 0) return;
+        int idx = player.getCurrentMediaItemIndex();
+        if (idx < 0 || idx >= player.getMediaItemCount()) return;
+
+        MediaItem cur = player.getMediaItemAt(idx);
+        if (cur == null || cur.mediaMetadata == null) return;
+
+        String mediaId = cur.mediaId != null ? cur.mediaId : ("idx-" + idx);
+        String existingArtist = cur.mediaMetadata.artist != null
+            ? cur.mediaMetadata.artist.toString().trim()
+            : "";
+
+        String baseArtist = originalArtistByMediaId.get(mediaId);
+        if (baseArtist == null) {
+            if (existingArtist.startsWith("♪ ") && existingArtist.contains(" • ")) {
+                int sep = existingArtist.lastIndexOf(" • ");
+                baseArtist = existingArtist.substring(sep + 3).trim();
+            } else {
+                baseArtist = existingArtist;
+            }
+            if (baseArtist.isEmpty()) {
+                baseArtist = "ReFourX";
+            }
+            originalArtistByMediaId.put(mediaId, baseArtist);
+        }
+
+        String line = lockscreenLyricsEnabled ? currentLockscreenActiveLyric : "";
+        String formattedArtist = !line.isEmpty()
+            ? ("♪ " + line + " • " + baseArtist)
+            : baseArtist;
+
+        String nextKey = mediaId + "::" + formattedArtist;
+        if (nextKey.equals(lastAppliedLockscreenLyricKey)) {
+            return;
+        }
+        lastAppliedLockscreenLyricKey = nextKey;
+
+        try {
+            MediaMetadata nextMeta = cur.mediaMetadata.buildUpon()
+                .setArtist(formattedArtist)
+                .setSubtitle(line.isEmpty() ? null : ("♪ " + line))
+                .build();
+            MediaItem updated = cur.buildUpon()
+                .setMediaMetadata(nextMeta)
+                .build();
+            player.replaceMediaItem(idx, updated);
+        } catch (Throwable t) {
+            Log.w(TAG, "applyLockscreenLyricToActiveItem skipped", t);
+        }
+    }
+
+    private void ensureArtworkBytesLoadedForCurrentItem() {
+        if (player == null || player.getMediaItemCount() == 0) return;
+        final int idx = player.getCurrentMediaItemIndex();
+        if (idx < 0 || idx >= player.getMediaItemCount()) return;
+
+        final MediaItem cur = player.getMediaItemAt(idx);
+        if (cur == null || cur.mediaMetadata == null) return;
+        if (cur.mediaMetadata.artworkData != null && cur.mediaMetadata.artworkData.length > 0) {
+            return;
+        }
+        final Uri artUri = cur.mediaMetadata.artworkUri;
+        if (artUri == null) return;
+        final String artUrl = artUri.toString();
+        if (!isSafeArtworkHttpsUrl(artUrl)) return;
+
+        final String targetMediaId = cur.mediaId;
+        byte[] cached = artworkBytesCache.get(artUrl);
+        if (cached != null && cached.length > 0) {
+            attachArtworkBytesToActiveItem(targetMediaId, cached);
+            return;
+        }
+
+        artworkExecutor.execute(() -> {
+            byte[] jpegBytes = downloadDownsampledArtwork(artUrl);
+            if (jpegBytes != null && jpegBytes.length > 0) {
+                artworkBytesCache.put(artUrl, jpegBytes);
+                mainHandler.post(() -> {
+                    attachArtworkBytesToActiveItem(targetMediaId, jpegBytes);
+                    broadcastLockscreenLyricsUpdate();
+                });
+            }
+        });
+    }
+
+    private void attachArtworkBytesToActiveItem(@Nullable String targetMediaId, @NonNull byte[] jpegBytes) {
+        if (player == null || player.getMediaItemCount() == 0) return;
+        int idx = player.getCurrentMediaItemIndex();
+        if (idx < 0 || idx >= player.getMediaItemCount()) return;
+        MediaItem cur = player.getMediaItemAt(idx);
+        if (cur == null || cur.mediaMetadata == null) return;
+        if (targetMediaId != null && !targetMediaId.equals(cur.mediaId)) return;
+        try {
+            MediaMetadata nextMeta = cur.mediaMetadata.buildUpon()
+                .setArtworkData(jpegBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .build();
+            MediaItem updated = cur.buildUpon()
+                .setMediaMetadata(nextMeta)
+                .build();
+            player.replaceMediaItem(idx, updated);
+        } catch (Throwable t) {
+            Log.w(TAG, "attachArtworkBytesToActiveItem skipped", t);
+        }
+    }
+
+    private static boolean isSafeArtworkHttpsUrl(@Nullable String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty() || rawUrl.length() > 2048) return false;
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isEmpty()) return false;
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return false;
+            String lower = host.toLowerCase(Locale.ROOT);
+            if (lower.equals("localhost") || lower.equals("0.0.0.0") || lower.equals("::1")
+                || lower.endsWith(".local") || lower.endsWith(".internal")
+                || lower.startsWith("127.") || lower.startsWith("10.")
+                || lower.startsWith("192.168.") || lower.startsWith("169.254.")
+                || lower.startsWith("[")) {
+                return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Nullable
+    private static byte[] downloadDownsampledArtwork(@NonNull String artUrl) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(artUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(5000);
+            conn.setRequestProperty("User-Agent", "ReFourX/13.0 Android");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+
+            ByteArrayOutputStream rawBuf = new ByteArrayOutputStream();
+            try (InputStream is = conn.getInputStream()) {
+                byte[] chunk = new byte[8192];
+                int n;
+                int total = 0;
+                while ((n = is.read(chunk)) != -1) {
+                    total += n;
+                    if (total > LOCKSCREEN_ARTWORK_MAX_BYTES) {
+                        return null;
+                    }
+                    rawBuf.write(chunk, 0, n);
+                }
+            }
+            byte[] rawBytes = rawBuf.toByteArray();
+            if (rawBytes.length == 0) return null;
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+            int inSampleSize = 1;
+            int maxSide = Math.max(bounds.outWidth, bounds.outHeight);
+            while ((maxSide / inSampleSize) > LOCKSCREEN_ARTWORK_MAX_DIM * 2) {
+                inSampleSize *= 2;
+            }
+
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = inSampleSize;
+            Bitmap decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, decodeOpts);
+            if (decoded == null) return null;
+
+            Bitmap finalBmp = decoded;
+            int w = decoded.getWidth();
+            int h = decoded.getHeight();
+            if (w > LOCKSCREEN_ARTWORK_MAX_DIM || h > LOCKSCREEN_ARTWORK_MAX_DIM) {
+                float scale = (float) LOCKSCREEN_ARTWORK_MAX_DIM / (float) Math.max(w, h);
+                int tw = Math.max(1, Math.round(w * scale));
+                int th = Math.max(1, Math.round(h * scale));
+                Bitmap scaled = Bitmap.createScaledBitmap(decoded, tw, th, true);
+                if (scaled != decoded) {
+                    decoded.recycle();
+                    finalBmp = scaled;
+                }
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            finalBmp.recycle();
+            return out.toByteArray();
+        } catch (Throwable t) {
+            Log.w(TAG, "Lockscreen artwork download skipped: " + t.getMessage());
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private void maybeLaunchLockscreenLyricsActivity() {
+        try {
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null || !km.isKeyguardLocked()) return;
+            Intent intent = new Intent(this, ReFourXLockscreenLyricsActivity.class);
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            );
+            startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "Unable to open lockscreen lyrics overlay", t);
+        }
+    }
+
+    private void broadcastLockscreenLyricsUpdate() {
+        try {
+            Intent update = new Intent(ACTION_LOCKSCREEN_LYRICS_UPDATE);
+            update.setPackage(getPackageName());
+            sendBroadcast(update);
+        } catch (Throwable ignored) {}
+    }
+
+    public String getCurrentLockscreenActiveLyric() {
+        return currentLockscreenActiveLyric;
+    }
+
+    public String getCurrentLockscreenPrevLyric() {
+        return currentLockscreenPrevLyric;
+    }
+
+    public String getCurrentLockscreenNextLyric() {
+        return currentLockscreenNextLyric;
+    }
+
+    public String getCurrentTrackTitleForLockscreen() {
+        if (player == null) return "ReFourX Music";
+        MediaItem cur = player.getCurrentMediaItem();
+        if (cur != null && cur.mediaMetadata != null && cur.mediaMetadata.title != null) {
+            String t = cur.mediaMetadata.title.toString().trim();
+            if (!t.isEmpty()) return t;
+        }
+        return "ReFourX Music";
+    }
+
+    public String getCurrentTrackArtistForLockscreen() {
+        if (player == null) return "ReFourX";
+        MediaItem cur = player.getCurrentMediaItem();
+        if (cur != null) {
+            String orig = originalArtistByMediaId.get(cur.mediaId);
+            if (orig != null && !orig.isEmpty()) return orig;
+            if (cur.mediaMetadata != null && cur.mediaMetadata.artist != null) {
+                String a = cur.mediaMetadata.artist.toString().trim();
+                if (!a.isEmpty()) return a;
+            }
+        }
+        return "ReFourX";
+    }
+
+    @Nullable
+    public byte[] getCurrentArtworkBytesForLockscreen() {
+        if (player == null) return null;
+        MediaItem cur = player.getCurrentMediaItem();
+        if (cur == null || cur.mediaMetadata == null) return null;
+        if (cur.mediaMetadata.artworkData != null && cur.mediaMetadata.artworkData.length > 0) {
+            return cur.mediaMetadata.artworkData;
+        }
+        if (cur.mediaMetadata.artworkUri != null) {
+            return artworkBytesCache.get(cur.mediaMetadata.artworkUri.toString());
+        }
+        return null;
+    }
+
+    public long getCurrentPositionMs() {
+        return player != null ? Math.max(0L, player.getCurrentPosition()) : 0L;
+    }
+
+    public long getDurationMs() {
+        return player != null ? Math.max(0L, player.getDuration()) : 0L;
     }
 
     /**
@@ -1143,6 +1577,18 @@ public class TaktPlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         mainHandler.removeCallbacks(periodicSaveTask);
+        mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
+        releasePlaybackLocks();
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenStateReceiver);
+            } catch (Throwable ignored) {}
+            screenReceiverRegistered = false;
+        }
+        if (deviceAudioMonitor != null) {
+            deviceAudioMonitor.stop();
+            deviceAudioMonitor = null;
+        }
         if (player != null) {
             TaktPlaybackStore.save(this, player);
         }
@@ -1150,6 +1596,7 @@ public class TaktPlaybackService extends MediaSessionService {
         prefetchExecutor.shutdownNow();
         radioExecutor.shutdownNow();
         retryExecutor.shutdownNow();
+        artworkExecutor.shutdownNow();
         if (mediaSession != null) {
             mediaSession.release();
             mediaSession = null;

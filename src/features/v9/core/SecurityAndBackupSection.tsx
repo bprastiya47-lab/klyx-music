@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Download,
+  EyeOff,
   Fingerprint,
   KeyRound,
   Lock,
@@ -10,6 +12,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { deleteAccountAndCloudData } from '../../../services/auth/oauthManager';
+import { exportBackupPlaylistsOpenFormat } from '../../../services/secureBackup';
+import {
+  isIncognitoListeningEnabled,
+  setIncognitoListeningEnabled,
+} from '../../../services/social/dmAndStreak';
 import {
   applyImportedKlyxArchiveToStorage,
   clearPrivacyVault,
@@ -59,6 +67,10 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
   const [backupPassphrase, setBackupPassphrase] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [incognitoEnabled, setIncognitoEnabled] = useState(() => isIncognitoListeningEnabled());
+  const [confirmDeleteStep, setConfirmDeleteStep] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -166,6 +178,59 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
       setBackupMsg(err instanceof Error ? err.message : 'Gagal membuka berkas .klyx.');
     } finally {
       setBackupBusy(false);
+    }
+  };
+
+  const handleToggleIncognito = () => {
+    void triggerHapticPattern('light');
+    const next = setIncognitoListeningEnabled(!incognitoEnabled);
+    setIncognitoEnabled(next);
+  };
+
+  const handleExportOpenFormat = (format: 'm3u8' | 'json' | 'csv') => {
+    void triggerHapticPattern('light');
+    const snapshot = collectLocalKlyxArchiveSnapshot();
+    const tracks = snapshot.playlists.flatMap((pl) => {
+      const playlistName = typeof pl.name === 'string' ? pl.name : 'Pustaka';
+      const list = Array.isArray(pl.tracks) ? pl.tracks : [];
+      return list.map((t: Record<string, unknown>, idx: number) => ({
+        id: String(t.id || `${playlistName}-${idx}`),
+        title: String(t.title || 'Tanpa Judul'),
+        artist: String(t.artist || 'Unknown Artist'),
+        album: typeof t.album === 'string' ? t.album : '',
+        durationSec: Number(t.duration || 0),
+        playlistName,
+      }));
+    });
+    const content = exportBackupPlaylistsOpenFormat(tracks, format);
+    const mime =
+      format === 'json'
+        ? 'application/json'
+        : format === 'csv'
+          ? 'text/csv;charset=utf-8'
+          : 'application/vnd.apple.mpegurl';
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `refourx-playlists-${new Date().toISOString().slice(0, 10)}.${format}`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setBackupMsg(`Playlist berhasil diekspor ke format terbuka (.${format}).`);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    void triggerHapticPattern('warning');
+    setDeleteBusy(true);
+    setDeleteMsg(null);
+    try {
+      const res = await deleteAccountAndCloudData();
+      setDeleteMsg(res.message);
+      setConfirmDeleteStep(false);
+    } catch {
+      setDeleteMsg('Gagal memproses penghapusan akun. Silakan coba lagi.');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -397,7 +462,96 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
           />
         </div>
 
+        <div className="pt-1 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-white/50 mr-1">Ekspor format terbuka:</span>
+          {(['m3u8', 'json', 'csv'] as const).map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              onClick={() => handleExportOpenFormat(fmt)}
+              className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-white/80 cursor-pointer"
+            >
+              .{fmt}
+            </button>
+          ))}
+        </div>
+
         {backupMsg && <p className="text-[11px] text-white/75">{backupMsg}</p>}
+      </div>
+
+      {/* 4. Incognito Listening (Sesi Privat) */}
+      <div className="rounded-2xl bg-[var(--klyx-surface-card,#151B16)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 flex items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <EyeOff className="w-4 h-4 mt-0.5 text-[var(--klyx-accent-primary,#C4F135)] shrink-0" />
+          <div className="min-w-0">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#F4F7F4]">
+              Sesi Privat (Incognito Listening)
+            </h4>
+            <p className="text-[11px] text-white/55">
+              Lagu yang diputar tidak direkam ke Wrapped dan tidak ditampilkan ke teman
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={incognitoEnabled}
+          onClick={handleToggleIncognito}
+          className={`h-8 px-3 rounded-xl text-xs font-bold border shrink-0 cursor-pointer ${
+            incognitoEnabled
+              ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] border-transparent'
+              : 'bg-white/[0.06] text-white/75 border-white/12'
+          }`}
+        >
+          {incognitoEnabled ? 'Aktif' : 'Nonaktif'}
+        </button>
+      </div>
+
+      {/* 5. Permanent Account & Cloud Data Deletion */}
+      <div className="rounded-2xl bg-[#1A1111] border border-red-500/25 p-4 space-y-2.5">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-0.5 text-red-400 shrink-0" />
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-red-200">
+              Hapus Akun &amp; Data Cloud Permanen
+            </h4>
+            <p className="text-[11px] text-red-200/70">
+              Menghapus profil, catatan musik, relasi pengikut, token tersimpan, dan keluar dari akun.
+            </p>
+          </div>
+        </div>
+
+        {!confirmDeleteStep ? (
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteStep(true)}
+            className="h-8 px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-semibold text-red-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Hapus Akun &amp; Data Cloud</span>
+          </button>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => void handleConfirmDeleteAccount()}
+              className="h-8 px-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-bold text-white cursor-pointer"
+            >
+              {deleteBusy ? 'Menghapus...' : 'Konfirmasi Hapus Permanen'}
+            </button>
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => setConfirmDeleteStep(false)}
+              className="h-8 px-3 rounded-xl bg-white/[0.08] text-xs font-semibold text-white/80 cursor-pointer"
+            >
+              Batal
+            </button>
+          </div>
+        )}
+
+        {deleteMsg && <p className="text-[11px] text-red-200/90">{deleteMsg}</p>}
       </div>
     </div>
   );

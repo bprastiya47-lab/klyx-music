@@ -1,5 +1,6 @@
 import type { Track } from '../types/music';
 import { sanitizeMetadataText } from './security/mediaFileGuard';
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 /**
  * TAKT v5.0 Signature — Time Capsule Engine.
@@ -28,10 +29,7 @@ let memoryCapsules: MusicTimeCapsule[] = [];
 
 export function loadTimeCapsules(): MusicTimeCapsule[] {
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
-      return [...memoryCapsules];
-    }
-    const raw = localStorage.getItem(CAPSULE_STORAGE_KEY);
+    const raw = readSafeStorage(CAPSULE_STORAGE_KEY);
     if (!raw) return [...memoryCapsules];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as MusicTimeCapsule[]) : [];
@@ -42,13 +40,7 @@ export function loadTimeCapsules(): MusicTimeCapsule[] {
 
 function saveTimeCapsules(list: MusicTimeCapsule[]): void {
   memoryCapsules = list;
-  try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(CAPSULE_STORAGE_KEY, JSON.stringify(list));
-    }
-  } catch {
-    // Ignore quota errors
-  }
+  writeSafeStorage(CAPSULE_STORAGE_KEY, JSON.stringify(list));
 }
 
 export function createTimeCapsule(params: {

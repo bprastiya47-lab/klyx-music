@@ -1,0 +1,48 @@
+# Maintainer: OHTERNYATAPEDIA <support@ohternyatapedia.my.id>
+pkgname=refourx-bin
+pkgver=12.1.0
+pkgrel=1
+pkgdesc="ReFourX Music — Pemutar musik modern lintas platform (Wayland, PipeWire, MPRIS2)"
+arch=('x86_64')
+url="https://refourx.vercel.app"
+license=('MIT')
+depends=('gtk3' 'nss' 'alsa-lib' 'libxss' 'libxtst' 'xdg-utils' 'at-spi2-core' 'libsecret' 'pipewire')
+optdepends=(
+  'pipewire-pulse: dukungan audio PipeWire penuh'
+  'playerctl: kontrol cepat MPRIS2 dari terminal atau Waybar'
+)
+provides=('refourx')
+conflicts=('refourx')
+options=('!strip')
+source=("ReFourX-${pkgver}-x86_64.AppImage::https://github.com/bprastiya47-lab/klyx-music/releases/download/v${pkgver}/ReFourX-${pkgver}-x64.AppImage"
+        "refourx.desktop")
+sha256sums=('SKIP'
+            'SKIP')
+
+prepare() {
+  chmod +x "${srcdir}/ReFourX-${pkgver}-x86_64.AppImage"
+  "${srcdir}/ReFourX-${pkgver}-x86_64.AppImage" --appimage-extract >/dev/null
+}
+
+package() {
+  install -dm755 "${pkgdir}/opt/refourx"
+  cp -a "${srcdir}/squashfs-root/." "${pkgdir}/opt/refourx/"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat > "${pkgdir}/usr/bin/refourx" << 'EOF'
+#!/usr/bin/env bash
+exec /opt/refourx/refourx-music --ozone-platform-hint=auto --enable-features=VaapiVideoDecodeLinuxGL "$@"
+EOF
+  chmod 755 "${pkgdir}/usr/bin/refourx"
+
+  install -Dm644 "${srcdir}/refourx.desktop" \
+    "${pkgdir}/usr/share/applications/id.my.ohternyatapedia.takt.desktop"
+
+  if [ -f "${srcdir}/squashfs-root/resources/app.asar.unpacked/public/pwa-512x512.png" ]; then
+    install -Dm644 "${srcdir}/squashfs-root/resources/app.asar.unpacked/public/pwa-512x512.png" \
+      "${pkgdir}/usr/share/icons/hicolor/512x512/apps/refourx.png"
+  elif [ -f "${srcdir}/squashfs-root/refourx-music.png" ]; then
+    install -Dm644 "${srcdir}/squashfs-root/refourx-music.png" \
+      "${pkgdir}/usr/share/icons/hicolor/512x512/apps/refourx.png"
+  fi
+}

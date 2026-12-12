@@ -1,9 +1,15 @@
-# TAKT Android ProGuard / R8 Rules
+# TAKT / ReFourX Android ProGuard / R8 Rules
+-optimizationpasses 2
+-allowaccessmodification
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+
+-keep class id.my.ohternyatapedia.takt.MainActivity { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlaybackService { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlaybackService$* { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlayerPlugin { *; }
 -keep class id.my.ohternyatapedia.takt.TaktStreamResolver { *; }
 -keep class id.my.ohternyatapedia.takt.TaktPlaybackStore { *; }
+-keep class id.my.ohternyatapedia.takt.TaktPlaybackStore$* { *; }
 -keep class id.my.ohternyatapedia.takt.RadioExtender { *; }
 -keep class id.my.ohternyatapedia.takt.PlaybackErrorPolicy { *; }
 -keep class id.my.ohternyatapedia.takt.ResolveException { *; }
@@ -12,10 +18,17 @@
 -keep class id.my.ohternyatapedia.takt.ReFourXVoiceService$* { *; }
 -keep class id.my.ohternyatapedia.takt.TaktVaultPlugin { *; }
 -keep class id.my.ohternyatapedia.takt.TaktVaultValidator { *; }
+-keep class id.my.ohternyatapedia.takt.AudioDspBridge { *; }
+-keep class id.my.ohternyatapedia.takt.DeviceAudioMonitor { *; }
+-keep class id.my.ohternyatapedia.takt.DeviceAudioMonitor$* { *; }
+-keep class id.my.ohternyatapedia.takt.OfflineCachePolicy { *; }
+-keep class id.my.ohternyatapedia.takt.OfflineStorageManager { *; }
+-keep class id.my.ohternyatapedia.takt.ReFourXMediaLibraryService { *; }
+-keep class id.my.ohternyatapedia.takt.ReFourXQuickTileService { *; }
+-keep class id.my.ohternyatapedia.takt.ReFourXFloatingIslandService { *; }
 -keep class id.my.ohternyatapedia.takt.widgets.** { *; }
 
 # Keep Capacitor plugin annotations and bridge methods
--keepattributes *Annotation*
 -keep class * extends com.getcapacitor.Plugin {
     @com.getcapacitor.PluginMethod <methods>;
 }

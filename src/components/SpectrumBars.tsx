@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { isBatterySaverVisualThrottleActive } from '../utils/appPreferences';
 
 export interface SpectrumBarsProps {
   isPlaying: boolean;
@@ -10,10 +11,10 @@ export interface SpectrumBarsProps {
 }
 
 /**
- * TAKT v4 Signature "Spektrum Hidup" Component:
- * Lightweight 60fps Canvas spectrum bars driven by real Web Audio AnalyserNode
- * on web/desktop, or smooth beat-synced synthetic harmonics on native Android
- * (zero microphone/Visualizer permission required). Respects prefers-reduced-motion.
+ * ReFourX "Spektrum Hidup" Component:
+ * Lightweight Canvas spectrum bars driven by Web Audio AnalyserNode or smooth beat harmonics.
+ * Immediately halts requestAnimationFrame when the tab is hidden, Android Activity pauses,
+ * Ultra Battery Saver / Safe Mode is active, or prefers-reduced-motion is enabled.
  */
 export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
   isPlaying,
@@ -24,6 +25,34 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [docHidden, setDocHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [androidUiPaused, setAndroidUiPaused] = useState<boolean>(false);
+  const [batteryThrottled, setBatteryThrottled] = useState<boolean>(() =>
+    isBatterySaverVisualThrottleActive()
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const onVis = () => setDocHidden(document.hidden);
+    const onAndroidPause = () => setAndroidUiPaused(true);
+    const onAndroidResume = () => setAndroidUiPaused(false);
+    const onPrefsUpdate = () => setBatteryThrottled(isBatterySaverVisualThrottleActive());
+
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('refourx:android-ui-pause', onAndroidPause);
+    window.addEventListener('refourx:android-ui-resume', onAndroidResume);
+    window.addEventListener('refourx:prefs-updated', onPrefsUpdate);
+    window.addEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('refourx:android-ui-pause', onAndroidPause);
+      window.removeEventListener('refourx:android-ui-resume', onAndroidResume);
+      window.removeEventListener('refourx:prefs-updated', onPrefsUpdate);
+      window.removeEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -36,12 +65,18 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const shouldAnimate = isPlaying && !reducedMotion && !docHidden && !androidUiPaused && !batteryThrottled;
     const barCount = variant === 'mini' ? 12 : variant === 'wrapped' ? 24 : 32;
     const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
     let rafId = 0;
     let phase = positionSec * 2.4;
 
     const draw = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = 0;
+        return;
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(48, Math.floor(rect.width));
@@ -65,7 +100,7 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
       const gap = variant === 'mini' ? 2 : 3;
       const barW = Math.max(2, (w - gap * (barCount - 1)) / barCount);
 
-      if (analyser && freqData && isPlaying && !reducedMotion) {
+      if (analyser && freqData && shouldAnimate) {
         analyser.getByteFrequencyData(freqData);
       }
 
@@ -75,19 +110,17 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
 
       for (let i = 0; i < barCount; i++) {
         let level = 0.14;
-        if (isPlaying && !reducedMotion) {
+        if (shouldAnimate) {
           if (analyser && freqData) {
             const bin = Math.min(freqData.length - 1, Math.floor((i / barCount) * freqData.length * 0.65));
             level = Math.max(0.14, (freqData[bin] / 255) * 0.92);
           } else {
-            // Smooth synthetic harmonic motion driven by position & energy
             const wave1 = Math.sin(phase * 1.9 + i * 0.58) * 0.32;
             const wave2 = Math.cos(phase * 3.1 - i * 0.37) * 0.22;
             const arch = 1 - Math.abs((i / (barCount - 1)) * 2 - 1) * 0.35;
             level = Math.max(0.14, Math.min(0.95, (0.38 + wave1 + wave2) * arch * (0.65 + energy * 0.5)));
           }
         } else {
-          // Calm static silhouette when paused or reduced-motion
           const arch = 1 - Math.abs((i / (barCount - 1)) * 2 - 1) * 0.55;
           level = 0.18 + arch * 0.22;
         }
@@ -97,14 +130,14 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
         const y = h - barH;
 
         ctx.fillStyle = grad;
-        ctx.globalAlpha = variant === 'wrapped' ? 0.24 : isPlaying ? 0.88 : 0.42;
+        ctx.globalAlpha = variant === 'wrapped' ? 0.24 : shouldAnimate ? 0.88 : 0.42;
         ctx.beginPath();
         ctx.roundRect(x, y, barW, barH, Math.min(3, barW / 2));
         ctx.fill();
       }
       ctx.restore();
 
-      if (isPlaying && !reducedMotion) {
+      if (shouldAnimate) {
         phase += 0.055;
         rafId = window.requestAnimationFrame(draw);
       }
@@ -114,7 +147,7 @@ export const SpectrumBars: React.FC<SpectrumBarsProps> = ({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [analyser, energy, isPlaying, positionSec, variant]);
+  }, [analyser, androidUiPaused, batteryThrottled, docHidden, energy, isPlaying, positionSec, variant]);
 
   return (
     <canvas

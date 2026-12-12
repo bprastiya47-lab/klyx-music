@@ -167,6 +167,31 @@ export class QueueEditorController {
     return true;
   }
 
+  public clearKeepCurrent(): number {
+    if (this.items.length === 0) return 0;
+    if (this.currentIndex < 0 || this.currentIndex >= this.items.length) {
+      return this.clearAll();
+    }
+    if (this.items.length <= 1) return 0;
+    const current = this.items[this.currentIndex];
+    const removed = this.items.filter((_, idx) => idx !== this.currentIndex);
+    this.pushUndo();
+    this.removedHistory = [...removed, ...this.removedHistory].slice(0, 50);
+    this.items = [current];
+    this.currentIndex = 0;
+    return removed.length;
+  }
+
+  public clearAll(): number {
+    if (this.items.length === 0) return 0;
+    const removed = [...this.items];
+    this.pushUndo();
+    this.removedHistory = [...removed, ...this.removedHistory].slice(0, 50);
+    this.items = [];
+    this.currentIndex = -1;
+    return removed.length;
+  }
+
   public undo(): boolean {
     const prev = this.undoStack.pop();
     if (!prev) return false;

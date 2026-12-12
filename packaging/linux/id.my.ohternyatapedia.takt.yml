@@ -1,0 +1,39 @@
+app-id: id.my.ohternyatapedia.takt
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+command: refourx
+separate-locales: false
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.refourx
+  - --filesystem=xdg-music:ro
+  - --env=ELECTRON_OZONE_PLATFORM_HINT=auto
+
+modules:
+  - name: refourx
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 refourx.sh /app/bin/refourx
+      - install -Dm644 refourx.desktop /app/share/applications/id.my.ohternyatapedia.takt.desktop
+      - install -Dm644 pwa-512x512.png /app/share/icons/hicolor/512x512/apps/id.my.ohternyatapedia.takt.png
+    sources:
+      - type: file
+        path: refourx.desktop
+      - type: file
+        path: ../../public/pwa-512x512.png
+      - type: script
+        dest-filename: refourx.sh
+        commands:
+          - exec zypak-wrapper /app/main/refourx-music --ozone-platform-hint=auto --enable-features=VaapiVideoDecodeLinuxGL "$@"

@@ -1,12 +1,13 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { setMediaSessionPlaybackState } from '../../lib/mediaLifecycle';
-import { findAlternateVersions } from '../../services/musicEngine';
+import { findAlternateVersions, resolveFullPlayback } from '../../services/musicEngine';
 import {
   invalidateCachedResolvedStream,
   markTrackResolveFailed,
 } from '../../services/sources/resolveCache';
 import { computeAdaptiveTimeouts, withTimeout } from '../../services/sources/timeout';
 import type { Track } from '../../types/music';
+import type { AudioQuality } from '../../utils/appPreferences';
 
 /**
  * Strips noisy YouTube title tokens into 3-4 clean core words for alternate-version fallback search.
@@ -52,7 +53,7 @@ export interface UseStreamResolverParams {
 
 /**
  * Manages stream resolution retry, loading cancellation, timeout extension,
- * alternate version fallback search, and boostable-source switching.
+ * alternate version fallback search, boostable-source switching, and gapless pre-buffering.
  */
 export function useStreamResolver({
   activeTrackRef,
@@ -72,6 +73,80 @@ export function useStreamResolver({
   setPlaybackStatusText,
   setError,
 }: UseStreamResolverParams) {
+  const prebufferAudioRef = useRef<HTMLAudioElement | null>(null);
+  const prebufferedRef = useRef<{ trackId: string; url: string } | null>(null);
+  const prebufferingTrackIdRef = useRef<string | null>(null);
+
+  const clearPrebuffer = useCallback(() => {
+    prebufferedRef.current = null;
+    prebufferingTrackIdRef.current = null;
+    const el = prebufferAudioRef.current;
+    if (el) {
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }, []);
+
+  /**
+   * True Gapless Pre-Buffer: resolves the upcoming track's audio stream and warms an offscreen
+   * `<audio preload="auto">` element before the current track finishes so track handover has zero dead air.
+   */
+  const prebufferNextTrack = useCallback(
+    async (nextTrack: Track | null | undefined, quality: AudioQuality, extraDataSaver: boolean) => {
+      if (!nextTrack || extraDataSaver || typeof Audio === 'undefined') return;
+      if (
+        prebufferedRef.current?.trackId === nextTrack.id ||
+        prebufferingTrackIdRef.current === nextTrack.id
+      ) {
+        return;
+      }
+      prebufferingTrackIdRef.current = nextTrack.id;
+      try {
+        let candidateUrl = nextTrack.streamUrl;
+        if (!candidateUrl && nextTrack.source !== 'local' && nextTrack.source !== 'studio') {
+          const resolved = await resolveFullPlayback(nextTrack, quality);
+          candidateUrl = resolved.playableUrl || resolved.directBrowserUrl || null;
+        }
+        if (prebufferingTrackIdRef.current !== nextTrack.id) return;
+        if (!candidateUrl) return;
+
+        if (!prebufferAudioRef.current) {
+          const el = new Audio();
+          el.preload = 'auto';
+          el.muted = true;
+          el.crossOrigin = 'anonymous';
+          prebufferAudioRef.current = el;
+        }
+        const preEl = prebufferAudioRef.current;
+        preEl.src = candidateUrl;
+        preEl.load();
+        prebufferedRef.current = { trackId: nextTrack.id, url: candidateUrl };
+      } catch {
+        // Silent best-effort pre-buffering
+      } finally {
+        if (prebufferingTrackIdRef.current === nextTrack.id) {
+          prebufferingTrackIdRef.current = null;
+        }
+      }
+    },
+    []
+  );
+
+  const getPrebufferedTrackUrl = useCallback((trackId: string): string | null => {
+    return prebufferedRef.current?.trackId === trackId ? prebufferedRef.current.url : null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPrebuffer();
+    };
+  }, [clearPrebuffer]);
+
   const retryCurrentTrack = useCallback(async () => {
     const track = activeTrackRef.current;
     if (!track) return;
@@ -190,5 +265,9 @@ export function useStreamResolver({
     extendLoadingTimeout,
     playAlternateVersion,
     switchToBoostableSource,
+    prebufferNextTrack,
+    getPrebufferedTrackUrl,
+    clearPrebuffer,
   };
 }
+

@@ -1,4 +1,5 @@
 import { fetchJsonWithTimeout } from './timeout';
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 const HEALTH_STORAGE_KEY = 'takt_instance_health_v1';
 const DISCOVERY_STORAGE_KEY = 'takt_instance_discovery_v1';
@@ -51,7 +52,7 @@ let discoveryInFlight: Promise<void> | null = null;
 function loadHealthMap(): HealthMap {
   if (memoryHealth) return memoryHealth;
   try {
-    const raw = localStorage.getItem(HEALTH_STORAGE_KEY);
+    const raw = readSafeStorage(HEALTH_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as HealthMap;
       if (parsed && typeof parsed === 'object') {
@@ -68,11 +69,7 @@ function loadHealthMap(): HealthMap {
 
 function saveHealthMap(map: HealthMap): void {
   memoryHealth = map;
-  try {
-    localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(HEALTH_STORAGE_KEY, JSON.stringify(map));
 }
 
 export function getInstanceCircuitState(url: string, now = Date.now()): CircuitState {
@@ -120,6 +117,17 @@ export function recordInstanceSuccess(url: string, latencyMs: number, now = Date
   saveHealthMap(map);
 }
 
+export function isGeoBlockError(errOrStatus: unknown): boolean {
+  if (typeof errOrStatus === 'number') {
+    return errOrStatus === 403 || errOrStatus === 451;
+  }
+  const msg =
+    errOrStatus instanceof Error ? errOrStatus.message : String(errOrStatus || '');
+  return /\b(403|451|geo.?block|geo.?restrict|not available in your country|blocked in your country|region.?restrict|unavailable in your region)\b/i.test(
+    msg
+  );
+}
+
 export function recordInstanceFailure(url: string, now = Date.now()): void {
   const map = loadHealthMap();
   const prev = map[url];
@@ -137,6 +145,27 @@ export function recordInstanceFailure(url: string, now = Date.now()): void {
   saveHealthMap(map);
 }
 
+/**
+ * Opens the 5-minute circuit breaker immediately when an instance signals geo-blocking (403/451).
+ */
+export function recordInstanceGeoBlock(url: string, now = Date.now()): void {
+  const map = loadHealthMap();
+  const prev = map[url];
+  map[url] = {
+    avgLatencyMs: prev?.avgLatencyMs || 2500,
+    consecutiveFailures: Math.max(CIRCUIT_FAILURE_THRESHOLD, (prev?.consecutiveFailures || 0) + 1),
+    cooldownUntil: now + CIRCUIT_COOLDOWN_MS,
+    lastSuccessAt: prev?.lastSuccessAt || 0,
+    circuitState: 'OPEN',
+    openedAt: now,
+  };
+  saveHealthMap(map);
+}
+
+export function getDisabledInstances(urls: readonly string[], now = Date.now()): string[] {
+  return urls.filter((url) => !isInstanceAllowed(url, now));
+}
+
 function isHttpsOrigin(raw: string): string | null {
   try {
     const u = new URL(raw);
@@ -152,7 +181,7 @@ function isHttpsOrigin(raw: string): string | null {
 
 function loadDiscoveryCache(): DiscoveryCache | null {
   try {
-    const raw = localStorage.getItem(DISCOVERY_STORAGE_KEY);
+    const raw = readSafeStorage(DISCOVERY_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DiscoveryCache;
     if (parsed && typeof parsed.updatedAt === 'number') {
@@ -209,16 +238,12 @@ export function triggerInstanceDiscovery(): void {
     }
 
     if (pipedFound.length > 0 || invidiousFound.length > 0) {
-      try {
-        const next: DiscoveryCache = {
-          updatedAt: Date.now(),
-          piped: Array.from(new Set([...pipedFound, ...DEFAULT_PIPED_INSTANCES])).slice(0, 10),
-          invidious: Array.from(new Set([...invidiousFound, ...DEFAULT_INVIDIOUS_INSTANCES])).slice(0, 10),
-        };
-        localStorage.setItem(DISCOVERY_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
+      const next: DiscoveryCache = {
+        updatedAt: Date.now(),
+        piped: Array.from(new Set([...pipedFound, ...DEFAULT_PIPED_INSTANCES])).slice(0, 10),
+        invidious: Array.from(new Set([...invidiousFound, ...DEFAULT_INVIDIOUS_INSTANCES])).slice(0, 10),
+      };
+      writeSafeStorage(DISCOVERY_STORAGE_KEY, JSON.stringify(next));
     }
   })().finally(() => {
     discoveryInFlight = null;

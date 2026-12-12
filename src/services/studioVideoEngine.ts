@@ -16,6 +16,11 @@
  */
 
 import { formatLyricOriginLabel, type LyricOrigin } from './lyrics/types';
+import {
+  computeAvSyncFrameTimestampUs,
+  pickBestSocialExportMime,
+  safeCloseMediaFrame,
+} from './studio/webCodecsPipeline';
 import { translateLyricLine } from './lyricsAndChords';
 import { disconnectStudioAudioNodes } from './studioAudioSource';
 import {
@@ -3699,7 +3704,7 @@ export async function detectWebCodecsExportCapability(
 
   let chosenAudio: string | null = null;
   if (typeof g.AudioEncoder?.isConfigSupported === 'function') {
-    for (const codec of ['opus', 'mp4a.40.2']) {
+    for (const codec of ['mp4a.40.2', 'opus']) {
       try {
         const res = await g.AudioEncoder.isConfigSupported({
           codec,
@@ -3810,13 +3815,13 @@ export async function exportStudioVideoSmart(
         renderReelsVideoFrame(canvas, exportConfig, animTimeMs);
 
         const frame = new VideoFrameCtor(canvas, {
-          timestamp: i * frameDurUs,
+          timestamp: computeAvSyncFrameTimestampUs(i, fps),
           duration: frameDurUs,
         });
         try {
           encoder.encode(frame, { keyFrame: i % fps === 0 });
         } finally {
-          frame.close();
+          safeCloseMediaFrame(frame);
         }
         if (i % 6 === 0 || i === totalFrames - 1) {
           onProgress?.(Math.round(((i + 1) / totalFrames) * 95), 'webcodecs');
@@ -3845,7 +3850,7 @@ export async function exportStudioVideoSmart(
     }
   }
 
-  // Fallback path: Canvas captureStream + MediaRecorder
+  // Fallback path: Canvas captureStream + MediaRecorder (prioritizes MP4 H.264+AAC when supported)
   if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
     throw new Error('Perangkat tidak mendukung WebCodecs maupun perekaman Canvas MediaRecorder.');
   }
@@ -3856,22 +3861,33 @@ export async function exportStudioVideoSmart(
     combinedTracks.push(...audioStream.getAudioTracks());
   }
   const composedStream = new MediaStream(combinedTracks);
-  const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  const chosenMime =
-    mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+  const chosenMime = pickBestSocialExportMime();
+
+  const stopCapturedVideoTracks = () => {
+    videoStream.getTracks().forEach((tr) => {
+      try {
+        tr.stop();
+      } catch {
+        // ignore
+      }
+    });
+  };
 
   return new Promise<StudioVideoExportResult>((resolve, reject) => {
     const chunks: Blob[] = [];
     const recorder = new MediaRecorder(composedStream, { mimeType: chosenMime });
     let frameIdx = 0;
+    const exportStartWallMs = performance.now();
 
     recorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
     recorder.onerror = () => {
+      stopCapturedVideoTracks();
       reject(new Error('Perekaman video Canvas gagal.'));
     };
     recorder.onstop = () => {
+      stopCapturedVideoTracks();
       onProgress?.(100, 'canvas-recorder');
       resolve({
         blob: new Blob(chunks, { type: chosenMime }),
@@ -3886,15 +3902,19 @@ export async function exportStudioVideoSmart(
     const timer = window.setInterval(() => {
       if (signal?.aborted) {
         window.clearInterval(timer);
+        stopCapturedVideoTracks();
         if (recorder.state !== 'inactive') recorder.stop();
         reject(new DOMException('Ekspor video dibatalkan.', 'AbortError'));
         return;
       }
-      const animTimeMs = (frameIdx / fps) * 1000;
-      renderReelsVideoFrame(canvas, exportConfig, animTimeMs);
+      // Wall-clock synchronized timeline avoids A/V drift on clips > 30s
+      const wallElapsedMs = performance.now() - exportStartWallMs;
+      const targetMs = durationSec > 30 ? Math.min(durationSec * 1000, wallElapsedMs) : (frameIdx / fps) * 1000;
+      renderReelsVideoFrame(canvas, exportConfig, targetMs);
       frameIdx += 1;
-      onProgress?.(Math.min(98, Math.round((frameIdx / totalFrames) * 100)), 'canvas-recorder');
-      if (frameIdx >= totalFrames) {
+      const pct = durationSec > 30 ? (targetMs / (durationSec * 1000)) * 100 : (frameIdx / totalFrames) * 100;
+      onProgress?.(Math.min(98, Math.round(pct)), 'canvas-recorder');
+      if (frameIdx >= totalFrames || targetMs >= durationSec * 1000) {
         window.clearInterval(timer);
         if (recorder.state !== 'inactive') recorder.stop();
       }

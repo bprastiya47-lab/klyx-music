@@ -234,3 +234,174 @@ export function exportCsvPlaylist(
   }
   return rows.join('\n');
 }
+
+// =============================================================================
+// SPRINT 5C: CLIENT-SIDE EXIF & PRIVACY METADATA STRIPPER (JPEG / PNG)
+// =============================================================================
+
+export interface ExifStripResult {
+  safe: boolean;
+  format?: VerifiedImageFormat;
+  bytes?: Uint8Array;
+  strippedBytes: number;
+  removedMetadata: boolean;
+  reason?: string;
+}
+
+function concatChunks(chunks: Uint8Array[]): Uint8Array {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+/**
+ * Strips EXIF (APP1), IPTC (APP13), and Comment (COM) segments from a JPEG byte stream
+ * so GPS coordinates, camera serial numbers, and timestamps never leave the device.
+ */
+export function stripJpegExifSegments(bytes: Uint8Array): { bytes: Uint8Array; strippedBytes: number } {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return { bytes, strippedBytes: 0 };
+  }
+  const kept: Uint8Array[] = [bytes.slice(0, 2)]; // SOI
+  let pos = 2;
+  let strippedBytes = 0;
+
+  while (pos + 1 < bytes.length) {
+    if (bytes[pos] !== 0xff) {
+      kept.push(bytes.slice(pos));
+      break;
+    }
+    // Skip fill bytes 0xFF
+    let markerPos = pos + 1;
+    while (markerPos < bytes.length && bytes[markerPos] === 0xff) {
+      markerPos += 1;
+    }
+    if (markerPos >= bytes.length) break;
+    const marker = bytes[markerPos];
+
+    // EOI (0xD9) or SOS (0xDA): copy remainder verbatim
+    if (marker === 0xd9) {
+      kept.push(bytes.slice(pos, markerPos + 1));
+      break;
+    }
+    if (marker === 0xda) {
+      kept.push(bytes.slice(pos));
+      break;
+    }
+    // Standalone markers (RST0..RST7, TEM) have no length field
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      kept.push(bytes.slice(pos, markerPos + 1));
+      pos = markerPos + 1;
+      continue;
+    }
+
+    if (markerPos + 2 >= bytes.length) {
+      kept.push(bytes.slice(pos));
+      break;
+    }
+    const segLen = (bytes[markerPos + 1] << 8) | bytes[markerPos + 2];
+    const segEnd = markerPos + 1 + segLen;
+    if (segLen < 2 || segEnd > bytes.length) {
+      kept.push(bytes.slice(pos));
+      break;
+    }
+
+    // Drop APP1 (EXIF/XMP: 0xE1), APP13 (IPTC: 0xED), COM (Comment: 0xFE)
+    const shouldStrip = marker === 0xe1 || marker === 0xed || marker === 0xfe;
+    if (shouldStrip) {
+      strippedBytes += segEnd - pos;
+    } else {
+      kept.push(bytes.slice(pos, segEnd));
+    }
+    pos = segEnd;
+  }
+
+  return { bytes: concatChunks(kept), strippedBytes };
+}
+
+const STRIPPABLE_PNG_CHUNKS = new Set(['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME']);
+
+/**
+ * Strips EXIF & textual metadata chunks (eXIf, tEXt, iTXt, zTXt, tIME) from PNG files.
+ */
+export function stripPngMetadataChunks(bytes: Uint8Array): { bytes: Uint8Array; strippedBytes: number } {
+  if (bytes.length < 8) return { bytes, strippedBytes: 0 };
+  const kept: Uint8Array[] = [bytes.slice(0, 8)];
+  let pos = 8;
+  let strippedBytes = 0;
+
+  while (pos + 12 <= bytes.length) {
+    const chunkLen =
+      ((bytes[pos] << 24) >>> 0) +
+      (bytes[pos + 1] << 16) +
+      (bytes[pos + 2] << 8) +
+      bytes[pos + 3];
+    const chunkType = asciiSlice(bytes, pos + 4, pos + 8);
+    const totalChunkLen = 12 + chunkLen;
+    if (pos + totalChunkLen > bytes.length) {
+      kept.push(bytes.slice(pos));
+      break;
+    }
+
+    if (STRIPPABLE_PNG_CHUNKS.has(chunkType)) {
+      strippedBytes += totalChunkLen;
+    } else {
+      kept.push(bytes.slice(pos, pos + totalChunkLen));
+    }
+    pos += totalChunkLen;
+    if (chunkType === 'IEND') break;
+  }
+
+  return { bytes: concatChunks(kept), strippedBytes };
+}
+
+/**
+ * Validates image magic bytes AND strips EXIF/GPS/text metadata client-side prior to upload.
+ */
+export function stripImageExifBytes(bytes: Uint8Array): ExifStripResult {
+  const scan = scanImageFileMagicBytes(bytes);
+  if (!scan.safe || !scan.format) {
+    return {
+      safe: false,
+      strippedBytes: 0,
+      removedMetadata: false,
+      reason: scan.reason,
+    };
+  }
+
+  if (scan.format === 'jpeg') {
+    const res = stripJpegExifSegments(bytes);
+    return {
+      safe: true,
+      format: 'jpeg',
+      bytes: res.bytes,
+      strippedBytes: res.strippedBytes,
+      removedMetadata: res.strippedBytes > 0,
+    };
+  }
+
+  if (scan.format === 'png') {
+    const res = stripPngMetadataChunks(bytes);
+    return {
+      safe: true,
+      format: 'png',
+      bytes: res.bytes,
+      strippedBytes: res.strippedBytes,
+      removedMetadata: res.strippedBytes > 0,
+    };
+  }
+
+  return {
+    safe: true,
+    format: scan.format,
+    bytes,
+    strippedBytes: 0,
+    removedMetadata: false,
+  };
+}
+

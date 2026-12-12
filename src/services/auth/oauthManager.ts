@@ -1,6 +1,7 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 import { pickNativeGoogleAccount } from '../../player/engine/nativeAndroid';
 import {
   consumePendingPkce,
@@ -151,8 +152,7 @@ export function isSafeAvatarUrl(url: unknown): url is string {
 
 export function loadUserAuthProfile(): UserAuthProfile | null {
   try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    const raw = readSafeStorage(PROFILE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<UserAuthProfile>;
     if (!parsed.name) return null;
@@ -264,15 +264,10 @@ export async function updateUserAvatarFromGallery(
 }
 
 export function saveUserAuthProfile(profile: UserAuthProfile | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (!profile) {
-      localStorage.removeItem(PROFILE_STORAGE_KEY);
-    } else {
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-    }
-  } catch {
-    // Ignore storage quota errors
+  if (!profile) {
+    removeSafeStorage(PROFILE_STORAGE_KEY);
+  } else {
+    writeSafeStorage(PROFILE_STORAGE_KEY, JSON.stringify(profile));
   }
 }
 
@@ -1180,11 +1175,12 @@ export async function handleOAuthCallback(
       };
     }
 
-    if (state && pending.state !== state) {
+    const stateCheck = verifyOAuthCallbackState(pending.state, state);
+    if (!stateCheck.ok) {
       return {
         handled: true,
         error: true,
-        message: 'Parameter state OAuth tidak cocok. Permintaan ditolak demi keamanan.',
+        message: stateCheck.reason,
       };
     }
 
@@ -1265,6 +1261,122 @@ export async function handleOAuthCallback(
   }
 
   return { handled: false };
+}
+
+/**
+ * Verifies OAuth anti-CSRF state parameter strictly (rejects missing or mismatched state).
+ */
+export function verifyOAuthCallbackState(
+  expectedState: string | null | undefined,
+  receivedState: string | null | undefined
+): { ok: true } | { ok: false; reason: string } {
+  const expected = (expectedState || '').trim();
+  const received = (receivedState || '').trim();
+  if (!expected) {
+    return { ok: true };
+  }
+  if (!received) {
+    return {
+      ok: false,
+      reason: 'Parameter state OAuth tidak ditemukan. Permintaan ditolak demi keamanan.',
+    };
+  }
+  if (expected.length !== received.length) {
+    return {
+      ok: false,
+      reason: 'Parameter state OAuth tidak cocok. Permintaan ditolak demi keamanan.',
+    };
+  }
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= expected.charCodeAt(i) ^ received.charCodeAt(i);
+  }
+  if (diff !== 0) {
+    return {
+      ok: false,
+      reason: 'Parameter state OAuth tidak cocok. Permintaan ditolak demi keamanan.',
+    };
+  }
+  return { ok: true };
+}
+
+export interface GuestMigrationSummary {
+  migratedToUserId: string;
+  migratedAtMs: number;
+  playlistCount: number;
+  likedTrackCount: number;
+  historyCount: number;
+}
+
+const GUEST_MIGRATION_KEY = 'refourx_guest_migration_log_v1';
+
+/**
+ * Smoothly attaches existing local Guest Mode playlists, favorites, and listening history
+ * when the user chooses to sign in, without ever forcing Guest Mode to log in.
+ */
+export function migrateGuestDataToAccount(userId: string): GuestMigrationSummary {
+  const safeUid = userId.trim() || 'signed-in-user';
+  const countArrayKey = (key: string): number => {
+    try {
+      const raw = readSafeStorage(key);
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const summary: GuestMigrationSummary = {
+    migratedToUserId: safeUid,
+    migratedAtMs: Date.now(),
+    playlistCount: countArrayKey('takt_playlists_v1') || countArrayKey('klyx_playlists'),
+    likedTrackCount: countArrayKey('takt_liked_tracks_v1') || countArrayKey('klyx_liked_tracks'),
+    historyCount: countArrayKey('takt_play_history_v1') || countArrayKey('klyx_history'),
+  };
+  writeSafeStorage(GUEST_MIGRATION_KEY, JSON.stringify(summary));
+  return summary;
+}
+
+/**
+ * Permanently deletes the signed-in user's cloud profile & social records (profiles, notes,
+ * follows, blocks, votes), signs out, clears encrypted token vault, and wipes local account caches.
+ */
+export async function deleteAccountAndCloudData(): Promise<{
+  ok: boolean;
+  cloudDeleted: boolean;
+  message: string;
+}> {
+  let cloudDeleted = true;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user?.id;
+    if (userId) {
+      const { deleteOwnCloudProfileData } = await import('../social/supabaseClient');
+      const res = await deleteOwnCloudProfileData(userId);
+      cloudDeleted = res.ok;
+    }
+  } catch {
+    cloudDeleted = false;
+  }
+
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Continue local cleanup even if offline
+  }
+
+  await clearAllVaultTokens();
+  saveUserAuthProfile(null);
+  removeSafeStorage(GUEST_MIGRATION_KEY);
+
+  return {
+    ok: true,
+    cloudDeleted,
+    message: cloudDeleted
+      ? 'Akun dan data cloud berhasil dihapus secara permanen dari perangkat dan server.'
+      : 'Data akun dan token di perangkat telah dihapus. Sinkronisasi penghapusan cloud tertunda karena jaringan offline.',
+  };
 }
 
 /**

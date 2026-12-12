@@ -2,7 +2,12 @@ import { BRAND } from '../../brand/brand';
 import { apiUrl, isStandaloneNativeApk, mediaProxyUrl } from '../../lib/api';
 import type { StreamQuality } from '../../lib/proxySecurity';
 import type { SearchFilterMode, Track } from '../../types/music';
-import { getRankedInvidiousInstances, getRankedPipedInstances, triggerInstanceDiscovery } from './instanceHealth';
+import {
+  getRankedInvidiousInstances,
+  getRankedPipedInstances,
+  isGeoBlockError,
+  triggerInstanceDiscovery,
+} from './instanceHealth';
 import {
   buildFallbackQueryVariations,
   buildUnofficialQueryVariants,
@@ -17,6 +22,8 @@ import { pipedProvider } from './providers/piped';
 import { metadataEnrichmentProvider, serverCatalogProvider } from './providers/serverCatalog';
 import { spotifyCatalogProvider } from './providers/spotify';
 import {
+  buildResolveCacheKey,
+  coalesceResolve,
   getCachedResolvedStream,
   getNegativeResolveFailure,
   markTrackResolveFailed,
@@ -30,6 +37,78 @@ import type {
   SourceHealthStatus,
   SourceProvider,
 } from './types';
+
+export type SearchResultCategory =
+  | 'all'
+  | 'song'
+  | 'artist'
+  | 'album'
+  | 'playlist'
+  | 'podcast'
+  | 'radio';
+
+/**
+ * Filters deduplicated multi-source search results by content category
+ * (Lagu, Artis, Album, Playlist, Podcast, Radio) cleanly on the client.
+ */
+export function filterTracksByResultCategory(
+  tracks: readonly Track[],
+  category: SearchResultCategory,
+  query = ''
+): Track[] {
+  if (!category || category === 'all') return [...tracks];
+  const normQ = query.trim().toLowerCase();
+
+  switch (category) {
+    case 'song':
+      return tracks.filter((t) => {
+        const hay = `${t.title} ${t.genre || ''}`.toLowerCase();
+        return (
+          !/\b(full album|podcast|episode\s*\d+|radio|live\s*stream|mixtape\s*playlist)\b/i.test(hay) &&
+          (t.duration === 0 || t.duration <= 900)
+        );
+      });
+    case 'artist':
+      return tracks.filter((t) => {
+        if (!normQ) return Boolean(t.artist && t.artist !== 'Unknown Artist');
+        return t.artist.toLowerCase().includes(normQ);
+      });
+    case 'album':
+      return tracks.filter(
+        (t) =>
+          Boolean(t.album && t.album.trim().length > 0) ||
+          /\b(full album|album|ep)\b/i.test(t.title)
+      );
+    case 'playlist':
+      return tracks.filter(
+        (t) =>
+          /\b(playlist|mix|compilation|best of|top hits|nonstop|medley)\b/i.test(
+            `${t.title} ${t.genre || ''}`
+          ) || t.duration >= 1200
+      );
+    case 'podcast':
+      return tracks.filter((t) => {
+        const hay = `${t.title} ${t.genre || ''} ${t.providerId || ''}`;
+        if (/\b(podcast|episode|eps\.?|talk\s*show|obrolan|interview|wawancara)\b/i.test(hay)) {
+          return true;
+        }
+        return (
+          t.duration >= 1500 &&
+          !/\b(compilation|nonstop|best of|medley|full album|mix|playlist|top hits)\b/i.test(hay)
+        );
+      });
+    case 'radio':
+      return tracks.filter((t) =>
+        /\b(radio|fm\b|am\b|live\s*stream|siaran|somafm|rri)\b/i.test(
+          `${t.title} ${t.artist} ${t.genre || ''} ${t.providerId || ''}`
+        )
+      );
+    default:
+      return [...tracks];
+  }
+}
+
+export { isGeoBlockError as isGeoBlockedError };
 
 export const PRIMARY_SEARCH_PROVIDERS: readonly SourceProvider[] = [
   spotifyCatalogProvider,
@@ -96,7 +175,7 @@ export interface MultiSourceSearchOutcome {
  */
 export async function searchAllSources(
   rawQuery: string,
-  opts: SearchOpts = {},
+  opts: SearchOpts & { category?: SearchResultCategory } = {},
   onPartialResults?: (tracks: Track[], providerId: string) => void
 ): Promise<MultiSourceSearchOutcome> {
   const clean = rawQuery.trim();
@@ -107,14 +186,21 @@ export async function searchAllSources(
   triggerInstanceDiscovery();
 
   const mode: SearchFilterMode = opts.mode || 'all';
+  const category: SearchResultCategory = opts.category || 'all';
   const limit = opts.limit || 24;
   const collectedByProvider: Track[][] = [];
   const providersSucceeded: string[] = [];
   let nextPageToken: string | undefined;
 
+  const applyFilters = (lists: Track[][]): Track[] => {
+    const deduped = dedupeAndMergeTracks(lists);
+    const byMode = filterTracksByMode(deduped, mode);
+    return filterTracksByResultCategory(byMode, category, clean);
+  };
+
   const emitProgress = (providerId: string) => {
     if (!onPartialResults || opts.signal?.aborted) return;
-    const merged = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+    const merged = applyFilters(collectedByProvider);
     if (merged.length > 0) {
       onPartialResults(merged.slice(0, limit), providerId);
     }
@@ -199,7 +285,7 @@ export async function searchAllSources(
 
   await Promise.allSettled(primaryTasks);
 
-  let mergedTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+  let mergedTracks = applyFilters(collectedByProvider);
 
   // Use Internet Archive strictly as a fallback when primary music providers return fewer than 4 tracks
   if (!opts.excludeArchive && !opts.signal?.aborted && mergedTracks.length < 4) {
@@ -212,7 +298,7 @@ export async function searchAllSources(
       if (!opts.signal?.aborted && arcRes.tracks.length > 0) {
         collectedByProvider.push(arcRes.tracks);
         providersSucceeded.push(arcRes.providerId || archiveProvider.id);
-        mergedTracks = filterTracksByMode(dedupeAndMergeTracks(collectedByProvider), mode);
+        mergedTracks = applyFilters(collectedByProvider);
       }
     } catch {
       // Non-fatal
@@ -229,10 +315,20 @@ export async function searchAllSources(
 }
 
 /**
- * Races all direct audio resolvers in parallel with `Promise.any` (3s each, 6s total race).
- * Guarantees fast startup (<= 1.5s cached, <= 4s uncached) and never waits serially.
+ * Races all direct audio resolvers in parallel with `Promise.any` (3s each, 6s total race)
+ * wrapped in singleflight coalescing so duplicate concurrent resolve calls share 1 network race.
  */
 export async function resolveBestStream(
+  track: Track,
+  quality: StreamQuality = 'normal',
+  signal?: AbortSignal,
+  timeoutBudget?: { providerMs?: number; raceMs?: number }
+): Promise<ResolvedStream> {
+  const key = buildResolveCacheKey(track.id, quality);
+  return coalesceResolve(key, () => resolveBestStreamInternal(track, quality, signal, timeoutBudget));
+}
+
+async function resolveBestStreamInternal(
   track: Track,
   quality: StreamQuality = 'normal',
   signal?: AbortSignal,

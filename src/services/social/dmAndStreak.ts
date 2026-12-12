@@ -1,5 +1,6 @@
 import { BRAND } from '../../brand/brand';
 import type { ListenEvent } from '../wrappedStore';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 /**
  * Milestone 5: Zero-Trust TAKT DM Sanitizer + Optional E2EE (S17),
@@ -38,20 +39,26 @@ const ALLOWED_DM_LINK_HOSTS = new Set([
   'youtu.be',
 ]);
 
+const UNICODE_BIDI_AND_INVISIBLE_RE =
+  /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u061C\uFEFF]/g;
+const UNICODE_CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/g;
+
 /**
- * S17: Sanitizes DM & Music Note text (plain text ONLY; strips HTML, blocks phishing/untrusted links).
+ * S17: Sanitizes DM & Music Note text (plain text ONLY; strips HTML, Unicode BiDi/control/zero-width chars,
+ * and blocks phishing/untrusted links).
  */
 export function sanitizeDmText(raw: string, maxLen = 600): { ok: boolean; text: string; reason?: string } {
   if (typeof raw !== 'string') return { ok: false, text: '', reason: 'Pesan tidak valid.' };
-  if (raw.includes('<') || raw.includes('>')) {
+  const strippedInvisible = raw.replace(UNICODE_BIDI_AND_INVISIBLE_RE, '');
+  if (strippedInvisible.includes('<') || strippedInvisible.includes('>')) {
     return { ok: false, text: '', reason: `HTML tidak diizinkan dalam ${BRAND.name} DM (S17).` };
   }
-  if (/javascript:|data:|vbscript:/i.test(raw)) {
+  if (/javascript:|data:|vbscript:/i.test(strippedInvisible)) {
     return { ok: false, text: '', reason: 'Skema tautan berbahaya ditolak (S17).' };
   }
 
   // Inspect any http(s) URLs embedded in text against phishing allowlist
-  const urls = raw.match(/https?:\/\/[^\s]+/gi) || [];
+  const urls = strippedInvisible.match(/https?:\/\/[^\s]+/gi) || [];
   for (const u of urls) {
     try {
       const parsed = new URL(u);
@@ -67,7 +74,11 @@ export function sanitizeDmText(raw: string, maxLen = 600): { ok: boolean; text: 
     }
   }
 
-  const clean = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLen);
+  const clean = strippedInvisible
+    .replace(UNICODE_CONTROL_RE, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, maxLen);
   if (!clean) return { ok: false, text: '', reason: 'Pesan kosong.' };
   return { ok: true, text: clean };
 }
@@ -263,8 +274,7 @@ export function sanitizeChatWallpaper(raw: Partial<ChatWallpaperConfig> | null |
 
 export function loadChatWallpaper(): ChatWallpaperConfig {
   try {
-    if (typeof localStorage === 'undefined') return { ...DEFAULT_CHAT_WALLPAPER };
-    const raw = localStorage.getItem(CHAT_WALLPAPER_KEY);
+    const raw = readSafeStorage(CHAT_WALLPAPER_KEY);
     if (!raw) return { ...DEFAULT_CHAT_WALLPAPER };
     return sanitizeChatWallpaper(JSON.parse(raw) as Partial<ChatWallpaperConfig>);
   } catch {
@@ -274,16 +284,10 @@ export function loadChatWallpaper(): ChatWallpaperConfig {
 
 export function saveChatWallpaper(config: ChatWallpaperConfig): ChatWallpaperConfig {
   const clean = sanitizeChatWallpaper(config);
-  try {
-    if (typeof localStorage !== 'undefined') {
-      if (!clean.imageDataUrl) {
-        localStorage.removeItem(CHAT_WALLPAPER_KEY);
-      } else {
-        localStorage.setItem(CHAT_WALLPAPER_KEY, JSON.stringify(clean));
-      }
-    }
-  } catch {
-    // Ignore storage quota errors
+  if (!clean.imageDataUrl) {
+    removeSafeStorage(CHAT_WALLPAPER_KEY);
+  } else {
+    writeSafeStorage(CHAT_WALLPAPER_KEY, JSON.stringify(clean));
   }
   return clean;
 }
@@ -297,6 +301,7 @@ export function formatRichPresenceLabel(
   positionSec = 0,
   isPlaying = true
 ): string | null {
+  if (isIncognitoListeningEnabled()) return null;
   const title = (trackTitle || '').trim();
   if (!title) return null;
   const safeSec = Math.max(0, Math.floor(Number.isFinite(positionSec) ? positionSec : 0));
@@ -305,3 +310,208 @@ export function formatRichPresenceLabel(
   const prefix = isPlaying ? 'Sedang mendengarkan' : 'Dijeda';
   return `${prefix} ${title.slice(0, 36)} • ${mm}:${ss}`;
 }
+
+// =============================================================================
+// SPRINT 5C: CURSOR PAGINATION, UTC STREAK 6H GRACE, BLOCK/MUTE & INCOGNITO
+// =============================================================================
+
+export const STREAK_GRACE_PERIOD_HOURS = 6;
+export const STREAK_GRACE_PERIOD_MS = STREAK_GRACE_PERIOD_HOURS * 60 * 60 * 1000;
+
+export interface MutualStreakGraceResult extends MutualStreak {
+  graceApplied: boolean;
+}
+
+/**
+ * Updates Mutual Streak Api (🔥) using UTC calendar days with a 6-hour grace period.
+ * Example: if last interaction was 2026-06-01 (UTC), an interaction up to 2026-06-03T05:59:59Z
+ * (within 6h after 2026-06-02T23:59:59Z) still continues the streak without spending a freeze.
+ */
+export function updateMutualStreakWithGrace(
+  prev: MutualStreak,
+  interactionTimestamp: string | number,
+  graceHours = STREAK_GRACE_PERIOD_HOURS
+): MutualStreakGraceResult {
+  const nowMs =
+    typeof interactionTimestamp === 'number'
+      ? interactionTimestamp
+      : Date.parse(interactionTimestamp);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const interactionDayUtc = new Date(safeNowMs).toISOString().slice(0, 10);
+
+  if (prev.lastInteractionDay === interactionDayUtc) {
+    return { ...prev, atRisk: false, graceApplied: false };
+  }
+
+  const prevDayStartMs = Date.parse(`${prev.lastInteractionDay}T00:00:00Z`);
+  const curDayStartMs = Date.parse(`${interactionDayUtc}T00:00:00Z`);
+  const diffDays = Math.round((curDayStartMs - prevDayStartMs) / 86_400_000);
+
+  const safeGraceMs = Math.max(0, Math.min(12, graceHours)) * 3_600_000;
+  // Deadline of day+1 is prevDayStartMs + 2 * 86_400_000 (end of next UTC day)
+  const graceDeadlineMs = prevDayStartMs + 2 * 86_400_000 + safeGraceMs;
+  const withinGrace = diffDays === 2 && safeNowMs <= graceDeadlineMs;
+
+  if (withinGrace) {
+    const nextCount = prev.currentCount + 1;
+    return {
+      ...prev,
+      currentCount: nextCount,
+      longestCount: Math.max(prev.longestCount, nextCount),
+      lastInteractionDay: interactionDayUtc,
+      freezeRemaining: prev.freezeRemaining,
+      tier: computeStreakTier(nextCount),
+      atRisk: false,
+      graceApplied: true,
+    };
+  }
+
+  return {
+    ...updateMutualStreak(prev, interactionDayUtc),
+    graceApplied: false,
+  };
+}
+
+export interface CursorPaginationResult<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+/**
+ * Deterministic cursor-based pagination for DM messages (ordered chronologically asc).
+ * Pass `cursor` (ISO created_at of oldest currently displayed message) to load older pages.
+ */
+export function paginateDmMessagesCursor<T extends { id: string; created_at: string }>(
+  messages: T[],
+  options: { cursor?: string | null; limit?: number } = {}
+): CursorPaginationResult<T> {
+  const limit = Math.max(1, Math.min(100, Math.floor(options.limit ?? 30)));
+  const sortedAsc = [...messages].sort((a, b) => {
+    const cmp = a.created_at.localeCompare(b.created_at);
+    return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
+  });
+
+  const eligible = options.cursor
+    ? sortedAsc.filter((m) => m.created_at < options.cursor!)
+    : sortedAsc;
+
+  const hasMore = eligible.length > limit;
+  const page = hasMore ? eligible.slice(eligible.length - limit) : eligible;
+  const nextCursor = hasMore && page.length > 0 ? page[0].created_at : null;
+  return { items: page, nextCursor, hasMore };
+}
+
+// --- User Block List & Muted DM Threads (Local Safety Persistence) ---
+
+const BLOCKED_USERS_KEY = 'refourx_blocked_users_v1';
+const MUTED_THREADS_KEY = 'refourx_muted_dm_threads_v1';
+const INCOGNITO_LISTENING_KEY = 'refourx_incognito_listening_v1';
+
+export function loadBlockedUsers(): string[] {
+  try {
+    const raw = readSafeStorage(BLOCKED_USERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isUserBlocked(userId: string): boolean {
+  if (!userId) return false;
+  return loadBlockedUsers().includes(userId);
+}
+
+export function blockSocialUser(userId: string): string[] {
+  const clean = userId.trim();
+  if (!clean) return loadBlockedUsers();
+  const next = Array.from(new Set([...loadBlockedUsers(), clean]));
+  writeSafeStorage(BLOCKED_USERS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function unblockSocialUser(userId: string): string[] {
+  const next = loadBlockedUsers().filter((id) => id !== userId);
+  if (next.length === 0) {
+    removeSafeStorage(BLOCKED_USERS_KEY);
+  } else {
+    writeSafeStorage(BLOCKED_USERS_KEY, JSON.stringify(next));
+  }
+  return next;
+}
+
+export interface MutedThreadEntry {
+  threadId: string;
+  mutedUntilMs: number | null; // null = muted indefinitely
+}
+
+export function loadMutedDmThreads(nowMs = Date.now()): MutedThreadEntry[] {
+  try {
+    const raw = readSafeStorage(MUTED_THREADS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is MutedThreadEntry =>
+        Boolean(item) &&
+        typeof item.threadId === 'string' &&
+        (item.mutedUntilMs === null || (typeof item.mutedUntilMs === 'number' && item.mutedUntilMs > nowMs))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function isDmThreadMuted(threadId: string, nowMs = Date.now()): boolean {
+  if (!threadId) return false;
+  return loadMutedDmThreads(nowMs).some((e) => e.threadId === threadId);
+}
+
+export function muteDmThread(threadId: string, durationMs: number | null = null): MutedThreadEntry[] {
+  const clean = threadId.trim();
+  if (!clean) return loadMutedDmThreads();
+  const existing = loadMutedDmThreads().filter((e) => e.threadId !== clean);
+  const mutedUntilMs = durationMs && durationMs > 0 ? Date.now() + durationMs : null;
+  const next = [...existing, { threadId: clean, mutedUntilMs }];
+  writeSafeStorage(MUTED_THREADS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function unmuteDmThread(threadId: string): MutedThreadEntry[] {
+  const next = loadMutedDmThreads().filter((e) => e.threadId !== threadId);
+  if (next.length === 0) {
+    removeSafeStorage(MUTED_THREADS_KEY);
+  } else {
+    writeSafeStorage(MUTED_THREADS_KEY, JSON.stringify(next));
+  }
+  return next;
+}
+
+// --- Incognito Listening (Sesi Privat) ---
+
+export function isIncognitoListeningEnabled(): boolean {
+  return readSafeStorage(INCOGNITO_LISTENING_KEY) === '1';
+}
+
+export function setIncognitoListeningEnabled(enabled: boolean): boolean {
+  if (enabled) {
+    writeSafeStorage(INCOGNITO_LISTENING_KEY, '1');
+  } else {
+    removeSafeStorage(INCOGNITO_LISTENING_KEY);
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('refourx-incognito-changed', { detail: { enabled } }));
+    } catch {
+      // Ignore non-browser event errors
+    }
+  }
+  return enabled;
+}
+
+export function shouldRecordListeningActivity(): boolean {
+  return !isIncognitoListeningEnabled();
+}
+

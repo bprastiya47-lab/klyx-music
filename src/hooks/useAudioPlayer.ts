@@ -13,19 +13,44 @@ import {
   isNativeAndroidPlayerAvailable,
   NativeAndroidPlayerEngine,
 } from '../player/engine/nativeAndroid';
-import { applyCrossfadeEnvelope, useAudioGraph } from './player/useAudioGraph';
+import { useAudioGraph } from './player/useAudioGraph';
 import {
   buildAudiophileSignalPath,
-  subscribeSleepAccelerometerWake,
   type AudiophileSignalPathReport,
 } from '../features/v9/audio/comfortAndSignalEngine';
+import { shouldPrewarmGaplessNextTrack } from '../features/v9/audio/proAudioDspEngine';
+import { type AudioVibePresetId } from '../player/audioVibeLab';
 import {
-  computeSleepFadeMultiplier,
-  SLEEP_GENTLE_FADE_SEC,
-  type AudioVibePresetId,
-} from '../player/audioVibeLab';
+  computeAdaptiveTransitionPlan,
+  computePcmRms,
+  computeTransitionEnvelopeVolume,
+  loadAutoMixConfig,
+  saveAutoMixConfig,
+  shouldSkipLeadingSilence,
+  shouldSkipTrailingSilence,
+  type AutoMixConfig,
+} from '../player/autoMixEngine';
+import {
+  createQueueSlot,
+  deleteQueueSlot,
+  loadMultiQueueState,
+  renameQueueSlot,
+  saveMultiQueueState,
+  switchQueueSlot,
+  syncActiveSlotSnapshot,
+  type MultiQueueState,
+  type PlayQueueSlot,
+} from '../player/multiQueueManager';
 import { useMediaSessionSync } from './player/useMediaSessionSync';
 import { useStreamResolver } from './player/useStreamResolver';
+import { useSleepTimer } from './player/useSleepTimer';
+import {
+  isBatteryPromptDismissed,
+  markBatteryPromptDismissed,
+  saveLastSessionSnapshot,
+  usePlaybackRecovery,
+} from './player/usePlaybackRecovery';
+import { useQueueActions } from './player/useQueueActions';
 import type {
   ItemFailedEvent,
   QueueItem,
@@ -36,16 +61,9 @@ import {
   shouldUseWebSmartCache,
 } from '../player/engineRouter';
 import {
-  addTrackToEnd,
   appendSmartQueueTracks,
   checkQueueParity,
-  clearQueueKeepCurrent,
-  deduplicateQueue as deduplicateQueueState,
-  insertTrackAfterCurrent,
-  moveTrack,
   purgeBlockedTracksFromQueue,
-  removeTrackByIndex,
-  replaceUpcomingQueue as replaceUpcomingQueueState,
   resolveNextPlayableQueueIndex,
   resolveTrackByMediaId,
 } from '../player/queueController';
@@ -98,8 +116,6 @@ import {
 import { resolveEffectiveQuality, type AudioQuality } from '../utils/appPreferences';
 import { extractDominantColor, getTrackFallbackColor, parseLrc } from '../utils/colorAndLyrics';
 import { dataTracker } from '../utils/dataTracker';
-
-const LAST_SESSION_STORAGE_KEY = 'takt_last_session_v1';
 
 // Minimal YouTube IFrame API typings
 interface YTPlayerInstance {
@@ -271,6 +287,7 @@ export interface AudioPlayerController {
   youtubeVideoActive: boolean;
   youtubeAutoplayBlocked: boolean;
   attachYouTubeHost: (el: HTMLDivElement | null) => void;
+  switchAudioVideoMode: (targetMode: 'audio' | 'video') => Promise<boolean>;
   triggerManualYouTubePlay: () => void;
   retryCurrentTrack: () => Promise<void>;
   playAlternateVersion: () => Promise<void>;
@@ -304,7 +321,23 @@ export interface AudioPlayerController {
   nightComfortActive: boolean;
   setNightComfortActive: (active: boolean) => void;
   activeAudioDeviceLabel: string;
+  activeAudioDeviceCategory: 'speaker' | 'wired' | 'bluetooth';
+  autoDeviceEqEnabled: boolean;
+  setAutoDeviceEqEnabled: (enabled: boolean) => void;
   saveCurrentDeviceEqProfile: () => BluetoothDeviceEqProfile;
+  setParametricEnabled: (enabled: boolean) => void;
+  updateParametricBand: (
+    bandIndex: number,
+    patch: Partial<{
+      frequency: number;
+      q: number;
+      gainDb: number;
+      type: 'peaking' | 'lowshelf' | 'highshelf';
+      enabled: boolean;
+    }>
+  ) => void;
+  resetParametricEq: () => void;
+  toggleAbBypass: () => void;
   sleepMotionExtendEnabled: boolean;
   setSleepMotionExtendEnabled: (enabled: boolean) => void;
   getSignalPathReport: () => AudiophileSignalPathReport;
@@ -313,6 +346,21 @@ export interface AudioPlayerController {
   setVoiceAudioDucking: (ducked: boolean) => void;
   registerVoiceAssistantTrigger: (fn: (() => void) | null) => void;
   purgeBlockedFromQueueAndSkip: () => Promise<number>;
+  // ReFourX v13 Sprint 2A: AutoMix, Custom Playlist Mix Transitions, Multiple Concurrent Queues & Queue Undo
+  autoMixConfig: AutoMixConfig;
+  setAutoMixConfig: (patch: Partial<AutoMixConfig>) => void;
+  activePlaylistMixTransition: import('../types/music').PlaylistMixTransitionConfig | null;
+  setActivePlaylistMixTransition: (
+    config: import('../types/music').PlaylistMixTransitionConfig | null
+  ) => void;
+  queueSlots: PlayQueueSlot[];
+  activeQueueSlotId: string;
+  switchPlayQueueSlot: (slotId: string) => Promise<void>;
+  createPlayQueueSlot: (name: string) => PlayQueueSlot | null;
+  renamePlayQueueSlot: (slotId: string, newName: string) => void;
+  deletePlayQueueSlot: (slotId: string) => void;
+  canUndoQueue: boolean;
+  undoQueueChange: () => boolean;
 }
 
 interface UseAudioPlayerOptions {
@@ -343,6 +391,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(-1);
+  const [autoMixConfig, setAutoMixConfigState] = useState<AutoMixConfig>(() => loadAutoMixConfig());
+  const autoMixConfigRef = useRef<AutoMixConfig>(autoMixConfig);
+  autoMixConfigRef.current = autoMixConfig;
+  const [activePlaylistMixTransition, setActivePlaylistMixTransitionState] =
+    useState<import('../types/music').PlaylistMixTransitionConfig | null>(null);
+  const activePlaylistMixTransitionRef =
+    useRef<import('../types/music').PlaylistMixTransitionConfig | null>(null);
+  activePlaylistMixTransitionRef.current = activePlaylistMixTransition;
+  const [multiQueueState, setMultiQueueState] = useState<MultiQueueState>(() =>
+    loadMultiQueueState()
+  );
+  const multiQueueStateRef = useRef<MultiQueueState>(multiQueueState);
+  multiQueueStateRef.current = multiQueueState;
+  const queueUndoStackRef = useRef<Array<{ items: Track[]; currentIndex: number }>>([]);
+  const [canUndoQueue, setCanUndoQueue] = useState<boolean>(false);
+  const trailingSilenceSecRef = useRef<number>(0);
   const [isPlaylistContext, setIsPlaylistContext] = useState<boolean>(false);
   const isPlaylistContextRef = useRef<boolean>(false);
   isPlaylistContextRef.current = isPlaylistContext;
@@ -365,16 +429,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [error, setError] = useState<string | null>(null);
   const [lastTrackDiagnostic, setLastTrackDiagnostic] = useState<TrackDiagnosticReport | null>(null);
   const [playbackStatusText, setPlaybackStatusText] = useState<string>('');
-  const [loadingRemainingSec, setLoadingRemainingSec] = useState<number | null>(null);
-  const [loadingTimedOut, setLoadingTimedOut] = useState<boolean>(false);
   const [youtubeVideoActive, setYoutubeVideoActive] = useState<boolean>(false);
   const [youtubeAutoplayBlocked, setYoutubeAutoplayBlocked] = useState<boolean>(false);
 
   const [abPointA, setAbPointAState] = useState<number | null>(null);
   const [abPointB, setAbPointBState] = useState<number | null>(null);
-
-  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<SleepTimerMinutes>(null);
-  const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
   const preferBoostableSourceRef = useRef<boolean>(preferBoostableSource);
   preferBoostableSourceRef.current = preferBoostableSource;
@@ -440,8 +499,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const pausedOnlineSrcRef = useRef<{ url: string; time: number } | null>(null);
   const pausePurgeTimerRef = useRef<number | null>(null);
   const autoResumeTimerRef = useRef<number | null>(null);
-  const watchdogTimerRef = useRef<number | null>(null);
-  const watchdogCountdownRef = useRef<number | null>(null);
   const resolveAbortRef = useRef<AbortController | null>(null);
   const triedVideoIdsRef = useRef<string[]>([]);
   const lastTimingSyncRef = useRef<number>(0);
@@ -462,7 +519,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const shuffleRef = useRef<boolean>(shuffle);
   const repeatRef = useRef<RepeatMode>(repeat);
   const abLoopRef = useRef<ABLoopState>({ enabled: false, pointASec: null, pointBSec: null });
-  const sleepTimerModeRef = useRef<SleepTimerMinutes>(sleepTimerMinutes);
   const volumeRef = useRef<number>(volume);
   const extraDataSaverRef = useRef<boolean>(extraDataSaver);
   const onTrackStartedRef = useRef(onTrackStarted);
@@ -482,12 +538,37 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   durationRef.current = duration;
   shuffleRef.current = shuffle;
   repeatRef.current = repeat;
-  sleepTimerModeRef.current = sleepTimerMinutes;
   const abLoop = normalizeABLoop(abPointA, abPointB, duration);
   abLoopRef.current = abLoop;
   volumeRef.current = volume;
   extraDataSaverRef.current = extraDataSaver;
   onTrackStartedRef.current = onTrackStarted;
+
+  const {
+    loadingTimedOut,
+    setLoadingTimedOut,
+    loadingRemainingSec,
+    clearWatchdog,
+    startWatchdog,
+  } = usePlaybackRecovery();
+
+  const {
+    sleepTimerMinutes,
+    sleepRemainingSec,
+    sleepMotionExtendEnabled,
+    setSleepMotionExtendEnabled,
+    sleepTimerModeRef,
+    setSleepTimer,
+    clearSleepTimerMode,
+  } = useSleepTimer({
+    volumeRef,
+    dspAudioRef,
+    directAudioRef,
+    nativeEngineRef,
+    ytPlayerRef,
+    ytReadyRef,
+    pausePlaybackFnRef,
+  });
 
   const {
     audioCtxRef,
@@ -509,7 +590,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     nightComfortActive,
     setNightComfortActive,
     activeAudioDeviceLabel,
+    activeAudioDeviceCategory,
+    autoDeviceEqEnabled,
+    setAutoDeviceEqEnabled,
     saveCurrentDeviceEqProfile,
+    setParametricEnabled,
+    updateParametricBand,
+    resetParametricEq,
+    toggleAbBypass,
     voiceDuckingActive,
     setVoiceAudioDucking,
     ensureWebAudioGraph,
@@ -554,18 +642,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     el.pause();
     el.removeAttribute('src');
     el.load();
-  }, []);
-
-  const clearWatchdog = useCallback(() => {
-    if (watchdogTimerRef.current !== null) {
-      window.clearTimeout(watchdogTimerRef.current);
-      watchdogTimerRef.current = null;
-    }
-    if (watchdogCountdownRef.current !== null) {
-      window.clearInterval(watchdogCountdownRef.current);
-      watchdogCountdownRef.current = null;
-    }
-    setLoadingRemainingSec(null);
   }, []);
 
   const clearYtAutoplayTimer = useCallback(() => {
@@ -794,7 +870,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       videoId: string,
       reqId: number,
       ytApiTimeoutMs = 10_000,
-      ytInitTimeoutMs = 12_000
+      ytInitTimeoutMs = 12_000,
+      startSeconds = 0
     ): Promise<YTPlayerInstance> => {
       await loadYouTubeIframeApi(ytApiTimeoutMs);
       if (reqId !== playRequestIdRef.current) {
@@ -834,7 +911,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         } catch {
           // Ignore
         }
-        ytPlayerRef.current.loadVideoById({ videoId, suggestedQuality: 'small' });
+        ytPlayerRef.current.loadVideoById({
+          videoId,
+          ...(startSeconds > 0 ? { startSeconds: Math.floor(startSeconds) } : {}),
+          suggestedQuality: 'small',
+        });
         if (ytPlayerRef.current.setPlaybackRate) {
           try {
             ytPlayerRef.current.setPlaybackRate(playbackRateRef.current);
@@ -899,6 +980,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           modestbranding: 1,
           playsinline: 1,
           rel: 0,
+          ...(startSeconds > 0 ? { start: Math.floor(startSeconds) } : {}),
         };
         // Omit origin inside cross-origin iframe previews to avoid postMessage mismatch!
         if (!inPreview && typeof window !== 'undefined' && window.location.origin) {
@@ -1389,12 +1471,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         }
         if (!batteryPromptCheckedRef.current) {
           batteryPromptCheckedRef.current = true;
-          let dismissed = false;
-          try {
-            dismissed = localStorage.getItem('takt_battery_prompt_dismissed_v1') === '1';
-          } catch {
-            dismissed = false;
-          }
+          const dismissed = isBatteryPromptDismissed();
           if (!dismissed) {
             void engine.isIgnoringBatteryOptimizations().then((ignoring) => {
               if (!ignoring) {
@@ -1554,32 +1631,24 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
       onTrackStartedRef.current?.(track);
 
-      // Configurable adaptive watchdog with smooth countdown (or unlimited with manual Cancel button)
-      if (totalWatchdogMs !== null && totalWatchdogSec !== null) {
-        const deadlineAt = Date.now() + totalWatchdogMs;
-        setLoadingRemainingSec(totalWatchdogSec);
-        watchdogCountdownRef.current = window.setInterval(() => {
-          if (reqId !== playRequestIdRef.current) return;
-          const rem = Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000));
-          setLoadingRemainingSec(rem);
-        }, 500);
-
-        watchdogTimerRef.current = window.setTimeout(() => {
-          if (reqId !== playRequestIdRef.current) return;
+      // Configurable adaptive watchdog with smooth countdown (managed by usePlaybackRecovery)
+      startWatchdog({
+        reqId,
+        totalWatchdogMs,
+        totalWatchdogSec,
+        playRequestIdRef,
+        onTimeout: (sec) => {
           abortController.abort();
-          clearWatchdog();
           setIsLoading(false);
           setIsPlaying(false);
           setLoadingTimedOut(true);
           setPlaybackStatusText('');
           setMediaSessionPlaybackState('paused');
           setError(
-            `Waktu tunggu habis (${totalWatchdogSec} dtk). Sumber audio sedang lambat — coba lagi, tambah waktu, atau putar versi lain.`
+            `Waktu tunggu habis (${sec} dtk). Sumber audio sedang lambat — coba lagi, tambah waktu, atau putar versi lain.`
           );
-        }, totalWatchdogMs);
-      } else {
-        setLoadingRemainingSec(null);
-      }
+        },
+      });
 
       // Immediately stop & release previous streams across all channels
       stopAndPurgeAudioElement(dspAudioRef.current);
@@ -2133,6 +2202,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     extendLoadingTimeout,
     playAlternateVersion,
     switchToBoostableSource,
+    prebufferNextTrack,
   } = useStreamResolver({
     activeTrackRef,
     playRequestIdRef,
@@ -2151,6 +2221,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setPlaybackStatusText,
     setError,
   });
+
+  const prebufferNextTrackRef = useRef(prebufferNextTrack);
+  prebufferNextTrackRef.current = prebufferNextTrack;
 
   playAlternateFnRef.current = playAlternateVersion;
 
@@ -2609,6 +2682,59 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
   seekToFnRef.current = seekTo;
 
+  const switchAudioVideoMode = useCallback(
+    async (targetMode: 'audio' | 'video'): Promise<boolean> => {
+      const track = currentTrack;
+      if (!track) return false;
+      const live = readLiveTiming();
+      const resumeSec = Math.max(0, live.position || 0);
+
+      if (targetMode === 'video') {
+        if (!track.videoId) return false;
+        // Already playing on YouTube iframe — keep current second with zero reload
+        if (activeChannelRef.current === 'youtube' && youtubeVideoActive) {
+          return true;
+        }
+        try {
+          const activeAudio = getActiveHtmlAudio();
+          if (activeAudio) {
+            activeAudio.pause();
+          }
+          if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
+            await nativeEngineRef.current.pauseAndRelease().catch(() => {});
+          }
+          activeChannelRef.current = 'youtube';
+          const reqId = ++playRequestIdRef.current;
+          await ensureYouTubePlayer(track.videoId, reqId, 10_000, 12_000, resumeSec);
+          if (resumeSec > 1 && ytPlayerRef.current) {
+            try {
+              ytPlayerRef.current.seekTo(resumeSec, true);
+            } catch {
+              // Ignore seek timing race; startSeconds already set
+            }
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      // Switching to Audio Mode: never restart playback at 0s — preserve exact position
+      if (activeChannelRef.current === 'youtube' && ytPlayerRef.current) {
+        try {
+          const ytPos = ytPlayerRef.current.getCurrentTime();
+          if (Number.isFinite(ytPos) && ytPos > 0) {
+            setCurrentTime(ytPos);
+          }
+        } catch {
+          // Ignore
+        }
+      }
+      return true;
+    },
+    [currentTrack, ensureYouTubePlayer, getActiveHtmlAudio, readLiveTiming, youtubeVideoActive]
+  );
+
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     setVolumeState(clamped);
@@ -2684,127 +2810,144 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     });
   }, []);
 
-  const addToQueue = useCallback(
-    (track: Track) => {
-      const next = addTrackToEnd({ items: queueRef.current, currentIndex: queueIndexRef.current }, track);
-      if (next.items === queueRef.current) return;
-      setQueue(next.items);
-      queueRef.current = next.items;
-      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-        const quality =
-          audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
-            ? audioQualityRef.current
-            : 'normal';
-        void nativeEngineRef.current.addToEnd([toNativeQueueItem(track, quality)]);
-      }
-    },
-    [toNativeQueueItem]
-  );
+  const {
+    addToQueue,
+    playNextInQueue,
+    removeFromQueue: rawRemoveFromQueue,
+    moveQueueItem,
+    clearQueue: rawClearQueue,
+    replaceUpcomingQueue,
+    appendToQueueBatch,
+    deduplicateQueue,
+  } = useQueueActions({
+    queueRef,
+    queueIndexRef,
+    setQueue,
+    setQueueIndex,
+    activeChannelRef,
+    nativeEngineRef,
+    audioQualityRef,
+    extraDataSaverRef,
+    toNativeQueueItem,
+  });
 
-  const playNextInQueue = useCallback(
-    (track: Track) => {
-      const next = insertTrackAfterCurrent(
-        { items: queueRef.current, currentIndex: queueIndexRef.current },
-        track
-      );
-      setQueue(next.items);
-      queueRef.current = next.items;
-      setQueueIndex(next.currentIndex);
-      if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-        const quality =
-          audioQualityRef.current === 'low' || audioQualityRef.current === 'high'
-            ? audioQualityRef.current
-            : 'normal';
-        void nativeEngineRef.current.insertAfterCurrent(toNativeQueueItem(track, quality));
-      }
-    },
-    [toNativeQueueItem]
-  );
-
-  const removeFromQueue = useCallback((index: number) => {
-    const res = removeTrackByIndex(
-      { items: queueRef.current, currentIndex: queueIndexRef.current },
-      index
-    );
-    if (!res.removed) return;
-    setQueue(res.next.items);
-    queueRef.current = res.next.items;
-    setQueueIndex(res.next.currentIndex);
-    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-      void nativeEngineRef.current.removeByMediaId(res.removed.id);
+  const pushQueueUndoSnapshot = useCallback(() => {
+    queueUndoStackRef.current.push({
+      items: [...queueRef.current],
+      currentIndex: queueIndexRef.current,
+    });
+    if (queueUndoStackRef.current.length > 20) {
+      queueUndoStackRef.current.shift();
     }
+    setCanUndoQueue(queueUndoStackRef.current.length > 0);
   }, []);
 
-  const moveQueueItem = useCallback((fromIndex: number, toIndex: number) => {
-    const movedTrack = queueRef.current[fromIndex];
-    const next = moveTrack(
-      { items: queueRef.current, currentIndex: queueIndexRef.current },
-      fromIndex,
-      toIndex
-    );
-    if (next.items === queueRef.current) return;
-    setQueue(next.items);
-    queueRef.current = next.items;
-    setQueueIndex(next.currentIndex);
-    if (movedTrack && activeChannelRef.current === 'native' && nativeEngineRef.current) {
-      void nativeEngineRef.current.moveByMediaId(movedTrack.id, toIndex);
-    }
-  }, []);
+  const removeFromQueue = useCallback(
+    (index: number) => {
+      pushQueueUndoSnapshot();
+      rawRemoveFromQueue(index);
+    },
+    [pushQueueUndoSnapshot, rawRemoveFromQueue]
+  );
 
   const clearQueue = useCallback(() => {
-    const next = clearQueueKeepCurrent({
-      items: queueRef.current,
-      currentIndex: queueIndexRef.current,
+    pushQueueUndoSnapshot();
+    rawClearQueue();
+  }, [pushQueueUndoSnapshot, rawClearQueue]);
+
+  const undoQueueChange = useCallback((): boolean => {
+    const snap = queueUndoStackRef.current.pop();
+    setCanUndoQueue(queueUndoStackRef.current.length > 0);
+    if (!snap) return false;
+    setQueue(snap.items);
+    queueRef.current = snap.items;
+    setQueueIndex(snap.currentIndex);
+    queueIndexRef.current = snap.currentIndex;
+    return true;
+  }, []);
+
+  const setAutoMixConfig = useCallback((patch: Partial<AutoMixConfig>) => {
+    setAutoMixConfigState((prev) => {
+      const next = saveAutoMixConfig({ ...prev, ...patch });
+      autoMixConfigRef.current = next;
+      return next;
     });
-    setQueue(next.items);
-    queueRef.current = next.items;
-    setQueueIndex(next.currentIndex);
-    if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
-      void nativeEngineRef.current.clearKeepCurrent();
-    }
   }, []);
 
-  const replaceUpcomingQueue = useCallback((tracks: Track[]) => {
-    const next = replaceUpcomingQueueState(
-      { items: queueRef.current, currentIndex: queueIndexRef.current },
-      tracks
-    );
-    setQueue(next.items);
-    queueRef.current = next.items;
-    setQueueIndex(next.currentIndex);
-    const upcomingNext = next.items[next.currentIndex + 1];
-    if (upcomingNext && !extraDataSaverRef.current) {
-      prefetchResolve(upcomingNext, resolveEffectiveQuality(audioQualityRef.current), false);
-    }
-  }, []);
+  const setActivePlaylistMixTransition = useCallback(
+    (config: import('../types/music').PlaylistMixTransitionConfig | null) => {
+      setActivePlaylistMixTransitionState(config);
+      activePlaylistMixTransitionRef.current = config;
+    },
+    []
+  );
 
-  const appendToQueueBatch = useCallback((tracks: Track[]) => {
-    if (tracks.length === 0) return;
-    const next = appendSmartQueueTracks(
-      { items: queueRef.current, currentIndex: queueIndexRef.current },
-      tracks
-    );
-    if (next.items.length === queueRef.current.length) return;
-    setQueue(next.items);
-    queueRef.current = next.items;
-    setQueueIndex(next.currentIndex);
-    const upcomingNext = next.items[next.currentIndex + 1];
-    if (upcomingNext && !extraDataSaverRef.current) {
-      prefetchResolve(upcomingNext, resolveEffectiveQuality(audioQualityRef.current), false);
-    }
-  }, []);
-
-  const deduplicateQueue = useCallback((): number => {
-    const { next, removedCount } = deduplicateQueueState({
-      items: queueRef.current,
-      currentIndex: queueIndexRef.current,
+  // Sync active multi-queue slot periodically when queue changes
+  useEffect(() => {
+    const synced = syncActiveSlotSnapshot(multiQueueStateRef.current, {
+      items: queue,
+      currentIndex: queueIndex,
+      positionSec: currentTimeRef.current,
     });
-    if (removedCount > 0) {
-      setQueue(next.items);
-      queueRef.current = next.items;
-      setQueueIndex(next.currentIndex);
-    }
-    return removedCount;
+    multiQueueStateRef.current = synced;
+    setMultiQueueState(synced);
+    saveMultiQueueState(synced);
+  }, [queue, queueIndex]);
+
+  const switchPlayQueueSlot = useCallback(
+    async (targetSlotId: string) => {
+      const liveTiming = readLiveTiming();
+      const { nextState, targetSlot } = switchQueueSlot(multiQueueStateRef.current, targetSlotId, {
+        items: queueRef.current,
+        currentIndex: queueIndexRef.current,
+        positionSec: liveTiming.position,
+      });
+      multiQueueStateRef.current = nextState;
+      setMultiQueueState(nextState);
+      saveMultiQueueState(nextState);
+
+      setQueue(targetSlot.items);
+      queueRef.current = targetSlot.items;
+      setQueueIndex(targetSlot.currentIndex);
+      queueIndexRef.current = targetSlot.currentIndex;
+
+      const targetTrack =
+        targetSlot.currentIndex >= 0 && targetSlot.currentIndex < targetSlot.items.length
+          ? targetSlot.items[targetSlot.currentIndex]
+          : null;
+      if (targetTrack) {
+        await loadAndPlayInternal(targetTrack, true);
+        if (targetSlot.positionSec > 2) {
+          window.setTimeout(() => {
+            seekTo(targetSlot.positionSec);
+          }, 350);
+        }
+      }
+    },
+    [loadAndPlayInternal, readLiveTiming, seekTo]
+  );
+
+  const createPlayQueueSlot = useCallback((name: string): PlayQueueSlot | null => {
+    const { nextState, createdSlot } = createQueueSlot(multiQueueStateRef.current, name);
+    if (!createdSlot) return null;
+    multiQueueStateRef.current = nextState;
+    setMultiQueueState(nextState);
+    saveMultiQueueState(nextState);
+    return createdSlot;
+  }, []);
+
+  const renamePlayQueueSlot = useCallback((slotId: string, newName: string) => {
+    const nextState = renameQueueSlot(multiQueueStateRef.current, slotId, newName);
+    multiQueueStateRef.current = nextState;
+    setMultiQueueState(nextState);
+    saveMultiQueueState(nextState);
+  }, []);
+
+  const deletePlayQueueSlot = useCallback((slotId: string) => {
+    const nextState = deleteQueueSlot(multiQueueStateRef.current, slotId);
+    multiQueueStateRef.current = nextState;
+    setMultiQueueState(nextState);
+    saveMultiQueueState(nextState);
   }, []);
 
   const selectLyricsCandidate = useCallback((index: number) => {
@@ -2905,15 +3048,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setAbPointAState(null);
     setAbPointBState(null);
   }, [currentTrack?.id]);
-
-  const setSleepTimer = useCallback((minutes: SleepTimerMinutes) => {
-    setSleepTimerMinutes(minutes);
-    if (typeof minutes === 'number') {
-      setSleepRemainingSec(minutes * 60);
-    } else {
-      setSleepRemainingSec(null);
-    }
-  }, []);
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -3062,8 +3196,54 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           setDuration(bestDur);
         }
 
-        // Smooth crossfade volume envelope when enabled (> 0s)
-        applyCrossfadeEnvelope(el, el.currentTime, bestDur, crossfadeSecRef.current, volumeRef.current);
+        // AutoMix / Custom Playlist Mix Transition / Smart Crossfade volume envelope + Gapless pre-buffer
+        const upcomingTrack =
+          queueIndexRef.current >= 0 ? queueRef.current[queueIndexRef.current + 1] : undefined;
+        const transitionPlan = computeAdaptiveTransitionPlan(
+          activeTrackRef.current,
+          upcomingTrack,
+          autoMixConfigRef.current,
+          isPlaylistContextRef.current ? activePlaylistMixTransitionRef.current : null,
+          crossfadeSecRef.current
+        );
+        if (transitionPlan.durationSec > 0 && bestDur > transitionPlan.durationSec * 2 + 2) {
+          const targetVol = computeTransitionEnvelopeVolume(
+            el.currentTime,
+            bestDur,
+            transitionPlan,
+            volumeRef.current
+          );
+          if (Math.abs(el.volume - targetVol) > 0.015) {
+            el.volume = targetVol;
+          }
+          // Subtle AutoMix tempo bridge during final crossfade window
+          const remaining = bestDur - el.currentTime;
+          if (
+            transitionPlan.tempoBridgeRate !== 1 &&
+            remaining > 0 &&
+            remaining <= transitionPlan.durationSec &&
+            playbackRateRef.current === 1
+          ) {
+            const blend = 1 - remaining / transitionPlan.durationSec;
+            const bridgedRate = 1 + (transitionPlan.tempoBridgeRate - 1) * blend;
+            if (Math.abs(el.playbackRate - bridgedRate) > 0.005) {
+              el.playbackRate = Number(bridgedRate.toFixed(3));
+            }
+          }
+        }
+
+        // True Gapless Pre-Buffering: pre-warm next track stream & audio buffer when <= 15s remaining
+        if (
+          upcomingTrack &&
+          !extraDataSaverRef.current &&
+          shouldPrewarmGaplessNextTrack(el.currentTime, bestDur, 15)
+        ) {
+          void prebufferNextTrackRef.current(
+            upcomingTrack,
+            resolveEffectiveQuality(audioQualityRef.current),
+            extraDataSaverRef.current
+          );
+        }
 
         const now = Date.now();
         if (now - lastTimingSyncRef.current >= 950) {
@@ -3099,8 +3279,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         endedHandledForReqIdRef.current = playRequestIdRef.current;
         if (sleepTimerModeRef.current === 'end-of-track') {
           pausePlaybackFnRef.current();
-          setSleepTimerMinutes(null);
-          setSleepRemainingSec(null);
+          clearSleepTimerMode();
           return;
         }
         nextTrackFnRef.current();
@@ -3229,108 +3408,50 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       const now = Date.now();
       if (now - lastSessionSaveRef.current >= 5000 && currentTimeRef.current > 3) {
         lastSessionSaveRef.current = now;
-        try {
-          localStorage.setItem(
-            LAST_SESSION_STORAGE_KEY,
-            JSON.stringify({
-              track: currentTrack,
-              positionSec: Math.floor(currentTimeRef.current),
-              queue: queueRef.current.slice(0, 30),
-              savedAt: now,
-            })
-          );
-        } catch {
-          // Ignore quota errors
-        }
+        saveLastSessionSnapshot(currentTrack, currentTimeRef.current, queueRef.current);
       }
 
-      // Optional K6 Skip Long Silence on intro (< 20s) when DSP analyser is live
+      // Optional K6 + Sprint 2A Skip Long Silence on both intro and outro (live recordings / dead air)
       if (
         skipSilenceRef.current &&
         activeChannelRef.current === 'dsp' &&
         analyserRef.current &&
-        currentTimeRef.current > 2 &&
-        currentTimeRef.current < 20
+        dspAudioRef.current
       ) {
         const buf = new Uint8Array(analyserRef.current.fftSize);
         analyserRef.current.getByteTimeDomainData(buf);
-        let sumSq = 0;
-        for (let i = 0; i < buf.length; i++) {
-          const v = (buf[i] - 128) / 128;
-          sumSq += v * v;
-        }
-        const rms = Math.sqrt(sumSq / buf.length);
-        if (rms < 0.004 && dspAudioRef.current) {
+        const rms = computePcmRms(buf);
+        const trackDur = dspAudioRef.current.duration || durationRef.current || 0;
+        if (shouldSkipLeadingSilence(currentTimeRef.current, trackDur, rms)) {
           dspAudioRef.current.currentTime = Math.min(
-            dspAudioRef.current.duration || currentTimeRef.current + 1.5,
+            trackDur || currentTimeRef.current + 1.5,
             dspAudioRef.current.currentTime + 1.5
           );
+          trailingSilenceSecRef.current = 0;
+        } else if (trackDur >= 30 && trackDur - currentTimeRef.current <= 18 && rms < 0.0045) {
+          trailingSilenceSecRef.current += 1;
+          if (
+            shouldSkipTrailingSilence(
+              currentTimeRef.current,
+              trackDur,
+              rms,
+              trailingSilenceSecRef.current
+            )
+          ) {
+            trailingSilenceSecRef.current = 0;
+            void nextTrackFnRef.current();
+          }
+        } else {
+          trailingSilenceSecRef.current = 0;
         }
+      } else {
+        trailingSilenceSecRef.current = 0;
       }
     }, 1000);
     return () => window.clearInterval(interval);
   }, [currentTrack, isPlaying, playbackOrigin]);
 
-  // Smart Sleep Timer: 30-second S-curve gradual fade-out + Accelerometer Motion Reset
-  const [sleepMotionExtendEnabled, setSleepMotionExtendEnabled] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (!sleepMotionExtendEnabled || sleepRemainingSec === null || sleepRemainingSec > 60) return;
-    return subscribeSleepAccelerometerWake(() => {
-      // User picked up or moved device during final 60s -> gently reset to full sleep window (min 5m)
-      const mins = typeof sleepTimerModeRef.current === 'number' ? sleepTimerModeRef.current : 5;
-      const restoredSec = Math.max(300, mins * 60);
-      setSleepRemainingSec(restoredSec);
-      const baseVol = volumeRef.current;
-      if (dspAudioRef.current) dspAudioRef.current.volume = baseVol;
-      if (directAudioRef.current) directAudioRef.current.volume = baseVol;
-    });
-  }, [sleepMotionExtendEnabled, sleepRemainingSec]);
-
-  useEffect(() => {
-    if (sleepRemainingSec === null) return;
-    const baseVol = volumeRef.current;
-
-    if (sleepRemainingSec <= 0) {
-      pausePlayback();
-      // Restore base volume on underlying elements & Android ExoPlayer so next play is never muted
-      if (dspAudioRef.current) dspAudioRef.current.volume = baseVol;
-      if (directAudioRef.current) directAudioRef.current.volume = baseVol;
-      if (nativeEngineRef.current) nativeEngineRef.current.setVolume(baseVol);
-      if (ytPlayerRef.current && ytReadyRef.current) {
-        try {
-          ytPlayerRef.current.setVolume(Math.round(baseVol * 100));
-        } catch {
-          // Ignore
-        }
-      }
-      setSleepTimerMinutes(null);
-      setSleepRemainingSec(null);
-      return;
-    }
-
-    // Gradual 15-second gentle cosine volume fade-out across Web, YouTube & Android ExoPlayer
-    if (sleepRemainingSec <= SLEEP_GENTLE_FADE_SEC) {
-      const fadeMul = computeSleepFadeMultiplier(sleepRemainingSec, SLEEP_GENTLE_FADE_SEC);
-      const fadedVol = Math.max(0.015, baseVol * fadeMul);
-      if (dspAudioRef.current) dspAudioRef.current.volume = fadedVol;
-      if (directAudioRef.current) directAudioRef.current.volume = fadedVol;
-      if (nativeEngineRef.current) nativeEngineRef.current.setVolume(fadedVol);
-      if (ytPlayerRef.current && ytReadyRef.current) {
-        try {
-          ytPlayerRef.current.setVolume(Math.round(fadedVol * 100));
-        } catch {
-          // Ignore
-        }
-      }
-    }
-
-    const timer = window.setTimeout(() => {
-      setSleepRemainingSec((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
-    }, 1000);
-
-    return () => window.clearTimeout(timer);
-  }, [pausePlayback, sleepRemainingSec]);
+  // Smart Sleep Timer lifecycle is managed by useSleepTimer above.
 
   const getSignalPathReport = useCallback((): AudiophileSignalPathReport => {
     return buildAudiophileSignalPath({
@@ -3403,20 +3524,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     if (!engine) return;
     await engine.requestBatteryOptimizationExemption();
     setBatteryOptimizationBannerVisible(false);
-    try {
-      localStorage.setItem('takt_battery_prompt_dismissed_v1', '1');
-    } catch {
-      // Ignore storage error
-    }
+    markBatteryPromptDismissed();
   }, [ensureNativeEngine]);
 
   const dismissBatteryBanner = useCallback(() => {
     setBatteryOptimizationBannerVisible(false);
-    try {
-      localStorage.setItem('takt_battery_prompt_dismissed_v1', '1');
-    } catch {
-      // Ignore storage error
-    }
+    markBatteryPromptDismissed();
   }, []);
 
   return {
@@ -3496,6 +3609,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     youtubeVideoActive,
     youtubeAutoplayBlocked,
     attachYouTubeHost,
+    switchAudioVideoMode,
     triggerManualYouTubePlay,
     retryCurrentTrack,
     playAlternateVersion,
@@ -3526,7 +3640,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     nightComfortActive,
     setNightComfortActive,
     activeAudioDeviceLabel,
+    activeAudioDeviceCategory,
+    autoDeviceEqEnabled,
+    setAutoDeviceEqEnabled,
     saveCurrentDeviceEqProfile,
+    setParametricEnabled,
+    updateParametricBand,
+    resetParametricEq,
+    toggleAbBypass,
     sleepMotionExtendEnabled,
     setSleepMotionExtendEnabled,
     getSignalPathReport,
@@ -3534,5 +3655,17 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     setVoiceAudioDucking,
     registerVoiceAssistantTrigger,
     purgeBlockedFromQueueAndSkip,
+    autoMixConfig,
+    setAutoMixConfig,
+    activePlaylistMixTransition,
+    setActivePlaylistMixTransition,
+    queueSlots: multiQueueState.slots,
+    activeQueueSlotId: multiQueueState.activeSlotId,
+    switchPlayQueueSlot,
+    createPlayQueueSlot,
+    renamePlayQueueSlot,
+    deletePlayQueueSlot,
+    canUndoQueue,
+    undoQueueChange,
   };
 }

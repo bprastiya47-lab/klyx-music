@@ -48,13 +48,15 @@ export function estimateBufferLufs(samples: Float32Array): number {
   return Number(Math.max(-60, Math.min(0, lufs)).toFixed(2));
 }
 
+export const TARGET_LOUDNESS_LUFS = -14;
+
 /**
  * Computes linear gain multiplier to normalize track loudness toward `targetLufs` (default -14 LUFS)
  * with smooth slew-rate limiting so gain never pumps audibly.
  */
 export function computeAdaptiveLufsGain(
   measuredLufs: number,
-  targetLufs = -14,
+  targetLufs = TARGET_LOUDNESS_LUFS,
   previousLinearGain = 1
 ): { targetGain: number; smoothedGain: number; deltaDb: number } {
   if (!Number.isFinite(measuredLufs) || measuredLufs <= -48) {
@@ -69,6 +71,88 @@ export function computeAdaptiveLufsGain(
     deltaDb: Number(clampedDeltaDb.toFixed(2)),
   };
 }
+
+/**
+ * Computes consistent LUFS loudness normalization gain with headroom ceiling so switching
+ * between quiet acoustic/local files and loud mastered streams never startles the listener.
+ */
+export function computeTrackLufsNormalizationGain(
+  measuredLufs: number,
+  options?: { targetLufs?: number; maxBoostDb?: number; maxCutDb?: number }
+): { gainLinear: number; adjustmentDb: number; targetLufs: number } {
+  const targetLufs = options?.targetLufs ?? TARGET_LOUDNESS_LUFS;
+  const maxBoostDb = options?.maxBoostDb ?? 6;
+  const maxCutDb = options?.maxCutDb ?? 12;
+  if (!Number.isFinite(measuredLufs) || measuredLufs <= -50) {
+    return { gainLinear: 1, adjustmentDb: 0, targetLufs };
+  }
+  const rawDelta = targetLufs - measuredLufs;
+  const adjustmentDb = Math.max(-Math.abs(maxCutDb), Math.min(Math.abs(maxBoostDb), rawDelta));
+  const gainLinear = Number(Math.pow(10, adjustmentDb / 20).toFixed(4));
+  return {
+    gainLinear,
+    adjustmentDb: Number(adjustmentDb.toFixed(2)),
+    targetLufs,
+  };
+}
+
+/**
+ * Stateful rolling integrated LUFS normalizer per track for smooth source-to-source leveling.
+ */
+export class TrackLoudnessNormalizer {
+  private trackId = '';
+  private samplesCount = 0;
+  private runningLufs = TARGET_LOUDNESS_LUFS;
+  private currentGain = 1;
+
+  reset(trackId: string): void {
+    this.trackId = trackId;
+    this.samplesCount = 0;
+    this.runningLufs = TARGET_LOUDNESS_LUFS;
+    this.currentGain = 1;
+  }
+
+  ingestBuffer(
+    trackId: string,
+    samples: Float32Array,
+    targetLufs = TARGET_LOUDNESS_LUFS
+  ): { measuredLufs: number; integratedLufs: number; gainLinear: number; deltaDb: number } {
+    if (trackId !== this.trackId) {
+      this.reset(trackId);
+    }
+    const measuredLufs = estimateBufferLufs(samples);
+    if (measuredLufs > -48) {
+      this.samplesCount += 1;
+      const weight = this.samplesCount === 1 ? 1 : Math.max(0.12, 1 / this.samplesCount);
+      this.runningLufs = Number(
+        (this.runningLufs * (1 - weight) + measuredLufs * weight).toFixed(2)
+      );
+      const step = computeAdaptiveLufsGain(this.runningLufs, targetLufs, this.currentGain);
+      this.currentGain = step.smoothedGain;
+      return {
+        measuredLufs,
+        integratedLufs: this.runningLufs,
+        gainLinear: this.currentGain,
+        deltaDb: step.deltaDb,
+      };
+    }
+    return {
+      measuredLufs,
+      integratedLufs: this.runningLufs,
+      gainLinear: this.currentGain,
+      deltaDb: 0,
+    };
+  }
+
+  getState(): { trackId: string; integratedLufs: number; gainLinear: number } {
+    return {
+      trackId: this.trackId,
+      integratedLufs: this.runningLufs,
+      gainLinear: this.currentGain,
+    };
+  }
+}
+
 
 // ============================================================================
 // FEATURE 12 & 17: BLUETOOTH AUTO-EQ + ACOUSTIC ROOM IMPULSE GENERATOR
@@ -239,6 +323,85 @@ export function computeKaraokeVocalRemoverParams(vocalDuckingPercent: number): K
     centerNotchDb: Number((-norm * 8.5).toFixed(2)),
     lowBassMakeUpDb: Number((norm * 4.5).toFixed(2)),
     makeupGain: Number((1 + norm * 0.24).toFixed(3)),
+  };
+}
+
+// ============================================================================
+// SING MODE (SMOOTH VOCAL REDUCER SLIDER) & ENHANCE DIALOGUE (PODCAST CLARITY)
+// ============================================================================
+
+export interface SingModeDspParams extends KaraokeMatrixParams {
+  /** Normalized sing-mode level 0 (original vocals) .. 1 (maximum vocal suppression) */
+  level: number;
+  /** Center-channel vocal formant band-stop frequency in Hz */
+  vocalBandStopHz: number;
+  /** Q factor for vocal band-stop filter */
+  vocalBandStopQ: number;
+  /** Dry/wet mix ratio for smooth glitch-free slider sweeps */
+  wetMix: number;
+}
+
+/**
+ * Computes smooth Sing Mode vocal reduction parameters from a 0..1 slider (or 0..100%).
+ * Uses mid-side phase cancellation + centered vocal band-stop (1.15 kHz) while preserving < 140 Hz bass.
+ */
+export function computeSingModeVocalReducerParams(rawLevel: number): SingModeDspParams {
+  const normalized = rawLevel > 1 ? Math.max(0, Math.min(100, rawLevel)) / 100 : Math.max(0, Math.min(1, rawLevel));
+  // Smooth ease-in-out curve so low slider positions gently lower lead vocals for sing-along
+  const curved = normalized * normalized * (3 - 2 * normalized);
+  const karaoke = computeKaraokeVocalRemoverParams(curved * 100);
+  return {
+    ...karaoke,
+    level: Number(normalized.toFixed(3)),
+    vocalBandStopHz: 1150,
+    vocalBandStopQ: Number((0.9 + curved * 0.65).toFixed(2)),
+    wetMix: Number(curved.toFixed(3)),
+  };
+}
+
+export interface EnhanceDialogueParams {
+  enabled: boolean;
+  highPassHz: number;
+  mudCutHz: number;
+  mudCutDb: number;
+  presenceHz: number;
+  presenceBoostDb: number;
+  compressorThresholdDb: number;
+  compressorRatio: number;
+  gains10: number[];
+}
+
+export const ENHANCE_DIALOGUE_EQ_10_GAINS: readonly number[] = [
+  -4.0, -3.0, -2.0, -1.5, 1.0, 2.5, 4.0, 3.5, 1.5, -1.0,
+];
+
+/**
+ * Returns WebAudio filter & dynamics settings for Enhance Dialogue (Podcast / Audiobook Voice Clarity).
+ */
+export function computeEnhanceDialogueParams(enabled: boolean): EnhanceDialogueParams {
+  if (!enabled) {
+    return {
+      enabled: false,
+      highPassHz: 20,
+      mudCutHz: 240,
+      mudCutDb: 0,
+      presenceHz: 2800,
+      presenceBoostDb: 0,
+      compressorThresholdDb: -12,
+      compressorRatio: 1,
+      gains10: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    };
+  }
+  return {
+    enabled: true,
+    highPassHz: 85,
+    mudCutHz: 240,
+    mudCutDb: -2.5,
+    presenceHz: 2800,
+    presenceBoostDb: 4.2,
+    compressorThresholdDb: -22,
+    compressorRatio: 3.2,
+    gains10: [...ENHANCE_DIALOGUE_EQ_10_GAINS],
   };
 }
 

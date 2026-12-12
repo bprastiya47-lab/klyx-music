@@ -24,6 +24,7 @@ const PURE_SOURCES = [
   'AudioStreamSelector.java',
   'RadioFilter.java',
   'UriSecurityValidator.java',
+  'OfflineCachePolicy.java',
   'TaktVaultValidator.java',
   'TaktBoostMapper.java',
 ];

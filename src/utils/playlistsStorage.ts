@@ -176,7 +176,8 @@ function sanitizeImportedTrack(raw: unknown): Track | null {
     obj.source === 'archive' ||
     obj.source === 'deezer' ||
     obj.source === 'itunes' ||
-    obj.source === 'studio'
+    obj.source === 'studio' ||
+    obj.source === 'local'
       ? obj.source
       : 'youtube';
 
@@ -238,6 +239,24 @@ export function parseImportedPlaylistsJson(rawJson: string): CustomPlaylist[] {
       }
     }
 
+    const rawMix = obj.mixTransition as Record<string, unknown> | undefined;
+    const rawMixMode = rawMix?.mode;
+    const mixTransition: CustomPlaylist['mixTransition'] =
+      rawMix &&
+      (rawMixMode === 'crossfade' || rawMixMode === 'fade' || rawMixMode === 'instant-cut')
+        ? {
+            mode: rawMixMode,
+            durationSec:
+              rawMixMode === 'instant-cut'
+                ? 0
+                : Math.max(
+                    1,
+                    Math.min(12, Math.round(typeof rawMix.durationSec === 'number' ? rawMix.durationSec : 4))
+                  ),
+            autoMixTempoMatch: rawMix.autoMixTempoMatch !== false,
+          }
+        : undefined;
+
     validPlaylists.push({
       id: `pl-imp-${now}-${Math.random().toString(36).slice(2, 7)}`,
       name,
@@ -246,6 +265,7 @@ export function parseImportedPlaylistsJson(rawJson: string): CustomPlaylist[] {
       tracks,
       createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : now,
       updatedAt: now,
+      ...(mixTransition ? { mixTransition } : {}),
     });
   }
 
@@ -255,3 +275,22 @@ export function parseImportedPlaylistsJson(rawJson: string): CustomPlaylist[] {
 
   return validPlaylists;
 }
+
+export function updatePlaylistMixTransition(
+  playlists: CustomPlaylist[],
+  playlistId: string,
+  mixTransition: CustomPlaylist['mixTransition']
+): CustomPlaylist[] {
+  const next = playlists.map((pl) =>
+    pl.id === playlistId
+      ? {
+          ...pl,
+          mixTransition,
+          updatedAt: Date.now(),
+        }
+      : pl
+  );
+  savePlaylists(next);
+  return next;
+}
+

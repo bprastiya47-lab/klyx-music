@@ -452,6 +452,40 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                 </div>
               )}
 
+              {/* Empathetic, non-preachy professional support referral when severe distress cues are detected */}
+              {curhatCompanion?.reply?.supportReferral && (
+                <aside
+                  aria-label={curhatCompanion.reply.supportReferral.headline}
+                  className="rounded-2xl bg-emerald-950/55 border border-emerald-400/30 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+                    <Heart className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span>{curhatCompanion.reply.supportReferral.headline}</span>
+                  </div>
+                  <p className="text-[12px] leading-relaxed text-emerald-100/90">
+                    {curhatCompanion.reply.supportReferral.message}
+                  </p>
+                  <div className="space-y-1.5">
+                    {curhatCompanion.reply.supportReferral.resources.map((res) => (
+                      <div
+                        key={res.name}
+                        className="rounded-xl bg-[#0B0F0C]/75 border border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11.5px] font-semibold text-[#F4F7F4] truncate">
+                            {res.name}
+                          </p>
+                          <p className="text-[10.5px] text-[#A1A8A3]">{res.note}</p>
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold text-[#C4F135] whitespace-nowrap shrink-0">
+                          {res.contact}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </aside>
+              )}
+
               {/* Mini Track Card with Direct Play/Pause, Skip, and Like */}
               {(curhatCompanion?.isSearchingTherapy || activeCardTrack) && (
                 <div className="rounded-2xl bg-[#131914] border border-white/[0.09] p-2.5 flex items-center gap-2.5">

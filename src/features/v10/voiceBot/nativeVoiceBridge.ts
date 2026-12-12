@@ -95,6 +95,8 @@ interface TaktPlayerVoicePlugin {
   speakNativeTts?: (opts: {
     text: string;
     language?: string;
+    volume?: number;
+    rate?: number;
   }) => Promise<{ spoken?: boolean; reason?: string }>;
   stopNativeTts?: () => Promise<{ stopped?: boolean }>;
   searchNativeCatalog?: (opts: {
@@ -292,12 +294,18 @@ export async function cancelNativeVoiceListening(): Promise<boolean> {
 
 export async function speakNativeAndroidTts(
   text: string,
-  language: 'id-ID' | 'en-US' = 'id-ID'
+  language: 'id-ID' | 'en-US' = 'id-ID',
+  options?: { volume?: number; rate?: number }
 ): Promise<boolean> {
   const plugin = getNativeTaktPlayerPlugin();
   if (!plugin?.speakNativeTts || !text.trim()) return false;
   try {
-    const res = await plugin.speakNativeTts({ text: text.trim(), language });
+    const res = await plugin.speakNativeTts({
+      text: text.trim(),
+      language,
+      volume: options?.volume,
+      rate: options?.rate,
+    });
     return Boolean(res?.spoken);
   } catch {
     return false;

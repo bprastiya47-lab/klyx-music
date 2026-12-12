@@ -1,7 +1,10 @@
 import {
+  clampAccentSaturation,
   contrastRatio,
+  deriveMutedAlbumAccent,
   ensureAccessibleColor,
   parseHexRgb,
+  rgbToHex,
 } from '../../../utils/contrastGuard';
 import {
   DEFAULT_KLYX_THEME_TOKENS,
@@ -11,11 +14,33 @@ import {
 import type { AudioQuality } from '../../../utils/appPreferences';
 
 /**
- * KLYX v9 Core — Adaptive Viewport Lock, Dynamic Album-Art Theme Palette,
- * and Smart Network & Battery Saver Engine (Features 1, 2, 3).
- * Strict Editorial Obsidian & Warm Charcoal aesthetic — zero generic purple-cyan gradients,
+ * ReFourX v13 Editorial Theme Engine — Adaptive Viewport Lock, Light Editorial Matte,
+ * Muted Dynamic Album-Art Accent (WCAG AA), and Smart Network & Battery Saver Engine.
+ * Strict Editorial Obsidian & Warm Alabaster Matte aesthetic — zero generic neon glows,
  * every dynamic palette token verified against `contrastGuard.ts` (>= 4.5:1 accent, >= 7:1 text).
  */
+
+export type EditorialPolarity = 'dark' | 'light-editorial';
+
+/**
+ * Canonical "Light Editorial Matte" tokens — warm alabaster canvas (#F6F5F2),
+ * soft stone tonal cards (#ECEAE4), deep charcoal ink (#18181B), and controlled
+ * WCAG AA olive-lime accent (#3F6212) with zero harsh glare or neon shadows.
+ */
+export const LIGHT_EDITORIAL_MATTE_TOKENS: FestivalGlobalTokens = {
+  bgBase: '#F6F5F2',
+  bgElevated: '#E4E1D8',
+  surfaceCard: '#ECEAE4',
+  borderSubtle: 'rgba(24, 24, 27, 0.08)',
+  accentPrimary: '#3F6212',
+  accentSecondary: '#365314',
+  glow: 'none',
+  patternOpacity: '0',
+  statusBarStyle: 'LIGHT',
+  patternStyle: 'none',
+  textOnBg: '#18181B',
+  textOnAccent: '#F6F5F2',
+};
 
 export type DeviceViewportTier = 'compact-360' | 'mobile' | 'tablet' | 'desktop';
 
@@ -36,13 +61,6 @@ export function enforceGlobalViewportLock(): void {
     el.style.overflowX = 'hidden';
     el.style.overscrollBehaviorX = 'none';
   }
-}
-
-function rgbToHex(r: number, g: number, b: number): string {
-  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
-  return `#${[clamp(r), clamp(g), clamp(b)]
-    .map((v) => v.toString(16).padStart(2, '0'))
-    .join('')}`.toUpperCase();
 }
 
 function mixHex(hexA: string, hexB: string, weightA: number): string {
@@ -73,43 +91,82 @@ function parseColorInputToRgb(input: string | null | undefined): [number, number
 }
 
 /**
- * Computes WCAG-compliant Editorial Obsidian + Warm Charcoal tokens tinted from the active
- * album cover's dominant color (accepts `#RRGGBB` or `"R, G, B"`).
- * Rejects muddy/low-contrast colors via `contrastGuard.ts`.
+ * Computes WCAG-compliant Editorial Obsidian (or Light Editorial Matte) tokens
+ * with 1 muted, saturation-clamped album accent color (accepts `#RRGGBB` or `"R, G, B"`).
+ * Zero generic neon glow; guarantees >= 4.5:1 accent and >= 7:1 body text contrast.
  */
 export function computeDynamicAlbumThemeTokens(
-  dominantColor: string | null | undefined
+  dominantColor: string | null | undefined,
+  options?: { mode?: EditorialPolarity }
 ): FestivalGlobalTokens {
+  const mode: EditorialPolarity = options?.mode ?? 'dark';
   const parsed = parseColorInputToRgb(dominantColor);
   if (!parsed) {
-    return DEFAULT_KLYX_THEME_TOKENS;
+    return mode === 'light-editorial'
+      ? LIGHT_EDITORIAL_MATTE_TOKENS
+      : { ...DEFAULT_KLYX_THEME_TOKENS, glow: 'none' };
   }
 
   const rawHex = rgbToHex(parsed[0], parsed[1], parsed[2]);
-  // Deep Obsidian base subtly infused (10%..16%) with album hue — never garish neon
-  const bgBase = mixHex('#090C0A', rawHex, 0.90);
-  const bgElevated = mixHex('#121613', rawHex, 0.85);
-  const surfaceCard = mixHex('#171C19', rawHex, 0.81);
+  const mutedHue = clampAccentSaturation(rawHex, 0.48);
 
-  // Lift accent brightness so it stands out sharply on dark Obsidian while preserving album hue
-  const liftedCandidate = mixHex(rawHex, '#F4F7F4', 0.62);
-  const accentPrimary = ensureAccessibleColor(
-    liftedCandidate,
-    bgBase,
-    DEFAULT_KLYX_THEME_TOKENS.accentPrimary,
-    4.5
-  );
-  const accentSecondary = ensureAccessibleColor(
-    mixHex(accentPrimary, '#F4F7F4', 0.55),
-    bgBase,
-    '#E8F5B3',
-    4.5
-  );
+  if (mode === 'light-editorial') {
+    const bgBase = mixHex('#F6F5F2', mutedHue, 0.96);
+    const surfaceCard = mixHex('#ECEAE4', mutedHue, 0.94);
+    const bgElevated = mixHex('#E4E1D8', mutedHue, 0.92);
+
+    const accentPrimary = deriveMutedAlbumAccent(mutedHue, bgBase, {
+      fallbackHex: LIGHT_EDITORIAL_MATTE_TOKENS.accentPrimary,
+      minRatio: 4.5,
+      maxSaturation: 0.48,
+    });
+    const accentSecondary = deriveMutedAlbumAccent(mixHex(accentPrimary, '#18181B', 0.72), bgBase, {
+      fallbackHex: LIGHT_EDITORIAL_MATTE_TOKENS.accentSecondary,
+      minRatio: 4.5,
+      maxSaturation: 0.42,
+    });
+    const textOnBg = ensureAccessibleColor('#18181B', bgBase, '#09090B', 7.0);
+    const textOnAccent =
+      contrastRatio('#F6F5F2', accentPrimary) >= 4.5
+        ? '#F6F5F2'
+        : ensureAccessibleColor('#18181B', accentPrimary, '#FFFFFF', 4.5);
+
+    return {
+      bgBase,
+      bgElevated,
+      surfaceCard,
+      borderSubtle: 'rgba(24, 24, 27, 0.08)',
+      accentPrimary,
+      accentSecondary,
+      glow: 'none',
+      patternOpacity: '0',
+      statusBarStyle: 'LIGHT',
+      patternStyle: 'none',
+      textOnBg,
+      textOnAccent,
+    };
+  }
+
+  // Obsidian Dark Editorial: quiet tonal layering softly infused (6%..12%) with muted album hue
+  const bgBase = mixHex('#0B0F0C', mutedHue, 0.93);
+  const bgElevated = mixHex('#131815', mutedHue, 0.90);
+  const surfaceCard = mixHex('#181E1A', mutedHue, 0.88);
+
+  const accentPrimary = deriveMutedAlbumAccent(mutedHue, bgBase, {
+    fallbackHex: DEFAULT_KLYX_THEME_TOKENS.accentPrimary,
+    minRatio: 4.5,
+    maxSaturation: 0.5,
+  });
+  const accentSecondary = deriveMutedAlbumAccent(mixHex(accentPrimary, '#F4F7F4', 0.65), bgBase, {
+    fallbackHex: '#E8F5B3',
+    minRatio: 4.5,
+    maxSaturation: 0.42,
+  });
   const textOnBg = ensureAccessibleColor('#F4F7F4', bgBase, '#FFFFFF', 7.0);
   const textOnAccent =
-    contrastRatio('#090C0A', accentPrimary) >= 4.5
-      ? '#090C0A'
-      : ensureAccessibleColor('#FFFFFF', accentPrimary, '#090C0A', 4.5);
+    contrastRatio('#0B0F0C', accentPrimary) >= 4.5
+      ? '#0B0F0C'
+      : ensureAccessibleColor('#FFFFFF', accentPrimary, '#0B0F0C', 4.5);
 
   const accRgb = parseHexRgb(accentPrimary) ?? [196, 241, 53];
 
@@ -117,10 +174,10 @@ export function computeDynamicAlbumThemeTokens(
     bgBase,
     bgElevated,
     surfaceCard,
-    borderSubtle: `rgba(${accRgb[0]}, ${accRgb[1]}, ${accRgb[2]}, 0.18)`,
+    borderSubtle: `rgba(${accRgb[0]}, ${accRgb[1]}, ${accRgb[2]}, 0.12)`,
     accentPrimary,
     accentSecondary,
-    glow: `0 0 18px rgba(${accRgb[0]}, ${accRgb[1]}, ${accRgb[2]}, 0.20)`,
+    glow: 'none',
     patternOpacity: '0',
     statusBarStyle: 'DARK',
     patternStyle: 'none',
@@ -131,12 +188,21 @@ export function computeDynamicAlbumThemeTokens(
 
 /**
  * Injects dynamic album-art theme tokens globally into `:root` (`--klyx-*` & `--takt-*`)
- * and synchronizes Capacitor native StatusBar.
+ * and synchronizes Capacitor native StatusBar. Respects active Light Editorial Matte mode.
  */
 export function applyDynamicAlbumAppTheme(
-  dominantHex: string | null | undefined
+  dominantHex: string | null | undefined,
+  options?: { mode?: EditorialPolarity }
 ): FestivalGlobalTokens {
-  const tokens = computeDynamicAlbumThemeTokens(dominantHex);
+  let resolvedMode: EditorialPolarity = options?.mode ?? 'dark';
+  if (!options?.mode && typeof document !== 'undefined') {
+    const activeTheme = document.documentElement.getAttribute('data-theme');
+    if (activeTheme === 'light' || activeTheme === 'light-editorial') {
+      resolvedMode = 'light-editorial';
+    }
+  }
+
+  const tokens = computeDynamicAlbumThemeTokens(dominantHex, { mode: resolvedMode });
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.setAttribute('data-festival-theme', 'album-dynamic');
@@ -146,7 +212,7 @@ export function applyDynamicAlbumAppTheme(
     root.style.setProperty('--klyx-border-subtle', tokens.borderSubtle);
     root.style.setProperty('--klyx-accent-primary', tokens.accentPrimary);
     root.style.setProperty('--klyx-accent-secondary', tokens.accentSecondary);
-    root.style.setProperty('--klyx-glow', tokens.glow);
+    root.style.setProperty('--klyx-glow', 'none');
     root.style.setProperty('--klyx-pattern-opacity', '0');
 
     root.style.setProperty('--takt-bg', tokens.bgBase);
@@ -156,12 +222,13 @@ export function applyDynamicAlbumAppTheme(
     root.style.setProperty('--takt-border', tokens.borderSubtle);
     root.style.setProperty('--takt-accent', tokens.accentPrimary);
     root.style.setProperty('--takt-accent-fg', tokens.textOnAccent);
-    root.style.setProperty('--takt-accent-glow', tokens.glow);
+    root.style.setProperty('--takt-accent-glow', 'none');
+    root.style.setProperty('--takt-text', tokens.textOnBg);
     const rgb = parseHexRgb(tokens.accentPrimary);
     if (rgb) {
       root.style.setProperty('--takt-accent-rgb', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
     }
-    void syncNativeStatusBarTheme(tokens.bgBase, 'DARK');
+    void syncNativeStatusBarTheme(tokens.bgBase, tokens.statusBarStyle);
   }
   return tokens;
 }

@@ -1,5 +1,6 @@
 import type { Track } from '../../../types/music';
 import { sanitizeMetadataText } from '../../security/mediaFileGuard';
+import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 
 /**
  * TAKT v4.5 Multi-Source Universal Provider:
@@ -38,7 +39,91 @@ export interface PodcastEpisode {
   artworkUrl: string | null;
 }
 
+export const INDONESIAN_RADIO_STATIONS: readonly RadioStation[] = [
+  {
+    id: 'id-rri-pro1-jkt',
+    name: 'RRI Pro 1 Jakarta',
+    country: 'ID',
+    tags: ['nasional', 'berita', 'pop indonesia'],
+    streamUrl: 'https://stream-node0.rri.co.id/streaming/14/9014/rrijakartapro1.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-rri-pro2-jkt',
+    name: 'RRI Pro 2 Jakarta',
+    country: 'ID',
+    tags: ['hits', 'pop', 'anak muda'],
+    streamUrl: 'https://stream-node0.rri.co.id/streaming/14/9015/rrijakartapro2.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-rri-pro3',
+    name: 'RRI Pro 3 Nasional',
+    country: 'ID',
+    tags: ['berita', 'talk', 'indonesia'],
+    streamUrl: 'https://stream-node0.rri.co.id/streaming/14/9016/rripro3.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-prambors-fm',
+    name: 'Prambors FM Jakarta',
+    country: 'ID',
+    tags: ['top 40', 'pop', 'jakarta'],
+    streamUrl: 'https://22243.live.streamtheworld.com/PRAMBORS_FM.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-hardrock-fm',
+    name: 'Hard Rock FM Jakarta',
+    country: 'ID',
+    tags: ['rock', 'pop', 'lifestyle'],
+    streamUrl: 'https://n09.radiojar.com/7csmg90fuqruv',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-delta-fm',
+    name: 'Delta FM Indonesia',
+    country: 'ID',
+    tags: ['easy listening', '90s', 'pop'],
+    streamUrl: 'https://22243.live.streamtheworld.com/DELTA_FM.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-gen-fm',
+    name: 'Gen 98.7 FM Jakarta',
+    country: 'ID',
+    tags: ['pop indonesia', 'hits', 'jakarta'],
+    streamUrl: 'https://stream.rcs.revma.com/14r7327d5f8uv',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-mustang-fm',
+    name: 'Mustang 88 FM Jakarta',
+    country: 'ID',
+    tags: ['top 40', 'dance', 'pop'],
+    streamUrl: 'https://stream.rcs.revma.com/7051527d5f8uv',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-bahana-fm',
+    name: 'Bahana 101.8 FM',
+    country: 'ID',
+    tags: ['adult contemporary', 'pop', 'indonesia'],
+    streamUrl: 'https://22243.live.streamtheworld.com/BAHANA_FM.mp3',
+    bitrateKbps: 128,
+  },
+  {
+    id: 'id-iradio-jkt',
+    name: 'i-Radio 89.6 FM Jakarta',
+    country: 'ID',
+    tags: ['musik indonesia', 'pop', 'band'],
+    streamUrl: 'https://n09.radiojar.com/4ywdgup3bnzuv',
+    bitrateKbps: 128,
+  },
+];
+
 export const CURATED_RADIO_STATIONS: readonly RadioStation[] = [
+  ...INDONESIAN_RADIO_STATIONS,
   {
     id: 'somafm-groovesalad',
     name: 'SomaFM Groove Salad',
@@ -202,6 +287,34 @@ function parseItunesDuration(raw: string): number {
 }
 
 /**
+ * Validates that a user-pasted custom Podcast RSS URL is strictly HTTPS and not targeting
+ * localhost, private IP ranges, link-local metadata, or IPv6 loopback.
+ */
+export function validateCustomPodcastRssUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '::1' ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)
+    ) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pure safe RSS XML parser for podcast episodes (HTTPS audio enclosures only).
  */
 export function parsePodcastRssXml(
@@ -212,7 +325,7 @@ export function parsePodcastRssXml(
   const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
   const episodes: PodcastEpisode[] = [];
 
-  for (let i = 0; i < items.length && episodes.length < 15; i++) {
+  for (let i = 0; i < items.length && episodes.length < 25; i++) {
     const block = items[i];
     const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
     const encMatch = block.match(/<enclosure[^>]+url=["'](https:\/\/[^"']+)["']/i);
@@ -233,6 +346,98 @@ export function parsePodcastRssXml(
     });
   }
   return episodes;
+}
+
+/**
+ * Parses a standalone custom Podcast RSS XML document into both show metadata and episodes.
+ */
+export function parseCustomPodcastRss(
+  xml: string,
+  feedUrl: string
+): { show: PodcastShow; episodes: PodcastEpisode[] } {
+  const safeFeedUrl = validateCustomPodcastRssUrl(feedUrl) || feedUrl;
+  const headerSegment = xml.split(/<item[\s>]/i)[0] || xml;
+  const titleMatch = headerSegment.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
+  const authorMatch =
+    headerSegment.match(/<itunes:author>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/itunes:author>/i) ||
+    headerSegment.match(/<managingEditor>([^<]+)<\/managingEditor>/i);
+  const imgMatch =
+    headerSegment.match(/<itunes:image[^>]+href=["'](https:\/\/[^"']+)["']/i) ||
+    headerSegment.match(/<image>[\s\S]*?<url>(https:\/\/[^<]+)<\/url>/i);
+  const catMatch = headerSegment.match(/<itunes:category[^>]+text=["']([^"']+)["']/i);
+
+  const showId = `rss-${safeFeedUrl.replace(/[^a-z0-9]/gi, '').slice(-16).toLowerCase() || 'custom'}`;
+  const show: PodcastShow = {
+    id: showId,
+    title: sanitizeMetadataText(titleMatch?.[1] || 'Podcast RSS Kustom', 100),
+    author: sanitizeMetadataText(authorMatch?.[1] || 'Podcast RSS', 80),
+    feedUrl: safeFeedUrl,
+    artworkUrl: imgMatch?.[1] || null,
+    genre: sanitizeMetadataText(catMatch?.[1] || 'Podcast', 40),
+  };
+
+  const episodes = parsePodcastRssXml(xml, show);
+  return { show, episodes };
+}
+
+export async function fetchCustomPodcastRss(
+  rawFeedUrl: string,
+  fetchFn: (input: string) => Promise<Response> = (u) => fetch(u)
+): Promise<{ show: PodcastShow; episodes: PodcastEpisode[] } | null> {
+  const safeUrl = validateCustomPodcastRssUrl(rawFeedUrl);
+  if (!safeUrl) return null;
+
+  try {
+    const res = await fetchFn(safeUrl);
+    if (res.ok) {
+      const xml = await res.text();
+      const parsed = parseCustomPodcastRss(xml, safeUrl);
+      if (parsed.episodes.length > 0) return parsed;
+    }
+  } catch {
+    // Fallback to server-side SSRF-guarded RSS proxy
+  }
+
+  try {
+    const proxyRes = await fetchFn(`/api/catalog/podcast-rss?url=${encodeURIComponent(safeUrl)}`);
+    if (!proxyRes.ok) return null;
+    const data = (await proxyRes.json()) as {
+      title?: string;
+      author?: string;
+      artworkUrl?: string | null;
+      episodes?: Array<{
+        id: string;
+        title: string;
+        author: string;
+        audioUrl: string;
+        durationSec: number;
+        publishedAt: string;
+        artworkUrl: string | null;
+      }>;
+    };
+    const showId = `rss-${safeUrl.replace(/[^a-z0-9]/gi, '').slice(-16).toLowerCase()}`;
+    const show: PodcastShow = {
+      id: showId,
+      title: sanitizeMetadataText(data.title || 'Podcast RSS Kustom', 100),
+      author: sanitizeMetadataText(data.author || 'Podcast RSS', 80),
+      feedUrl: safeUrl,
+      artworkUrl: data.artworkUrl || null,
+      genre: 'Podcast',
+    };
+    const episodes: PodcastEpisode[] = (data.episodes || []).map((ep, idx) => ({
+      id: ep.id || `${showId}-ep-${idx}`,
+      showId,
+      title: sanitizeMetadataText(ep.title, 120),
+      author: sanitizeMetadataText(ep.author || show.author, 80),
+      audioUrl: ep.audioUrl,
+      durationSec: ep.durationSec || 1800,
+      publishedAt: ep.publishedAt || '',
+      artworkUrl: ep.artworkUrl || show.artworkUrl,
+    }));
+    return { show, episodes };
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchPodcastEpisodes(show: PodcastShow): Promise<PodcastEpisode[]> {
@@ -296,7 +501,7 @@ const PODCAST_RESUME_KEY = 'takt_podcast_resume_v1';
 
 export function loadFavoriteRadioIds(): string[] {
   try {
-    const raw = localStorage.getItem(FAV_RADIO_KEY);
+    const raw = readSafeStorage(FAV_RADIO_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? parsed.map(String) : [];
@@ -310,20 +515,16 @@ export function toggleFavoriteRadioId(stationId: string): string[] {
   const next = prev.includes(stationId)
     ? prev.filter((id) => id !== stationId)
     : [stationId, ...prev].slice(0, 50);
-  try {
-    localStorage.setItem(FAV_RADIO_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(FAV_RADIO_KEY, JSON.stringify(next));
   return next;
 }
 
 export function savePodcastResumePosition(episodeId: string, seconds: number): void {
   try {
-    const raw = localStorage.getItem(PODCAST_RESUME_KEY);
+    const raw = readSafeStorage(PODCAST_RESUME_KEY);
     const map: Record<string, number> = raw ? (JSON.parse(raw) as Record<string, number>) : {};
     map[episodeId] = Math.max(0, Math.floor(seconds));
-    localStorage.setItem(PODCAST_RESUME_KEY, JSON.stringify(map));
+    writeSafeStorage(PODCAST_RESUME_KEY, JSON.stringify(map));
   } catch {
     // Ignore
   }
@@ -331,7 +532,7 @@ export function savePodcastResumePosition(episodeId: string, seconds: number): v
 
 export function getPodcastResumePosition(episodeId: string): number {
   try {
-    const raw = localStorage.getItem(PODCAST_RESUME_KEY);
+    const raw = readSafeStorage(PODCAST_RESUME_KEY);
     if (!raw) return 0;
     const map = JSON.parse(raw) as Record<string, number>;
     return typeof map[episodeId] === 'number' ? map[episodeId] : 0;

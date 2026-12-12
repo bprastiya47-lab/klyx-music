@@ -9,12 +9,15 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * Native SharedPreferences persistence for Media3 queue, index, position, repeat, and shuffle.
  * Enables cold-start playback resumption (Bluetooth/headset/OS media resumption) without JS.
+ * All disk writes are offloaded to a dedicated background ExecutorService to avoid Main Thread ANRs.
  */
 public final class TaktPlaybackStore {
     private static final String TAG = "TAKT";
@@ -22,6 +25,14 @@ public final class TaktPlaybackStore {
     private static final String KEY_STATE_JSON = "state_json";
     private static final String KEY_WIDGET_STATE_JSON = "refourx_widget_state_v1";
     private static final String KEY_PENDING_WIDGET_ACTION = "refourx_pending_widget_action_v1";
+
+    private static final ExecutorService STORE_IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ReFourX-PlaybackStoreIO");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile WidgetState cachedWidgetState = null;
+    private static volatile String cachedPlaybackJson = null;
 
     public static final class WidgetState {
         public final String trackId;
@@ -130,8 +141,17 @@ public final class TaktPlaybackStore {
             root.put("shuffle", player.getShuffleModeEnabled());
             root.put("savedAt", System.currentTimeMillis());
 
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply();
+            final String serialized = root.toString();
+            cachedPlaybackJson = serialized;
+            final Context appCtx = context.getApplicationContext();
+            STORE_IO_EXECUTOR.execute(() -> {
+                try {
+                    SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    prefs.edit().putString(KEY_STATE_JSON, serialized).apply();
+                } catch (Throwable ioErr) {
+                    Log.w(TAG, "Async playback state write failed", ioErr);
+                }
+            });
         } catch (Throwable t) {
             Log.w(TAG, "Failed saving native playback state", t);
         }
@@ -140,8 +160,12 @@ public final class TaktPlaybackStore {
     public static SavedState restore(Context context) {
         if (context == null) return null;
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            String raw = prefs.getString(KEY_STATE_JSON, null);
+            String raw = cachedPlaybackJson;
+            if (raw == null || raw.isEmpty()) {
+                SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                raw = prefs.getString(KEY_STATE_JSON, null);
+                cachedPlaybackJson = raw;
+            }
             if (raw == null || raw.isEmpty()) return null;
 
             JSONObject root = new JSONObject(raw);
@@ -214,8 +238,17 @@ public final class TaktPlaybackStore {
             obj.put("voiceListening", state.voiceListening);
             obj.put("updatedAt", state.updatedAt > 0 ? state.updatedAt : System.currentTimeMillis());
 
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            prefs.edit().putString(KEY_WIDGET_STATE_JSON, obj.toString()).apply();
+            cachedWidgetState = state;
+            final String serialized = obj.toString();
+            final Context appCtx = context.getApplicationContext();
+            STORE_IO_EXECUTOR.execute(() -> {
+                try {
+                    SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    prefs.edit().putString(KEY_WIDGET_STATE_JSON, serialized).apply();
+                } catch (Throwable ioErr) {
+                    Log.w(TAG, "Async widget state write failed", ioErr);
+                }
+            });
         } catch (Throwable t) {
             Log.w(TAG, "Failed saving widget state", t);
         }
@@ -250,17 +283,21 @@ public final class TaktPlaybackStore {
     }
 
     public static WidgetState loadWidgetState(Context context) {
+        WidgetState cached = cachedWidgetState;
+        if (cached != null) {
+            return cached;
+        }
         if (context == null) {
             return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
         }
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String raw = prefs.getString(KEY_WIDGET_STATE_JSON, null);
             if (raw == null || raw.isEmpty()) {
                 return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
             }
             JSONObject obj = new JSONObject(raw);
-            return new WidgetState(
+            WidgetState loaded = new WidgetState(
                 obj.optString("trackId", ""),
                 obj.optString("title", "ReFourX Music"),
                 obj.optString("artist", "Siap diputar"),
@@ -276,6 +313,8 @@ public final class TaktPlaybackStore {
                 obj.optBoolean("voiceListening", false),
                 obj.optLong("updatedAt", 0L)
             );
+            cachedWidgetState = loaded;
+            return loaded;
         } catch (Throwable t) {
             Log.w(TAG, "Failed loading widget state", t);
             return new WidgetState("", "ReFourX Music", "Siap diputar", "", "", false, false, "", "", "", "#C4F135", "196, 241, 53", false, 0L);
@@ -346,10 +385,18 @@ public final class TaktPlaybackStore {
                 obj.put("moodId", moodId.trim());
             }
             obj.put("timestamp", System.currentTimeMillis());
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_PENDING_WIDGET_ACTION, obj.toString())
-                .apply();
+            final String serialized = obj.toString();
+            final Context appCtx = context.getApplicationContext();
+            STORE_IO_EXECUTOR.execute(() -> {
+                try {
+                    appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_PENDING_WIDGET_ACTION, serialized)
+                        .apply();
+                } catch (Throwable ioErr) {
+                    Log.w(TAG, "Async pending widget action write failed", ioErr);
+                }
+            });
         } catch (Throwable t) {
             Log.w(TAG, "Failed saving pending widget action", t);
         }
@@ -358,10 +405,18 @@ public final class TaktPlaybackStore {
     public static String[] consumePendingWidgetAction(Context context) {
         if (context == null) return null;
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            final Context appCtx = context.getApplicationContext();
+            SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String raw = prefs.getString(KEY_PENDING_WIDGET_ACTION, null);
             if (raw == null || raw.isEmpty()) return null;
-            prefs.edit().remove(KEY_PENDING_WIDGET_ACTION).apply();
+            STORE_IO_EXECUTOR.execute(() -> {
+                try {
+                    appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .remove(KEY_PENDING_WIDGET_ACTION)
+                        .apply();
+                } catch (Throwable ignored) {}
+            });
             JSONObject obj = new JSONObject(raw);
             String action = obj.optString("action", "");
             if (action.isEmpty()) return null;
@@ -375,13 +430,17 @@ public final class TaktPlaybackStore {
 
     public static void clear(Context context) {
         if (context == null) return;
-        try {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove(KEY_STATE_JSON)
-                .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed clearing native playback state", t);
-        }
+        cachedPlaybackJson = null;
+        final Context appCtx = context.getApplicationContext();
+        STORE_IO_EXECUTOR.execute(() -> {
+            try {
+                appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(KEY_STATE_JSON)
+                    .apply();
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed clearing native playback state", t);
+            }
+        });
     }
 }

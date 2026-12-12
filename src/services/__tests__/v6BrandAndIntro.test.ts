@@ -178,21 +178,21 @@ describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS - 1)).toBe(false);
     expect(canSkipIntro(INTRO_SKIP_UNLOCK_MS)).toBe(true);
 
-    // Phase 1 (0–380ms): Minimal geometric X lands at center
-    expect(computeIntroPhase(100, 'full')).toBe('x-land');
-    // Phase 2 (380–1040ms): X glides right while ReFour unfolds outward
-    expect(computeIntroPhase(700, 'full')).toBe('refourx-reveal');
-    // Phase 3 (1040–1400ms): Hold clean ReFourX lockup & crossfade
-    expect(computeIntroPhase(1200, 'full')).toBe('hold');
-    expect(computeIntroPhase(1450, 'full')).toBe('done');
+    // Phase 1 (0–38%): Sculptural Folded-Ribbon X wings unfold & central knot locks
+    expect(computeIntroPhase(400, 'full')).toBe('x-land');
+    // Phase 2 (38–72%): Electric lime inner bevel gleam + vertical ReFourX reveal
+    expect(computeIntroPhase(1200, 'full')).toBe('refourx-reveal');
+    // Phase 3 (72–100%): Calm settle & smooth crossfade into the app (2400ms)
+    expect(computeIntroPhase(2000, 'full')).toBe('hold');
+    expect(computeIntroPhase(2450, 'full')).toBe('done');
 
-    expect(computeIntroPhase(120, 'short')).toBe('x-land');
-    expect(computeIntroPhase(480, 'short')).toBe('refourx-reveal');
-    expect(computeIntroPhase(880, 'short')).toBe('hold');
-    expect(computeIntroPhase(1100, 'short')).toBe('done');
+    expect(computeIntroPhase(200, 'short')).toBe('x-land');
+    expect(computeIntroPhase(700, 'short')).toBe('refourx-reveal');
+    expect(computeIntroPhase(1100, 'short')).toBe('hold');
+    expect(computeIntroPhase(1400, 'short')).toBe('done');
 
     expect(computeIntroPhase(250, 'reduced')).toBe('hold');
-    expect(computeIntroPhase(600, 'reduced')).toBe('done');
+    expect(computeIntroPhase(520, 'reduced')).toBe('done');
     expect(computeIntroPhase(0, 'off')).toBe('done');
   });
 });

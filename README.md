@@ -1,48 +1,55 @@
-# KLYX v7.0.0 — Musik Apa Pun, Gratis, di Semua Perangkat
+# ReFourX v13.0.0 — Musik Apa Pun, Gratis, di Semua Perangkat
 
-**KLYX** *(sebelumnya tampil sebagai TAKT; identitas internal tetap `id.my.ohternyatapedia.takt` agar pembaruan pengguna lama mulus)* adalah pemutar musik lokal-pertama lintas platform (**Android APK**, **Windows Desktop**, dan **iPhone / Web App PWA**) dengan dukungan **Mode Tamu** penuh tanpa wajib akun, **Volume Booster** berpengaman, **KLYX Cam** (kamera HD + 12 filter lirik mengambang), **KLYX Studio**, dan **lirik untuk semua lagu**.
+**ReFourX** *(identitas internal tetap `id.my.ohternyatapedia.takt` agar pembaruan pengguna lama mulus tanpa kehilangan data)* adalah pemutar musik lokal-pertama lintas platform (**Web/PWA**, **Android APK**, **Windows Desktop**, **Linux AppImage/DEB/RPM**, dan **iOS**) dengan **Mode Tamu** penuh tanpa wajib akun, bebas iklan, dan kontrol audio kelas studio.
 
-## Fitur Utama v7.0.0
-- **Pintu Depan & Mode Tamu**: Masuk dengan Google, Spotify, Email OTP 6 digit, atau langsung tekan **Lanjut tanpa akun (Tamu)** — seluruh fitur pemutar, pencarian, playlist, offline, EQ, Volume Booster, Studio, dan KLYX Cam bekerja penuh tanpa akun.
-- **Volume Booster (WebAudio + Android `LoudnessEnhancer`)**: Penguat volume 100%–400% dengan pembatas puncak (*limiter*), kenaikan bertahap 150 ms, konfirmasi keselamatan di atas 200%, serta pemberitahuan jujur bila sumber YouTube IFrame tidak bisa di-boost.
-- **KLYX Cam**: Kamera HD adaptif (1080p → 720p → bawaan) dengan label resolusi & fps nyata, kompositor WebGL2 / Canvas 2D, **12 filter lirik mengambang** deterministik, pelacakan wajah lokal opsional, serta ekspor **Dengan lagu** atau **Tanpa lagu** (100% diproses di perangkat).
-- **KLYX Studio & Lirik v5.1**: Pencocokan LRCLIB terskor, Caption YouTube, transkripsi Whisper di perangkat (dengan persetujuan unduh), tempel + penyelarasan otomatis, editor ketuk-sinkron, impor/ekspor `.lrc`, template Lockscreen 4:3 & 3D Coding 9:16, dan ekspor klip hingga 1 menit.
-- **DSP Pro 10-Band, KLYX Sosial, Lingkar & Wrapped**: Equalizer 10-band + AutoEQ, Ambience Mixer, A-B Loop, Mode Anak, cadangan terenkripsi lokal, serta KLYX Sosial opsional bagi pengguna yang masuk akun.
+## Fitur Utama ReFourX v13
+- **Identitas Editorial & Performa 60fps**: Logo **Sculptural Folded-Ribbon X**, tema **Light Editorial Matte**, **Obsidian**, **AMOLED**, dan **Kontras Tinggi** dengan penjaga kontras WCAG AA, animasi pembuka satu kali, virtualisasi 5.000+ lagu (`VirtualTrackList`), serta sampul anti-loncatan (CLS=0).
+- **Pemutar Lintas Platform & Native**: WebAudio DSP 10-band + AutoEQ + Volume Booster 400% berpengaman, **Android Media3 ExoPlayer** + floating overlay & layanan suara, **Linux First-Class** (Wayland/X11, MPRIS2 D-Bus, Waybar JSON, System Tray), **Windows SMTC** + auto-updater, dan **iOS Swift + WidgetKit**.
+- **Asisten Suara "Hai X" & Curhat Engine**: Perintah suara berantai bahasa Indonesia sehari-hari, koreksi fonetik artis/lagu, dukungan mode layar mati Android, dan pemblokir lagu cerdas.
+- **Lirik Generasi Baru, Akor & Panel Samping Desktop**: Layar *Sedang Diputar* sinematik, panel lirik samping kanan di desktop, lembar akor gitar/piano, LRCLIB terskor, Caption YouTube, transkripsi Whisper di perangkat, serta editor `.lrc` ketuk-sinkron.
+- **ReFourX Studio & ReFourX Cam**: Preset **Aesthetic Video with Lyric** dari video pengguna, editor **Multi-Song Poster**, 12 filter lirik mengambang 9:16, serta ekspor klip video/audio 100% diproses di perangkat.
+- **Pustaka Cerdas, Fokus & Transparansi**: Smart Dynamic Playlists, Radio Tuner, Speed Dial 3×3, Library Pinning (maks. 6 favorit), Ringkasan Pekan Ini + lencana lokal, **Smart Study Pomodoro (25/50m)**, Preset Onboarding cepat, Kartu Rekomendasi Lagu, Bahasa Indonesia/English, **Mode Demo (`?demo=1`)**, dan halaman **Status Sumber (`/status`)**.
+- **Sosial, Lingkar & Privasi Lokal-Pertama**: Dengar bareng real-time Lingkar, DM terenkripsi opsional, Sesi Privat (*Incognito*), brankas token terenkripsi (WebCrypto IDB / DPAPI / Android Keystore), cadangan `.klyx` PBKDF2 ≥ 310.000 iterasi, dan tanpa iklan.
 
 ## Cara Mengunduh & Memasang (Gratis)
 Buka halaman [**GitHub Releases**](../../releases) (lengkap dengan `SHA256SUMS.txt` dan atestasi build):
-- **Windows**: Unduh `KLYX-Setup-7.0.x.exe` atau `KLYX-7.0.x-win.zip` (pembaruan langsung menimpa instalasi lama dengan tetap menjaga data pengguna).
-- **Android**: Unduh `KLYX-v7.0.x.apk` (id paket tetap `id.my.ohternyatapedia.takt` sehingga memperbarui instalasi lama tanpa menghapus data).
-- **iPhone / iPad**: Buka `https://takt-music.vercel.app` di Safari → tombol Bagikan → **Tambahkan ke Layar Utama** (Web App / PWA).
+- **Web / PWA / iPhone**: Buka `https://refourx.vercel.app` (atau coba instan via `https://refourx.vercel.app/?demo=1`) → tambahkan ke Layar Utama.
+- **Android**: Unduh `ReFourX-v13.0.x.apk` (`id.my.ohternyatapedia.takt` menimpa instalasi lama dengan aman).
+- **Windows**: Unduh `ReFourX-Setup-13.0.x.exe` atau berkas `.zip` portabel.
+- **Linux**: Unduh `.AppImage`, `.deb`, atau `.rpm` (lihat [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)).
+
+## Ikuti & Subscribe
+Dapatkan pembaruan rilis, demo fitur audio, dan panduan ReFourX Studio di kanal resmi OHTERNYATA (konfigurasi terpusat di `src/brand/brand.json`):
+- **YouTube (Subscribe)**: `https://www.youtube.com/@ohternyata`
+- **TikTok (Follow)**: `https://www.tiktok.com/@ohternyata`
+- **Instagram (Follow)**: `https://www.instagram.com/ohternyata`
 
 ## Menjalankan & Menguji di Lokal
 ```bash
 npm ci --legacy-peer-deps
 npm run dev
 ```
-Gerbang verifikasi:
+Gerbang verifikasi rilis:
 ```bash
+npm run build:brand
 npm run check:brand
+npm run check:arch
 npm run lint
-npx vitest run
-npm run security:smoke
+npm test
 npm run test:java
-npm run android:check
+npm run security:smoke
 npm run build
-npm run build:server
 ```
 
 ## Dokumentasi
 - [docs/READ_ME_FIRST.md](docs/READ_ME_FIRST.md) — Panduan arsitektur, invarian, & perintah
-- [docs/BRAND.md](docs/BRAND.md) — Kebijakan merek KLYX, temuan nama, & prosedur ganti nama
-- [docs/BOOSTER.md](docs/BOOSTER.md) — Cara kerja, batas teknis, & keselamatan Volume Booster
-- [docs/CAM.md](docs/CAM.md) — Arsitektur, izin, privasi, & 12 filter KLYX Cam
-- [docs/LYRICS.md](docs/LYRICS.md) — Mesin lirik v5.1 & kebijakan hak cipta
-- [docs/FEATURES.md](docs/FEATURES.md) — Daftar fitur lengkap
+- [docs/BRAND.md](docs/BRAND.md) — Kebijakan merek ReFourX, logo Sculptural Folded-Ribbon X, & konfigurasi `brand.json`
+- [docs/FEATURES.md](docs/FEATURES.md) — Daftar fitur lengkap ReFourX v13
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — Model ancaman & keamanan S1–S20
+- [docs/AUDIT.md](docs/AUDIT.md) — Laporan audit keamanan & fungsional
+- [docs/QA_MANUAL.md](docs/QA_MANUAL.md) — Checklist uji QA manual (Android 1 jam, layar mati "Hai X", Windows, Linux Wayland/MPRIS2, iOS)
+- [CHANGELOG.md](CHANGELOG.md) — Catatan perubahan per versi
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Panduan kontribusi & standar kualitas
 - [SECURITY.md](SECURITY.md) — Pelaporan kerentanan privat
-- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — Model ancaman & keamanan S1–S15
-- [docs/PRIVACY.md](docs/PRIVACY.md) — Kebijakan privasi lokal-pertama
-- [docs/QA_MANUAL.md](docs/QA_MANUAL.md) — Checklist uji QA manual lintas platform
-- [docs/LICENSES.md](docs/LICENSES.md) — Lisensi pustaka, font, & atribusi
 
-> **Pernyataan Sumber Pihak Ketiga**: KLYX adalah antarmuka pemutar audio lokal-pertama dan **tidak** meng-host konten berhak cipta. Ketersediaan aliran dan lirik bergantung pada penyedia masing-masing saat runtime.
+> **Pernyataan Sumber Pihak Ketiga**: ReFourX adalah antarmuka pemutar audio lokal-pertama dan **tidak** meng-host konten berhak cipta. Ketersediaan aliran audio dan lirik bergantung pada penyedia masing-masing saat runtime.

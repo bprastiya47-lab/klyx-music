@@ -336,6 +336,149 @@ export function buildInfiniteAcousticSeedRadio(
 }
 
 // =============================================================================
+// SPRINT 5B — YOUTUBE MUSIC-STYLE RADIO TUNER (FAMILIAR <-> DISCOVERY + ENERGY)
+// =============================================================================
+
+export interface RadioTunerConfig {
+  /** 0 = 100% Eksplorasi Baru (Discovery), 50 = Seimbang, 100 = 100% Lagu Familiar */
+  familiarityRatio: number;
+  /** 0 = Sangat Tenang/Santai, 50 = Sedang, 100 = Energi Tinggi / Upbeat */
+  energyLevel: number;
+  /** Optional anchor track for harmonic & mood affinity */
+  seedTrack?: Track | null;
+  /** Target queue length (default 18) */
+  limit?: number;
+}
+
+export interface TunedRadioResult {
+  tracks: Track[];
+  familiarCount: number;
+  discoveryCount: number;
+  avgEnergy: number; // 0..100
+  summaryLabel: string;
+}
+
+/**
+ * Builds an instant smart radio queue tuned by the user's Familiarity vs Discovery slider
+ * and Energy Level slider while honoring Taste Profile exclusions.
+ */
+export function buildTunedRadioQueue(
+  config: RadioTunerConfig,
+  pools: {
+    familiarPool: readonly Track[];
+    discoveryPool: readonly Track[];
+    excludedFromTasteIds?: ReadonlySet<string>;
+  }
+): TunedRadioResult {
+  const familiarityPct = Math.max(0, Math.min(100, Math.round(config.familiarityRatio)));
+  const targetEnergyNorm = Math.max(0, Math.min(1, config.energyLevel / 100));
+  const limit = Math.max(4, Math.min(40, Math.round(config.limit ?? 18)));
+  const excluded = pools.excludedFromTasteIds ?? new Set<string>();
+  const seedSig = config.seedTrack ? extractTrackAcousticSignature(config.seedTrack) : null;
+
+  const scoreCandidate = (track: Track): { track: Track; energy: number; score: number } => {
+    const sig = extractTrackAcousticSignature(track);
+    const energyDiff = Math.abs(sig.energy - targetEnergyNorm);
+    let score = Math.max(0, 100 - energyDiff * 120);
+    if (seedSig) {
+      if (areCamelotKeysCompatible(seedSig.camelotCode, sig.camelotCode)) {
+        score += 18;
+      }
+      const bpmDelta = Math.abs(sig.bpm - seedSig.bpm);
+      score += Math.max(0, 14 - bpmDelta * 0.35);
+    }
+    return { track, energy: sig.energy, score };
+  };
+
+  const familiarIds = new Set<string>();
+  const cleanFamiliar = pools.familiarPool
+    .filter((t) => {
+      if (!t?.id || excluded.has(t.id) || familiarIds.has(t.id)) return false;
+      familiarIds.add(t.id);
+      return true;
+    })
+    .map(scoreCandidate)
+    .sort((a, b) => b.score - a.score);
+
+  const discoveryIds = new Set<string>();
+  const cleanDiscovery = pools.discoveryPool
+    .filter((t) => {
+      if (!t?.id || excluded.has(t.id) || familiarIds.has(t.id) || discoveryIds.has(t.id)) {
+        return false;
+      }
+      discoveryIds.add(t.id);
+      return true;
+    })
+    .map(scoreCandidate)
+    .sort((a, b) => b.score - a.score);
+
+  const desiredFamiliar = Math.round((limit * familiarityPct) / 100);
+  const desiredDiscovery = limit - desiredFamiliar;
+
+  const pickedFamiliar = cleanFamiliar.slice(0, desiredFamiliar);
+  const pickedDiscovery = cleanDiscovery.slice(0, desiredDiscovery);
+
+  // Backfill if either bucket had fewer tracks than requested
+  if (pickedFamiliar.length + pickedDiscovery.length < limit) {
+    const remaining = limit - (pickedFamiliar.length + pickedDiscovery.length);
+    if (pickedFamiliar.length < desiredFamiliar) {
+      pickedDiscovery.push(
+        ...cleanDiscovery.slice(pickedDiscovery.length, pickedDiscovery.length + remaining)
+      );
+    } else {
+      pickedFamiliar.push(
+        ...cleanFamiliar.slice(pickedFamiliar.length, pickedFamiliar.length + remaining)
+      );
+    }
+  }
+
+  // Interleave familiar & discovery smoothly so the radio feels organic
+  const combined: Array<{ track: Track; energy: number; isFamiliar: boolean }> = [];
+  let fi = 0;
+  let di = 0;
+  while (fi < pickedFamiliar.length || di < pickedDiscovery.length) {
+    const famShare =
+      combined.length === 0 ? familiarityPct / 100 : fi / Math.max(1, combined.length);
+    const shouldPickFamiliar =
+      fi < pickedFamiliar.length &&
+      (di >= pickedDiscovery.length || famShare <= familiarityPct / 100);
+    if (shouldPickFamiliar) {
+      combined.push({ ...pickedFamiliar[fi++], isFamiliar: true });
+    } else if (di < pickedDiscovery.length) {
+      combined.push({ ...pickedDiscovery[di++], isFamiliar: false });
+    }
+  }
+
+  const avgEnergy =
+    combined.length > 0
+      ? Math.round(
+          (combined.reduce((acc, item) => acc + item.energy, 0) / combined.length) * 100
+        )
+      : Math.round(config.energyLevel);
+
+  const famLabel =
+    familiarityPct >= 75
+      ? 'Dominan Familiar'
+      : familiarityPct <= 25
+        ? 'Eksplorasi Baru'
+        : 'Campuran Seimbang';
+  const energyLabel =
+    config.energyLevel >= 70
+      ? 'Energi Tinggi'
+      : config.energyLevel <= 35
+        ? 'Santai & Tenang'
+        : 'Ritme Sedang';
+
+  return {
+    tracks: combined.map((c) => c.track),
+    familiarCount: pickedFamiliar.length,
+    discoveryCount: pickedDiscovery.length,
+    avgEnergy,
+    summaryLabel: `${famLabel} · ${energyLabel}`,
+  };
+}
+
+// =============================================================================
 // FEATURE 42 — SONG MEMORY PINS (SYNCED WITH CLOUD SYNC v9)
 // =============================================================================
 

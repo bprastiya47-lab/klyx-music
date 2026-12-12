@@ -124,6 +124,10 @@ export interface Track {
   offlineSizeBytes?: number;
   savedAt?: number;
   importMeta?: TrackImportMeta;
+  folderPath?: string;
+  localFileName?: string;
+  localBlobKey?: string;
+  releaseYear?: number;
 }
 
 export interface OfflineTrackMeta {
@@ -146,6 +150,8 @@ export interface OfflineTrackMeta {
   hasArtworkBlob: boolean;
   cacheMode?: 'full-audio' | 'metadata-only';
   savedAt: number;
+  lastPlayedAt?: number;
+  pinned?: boolean;
 }
 
 export interface SyncedLyricLine {
@@ -176,6 +182,14 @@ export interface LyricsData {
   activeCandidateIndex?: number;
 }
 
+export type PlaylistMixTransitionMode = 'crossfade' | 'fade' | 'instant-cut';
+
+export interface PlaylistMixTransitionConfig {
+  mode: PlaylistMixTransitionMode;
+  durationSec: number; // 0 to 12 seconds
+  autoMixTempoMatch?: boolean;
+}
+
 export interface CustomPlaylist {
   id: string;
   name: string;
@@ -188,6 +202,8 @@ export interface CustomPlaylist {
   importNote?: string;
   sourceUrl?: string;
   lastSyncedAt?: number;
+  mixTransition?: PlaylistMixTransitionConfig;
+  excludeFromTaste?: boolean;
 }
 
 export interface HomeShelf {

@@ -1,34 +1,65 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Track } from '../types/music';
+import {
+  cleanMediaDisplayArtist,
+  cleanMediaDisplayTitle,
+  resolveCleanAlbumLabel,
+} from '../lib/mediaLifecycle';
 
 export interface KlyxIosNativeAudioPlugin {
   updateNowPlaying(options: {
     title: string;
     artist: string;
     album?: string;
+    artworkThumbnailBase64?: string;
     durationSec: number;
     positionSec: number;
     isPlaying: boolean;
     rate?: number;
   }): Promise<{ ok: boolean }>;
-  setEq(options: { enabled: boolean; gains: number[] }): Promise<{ ok: boolean; enabled: boolean }>;
+  updateLockscreenLyric?(options: {
+    activeLine: string;
+    prevLine?: string;
+    nextLine?: string;
+    enabled?: boolean;
+  }): Promise<{ ok: boolean }>;
+  setEq(options: { enabled: boolean; gains: number[] }): Promise<{ ok: boolean; enabled: boolean; bands?: number }>;
   setBoostPercent(options: { percent: number }): Promise<{
     supported: boolean;
     percent: number;
     gainDb: number;
+    limiterThresholdDb?: number;
   }>;
   setAudioSessionActive(options: { active: boolean }): Promise<{ ok: boolean; active: boolean }>;
   getState(): Promise<{
     engine: string;
     isRunning: boolean;
+    eqBands?: number;
     boostPercent: number;
+    limiterThresholdDb?: number;
     rate: number;
     positionSec: number;
     durationSec: number;
   }>;
+  getAudioRoute?(): Promise<{
+    type: string;
+    productName: string;
+    portType?: string;
+    isAirPlay?: boolean;
+    isUsbDac?: boolean;
+  }>;
+  presentAirPlayPicker?(): Promise<{ presented: boolean }>;
   addListener(
-    eventName: 'remoteCommand',
-    listenerFunc: (event: { command: string; positionSec?: number; reason?: string }) => void
+    eventName: 'remoteCommand' | 'audioRouteChanged',
+    listenerFunc: (event: {
+      command?: string;
+      positionSec?: number;
+      reason?: string;
+      type?: string;
+      productName?: string;
+      isAirPlay?: boolean;
+      isUsbDac?: boolean;
+    }) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
@@ -60,9 +91,9 @@ export async function syncIosNativeNowPlaying(params: {
   if (!plugin) return false;
   try {
     const res = await plugin.updateNowPlaying({
-      title: params.track.title,
-      artist: params.track.artist,
-      album: params.track.album,
+      title: cleanMediaDisplayTitle(params.track.title),
+      artist: cleanMediaDisplayArtist(params.track.artist),
+      album: resolveCleanAlbumLabel(params.track),
       durationSec: Math.max(0, params.durationSec || params.track.duration || 0),
       positionSec: Math.max(0, params.positionSec || 0),
       isPlaying: params.isPlaying,
@@ -74,11 +105,32 @@ export async function syncIosNativeNowPlaying(params: {
   }
 }
 
-export async function applyIosNativeEq(enabled: boolean, gains5: readonly number[]): Promise<boolean> {
+export async function updateIosLockscreenLyric(params: {
+  activeLine: string;
+  prevLine?: string;
+  nextLine?: string;
+  enabled?: boolean;
+}): Promise<boolean> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin?.updateLockscreenLyric) return false;
+  try {
+    const res = await plugin.updateLockscreenLyric({
+      activeLine: params.activeLine,
+      prevLine: params.prevLine || '',
+      nextLine: params.nextLine || '',
+      enabled: params.enabled !== false,
+    });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function applyIosNativeEq(enabled: boolean, gains: readonly number[]): Promise<boolean> {
   const plugin = getIosNativeAudioPlugin();
   if (!plugin) return false;
   try {
-    const res = await plugin.setEq({ enabled, gains: [...gains5] });
+    const res = await plugin.setEq({ enabled, gains: [...gains] });
     return Boolean(res?.ok);
   } catch {
     return false;
@@ -87,13 +139,39 @@ export async function applyIosNativeEq(enabled: boolean, gains5: readonly number
 
 export async function setIosNativeBoostPercent(
   percent: number
-): Promise<{ supported: boolean; percent: number; gainDb: number } | null> {
+): Promise<{ supported: boolean; percent: number; gainDb: number; limiterThresholdDb?: number } | null> {
   const plugin = getIosNativeAudioPlugin();
   if (!plugin) return null;
   try {
     return await plugin.setBoostPercent({ percent });
   } catch {
     return { supported: false, percent: 100, gainDb: 0 };
+  }
+}
+
+export async function presentIosAirPlayPicker(): Promise<boolean> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin?.presentAirPlayPicker) return false;
+  try {
+    const res = await plugin.presentAirPlayPicker();
+    return Boolean(res?.presented);
+  } catch {
+    return false;
+  }
+}
+
+export async function getIosAudioRoute(): Promise<{
+  type: string;
+  productName: string;
+  isAirPlay?: boolean;
+  isUsbDac?: boolean;
+} | null> {
+  const plugin = getIosNativeAudioPlugin();
+  if (!plugin?.getAudioRoute) return null;
+  try {
+    return await plugin.getAudioRoute();
+  } catch {
+    return null;
   }
 }
 

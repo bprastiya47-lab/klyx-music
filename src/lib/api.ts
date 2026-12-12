@@ -12,18 +12,54 @@ export const DEFAULT_CLOUD_API_BASE =
     import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')) ||
   'https://refourx.vercel.app';
 
+export interface DesktopDiagnosticsSnapshot {
+  platform: string;
+  arch: string;
+  wayland: boolean;
+  mpris: {
+    dbusActive: boolean;
+    busName: string;
+    statusPath: string;
+    socketPath: string;
+  } | null;
+  ytdlpVerified: boolean;
+  ytdlpReason: string;
+  trayActive: boolean;
+  safeStorageAvailable: boolean;
+}
+
 export interface TaktDesktopBridge {
   platform: string;
   version: string;
   apiBase: string;
   openLogs?: () => void;
   retryApp?: () => void;
+  enterOfflineMode?: () => void;
   getTrayOnClose?: () => Promise<boolean>;
   setTrayOnClose?: (enabled: boolean) => Promise<void>;
+  setAlwaysOnTop?: (enabled: boolean) => Promise<boolean>;
+  getMediaShortcuts?: () => Promise<Record<string, string>>;
+  setMediaShortcuts?: (shortcuts: Record<string, string>) => Promise<Record<string, string>>;
+  vaultSet?: (provider: string, jsonValue: string) => Promise<boolean>;
+  vaultGet?: (provider: string) => Promise<string | null>;
+  vaultDelete?: (provider: string) => Promise<boolean>;
+  vaultClearAll?: () => Promise<boolean>;
+  setDiscordPresence?: (payload: {
+    title: string;
+    artist?: string;
+    remainingSec?: number;
+  }) => Promise<boolean>;
+  clearDiscordPresence?: () => Promise<boolean>;
+  checkForUpdates?: () => Promise<{ ok: boolean; version?: string | null; reason?: string }>;
+  downloadUpdate?: () => Promise<boolean>;
+  installUpdate?: () => Promise<boolean>;
+  onUpdaterEvent?: (cb: (payload: Record<string, unknown>) => void) => () => void;
+  getDesktopDiagnostics?: () => Promise<DesktopDiagnosticsSnapshot>;
   onMediaCommand?: (cb: (cmd: string) => void) => () => void;
   pushWidgetState?: (snapshot: unknown) => Promise<boolean>;
   setMiniWidgetOpen?: (open: boolean) => Promise<boolean>;
   getMiniWidgetOpen?: () => Promise<boolean>;
+  setMiniWidgetAlwaysOnTop?: (enabled: boolean) => Promise<boolean>;
   setMiniWidgetOpacity?: (opacity: number) => Promise<number>;
   sendWidgetAction?: (payload: {
     action: string;

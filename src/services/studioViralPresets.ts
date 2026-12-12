@@ -1105,3 +1105,87 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   ctx.font = '600 18px "JetBrains Mono", monospace';
   ctx.fillText(`STATUS: 200 OK · ${config.artist.slice(0, 24)} · 60FPS HD`, pad + 26, winY + winH - 32, width - pad * 2 - 52);
 }
+
+// ============================================================================
+// ReFourX v13 Sprint 4B: Aesthetic User Video + Clean Editorial Presets
+// ============================================================================
+
+export type EditorialStudioPresetId =
+  | 'aesthetic-user-video'
+  | 'swiss-minimal'
+  | 'film-35mm'
+  | 'matte-dark'
+  | 'alabaster-light';
+
+export interface EditorialStudioPresetSpec {
+  id: EditorialStudioPresetId;
+  label: string;
+  subtitle: string;
+  badge: string;
+  supportsUserVideoClips: boolean;
+  defaultGradeId: 'twilight-35mm' | 'warm-nostalgia' | 'matte-monochrome' | 'soft-dreamy';
+  bgHex: string;
+  inkHex: string;
+  accentHex: string;
+}
+
+export const AESTHETIC_USER_VIDEO_PRESET: EditorialStudioPresetSpec = {
+  id: 'aesthetic-user-video',
+  label: 'Aesthetic Video + Lirik',
+  subtitle: 'Impor 1+ klip video/foto pribadi, Smart Crop, Color Grade 35mm & Smart Legibility Mask',
+  badge: 'BARU v13',
+  supportsUserVideoClips: true,
+  defaultGradeId: 'twilight-35mm',
+  bgHex: '#0B0E0C',
+  inkHex: '#F7F5EE',
+  accentHex: '#C4F135',
+};
+
+export const EDITORIAL_STUDIO_PRESETS: readonly EditorialStudioPresetSpec[] = [
+  AESTHETIC_USER_VIDEO_PRESET,
+  {
+    id: 'swiss-minimal',
+    label: 'Swiss Minimal',
+    subtitle: 'Grid bersih, spasi lega & tipografi kontras tajam',
+    badge: 'Editorial',
+    supportsUserVideoClips: true,
+    defaultGradeId: 'matte-monochrome',
+    bgHex: '#111214',
+    inkHex: '#F8F8F6',
+    accentHex: '#E5E7EB',
+  },
+  {
+    id: 'film-35mm',
+    label: 'Film 35mm',
+    subtitle: 'Warna analog hangat, grain halus & nuansa nostalgia',
+    badge: 'Analog',
+    supportsUserVideoClips: true,
+    defaultGradeId: 'warm-nostalgia',
+    bgHex: '#181411',
+    inkHex: '#FBF3E4',
+    accentHex: '#E2B37B',
+  },
+  {
+    id: 'matte-dark',
+    label: 'Matte Dark',
+    subtitle: 'Hitam obsidian lembut dengan fokus penuh pada lirik',
+    badge: 'AMOLED',
+    supportsUserVideoClips: true,
+    defaultGradeId: 'twilight-35mm',
+    bgHex: '#090B0A',
+    inkHex: '#F4F7F4',
+    accentHex: '#C4F135',
+  },
+  {
+    id: 'alabaster-light',
+    label: 'Alabaster Light',
+    subtitle: 'Kertas porselen hangat untuk kutipan elegan & cerah',
+    badge: 'Terang',
+    supportsUserVideoClips: false,
+    defaultGradeId: 'soft-dreamy',
+    bgHex: '#F3EFE6',
+    inkHex: '#171717',
+    accentHex: '#3B4D3B',
+  },
+];
+

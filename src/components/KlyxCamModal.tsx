@@ -100,6 +100,21 @@ import {
   loadCalibratedBluetoothLatencyMs,
   saveCalibratedBluetoothLatencyMs,
 } from '../features/v9/cam/klyxCamProEngine';
+import {
+  applyCameraExposure,
+  applyCameraTorch,
+  CAM_NATURAL_FILM_FILTERS,
+  captureCamPhotoWithLyricBlob,
+  computeMicVuLevel,
+  stopAllCameraTracks,
+  type CamMultiClipSegment,
+  type CamNaturalFilmFilter,
+  type CamProCaptureMode,
+} from '../services/cam/camProControls';
+import { ObjectUrlRegistry, shareStudioExportBlob } from '../services/studio/webCodecsPipeline';
+import { CamControlsBar } from './cam/CamControlsBar';
+import { CamFilterPicker } from './cam/CamFilterPicker';
+import { CamRecordingPreview } from './cam/CamRecordingPreview';
 
 interface KlyxCamModalProps {
   open: boolean;
@@ -230,6 +245,18 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<LyricFilterId>('melayang');
   const [colorPreset, setColorPreset] = useState<CamColorPresetId>('natural');
+  const [activeFilmFilterId, setActiveFilmFilterId] = useState<string>(
+    CAM_NATURAL_FILM_FILTERS[0].id
+  );
+  const [proMode, setProMode] = useState<CamProCaptureMode>('video');
+  const [exposureEv, setExposureEv] = useState<number>(0);
+  const [micVuLevel, setMicVuLevel] = useState<number>(0);
+  const [capturedPhoto, setCapturedPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [multiClipSegments, setMultiClipSegments] = useState<CamMultiClipSegment[]>([]);
+  const camUrlRegistryRef = useRef<ObjectUrlRegistry | null>(null);
+  if (!camUrlRegistryRef.current) {
+    camUrlRegistryRef.current = new ObjectUrlRegistry();
+  }
   const [fontStyle, setFontStyle] = useState<LyricFontStyle>('grotesque');
   const [sizeScale, setSizeScale] = useState<number>(1);
   const [faceTrackingEnabled, setFaceTrackingEnabled] = useState<boolean>(false);
@@ -528,21 +555,82 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         URL.revokeObjectURL(livePhotoPreview.videoUrl);
         setLivePhotoPreview(null);
       }
+      camUrlRegistryRef.current?.revokeAll();
+      setCapturedPhoto(null);
+      setMultiClipSegments([]);
+      setMicVuLevel(0);
       return;
     }
     void startCamera(facingMode, prefer60Fps);
 
     const onVisibility = () => {
       if (document.hidden) {
+        stopAllCameraTracks(streamRef.current);
+        stopAllCameraTracks(micStreamRef.current);
         stopCamera();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      stopAllCameraTracks(streamRef.current);
+      stopAllCameraTracks(micStreamRef.current);
       stopCamera();
+      camUrlRegistryRef.current?.revokeAll();
     };
   }, [open, facingMode, prefer60Fps, startCamera, stopCamera]);
+
+  // Real-time Microphone VU meter when "Suara saya" mic toggle is enabled
+  useEffect(() => {
+    if (!open || !includeMic || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicVuLevel(0);
+      return;
+    }
+    let cancelled = false;
+    let vuStream: MediaStream | null = null;
+    let vuCtx: AudioContext | null = null;
+    let vuRaf = 0;
+
+    void navigator.mediaDevices
+      .getUserMedia({ audio: true, video: false })
+      .then((stream) => {
+        if (cancelled) {
+          stopAllCameraTracks(stream);
+          return;
+        }
+        vuStream = stream;
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        vuCtx = new AudioCtx();
+        const analyser = vuCtx.createAnalyser();
+        analyser.fftSize = 256;
+        const src = vuCtx.createMediaStreamSource(stream);
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        const tick = () => {
+          if (cancelled) return;
+          analyser.getByteTimeDomainData(buf);
+          setMicVuLevel(computeMicVuLevel(buf));
+          vuRaf = window.requestAnimationFrame(tick);
+        };
+        vuRaf = window.requestAnimationFrame(tick);
+      })
+      .catch(() => {
+        if (!cancelled) setMicVuLevel(0);
+      });
+
+    return () => {
+      cancelled = true;
+      if (vuRaf) window.cancelAnimationFrame(vuRaf);
+      stopAllCameraTracks(vuStream);
+      if (vuCtx) {
+        void vuCtx.close().catch(() => {});
+      }
+      setMicVuLevel(0);
+    };
+  }, [includeMic, open]);
 
   // Maintain rolling 1.5s pre-shutter buffer while in HD Live Photo mode
   useEffect(() => {
@@ -894,6 +982,20 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       recorder.onstop = () => {
         const blob = new Blob(recordedChunksRef.current, { type: mimeType });
         const url = URL.createObjectURL(blob);
+        if (proMode === 'multi-clip') {
+          const segUrl = camUrlRegistryRef.current?.create(blob) || url;
+          const dur = Math.max(1, (performance.now() - recordStartPerfRef.current) / 1000);
+          setMultiClipSegments((prev) => [
+            ...prev,
+            {
+              id: `seg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              objectUrl: segUrl,
+              blob,
+              durationSec: dur,
+              mimeType,
+            },
+          ]);
+        }
         setRecordedBlobUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return url;
@@ -1030,15 +1132,45 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track || !capabilities.torchSupported) return;
     const next = !torchOn;
-    try {
-      await track.applyConstraints({
-        advanced: [{ torch: next } as MediaTrackConstraintSet],
-      });
+    const ok = await applyCameraTorch(track, next);
+    if (ok) {
       setTorchOn(next);
-    } catch {
+    } else {
       setStatusBanner('Lampu kilat tidak dapat diubah saat ini.');
     }
   };
+
+  const handleChangeExposure = useCallback((ev: number) => {
+    setExposureEv(ev);
+    const track = streamRef.current?.getVideoTracks()[0];
+    void applyCameraExposure(track, ev);
+  }, []);
+
+  const handleSelectNaturalFilmFilter = useCallback((filter: CamNaturalFilmFilter) => {
+    setActiveFilmFilterId(filter.id);
+    setColorPreset(filter.colorPresetId);
+    handleChangeExposure(filter.exposureBias);
+  }, [handleChangeExposure]);
+
+  const handleCaptureSinglePhotoOverlay = useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    triggerHaptic(10);
+    setPhotoFlash(true);
+    window.setTimeout(() => setPhotoFlash(false), 180);
+    const blob = await captureCamPhotoWithLyricBlob(canvas);
+    if (!blob) {
+      setStatusBanner('Gagal mengambil foto + lirik dari kanvas.');
+      return;
+    }
+    const registry = camUrlRegistryRef.current;
+    if (capturedPhoto?.url) {
+      registry?.revoke(capturedPhoto.url);
+    }
+    const url = registry ? registry.create(blob) : URL.createObjectURL(blob);
+    setCapturedPhoto({ blob, url });
+    setStatusBanner('Foto + Overlay Lirik siap dibagikan atau diunduh.');
+  }, [capturedPhoto?.url]);
 
   const handleDownloadRecorded = () => {
     if (!recordedBlobUrl) return;
@@ -1960,6 +2092,84 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 <FileText className="w-3.5 h-3.5" />
                 <span>Edit Lirik</span>
               </button>
+            </div>
+
+            {/* v13 Sprint 4B Modular Cam Pro Controls, 6 Natural Film Filters & Multi-Clip/Photo Preview */}
+            <div className="space-y-2">
+              <CamControlsBar
+                facingMode={facingMode}
+                torchSupported={capabilities.torchSupported}
+                torchOn={torchOn}
+                timerSeconds={timerSeconds}
+                exposureEv={exposureEv}
+                proMode={proMode}
+                mirrorPreview={mirrorExport}
+                includeMic={includeMic}
+                micVuLevel={micVuLevel}
+                recording={recordState === 'recording'}
+                onFlipCamera={() =>
+                  setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))
+                }
+                onToggleTorch={() => void handleToggleTorch()}
+                onCycleTimer={(next) => setTimerSeconds(next)}
+                onChangeExposure={handleChangeExposure}
+                onChangeProMode={setProMode}
+                onToggleMirror={() => setMirrorExport((m) => !m)}
+                onCaptureSinglePhoto={() => void handleCaptureSinglePhotoOverlay()}
+              />
+              <CamFilterPicker
+                activeFilmFilterId={activeFilmFilterId}
+                onSelectFilmFilter={handleSelectNaturalFilmFilter}
+              />
+              <CamRecordingPreview
+                capturedPhotoUrl={capturedPhoto?.url ?? null}
+                multiClipSegments={multiClipSegments}
+                onDownloadPhoto={() => {
+                  if (!capturedPhoto) return;
+                  const a = document.createElement('a');
+                  a.href = capturedPhoto.url;
+                  a.download = `refourx-cam-photo-${Date.now()}.png`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                }}
+                onSharePhoto={() => {
+                  if (!capturedPhoto) return;
+                  void shareStudioExportBlob({
+                    blob: capturedPhoto.blob,
+                    filename: `refourx-cam-photo-${Date.now()}.png`,
+                    title: activeTrack?.title || 'ReFourX Cam',
+                  });
+                }}
+                onDiscardPhoto={() => {
+                  if (capturedPhoto?.url) {
+                    camUrlRegistryRef.current?.revoke(capturedPhoto.url);
+                  }
+                  setCapturedPhoto(null);
+                }}
+                onRemoveSegment={(segId) => {
+                  setMultiClipSegments((prev) => {
+                    const target = prev.find((s) => s.id === segId);
+                    if (target) camUrlRegistryRef.current?.revoke(target.objectUrl);
+                    return prev.filter((s) => s.id !== segId);
+                  });
+                }}
+                onClearSegments={() => {
+                  for (const seg of multiClipSegments) {
+                    camUrlRegistryRef.current?.revoke(seg.objectUrl);
+                  }
+                  setMultiClipSegments([]);
+                }}
+                onDownloadSegment={(seg) => {
+                  const ext = seg.mimeType.includes('mp4') ? 'mp4' : 'webm';
+                  const a = document.createElement('a');
+                  a.href = seg.objectUrl;
+                  a.download = `refourx-cam-clip-${seg.id}.${ext}`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                }}
+              />
             </div>
 
             {/* Animated Shutter Row: Tap-to-Photo + Circular SVG Progress Shutter + Duration Selector */}

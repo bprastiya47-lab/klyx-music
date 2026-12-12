@@ -12,7 +12,8 @@
 
 import { apiUrl, mediaProxyUrl } from '../lib/api';
 import { resolveEffectiveQuality, type AudioQuality } from '../utils/appPreferences';
-import type { Track } from '../types/music';
+import type { OfflineTrackMeta, Track } from '../types/music';
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 import { cleanLyricQueryTitle } from './lyricsEngine';
 import {
   getRankedInvidiousInstances,
@@ -679,3 +680,463 @@ export async function runPredictiveWifiOfflineCache(options: {
     failedTrackIds,
   };
 }
+
+// =============================================================================
+// SPRINT 5B — SMART OFFLINE MANAGER (DYNAMIC CACHE LIMIT, 60-DAY LRU,
+// AUTO ONLINE/OFFLINE SWITCH, WI-FI ONLY, PARALLEL QUEUE & INTEGRITY CHECK)
+// =============================================================================
+
+export type DynamicCacheLimitPreset = '1gb' | '2gb' | '5gb' | 'unlimited';
+
+export const DYNAMIC_CACHE_LIMIT_BYTES: Record<DynamicCacheLimitPreset, number> = {
+  '1gb': 1024 * 1024 * 1024,
+  '2gb': 2 * 1024 * 1024 * 1024,
+  '5gb': 5 * 1024 * 1024 * 1024,
+  unlimited: 0, // 0 = Tak Terbatas
+};
+
+export const DYNAMIC_CACHE_LIMIT_MB: Record<DynamicCacheLimitPreset, number> = {
+  '1gb': 1024,
+  '2gb': 2048,
+  '5gb': 5120,
+  unlimited: 0,
+};
+
+export interface SmartOfflineSettings {
+  cacheLimitPreset: DynamicCacheLimitPreset;
+  autoOfflineSwitch: boolean;
+  wifiOnlyDownloads: boolean;
+  lruMaxAgeDays: number;
+}
+
+const SMART_OFFLINE_SETTINGS_KEY = 'refourx_smart_offline_settings_v1';
+
+export const DEFAULT_SMART_OFFLINE_SETTINGS: SmartOfflineSettings = {
+  cacheLimitPreset: '2gb',
+  autoOfflineSwitch: true,
+  wifiOnlyDownloads: false,
+  lruMaxAgeDays: 60,
+};
+
+export function loadSmartOfflineSettings(): SmartOfflineSettings {
+  const raw = readSafeStorage(SMART_OFFLINE_SETTINGS_KEY);
+  if (!raw) return { ...DEFAULT_SMART_OFFLINE_SETTINGS };
+  try {
+    const parsed = JSON.parse(raw) as Partial<SmartOfflineSettings>;
+    const preset: DynamicCacheLimitPreset =
+      parsed.cacheLimitPreset === '1gb' ||
+      parsed.cacheLimitPreset === '2gb' ||
+      parsed.cacheLimitPreset === '5gb' ||
+      parsed.cacheLimitPreset === 'unlimited'
+        ? parsed.cacheLimitPreset
+        : DEFAULT_SMART_OFFLINE_SETTINGS.cacheLimitPreset;
+    return {
+      cacheLimitPreset: preset,
+      autoOfflineSwitch:
+        typeof parsed.autoOfflineSwitch === 'boolean'
+          ? parsed.autoOfflineSwitch
+          : DEFAULT_SMART_OFFLINE_SETTINGS.autoOfflineSwitch,
+      wifiOnlyDownloads:
+        typeof parsed.wifiOnlyDownloads === 'boolean'
+          ? parsed.wifiOnlyDownloads
+          : DEFAULT_SMART_OFFLINE_SETTINGS.wifiOnlyDownloads,
+      lruMaxAgeDays:
+        typeof parsed.lruMaxAgeDays === 'number' && parsed.lruMaxAgeDays >= 7
+          ? Math.min(365, Math.round(parsed.lruMaxAgeDays))
+          : DEFAULT_SMART_OFFLINE_SETTINGS.lruMaxAgeDays,
+    };
+  } catch {
+    return { ...DEFAULT_SMART_OFFLINE_SETTINGS };
+  }
+}
+
+export function saveSmartOfflineSettings(
+  patch: Partial<SmartOfflineSettings>
+): SmartOfflineSettings {
+  const next: SmartOfflineSettings = {
+    ...loadSmartOfflineSettings(),
+    ...patch,
+  };
+  writeSafeStorage(SMART_OFFLINE_SETTINGS_KEY, JSON.stringify(next));
+  return next;
+}
+
+/**
+ * Evaluates whether playback should automatically prefer Offline Deck tracks
+ * (offline, or Auto Online/Offline Switch enabled on cellular / weak signal / Data Saver).
+ */
+export function shouldPreferOfflinePlayback(
+  settings: Pick<SmartOfflineSettings, 'autoOfflineSwitch'>,
+  navOverride?: { onLine?: boolean; connection?: NetworkInfoLike }
+): boolean {
+  const nav =
+    navOverride ??
+    (typeof navigator !== 'undefined'
+      ? (navigator as unknown as { onLine?: boolean; connection?: NetworkInfoLike })
+      : undefined);
+  if (!nav) return false;
+  if (nav.onLine === false) return true;
+  if (!settings.autoOfflineSwitch) return false;
+
+  const conn = nav.connection;
+  if (!conn) return false;
+  if (conn.saveData) return true;
+  if (conn.type === 'cellular') return true;
+  if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g' || conn.effectiveType === '3g') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether an offline download is allowed under the "Hanya Unduh via Wi-Fi" setting.
+ */
+export function canStartOfflineDownload(
+  settings: Pick<SmartOfflineSettings, 'wifiOnlyDownloads'>,
+  navOverride?: { onLine?: boolean; connection?: NetworkInfoLike }
+): { allowed: boolean; reason?: string } {
+  const nav =
+    navOverride ??
+    (typeof navigator !== 'undefined'
+      ? (navigator as unknown as { onLine?: boolean; connection?: NetworkInfoLike })
+      : undefined);
+  if (nav && nav.onLine === false) {
+    return { allowed: false, reason: 'Perangkat sedang offline.' };
+  }
+  if (settings.wifiOnlyDownloads && !isWifiOrUnmeteredConnection(navOverride)) {
+    return {
+      allowed: false,
+      reason: 'Mode "Hanya Unduh via Wi-Fi" aktif — sambungkan ke Wi-Fi untuk mengunduh.',
+    };
+  }
+  return { allowed: true };
+}
+
+export interface LruPrunePlan {
+  evictedIds: string[];
+  freedBytes: number;
+  remainingBytes: number;
+  keptCount: number;
+}
+
+/**
+ * Computes & optionally executes LRU cache pruning:
+ * 1. Always protects pinned (`meta.pinned === true`) tracks.
+ * 2. Evicts unpinned tracks not played for > `maxAgeDays` (default 60 days).
+ * 3. If `maxBytes > 0` (not Unlimited) and total usage still exceeds `maxBytes`,
+ *    evicts least-recently-played unpinned tracks until within budget.
+ */
+export async function pruneOfflineCacheLru(options: {
+  tracks: readonly OfflineTrackMeta[];
+  maxBytes: number;
+  maxAgeDays?: number;
+  nowMs?: number;
+  deleteTrack?: (id: string) => Promise<void>;
+}): Promise<LruPrunePlan> {
+  const nowMs = options.nowMs ?? Date.now();
+  const maxAgeDays = Math.max(1, options.maxAgeDays ?? 60);
+  const ageCutoffMs = nowMs - maxAgeDays * 24 * 60 * 60 * 1000;
+
+  const evictedIds: string[] = [];
+  const evictedSet = new Set<string>();
+  let freedBytes = 0;
+
+  const lastAccessOf = (m: OfflineTrackMeta) => m.lastPlayedAt ?? m.savedAt ?? 0;
+
+  // Pass 1: Evict unpinned tracks untouched for > maxAgeDays
+  for (const meta of options.tracks) {
+    if (meta.pinned) continue;
+    if (lastAccessOf(meta) < ageCutoffMs) {
+      evictedIds.push(meta.id);
+      evictedSet.add(meta.id);
+      freedBytes += Math.max(0, meta.byteSize || 0);
+    }
+  }
+
+  let remainingBytes = options.tracks
+    .filter((m) => !evictedSet.has(m.id))
+    .reduce((acc, m) => acc + Math.max(0, m.byteSize || 0), 0);
+
+  // Pass 2: Enforce Dynamic Cache Limit (when maxBytes > 0) by LRU order on unpinned items
+  if (options.maxBytes > 0 && remainingBytes > options.maxBytes) {
+    const candidates = options.tracks
+      .filter((m) => !m.pinned && !evictedSet.has(m.id))
+      .sort((a, b) => lastAccessOf(a) - lastAccessOf(b));
+
+    for (const cand of candidates) {
+      if (remainingBytes <= options.maxBytes) break;
+      evictedIds.push(cand.id);
+      evictedSet.add(cand.id);
+      const sz = Math.max(0, cand.byteSize || 0);
+      freedBytes += sz;
+      remainingBytes = Math.max(0, remainingBytes - sz);
+    }
+  }
+
+  if (options.deleteTrack) {
+    for (const id of evictedIds) {
+      await options.deleteTrack(id).catch(() => {});
+    }
+  }
+
+  return {
+    evictedIds,
+    freedBytes,
+    remainingBytes,
+    keptCount: options.tracks.length - evictedIds.length,
+  };
+}
+
+/**
+ * Estimates total download size in bytes & MB for a playlist based on track durations & audio quality.
+ */
+export function estimatePlaylistDownloadBytes(
+  tracks: readonly Track[],
+  quality: AudioQuality = 'auto',
+  alreadyOfflineIds?: ReadonlySet<string>
+): { pendingCount: number; totalBytes: number; estimatedMb: number } {
+  const eff = resolveEffectiveQuality(quality);
+  // Approximate bitrate in bytes/sec (Low ~64kbps, Normal ~128kbps, High ~256kbps)
+  const bytesPerSec = eff === 'low' ? 8_000 : eff === 'high' ? 32_000 : 16_000;
+  const pending = alreadyOfflineIds
+    ? tracks.filter((t) => t?.id && !alreadyOfflineIds.has(t.id))
+    : tracks.filter((t) => Boolean(t?.id));
+
+  let totalBytes = 0;
+  for (const tr of pending) {
+    const sec = tr.duration > 0 ? tr.duration : 210;
+    totalBytes += Math.round(sec * bytesPerSec) + 45_000; // +~45KB artwork/lyrics overhead
+  }
+  return {
+    pendingCount: pending.length,
+    totalBytes,
+    estimatedMb: Number((totalBytes / (1024 * 1024)).toFixed(1)),
+  };
+}
+
+/**
+ * Verifies offline audio blob integrity (rejects empty/0-byte corrupt audio or HTML error bodies).
+ */
+export async function verifyOfflineTrackIntegrity(
+  meta: OfflineTrackMeta,
+  audioBlob: Blob | null | undefined
+): Promise<{ ok: boolean; reason?: string }> {
+  if (meta.cacheMode === 'metadata-only' || meta.source === 'studio') {
+    return { ok: true };
+  }
+  if (!audioBlob || audioBlob.size < 1024) {
+    return { ok: false, reason: 'Berkas audio kosong atau terpotong (<1 KB).' };
+  }
+  try {
+    const headSlice = audioBlob.slice(0, 64);
+    const headBuf =
+      typeof headSlice.arrayBuffer === 'function'
+        ? await headSlice.arrayBuffer()
+        : await new Response(headSlice).arrayBuffer();
+    const headText = new TextDecoder('utf-8', { fatal: false }).decode(headBuf).trim().toLowerCase();
+    if (
+      headText.startsWith('<!doctype html') ||
+      headText.startsWith('<html') ||
+      headText.startsWith('<?xml')
+    ) {
+      return { ok: false, reason: 'Berkas korup (berisi halaman HTML/XML, bukan audio).' };
+    }
+  } catch {
+    // Ignore header inspection failure on restricted environments
+  }
+  return { ok: true };
+}
+
+export interface DownloadQueueItemSnapshot {
+  trackId: string;
+  title: string;
+  status: 'queued' | 'downloading' | 'paused' | 'completed' | 'cancelled' | 'error';
+  progress: number;
+}
+
+export interface OfflineDownloadQueueSnapshot {
+  paused: boolean;
+  activeCount: number;
+  queuedCount: number;
+  completedCount: number;
+  maxConcurrent: number;
+  items: DownloadQueueItemSnapshot[];
+}
+
+/**
+ * Bounded parallel download queue (max 2 concurrent tracks) with pause, resume, and cancel controls.
+ */
+export class OfflineDownloadQueue {
+  public static readonly MAX_CONCURRENT = 2;
+
+  private readonly maxConcurrent: number;
+  private readonly worker: (
+    track: Track,
+    signal: AbortSignal,
+    onProgress: (pct: number) => void
+  ) => Promise<boolean>;
+  private readonly onChange?: (snap: OfflineDownloadQueueSnapshot) => void;
+
+  private paused = false;
+  private activeControllers = new Map<string, AbortController>();
+  private queue: Array<{ track: Track; resolve: (ok: boolean) => void }> = [];
+  private items = new Map<string, DownloadQueueItemSnapshot>();
+  private completedCount = 0;
+
+  constructor(options: {
+    worker: (
+      track: Track,
+      signal: AbortSignal,
+      onProgress: (pct: number) => void
+    ) => Promise<boolean>;
+    maxConcurrent?: number;
+    onChange?: (snap: OfflineDownloadQueueSnapshot) => void;
+  }) {
+    this.worker = options.worker;
+    this.maxConcurrent = Math.max(
+      1,
+      Math.min(OfflineDownloadQueue.MAX_CONCURRENT, options.maxConcurrent ?? OfflineDownloadQueue.MAX_CONCURRENT)
+    );
+    this.onChange = options.onChange;
+  }
+
+  enqueue(track: Track): Promise<boolean> {
+    if (this.activeControllers.has(track.id) || this.queue.some((q) => q.track.id === track.id)) {
+      return Promise.resolve(true);
+    }
+    this.items.set(track.id, {
+      trackId: track.id,
+      title: track.title,
+      status: this.paused ? 'paused' : 'queued',
+      progress: 0,
+    });
+    this.emit();
+
+    return new Promise<boolean>((resolve) => {
+      this.queue.push({ track, resolve });
+      this.pump();
+    });
+  }
+
+  pause(): void {
+    this.paused = true;
+    for (const q of this.queue) {
+      const snap = this.items.get(q.track.id);
+      if (snap && snap.status === 'queued') {
+        snap.status = 'paused';
+      }
+    }
+    this.emit();
+  }
+
+  resume(): void {
+    this.paused = false;
+    for (const q of this.queue) {
+      const snap = this.items.get(q.track.id);
+      if (snap && snap.status === 'paused') {
+        snap.status = 'queued';
+      }
+    }
+    this.emit();
+    this.pump();
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  cancel(trackId: string): void {
+    const activeCtrl = this.activeControllers.get(trackId);
+    if (activeCtrl) {
+      activeCtrl.abort();
+      this.activeControllers.delete(trackId);
+    }
+    const qIdx = this.queue.findIndex((q) => q.track.id === trackId);
+    if (qIdx !== -1) {
+      const [removed] = this.queue.splice(qIdx, 1);
+      removed.resolve(false);
+    }
+    const snap = this.items.get(trackId);
+    if (snap) {
+      snap.status = 'cancelled';
+    }
+    this.emit();
+    this.pump();
+  }
+
+  cancelAll(): void {
+    for (const [, ctrl] of this.activeControllers) {
+      ctrl.abort();
+    }
+    this.activeControllers.clear();
+    while (this.queue.length > 0) {
+      const removed = this.queue.shift()!;
+      const snap = this.items.get(removed.track.id);
+      if (snap) snap.status = 'cancelled';
+      removed.resolve(false);
+    }
+    this.emit();
+  }
+
+  getSnapshot(): OfflineDownloadQueueSnapshot {
+    return {
+      paused: this.paused,
+      activeCount: this.activeControllers.size,
+      queuedCount: this.queue.length,
+      completedCount: this.completedCount,
+      maxConcurrent: this.maxConcurrent,
+      items: Array.from(this.items.values()),
+    };
+  }
+
+  private emit(): void {
+    this.onChange?.(this.getSnapshot());
+  }
+
+  private pump(): void {
+    if (this.paused) return;
+    while (this.activeControllers.size < this.maxConcurrent && this.queue.length > 0) {
+      const next = this.queue.shift()!;
+      const ctrl = new AbortController();
+      this.activeControllers.set(next.track.id, ctrl);
+      this.items.set(next.track.id, {
+        trackId: next.track.id,
+        title: next.track.title,
+        status: 'downloading',
+        progress: 5,
+      });
+      this.emit();
+
+      void this.worker(next.track, ctrl.signal, (pct) => {
+        const cur = this.items.get(next.track.id);
+        if (cur && cur.status === 'downloading') {
+          cur.progress = Math.max(0, Math.min(100, Math.round(pct)));
+          this.emit();
+        }
+      })
+        .then((ok) => {
+          this.activeControllers.delete(next.track.id);
+          const cur = this.items.get(next.track.id);
+          if (cur && cur.status !== 'cancelled') {
+            cur.status = ok ? 'completed' : 'error';
+            cur.progress = ok ? 100 : cur.progress;
+          }
+          if (ok) this.completedCount += 1;
+          this.emit();
+          next.resolve(ok);
+          this.pump();
+        })
+        .catch(() => {
+          this.activeControllers.delete(next.track.id);
+          const cur = this.items.get(next.track.id);
+          if (cur && cur.status !== 'cancelled') {
+            cur.status = ctrl.signal.aborted ? 'cancelled' : 'error';
+          }
+          this.emit();
+          next.resolve(false);
+          this.pump();
+        });
+    }
+  }
+}
+

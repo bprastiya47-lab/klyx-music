@@ -1,11 +1,9 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerApiRoutes } from './server/core';
-import { getTrustedClientIp } from './server/limits';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,9 +13,11 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 
 async function createServer() {
   const app = express();
+  app.disable('x-powered-by');
   registerApiRoutes(app);
 
   if (!IS_PROD) {
+    // Lazy-import Vite only in development so production boot stays lightweight
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -25,7 +25,14 @@ async function createServer() {
     });
     app.use(vite.middlewares);
   } else {
+    // Lazy-import production static rate limiter only when serving dist/
+    const [{ rateLimit }, { getTrustedClientIp }] = await Promise.all([
+      import('express-rate-limit'),
+      import('./server/limits'),
+    ]);
     const distPath = path.resolve(__dirname, 'dist');
+    const indexFile = path.join(distPath, 'index.html');
+    const hasIndex = fs.existsSync(indexFile);
     const spaRateLimit = rateLimit({
       windowMs: 60_000,
       limit: 300,
@@ -33,10 +40,9 @@ async function createServer() {
       legacyHeaders: false,
       keyGenerator: (req) => getTrustedClientIp(req),
     });
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { maxAge: '7d', index: false }));
     app.get('/{*splat}', spaRateLimit, (_req: Request, res: Response) => {
-      const indexFile = path.join(distPath, 'index.html');
-      if (fs.existsSync(indexFile)) {
+      if (hasIndex || fs.existsSync(indexFile)) {
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build belum tersedia.');
@@ -46,11 +52,11 @@ async function createServer() {
 
   const HOST = process.env.HOST || '127.0.0.1';
   app.listen(PORT, HOST, () => {
-    console.log(`TAKT Spatial Acoustic Lounge server running on http://${HOST}:${PORT}`);
+    console.log(`ReFourX server running on http://${HOST}:${PORT}`);
   });
 }
 
 createServer().catch((err) => {
-  console.error('Failed to start TAKT server:', err);
+  console.error('Failed to start ReFourX server:', err);
   process.exit(1);
 });

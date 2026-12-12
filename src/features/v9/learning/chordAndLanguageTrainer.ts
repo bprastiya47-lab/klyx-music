@@ -3,8 +3,11 @@ import {
   cleanPastedLyricsLines,
 } from '../../../services/lyrics/aligner';
 import {
+  detectLyricScript,
+  lookupLyricWordMeaning,
   romanizeLyricLine,
   type BilingualTargetLang,
+  type DetectedLyricScript,
 } from '../../../services/lyrics/bilingualEngine';
 import { translateLyricLine } from '../../../services/lyricsAndChords';
 import { formatLrcTimestamp } from '../../../services/lyrics/lrcCodec';
@@ -297,4 +300,68 @@ export function computeBpmAutoScrollPxPerSec(
   const baseSpeed = safeHeight / safeDur;
   const tempoFactor = safeBpm / 110;
   return Number(Math.max(8, Math.min(95, baseSpeed * tempoFactor)).toFixed(2));
+}
+
+// ============================================================================
+// LIGHTWEIGHT VOCABULARY FLASHCARDS FROM BILINGUAL LYRICS
+// ============================================================================
+
+export interface LyricVocabFlashcardDraft {
+  id: string;
+  word: string;
+  pronunciation: string | null;
+  meaning: string;
+  exampleLine: string;
+  trackTitle: string;
+  script: DetectedLyricScript;
+}
+
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'your', 'just',
+  'dan', 'yang', 'dari', 'untuk', 'dengan', 'pada', 'juga', 'atau', 'bila',
+]);
+
+/**
+ * Extracts up to `maxCards` lightweight vocabulary study flashcards directly from song lyrics,
+ * prioritizing non-Latin scripts (Japanese/Korean/Mandarin) and rich content words.
+ */
+export function buildVocabularyFlashcardsFromLyrics(
+  lines: ReadonlyArray<{ text: string }>,
+  trackTitle: string,
+  targetLang: BilingualTargetLang = 'id',
+  maxCards = 12
+): LyricVocabFlashcardDraft[] {
+  const seen = new Set<string>();
+  const cards: LyricVocabFlashcardDraft[] = [];
+
+  for (const line of lines) {
+    const text = (line.text || '').trim();
+    if (!text) continue;
+    const tokens = text
+      .split(/[\s,.;:!?()\[\]"'「」『』、。]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2);
+
+    for (const token of tokens) {
+      const lower = token.toLowerCase();
+      if (seen.has(lower) || STOP_WORDS.has(lower)) continue;
+      const script = detectLyricScript(token);
+      if (script === 'latin' && token.length < 4) continue;
+
+      const lookup = lookupLyricWordMeaning(token, targetLang);
+      seen.add(lower);
+      cards.push({
+        id: `fc-${cards.length + 1}-${lower.slice(0, 12)}`,
+        word: lookup.word || token,
+        pronunciation: lookup.phonetic,
+        meaning: lookup.meaning,
+        exampleLine: text,
+        trackTitle,
+        script: lookup.script,
+      });
+      if (cards.length >= maxCards) return cards;
+    }
+  }
+
+  return cards;
 }

@@ -1,4 +1,5 @@
 import type { ResolvedStream } from './types';
+import { readSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 const RESOLVE_TTL_MS = 20 * 60 * 1000; // 20 minutes
 const MEMORY_MAX_ENTRIES = 160;
@@ -16,9 +17,30 @@ interface StoredResolveEntry {
 }
 
 const memCache = new Map<string, StoredResolveEntry>();
+const inFlightResolves = new Map<string, Promise<unknown>>();
 
 export function buildResolveCacheKey(trackId: string, quality: string): string {
   return `${trackId}::${quality}`;
+}
+
+/**
+ * Coalesces concurrent resolve requests for the same track/quality key so duplicate
+ * clicks or simultaneous prefetch + play share a single upstream network resolution.
+ */
+export function coalesceResolve<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlightResolves.get(key) as Promise<T> | undefined;
+  if (existing) {
+    return existing;
+  }
+  const promise = Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      if (inFlightResolves.get(key) === promise) {
+        inFlightResolves.delete(key);
+      }
+    });
+  inFlightResolves.set(key, promise);
+  return promise;
 }
 
 function openResolveDb(): Promise<IDBDatabase | null> {
@@ -181,7 +203,7 @@ interface AudioCacheLruEntry {
 
 function loadAudioLru(): AudioCacheLruEntry[] {
   try {
-    const raw = localStorage.getItem(AUDIO_CACHE_INDEX_KEY);
+    const raw = readSafeStorage(AUDIO_CACHE_INDEX_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -191,11 +213,7 @@ function loadAudioLru(): AudioCacheLruEntry[] {
 }
 
 function saveAudioLru(entries: AudioCacheLruEntry[]): void {
-  try {
-    localStorage.setItem(AUDIO_CACHE_INDEX_KEY, JSON.stringify(entries));
-  } catch {
-    // Ignore
-  }
+  writeSafeStorage(AUDIO_CACHE_INDEX_KEY, JSON.stringify(entries));
 }
 
 function audioCacheRequestUrl(trackId: string): string {

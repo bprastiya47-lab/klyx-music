@@ -14,6 +14,7 @@
  */
 
 import { mediaProxyUrl } from '../lib/api';
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 export type StudioAudioExportMode = 'with-audio' | 'silent';
 
@@ -70,22 +71,12 @@ export const EXPORT_DOWNSHIFT_BYTES_THRESHOLD = 150 * 1024 * 1024; // 150 MB
 const EXPORT_AUDIO_PREF_KEY = 'takt_studio_export_audio_mode';
 
 export function loadExportAudioPreference(): StudioAudioExportMode {
-  try {
-    if (typeof localStorage === 'undefined') return 'with-audio';
-    const raw = localStorage.getItem(EXPORT_AUDIO_PREF_KEY);
-    return raw === 'silent' ? 'silent' : 'with-audio';
-  } catch {
-    return 'with-audio';
-  }
+  const raw = readSafeStorage(EXPORT_AUDIO_PREF_KEY);
+  return raw === 'silent' ? 'silent' : 'with-audio';
 }
 
 export function saveExportAudioPreference(mode: StudioAudioExportMode): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(EXPORT_AUDIO_PREF_KEY, mode);
-  } catch {
-    // ignore storage quota errors
-  }
+  writeSafeStorage(EXPORT_AUDIO_PREF_KEY, mode);
 }
 
 /**

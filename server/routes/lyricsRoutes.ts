@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isValidVideoId } from '../../src/lib/proxySecurity';
 import {
   cleanTitleVariants,
+  isLikelyInstrumentalTrack,
   pickBestLrclibCandidate,
   type LrclibCandidateLike,
 } from '../../src/services/lyrics/match';
@@ -74,6 +75,16 @@ async function resolveServerLrclib(input: {
   album?: string;
   durationSec?: number;
 }) {
+  if (isLikelyInstrumentalTrack({ title: input.title, artist: input.artist, album: input.album })) {
+    return {
+      syncedLyrics: null,
+      plainLyrics: null,
+      instrumental: true,
+      score: 100,
+      matchedVariant: 'instrumental-skip' as string | null,
+    };
+  }
+
   const variants = cleanTitleVariants(input.title, input.artist);
   if (variants.length === 0) {
     return {
@@ -185,7 +196,7 @@ async function resolveServerLrclib(input: {
     { title: input.title, artist: input.artist, album: input.album, durationSec: dur },
     gathered
   );
-  const payload = best
+  let payload = best
     ? {
         syncedLyrics: best.candidate.syncedLyrics || null,
         plainLyrics: best.candidate.plainLyrics || null,
@@ -198,12 +209,37 @@ async function resolveServerLrclib(input: {
         matchedVariant: matchedVariant || 'scored-search',
       }
     : {
-        syncedLyrics: null,
-        plainLyrics: null,
+        syncedLyrics: null as string | null,
+        plainLyrics: null as string | null,
         instrumental: false,
         score: 0,
-        matchedVariant: null,
+        matchedVariant: null as string | null,
       };
+
+  // Secondary fallback: Lyrics.ovh plain lyrics when LRCLIB returns empty
+  if (!payload.syncedLyrics && !payload.plainLyrics && !payload.instrumental && primary.artist) {
+    try {
+      const ovhRaw = await fetchCappedText(
+        `https://api.lyrics.ovh/v1/${encodeURIComponent(primary.artist)}/${encodeURIComponent(primary.title)}`,
+        2600,
+        MAX_LYRICS_UPSTREAM_BYTES,
+        { Accept: 'application/json' }
+      );
+      const ovh = JSON.parse(ovhRaw) as { lyrics?: string };
+      const plain = ovh?.lyrics?.replace(/\r\n/g, '\n').trim() || '';
+      if (plain.length >= 20) {
+        payload = {
+          syncedLyrics: null,
+          plainLyrics: plain,
+          instrumental: false,
+          score: 58,
+          matchedVariant: 'lyrics-ovh-fallback',
+        };
+      }
+    } catch {
+      // Ignore fallback error
+    }
+  }
 
   setCache(cacheKey, payload, 15 * 60 * 1000, 15 * 60 * 1000);
   return payload;

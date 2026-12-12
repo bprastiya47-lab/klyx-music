@@ -62,9 +62,10 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden border border-white/[0.08] flex items-center justify-center select-none ${className}`}
+      className={`relative aspect-square shrink-0 overflow-hidden border border-white/[0.06] flex items-center justify-center select-none ${className}`}
       style={{
         background: `radial-gradient(circle at 28% 22%, ${glow}55 0%, ${via} 46%, ${from} 100%)`,
+        contain: 'layout paint',
       }}
       aria-label={label ? `Sampul ${label}` : 'Sampul musik'}
     >

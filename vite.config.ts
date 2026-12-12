@@ -84,6 +84,26 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          share_target: {
+            action: './',
+            method: 'GET',
+            params: {
+              title: 'title',
+              text: 'text',
+              url: 'url',
+            },
+          },
+          file_handlers: [
+            {
+              action: './',
+              accept: {
+                'audio/mpeg': ['.mp3'],
+                'audio/flac': ['.flac'],
+                'audio/wav': ['.wav'],
+                'audio/ogg': ['.ogg'],
+              },
+            },
+          ],
         },
         workbox: {
           cleanupOutdatedCaches: true,

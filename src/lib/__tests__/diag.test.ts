@@ -5,15 +5,15 @@ beforeEach(() => {
   clearDiagEvents();
 });
 
-describe('diag.ts — 500-event ring buffer & redaction', () => {
-  it('enforces a strict 500-event FIFO cap', () => {
-    for (let i = 0; i < 540; i++) {
+describe('diag.ts — 200-event ring buffer & redaction', () => {
+  it('enforces a strict 200-event FIFO cap', () => {
+    for (let i = 0; i < 240; i++) {
       diagLog('player', 'info', `EV_${i}`);
     }
     const events = getDiagEvents();
-    expect(events).toHaveLength(500);
+    expect(events).toHaveLength(200);
     expect(events[0].code).toBe('EV_40');
-    expect(events[499].code).toBe('EV_539');
+    expect(events[199].code).toBe('EV_239');
   });
 
   it('redacts bearer tokens and query secrets in detail strings', () => {

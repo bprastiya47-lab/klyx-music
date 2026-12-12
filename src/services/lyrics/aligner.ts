@@ -493,3 +493,33 @@ export function applyFineSyncOffset(
     };
   });
 }
+
+/**
+ * Unified helper to align unsynced plain-text lyrics into synced timestamps using
+ * ASR words (preferred), PCM RMS vocal onsets, or syllable-weighted duration fallback.
+ */
+export function alignUnsyncedPlainLyrics(
+  plainText: string,
+  durationSec: number,
+  opts?: {
+    startSec?: number;
+    asrWords?: readonly LyricWord[];
+    pcmSamples?: ArrayLike<number> | null;
+    sampleRate?: number;
+  }
+): LyricLine[] {
+  const startSec = Math.max(0, opts?.startSec ?? 0);
+  const endSec = Math.max(startSec + 4, durationSec || 180);
+
+  if (opts?.asrWords && opts.asrWords.length > 0) {
+    return alignPastedLyricsToWords(plainText, opts.asrWords, { startSec, endSec });
+  }
+
+  const res = autoSyncPastedLyricsWithRmsOnsets(
+    plainText,
+    opts?.pcmSamples ?? null,
+    opts?.sampleRate ?? 44100,
+    { startSec, endSec }
+  );
+  return res.lines;
+}

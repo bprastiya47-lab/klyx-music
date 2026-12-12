@@ -12,11 +12,32 @@ import {
   type VaultBackendKind,
 } from '../auth/tokenVault';
 import { BRAND } from '../../brand/brand';
-import type { Track } from '../../types/music';
-import { computeStreakTier, sanitizeDmText, type StreakTier } from './dmAndStreak';
+import { createDmApi } from './modules/dmApi';
+import { createLingkarApi } from './modules/lingkarApi';
+import { createProfilesApi } from './modules/profilesApi';
+import { createStoriesApi } from './modules/storiesApi';
+import type {
+  DmAttachment,
+  SocialProfile,
+  SupabaseDmMessageRow,
+  SupabaseLingkarQueueVoteRow,
+  SupabaseLingkarRoomRow,
+  SupabaseMusicNoteRow,
+  SupabaseStreakRow,
+} from './modules/types';
+
+export type {
+  DmAttachment,
+  SocialProfile,
+  SupabaseDmMessageRow,
+  SupabaseLingkarQueueVoteRow,
+  SupabaseLingkarRoomRow,
+  SupabaseMusicNoteRow,
+  SupabaseStreakRow,
+};
 
 /**
- * TAKT v5 Supabase REST + Auth + Realtime WebSocket Client.
+ * TAKT v5 / ReFourX v13 Supabase REST + Auth + Realtime WebSocket Client.
  * - Normalizes VITE_SUPABASE_URL (strips /rest/v1, /auth/v1, /realtime/v1, query, hash).
  * - Always attaches `apikey` to /auth/v1/authorize URL (fixes "No API key found in request").
  * - Persists tokens & PKCE verifier via S15 encrypted tokenVault (Keystore / DPAPI / WebCrypto IDB).
@@ -30,102 +51,6 @@ export interface SupabaseEnvConfig {
   anonKey: string;
   rawUrlWasNormalized?: boolean;
   keyType?: 'jwt-anon' | 'sb-publishable' | 'unknown';
-}
-
-export interface SocialProfile {
-  id: string;
-  username: string;
-  display_name: string;
-  bio: string;
-  avatar_url: string | null;
-  current_track_json: {
-    id: string;
-    title: string;
-    artist: string;
-    artworkUrl?: string | null;
-    videoId?: string;
-    positionSec?: number;
-    isPlaying?: boolean;
-  } | null;
-  privacy_show_listening: boolean;
-  updated_at: string;
-}
-
-export interface SupabaseMusicNoteRow {
-  id: string;
-  author_id: string;
-  note_text: string;
-  track_ref: {
-    id: string;
-    title: string;
-    artist: string;
-    artworkUrl?: string | null;
-    videoId?: string;
-    duration?: number;
-  } | null;
-  created_at: string;
-  expires_at: string;
-  author?: SocialProfile;
-}
-
-export interface DmAttachment {
-  kind: 'track' | 'moment' | 'voice' | 'studio' | 'lingkar' | 'photo' | 'audio-file';
-  track?: {
-    id: string;
-    title: string;
-    artist: string;
-    artworkUrl?: string | null;
-    videoId?: string;
-    duration?: number;
-  };
-  momentSec?: number;
-  voiceDataUrl?: string;
-  voiceDurationSec?: number;
-  voiceWaveform?: number[];
-  photoDataUrl?: string;
-  photoCaption?: string;
-  audioDataUrl?: string;
-  audioFileName?: string;
-  audioMime?: string;
-  audioDurationSec?: number;
-  audioSizeBytes?: number;
-  audioMode?: 'clip' | 'full';
-  roomCode?: string;
-  roomTitle?: string;
-}
-
-export interface SupabaseDmMessageRow {
-  id: string;
-  thread_id: string;
-  sender_id: string;
-  body: string | null;
-  reply_to_id: string | null;
-  reactions: Record<string, string>;
-  attachment: DmAttachment | null;
-  created_at: string;
-}
-
-export interface SupabaseStreakRow {
-  id: string;
-  user_a: string;
-  user_b: string;
-  current_count: number;
-  longest_count: number;
-  last_interaction_at: string;
-  freeze_remaining: number;
-  tier: StreakTier;
-}
-
-export interface SupabaseLingkarRoomRow {
-  id: string;
-  room_code: string;
-  host_id: string;
-  title: string;
-  visibility: 'public' | 'mutual' | 'invite';
-  state_json: Record<string, unknown>;
-  queue_json: unknown[];
-  voice_enabled: boolean;
-  created_at: string;
 }
 
 export interface SupabaseSessionUser {
@@ -1532,322 +1457,44 @@ export async function getSupabaseSession(
   };
 }
 
-export async function upsertOwnProfile(
-  userId: string,
-  payload: {
-    username: string;
-    display_name: string;
-    avatar_url?: string | null;
-    current_track_json?: SocialProfile['current_track_json'];
-  }
-): Promise<{ data: SocialProfile | null; error: string | null }> {
-  const cleanUser = payload.username
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '_')
-    .slice(0, 24);
-  const safeUsername = cleanUser.length >= 3 ? cleanUser : `takt_${userId.slice(0, 6)}`;
-  const res = await supabaseFetch<SocialProfile[]>('/rest/v1/profiles?on_conflict=id', {
-    method: 'POST',
-    prefer: 'resolution=merge-duplicates,return=representation',
-    body: {
-      id: userId,
-      username: safeUsername,
-      display_name: payload.display_name.slice(0, 40) || `Pendengar ${BRAND.name}`,
-      avatar_url: payload.avatar_url || null,
-      current_track_json: payload.current_track_json ?? null,
-      updated_at: new Date().toISOString(),
-    },
-  });
-  return { data: res.data?.[0] || null, error: res.error };
-}
+const socialTransport = {
+  supabaseFetch,
+  isSupabaseConfigured,
+};
 
-export async function updateListeningPresence(
-  userId: string,
-  track: Track | null
-): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
-    method: 'PATCH',
-    body: {
-      current_track_json: track
-        ? {
-            id: track.id,
-            title: track.title,
-            artist: track.artist,
-            artworkUrl: track.artworkUrl,
-            videoId: track.videoId,
-          }
-        : null,
-      updated_at: new Date().toISOString(),
-    },
-  });
-}
+const profilesApi = createProfilesApi(socialTransport);
+const storiesApi = createStoriesApi(socialTransport);
+const dmApi = createDmApi(socialTransport);
+const lingkarApi = createLingkarApi(socialTransport);
 
-export async function searchProfiles(query: string): Promise<SocialProfile[]> {
-  const clean = query.trim().replace(/^@/, '').replace(/[^a-zA-Z0-9_ ]/g, '').slice(0, 24);
-  if (!clean) {
-    const res = await supabaseFetch<SocialProfile[]>(
-      '/rest/v1/profiles?select=*&order=updated_at.desc&limit=20'
-    );
-    return res.data || [];
-  }
-  const res = await supabaseFetch<SocialProfile[]>(
-    `/rest/v1/profiles?select=*&or=(username.ilike.*${encodeURIComponent(clean)}*,display_name.ilike.*${encodeURIComponent(clean)}*)&limit=20`
-  );
-  return res.data || [];
-}
+export const {
+  upsertOwnProfile,
+  updateListeningPresence,
+  searchProfiles,
+  listFollows,
+  followUser,
+  unfollowUser,
+  blockUserDb,
+  unblockUserDb,
+  deleteOwnCloudProfileData,
+} = profilesApi;
 
-export async function listFollows(
-  userId: string
-): Promise<{ followingIds: string[]; followerIds: string[]; mutualIds: string[] }> {
-  const res = await supabaseFetch<Array<{ follower_id: string; following_id: string }>>(
-    `/rest/v1/follows?select=follower_id,following_id&or=(follower_id.eq.${encodeURIComponent(userId)},following_id.eq.${encodeURIComponent(userId)})`
-  );
-  const rows = res.data || [];
-  const following = new Set<string>();
-  const followers = new Set<string>();
-  for (const r of rows) {
-    if (r.follower_id === userId) following.add(r.following_id);
-    if (r.following_id === userId) followers.add(r.follower_id);
-  }
-  const mutualIds = [...following].filter((id) => followers.has(id));
-  return {
-    followingIds: [...following],
-    followerIds: [...followers],
-    mutualIds,
-  };
-}
+export const { listActiveMusicNotes, publishMusicNote } = storiesApi;
 
-export async function followUser(followerId: string, targetUserId: string): Promise<boolean> {
-  const res = await supabaseFetch('/rest/v1/follows', {
-    method: 'POST',
-    prefer: 'resolution=ignore-duplicates',
-    body: { follower_id: followerId, following_id: targetUserId },
-  });
-  return !res.error;
-}
+export const {
+  getOrCreateDirectThread,
+  listThreadMessages,
+  sendDirectMessage,
+  updateMessageReaction,
+  listUserStreaks,
+  touchMutualStreak,
+} = dmApi;
 
-export async function unfollowUser(followerId: string, targetUserId: string): Promise<boolean> {
-  const res = await supabaseFetch(
-    `/rest/v1/follows?follower_id=eq.${encodeURIComponent(followerId)}&following_id=eq.${encodeURIComponent(targetUserId)}`,
-    { method: 'DELETE' }
-  );
-  return !res.error;
-}
-
-export async function listActiveMusicNotes(): Promise<SupabaseMusicNoteRow[]> {
-  const nowIso = new Date().toISOString();
-  const res = await supabaseFetch<SupabaseMusicNoteRow[]>(
-    `/rest/v1/music_notes?select=*,author:profiles(*)&expires_at=gt.${encodeURIComponent(nowIso)}&order=created_at.desc&limit=30`
-  );
-  return res.data || [];
-}
-
-export async function publishMusicNote(
-  authorId: string,
-  rawText: string,
-  track?: Track | null
-): Promise<{ ok: boolean; note?: SupabaseMusicNoteRow; error?: string }> {
-  const checked = sanitizeDmText(rawText, 100);
-  if (!checked.ok) return { ok: false, error: checked.reason };
-
-  const res = await supabaseFetch<SupabaseMusicNoteRow[]>('/rest/v1/music_notes', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: {
-      author_id: authorId,
-      note_text: checked.text,
-      track_ref: track
-        ? {
-            id: track.id,
-            title: track.title,
-            artist: track.artist,
-            artworkUrl: track.artworkUrl,
-            videoId: track.videoId,
-            duration: track.duration,
-          }
-        : null,
-      expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
-    },
-  });
-  if (res.error) return { ok: false, error: res.error };
-  return { ok: true, note: res.data?.[0] };
-}
-
-export async function getOrCreateDirectThread(
-  selfId: string,
-  peerId: string
-): Promise<string | null> {
-  const myMemberships = await supabaseFetch<Array<{ thread_id: string }>>(
-    `/rest/v1/dm_members?select=thread_id&user_id=eq.${encodeURIComponent(selfId)}`
-  );
-  const threadIds = (myMemberships.data || []).map((m) => m.thread_id);
-  if (threadIds.length > 0) {
-    const peerCheck = await supabaseFetch<Array<{ thread_id: string }>>(
-      `/rest/v1/dm_members?select=thread_id&user_id=eq.${encodeURIComponent(peerId)}&thread_id=in.(${threadIds.join(',')})`
-    );
-    if (peerCheck.data && peerCheck.data.length > 0) {
-      return peerCheck.data[0].thread_id;
-    }
-  }
-
-  const created = await supabaseFetch<Array<{ id: string }>>('/rest/v1/dm_threads', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: {},
-  });
-  const newThreadId = created.data?.[0]?.id;
-  if (!newThreadId) return null;
-
-  await supabaseFetch('/rest/v1/dm_members', {
-    method: 'POST',
-    body: [
-      { thread_id: newThreadId, user_id: selfId },
-      { thread_id: newThreadId, user_id: peerId },
-    ],
-  });
-  return newThreadId;
-}
-
-export async function listThreadMessages(threadId: string): Promise<SupabaseDmMessageRow[]> {
-  const res = await supabaseFetch<SupabaseDmMessageRow[]>(
-    `/rest/v1/dm_messages?select=*&thread_id=eq.${encodeURIComponent(threadId)}&order=created_at.asc&limit=100`
-  );
-  return res.data || [];
-}
-
-export async function sendDirectMessage(params: {
-  threadId: string;
-  senderId: string;
-  body: string;
-  replyToId?: string | null;
-  attachment?: DmAttachment | null;
-}): Promise<{ ok: boolean; message?: SupabaseDmMessageRow; error?: string }> {
-  const hasAttachment = Boolean(params.attachment);
-  let cleanBody = '';
-  if (params.body.trim().length > 0) {
-    const checked = sanitizeDmText(params.body, 1000);
-    if (!checked.ok) return { ok: false, error: checked.reason };
-    cleanBody = checked.text;
-  } else if (!hasAttachment) {
-    return { ok: false, error: 'Pesan kosong.' };
-  }
-
-  const res = await supabaseFetch<SupabaseDmMessageRow[]>('/rest/v1/dm_messages', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: {
-      thread_id: params.threadId,
-      sender_id: params.senderId,
-      body: cleanBody || null,
-      reply_to_id: params.replyToId || null,
-      attachment: params.attachment || null,
-    },
-  });
-  if (res.error) return { ok: false, error: res.error };
-  return { ok: true, message: res.data?.[0] };
-}
-
-export async function updateMessageReaction(
-  messageId: string,
-  reactions: Record<string, string>
-): Promise<boolean> {
-  const res = await supabaseFetch(`/rest/v1/dm_messages?id=eq.${encodeURIComponent(messageId)}`, {
-    method: 'PATCH',
-    body: { reactions },
-  });
-  return !res.error;
-}
-
-export async function listUserStreaks(userId: string): Promise<SupabaseStreakRow[]> {
-  const res = await supabaseFetch<SupabaseStreakRow[]>(
-    `/rest/v1/streaks?select=*&or=(user_a.eq.${encodeURIComponent(userId)},user_b.eq.${encodeURIComponent(userId)})`
-  );
-  return res.data || [];
-}
-
-export async function touchMutualStreak(
-  userId1: string,
-  userId2: string,
-  useFreeze = false
-): Promise<SupabaseStreakRow | null> {
-  const [user_a, user_b] = userId1 < userId2 ? [userId1, userId2] : [userId2, userId1];
-  const existing = await supabaseFetch<SupabaseStreakRow[]>(
-    `/rest/v1/streaks?select=*&user_a=eq.${encodeURIComponent(user_a)}&user_b=eq.${encodeURIComponent(user_b)}`
-  );
-  const current = existing.data?.[0];
-  const nowIso = new Date().toISOString();
-  const todayUtc = nowIso.slice(0, 10);
-
-  let nextCount = 1;
-  let longest = 1;
-  let freezeRemaining = 1;
-
-  if (current) {
-    const lastDay = current.last_interaction_at.slice(0, 10);
-    const diffDays = Math.round(
-      (Date.parse(`${todayUtc}T00:00:00Z`) - Date.parse(`${lastDay}T00:00:00Z`)) / 86_400_000
-    );
-    freezeRemaining = current.freeze_remaining;
-    if (diffDays === 0) {
-      nextCount = current.current_count;
-    } else if (diffDays === 1) {
-      nextCount = current.current_count + 1;
-    } else if ((diffDays === 2 || useFreeze) && freezeRemaining > 0) {
-      freezeRemaining -= 1;
-      nextCount = Math.max(1, current.current_count + 1);
-    } else {
-      nextCount = 1;
-    }
-    longest = Math.max(current.longest_count, nextCount);
-  }
-
-  const tier = computeStreakTier(nextCount);
-  const saved = await supabaseFetch<SupabaseStreakRow[]>(
-    '/rest/v1/streaks?on_conflict=user_a,user_b',
-    {
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates,return=representation',
-      body: {
-        user_a,
-        user_b,
-        current_count: nextCount,
-        longest_count: longest,
-        last_interaction_at: nowIso,
-        freeze_remaining: freezeRemaining,
-        tier,
-      },
-    }
-  );
-  return saved.data?.[0] || null;
-}
-
-export async function createLingkarRoomDb(params: {
-  roomCode: string;
-  hostId: string;
-  title: string;
-  visibility: 'public' | 'mutual' | 'invite';
-}): Promise<SupabaseLingkarRoomRow | null> {
-  const res = await supabaseFetch<SupabaseLingkarRoomRow[]>('/rest/v1/lingkar_rooms', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: {
-      room_code: params.roomCode,
-      host_id: params.hostId,
-      title: params.title.slice(0, 60) || 'Lingkar Dengar Bareng',
-      visibility: params.visibility,
-      voice_enabled: true,
-    },
-  });
-  return res.data?.[0] || null;
-}
-
-export async function listPublicLingkarRooms(): Promise<SupabaseLingkarRoomRow[]> {
-  const res = await supabaseFetch<SupabaseLingkarRoomRow[]>(
-    '/rest/v1/lingkar_rooms?select=*&order=updated_at.desc&limit=15'
-  );
-  return res.data || [];
-}
+export const {
+  createLingkarRoomDb,
+  listPublicLingkarRooms,
+  castLingkarQueueVoteDb,
+} = lingkarApi;
 
 // ============================================================================
 // SUPABASE REALTIME PHOENIX WEBSOCKET CHANNEL (Broadcast + Presence + Token Refresh)

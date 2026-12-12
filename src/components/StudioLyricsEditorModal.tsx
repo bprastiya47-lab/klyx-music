@@ -12,10 +12,12 @@ import {
   RotateCcw,
   Scissors,
   Sparkles,
+  Printer,
   Trash2,
   Undo2,
   Redo2,
   Upload,
+  Wifi,
   X,
 } from 'lucide-react';
 import {
@@ -29,21 +31,27 @@ import {
   formatLrcTimestamp,
   MAX_LRC_IMPORT_BYTES,
   mergeLyricLines,
+  parseAutoLyricsFile,
   parseLrcTimestamp,
-  parseSafeLrc,
   recordTapTimestamp,
   serializeLrc,
+  serializeSrt,
+  serializeVtt,
   shiftAllLyrics,
   shiftLineTime,
   splitLyricLine,
 } from '../services/lyrics/lrcCodec';
 import {
+  clearWhisperModelCache,
+  detectWhisperBackend,
   grantWhisperDownloadConsent,
   hasWhisperDownloadConsent,
+  isOnCellularConnection,
   loadSavedWhisperModel,
   runClipTranscription,
   saveWhisperModelPreference,
 } from '../services/lyrics/transcribeClient';
+import { inferChordsForLine } from '../services/lyricsAndChords';
 import {
   formatLyricOriginLabel,
   type LyricLine,
@@ -126,6 +134,10 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
   const [transcribeStage, setTranscribeStage] = useState('');
   const [transcribePercent, setTranscribePercent] = useState<number>(0);
   const [whisperWarning, setWhisperWarning] = useState<string | null>(null);
+  const [whisperBackend, setWhisperBackend] = useState<'webgpu' | 'wasm'>('wasm');
+  const [cellularNotice, setCellularNotice] = useState<boolean>(false);
+  const [partialPreviewCount, setPartialPreviewCount] = useState<number>(0);
+  const [printSheetOpen, setPrintSheetOpen] = useState<boolean>(false);
   const [lastAsrWords, setLastAsrWords] = useState<LyricWord[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -156,6 +168,10 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
     setStatusMsg(null);
     setErrorMsg(null);
     setWhisperWarning(null);
+    setPartialPreviewCount(0);
+    setPrintSheetOpen(false);
+    setCellularNotice(isOnCellularConnection().isCellular);
+    void detectWhisperBackend().then((backend) => setWhisperBackend(backend));
   }, [open, initialMode, initialLines, initialOrigin]);
 
   const pushDraft = useCallback((next: LyricLine[], nextOrigin?: LyricOrigin) => {
@@ -210,6 +226,10 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
         onProgress: (stage, pct) => {
           setTranscribeStage(stage);
           if (typeof pct === 'number') setTranscribePercent(pct);
+        },
+        onPartialLines: (earlyLines) => {
+          setPartialPreviewCount(earlyLines.length);
+          setDraftLines(earlyLines);
         },
         onWarning: (_code, msg) => setWhisperWarning(msg),
       });
@@ -372,7 +392,7 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
     }
   };
 
-  const handleTapNextLine = () => {
+  const handleTapNextLine = useCallback(() => {
     if (tapLines.length === 0) return;
     const idx = Math.min(tapIndex, tapLines.length - 1);
     const nowSec = playback ? playback.getPlaybackTime() : clipStartSec + idx * 2.2;
@@ -388,7 +408,21 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
       setMode('editor');
       setStatusMsg('Semua baris selesai ditandai! Periksa hasil di editor lalu klik Terapkan.');
     }
-  };
+  }, [clipEndSec, clipStartSec, playback, pushDraft, tapIndex, tapLines]);
+
+  // Spacebar keyboard shortcut for rhythmic Tap-to-Sync
+  useEffect(() => {
+    if (!open || mode !== 'tap' || tapLines.length === 0) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.code !== 'Space' && ev.key !== ' ') return;
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      ev.preventDefault();
+      handleTapNextLine();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, mode, tapLines.length, handleTapNextLine]);
 
   const handleTapRewind3s = () => {
     if (!playback) return;
@@ -417,26 +451,38 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_LRC_IMPORT_BYTES) {
-      setErrorMsg('Berkas .lrc melebihi batas maksimum 256 KB.');
+      setErrorMsg('Berkas lirik melebihi batas maksimum 256 KB.');
       return;
     }
     try {
       const text = await file.text();
-      const parsed = parseSafeLrc(text);
+      const parsed = parseAutoLyricsFile(text, file.name);
       if (parsed.error) {
         setErrorMsg(parsed.error);
         return;
       }
       if (parsed.lines.length === 0) {
-        setErrorMsg('Tidak ditemukan baris bertimestamp [mm:ss.xx] di berkas .lrc ini.');
+        setErrorMsg('Tidak ditemukan baris bertimestamp (.lrc / .srt / .vtt / .ttml) di berkas ini.');
         return;
       }
       pushDraft(parsed.lines, 'manual');
       setErrorMsg(null);
-      setStatusMsg(`Berhasil mengimpor ${parsed.lines.length} baris dari ${file.name}.`);
+      setStatusMsg(`Berhasil mengimpor ${parsed.lines.length} baris (${(parsed.format || 'lrc').toUpperCase()}) dari ${file.name}.`);
     } catch {
-      setErrorMsg('Gagal membaca berkas .lrc.');
+      setErrorMsg('Gagal membaca berkas lirik.');
     }
+  };
+
+  const triggerTextDownload = (content: string, ext: 'lrc' | 'srt' | 'vtt') => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeSlug = trackTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lirik';
+    a.download = `${safeSlug}.${ext}`;
+    a.href = url;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+    setStatusMsg(`Berkas .${ext} berhasil diunduh.`);
   };
 
   const handleExportLrcFile = () => {
@@ -448,16 +494,34 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
       title: trackTitle,
       artist,
       originLabel: formatLyricOriginLabel(draftOrigin),
+      includeWordTags: draftLines.some((l) => Boolean(l.words && l.words.length > 0)),
     });
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const safeSlug = trackTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lirik';
-    a.download = `${safeSlug}.lrc`;
-    a.href = url;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
-    setStatusMsg('Berkas .lrc berhasil diunduh.');
+    triggerTextDownload(content, 'lrc');
+  };
+
+  const handleExportSrtFile = () => {
+    if (draftLines.length === 0) {
+      setErrorMsg('Belum ada baris lirik untuk diekspor.');
+      return;
+    }
+    triggerTextDownload(serializeSrt(draftLines), 'srt');
+  };
+
+  const handleExportVttFile = () => {
+    if (draftLines.length === 0) {
+      setErrorMsg('Belum ada baris lirik untuk diekspor.');
+      return;
+    }
+    triggerTextDownload(serializeVtt(draftLines), 'vtt');
+  };
+
+  const handleClearWhisperCache = async () => {
+    const res = await clearWhisperModelCache();
+    setStatusMsg(
+      res.deletedCaches > 0
+        ? `Cache model Whisper (${res.deletedCaches} bucket) berhasil dibersihkan.`
+        : 'Cache model Whisper sudah kosong.'
+    );
   };
 
   const handleApplyAndClose = () => {
@@ -641,10 +705,39 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
                 <span>Tekankan vokal tengah (mid/side) &amp; normalisasi volume sebelum transkripsi</span>
               </label>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/70 bg-white/[0.03] px-3 py-2 rounded-xl border border-white/[0.08]">
+                <span>
+                  Mesin Lokal:{' '}
+                  <strong className="text-white">
+                    {whisperBackend === 'webgpu' ? 'WebGPU (Akselerasi GPU)' : 'WASM (CPU Fallback)'}
+                  </strong>
+                  {' · '}Auto-tidur setelah 2 menit idle
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleClearWhisperCache()}
+                  className="text-xs font-semibold text-white/75 hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Hapus Cache Model
+                </button>
+              </div>
+
+              {cellularNotice && (
+                <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200 flex items-center gap-2">
+                  <Wifi className="w-4 h-4 shrink-0" />
+                  <span>
+                    Terdeteksi jaringan seluler / hemat data. Pengunduhan model Whisper ({activeSpec.sizeMb} MB) disarankan memakai Wi-Fi.
+                  </span>
+                </div>
+              )}
+
               {transcribing ? (
                 <div className="p-3.5 rounded-xl bg-[#090909] border border-white/[0.12] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-white/85">{transcribeStage || 'Memproses...'}</span>
+                    <span className="text-white/85">
+                      {transcribeStage || 'Memproses...'}
+                      {partialPreviewCount > 0 ? ` · ${partialPreviewCount} baris awal siap` : ''}
+                    </span>
                     <span className="font-mono tabular-nums text-white">{transcribePercent}%</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -848,7 +941,7 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
                     onClick={handleTapNextLine}
                     className="w-full min-h-[56px] rounded-2xl bg-[#FFFFFF] text-[#090909] text-sm font-extrabold active:scale-[0.99] transition-transform cursor-pointer"
                   >
-                    Ketuk: Baris berikutnya
+                    Ketuk / Tekan Spasi: Baris Berikutnya
                   </button>
 
                   <div className="flex justify-end">
@@ -908,13 +1001,13 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <label className="min-h-[38px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Impor .lrc</span>
+                    <span>Impor</span>
                     <input
                       type="file"
-                      accept=".lrc,.txt,text/plain"
+                      accept=".lrc,.srt,.vtt,.ttml,.xml,.txt,text/plain"
                       onChange={handleImportLrcFile}
                       className="hidden"
                     />
@@ -925,7 +1018,30 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
                     className="min-h-[38px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Ekspor .lrc</span>
+                    <span>.LRC</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportSrtFile}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-xs font-semibold cursor-pointer"
+                  >
+                    .SRT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportVttFile}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-xs font-semibold cursor-pointer"
+                  >
+                    .VTT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintSheetOpen(true)}
+                    disabled={draftLines.length === 0}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] disabled:opacity-35 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Cetak</span>
                   </button>
                 </div>
               </div>
@@ -1096,6 +1212,62 @@ export const StudioLyricsEditorModal: React.FC<StudioLyricsEditorModalProps> = (
               >
                 Unduh &amp; Lanjutkan (~{activeSpec.sizeMb} MB)
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Printable Lyrics + Chords View */}
+      {printSheetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau Cetak Lirik & Akor"
+          className="fixed inset-0 z-[125] bg-black/85 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-xl max-h-[88vh] rounded-2xl bg-white text-black flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-black/10 flex items-center justify-between gap-3 print:hidden">
+              <div>
+                <h3 className="text-sm font-bold">Pratinjau Cetak — Lirik &amp; Akor</h3>
+                <p className="text-xs text-black/60">{trackTitle} · {artist}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Cetak Sekarang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintSheetOpen(false)}
+                  aria-label="Tutup Pratinjau Cetak"
+                  className="min-w-[38px] min-h-[38px] rounded-xl bg-black/10 hover:bg-black/20 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-3">
+              <div className="border-b border-black/15 pb-3">
+                <h1 className="text-xl font-black tracking-tight">{trackTitle}</h1>
+                <p className="text-sm text-black/70">{artist}</p>
+              </div>
+              <div className="space-y-2.5">
+                {draftLines.map((ln, idx) => {
+                  const chords = inferChordsForLine(idx, `${trackTitle}-${artist}`);
+                  return (
+                    <div key={`pr-${idx}-${ln.time}`} className="break-inside-avoid">
+                      <p className="font-mono text-xs font-bold text-emerald-700 tracking-wide">
+                        {chords.join('   ')}
+                      </p>
+                      <p className="text-sm leading-relaxed text-black">{ln.text}</p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

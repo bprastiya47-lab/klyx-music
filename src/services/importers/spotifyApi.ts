@@ -70,6 +70,8 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 const MAX_PLAYLIST_PAGES = 40;
 const MAX_ITEM_PAGES = 100; // Up to 10,000 tracks (100 items/page) — full >500-track playlist pagination
+const DEFAULT_MAX_RETRY_AFTER_MS = 10_000;
+const DEFAULT_MAX_429_RETRIES = 2;
 
 function isAllowedSpotifyApiUrl(rawUrl: string): boolean {
   try {
@@ -77,6 +79,81 @@ function isAllowedSpotifyApiUrl(rawUrl: string): boolean {
     return parsed.protocol === 'https:' && parsed.hostname === 'api.spotify.com';
   } catch {
     return false;
+  }
+}
+
+/**
+ * Parses an HTTP `Retry-After` header (delta-seconds or RFC-7231 HTTP-date) into milliseconds.
+ */
+export function parseRetryAfterMs(
+  retryAfterHeader?: string | null,
+  nowMs = Date.now()
+): number | null {
+  if (!retryAfterHeader) return null;
+  const trimmed = retryAfterHeader.trim();
+  if (!trimmed) return null;
+
+  if (/^\d+$/.test(trimmed)) {
+    const sec = Number.parseInt(trimmed, 10);
+    return Number.isFinite(sec) && sec > 0 ? sec * 1000 : null;
+  }
+
+  const parsedDate = Date.parse(trimmed);
+  if (Number.isFinite(parsedDate)) {
+    const delta = parsedDate - nowMs;
+    return delta > 0 ? delta : 1000;
+  }
+  return null;
+}
+
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('ABORTED'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('ABORTED'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Executes a Spotify API fetch while honoring HTTP `429 Retry-After` headers up to a bounded wait.
+ */
+export async function fetchSpotifyWithRetryAfter(
+  doFetch: FetchLike,
+  url: string,
+  init: RequestInit,
+  options?: {
+    maxRetries?: number;
+    maxRetryAfterMs?: number;
+    sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  }
+): Promise<Response> {
+  const maxRetries = Math.max(0, options?.maxRetries ?? DEFAULT_MAX_429_RETRIES);
+  const maxRetryAfterMs = Math.max(500, options?.maxRetryAfterMs ?? DEFAULT_MAX_RETRY_AFTER_MS);
+  const sleepFn = options?.sleepFn ?? defaultSleep;
+
+  let attempt = 0;
+  while (true) {
+    const res = await doFetch(url, init);
+    if (res.status !== 429 || attempt >= maxRetries) {
+      return res;
+    }
+    const retryMs = parseRetryAfterMs(res.headers.get('Retry-After'));
+    if (retryMs === null || retryMs > maxRetryAfterMs) {
+      return res;
+    }
+    attempt += 1;
+    await sleepFn(retryMs, init.signal ?? undefined);
   }
 }
 
@@ -113,8 +190,8 @@ export function classifySpotifyHttpError(
   }
 
   if (status === 429) {
-    const retrySec = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : NaN;
-    const retryAfterSec = Number.isFinite(retrySec) && retrySec > 0 ? retrySec : undefined;
+    const retryMs = parseRetryAfterMs(retryAfterHeader);
+    const retryAfterSec = retryMs !== null ? Math.max(1, Math.ceil(retryMs / 1000)) : undefined;
     return {
       code: 'QUOTA_EXCEEDED',
       status,
@@ -163,6 +240,8 @@ export async function resolveSpotifyAccessToken(overrideToken?: string): Promise
 export async function listUserOwnedSpotifyPlaylists(options?: {
   accessToken?: string;
   fetchFn?: FetchLike;
+  sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  max429Retries?: number;
 }): Promise<SpotifyListPlaylistsResult> {
   const token = await resolveSpotifyAccessToken(options?.accessToken);
   if (!token) {
@@ -178,11 +257,17 @@ export async function listUserOwnedSpotifyPlaylists(options?: {
 
   const doFetch: FetchLike = options?.fetchFn ?? ((url, init) => fetch(url, init));
   const headers = { Authorization: `Bearer ${token}` };
+  const retryOpts = { sleepFn: options?.sleepFn, maxRetries: options?.max429Retries };
 
   // 1. Fetch /me to reliably determine playlist ownership
   let currentUserId = '';
   try {
-    const meRes = await doFetch(`${SPOTIFY_API_BASE}/me`, { headers });
+    const meRes = await fetchSpotifyWithRetryAfter(
+      doFetch,
+      `${SPOTIFY_API_BASE}/me`,
+      { headers },
+      retryOpts
+    );
     if (!meRes.ok) {
       const body = await meRes.text().catch(() => '');
       return {
@@ -215,7 +300,7 @@ export async function listUserOwnedSpotifyPlaylists(options?: {
 
     let res: Response;
     try {
-      res = await doFetch(nextUrl, { headers });
+      res = await fetchSpotifyWithRetryAfter(doFetch, nextUrl, { headers }, retryOpts);
     } catch {
       return {
         ok: false,
@@ -310,6 +395,8 @@ export async function fetchSpotifyPlaylistItems(
     fetchFn?: FetchLike;
     signal?: AbortSignal;
     onProgress?: (fetched: number, totalReported: number) => void;
+    sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>;
+    max429Retries?: number;
   }
 ): Promise<SpotifyPlaylistItemsResult> {
   const cleanId = sanitizeImportField(playlistId, 120).replace(/[^A-Za-z0-9_-]/g, '');
@@ -376,7 +463,12 @@ export async function fetchSpotifyPlaylistItems(
 
     let res: Response;
     try {
-      res = await doFetch(nextUrl, { headers, signal: options?.signal });
+      res = await fetchSpotifyWithRetryAfter(
+        doFetch,
+        nextUrl,
+        { headers, signal: options?.signal },
+        { sleepFn: options?.sleepFn, maxRetries: options?.max429Retries }
+      );
     } catch {
       return {
         ok: false,
@@ -601,6 +693,8 @@ export async function resyncSpotifyPlaylist(
     fetchFn?: FetchLike;
     signal?: AbortSignal;
     onProgress?: (fetched: number, totalReported: number) => void;
+    sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>;
+    max429Retries?: number;
   }
 ): Promise<SpotifyResyncDiffResult> {
   const fetched = await fetchSpotifyPlaylistItems(playlistId, playlistName, options);

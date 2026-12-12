@@ -5,6 +5,12 @@ import { useAuthState } from '../services/auth/authState';
 import { resolveEntryBackgroundVideoSources } from '../services/auth/entryGate';
 import type { UserAuthProfile } from '../services/auth/oauthManager';
 import { triggerHaptic } from '../utils/appPreferences';
+import {
+  ONBOARDING_PRESETS,
+  applyOnboardingPreset,
+  getSavedOnboardingPreset,
+  type OnboardingPresetId,
+} from '../utils/onboardingPresets';
 import { AuthPrompt } from './AuthPrompt';
 import { KLYX_PITCH_BG_HEX, KlyxLogo } from './KlyxLogo';
 
@@ -32,6 +38,9 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
   const [videoIdx, setVideoIdx] = useState(0);
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(videoSources.length === 0);
+  const [selectedPreset, setSelectedPreset] = useState<OnboardingPresetId | null>(() =>
+    getSavedOnboardingPreset()
+  );
 
   const activeVideoSrc = !videoFailed ? videoSources[videoIdx] ?? null : null;
 
@@ -208,6 +217,35 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
           />
         </div>
 
+        {/* Quick Optional Profile Presets (1-tap, zero barrier for guests) */}
+        <div className="w-full space-y-2 pt-1">
+          <p className="text-[11px] font-medium text-white/50">Preset Cepat (Opsional)</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {ONBOARDING_PRESETS.map((preset) => {
+              const active = selectedPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedPreset(preset.id);
+                    applyOnboardingPreset(preset.id);
+                  }}
+                  className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer truncate ${
+                    active
+                      ? 'bg-[#C4F135]/15 border-[#C4F135]/55 text-[#C4F135]'
+                      : 'bg-white/[0.04] border-white/[0.08] text-white/75 hover:text-white hover:bg-white/[0.08]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Subtle Bottom Guest Mode Action (K13, K14) */}
         <div className="w-full pt-1 border-t border-white/10">
           <button
@@ -216,9 +254,9 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
               triggerHaptic(8);
               onContinueGuest();
             }}
-            className="w-full min-h-[44px] h-11 px-4 rounded-2xl text-white/75 hover:text-white hover:bg-white/[0.06] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D]"
+            className="w-full min-h-[44px] h-11 px-4 rounded-2xl text-white/80 hover:text-white hover:bg-white/[0.06] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4F135]"
           >
-            <UserRound className="w-4 h-4 text-[#B8F21D] shrink-0" aria-hidden="true" />
+            <UserRound className="w-4 h-4 text-[#C4F135] shrink-0" aria-hidden="true" />
             <span>Continue as Guest</span>
           </button>
         </div>

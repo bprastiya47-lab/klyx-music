@@ -5,6 +5,8 @@ import {
   Maximize2,
   Mic,
   Pause,
+  Pin,
+  PinOff,
   Play,
   SkipBack,
   SkipForward,
@@ -73,6 +75,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragOriginRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [webPos, setWebPos] = useState<{ x: number; y: number } | null>(null);
+  const [alwaysOnTop, setAlwaysOnTop] = useState(true);
 
   const snapshot = mode === 'electron-window' ? electronSnapshot : storeSnapshot;
 
@@ -123,6 +126,16 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
       return;
     }
     onFocusMain?.();
+  };
+
+  const handleToggleAlwaysOnTop = () => {
+    const next = !alwaysOnTop;
+    setAlwaysOnTop(next);
+    if (mode === 'electron-window') {
+      void window.taktDesktop?.setMiniWidgetAlwaysOnTop?.(next);
+    } else {
+      void window.taktDesktop?.setAlwaysOnTop?.(next);
+    }
   };
 
   const handleDragPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -218,6 +231,20 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
             <span>ReFourX Mini</span>
           </div>
           <div className="rfx-no-drag flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleToggleAlwaysOnTop}
+              className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
+                alwaysOnTop
+                  ? 'text-[#C4F135] hover:bg-white/10'
+                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+              }`}
+              title={alwaysOnTop ? 'Selalu di Atas Aktif (Klik untuk lepas)' : 'Sematkan Selalu di Atas'}
+              aria-label={alwaysOnTop ? 'Lepas Selalu di Atas' : 'Sematkan Selalu di Atas'}
+              aria-pressed={alwaysOnTop}
+            >
+              {alwaysOnTop ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
+            </button>
             <button
               type="button"
               onClick={handleFocusMain}

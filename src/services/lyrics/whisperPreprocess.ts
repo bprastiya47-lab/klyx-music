@@ -214,6 +214,101 @@ export function sliceAudioIntoChunks(
   return chunks;
 }
 
+export interface VadSegment {
+  startSec: number;
+  endSec: number;
+  avgRms: number;
+}
+
+/**
+ * Lightweight energy-based Voice Activity Detection (VAD) on 16 kHz mono PCM.
+ * Identifies active vocal/speech regions so silent intros and instrumental interludes
+ * are skipped before Whisper inference, dramatically reducing hallucinations.
+ */
+export function detectVoiceActivitySegments(
+  pcm16k: Float32Array,
+  sampleRate = 16000,
+  opts?: {
+    frameMs?: number;
+    rmsThreshold?: number;
+    minSpeechSec?: number;
+    mergeGapSec?: number;
+  }
+): VadSegment[] {
+  if (pcm16k.length === 0 || sampleRate <= 0) return [];
+  const frameSamples = Math.max(160, Math.round((sampleRate * (opts?.frameMs ?? 50)) / 1000));
+  const frameCount = Math.floor(pcm16k.length / frameSamples);
+  if (frameCount === 0) return [];
+
+  const frameRms = new Float32Array(frameCount);
+  let maxRms = 0;
+  for (let f = 0; f < frameCount; f++) {
+    let sumSq = 0;
+    const base = f * frameSamples;
+    for (let i = 0; i < frameSamples; i++) {
+      const s = pcm16k[base + i];
+      sumSq += s * s;
+    }
+    const r = Math.sqrt(sumSq / frameSamples);
+    frameRms[f] = r;
+    if (r > maxRms) maxRms = r;
+  }
+
+  const threshold = opts?.rmsThreshold ?? Math.max(0.012, maxRms * 0.12);
+  if (maxRms < threshold) return [];
+
+  const frameSec = frameSamples / sampleRate;
+  const minSpeechSec = opts?.minSpeechSec ?? 0.25;
+  const mergeGapSec = opts?.mergeGapSec ?? 0.6;
+  const raw: VadSegment[] = [];
+
+  let activeStart = -1;
+  let rmsAcc = 0;
+  let rmsCnt = 0;
+
+  for (let f = 0; f < frameCount; f++) {
+    if (frameRms[f] >= threshold) {
+      if (activeStart < 0) {
+        activeStart = f;
+        rmsAcc = 0;
+        rmsCnt = 0;
+      }
+      rmsAcc += frameRms[f];
+      rmsCnt++;
+    } else if (activeStart >= 0) {
+      const startSec = Number((activeStart * frameSec).toFixed(3));
+      const endSec = Number((f * frameSec).toFixed(3));
+      if (endSec - startSec >= minSpeechSec) {
+        raw.push({ startSec, endSec, avgRms: Number((rmsAcc / Math.max(1, rmsCnt)).toFixed(4)) });
+      }
+      activeStart = -1;
+    }
+  }
+  if (activeStart >= 0) {
+    const startSec = Number((activeStart * frameSec).toFixed(3));
+    const endSec = Number((frameCount * frameSec).toFixed(3));
+    if (endSec - startSec >= minSpeechSec) {
+      raw.push({ startSec, endSec, avgRms: Number((rmsAcc / Math.max(1, rmsCnt)).toFixed(4)) });
+    }
+  }
+
+  const merged: VadSegment[] = [];
+  for (const seg of raw) {
+    const prev = merged[merged.length - 1];
+    if (prev && seg.startSec - prev.endSec <= mergeGapSec) {
+      prev.endSec = seg.endSec;
+      prev.avgRms = Number(((prev.avgRms + seg.avgRms) * 0.5).toFixed(4));
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+  return merged;
+}
+
+export function isChunkSilentVad(pcm16k: Float32Array, sampleRate = 16000): boolean {
+  return detectVoiceActivitySegments(pcm16k, sampleRate).length === 0;
+}
+
 const HALLUCINATION_PATTERNS: readonly RegExp[] = [
   /terima kasih (telah|sudah) menonton/i,
   /jangan lupa (like|subscribe|komen)/i,

@@ -26,6 +26,10 @@ const JAVA_SOURCES = [
   'RadioFilter.java',
   'RadioExtender.java',
   'UriSecurityValidator.java',
+  'OfflineCachePolicy.java',
+  'OfflineStorageManager.java',
+  'AudioDspBridge.java',
+  'DeviceAudioMonitor.java',
   'TaktPlaybackStore.java',
   'TaktPlaybackService.java',
   'TaktPlayerPlugin.java',
@@ -34,6 +38,10 @@ const JAVA_SOURCES = [
   'TaktVaultPlugin.java',
   'TaktBoostMapper.java',
   'ReFourXVoiceService.java',
+  'ReFourXMediaLibraryService.java',
+  'ReFourXQuickTileService.java',
+  'ReFourXFloatingIslandService.java',
+  'ReFourXLockscreenLyricsActivity.java',
 ];
 
 const JAVA_UNIT_TESTS = [
@@ -77,6 +85,11 @@ const WIDGET_XML_FILES = [
   'widget_refourx_quick_mood_info.xml',
 ];
 
+const EXTRA_XML_FILES = [
+  'shortcuts.xml',
+  'automotive_app_desc.xml',
+];
+
 const REQUIRED_PERMISSIONS = [
   'android.permission.INTERNET',
   'android.permission.CAMERA',
@@ -89,6 +102,7 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.WAKE_LOCK',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+  'android.permission.SYSTEM_ALERT_WINDOW',
 ];
 
 // Media3 1.4.1 targets compileSdk 34 (matching Capacitor 6 / AGP 8.2.1)
@@ -102,6 +116,7 @@ const GOOGLEID_VERSION = '1.1.1';
 const TAKT_GRADLE_MARKER = '// TAKT_MEDIA3_PATCH_V4';
 const TAKT_DESUGAR_MARKER = '// TAKT_DESUGAR_V3';
 const TAKT_SIGNING_MARKER = '// TAKT_SIGNING_CONFIG_V1';
+const TAKT_ABI_SPLITS_MARKER = '// TAKT_ABI_SPLITS_V1';
 const TAKT_JITPACK_MARKER = 'https://jitpack.io';
 const TAKT_SERVICE_MARKER = 'android:name=".TaktPlaybackService"';
 const TAKT_CHANNEL_STRING_MARKER = 'name="takt_channel_name"';
@@ -174,6 +189,24 @@ export function patchBuildGradleContent(content) {
     implementation "androidx.credentials:credentials-play-services-auth:${CREDENTIALS_VERSION}"
     implementation "com.google.android.libraries.identity.googleid:googleid:${GOOGLEID_VERSION}"`
     );
+  }
+
+  if (!next.includes(TAKT_ABI_SPLITS_MARKER)) {
+    const buildTypesAnchor = 'buildTypes {';
+    if (!next.includes(buildTypesAnchor)) {
+      throw new Error(`Anchor "${buildTypesAnchor}" not found in android/app/build.gradle`);
+    }
+    const abiSplitsBlock = `${TAKT_ABI_SPLITS_MARKER}
+    splits {
+        abi {
+            enable true
+            reset()
+            include "arm64-v8a", "armeabi-v7a"
+            universalApk true
+        }
+    }
+    ${buildTypesAnchor}`;
+    next = next.replace(buildTypesAnchor, abiSplitsBlock);
   }
 
   if (!next.includes(TAKT_SIGNING_MARKER)) {
@@ -312,6 +345,90 @@ export function patchManifestContent(content) {
     next = next.replace(appCloseAnchor, `${voiceServiceDecl}${appCloseAnchor}`);
   }
 
+  // Register Android Auto MediaLibraryService + Automotive descriptor metadata
+  if (!next.includes('com.google.android.gms.car.application')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const autoMeta = `        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+    `;
+    next = next.replace(appCloseAnchor, `${autoMeta}${appCloseAnchor}`);
+  }
+
+  if (!next.includes('android:name=".ReFourXMediaLibraryService"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const autoServiceDecl = `        <service
+            android:name=".ReFourXMediaLibraryService"
+            android:enabled="true"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+    `;
+    next = next.replace(appCloseAnchor, `${autoServiceDecl}${appCloseAnchor}`);
+  }
+
+  // Register Quick Settings Tile Service (Play/Pause shade tile)
+  if (!next.includes('android:name=".ReFourXQuickTileService"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const tileServiceDecl = `        <service
+            android:name=".ReFourXQuickTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_takt"
+            android:label="ReFourX"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+    `;
+    next = next.replace(appCloseAnchor, `${tileServiceDecl}${appCloseAnchor}`);
+  }
+
+  // Register Opt-in Floating Dynamic Island Overlay Service
+  if (!next.includes('android:name=".ReFourXFloatingIslandService"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const islandServiceDecl = `        <service
+            android:name=".ReFourXFloatingIslandService"
+            android:enabled="true"
+            android:exported="false" />
+    `;
+    next = next.replace(appCloseAnchor, `${islandServiceDecl}${appCloseAnchor}`);
+  }
+
+  // Register Opt-in Lockscreen Synced Lyrics Activity (Android 8.1+ showWhenLocked)
+  if (!next.includes('android:name=".ReFourXLockscreenLyricsActivity"')) {
+    const appCloseAnchor = '</application>';
+    if (!next.includes(appCloseAnchor)) {
+      throw new Error(`Anchor "${appCloseAnchor}" not found in AndroidManifest.xml`);
+    }
+    const lockscreenLyricsActivityDecl = `        <activity
+            android:name=".ReFourXLockscreenLyricsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    `;
+    next = next.replace(appCloseAnchor, `${lockscreenLyricsActivityDecl}${appCloseAnchor}`);
+  }
+
   // Register 3 ReFourX Home-Screen AppWidgetProviders (strictly event-driven, updatePeriodMillis=0)
   if (!next.includes('android:name=".widgets.ReFourXPlayerWidget"')) {
     const appCloseAnchor = '</application>';
@@ -413,6 +530,43 @@ export function patchManifestContent(content) {
     }
   }
 
+  // Enable Picture-in-Picture (PiP) support on MainActivity
+  const mainActivityTagMatch = next.match(/<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>/);
+  if (mainActivityTagMatch) {
+    let actTag = mainActivityTagMatch[0];
+    actTag = enforceAttr(actTag, 'android:supportsPictureInPicture', 'true');
+    next = next.replace(mainActivityTagMatch[0], actTag);
+  }
+
+  // Register Android App Shortcuts & safe audio/* ACTION_VIEW / ACTION_SEND intent-filters on MainActivity
+  if (!next.includes('android.app.shortcuts') && next.includes('</activity>')) {
+    next = next.replace(
+      '</activity>',
+      `            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>`
+    );
+  }
+  if (!next.includes('android:mimeType="audio/*"') && next.includes('</activity>')) {
+    next = next.replace(
+      '</activity>',
+      `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>`
+    );
+  }
+
   return next;
 }
 
@@ -446,6 +600,12 @@ export function patchStringsXmlContent(content) {
     ['widget_refourx_player_desc', 'Kontrol pemutar ReFourX dengan tombol pintas Mic X'],
     ['widget_refourx_lyrics_desc', 'Lirik sinkron real-time dan aura warna album ReFourX'],
     ['widget_refourx_quick_mood_desc', 'Akses cepat Lagu Favorit, Mix Santai, Mode Fokus, dan Bot X'],
+    ['shortcut_search_short', 'Cari Lagu'],
+    ['shortcut_search_long', 'Cari Lagu di ReFourX'],
+    ['shortcut_offline_short', 'Offline Deck'],
+    ['shortcut_offline_long', 'Buka Koleksi Offline'],
+    ['shortcut_voice_short', 'Hai X'],
+    ['shortcut_voice_long', 'Panggil Asisten Suara X'],
   ];
   for (const [key, val] of widgetStrings) {
     if (!next.includes(`name="${key}"`)) {
@@ -530,7 +690,12 @@ function runCheck() {
       fail(`Missing Android drawable resource: ${iconPath}`);
     }
   }
-  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml', ...WIDGET_XML_FILES]) {
+  for (const xmlFile of [
+    'network_security_config.xml',
+    'data_extraction_rules.xml',
+    ...WIDGET_XML_FILES,
+    ...EXTRA_XML_FILES,
+  ]) {
     const xp = path.join(NATIVE_DIR, 'res', 'xml', xmlFile);
     if (!fs.existsSync(xp)) {
       fail(`Missing Android XML resource: ${xp}`);
@@ -558,6 +723,9 @@ function runCheck() {
     if (!onceGradle.includes(dep)) {
       fail(`patchBuildGradleContent did not inject native Google Sign-In dependency: ${dep}`);
     }
+  }
+  if (!onceGradle.includes('include "arm64-v8a", "armeabi-v7a"') || !onceGradle.includes('universalApk true')) {
+    fail('patchBuildGradleContent did not inject ABI split APK configuration');
   }
 
   const sampleManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:label="TAKT">\n        <activity android:name=".MainActivity">\n        </activity>\n    </application>\n</manifest>\n`;
@@ -590,6 +758,15 @@ function runCheck() {
   }
   if (!onceManifest.includes('android:name="android.hardware.camera" android:required="false"')) {
     fail('patchManifestContent did not inject optional camera uses-feature tag');
+  }
+  if (
+    !onceManifest.includes('android:name=".ReFourXMediaLibraryService"') ||
+    !onceManifest.includes('android:name=".ReFourXQuickTileService"') ||
+    !onceManifest.includes('android:name=".ReFourXFloatingIslandService"') ||
+    !onceManifest.includes('android:supportsPictureInPicture="true"') ||
+    !onceManifest.includes('android.app.shortcuts')
+  ) {
+    fail('patchManifestContent did not register Android Auto, Quick Tile, Floating Island, PiP, and App Shortcuts');
   }
 
   const sampleStrings = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">TAKT</string>\n</resources>\n`;
@@ -700,7 +877,12 @@ function runPatch() {
 
   const xmlDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'xml');
   fs.mkdirSync(xmlDstDir, { recursive: true });
-  for (const xmlFile of ['network_security_config.xml', 'data_extraction_rules.xml', ...WIDGET_XML_FILES]) {
+  for (const xmlFile of [
+    'network_security_config.xml',
+    'data_extraction_rules.xml',
+    ...WIDGET_XML_FILES,
+    ...EXTRA_XML_FILES,
+  ]) {
     fs.copyFileSync(
       path.join(NATIVE_DIR, 'res', 'xml', xmlFile),
       path.join(xmlDstDir, xmlFile)

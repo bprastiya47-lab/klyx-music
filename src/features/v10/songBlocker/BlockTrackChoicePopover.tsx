@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ban, Disc3, ShieldBan, UserX } from 'lucide-react';
+import { Ban, Clock, Disc3, Radio, ShieldBan, UserX } from 'lucide-react';
 import type { Track } from '../../../types/music';
 import type { BlockMode } from './blockerEngine';
 
@@ -10,14 +10,18 @@ interface BlockTrackChoiceMenuProps {
 }
 
 /**
- * Quick 3-mode choice list rendered inside TrackContextMenu & DynamicIslandPlayer
- * when the user taps "Blokir Lagu".
+ * Quick mode choice list rendered inside TrackContextMenu & DynamicIslandPlayer
+ * when the user taps "Blokir Lagu" (including 30-day Snooze & Channel block).
  */
 export const BlockTrackChoiceMenu: React.FC<BlockTrackChoiceMenuProps> = ({
   track,
   onSelectMode,
   onCancel,
 }) => {
+  const channelName = (track.channelName || '').trim();
+  const showChannelOption =
+    channelName.length > 0 && channelName.toLowerCase() !== track.artist.trim().toLowerCase();
+
   return (
     <div className="p-3.5 space-y-2.5" role="group" aria-label={`Pilih mode blokir ${track.title}`}>
       <div className="flex items-center justify-between gap-2 px-1">
@@ -39,6 +43,20 @@ export const BlockTrackChoiceMenu: React.FC<BlockTrackChoiceMenuProps> = ({
       </div>
 
       <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={() => onSelectMode('snooze_30d')}
+          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-amber-400/[0.1] hover:bg-amber-400/[0.18] border border-amber-300/30 text-left flex items-center gap-3 transition-colors cursor-pointer"
+        >
+          <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-amber-100">Snooze Lagu 30 Hari</p>
+            <p className="text-[11px] text-amber-200/75 mt-0.5">
+              Istirahatkan lagu ini sementara selama 30 hari dari antrean &amp; pencarian
+            </p>
+          </div>
+        </button>
+
         <button
           type="button"
           onClick={() => onSelectMode('track_and_duplicates')}
@@ -68,6 +86,24 @@ export const BlockTrackChoiceMenu: React.FC<BlockTrackChoiceMenuProps> = ({
             </p>
           </div>
         </button>
+
+        {showChannelOption && (
+          <button
+            type="button"
+            onClick={() => onSelectMode('channel')}
+            className="w-full min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-left flex items-center gap-3 transition-colors cursor-pointer"
+          >
+            <Radio className="w-4 h-4 text-[#A1A8A3] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-[#F4F7F4] truncate">
+                Blokir Kanal ({channelName})
+              </p>
+              <p className="text-[11px] text-[#A1A8A3] mt-0.5">
+                Lewati semua unggahan dari kanal ini di pencarian &amp; antrean otomatis
+              </p>
+            </div>
+          </button>
+        )}
 
         <button
           type="button"

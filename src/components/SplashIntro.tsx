@@ -12,9 +12,9 @@ import {
 import { startKlyxIntroChime, type KlyxIntroChimeHandle } from '../audio/klyxChime';
 import { triggerHaptic } from '../utils/appPreferences';
 import {
+  REFOURX_ACCENT_HEX,
   REFOURX_OBSIDIAN_HEX,
-  ReFourXGlyphX,
-  ReFourXWordmarkPrefix,
+  ReFourXMark,
 } from './KlyxLogo';
 
 interface SplashIntroProps {
@@ -28,7 +28,7 @@ function clamp01(v: number): number {
 }
 
 /**
- * Exact cubic-bezier(0.22, 1, 0.36, 1) ease-out curve for crisp kinetic brand motion.
+ * Exact cubic-bezier(0.22, 1, 0.36, 1) architectural ease-out curve.
  */
 function cubicBezierEaseOut(t: number): number {
   const x = clamp01(t);
@@ -47,15 +47,19 @@ function cubicBezierEaseOut(t: number): number {
 }
 
 /**
- * ReFourX 60fps Anti-Stuck Kinetic Splash Intro (~1.4s):
- * - Persistent top-level overlay: never unmounts/restarts when authState settles.
- * - Tracks wall-clock time (`Date.now() - startWallMs`) alongside rAF + hard failsafe
- *   timeout (`totalMs + 250ms`) so throttled tabs/WebViews can never freeze on the intro.
- * - Tap/click anywhere to skip smoothly after 250ms.
+ * ReFourX v13 Vertical Cinematic Splash Intro (Sculptural Folded-Ribbon X):
+ * - Full-screen matte obsidian (#0B0F0C) with an ultra-subtle radial ambient spotlight behind the emblem.
+ * - Phase 1 (0%–38%): Left & right titanium wings glide & unfold + emblem scales 0.86 -> 1.0 while the
+ *   interlocking central ribbon knot locks into (120,120).
+ * - Phase 2 (35%–72%): Razor-sharp electric lime (#C4F135) bevel gleam sweeps across all 4 inner cavities;
+ *   directly beneath the emblem, unified wordmark "ReFourX" rises gently with tightening letter-spacing
+ *   (-0.03em) accompanied by an ultra-thin electric lime accent line expanding from center.
+ * - Phase 3 (72%–100%): Brief calm settle then smooth opacity crossfade into the app.
+ * - App Mode: 1350ms | Cinematic / Replay: 2400ms | Reduced Motion: 500ms | 1-tap skip + anti-stuck failsafe.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
-  mode = 'full',
+  mode = 'short',
   onComplete,
 }) => {
   const completedRef = useRef(false);
@@ -86,10 +90,13 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       return;
     }
 
+    const totalMs = INTRO_DURATION_MS[mode];
+
     let chimeHandle: KlyxIntroChimeHandle | null = null;
     if (mode === 'full' || mode === 'short') {
       chimeHandle = startKlyxIntroChime({
-        chordDelayMs: mode === 'short' ? 260 : 380,
+        lockDelayMs: Math.round(totalMs * 0.14),
+        chordDelayMs: Math.round(totalMs * 0.36),
       });
       chimeRef.current = chimeHandle;
       if (chimeHandle.blocked) {
@@ -107,7 +114,6 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     window.addEventListener('pointerdown', handleFirstInteraction, { once: true, passive: true });
     window.addEventListener('keydown', handleFirstInteraction, { once: true, passive: true });
 
-    const totalMs = INTRO_DURATION_MS[mode];
     startWallMsRef.current = Date.now();
     startPerfMsRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
     setElapsedMs(0);
@@ -123,10 +129,10 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       );
       setElapsedMs(dt);
 
-      const revealAt = mode === 'full' ? 380 : mode === 'short' ? 260 : -1;
+      const revealAt = mode === 'reduced' ? -1 : Math.round(totalMs * 0.36);
       if (revealAt > 0 && !hapticFiredRef.current && dt >= revealAt) {
         hapticFiredRef.current = true;
-        triggerHaptic(8);
+        triggerHaptic(7);
       }
 
       if (dt >= totalMs) {
@@ -165,12 +171,14 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
 
   const phase = computeIntroPhase(elapsedMs, mode);
   const duration = INTRO_DURATION_MS[mode];
+  const progress = duration > 0 ? clamp01(elapsedMs / duration) : 1;
+  const isReduced = mode === 'reduced';
 
-  // Smooth crossfade out during final 220ms (full) / 190ms (short) / 180ms (reduced)
-  const fadeWindowMs = mode === 'full' ? 220 : mode === 'short' ? 190 : 180;
+  // Phase 3 (72%–100%): Calm settle then smooth opacity crossfade into the app
+  const fadeStartRatio = isReduced ? 0.56 : 0.82;
   const fadeOut =
-    elapsedMs > duration - fadeWindowMs
-      ? clamp01((duration - elapsedMs) / fadeWindowMs)
+    progress > fadeStartRatio
+      ? clamp01((1 - progress) / (1 - fadeStartRatio))
       : 1;
 
   const handleSkip = () => {
@@ -181,7 +189,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       startPerfMsRef.current,
       typeof performance !== 'undefined' ? performance.now() : undefined
     );
-    if (!canSkipIntro(dt) && mode !== 'reduced') return;
+    if (!canSkipIntro(dt) && !isReduced) return;
     completedRef.current = true;
     onCompleteRef.current();
   };
@@ -196,28 +204,33 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     }
   };
 
-  const phase1End = mode === 'short' ? 260 : 380;
-  const phase2End = mode === 'short' ? 760 : 1040;
-  const phase2Span = phase2End - phase1End;
+  // Phase 1 (0%–38%): Folded wings glide & unfold + emblem scales smoothly 0.86 -> 1.0 + central knot locks
+  const phase1Raw = isReduced ? 1 : clamp01(progress / 0.38);
+  const unfoldT = isReduced ? 1 : cubicBezierEaseOut(phase1Raw);
+  const knotT = isReduced ? 1 : cubicBezierEaseOut(clamp01((progress - 0.06) / 0.32));
+  const emblemScale = isReduced ? 1 : 0.86 + 0.14 * unfoldT;
+  const emblemOpacity = isReduced ? 1 : clamp01(progress / 0.14);
 
-  const xLandT = mode === 'reduced' ? 1 : cubicBezierEaseOut(elapsedMs / phase1End);
-  const xScale = mode === 'reduced' ? 1 : 1.06 - 0.06 * xLandT;
-  // Stay visible at opacity 1 from Frame 0 to hand off seamlessly from #refourx-boot-splash with zero black blink
-  const xOpacity = 1;
+  // Phase 2 (35%–72%): Electric lime bevel gleam + vertical wordmark reveal + ultra-thin lime accent line
+  const phase2Raw = isReduced ? 1 : clamp01((progress - 0.35) / 0.37);
+  const revealT = isReduced ? 1 : cubicBezierEaseOut(phase2Raw);
+  const gleamT = isReduced ? 0 : phase2Raw;
 
-  const revealT =
-    mode === 'reduced' ? 1 : cubicBezierEaseOut((elapsedMs - phase1End) / phase2Span);
-
-  const xTranslateX = mode === 'reduced' ? 0 : -72 * (1 - revealT);
-  const maskLeftPct = mode === 'reduced' ? 0 : Math.max(0, (1 - revealT) * 100);
-  const prefixTranslateX = mode === 'reduced' ? 0 : 28 * (1 - revealT);
-  const prefixOpacity = mode === 'reduced' ? 1 : clamp01(revealT * 1.65);
+  const wordmarkTranslateY = isReduced ? 0 : (1 - revealT) * 14;
+  const wordmarkOpacity = isReduced ? 1 : clamp01(revealT * 1.35);
+  const wordmarkTrackingEm = isReduced ? -0.03 : 0.12 - 0.15 * revealT;
+  const accentLineScaleX = isReduced
+    ? 1
+    : cubicBezierEaseOut(clamp01((progress - 0.44) / 0.28));
+  const spotlightOpacity = isReduced ? 0.55 : 0.25 + unfoldT * 0.45;
 
   return (
     <div
       data-testid="refourx-splash-intro"
       data-intro-phase={phase}
+      data-intro-layout="vertical-cinematic"
       data-app-version={APP_VERSION}
+      data-brand-concept="sculptural-folded-ribbon-x"
       onClick={handleSkip}
       role="presentation"
       aria-label={BRAND.name}
@@ -226,50 +239,77 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
         backgroundColor: REFOURX_OBSIDIAN_HEX,
         willChange: 'opacity',
       }}
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer"
+      className="fixed inset-0 z-[120] flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer px-6"
     >
-      {/* Hardware-accelerated X -> ReFourX Masked Horizontal Reveal Stage */}
+      {/* Ultra-subtle radial obsidian ambient spotlight behind the emblem */}
       <div
-        className="relative z-10 flex items-center justify-center"
-        style={{ willChange: 'transform, opacity' }}
-      >
-        <div className="relative inline-flex items-center">
-          {/* Masked horizontal reveal container for "ReFour" emerging from behind X */}
-          <div
-            data-testid="refourx-intro-prefix"
-            style={{
-              opacity: prefixOpacity,
-              clipPath: `inset(0 0 0 ${maskLeftPct.toFixed(2)}%)`,
-              transform: `translate3d(${prefixTranslateX.toFixed(2)}px, 0, 0)`,
-              willChange: 'transform, opacity, clip-path',
-            }}
-            className="flex items-center pr-0.5 overflow-hidden"
-          >
-            <ReFourXWordmarkPrefix height={48} />
-          </div>
+        aria-hidden="true"
+        style={{
+          opacity: spotlightOpacity,
+          background:
+            'radial-gradient(circle at 50% 44%, rgba(196, 241, 53, 0.048) 0%, rgba(42, 50, 45, 0.18) 24%, rgba(11, 15, 12, 0) 62%)',
+          willChange: 'opacity',
+        }}
+        className="pointer-events-none absolute inset-0"
+      />
 
-          {/* Minimal Geometric X — appears dead-center first, then glides right */}
-          <div
-            data-testid="refourx-intro-x-glyph"
-            style={{
-              opacity: xOpacity,
-              transform: `translate3d(${xTranslateX.toFixed(2)}px, 0, 0) scale(${xScale.toFixed(4)})`,
-              willChange: 'transform, opacity',
-            }}
-            className="relative z-10 flex items-center"
-          >
-            <ReFourXGlyphX height={48} />
-          </div>
+      {/* Vertical Cinematic Composition: Large Emblem Top-Center -> ReFourX Wordmark -> Ultra-Thin Lime Line */}
+      <div className="relative z-10 flex flex-col items-center justify-center">
+        {/* Large Sculptural Folded-Ribbon X Emblem (140px desktop / 132px compact viewport) */}
+        <div
+          data-testid="refourx-intro-x-glyph"
+          style={{
+            opacity: emblemOpacity,
+            transform: `scale(${emblemScale.toFixed(4)})`,
+            willChange: 'transform, opacity',
+          }}
+          className="relative flex items-center justify-center w-[132px] h-[132px] sm:w-[144px] sm:h-[144px]"
+        >
+          <ReFourXMark
+            size={144}
+            withTile={false}
+            unfoldProgress={unfoldT}
+            knotProgress={knotT}
+            gleamProgress={gleamT}
+            className="w-full h-full"
+          />
         </div>
+
+        {/* Unified bold geometric grotesque "ReFourX" wordmark rising cleanly beneath the emblem */}
+        <div
+          data-testid="refourx-intro-wordmark"
+          style={{
+            opacity: wordmarkOpacity,
+            transform: `translate3d(0, ${wordmarkTranslateY.toFixed(2)}px, 0)`,
+            letterSpacing: `${wordmarkTrackingEm.toFixed(4)}em`,
+            willChange: 'transform, opacity',
+          }}
+          className="mt-7 font-display font-bold text-[34px] sm:text-[40px] leading-none text-[#F4F7F4] whitespace-nowrap"
+        >
+          {BRAND.name}
+        </div>
+
+        {/* Ultra-thin electric lime accent line expanding cleanly from center beneath the wordmark */}
+        <div
+          data-testid="refourx-intro-accent-line"
+          aria-hidden="true"
+          style={{
+            backgroundColor: REFOURX_ACCENT_HEX,
+            transform: `scaleX(${accentLineScaleX.toFixed(4)})`,
+            opacity: wordmarkOpacity,
+            willChange: 'transform, opacity',
+          }}
+          className="mt-3.5 h-[1.5px] w-20 origin-center rounded-full"
+        />
       </div>
 
       {/* Subtle non-intrusive audio unlock control when browser autoplay policy blocks sound */}
-      {audioBlocked && mode !== 'reduced' && (
+      {audioBlocked && !isReduced && (
         <button
           type="button"
           onClick={handleTapForSound}
           aria-label="Ketuk untuk suara"
-          className="fixed bottom-[max(24px,env(safe-area-inset-bottom,24px))] left-1/2 -translate-x-1/2 z-20 min-h-[44px] px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F4F7F4] text-xs font-medium inline-flex items-center gap-2 backdrop-blur-md cursor-pointer transition-colors"
+          className="fixed bottom-[max(24px,env(safe-area-inset-bottom,24px))] left-1/2 -translate-x-1/2 z-20 min-h-[44px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#F4F7F4] text-xs font-medium inline-flex items-center gap-2 backdrop-blur-md cursor-pointer transition-colors"
         >
           <Volume2 className="w-3.5 h-3.5 text-[#C4F135]" aria-hidden="true" />
           <span>Ketuk untuk suara</span>

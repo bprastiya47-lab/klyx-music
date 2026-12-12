@@ -1,19 +1,29 @@
 package __TAKT_PACKAGE__;
 
 import android.Manifest;
+import android.app.PictureInPictureParams;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.util.Log;
+import android.util.Rational;
+import android.view.View;
 import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import java.io.File;
@@ -39,6 +49,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TaktPlayerPlugin.class);
         registerPlugin(TaktVaultPlugin.class);
         super.onCreate(savedInstanceState);
+        configureEdgeToEdgeWindowInsets();
 
         // Request Android 13+ notification permission directly inside the app on launch
         // so lock-screen & shade media controls work immediately without manual OS settings.
@@ -173,6 +184,53 @@ public class MainActivity extends BridgeActivity {
         }
 
         handleWidgetIntent(getIntent());
+        handleIncomingAudioIntent(getIntent());
+    }
+
+    private void configureEdgeToEdgeWindowInsets() {
+        try {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+                    Insets bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                });
+                ViewCompat.requestApplyInsets(content);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Edge-to-edge WindowInsets setup skipped", t);
+        }
+    }
+
+    public boolean enterVideoPipMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return false;
+        }
+        try {
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                return false;
+            }
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(16, 9))
+                .build();
+            return enterPictureInPictureMode(params);
+        } catch (Throwable t) {
+            Log.w(TAG, "enterVideoPipMode failed", t);
+            return false;
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        TaktPlayerPlugin.dispatchPipModeChanged(isInPictureInPictureMode);
+        dispatchWebUiLifecycleEvent(
+            isInPictureInPictureMode ? "refourx:android-pip-enter" : "refourx:android-pip-exit"
+        );
     }
 
     @Override
@@ -189,6 +247,52 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         handleWidgetIntent(intent);
+        handleIncomingAudioIntent(intent);
+    }
+
+    private void handleIncomingAudioIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) {
+            return;
+        }
+        try {
+            Uri audioUri = Intent.ACTION_SEND.equals(action)
+                ? (Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+                    : intent.getParcelableExtra(Intent.EXTRA_STREAM))
+                : intent.getData();
+            if (audioUri == null) return;
+            if (!OfflineCachePolicy.isAllowedIncomingAudioUriScheme(audioUri.getScheme())) {
+                return;
+            }
+            String mime = intent.getType();
+            if (mime == null || mime.trim().isEmpty()) {
+                mime = getContentResolver().getType(audioUri);
+            }
+            if (!OfflineCachePolicy.isAllowedIncomingAudioMime(mime)) {
+                return;
+            }
+            String displayName = resolveDisplayName(audioUri);
+            TaktPlayerPlugin.dispatchIncomingAudioFile(audioUri.toString(), mime, displayName);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed handling incoming audio intent", t);
+        }
+    }
+
+    private String resolveDisplayName(Uri uri) {
+        if (uri == null) return "Audio Lokal";
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = cursor.getString(idx);
+                    if (name != null && !name.trim().isEmpty()) return name.trim();
+                }
+            }
+        } catch (Throwable ignored) {}
+        String last = uri.getLastPathSegment();
+        return (last != null && !last.trim().isEmpty()) ? last.trim() : "Audio Lokal";
     }
 
     private void handleWidgetIntent(Intent intent) {
@@ -223,7 +327,9 @@ public class MainActivity extends BridgeActivity {
             || "ACTION_NEXT".equals(action)
             || "ACTION_LIKE".equals(action)
             || "ACTION_SUMMON_X".equals(action)
-            || "ACTION_PLAY_MOOD".equals(action);
+            || "ACTION_PLAY_MOOD".equals(action)
+            || "ACTION_SEARCH".equals(action)
+            || "ACTION_OFFLINE".equals(action);
     }
 
     private static boolean isWidgetDeepLink(Uri uri) {
@@ -273,9 +379,9 @@ public class MainActivity extends BridgeActivity {
             Intent sendIntent = new Intent(Intent.ACTION_SEND);
             sendIntent.setType(safeMime);
             sendIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
-            sendIntent.setClipData(ClipData.newRawUri(chooserTitle != null ? chooserTitle : "KLYX Media", contentUri));
+            sendIntent.setClipData(ClipData.newRawUri(chooserTitle != null ? chooserTitle : "ReFourX Media", contentUri));
             sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(sendIntent, chooserTitle != null ? chooserTitle : "Bagikan Media KLYX");
+            Intent chooser = Intent.createChooser(sendIntent, chooserTitle != null ? chooserTitle : "Bagikan Media ReFourX");
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(chooser);
             return true;
@@ -384,6 +490,36 @@ public class MainActivity extends BridgeActivity {
                 Log.w(TAG, "Failed requesting voice standby permissions", t);
             }
         });
+    }
+
+    private void dispatchWebUiLifecycleEvent(String eventName) {
+        try {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                final WebView wv = this.bridge.getWebView();
+                final String script = "window.dispatchEvent(new CustomEvent('" + eventName + "'));";
+                runOnUiThread(() -> {
+                    try {
+                        wv.evaluateJavascript(script, null);
+                    } catch (Throwable ignored) {}
+                });
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed dispatching WebView UI lifecycle event: " + eventName, t);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        ReFourXVoiceService.setAppForeground(false);
+        dispatchWebUiLifecycleEvent("refourx:android-ui-pause");
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        ReFourXVoiceService.setAppForeground(true);
+        dispatchWebUiLifecycleEvent("refourx:android-ui-resume");
     }
 
     @Override

@@ -115,7 +115,10 @@ public class TaktPlayerPlugin extends Plugin {
             if (foregroundActive && controller != null) {
                 emitSnapshot();
                 if (controller.isPlaying() || controller.getPlaybackState() == Player.STATE_BUFFERING) {
-                    mainHandler.postDelayed(this, SNAPSHOT_INTERVAL_MS);
+                    long interval = TaktPlaybackService.isScreenOff()
+                        ? TaktPlaybackService.SNAPSHOT_INTERVAL_SCREEN_OFF_MS
+                        : SNAPSHOT_INTERVAL_MS;
+                    mainHandler.postDelayed(this, interval);
                 }
             }
         }
@@ -203,6 +206,43 @@ public class TaktPlayerPlugin extends Plugin {
         payload.put("isFinal", isFinal);
         payload.put("timestamp", System.currentTimeMillis());
         plugin.emitOrBufferEvent("nativeVoicePartial", payload);
+    }
+
+    public static void dispatchAudioOutputDeviceChanged(@NonNull DeviceAudioMonitor.OutputDeviceSnapshot snap) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("type", snap.type);
+        payload.put("productName", snap.productName);
+        payload.put("isUsbDac", snap.isUsbDac);
+        payload.put("supportsDirectHiRes", snap.supportsDirectHiRes);
+        payload.put("maxSampleRateHz", snap.maxSampleRateHz);
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("audioOutputDeviceChanged", payload);
+    }
+
+    public static void dispatchIncomingAudioFile(
+        @NonNull String uri,
+        @Nullable String mimeType,
+        @Nullable String displayName
+    ) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("uri", uri);
+        payload.put("mimeType", mimeType != null ? mimeType : "audio/*");
+        payload.put("displayName", displayName != null ? displayName : "Audio Lokal");
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("incomingAudioFile", payload);
+    }
+
+    public static void dispatchPipModeChanged(boolean isInPip) {
+        TaktPlayerPlugin plugin = activeInstance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("isInPip", isInPip);
+        payload.put("timestamp", System.currentTimeMillis());
+        plugin.emitOrBufferEvent("pipModeChanged", payload);
     }
 
     @Override
@@ -375,7 +415,10 @@ public class TaktPlayerPlugin extends Plugin {
     private void scheduleSnapshotTick() {
         mainHandler.removeCallbacks(snapshotTicker);
         if (foregroundActive) {
-            mainHandler.postDelayed(snapshotTicker, SNAPSHOT_INTERVAL_MS);
+            long interval = TaktPlaybackService.isScreenOff()
+                ? TaktPlaybackService.SNAPSHOT_INTERVAL_SCREEN_OFF_MS
+                : SNAPSHOT_INTERVAL_MS;
+            mainHandler.postDelayed(snapshotTicker, interval);
         }
     }
 
@@ -1022,8 +1065,9 @@ public class TaktPlayerPlugin extends Plugin {
         try {
             JSArray bandsArr = call.getArray("bands");
             if (bandsArr != null && TaktPlaybackService.instance != null) {
-                float[] bands = new float[5];
-                for (int i = 0; i < 5; i++) {
+                int len = bandsArr.length() >= 10 ? 10 : 5;
+                float[] bands = new float[len];
+                for (int i = 0; i < len; i++) {
                     bands[i] = (float) bandsArr.optDouble(i, 0.0);
                 }
                 TaktPlaybackService.instance.applyEqBands(bands);
@@ -1032,6 +1076,53 @@ public class TaktPlayerPlugin extends Plugin {
         } catch (Throwable t) {
             Log.e(TAG, "setEq failed", t);
             call.reject("SET_EQ_FAILED", t.getMessage() != null ? t.getMessage() : "setEq failed");
+        }
+    }
+
+    @PluginMethod
+    public void setUsbDacBitPerfect(PluginCall call) {
+        try {
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            if (svc != null) {
+                svc.setUsbDacBitPerfect(enabled);
+            }
+            JSObject out = new JSObject();
+            out.put("enabled", svc != null ? svc.isUsbDacBitPerfectEnabled() : enabled);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "setUsbDacBitPerfect failed", t);
+            call.reject("USB_DAC_FAILED", t.getMessage() != null ? t.getMessage() : "setUsbDacBitPerfect failed");
+        }
+    }
+
+    @PluginMethod
+    public void getAudioOutputDevice(PluginCall call) {
+        try {
+            DeviceAudioMonitor.OutputDeviceSnapshot snap;
+            if (TaktPlaybackService.instance != null) {
+                snap = TaktPlaybackService.instance.getActiveAudioOutputDevice();
+            } else {
+                snap = new DeviceAudioMonitor(getContext()).getActiveOutputDevice();
+            }
+            JSObject out = new JSObject();
+            out.put("type", snap.type);
+            out.put("productName", snap.productName);
+            out.put("isUsbDac", snap.isUsbDac);
+            out.put("supportsDirectHiRes", snap.supportsDirectHiRes);
+            out.put("maxSampleRateHz", snap.maxSampleRateHz);
+            out.put("usbDacBitPerfect", TaktPlaybackService.instance != null && TaktPlaybackService.instance.isUsbDacBitPerfectEnabled());
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "getAudioOutputDevice failed", t);
+            JSObject fallback = new JSObject();
+            fallback.put("type", DeviceAudioMonitor.TYPE_SPEAKER);
+            fallback.put("productName", "Speaker Perangkat");
+            fallback.put("isUsbDac", false);
+            fallback.put("supportsDirectHiRes", false);
+            fallback.put("maxSampleRateHz", 48000);
+            fallback.put("usbDacBitPerfect", false);
+            call.resolve(fallback);
         }
     }
 
@@ -1077,25 +1168,13 @@ public class TaktPlayerPlugin extends Plugin {
                 call.reject("INVALID_FILE_ARGS", "Missing id or base64 data");
                 return;
             }
-            final String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
-            final boolean isStudio = "studio".equalsIgnoreCase(subdir);
             ioExecutor.execute(() -> {
                 try {
-                    File base = isStudio ? getContext().getCacheDir() : getContext().getFilesDir();
-                    File dir = new File(base, isStudio ? "studio" : "offline");
-                    if (!dir.exists() && !dir.mkdirs()) {
-                        call.reject("IO_ERROR", "Failed to create audio directory");
-                        return;
-                    }
-                    byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-                    File target = new File(dir, safeName);
-                    try (FileOutputStream fos = new FileOutputStream(target)) {
-                        fos.write(bytes);
-                        fos.flush();
-                    }
+                    OfflineStorageManager.StoredFileResult saved =
+                        OfflineStorageManager.saveBase64Audio(getContext(), id, base64, subdir, ext);
                     JSObject out = new JSObject();
-                    out.put("uri", Uri.fromFile(target).toString());
-                    out.put("sizeBytes", target.length());
+                    out.put("uri", saved.uri);
+                    out.put("sizeBytes", saved.sizeBytes);
                     call.resolve(out);
                 } catch (Throwable t) {
                     Log.e(TAG, "saveAudioFile failed", t);
@@ -1117,12 +1196,12 @@ public class TaktPlayerPlugin extends Plugin {
                 call.reject("INVALID_ID", "Missing id");
                 return;
             }
-            String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
-            File target = new File(new File(getContext().getFilesDir(), "offline"), safeName);
+            OfflineStorageManager.LookupResult lookup =
+                OfflineStorageManager.lookupOfflineFile(getContext(), id, ext);
             JSObject out = new JSObject();
-            out.put("exists", target.exists() && target.length() > 0);
-            out.put("uri", target.exists() ? Uri.fromFile(target).toString() : JSONObject.NULL);
-            out.put("sizeBytes", target.exists() ? target.length() : 0);
+            out.put("exists", lookup.exists);
+            out.put("uri", lookup.uri != null ? lookup.uri : JSONObject.NULL);
+            out.put("sizeBytes", lookup.sizeBytes);
             call.resolve(out);
         } catch (Throwable t) {
             Log.e(TAG, "getOfflineFileUri failed", t);
@@ -1136,12 +1215,7 @@ public class TaktPlayerPlugin extends Plugin {
             String id = call.getString("id", "");
             String ext = call.getString("ext", "audio");
             if (id != null && !id.trim().isEmpty()) {
-                String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + "." + ext.replaceAll("[^a-zA-Z0-9]", "");
-                File target = new File(new File(getContext().getFilesDir(), "offline"), safeName);
-                if (target.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    target.delete();
-                }
+                OfflineStorageManager.deleteOfflineFile(getContext(), id, ext);
             }
             call.resolve();
         } catch (Throwable t) {
@@ -1164,96 +1238,27 @@ public class TaktPlayerPlugin extends Plugin {
             }
 
             ioExecutor.execute(() -> {
-                File tmpFile = null;
                 try {
-                    String targetUrl = null;
-                    String apiHost = null;
-                    try {
-                        apiHost = java.net.URI.create(TaktStreamResolver.getApiBaseUrl()).getHost();
-                    } catch (Throwable ignored) {}
-                    if (streamUrl != null && UriSecurityValidator.isAllowedHttpsStreamUrl(streamUrl, apiHost)) {
-                        targetUrl = streamUrl;
-                    } else if (videoId != null && !videoId.trim().isEmpty()) {
-                        TaktStreamResolver.ResolvedStream resolved =
-                            TaktStreamResolver.resolve(videoId.trim(), quality, false);
-                        targetUrl = resolved.url;
-                    }
-                    if (targetUrl == null || targetUrl.isEmpty()) {
-                        call.reject("NO_SOURCE", "Sumber audio tidak tersedia untuk diunduh.");
-                        return;
-                    }
-
-                    File dir = new File(getContext().getFilesDir(), "offline");
-                    if (!dir.exists() && !dir.mkdirs()) {
-                        call.reject("IO_ERROR", "Gagal membuat folder penyimpanan offline.");
-                        return;
-                    }
-
-                    String safeName = id.replaceAll("[^a-zA-Z0-9._-]", "_") + ".audio";
-                    File finalFile = new File(dir, safeName);
-                    tmpFile = new File(dir, safeName + ".tmp");
-
-                    okhttp3.Request req = new okhttp3.Request.Builder()
-                        .url(targetUrl)
-                        .header("User-Agent", TaktStreamResolver.USER_AGENT)
-                        .build();
-
-                    okhttp3.OkHttpClient dlClient = TaktStreamResolver.getHttpClient()
-                        .newBuilder()
-                        .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
-                        .build();
-
-                    try (okhttp3.Response resp = dlClient.newCall(req).execute()) {
-                        if (!resp.isSuccessful() || resp.body() == null) {
-                            call.reject("HTTP_" + resp.code(), "Gagal mengunduh audio (HTTP " + resp.code() + ").");
-                            return;
-                        }
-                        String mime = resp.header("Content-Type", "audio/mp4");
-                        long totalBytes = resp.body().contentLength();
-                        long received = 0L;
-                        int lastPct = 10;
-
-                        try (InputStream in = resp.body().byteStream();
-                             FileOutputStream fos = new FileOutputStream(tmpFile)) {
-                            byte[] buf = new byte[16 * 1024];
-                            int n;
-                            while ((n = in.read(buf)) != -1) {
-                                fos.write(buf, 0, n);
-                                received += n;
-                                int pct = totalBytes > 0
-                                    ? Math.min(92, (int) ((received * 80L) / totalBytes) + 12)
-                                    : Math.min(90, 12 + (int) (received / 50_000L));
-                                if (pct >= lastPct + 5) {
-                                    lastPct = pct;
-                                    JSObject prog = new JSObject();
-                                    prog.put("id", id);
-                                    prog.put("progress", pct);
-                                    emitOrBufferEvent("downloadProgress", prog);
-                                }
+                    OfflineStorageManager.StoredFileResult saved =
+                        OfflineStorageManager.downloadOfflineTrack(
+                            getContext(),
+                            id,
+                            videoId,
+                            streamUrl,
+                            quality,
+                            pct -> {
+                                JSObject prog = new JSObject();
+                                prog.put("id", id);
+                                prog.put("progress", pct);
+                                emitOrBufferEvent("downloadProgress", prog);
                             }
-                            fos.flush();
-                        }
-
-                        if (finalFile.exists()) {
-                            //noinspection ResultOfMethodCallIgnored
-                            finalFile.delete();
-                        }
-                        if (!tmpFile.renameTo(finalFile)) {
-                            call.reject("IO_ERROR", "Gagal memfinalisasi berkas offline.");
-                            return;
-                        }
-
-                        JSObject out = new JSObject();
-                        out.put("uri", Uri.fromFile(finalFile).toString());
-                        out.put("sizeBytes", finalFile.length());
-                        out.put("mimeType", mime != null ? mime : "audio/mp4");
-                        call.resolve(out);
-                    }
+                        );
+                    JSObject out = new JSObject();
+                    out.put("uri", saved.uri);
+                    out.put("sizeBytes", saved.sizeBytes);
+                    out.put("mimeType", saved.mimeType);
+                    call.resolve(out);
                 } catch (Throwable t) {
-                    if (tmpFile != null && tmpFile.exists()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        tmpFile.delete();
-                    }
                     Log.e(TAG, "downloadOfflineTrack failed for " + id, t);
                     call.reject("DOWNLOAD_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal mengunduh lagu.");
                 }
@@ -1534,6 +1539,160 @@ public class TaktPlayerPlugin extends Plugin {
         } catch (Throwable t) {
             Log.w(TAG, "consumePendingWidgetAction failed", t);
             call.resolve(new JSObject());
+        }
+    }
+
+    @PluginMethod
+    public void getFloatingIslandPermission(PluginCall call) {
+        try {
+            boolean granted = ReFourXFloatingIslandService.canDrawOverlays(getContext());
+            JSObject out = new JSObject();
+            out.put("granted", granted);
+            out.put("running", ReFourXFloatingIslandService.isRunning());
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "getFloatingIslandPermission failed", t);
+            JSObject out = new JSObject();
+            out.put("granted", false);
+            out.put("running", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void requestFloatingIslandPermission(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            if (ReFourXFloatingIslandService.canDrawOverlays(ctx)) {
+                JSObject out = new JSObject();
+                out.put("granted", true);
+                out.put("openedSettings", false);
+                call.resolve(out);
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+            }
+            JSObject out = new JSObject();
+            out.put("granted", false);
+            out.put("openedSettings", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "requestFloatingIslandPermission failed", t);
+            call.reject("OVERLAY_PERM_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal membuka izin overlay.");
+        }
+    }
+
+    @PluginMethod
+    public void setFloatingIslandConfig(PluginCall call) {
+        try {
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            String size = call.getString("size", "compact");
+            Integer x = call.getInt("x");
+            Integer y = call.getInt("y");
+            Context ctx = getContext();
+            if (enabled && !ReFourXFloatingIslandService.canDrawOverlays(ctx)) {
+                JSObject out = new JSObject();
+                out.put("enabled", false);
+                out.put("requiresPermission", true);
+                call.resolve(out);
+                return;
+            }
+            boolean running = ReFourXFloatingIslandService.configure(ctx, enabled, size, x, y);
+            JSObject out = new JSObject();
+            out.put("enabled", running);
+            out.put("requiresPermission", false);
+            out.put("size", "standard".equalsIgnoreCase(size) ? "standard" : "compact");
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.e(TAG, "setFloatingIslandConfig failed", t);
+            call.reject("OVERLAY_CONFIG_FAILED", t.getMessage() != null ? t.getMessage() : "Gagal mengatur Floating Island.");
+        }
+    }
+
+    @PluginMethod
+    public void updateFloatingIslandState(PluginCall call) {
+        try {
+            String title = call.getString("title", "ReFourX Music");
+            String artist = call.getString("artist", "Siap diputar");
+            boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+            String accentHex = call.getString("accentHex", "#C4F135");
+            ReFourXFloatingIslandService.syncPlaybackStateIfRunning(getContext(), title, artist, isPlaying, accentHex);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "updateFloatingIslandState failed", t);
+            call.resolve(new JSObject());
+        }
+    }
+
+    @PluginMethod
+    public void updateLockscreenLyric(PluginCall call) {
+        try {
+            String activeLine = call.getString("activeLine", "");
+            String prevLine = call.getString("prevLine", "");
+            String nextLine = call.getString("nextLine", "");
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            if (svc != null) {
+                svc.updateLockscreenLyric(activeLine, prevLine, nextLine, enabled);
+            }
+            JSObject out = new JSObject();
+            out.put("ok", svc != null);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "updateLockscreenLyric failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void setLockscreenLyricsConfig(PluginCall call) {
+        try {
+            boolean lyricsEnabled = Boolean.TRUE.equals(call.getBoolean("lockscreenLyricsEnabled", true));
+            boolean overlayEnabled = Boolean.TRUE.equals(call.getBoolean("androidLockscreenOverlayEnabled", false));
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            if (svc != null) {
+                svc.setLockscreenLyricsConfig(lyricsEnabled, overlayEnabled);
+            }
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "setLockscreenLyricsConfig failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void enterPipMode(PluginCall call) {
+        try {
+            Activity act = getActivity();
+            if (act instanceof MainActivity) {
+                boolean entered = ((MainActivity) act).enterVideoPipMode();
+                JSObject out = new JSObject();
+                out.put("entered", entered);
+                call.resolve(out);
+                return;
+            }
+            JSObject out = new JSObject();
+            out.put("entered", false);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "enterPipMode failed", t);
+            JSObject out = new JSObject();
+            out.put("entered", false);
+            call.resolve(out);
         }
     }
 

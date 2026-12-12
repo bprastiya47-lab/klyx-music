@@ -1,4 +1,5 @@
 import { apiUrl, mediaProxyUrl } from './api';
+import { diagLog } from './diag';
 import type { Track } from '../types/music';
 
 interface CapacitorPluginListenerHandle {
@@ -125,7 +126,7 @@ export function openAndroidAppSettings(): void {
   const plugin = window.Capacitor?.Plugins?.TaktPlayer;
   if (plugin?.openAppSettings) {
     void plugin.openAppSettings().catch((err) => {
-      console.warn('[TAKT] openAppSettings failed:', err);
+      diagLog('mediaLifecycle', 'warn', 'OPEN_APP_SETTINGS_FAILED', err instanceof Error ? err.message : String(err));
     });
   }
 }
@@ -149,9 +150,56 @@ export function requestAndroidBatteryOptimizationExemption(): void {
   const plugin = window.Capacitor?.Plugins?.TaktPlayer;
   if (plugin?.requestBatteryOptimizationExemption) {
     void plugin.requestBatteryOptimizationExemption().catch((err) => {
-      console.warn('[TAKT] requestBatteryOptimizationExemption failed:', err);
+      diagLog('mediaLifecycle', 'warn', 'BATTERY_EXEMPTION_FAILED', err instanceof Error ? err.message : String(err));
     });
   }
+}
+
+const MEDIA_TITLE_JUNK_RE =
+  /\s*[\(\[\{]\s*(?:official\s+(?:music\s+|lyric\s+|audio\s+|visualizer\s+)?(?:video|audio|mv|m\/v|lyric\s*video|visualizer)|music\s+video|lyric\s+video|lyrics?|audio\s+only|official|hd|4k|uhd|hq|full\s+hd|1080p|720p|mv|m\/v|visualizer|clip\s+officiel|video\s+oficial)\s*[\)\]\}]\s*/gi;
+
+const MEDIA_TITLE_TRAILING_JUNK_RE =
+  /\s*(?:\||\/\/|—|–|-)\s*(?:official\s+(?:music\s+|lyric\s+|audio\s+)?(?:video|audio|mv|visualizer)|lyrics?\s*video|official\s+mv|hd|4k)\s*$/i;
+
+const MEDIA_ARTIST_SUFFIX_RE = /\s*(?:-\s*topic|vevo|official\s+channel)\s*$/i;
+
+export function cleanMediaDisplayTitle(rawTitle: string): string {
+  const input = String(rawTitle || '').trim();
+  if (!input) return 'ReFourX Music';
+  let cleaned = input
+    .replace(MEDIA_TITLE_JUNK_RE, ' ')
+    .replace(MEDIA_TITLE_TRAILING_JUNK_RE, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—|:]+|[\s\-–—|:]+$/g, '')
+    .trim();
+  if (!cleaned) cleaned = input;
+  return cleaned;
+}
+
+export function cleanMediaDisplayArtist(rawArtist: string): string {
+  const input = String(rawArtist || '').trim();
+  if (!input) return 'ReFourX';
+  const cleaned = input
+    .replace(MEDIA_ARTIST_SUFFIX_RE, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || input;
+}
+
+export function resolveCleanAlbumLabel(track: Track): string {
+  const rawAlbum = typeof track.album === 'string' ? track.album.trim() : '';
+  if (!rawAlbum || /^(takt|klyx|unknown album|single)$/i.test(rawAlbum)) {
+    return 'ReFourX';
+  }
+  return rawAlbum;
+}
+
+let lastEmittedLyricSignature: string | null = null;
+let lastMetadataTrackId: string | null = null;
+
+export function resetMediaSessionLyricCache(): void {
+  lastEmittedLyricSignature = null;
+  lastMetadataTrackId = null;
 }
 
 export function buildMediaSessionArtwork(
@@ -187,10 +235,9 @@ export function buildMediaSessionArtwork(
     pushUnique(localArtworkSrc, '512x512', 'image/jpeg');
   }
 
-  if (artwork.length === 0) {
-    pushUnique(toAbsoluteUrl('./pwa-512x512.png'), '512x512', 'image/png');
-    pushUnique(toAbsoluteUrl('./pwa-192x192.png'), '192x192', 'image/png');
-  }
+  // Always append local brand PNG fallbacks so OS lockscreens gracefully recover if remote cover fails
+  pushUnique(toAbsoluteUrl('./pwa-512x512.png'), '512x512', 'image/png');
+  pushUnique(toAbsoluteUrl('./pwa-192x192.png'), '192x192', 'image/png');
 
   return artwork;
 }
@@ -202,19 +249,88 @@ export function setMediaSessionMetadata(
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   try {
     if (!track) {
+      lastMetadataTrackId = null;
+      lastEmittedLyricSignature = null;
       navigator.mediaSession.metadata = null;
       return;
     }
 
+    const title = cleanMediaDisplayTitle(track.title);
+    const artist = cleanMediaDisplayArtist(track.artist);
+    const album = resolveCleanAlbumLabel(track);
     const artwork = buildMediaSessionArtwork(track, localArtworkSrc);
+
+    lastMetadataTrackId = track.id;
+    lastEmittedLyricSignature = `${track.id}::${album}`;
+
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: track.title,
-      artist: track.artist,
-      album: 'TAKT',
+      title,
+      artist,
+      album,
       artwork,
     });
   } catch {
     // Ignore unsupported platform quirks
+  }
+}
+
+export interface UpdateMediaSessionLyricOptions {
+  enabled?: boolean;
+}
+
+/**
+ * Event-driven lockscreen lyric updater for Web/PWA/Windows SMTC/Linux MPRIS2.
+ * Mutates MediaSession metadata ONLY when the formatted lyric line (or enabled state) actually changes.
+ */
+export function updateMediaSessionLyricLine(
+  track: Track | null,
+  activeLyricLine: string | null | undefined,
+  localArtworkSrc?: string | null,
+  options?: UpdateMediaSessionLyricOptions
+): boolean {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return false;
+  if (!track) {
+    if (lastEmittedLyricSignature !== null) {
+      lastEmittedLyricSignature = null;
+      lastMetadataTrackId = null;
+    }
+    return false;
+  }
+
+  const enabled = options?.enabled !== false;
+  const cleanedLine = enabled
+    ? String(activeLyricLine || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+        .slice(0, 140)
+    : '';
+
+  const fallbackAlbum = resolveCleanAlbumLabel(track);
+  const nextAlbum = cleanedLine ? `♪ ${cleanedLine}` : fallbackAlbum;
+  const signature = `${track.id}::${nextAlbum}`;
+
+  if (lastMetadataTrackId === track.id && lastEmittedLyricSignature === signature) {
+    return false;
+  }
+
+  try {
+    const title = cleanMediaDisplayTitle(track.title);
+    const artist = cleanMediaDisplayArtist(track.artist);
+    const artwork = buildMediaSessionArtwork(track, localArtworkSrc);
+
+    lastMetadataTrackId = track.id;
+    lastEmittedLyricSignature = signature;
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title,
+      artist,
+      album: nextAlbum,
+      artwork,
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

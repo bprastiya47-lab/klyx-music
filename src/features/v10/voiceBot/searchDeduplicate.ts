@@ -1,12 +1,12 @@
 /**
- * ReFourX v10.5 — Voice Search Anti-Duplicate & Official Track Ranker
- * Simpan di: src/features/v10/voiceBot/searchDeduplicator.ts
+ * ReFourX v13 — Voice Search Phonetic Correction, Anti-Duplicate & Official Track Ranker
  *
  * Menangani:
- * 1. Normalisasi judul & artis kanonik (termasuk channel re-upload lirik seperti "Judul - Artis | Lirik Lagu").
- * 2. Penyaringan otomatis video kompilasi/medley (> 10 menit / "Top Songs" / "Full Album").
- * 3. Penyaringan versi DJ, remix, cover, karaoke, pop punk, versi arab, sped up, dll. (kecuali diminta user).
- * 4. Aturan ketat "1 Judul Inti = Maksimal 1 Lagu" di antrean X, dengan prioritas versi resmi artis asli.
+ * 1. Kamus koreksi fonetik & fuzzy matching untuk nama artis/lagu yang sering salah transkripsi STT.
+ * 2. Normalisasi judul & artis kanonik (termasuk channel re-upload lirik seperti "Judul - Artis | Lirik Lagu").
+ * 3. Penyaringan otomatis video kompilasi/medley (> 10 menit / "Top Songs" / "Full Album").
+ * 4. Penyaringan versi DJ, remix, cover, karaoke, pop punk, versi arab, sped up, dll. (kecuali diminta user).
+ * 5. Aturan ketat "1 Judul Inti = Maksimal 1 Lagu" di antrean X, dengan prioritas versi resmi artis asli.
  */
 
 export interface DedupTrackLike {
@@ -18,6 +18,220 @@ export interface DedupTrackLike {
   durationSec?: number;
   isrc?: string;
   source?: string;
+}
+
+export interface PhoneticCorrectionRule {
+  pattern: RegExp;
+  replacement: string;
+  label: string;
+}
+
+/**
+ * Curated phonetic correction dictionary for common Indonesian & English STT mis-transcriptions.
+ */
+export const PHONETIC_VOICE_CORRECTIONS: readonly PhoneticCorrectionRule[] = [
+  // Indonesian artists frequently mangled by Google STT id-ID
+  { pattern: /\b(?:bernadia+|bernadiya|bernadiah|bernadyaa)\b/gi, replacement: 'Bernadya', label: 'Bernadya' },
+  { pattern: /\b(?:liodra+|leodra|lyodraa|liodrah)\b/gi, replacement: 'Lyodra', label: 'Lyodra' },
+  { pattern: /\b(?:mahalin|mahalini\s+raharja|mahaleni)\b/gi, replacement: 'Mahalini', label: 'Mahalini' },
+  { pattern: /\b(?:tiara\s+andhini|tiara\s+andiny)\b/gi, replacement: 'Tiara Andini', label: 'Tiara Andini' },
+  { pattern: /\b(?:sela\s+on\s+seven|seila\s+on\s+seven|sheila\s+on\s+seven|sheila\s+on\s+tujuh|sila\s+on\s+7)\b/gi, replacement: 'Sheila On 7', label: 'Sheila On 7' },
+  { pattern: /\b(?:dewa\s+sembilan\s+belas|dewa\s+1\s*9)\b/gi, replacement: 'Dewa 19', label: 'Dewa 19' },
+  { pattern: /\b(?:jusi\s+lusi|jusi\s+luisi|juicy\s+lucy|juisi\s+luisi)\b/gi, replacement: 'Juicy Luicy', label: 'Juicy Luicy' },
+  { pattern: /\b(?:for\s+revens|for\s+refen|four\s+revenge)\b/gi, replacement: 'for Revenge', label: 'for Revenge' },
+  { pattern: /\b(?:deni\s+caknan|deny\s+caknan|denny\s+caknam)\b/gi, replacement: 'Denny Caknan', label: 'Denny Caknan' },
+  { pattern: /\b(?:firsa\s+besari|viersa\s+besari|fiersa\s+besar)\b/gi, replacement: 'Fiersa Besari', label: 'Fiersa Besari' },
+  { pattern: /\b(?:riski\s+febian|rizki\s+febian|rizky\s+febiyan)\b/gi, replacement: 'Rizky Febian', label: 'Rizky Febian' },
+  { pattern: /\b(?:nadin\s+amiza|nadine\s+amizah|nadin\s+amizaa)\b/gi, replacement: 'Nadin Amizah', label: 'Nadin Amizah' },
+  { pattern: /\b(?:sal\s+priyadi|salpriadi)\b/gi, replacement: 'Sal Priadi', label: 'Sal Priadi' },
+  { pattern: /\b(?:hindya|hindiaa)\b/gi, replacement: 'Hindia', label: 'Hindia' },
+  { pattern: /\b(?:ndarboy\s+geng|ndar\s+boy\s+genk)\b/gi, replacement: 'Ndarboy Genk', label: 'Ndarboy Genk' },
+  { pattern: /\b(?:guyonwaton)\b/gi, replacement: 'Guyon Waton', label: 'Guyon Waton' },
+  { pattern: /\b(?:tullus|tuluus)\b/gi, replacement: 'Tulus', label: 'Tulus' },
+  { pattern: /\b(?:raisa\s+andriana|raisha)\b/gi, replacement: 'Raisa', label: 'Raisa' },
+  { pattern: /\b(?:afgan\s+syahreza|afghan)\b/gi, replacement: 'Afgan', label: 'Afgan' },
+  { pattern: /\b(?:kunto\s+ajie)\b/gi, replacement: 'Kunto Aji', label: 'Kunto Aji' },
+  { pattern: /\b(?:feast|dot\s+feast)\b/gi, replacement: '.Feast', label: '.Feast' },
+  // Global artists frequently mangled by Indonesian STT
+  { pattern: /\b(?:yo\s+asobi|yowasobi|yuasobi)\b/gi, replacement: 'YOASOBI', label: 'YOASOBI' },
+  { pattern: /\b(?:de\s+wiken|the\s+weekend|the\s+wikend)\b/gi, replacement: 'The Weeknd', label: 'The Weeknd' },
+  { pattern: /\b(?:bili\s+eilish|bili\s+ailis|billy\s+eilish|billi\s+eilish)\b/gi, replacement: 'Billie Eilish', label: 'Billie Eilish' },
+  { pattern: /\b(?:tailor\s+swif|telor\s+swif|tailor\s+swift|taylor\s+swif)\b/gi, replacement: 'Taylor Swift', label: 'Taylor Swift' },
+  { pattern: /\b(?:bruno\s+mas|bruno\s+marz)\b/gi, replacement: 'Bruno Mars', label: 'Bruno Mars' },
+  { pattern: /\b(?:kolplei|cold\s+play|kol\s+pley)\b/gi, replacement: 'Coldplay', label: 'Coldplay' },
+  { pattern: /\b(?:lingkin\s+pak|lincoln\s+park|linkin\s+pak)\b/gi, replacement: 'Linkin Park', label: 'Linkin Park' },
+  { pattern: /\b(?:marun\s+faif|marun\s+lima|maroon\s+five)\b/gi, replacement: 'Maroon 5', label: 'Maroon 5' },
+  { pattern: /\b(?:ariana\s+grandi|ariana\s+grandey)\b/gi, replacement: 'Ariana Grande', label: 'Ariana Grande' },
+  { pattern: /\b(?:olivia\s+rodrigo|olifia\s+rodrigo)\b/gi, replacement: 'Olivia Rodrigo', label: 'Olivia Rodrigo' },
+  { pattern: /\b(?:ed\s+seren|ed\s+siran|et\s+sheeran)\b/gi, replacement: 'Ed Sheeran', label: 'Ed Sheeran' },
+  { pattern: /\b(?:siza)\b/gi, replacement: 'SZA', label: 'SZA' },
+  { pattern: /\b(?:blakping|blekping|black\s+pink)\b/gi, replacement: 'BLACKPINK', label: 'BLACKPINK' },
+  { pattern: /\b(?:new\s+jins|nyu\s+jins)\b/gi, replacement: 'NewJeans', label: 'NewJeans' },
+  // Frequently mis-transcribed hit titles
+  { pattern: /\b(?:kartoyono\s+medot\s+janji|kartonyono\s+medok\s+janji)\b/gi, replacement: 'Kartonyono Medot Janji', label: 'Kartonyono Medot Janji' },
+  { pattern: /\b(?:dai\s+wit\s+a\s+smail|die\s+with\s+smile)\b/gi, replacement: 'Die With A Smile', label: 'Die With A Smile' },
+  { pattern: /\b(?:blinding\s+lait|blending\s+lights)\b/gi, replacement: 'Blinding Lights', label: 'Blinding Lights' },
+  { pattern: /\b(?:berd\s+of\s+a\s+feder|bird\s+of\s+a\s+feather)\b/gi, replacement: 'Birds Of A Feather', label: 'Birds Of A Feather' },
+  { pattern: /\b(?:komank|komang\s+raim)\b/gi, replacement: 'Komang', label: 'Komang' },
+  { pattern: /\b(?:siyal)\b/gi, replacement: 'Sial', label: 'Sial' },
+];
+
+export const KNOWN_VOICE_CATALOG_TERMS: readonly string[] = [
+  'Bernadya',
+  'Lyodra',
+  'Mahalini',
+  'Tiara Andini',
+  'Sheila On 7',
+  'Dewa 19',
+  'Juicy Luicy',
+  'for Revenge',
+  'Denny Caknan',
+  'Fiersa Besari',
+  'Rizky Febian',
+  'Nadin Amizah',
+  'Sal Priadi',
+  'Hindia',
+  'Ndarboy Genk',
+  'Guyon Waton',
+  'Tulus',
+  'Pamungkas',
+  'YOASOBI',
+  'The Weeknd',
+  'Billie Eilish',
+  'Taylor Swift',
+  'Bruno Mars',
+  'Coldplay',
+  'Linkin Park',
+  'Maroon 5',
+  'Ed Sheeran',
+  'BLACKPINK',
+  'NewJeans',
+  'Kartonyono Medot Janji',
+  'Pesan Terakhir',
+  'Satu Bulan',
+  'Die With A Smile',
+  'Blinding Lights',
+  'Birds Of A Feather',
+];
+
+function computeLevenshteinRatio(a: string, b: string): number {
+  const s1 = a.toLowerCase().trim();
+  const s2 = b.toLowerCase().trim();
+  if (!s1 || !s2) return 0;
+  if (s1 === s2) return 1;
+  const m = s1.length;
+  const n = s2.length;
+  const prev = new Uint16Array(n + 1);
+  const curr = new Uint16Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const ca = s1.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === s2.charCodeAt(j - 1) ? 0 : 1;
+      const del = prev[j] + 1;
+      const ins = curr[j - 1] + 1;
+      const sub = prev[j - 1] + cost;
+      curr[j] = del < ins ? (del < sub ? del : sub) : ins < sub ? ins : sub;
+    }
+    prev.set(curr);
+  }
+  return Math.max(0, 1 - prev[n] / Math.max(m, n));
+}
+
+export function fuzzyMatchKnownVoiceTerm(
+  phrase: string,
+  minSimilarity = 0.84
+): { matched: string; similarity: number } | null {
+  const clean = (phrase || '').trim();
+  if (clean.length < 4) return null;
+  let best: { matched: string; similarity: number } | null = null;
+  for (const term of KNOWN_VOICE_CATALOG_TERMS) {
+    if (Math.abs(term.length - clean.length) > 4) continue;
+    const sim = computeLevenshteinRatio(clean, term);
+    if (sim >= minSimilarity && (!best || sim > best.similarity)) {
+      best = { matched: term, similarity: sim };
+    }
+  }
+  return best;
+}
+
+export interface VoiceQueryCorrectionResult {
+  original: string;
+  corrected: string;
+  changed: boolean;
+  appliedRules: string[];
+}
+
+/**
+ * Applies phonetic voice-STT correction rules and conservative fuzzy n-gram matching
+ * so mis-transcribed artist/song names (e.g. "bernadia", "jusi lusi", "tailor swif")
+ * resolve cleanly to canonical catalog queries.
+ */
+export function correctVoiceSearchQuery(rawQuery: string): VoiceQueryCorrectionResult {
+  const original = (rawQuery || '').replace(/\s+/g, ' ').trim();
+  if (!original) {
+    return { original: '', corrected: '', changed: false, appliedRules: [] };
+  }
+
+  let working = original;
+  const appliedRules: string[] = [];
+
+  for (const rule of PHONETIC_VOICE_CORRECTIONS) {
+    const next = working.replace(rule.pattern, rule.replacement);
+    if (next !== working) {
+      working = next;
+      if (!appliedRules.includes(rule.label)) {
+        appliedRules.push(rule.label);
+      }
+    }
+  }
+
+  // Fuzzy single-token and 2-token window correction for remaining close typos (>= 0.84 similarity)
+  const tokens = working.split(' ').filter(Boolean);
+  let i = 0;
+  const rebuilt: string[] = [];
+  while (i < tokens.length) {
+    let replaced = false;
+    if (i + 1 < tokens.length) {
+      const pair = `${tokens[i]} ${tokens[i + 1]}`;
+      const fuzzyPair = fuzzyMatchKnownVoiceTerm(pair, 0.84);
+      if (fuzzyPair && fuzzyPair.matched.toLowerCase() !== pair.toLowerCase()) {
+        rebuilt.push(fuzzyPair.matched);
+        if (!appliedRules.includes(fuzzyPair.matched)) {
+          appliedRules.push(fuzzyPair.matched);
+        }
+        i += 2;
+        replaced = true;
+      }
+    }
+    if (!replaced) {
+      const single = tokens[i];
+      const fuzzySingle =
+        single.length >= 5 ? fuzzyMatchKnownVoiceTerm(single, 0.84) : null;
+      if (
+        fuzzySingle &&
+        !fuzzySingle.matched.includes(' ') &&
+        fuzzySingle.matched.toLowerCase() !== single.toLowerCase()
+      ) {
+        rebuilt.push(fuzzySingle.matched);
+        if (!appliedRules.includes(fuzzySingle.matched)) {
+          appliedRules.push(fuzzySingle.matched);
+        }
+      } else {
+        rebuilt.push(single);
+      }
+      i += 1;
+    }
+  }
+
+  const corrected = rebuilt.join(' ').replace(/\s+/g, ' ').trim();
+  return {
+    original,
+    corrected,
+    changed: corrected.toLowerCase() !== original.toLowerCase(),
+    appliedRules,
+  };
 }
 
 const NOISE_STRIP_REGEX =
@@ -142,18 +356,15 @@ export function extractCanonicalIdentity(
       titlePart = leftRaw;
       artistPart = rightRaw;
     } else if (isLikelyReuploadChannel) {
-      // Pada channel lirik/re-upload, cek apakah bagian kiri adalah artis (misal dari hintQuery)
       const qNorm = normalizeTextForDedup(hintQuery);
       if (leftNorm && qNorm.startsWith(leftNorm) && rightNorm.length > 0) {
         artistPart = leftRaw;
         titlePart = rightRaw;
       } else {
-        // Pola paling umum di Indonesia: "Satu Bulan - Bernadya | Lirik Lagu"
         titlePart = leftRaw;
         artistPart = rightRaw;
       }
     } else {
-      // Default standar metadata: "Artis - Judul"
       artistPart = leftRaw;
       titlePart = rightRaw;
     }
@@ -162,7 +373,6 @@ export function extractCanonicalIdentity(
   let canonicalTitle = normalizeTextForDedup(titlePart) || normalizeTextForDedup(rawTitle);
   const canonicalArtist = normalizeArtistName(artistPart);
 
-  // Hapus nama artis yang menempel tanpa tanda hubung di akhir/awal judul (misal "satu bulan bernadya")
   if (canonicalArtist && canonicalArtist.length >= 3 && canonicalTitle !== canonicalArtist) {
     const escapedArtist = canonicalArtist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const stripped = canonicalTitle
@@ -213,7 +423,8 @@ function scoreTrackForVoiceSearch(
   const rawTitle = track.title || '';
   const rawArtist = track.artist || track.channel || '';
   const artistLower = rawArtist.toLowerCase();
-  const queryNorm = normalizeTextForDedup(query);
+  const correctedQuery = correctVoiceSearchQuery(query).corrected;
+  const queryNorm = normalizeTextForDedup(correctedQuery);
   const durationSec = parseDurationSeconds(track.duration, track.durationSec);
 
   // 1. Prioritas versi resmi artis / Topic / Vevo / ISRC valid
@@ -241,15 +452,25 @@ function scoreTrackForVoiceSearch(
     score -= 25;
   }
 
-  // 4. Relevansi langsung dengan permintaan pengguna (agar lagu yang diminta selalu #1)
+  // 4. Relevansi langsung dengan permintaan pengguna (termasuk fuzzy match setelah koreksi fonetik)
   if (queryNorm) {
     if (identity.canonicalTitle && queryNorm.includes(identity.canonicalTitle)) {
       score += 40;
     } else if (identity.canonicalTitle && tokenJaccardSimilarity(identity.canonicalTitle, queryNorm) >= 0.5) {
       score += 25;
+    } else if (
+      identity.canonicalTitle &&
+      computeLevenshteinRatio(identity.canonicalTitle, queryNorm) >= 0.78
+    ) {
+      score += 20;
     }
     if (identity.canonicalArtist && queryNorm.includes(identity.canonicalArtist)) {
       score += 20;
+    } else if (
+      identity.canonicalArtist &&
+      computeLevenshteinRatio(identity.canonicalArtist, queryNorm) >= 0.8
+    ) {
+      score += 15;
     }
   }
 
@@ -269,6 +490,7 @@ export interface DeduplicateVoiceSearchOptions<T extends DedupTrackLike> {
 
 /**
  * Menyaring dan mengurutkan hasil pencarian suara X agar:
+ * - Koreksi fonetik otomatis membantu skor relevansi artis/lagu resmi
  * - Bebas kompilasi/medley > 10 menit & "Top Songs"
  * - Bebas versi DJ/remix/cover/karaoke/pop punk/versi arab kecuali diminta user
  * - Bebas lagu/artis terblokir
@@ -285,8 +507,10 @@ export function deduplicateVoiceSearchResults<T extends DedupTrackLike>(
     isBlocked,
   } = options;
 
+  const normalizedQuery = correctVoiceSearchQuery(query).corrected || query;
+
   const requestedVariants = new Set(
-    VARIANT_KEYWORDS.filter((v) => v.pattern.test(query)).map((v) => v.key)
+    VARIANT_KEYWORDS.filter((v) => v.pattern.test(normalizedQuery)).map((v) => v.key)
   );
 
   const buckets: Array<{
@@ -321,10 +545,10 @@ export function deduplicateVoiceSearchResults<T extends DedupTrackLike>(
       continue;
     }
 
-    const identity = extractCanonicalIdentity(track, query);
+    const identity = extractCanonicalIdentity(track, normalizedQuery);
     if (!identity.titleKey) continue;
 
-    const score = scoreTrackForVoiceSearch(track, identity, query);
+    const score = scoreTrackForVoiceSearch(track, identity, normalizedQuery);
 
     // 3. Kelompokkan ketat berdasarkan judul inti ("1 Judul Inti = Maksimal 1 Lagu")
     const existingBucket = buckets.find((b) => isSameTitleBucket(b.titleKey, identity.titleKey));

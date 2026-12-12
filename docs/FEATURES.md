@@ -1,44 +1,30 @@
-# Fitur Unggulan KLYX (v7.0.0)
+# Fitur Lengkap ReFourX v13.0.0
 
-**KLYX** (sebelumnya TAKT) menggabungkan kekuatan **lokal-pertama** (*local-first*, gratis tanpa wajib akun) dengan Pintu Depan & Mode Tamu, Volume Booster 400%, KLYX Cam (12 Filter Lirik Mengambang), KLYX Studio 1 menit + Lirik Untuk Semua Lagu, DSP 10-band profesional, ekosistem sosial real-time Supabase, serta keamanan S1–S20.
+**ReFourX** adalah pemutar musik lokal-pertama (*local-first*, gratis tanpa iklan dan tanpa wajib akun) yang berjalan di **Web/PWA**, **Android APK (Media3 ExoPlayer)**, **Windows Desktop**, **Linux (AppImage/DEB/RPM + Wayland/MPRIS2)**, dan **iOS (Swift + WidgetKit)**.
 
-## Fitur Baru KLYX v6 / 7.0.0+
-- **Satu Pintu, Satu Sesi (`src/services/auth/authState.ts`, `featureAccess.ts`, `AuthPrompt.tsx`)**: Satu sumber kebenaran sesi lintas seluruh layar bergerbang (Sosial, Sinkron, Impor Spotify, Pengaturan, Onboarding). Pengguna yang sudah masuk di Pintu Depan tidak pernah diminta masuk lagi; saat `restoring` tampil *skeleton*; kartu masuk hanya tampil untuk Tamu lewat satu komponen `AuthPrompt`; alasan keterbatasan fitur (`NOT_CONFIGURED`, `OFFLINE`, `TOKEN_REFRESHING`, `PROVIDER_LINK_NEEDED`) dijelaskan terang beserta **Diagnostik Login** per fitur tanpa kebocoran token.
-- **Hub Impor Playlist (`PlaylistImportHubModal.tsx`, `src/services/importers/*`, `docs/IMPORT.md`)**: 4 jalur impor — **Berkas lokal 100% di perangkat** (CSV Exportify, JSON *Spotify Download your data* `Playlist1.json`, M3U/M3U8, TXT; batas ≤ 5 MB / 5.000 baris / 400 karakter), **Tempel Teks**, **Tautan Publik jujur** (tanpa pemotongan senyap 15 lagu, melapor `"N dari M lagu"`), dan **Spotify Mode Pribadi 2026** (`/me/playlists`, `/playlists/{id}/items`, token dari `tokenVault`, batas 5 pengguna jujur). Pencocokan bersifat **malas (lazy)** sehingga playlist 500 lagu tampil instan, dilengkapi skor kemiripan + ISRC, layar **Tinjau** (ambang 0,85 / 0,60), **Cari Manual**, anggaran kuota (konkurensi ≤ 3, QuotaGuard backoff, Jeda/Lanjut/Batal, persistensi IndexedDB), deduplikasi, dan penggabungan impor ulang tanpa duplikat.
-- **Merek Terpusat KLYX, Logo Baru & Intro 3 Mode (`src/brand/`, `SplashIntro.tsx`)**: Identitas visual obsidian-hijau (`#0B0F0C`) & aksen lime kalem (`#C4F135`), lambang K spektrum SVG murni, dan intro tiga mode (*Penuh* 3,0 dtk · *Singkat* 1,2 dtk · *Mati*, hormat `prefers-reduced-motion`, tanpa kedipan putih). Lihat `docs/BRAND.md`.
-- **Pintu Depan & Mode Tamu (`EntryGateScreen.tsx`, `src/services/auth/entryGate.ts`)**: Masuk lewat Google, Spotify, Email OTP 6 digit, atau langsung **Lanjut tanpa akun (Tamu)** secara sejajar. Semua fitur pemutar/offline/DSP/Studio/Cam berjalan penuh di Mode Tamu; ajakan masuk tampil kontekstual tanpa modal berulang; cadangan data tamu saat login bersifat opt-in satu kali.
-- **Volume Booster 100–400% (`VolumeBoosterModal.tsx`, `src/player/volumeBooster.ts`, `TaktBoostMapper.java`)**: Penguat volume dengan limiter pelindung *clipping* (`DynamicsCompressorNode -3 dB / 20:1` di Web/Electron, `LoudnessEnhancer` ≤ +12 dB di Android), ramp 150 ms, gerbang keselamatan tahan-tombol di atas 200%, reset aman ke 100% saat buka ulang, memori per lagu opsional, serta penjelasan jujur + tombol ganti sumber saat memutar YouTube IFrame. Lihat `docs/BOOSTER.md`.
-- **KLYX Cam — Kamera HD + 12 Filter Lirik Mengambang (`KlyxCamModal.tsx`, `src/services/cam/*`)**: Rekam video vertikal 9:16 langsung di perangkat (tangga resolusi 1080p→720p→bawaan + label kualitas nyata), 12 filter lirik deterministik (*Melayang*, *Orbit*, *Neon*, *Gelembung*, *Karaoke Pantul*, *Glitch RGB*, *Tulisan Tangan*, *Kaca*, *Bayangan Panjang*, *Hujan Huruf*, *Dekat Mulut*, *Sorot Satu Kata*), pelacakan wajah lokal opsional ≤ 15 Hz, serta ekspor 15d/30d/60d **Dengan lagu** atau **Tanpa lagu** terintegrasi mesin lirik v5.1. Lihat `docs/CAM.md`.
+## 1. Pemutar Inti, Audio DSP & Performa 60fps
+- **Virtualisasi 5.000+ Lagu (`VirtualTrackList.tsx`)**: Windowing O(1) di pustaka, pencarian, offline deck, dan antrean dengan rasio aspek cover tetap (CLS=0).
+- **DSP Pro 10-Band, AutoEQ & Volume Booster 400%**: Equalizer 10-band, kompresor pelindung clipping (`-3 dB / 20:1`), konfirmasi keselamatan >200%, serta integrasi native Android (`LoudnessEnhancer`) & iOS (`AVAudioUnitEQ`).
+- **Gestur & Pemutar Adaptif**: Gestur geser kiri/kanan pada mini-player untuk ganti lagu, geser bawah pada layar penuh, serta mode Audio / Video adaptif.
+- **Layar Sedang Diputar & Panel Lirik Samping Desktop**: Tampilan fullscreen sinematik, panel lirik samping kanan khusus layar lebar desktop, dan lembar akor gitar/piano tersinkron.
 
-## Fitur Unggulan KLYX Studio, Lirik & Signature (v5–v5.1)
-- **KLYX Studio 1 Menit & Lirik Untuk Semua Lagu (`TaktStudioModal.tsx`, `StudioLyricsEditorModal.tsx`, `src/services/lyrics/*`)**: Template Lockscreen 4:3 & 3D Coding IDE 9:16, ekspor Dengan/Tanpa lagu, tangga lirik LRCLIB → Caption YouTube → Lyrics.ovh → Transkripsi Whisper di perangkat → Tempel+Selaras DP → Ketuk-sinkron. Lihat `docs/LYRICS.md`.
-- **KLYX Sonic Aura** (`src/services/sonicAura.ts`, `src/components/SonicAuraAvatar.tsx`): Cincin spektrum organik generatif berbasis data Wrapped & Psikologi Musik, termasuk *Blend Aura* untuk playlist mutual.
-- **KLYX Mood Compass** (`src/components/MoodCompassModal.tsx`): Navigasi kompas 2D (*Tenang ↔ Energik* × *Melankolis ↔ Bahagia*) dan **Flow Sessions** (*Fokus 25m*, *Olahraga 45m*, *Tidur 30m*).
-- **KLYX Time Capsule** (`src/services/timeCapsule.ts`, `src/components/TimeCapsuleModal.tsx`): Kunci lagu + pesan hingga tanggal buka di masa depan dengan hitung mundur & selebrasi.
-- **KLYX Soundcheck & Ear-Safety Lab** (`src/components/SoundcheckModal.tsx`): Pengujian headphone/TWS bawaan (L/C/R, Sub-Bass 30–120Hz, Sweep 20Hz–20kHz) + *Safe Listening Guard*.
+## 2. Asisten Suara "Hai X", Curhat Engine & Blocker
+- **Perintah Berantai Bahasa Indonesia**: Mengerti ucapan majemuk sehari-hari (mis. atur volume lalu putar mood/artis), koreksi fonetik & fuzzy matching nama artis/lagu.
+- **Mode Layar Mati Android & Curhat Engine**: Layanan suara native Android dengan tombol mengambang **X Siaga** dan pemblokiran lagu/artis yang tidak diinginkan.
 
-## Fondasi Lokal-Pertama (v3–v4)
+## 3. Lirik Generasi Baru, ReFourX Studio & ReFourX Cam
+- **Tangga Lirik Multi-Penyedia**: LRCLIB terskor → Caption YouTube → Lyrics.ovh → transkripsi Whisper ONNX di perangkat → Tempel + Penyelarasan DP → Editor `.lrc` ketuk-sinkron.
+- **ReFourX Studio**: Preset **Aesthetic Video with Lyric** dari video pengguna, editor **Multi-Song Poster**, template Lockscreen 4:3 & 3D Coding 9:16, ekspor WebCodecs/MediaRecorder 100% di perangkat.
+- **ReFourX Cam**: Kamera vertikal 9:16 HD adaptif dengan 12 filter lirik mengambang dan pelacakan wajah lokal opsional.
 
-## 1. [P0] Editor Antrean (`src/player/queueEditor.ts`)
-- Seret-untuk-urut + tombol naik/turun untuk keyboard & aksesibilitas.
-- Pilih banyak (*bulk delete*), hapus duplikat (`dedupe`), acak sisa antrean (`shuffleRemaining`), *Putar Berikutnya*, *Tambah ke Akhir*.
-- **Undo / Redo** hingga 20 langkah + riwayat lagu terhapus yang dapat dipulihkan.
-- Tersinkron dengan metode native Android (`moveByMediaId`, `removeByMediaId`, `insertAfterCurrent`).
+## 4. Pustaka Cerdas, Fokus & Personalisasi
+- **Smart Dynamic Playlists, Radio Tuner & Speed Dial 3×3**: Aturan dinamis otomatis (tahun, belum diputar >30 hari, mood, offline-only), radio kurasi, dan akses cepat 3×3.
+- **Library Pinning (Maks. 6 Item)**: Sematkan album, playlist, atau artis favorit di puncak pustaka secara persisten.
+- **Ringkasan Pekan Ini & Lencana Lokal**: Statistik 7 hari terakhir + ekspor kartu 9:16 PNG dan lencana pencapaian tenang tanpa spam notifikasi.
+- **Smart Study Session (Pomodoro 25/50m)**: Pengatur waktu fokus terhubung langsung ke sintesis hujan, kafe, atau white noise (`ambienceSynth.ts`).
+- **Preset Onboarding Cepat & Bahasa ID/EN**: 4 profil sekali ketuk (Pelajar, Audiophile, Hemat Kuota, Kreator), Kartu Rekomendasi Lagu ReFourX (4:5 PNG), serta pengalih bahasa **Indonesia / English**.
 
-## 2. [P0] Wrapped Lokal (`src/services/wrappedStore.ts`, Skema v1)
-- Menyimpan peristiwa dengar secara lokal; satu putaran dihitung hanya bila `≥ 30 detik` atau `≥ 50%` durasi.
-- Ringkasan bulan / tahun / semua waktu: total menit, lagu/artis/genre teratas, histogram jam dengar (0–23), *streak* harian terpanjang, peta mood Psychology Engine, dan **Lagu Penyelamat** (paling sering diulang pukul 22.00–04.59).
-- Dilengkapi tombol hapus & ekspor data dengar lokal; nol telemetri.
-
-## 3. [P0] Kenyamanan Warna & Tema (`src/index.css`, `src/utils/contrastGuard.ts`)
-- 4 mode tema: **Hangat** (default `#0C100D` / `#EDEBE3` / `#B8E04A`), **AMOLED**, **Kontras Tinggi**, dan **Terang**.
-- Opsi kurangi silau (`reduceGlare`), kehangatan malam otomatis (`autoNightWarmth`), serta penjaga kontras WCAG ≥ 4.5:1 otomatis untuk tint sampul album.
-
-## 4. [P0] Cadangan Aman Terenkripsi (`src/services/secureBackup.ts`, Skema v1)
-- Enkripsi **AES-256-GCM** dengan kunci diturunkan via **PBKDF2-SHA256 (600.000 iterasi)**, salt acak 16 byte, dan IV acak 12 byte.
-- Impor divalidasi skema Zod, batas ukuran maksimal 10 MB, dan parser JSON aman anti *prototype pollution*.
-
-## 5. [P1] Lingkar (Berdua / Keluarga) & Mode Anak (`src/services/lingkarProtocol.ts`, `src/services/kidsMode.ts`)
-- Kode ruang berentropi ≥ 128 bit (`generateLingkarRoomCode`).
-- Validasi skema ketat untuk semua pesan P2P (nol HTML/XSS, nol URL stream mentah dari peer — hanya `videoId`/ID katalog yang diresolusi lokal), otorisasi peran (`admin` / `member` / `child`), estimasi offset jam ala NTP, Blend skor kecocokan, dan mode *async* (Kirim Lagu / Blend lewat kode) untuk jaringan seluler tanpa TURN.
-- **Mode Anak**: PIN di-hash **PBKDF2-SHA256 + salt acak**, batas waktu harian, filter heuristik + opsi *Hanya Playlist Disetujui Orang Tua*. Keterbatasan filter dicatat jujur di UI.
+## 5. Lintas Platform, Transparansi & Keamanan
+- **Linux First-Class & Windows Desktop**: Wayland/X11 native, MPRIS2 D-Bus, output JSON Waybar, System Tray, auto-updater, Discord RPC opt-in, serta scrobbling Last.fm & ListenBrainz dengan antrean offline.
+- **Mode Demo (`?demo=1`) & Status Sumber (`/status`)**: Jelajahi katalog studio bebas royalti tanpa login wall dan pantau status node Piped/Invidious serta `/api/health` secara langsung.
+- **Sosial, Lingkar & Privasi Lokal-Pertama**: Dengar bareng real-time Lingkar, Sesi Privat (*Incognito*), brankas token terenkripsi (WebCrypto IDB / DPAPI / Android Keystore), cadangan `.klyx` PBKDF2 ≥ 310.000 iterasi, EXIF stripper, dan kebijakan keamanan S1–S20.

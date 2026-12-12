@@ -21,9 +21,11 @@ import {
 } from './captions';
 import {
   cleanTitleVariants,
+  isLikelyInstrumentalTrack,
   pickBestLrclibCandidate,
   type LrclibCandidateLike,
 } from './match';
+import { parseAutoLyricsFile } from './lrcCodec';
 import {
   formatLyricOriginLabel,
   type LyricLine,
@@ -33,33 +35,24 @@ import {
   type LyricsQuery,
   type LyricsResult,
 } from './types';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 
 const LRCLIB_CLIENT_HEADER = 'ReFourX-Music/11.0.0 (https://refourx.vercel.app)';
 const EXPERIMENTAL_FLAG_KEY = 'refourx_enable_experimental_lyric_providers';
 const LEGACY_EXPERIMENTAL_FLAG_KEY = 'takt_enable_experimental_lyric_providers';
 
 export function isExperimentalLyricProvidersEnabled(): boolean {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    const current = localStorage.getItem(EXPERIMENTAL_FLAG_KEY);
-    if (current !== null) return current === '1';
-    return localStorage.getItem(LEGACY_EXPERIMENTAL_FLAG_KEY) === '1';
-  } catch {
-    return false;
-  }
+  const current = readSafeStorage(EXPERIMENTAL_FLAG_KEY);
+  if (current !== null) return current === '1';
+  return readSafeStorage(LEGACY_EXPERIMENTAL_FLAG_KEY) === '1';
 }
 
 export function setExperimentalLyricProvidersEnabled(enabled: boolean): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      if (enabled) localStorage.setItem(EXPERIMENTAL_FLAG_KEY, '1');
-      else {
-        localStorage.removeItem(EXPERIMENTAL_FLAG_KEY);
-        localStorage.removeItem(LEGACY_EXPERIMENTAL_FLAG_KEY);
-      }
-    }
-  } catch {
-    // Ignore storage unavailability
+  if (enabled) {
+    writeSafeStorage(EXPERIMENTAL_FLAG_KEY, '1');
+  } else {
+    removeSafeStorage(EXPERIMENTAL_FLAG_KEY);
+    removeSafeStorage(LEGACY_EXPERIMENTAL_FLAG_KEY);
   }
 }
 
@@ -116,12 +109,37 @@ function buildPayloadFromLrclibCandidate(
   if (!syncedRaw && !plainText && !cand.instrumental) return null;
 
   if (syncedRaw) {
+    const rich = parseAutoLyricsFile(syncedRaw);
+    if (rich.lines.length > 0) {
+      const origin =
+        rich.format === 'ttml'
+          ? 'ttml-synced'
+          : rich.hasWordTiming
+            ? 'elrc-synced'
+            : 'lrclib-synced';
+      return {
+        lines: rich.lines,
+        plainText: plainText || rich.lines.map((l) => l.text).join('\n'),
+        syncedRaw,
+        sourceFormat: rich.format || 'lrc',
+        origin,
+        originLabel: formatLyricOriginLabel(origin),
+        confidence: score >= 75 ? 'high' : 'medium',
+        isSynced: true,
+        isApproximate: false,
+        instrumental: Boolean(cand.instrumental),
+        providerId,
+        score,
+      };
+    }
+
     const parsed = parseLrc(syncedRaw);
     if (parsed.length > 0) {
       return {
         lines: parsed.map((l) => ({ time: l.time, text: l.text })),
         plainText,
         syncedRaw,
+        sourceFormat: 'lrc',
         origin: 'lrclib-synced',
         originLabel: formatLyricOriginLabel('lrclib-synced'),
         confidence: score >= 75 ? 'high' : 'medium',
@@ -139,12 +157,30 @@ function buildPayloadFromLrclibCandidate(
       lines: [],
       plainText,
       syncedRaw: null,
+      sourceFormat: 'plain',
       origin: 'lrclib-plain',
       originLabel: formatLyricOriginLabel('lrclib-plain'),
       confidence: 'medium',
       isSynced: false,
       isApproximate: false,
       instrumental: Boolean(cand.instrumental),
+      providerId,
+      score,
+    };
+  }
+
+  if (cand.instrumental) {
+    return {
+      lines: [],
+      plainText: null,
+      syncedRaw: null,
+      sourceFormat: 'plain',
+      origin: 'lrclib-plain',
+      originLabel: 'Trek Instrumental',
+      confidence: 'high',
+      isSynced: false,
+      isApproximate: false,
+      instrumental: true,
       providerId,
       score,
     };
@@ -528,6 +564,104 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<{ timed
  *   to check synced providers (e.g. YouTube Captions).
  * - Always returns a per-provider attempt report suitable for Diagnostik Lagu.
  */
+async function runSingleProvider(
+  provider: LyricsProvider,
+  query: LyricsQuery,
+  outerSignal?: AbortSignal
+): Promise<{ attempt: LyricsProviderAttempt; payload: LyricsProviderPayload | null }> {
+  if (outerSignal?.aborted) {
+    return {
+      attempt: {
+        providerId: provider.id,
+        label: provider.label,
+        status: 'skipped',
+        reason: 'Dibatalkan',
+        latencyMs: 0,
+      },
+      payload: null,
+    };
+  }
+
+  if (
+    provider.id === 'experimental-lyrics' &&
+    !(query.enableExperimental ?? isExperimentalLyricProvidersEnabled())
+  ) {
+    return {
+      attempt: {
+        providerId: provider.id,
+        label: provider.label,
+        status: 'skipped',
+        reason: 'Nonaktif (enableExperimentalLyricProviders=false)',
+        latencyMs: 0,
+      },
+      payload: null,
+    };
+  }
+
+  const started = Date.now();
+  const providerCtrl = new AbortController();
+  const onOuterAbort = () => providerCtrl.abort();
+  outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+
+  try {
+    const outcome = await withTimeout(provider.fetch(query, providerCtrl.signal), provider.timeoutMs);
+    const latencyMs = Date.now() - started;
+
+    if (outcome.timedOut) {
+      providerCtrl.abort();
+      return {
+        attempt: {
+          providerId: provider.id,
+          label: provider.label,
+          status: 'timeout',
+          reason: `Melebihi anggaran ${provider.timeoutMs} ms`,
+          latencyMs,
+        },
+        payload: null,
+      };
+    }
+
+    const payload = outcome.value ?? null;
+    if (!payload) {
+      return {
+        attempt: {
+          providerId: provider.id,
+          label: provider.label,
+          status: 'miss',
+          reason: 'Tidak ditemukan kecocokan di atas ambang',
+          latencyMs,
+        },
+        payload: null,
+      };
+    }
+
+    return {
+      attempt: {
+        providerId: provider.id,
+        label: provider.label,
+        status: 'hit',
+        reason: payload.originLabel,
+        latencyMs,
+        score: payload.score,
+      },
+      payload,
+    };
+  } catch (err) {
+    return {
+      attempt: {
+        providerId: provider.id,
+        label: provider.label,
+        status: 'error',
+        reason: err instanceof Error ? err.message.slice(0, 100) : 'Galat penyedia',
+        latencyMs: Date.now() - started,
+      },
+      payload: null,
+    };
+  } finally {
+    outerSignal?.removeEventListener('abort', onOuterAbort);
+  }
+}
+
 export async function resolveLyrics(
   query: LyricsQuery,
   opts?: {
@@ -539,6 +673,73 @@ export async function resolveLyrics(
   const attempts: LyricsProviderAttempt[] = [];
   let bestPlainFallback: LyricsProviderPayload | null = null;
 
+  // Fast-skip instrumental tracks on the default provider ladder to prevent wasted calls
+  if (!opts?.providers && !query.skipInstrumentalCheck && isLikelyInstrumentalTrack(query)) {
+    attempts.push({
+      providerId: 'instrumental-detector',
+      label: 'Detektor Instrumental',
+      status: 'skipped',
+      reason: 'Trek terdeteksi instrumental — pencarian lirik dilewati otomatis',
+      latencyMs: 0,
+    });
+    return {
+      result: {
+        lines: [],
+        plainText: null,
+        syncedRaw: null,
+        sourceFormat: 'plain',
+        origin: 'lrclib-plain',
+        originLabel: 'Trek Instrumental',
+        confidence: 'high',
+        isSynced: false,
+        isApproximate: false,
+        instrumental: true,
+        providerId: 'instrumental-detector',
+        attempts,
+      },
+      attempts,
+    };
+  }
+
+  // When using the default provider ladder, run LRCLIB first, then race remaining fallbacks in parallel
+  if (!opts?.providers && providers.length > 1) {
+    const [primary, ...fallbacks] = providers;
+    const firstRun = await runSingleProvider(primary, query, opts?.signal);
+    attempts.push(firstRun.attempt);
+    if (firstRun.payload?.isSynced && firstRun.payload.lines.length > 0) {
+      return { result: { ...firstRun.payload, attempts }, attempts };
+    }
+    if (firstRun.payload?.instrumental) {
+      return { result: { ...firstRun.payload, attempts }, attempts };
+    }
+    if (firstRun.payload?.plainText) {
+      bestPlainFallback = firstRun.payload;
+    }
+
+    if (!opts?.signal?.aborted && fallbacks.length > 0) {
+      const parallelRuns = await Promise.all(
+        fallbacks.map((p) => runSingleProvider(p, query, opts?.signal))
+      );
+      for (const run of parallelRuns) {
+        attempts.push(run.attempt);
+      }
+      const syncedHit = parallelRuns.find((r) => r.payload?.isSynced && r.payload.lines.length > 0);
+      if (syncedHit?.payload) {
+        return { result: { ...syncedHit.payload, attempts }, attempts };
+      }
+      if (!bestPlainFallback) {
+        const plainHit = parallelRuns.find((r) => r.payload?.plainText);
+        if (plainHit?.payload) bestPlainFallback = plainHit.payload;
+      }
+    }
+
+    if (bestPlainFallback) {
+      return { result: { ...bestPlainFallback, attempts }, attempts };
+    }
+    return { result: null, attempts };
+  }
+
+  // Custom provider list (preserves exact sequential ladder order for unit tests)
   for (const provider of providers) {
     if (opts?.signal?.aborted) {
       attempts.push({
@@ -550,86 +751,13 @@ export async function resolveLyrics(
       });
       break;
     }
-
-    if (
-      provider.id === 'experimental-lyrics' &&
-      !(query.enableExperimental ?? isExperimentalLyricProvidersEnabled())
-    ) {
-      attempts.push({
-        providerId: provider.id,
-        label: provider.label,
-        status: 'skipped',
-        reason: 'Nonaktif (enableExperimentalLyricProviders=false)',
-        latencyMs: 0,
-      });
-      continue;
+    const run = await runSingleProvider(provider, query, opts?.signal);
+    attempts.push(run.attempt);
+    if (run.payload?.isSynced && run.payload.lines.length > 0) {
+      return { result: { ...run.payload, attempts }, attempts };
     }
-
-    const started = Date.now();
-    const providerCtrl = new AbortController();
-    const onOuterAbort = () => providerCtrl.abort();
-    opts?.signal?.addEventListener('abort', onOuterAbort, { once: true });
-
-    try {
-      const outcome = await withTimeout(
-        provider.fetch(query, providerCtrl.signal),
-        provider.timeoutMs
-      );
-      const latencyMs = Date.now() - started;
-
-      if (outcome.timedOut) {
-        providerCtrl.abort();
-        attempts.push({
-          providerId: provider.id,
-          label: provider.label,
-          status: 'timeout',
-          reason: `Melebihi anggaran ${provider.timeoutMs} ms`,
-          latencyMs,
-        });
-        continue;
-      }
-
-      const payload = outcome.value;
-      if (!payload) {
-        attempts.push({
-          providerId: provider.id,
-          label: provider.label,
-          status: 'miss',
-          reason: 'Tidak ditemukan kecocokan di atas ambang',
-          latencyMs,
-        });
-        continue;
-      }
-
-      attempts.push({
-        providerId: provider.id,
-        label: provider.label,
-        status: 'hit',
-        reason: payload.originLabel,
-        latencyMs,
-        score: payload.score,
-      });
-
-      if (payload.isSynced && payload.lines.length > 0) {
-        return {
-          result: { ...payload, attempts },
-          attempts,
-        };
-      }
-
-      if (!bestPlainFallback && payload.plainText) {
-        bestPlainFallback = payload;
-      }
-    } catch (err) {
-      attempts.push({
-        providerId: provider.id,
-        label: provider.label,
-        status: 'error',
-        reason: err instanceof Error ? err.message.slice(0, 100) : 'Galat penyedia',
-        latencyMs: Date.now() - started,
-      });
-    } finally {
-      opts?.signal?.removeEventListener('abort', onOuterAbort);
+    if (!bestPlainFallback && run.payload?.plainText) {
+      bestPlainFallback = run.payload;
     }
   }
 

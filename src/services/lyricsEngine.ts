@@ -2,6 +2,7 @@
  * KLYX Lyric Query Cleaning, Strict Confidence Matching, Binary-Search Sync Engine
  * & Per-Track Manual Sync Offset Storage.
  */
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 import type { LyricsCandidate, LyricsData } from '../types/music';
 import {
@@ -128,10 +129,7 @@ const MAX_STORED_OFFSETS = 300;
 
 function readOffsetMap(): Record<string, number> {
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
-      return {};
-    }
-    const raw = localStorage.getItem(LYRIC_OFFSET_STORAGE_KEY);
+    const raw = readSafeStorage(LYRIC_OFFSET_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -165,23 +163,16 @@ export function saveTrackLyricOffsetMs(
   );
   if (!trackId) return clamped;
 
-  try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') {
-      return clamped;
+  const map = readOffsetMap();
+  // Explicitly persist even 0ms so user's manual Reset overrides auto MV intro estimation
+  map[trackId] = clamped;
+  const keys = Object.keys(map);
+  if (keys.length > MAX_STORED_OFFSETS) {
+    for (const oldKey of keys.slice(0, keys.length - MAX_STORED_OFFSETS)) {
+      delete map[oldKey];
     }
-    const map = readOffsetMap();
-    // Explicitly persist even 0ms so user's manual Reset overrides auto MV intro estimation
-    map[trackId] = clamped;
-    const keys = Object.keys(map);
-    if (keys.length > MAX_STORED_OFFSETS) {
-      for (const oldKey of keys.slice(0, keys.length - MAX_STORED_OFFSETS)) {
-        delete map[oldKey];
-      }
-    }
-    localStorage.setItem(LYRIC_OFFSET_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
   }
+  writeSafeStorage(LYRIC_OFFSET_STORAGE_KEY, JSON.stringify(map));
   return clamped;
 }
 

@@ -1,3 +1,5 @@
+'use strict';
+
 const { contextBridge, ipcRenderer } = require('electron');
 
 const ALLOWED_MEDIA_COMMANDS = new Set(['toggle', 'play', 'pause', 'next', 'prev', 'stop']);
@@ -10,31 +12,97 @@ const ALLOWED_WIDGET_ACTIONS = new Set([
   'ACTION_PLAY_MOOD',
 ]);
 
+const ALLOWED_INVOKE = new Set([
+  'takt:open-auth-url',
+  'takt:get-tray-on-close',
+  'takt:set-tray-on-close',
+  'takt:set-always-on-top',
+  'takt:get-media-shortcuts',
+  'takt:set-media-shortcuts',
+  'takt:vault-set',
+  'takt:vault-get',
+  'takt:vault-delete',
+  'takt:vault-clear-all',
+  'takt:discord-rpc-set',
+  'takt:discord-rpc-clear',
+  'takt:check-for-updates',
+  'takt:download-update',
+  'takt:install-update',
+  'takt:widget-state-push',
+  'takt:mini-widget-set-open',
+  'takt:mini-widget-get-open',
+  'takt:mini-widget-set-always-on-top',
+  'takt:mini-widget-set-opacity',
+  'takt:widget-action',
+  'takt:focus-main-window',
+  'takt:get-desktop-diagnostics',
+]);
+
+const ALLOWED_SEND = new Set([
+  'takt:open-logs',
+  'takt:retry-app',
+  'takt:enter-offline-mode',
+  'takt:widget-state-request',
+  'takt:auth-listener-ready',
+]);
+
+const ALLOWED_ON = new Set([
+  'takt:widget-state',
+  'takt:widget-action',
+  'takt:mini-widget-visibility',
+  'takt:updater-event',
+  'takt:auth-callback',
+  'takt:media-cmd',
+]);
+
+function safeInvoke(channel, ...args) {
+  if (!ALLOWED_INVOKE.has(channel)) {
+    return Promise.reject(new Error(`Blocked IPC invoke channel: ${channel}`));
+  }
+  return ipcRenderer.invoke(channel, ...args);
+}
+
+function safeSend(channel, ...args) {
+  if (!ALLOWED_SEND.has(channel)) return;
+  ipcRenderer.send(channel, ...args);
+}
+
+function safeOn(channel, handler) {
+  if (!ALLOWED_ON.has(channel)) return () => {};
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('taktDesktop', {
   platform: process.platform,
-  version: process.env.TAKT_APP_VERSION || '3.0.0',
+  version: process.env.TAKT_APP_VERSION || '12.1.0',
   apiBase: '',
-  openLogs: () => ipcRenderer.send('takt:open-logs'),
-  retryApp: () => ipcRenderer.send('takt:retry-app'),
-  getTrayOnClose: () => ipcRenderer.invoke('takt:get-tray-on-close'),
-  setTrayOnClose: (enabled) => ipcRenderer.invoke('takt:set-tray-on-close', Boolean(enabled)),
-  setAlwaysOnTop: (enabled) => ipcRenderer.invoke('takt:set-always-on-top', Boolean(enabled)),
-  vaultSet: (provider, jsonValue) => ipcRenderer.invoke('takt:vault-set', String(provider), String(jsonValue)),
-  vaultGet: (provider) => ipcRenderer.invoke('takt:vault-get', String(provider)),
-  vaultDelete: (provider) => ipcRenderer.invoke('takt:vault-delete', String(provider)),
-  vaultClearAll: () => ipcRenderer.invoke('takt:vault-clear-all'),
-  openAuthUrl: (url) => ipcRenderer.invoke('takt:open-auth-url', String(url)),
-  setDiscordPresence: (payload) => ipcRenderer.invoke('takt:discord-rpc-set', payload),
-  clearDiscordPresence: () => ipcRenderer.invoke('takt:discord-rpc-clear'),
-  checkForUpdates: () => ipcRenderer.invoke('takt:check-for-updates'),
-  downloadUpdate: () => ipcRenderer.invoke('takt:download-update'),
-  installUpdate: () => ipcRenderer.invoke('takt:install-update'),
-  pushWidgetState: (snapshot) => ipcRenderer.invoke('takt:widget-state-push', snapshot),
-  setMiniWidgetOpen: (open) => ipcRenderer.invoke('takt:mini-widget-set-open', Boolean(open)),
-  getMiniWidgetOpen: () => ipcRenderer.invoke('takt:mini-widget-get-open'),
-  setMiniWidgetOpacity: (opacity) => ipcRenderer.invoke('takt:mini-widget-set-opacity', Number(opacity)),
-  sendWidgetAction: (payload) => ipcRenderer.invoke('takt:widget-action', payload),
-  focusMainWindow: () => ipcRenderer.invoke('takt:focus-main-window'),
+  openLogs: () => safeSend('takt:open-logs'),
+  retryApp: () => safeSend('takt:retry-app'),
+  enterOfflineMode: () => safeSend('takt:enter-offline-mode'),
+  getTrayOnClose: () => safeInvoke('takt:get-tray-on-close'),
+  setTrayOnClose: (enabled) => safeInvoke('takt:set-tray-on-close', Boolean(enabled)),
+  setAlwaysOnTop: (enabled) => safeInvoke('takt:set-always-on-top', Boolean(enabled)),
+  getMediaShortcuts: () => safeInvoke('takt:get-media-shortcuts'),
+  setMediaShortcuts: (shortcuts) => safeInvoke('takt:set-media-shortcuts', shortcuts),
+  vaultSet: (provider, jsonValue) => safeInvoke('takt:vault-set', String(provider), String(jsonValue)),
+  vaultGet: (provider) => safeInvoke('takt:vault-get', String(provider)),
+  vaultDelete: (provider) => safeInvoke('takt:vault-delete', String(provider)),
+  vaultClearAll: () => safeInvoke('takt:vault-clear-all'),
+  openAuthUrl: (url) => safeInvoke('takt:open-auth-url', String(url)),
+  setDiscordPresence: (payload) => safeInvoke('takt:discord-rpc-set', payload),
+  clearDiscordPresence: () => safeInvoke('takt:discord-rpc-clear'),
+  checkForUpdates: () => safeInvoke('takt:check-for-updates'),
+  downloadUpdate: () => safeInvoke('takt:download-update'),
+  installUpdate: () => safeInvoke('takt:install-update'),
+  pushWidgetState: (snapshot) => safeInvoke('takt:widget-state-push', snapshot),
+  setMiniWidgetOpen: (open) => safeInvoke('takt:mini-widget-set-open', Boolean(open)),
+  getMiniWidgetOpen: () => safeInvoke('takt:mini-widget-get-open'),
+  setMiniWidgetAlwaysOnTop: (enabled) => safeInvoke('takt:mini-widget-set-always-on-top', Boolean(enabled)),
+  setMiniWidgetOpacity: (opacity) => safeInvoke('takt:mini-widget-set-opacity', Number(opacity)),
+  sendWidgetAction: (payload) => safeInvoke('takt:widget-action', payload),
+  focusMainWindow: () => safeInvoke('takt:focus-main-window'),
+  getDesktopDiagnostics: () => safeInvoke('takt:get-desktop-diagnostics'),
   onWidgetState: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, snapshot) => {
@@ -42,9 +110,9 @@ contextBridge.exposeInMainWorld('taktDesktop', {
         callback(snapshot);
       }
     };
-    ipcRenderer.on('takt:widget-state', handler);
-    ipcRenderer.send('takt:widget-state-request');
-    return () => ipcRenderer.removeListener('takt:widget-state', handler);
+    const cleanup = safeOn('takt:widget-state', handler);
+    safeSend('takt:widget-state-request');
+    return cleanup;
   },
   onWidgetAction: (callback) => {
     if (typeof callback !== 'function') return () => {};
@@ -53,16 +121,14 @@ contextBridge.exposeInMainWorld('taktDesktop', {
         callback(payload);
       }
     };
-    ipcRenderer.on('takt:widget-action', handler);
-    return () => ipcRenderer.removeListener('takt:widget-action', handler);
+    return safeOn('takt:widget-action', handler);
   },
   onMiniWidgetVisibilityChange: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, isOpen) => {
       callback(Boolean(isOpen));
     };
-    ipcRenderer.on('takt:mini-widget-visibility', handler);
-    return () => ipcRenderer.removeListener('takt:mini-widget-visibility', handler);
+    return safeOn('takt:mini-widget-visibility', handler);
   },
   onUpdaterEvent: (callback) => {
     if (typeof callback !== 'function') return () => {};
@@ -71,8 +137,7 @@ contextBridge.exposeInMainWorld('taktDesktop', {
         callback(payload);
       }
     };
-    ipcRenderer.on('takt:updater-event', handler);
-    return () => ipcRenderer.removeListener('takt:updater-event', handler);
+    return safeOn('takt:updater-event', handler);
   },
   onAuthCallback: (callback) => {
     if (typeof callback !== 'function') return () => {};
@@ -88,9 +153,9 @@ contextBridge.exposeInMainWorld('taktDesktop', {
       }
       callback(urlStr);
     };
-    ipcRenderer.on('takt:auth-callback', handler);
-    ipcRenderer.send('takt:auth-listener-ready');
-    return () => ipcRenderer.removeListener('takt:auth-callback', handler);
+    const cleanup = safeOn('takt:auth-callback', handler);
+    safeSend('takt:auth-listener-ready');
+    return cleanup;
   },
   onMediaCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
@@ -100,7 +165,6 @@ contextBridge.exposeInMainWorld('taktDesktop', {
         callback(normalized);
       }
     };
-    ipcRenderer.on('takt:media-cmd', handler);
-    return () => ipcRenderer.removeListener('takt:media-cmd', handler);
+    return safeOn('takt:media-cmd', handler);
   },
 });

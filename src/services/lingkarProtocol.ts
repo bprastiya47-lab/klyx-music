@@ -137,3 +137,139 @@ export function computeBlendScore(
     jaccard(a.trackIds, b.trackIds) * 0.2;
   return Math.min(100, Math.round(score * 100));
 }
+
+// =============================================================================
+// SPRINT 5C: HMAC-SHA256 CONTROL MESSAGE SIGNING & PER-PEER RATE LIMITER
+// =============================================================================
+
+export interface SignedLingkarEnvelope {
+  payload: string; // canonical JSON string of LingkarMessage
+  issuedAtMs: number;
+  nonce: string;
+  sigHex: string; // HMAC-SHA256 hex digest
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function constantTimeHexEqual(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function computeHmacSha256Hex(secret: string, input: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(input));
+  return bytesToHex(new Uint8Array(sig));
+}
+
+/**
+ * Signs a Lingkar control message with HMAC-SHA256 using the room secret / session key.
+ */
+export async function signLingkarControlMessage(
+  message: LingkarMessage,
+  roomSecret: string,
+  issuedAtMs = Date.now()
+): Promise<SignedLingkarEnvelope> {
+  const payload = JSON.stringify(message);
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(8));
+  const nonce = bytesToHex(nonceBytes);
+  const signingInput = `${issuedAtMs}.${nonce}.${payload}`;
+  const sigHex = await computeHmacSha256Hex(roomSecret, signingInput);
+  return { payload, issuedAtMs, nonce, sigHex };
+}
+
+/**
+ * Verifies HMAC-SHA256 signature, replay freshness window, schema validity, and role authorization.
+ */
+export async function verifyLingkarControlMessage(
+  envelope: SignedLingkarEnvelope,
+  roomSecret: string,
+  senderRole: LingkarRole,
+  options: { nowMs?: number; maxAgeMs?: number } = {}
+): Promise<{ ok: true; message: LingkarMessage } | { ok: false; reason: string }> {
+  if (
+    !envelope ||
+    typeof envelope.payload !== 'string' ||
+    typeof envelope.sigHex !== 'string' ||
+    typeof envelope.nonce !== 'string' ||
+    !Number.isFinite(envelope.issuedAtMs)
+  ) {
+    return { ok: false, reason: 'Amplop pesan kontrol Lingkar tidak valid.' };
+  }
+
+  const nowMs = options.nowMs ?? Date.now();
+  const maxAgeMs = options.maxAgeMs ?? 30_000;
+  if (Math.abs(nowMs - envelope.issuedAtMs) > maxAgeMs) {
+    return { ok: false, reason: 'Pesan kontrol Lingkar kedaluwarsa.' };
+  }
+
+  const signingInput = `${envelope.issuedAtMs}.${envelope.nonce}.${envelope.payload}`;
+  const expectedSig = await computeHmacSha256Hex(roomSecret, signingInput);
+  if (!constantTimeHexEqual(envelope.sigHex.toLowerCase(), expectedSig.toLowerCase())) {
+    return { ok: false, reason: 'Tanda tangan pesan kontrol Lingkar tidak cocok.' };
+  }
+
+  return validatePeerMessage(envelope.payload, senderRole);
+}
+
+/**
+ * Sliding-window per-peer rate limiter preventing spam or sync flooding in Lingkar rooms.
+ */
+export class LingkarPeerRateLimiter {
+  private readonly maxEvents: number;
+  private readonly windowMs: number;
+  private readonly buckets = new Map<string, number[]>();
+
+  constructor(maxEvents = 20, windowMs = 10_000) {
+    this.maxEvents = Math.max(1, maxEvents);
+    this.windowMs = Math.max(250, windowMs);
+  }
+
+  allow(peerId: string, nowMs = Date.now()): { allowed: boolean; remaining: number; retryAfterMs: number } {
+    const key = peerId.trim() || 'anonymous';
+    const cutoff = nowMs - this.windowMs;
+    const prev = this.buckets.get(key) || [];
+    const active = prev.filter((ts) => ts > cutoff);
+
+    if (active.length >= this.maxEvents) {
+      const oldest = active[0];
+      const retryAfterMs = Math.max(0, oldest + this.windowMs - nowMs);
+      this.buckets.set(key, active);
+      return { allowed: false, remaining: 0, retryAfterMs };
+    }
+
+    active.push(nowMs);
+    this.buckets.set(key, active);
+    return {
+      allowed: true,
+      remaining: Math.max(0, this.maxEvents - active.length),
+      retryAfterMs: 0,
+    };
+  }
+
+  reset(peerId?: string): void {
+    if (peerId) {
+      this.buckets.delete(peerId);
+    } else {
+      this.buckets.clear();
+    }
+  }
+}
+

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,13 +6,16 @@ import {
   Loader2,
   Pause,
   Play,
+  Plus,
   Radio,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { useModalFocusTrap } from '../utils/a11yFocusTrap';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import {
@@ -20,6 +23,7 @@ import {
   type SmartQueueMode,
 } from '../utils/musicPsychology';
 import { TrackArtwork } from './TrackArtwork';
+import { VirtualTrackList } from './VirtualTrackList';
 
 const SMART_QUEUE_MODES: ReadonlyArray<{
   id: SmartQueueMode;
@@ -79,6 +83,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [creatingSlot, setCreatingSlot] = useState(false);
+  const [newSlotName, setNewSlotName] = useState('');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const queueScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -200,7 +210,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             </p>
             <p className="text-[11px] text-[#A1A1AA] truncate">
               {track.artist}
-              {isSaved ? ' · Offline' : ''}
+              {track.source === 'local' ? ' · Lokal' : isSaved ? ' · Offline' : ''}
             </p>
             {failedInfo && (
               <p className="text-[10.5px] text-amber-300/80 truncate mt-0.5">
@@ -270,6 +280,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         className="w-full md:max-w-md max-h-[86vh] md:max-h-none md:h-full rounded-t-[28px] md:rounded-none bg-[#0E0E0E] border-t md:border-t-0 md:border-l border-white/[0.10] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -298,6 +309,101 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Multiple Concurrent Play Queues (Musicolet-style slots) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {player.queueSlots.map((slot) => {
+                const isActiveSlot = slot.id === player.activeQueueSlotId;
+                return (
+                  <div
+                    key={slot.id}
+                    className={`inline-flex items-center rounded-xl border shrink-0 transition-colors ${
+                      isActiveSlot
+                        ? 'bg-[var(--takt-accent)] text-[#090909] border-transparent font-bold'
+                        : 'bg-[#141414] border-white/[0.08] text-white/75 hover:text-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isActiveSlot) return;
+                        triggerHaptic(6);
+                        void player.switchPlayQueueSlot(slot.id);
+                        onToast?.(`Beralih ke antrean "${slot.name}"`);
+                      }}
+                      className="h-8 px-2.5 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="truncate max-w-[110px]">{slot.name}</span>
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isActiveSlot ? 'text-[#090909]/75' : 'text-white/45'
+                        }`}
+                      >
+                        {slot.items.length}
+                      </span>
+                    </button>
+                    {!slot.isDefault && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(5);
+                          player.deletePlayQueueSlot(slot.id);
+                        }}
+                        aria-label={`Hapus slot antrean ${slot.name}`}
+                        className={`pr-2 pl-0.5 h-8 inline-flex items-center cursor-pointer ${
+                          isActiveSlot ? 'text-[#090909]/70 hover:text-[#090909]' : 'text-white/40 hover:text-rose-300'
+                        }`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {player.queueSlots.length < 8 && (
+                <button
+                  type="button"
+                  onClick={() => setCreatingSlot((v) => !v)}
+                  aria-label="Buat slot antrean baru"
+                  className="h-8 px-2.5 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-dashed border-white/20 text-[11px] text-white/75 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Slot</span>
+                </button>
+              )}
+            </div>
+
+            {creatingSlot && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const created = player.createPlayQueueSlot(newSlotName || 'Antrean Kustom');
+                  if (created) {
+                    setNewSlotName('');
+                    setCreatingSlot(false);
+                    void player.switchPlayQueueSlot(created.id);
+                    onToast?.(`Antrean "${created.name}" dibuat.`);
+                  }
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={newSlotName}
+                  onChange={(e) => setNewSlotName(e.target.value)}
+                  placeholder="Nama antrean (mis. Gym, Malam)..."
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-[#141414] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-8 px-3 rounded-lg bg-[#FFFFFF] text-[#090909] text-[11px] font-bold cursor-pointer"
+                >
+                  Buat
+                </button>
+              </form>
+            )}
           </div>
 
           {/* Quick Queue Mode Selector (Hidden in strict Playlist/Offline mode) */}
@@ -375,7 +481,13 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   onClick={() => {
                     triggerHaptic(8);
                     player.clearQueue();
-                    onToast?.('Antrean dibersihkan.');
+                    if (onUndoToast) {
+                      onUndoToast('Antrean dibersihkan.', () => {
+                        player.undoQueueChange();
+                      });
+                    } else {
+                      onToast?.('Antrean dibersihkan.');
+                    }
                   }}
                   className="h-9 px-3 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-white/[0.08] text-[11px] font-semibold text-[#A1A1AA] hover:text-white cursor-pointer transition-colors"
                 >
@@ -383,11 +495,30 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                 </button>
               </>
             )}
+
+            {player.canUndoQueue && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  if (player.undoQueueChange()) {
+                    onToast?.('Perubahan antrean diurungkan.');
+                  }
+                }}
+                className="h-9 px-3 rounded-xl bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/35 text-[11px] font-bold text-[var(--takt-accent)] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Urungkan</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Spotify-style Structured Queue Body: Sedang Diputar -> Berikutnya */}
-        <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 py-3 space-y-4 pb-8">
+        <div
+          ref={queueScrollRef}
+          className="flex-1 overflow-y-auto px-3.5 sm:px-4 py-3 space-y-4 pb-8"
+        >
           {player.queue.length === 0 ? (
             <div className="p-10 text-center text-xs text-[#A1A1AA]">
               Antrean masih kosong. Putar lagu untuk membangun Radio Lagu otomatis yang selaras.
@@ -431,9 +562,15 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       : 'Menyiapkan lagu berikutnya yang selaras dengan suasana lagu ini...'}
                   </div>
                 ) : (
-                  <div className="space-y-1.5">
-                    {upcomingEntries.map(({ track, idx }) => renderRow(track, idx, false))}
-                  </div>
+                  <VirtualTrackList
+                    items={upcomingEntries}
+                    itemHeight={58}
+                    gap={6}
+                    scrollContainerRef={queueScrollRef}
+                    getKey={({ track, idx }) => `${track.id}-${idx}`}
+                    renderItem={({ track, idx }) => renderRow(track, idx, false)}
+                    ariaLabel="Daftar antrean berikutnya"
+                  />
                 )}
               </section>
 
@@ -443,8 +580,16 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-white/40">
                     Sebelumnya ({historyEntries.length})
                   </h3>
-                  <div className="space-y-1.5 opacity-70">
-                    {historyEntries.map(({ track, idx }) => renderRow(track, idx, false))}
+                  <div className="opacity-70">
+                    <VirtualTrackList
+                      items={historyEntries}
+                      itemHeight={58}
+                      gap={6}
+                      scrollContainerRef={queueScrollRef}
+                      getKey={({ track, idx }) => `hist-${track.id}-${idx}`}
+                      renderItem={({ track, idx }) => renderRow(track, idx, false)}
+                      ariaLabel="Riwayat antrean sebelumnya"
+                    />
                   </div>
                 </section>
               )}

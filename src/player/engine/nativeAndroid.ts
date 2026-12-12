@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { diagLog } from '../../lib/diag';
 import type {
   EngineError,
   EngineEvents,
@@ -83,6 +84,40 @@ interface TaktPlayerCapacitorPlugin {
     currentPercent: number;
   }>;
   setForegroundActive?(opts: { active: boolean }): Promise<void>;
+  setUsbDacBitPerfect?(opts: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  getAudioOutputDevice?(): Promise<{
+    type: 'usb-dac' | 'wired' | 'bluetooth' | 'speaker' | string;
+    productName: string;
+    isUsbDac: boolean;
+    supportsDirectHiRes: boolean;
+    maxSampleRateHz: number;
+    usbDacBitPerfect?: boolean;
+  }>;
+  getFloatingIslandPermission?(): Promise<{ granted: boolean; running: boolean }>;
+  requestFloatingIslandPermission?(): Promise<{ granted: boolean; openedSettings: boolean }>;
+  setFloatingIslandConfig?(opts: {
+    enabled: boolean;
+    size?: 'compact' | 'standard';
+    x?: number;
+    y?: number;
+  }): Promise<{ enabled: boolean; requiresPermission?: boolean; size?: string }>;
+  updateFloatingIslandState?(opts: {
+    title: string;
+    artist: string;
+    isPlaying: boolean;
+    accentHex?: string;
+  }): Promise<{ ok: boolean }>;
+  enterPipMode?(): Promise<{ entered: boolean }>;
+  updateLockscreenLyric?(opts: {
+    activeLine: string;
+    prevLine?: string;
+    nextLine?: string;
+    enabled?: boolean;
+  }): Promise<{ ok: boolean }>;
+  setLockscreenLyricsConfig?(opts: {
+    lockscreenLyricsEnabled: boolean;
+    androidLockscreenOverlayEnabled: boolean;
+  }): Promise<{ ok: boolean }>;
   getSnapshot(): Promise<EngineSnapshot>;
   resolveOnly?(opts: { videoId: string; quality?: string }): Promise<{ url: string; durationMs?: number }>;
   addListener(
@@ -95,7 +130,10 @@ interface TaktPlayerCapacitorPlugin {
       | 'stateGuard'
       | 'resumed'
       | 'permission'
-      | 'downloadProgress',
+      | 'downloadProgress'
+      | 'audioOutputDeviceChanged'
+      | 'incomingAudioFile'
+      | 'pipModeChanged',
     cb: (payload: unknown) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
@@ -164,6 +202,15 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     setBoostPercent: (opts) => invoke('setBoostPercent', opts),
     getBoostSupport: () => invoke('getBoostSupport'),
     setForegroundActive: (opts) => invoke('setForegroundActive', opts),
+    setUsbDacBitPerfect: (opts) => invoke('setUsbDacBitPerfect', opts),
+    getAudioOutputDevice: () => invoke('getAudioOutputDevice'),
+    getFloatingIslandPermission: () => invoke('getFloatingIslandPermission'),
+    requestFloatingIslandPermission: () => invoke('requestFloatingIslandPermission'),
+    setFloatingIslandConfig: (opts) => invoke('setFloatingIslandConfig', opts),
+    updateFloatingIslandState: (opts) => invoke('updateFloatingIslandState', opts),
+    enterPipMode: () => invoke('enterPipMode'),
+    updateLockscreenLyric: (opts) => invoke('updateLockscreenLyric', opts),
+    setLockscreenLyricsConfig: (opts) => invoke('setLockscreenLyricsConfig', opts),
     getSnapshot: () => invoke<EngineSnapshot>('getSnapshot'),
     resolveOnly: (opts) => invoke('resolveOnly', opts),
     addListener: async (eventName, cb) => {
@@ -299,6 +346,139 @@ export async function pickNativeGoogleAccount(): Promise<{
   }
 }
 
+export async function setUsbDacBitPerfectNative(enabled: boolean): Promise<{ enabled: boolean }> {
+  const plugin = getNativePlugin();
+  if (!plugin?.setUsbDacBitPerfect) {
+    return { enabled: false };
+  }
+  try {
+    return await plugin.setUsbDacBitPerfect({ enabled: Boolean(enabled) });
+  } catch {
+    return { enabled: false };
+  }
+}
+
+export async function getAudioOutputDeviceNative(): Promise<{
+  type: string;
+  productName: string;
+  isUsbDac: boolean;
+  supportsDirectHiRes: boolean;
+  maxSampleRateHz: number;
+  usbDacBitPerfect?: boolean;
+} | null> {
+  const plugin = getNativePlugin();
+  if (!plugin?.getAudioOutputDevice) return null;
+  try {
+    return await plugin.getAudioOutputDevice();
+  } catch {
+    return null;
+  }
+}
+
+export async function getFloatingIslandPermissionNative(): Promise<{
+  granted: boolean;
+  running: boolean;
+}> {
+  const plugin = getNativePlugin();
+  if (!plugin?.getFloatingIslandPermission) {
+    return { granted: false, running: false };
+  }
+  try {
+    return await plugin.getFloatingIslandPermission();
+  } catch {
+    return { granted: false, running: false };
+  }
+}
+
+export async function requestFloatingIslandPermissionNative(): Promise<{
+  granted: boolean;
+  openedSettings: boolean;
+}> {
+  const plugin = getNativePlugin();
+  if (!plugin?.requestFloatingIslandPermission) {
+    return { granted: false, openedSettings: false };
+  }
+  try {
+    return await plugin.requestFloatingIslandPermission();
+  } catch {
+    return { granted: false, openedSettings: false };
+  }
+}
+
+export async function setFloatingIslandConfigNative(opts: {
+  enabled: boolean;
+  size?: 'compact' | 'standard';
+  x?: number;
+  y?: number;
+}): Promise<{ enabled: boolean; requiresPermission?: boolean; size?: string }> {
+  const plugin = getNativePlugin();
+  if (!plugin?.setFloatingIslandConfig) {
+    return { enabled: false, requiresPermission: false, size: opts.size ?? 'compact' };
+  }
+  try {
+    return await plugin.setFloatingIslandConfig(opts);
+  } catch {
+    return { enabled: false, requiresPermission: false, size: opts.size ?? 'compact' };
+  }
+}
+
+export async function updateFloatingIslandStateNative(opts: {
+  title: string;
+  artist: string;
+  isPlaying: boolean;
+  accentHex?: string;
+}): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.updateFloatingIslandState) return false;
+  try {
+    const res = await plugin.updateFloatingIslandState(opts);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function enterAndroidPipModeNative(): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.enterPipMode) return false;
+  try {
+    const res = await plugin.enterPipMode();
+    return Boolean(res?.entered);
+  } catch {
+    return false;
+  }
+}
+
+export async function updateLockscreenLyricNative(opts: {
+  activeLine: string;
+  prevLine?: string;
+  nextLine?: string;
+  enabled?: boolean;
+}): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.updateLockscreenLyric) return false;
+  try {
+    const res = await plugin.updateLockscreenLyric(opts);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function setLockscreenLyricsConfigNative(opts: {
+  lockscreenLyricsEnabled: boolean;
+  androidLockscreenOverlayEnabled: boolean;
+}): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.setLockscreenLyricsConfig) return false;
+  try {
+    const res = await plugin.setLockscreenLyricsConfig(opts);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
 export async function blobToBase64(blob: Blob): Promise<string> {
   const buf = await blob.arrayBuffer();
   const bytes = new Uint8Array(buf);
@@ -370,7 +550,7 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
         .addListener(name, handler)
         .then((h) => this.nativeHandles.push(h))
         .catch((err) => {
-          console.warn(`[TAKT] Failed binding native listener ${name}:`, err);
+          diagLog('nativeAndroid', 'warn', `LISTENER_BIND_FAILED_${name.toUpperCase()}`, err instanceof Error ? err.message : String(err));
         });
     };
 

@@ -28,9 +28,12 @@ import {
 import {
   buildInsightsPngFilename,
   buildLiveListeningInsights,
+  buildWeeklyListeningSnapshot,
+  computeLocalAchievementBadges,
   downloadInsightsCardPng,
   exportInsightsCardPngBlob,
   renderListeningInsightsCard916,
+  renderWeeklySnapshotMagazineCard916,
 } from '../services/listeningInsights';
 import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
@@ -76,7 +79,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   onShareToSocial,
   onOpenSongClipStory,
 }) => {
-  const [viewMode, setViewMode] = useState<'insights' | 'story'>('insights');
+  const [viewMode, setViewMode] = useState<'insights' | 'weekly' | 'story'>('insights');
   const [insightsRange, setInsightsRange] = useState<WrappedRange>('all');
   const [slide, setSlide] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -101,6 +104,16 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const liveInsights = useMemo(
     () => buildLiveListeningInsights(rawEvents, recentTracks, insightsRange),
     [insightsRange, rawEvents, recentTracks]
+  );
+
+  const weeklySnapshot = useMemo(
+    () => buildWeeklyListeningSnapshot(rawEvents, recentTracks),
+    [rawEvents, recentTracks]
+  );
+
+  const localBadges = useMemo(
+    () => computeLocalAchievementBadges(rawEvents, recentTracks),
+    [rawEvents, recentTracks]
   );
 
   const topTrackEntry = summary.topTracks[0] ?? null;
@@ -632,7 +645,24 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
-                <span>Statistik Live</span>
+                <span>Statistik</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'weekly'}
+                onClick={() => {
+                  triggerHaptic(5);
+                  setViewMode('weekly');
+                }}
+                className={`h-8 px-3 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  viewMode === 'weekly'
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Pekan Ini</span>
               </button>
               <button
                 type="button"
@@ -649,7 +679,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Story Wrapped</span>
+                <span>Story</span>
               </button>
             </div>
 
@@ -686,7 +716,125 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </div>
         </div>
 
-        {viewMode === 'insights' ? (
+        {viewMode === 'weekly' ? (
+          /* WEEKLY LISTENING SNAPSHOT + NON-SPAM LOCAL BADGES (100% On-Device) */
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4 space-y-5">
+              <div className="pt-1 space-y-1">
+                <p className="rfx-numeric-mono text-[10.5px] uppercase tracking-[0.16em] text-[#C4F135]">
+                  Weekly Snapshot · {weeklySnapshot.weekRangeLabel}
+                </p>
+                <h3 className="font-display text-2xl font-bold text-white leading-tight">
+                  {weeklySnapshot.moodHeadline}
+                </h3>
+                <p className="rfx-numeric-mono text-xs text-white/60">
+                  {weeklySnapshot.totalMinutes} menit · {weeklySnapshot.totalPlays} putaran ·{' '}
+                  {weeklySnapshot.activeDays}/7 hari aktif
+                </p>
+              </div>
+
+              {/* 7-Day Rhythm Bars */}
+              <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-3">
+                <p className="text-[11px] font-semibold text-white/70">Ritme 7 Hari Terakhir</p>
+                <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+                  {weeklySnapshot.dailyBars.map((bar) => (
+                    <div key={bar.dayIndex} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                      <div
+                        className={`w-full rounded-md transition-all ${
+                          bar.isPeak
+                            ? 'bg-[#C4F135]'
+                            : bar.plays > 0
+                              ? 'bg-white/45'
+                              : 'bg-white/10'
+                        }`}
+                        style={{ height: `${Math.max(10, bar.ratioPct)}%` }}
+                        title={`${bar.dayLabel}: ${bar.minutes} mnt`}
+                      />
+                      <span
+                        className={`rfx-numeric-mono text-[10px] ${
+                          bar.isPeak ? 'text-[#C4F135] font-bold' : 'text-white/55'
+                        }`}
+                      >
+                        {bar.dayLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Top Weekly Anthem */}
+              <div className="rounded-2xl bg-[#121714] border border-white/[0.08] p-4 space-y-1">
+                <p className="text-[11px] font-semibold text-[#C4F135]">Anthem Pekan Ini</p>
+                <p className="font-display text-lg font-bold text-white truncate">
+                  {weeklySnapshot.topTrack?.title || 'Belum ada lagu pekan ini'}
+                </p>
+                <p className="text-xs text-white/65 truncate">
+                  {weeklySnapshot.topArtist?.artist || 'ReFourX'} · {weeklySnapshot.topGenre}
+                </p>
+              </div>
+
+              {/* Calm Local Achievement Badges (zero login / zero spam) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-white/85">Lencana Pencapaian Lokal</p>
+                  <span className="rfx-numeric-mono text-[11px] text-white/50">
+                    {localBadges.filter((b) => b.unlocked).length}/{localBadges.length} terbuka
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {localBadges.map((badge) => (
+                    <div
+                      key={badge.id}
+                      className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3 ${
+                        badge.unlocked
+                          ? 'bg-[#C4F135]/[0.08] border-[#C4F135]/30'
+                          : 'bg-white/[0.03] border-white/[0.07]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs font-semibold truncate ${
+                            badge.unlocked ? 'text-[#C4F135]' : 'text-white/80'
+                          }`}
+                        >
+                          {badge.title}
+                        </p>
+                        <p className="text-[11px] text-white/55 truncate">{badge.description}</p>
+                      </div>
+                      <span className="rfx-numeric-mono text-[11px] text-white/60 shrink-0">
+                        {badge.progressLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Export 9:16 Editorial Weekly Magazine Card */}
+            <div className="px-5 py-3.5 border-t border-white/10 bg-[#080A09]/90 shrink-0 space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  triggerHaptic(8);
+                  const canvas = renderWeeklySnapshotMagazineCard916({
+                    snapshot: weeklySnapshot,
+                    badges: localBadges,
+                    listenerName,
+                  });
+                  const ok = await downloadInsightsCardPng(canvas, `${listenerName}-pekan-ini`);
+                  setExportMsg(ok ? 'Kartu Weekly Snapshot 9:16 tersimpan!' : 'Gagal menyimpan kartu.');
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Unduh Kartu Pekan Ini (9:16 PNG)</span>
+              </button>
+              {exportMsg && (
+                <p className="text-center text-[11px] text-[#C4F135]">{exportMsg}</p>
+              )}
+            </div>
+          </div>
+        ) : viewMode === 'insights' ? (
           /* LIVE LISTENING INSIGHTS VIEW (100% On-Device, Dark Obsidian) */
           <div className="relative z-10 flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4 space-y-5">

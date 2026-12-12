@@ -9,7 +9,9 @@
 
 import {
   groupWordsIntoLines,
+  isChunkSilentVad,
   mapToWhisperLanguage,
+  sliceAudioIntoChunks,
   WHISPER_MODELS,
   type WhisperModelId,
 } from '../services/lyrics/whisperPreprocess';
@@ -31,7 +33,7 @@ export interface TranscribeWorkerRequest {
 }
 
 export interface TranscribeWorkerResponse {
-  type: 'progress' | 'warning' | 'result' | 'error' | 'cancelled';
+  type: 'progress' | 'warning' | 'partial' | 'result' | 'error' | 'cancelled';
   jobId: string;
   stage?: string;
   percent?: number;
@@ -202,40 +204,82 @@ self.onmessage = async (ev: MessageEvent<TranscribeWorkerRequest>) => {
       options.language = whisperLang;
     }
 
-    const output = await asr(msg.pcm16k, options);
-    if (cancelledJobs.has(jobId)) {
-      self.postMessage({ type: 'cancelled', jobId } satisfies TranscribeWorkerResponse);
-      return;
-    }
-
+    const audioChunks = sliceAudioIntoChunks(msg.pcm16k, 30, 2, 16000);
     const words: LyricWord[] = [];
     const fallbackLines: LyricLine[] = [];
 
-    if (Array.isArray(output?.chunks) && output.chunks.length > 0) {
-      for (const ch of output.chunks) {
-        const text = (ch.text || '').trim();
-        const start = typeof ch.timestamp?.[0] === 'number' ? ch.timestamp[0] : 0;
-        const end = typeof ch.timestamp?.[1] === 'number' ? ch.timestamp[1] : start + 0.5;
-        if (!text) continue;
-        if (spec.supportsWordTimestamps) {
-          words.push({
-            word: text,
-            startSec: Math.max(0, start),
-            endSec: Math.max(start, end),
-          });
-        } else {
-          fallbackLines.push({
-            time: Number((Math.max(0, start) + clipStartOffsetSec).toFixed(3)),
-            endTime: Number((Math.max(start, end) + clipStartOffsetSec).toFixed(3)),
-            text,
-          });
+    for (let cIdx = 0; cIdx < audioChunks.length; cIdx++) {
+      if (cancelledJobs.has(jobId)) {
+        self.postMessage({ type: 'cancelled', jobId } satisfies TranscribeWorkerResponse);
+        return;
+      }
+
+      const chunk = audioChunks[cIdx];
+      const pct = Math.min(95, 55 + Math.round(((cIdx + 0.5) / Math.max(1, audioChunks.length)) * 38));
+      self.postMessage({
+        type: 'progress',
+        jobId,
+        stage:
+          audioChunks.length > 1
+            ? `Mentranskripsi segmen ${cIdx + 1}/${audioChunks.length}...`
+            : 'Mentranskripsi vokal klip...',
+        percent: pct,
+      } satisfies TranscribeWorkerResponse);
+
+      // VAD silence filter: skip silent intros / instrumental interludes to prevent hallucinations
+      if (isChunkSilentVad(chunk.pcm, 16000)) {
+        continue;
+      }
+
+      const output = await asr(chunk.pcm, options);
+      if (cancelledJobs.has(jobId)) {
+        self.postMessage({ type: 'cancelled', jobId } satisfies TranscribeWorkerResponse);
+        return;
+      }
+
+      if (Array.isArray(output?.chunks) && output.chunks.length > 0) {
+        for (const ch of output.chunks) {
+          const text = (ch.text || '').trim();
+          const start = (typeof ch.timestamp?.[0] === 'number' ? ch.timestamp[0] : 0) + chunk.offsetSec;
+          const end =
+            (typeof ch.timestamp?.[1] === 'number' ? ch.timestamp[1] : Math.max(0, start - chunk.offsetSec) + 0.5) +
+            chunk.offsetSec;
+          if (!text) continue;
+          if (spec.supportsWordTimestamps) {
+            words.push({
+              word: text,
+              startSec: Math.max(0, start),
+              endSec: Math.max(start, end),
+            });
+          } else {
+            fallbackLines.push({
+              time: Number((Math.max(0, start) + clipStartOffsetSec).toFixed(3)),
+              endTime: Number((Math.max(start, end) + clipStartOffsetSec).toFixed(3)),
+              text,
+            });
+          }
+        }
+      } else if (output?.text && output.text.trim()) {
+        fallbackLines.push({
+          time: Number((chunk.offsetSec + clipStartOffsetSec).toFixed(3)),
+          text: output.text.trim(),
+        });
+      }
+
+      // Stream early lines progressively after each chunk so user sees lyrics immediately
+      if (audioChunks.length > 1 && cIdx < audioChunks.length - 1) {
+        const partialLines =
+          words.length > 0
+            ? groupWordsIntoLines(words, { clipStartOffsetSec })
+            : [...fallbackLines];
+        if (partialLines.length > 0) {
+          self.postMessage({
+            type: 'partial',
+            jobId,
+            lines: partialLines,
+          } satisfies TranscribeWorkerResponse);
         }
       }
-    } else if (output?.text && output.text.trim()) {
-      fallbackLines.push({
-        time: clipStartOffsetSec,
-        text: output.text.trim(),
-      });
     }
 
     const lines =

@@ -6,7 +6,9 @@
  * signed token enforcement, and rate limiting.
  */
 import express from 'express';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { registerApiRoutes } from '../server/core.ts';
 
 function assert(cond, msg) {
@@ -80,6 +82,19 @@ async function main() {
     // 5. Invalid videoId rejected on resolve-full-stream
     const badVidRes = await originalFetch(`${baseUrl}/api/resolve-full-stream?videoId=../../../etc/passwd`);
     assert(badVidRes.status === 400, `Invalid videoId rejected with 400 (got ${badVidRes.status})`);
+
+    // 6. Verify vercel.json CSP has no bare wildcard wss: and enforces frame-ancestors/object-src
+    const vercelCfg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8'));
+    const cspHeader = (vercelCfg.headers || [])
+      .flatMap((h) => h.headers || [])
+      .find((h) => h.key === 'Content-Security-Policy')?.value || '';
+    const connectSrc = cspHeader.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src ')) || '';
+    const connectTokens = connectSrc.split(/\s+/);
+    assert(Boolean(cspHeader), 'vercel.json Content-Security-Policy header present');
+    assert(!connectTokens.includes('wss:'), 'CSP connect-src has no open bare wss: wildcard');
+    assert(connectTokens.includes('wss://*.supabase.co'), 'CSP connect-src explicitly allows wss://*.supabase.co');
+    assert(cspHeader.includes("frame-ancestors 'none'"), "CSP enforces frame-ancestors 'none'");
+    assert(cspHeader.includes("object-src 'none'"), "CSP enforces object-src 'none'");
 
     console.log('[security-smoke] All smoke checks passed.');
   } finally {

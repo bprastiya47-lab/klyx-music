@@ -2,6 +2,7 @@ import { BRAND } from '../brand/brand';
 import type { FestivalPreviewMode } from './festivalThemes';
 import type { SmartQueueMode } from './musicPsychology';
 import { triggerHapticPattern } from '../features/v9/core/ergonomicsEngine';
+import { readSafeStorage, writeSafeStorage } from './safeStorage';
 
 export type { SmartQueueMode };
 
@@ -180,9 +181,25 @@ export interface AppPreferences {
   smartVolumeLeveling?: boolean;
   nightComfortMode?: 'auto' | 'on' | 'off';
   smartBatteryNetworkSaver?: boolean;
+  visualizerEnabled?: boolean;
+  ultraBatterySaver?: boolean;
+  ultraBatterySaverSnapshot?: UltraBatterySaverSnapshot | null;
+  lockscreenLyricsEnabled?: boolean;
+  androidLockscreenOverlayEnabled?: boolean;
 }
 
-const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
+export interface UltraBatterySaverSnapshot {
+  visualizerEnabled: boolean;
+  autoRadioEnabled: boolean;
+  festivalLiveAnimationsEnabled: boolean;
+  handsFreeVoiceEnabled: boolean;
+}
+
+export const PREFS_STORAGE_KEY = 'takt_app_preferences_v1';
+export const PREFS_SCHEMA_VERSION_KEY = 'refourx_schema_version';
+export const CURRENT_PREFS_SCHEMA_VERSION = 13;
+const SAFE_MODE_SESSION_KEY = 'refourx_safe_mode_session_v1';
+
 const VALID_REGIONS = new Set<RegionCode>(REGION_OPTIONS.map((r) => r.code));
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -220,7 +237,116 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   smartVolumeLeveling: true,
   nightComfortMode: 'auto',
   smartBatteryNetworkSaver: true,
+  visualizerEnabled: true,
+  ultraBatterySaver: false,
+  ultraBatterySaverSnapshot: null,
+  lockscreenLyricsEnabled: true,
+  androidLockscreenOverlayEnabled: false,
 };
+
+export function isSafeModeSessionActive(): boolean {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      return sessionStorage.getItem(SAFE_MODE_SESSION_KEY) === '1';
+    }
+  } catch {
+    // Ignore restricted sessionStorage
+  }
+  return false;
+}
+
+export function setSafeModeSessionActive(active: boolean): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (active) {
+        sessionStorage.setItem(SAFE_MODE_SESSION_KEY, '1');
+      } else {
+        sessionStorage.removeItem(SAFE_MODE_SESSION_KEY);
+      }
+    }
+  } catch {
+    // Ignore restricted sessionStorage
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('refourx:safe-mode-change', { detail: { active } }));
+  }
+}
+
+export function isBatterySaverVisualThrottleActive(prefs?: Pick<AppPreferences, 'ultraBatterySaver' | 'visualizerEnabled'>): boolean {
+  if (isSafeModeSessionActive()) return true;
+  if (prefs) {
+    if (prefs.ultraBatterySaver) return true;
+    if (prefs.visualizerEnabled === false) return true;
+    return false;
+  }
+  const current = loadAppPreferences();
+  return Boolean(current.ultraBatterySaver || current.visualizerEnabled === false);
+}
+
+export function toggleUltraBatterySaverPreferences(
+  prefs: AppPreferences,
+  enable: boolean,
+  currentHandsFreeVoiceEnabled: boolean
+): { nextPrefs: AppPreferences; nextHandsFreeVoiceEnabled: boolean } {
+  if (enable) {
+    const snapshot: UltraBatterySaverSnapshot = prefs.ultraBatterySaverSnapshot ?? {
+      visualizerEnabled: prefs.visualizerEnabled ?? true,
+      autoRadioEnabled: prefs.autoRadioEnabled,
+      festivalLiveAnimationsEnabled: prefs.festivalLiveAnimationsEnabled ?? true,
+      handsFreeVoiceEnabled: currentHandsFreeVoiceEnabled,
+    };
+    return {
+      nextPrefs: {
+        ...prefs,
+        ultraBatterySaver: true,
+        ultraBatterySaverSnapshot: snapshot,
+        visualizerEnabled: false,
+        autoRadioEnabled: false,
+        festivalLiveAnimationsEnabled: false,
+        smartBatteryNetworkSaver: true,
+      },
+      nextHandsFreeVoiceEnabled: false,
+    };
+  }
+
+  const snap = prefs.ultraBatterySaverSnapshot;
+  return {
+    nextPrefs: {
+      ...prefs,
+      ultraBatterySaver: false,
+      ultraBatterySaverSnapshot: null,
+      visualizerEnabled: snap ? snap.visualizerEnabled : true,
+      autoRadioEnabled: snap ? snap.autoRadioEnabled : true,
+      festivalLiveAnimationsEnabled: snap ? snap.festivalLiveAnimationsEnabled : true,
+    },
+    nextHandsFreeVoiceEnabled: snap ? snap.handsFreeVoiceEnabled : currentHandsFreeVoiceEnabled,
+  };
+}
+
+export function migratePreferencesSchemaIfNeeded(
+  parsed: Partial<AppPreferences>
+): { migrated: Partial<AppPreferences>; fromVersion: number; toVersion: number } {
+  const rawVer = readSafeStorage(PREFS_SCHEMA_VERSION_KEY);
+  const fromVersion = rawVer ? Math.max(0, Number.parseInt(rawVer, 10) || 0) : 12;
+  const next: Partial<AppPreferences> = { ...parsed };
+
+  if (fromVersion < CURRENT_PREFS_SCHEMA_VERSION) {
+    if (typeof next.visualizerEnabled !== 'boolean') {
+      next.visualizerEnabled = true;
+    }
+    if (typeof next.ultraBatterySaver !== 'boolean') {
+      next.ultraBatterySaver = false;
+    }
+    if (!next.smartQueueMode) {
+      next.smartQueueMode = 'strict';
+    }
+    writeSafeStorage(PREFS_SCHEMA_VERSION_KEY, String(CURRENT_PREFS_SCHEMA_VERSION));
+  } else if (!rawVer) {
+    writeSafeStorage(PREFS_SCHEMA_VERSION_KEY, String(CURRENT_PREFS_SCHEMA_VERSION));
+  }
+
+  return { migrated: next, fromVersion, toVersion: CURRENT_PREFS_SCHEMA_VERSION };
+}
 
 export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQuality {
   if (quality === 'low' || quality === 'normal' || quality === 'high') return quality;
@@ -245,10 +371,16 @@ export function resolveEffectiveQuality(quality: AudioQuality): EffectiveAudioQu
 
 export function loadAppPreferences(): AppPreferences {
   try {
-    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PREFERENCES };
-    const parsed = JSON.parse(raw) as Partial<AppPreferences>;
-    return {
+    const raw = readSafeStorage(PREFS_STORAGE_KEY);
+    if (!raw) {
+      if (!readSafeStorage(PREFS_SCHEMA_VERSION_KEY)) {
+        writeSafeStorage(PREFS_SCHEMA_VERSION_KEY, String(CURRENT_PREFS_SCHEMA_VERSION));
+      }
+      return { ...DEFAULT_PREFERENCES };
+    }
+    const rawParsed = JSON.parse(raw) as Partial<AppPreferences>;
+    const { migrated: parsed, fromVersion } = migratePreferencesSchemaIfNeeded(rawParsed);
+    const normalized: AppPreferences = {
       listenerName:
         typeof parsed.listenerName === 'string' && parsed.listenerName.trim()
           ? parsed.listenerName.trim().slice(0, 32)
@@ -302,7 +434,9 @@ export function loadAppPreferences(): AppPreferences {
           : DEFAULT_PREFERENCES.autoNightWarmth,
       offlineLimitMb:
         typeof parsed.offlineLimitMb === 'number' && Number.isFinite(parsed.offlineLimitMb)
-          ? Math.max(128, Math.min(4096, Math.round(parsed.offlineLimitMb)))
+          ? parsed.offlineLimitMb <= 0
+            ? 0
+            : Math.max(128, Math.min(5120, Math.round(parsed.offlineLimitMb)))
           : DEFAULT_PREFERENCES.offlineLimitMb,
       autoMixEnabled:
         typeof parsed.autoMixEnabled === 'boolean'
@@ -398,17 +532,48 @@ export function loadAppPreferences(): AppPreferences {
         typeof parsed.smartBatteryNetworkSaver === 'boolean'
           ? parsed.smartBatteryNetworkSaver
           : DEFAULT_PREFERENCES.smartBatteryNetworkSaver,
+      visualizerEnabled:
+        typeof parsed.visualizerEnabled === 'boolean'
+          ? parsed.visualizerEnabled
+          : DEFAULT_PREFERENCES.visualizerEnabled,
+      ultraBatterySaver:
+        typeof parsed.ultraBatterySaver === 'boolean'
+          ? parsed.ultraBatterySaver
+          : DEFAULT_PREFERENCES.ultraBatterySaver,
+      ultraBatterySaverSnapshot:
+        parsed.ultraBatterySaverSnapshot && typeof parsed.ultraBatterySaverSnapshot === 'object'
+          ? {
+              visualizerEnabled: Boolean(parsed.ultraBatterySaverSnapshot.visualizerEnabled),
+              autoRadioEnabled: Boolean(parsed.ultraBatterySaverSnapshot.autoRadioEnabled),
+              festivalLiveAnimationsEnabled: Boolean(
+                parsed.ultraBatterySaverSnapshot.festivalLiveAnimationsEnabled
+              ),
+              handsFreeVoiceEnabled: Boolean(parsed.ultraBatterySaverSnapshot.handsFreeVoiceEnabled),
+            }
+          : null,
+      lockscreenLyricsEnabled:
+        typeof parsed.lockscreenLyricsEnabled === 'boolean'
+          ? parsed.lockscreenLyricsEnabled
+          : DEFAULT_PREFERENCES.lockscreenLyricsEnabled,
+      androidLockscreenOverlayEnabled:
+        typeof parsed.androidLockscreenOverlayEnabled === 'boolean'
+          ? parsed.androidLockscreenOverlayEnabled
+          : DEFAULT_PREFERENCES.androidLockscreenOverlayEnabled,
     };
+    if (fromVersion < CURRENT_PREFS_SCHEMA_VERSION) {
+      writeSafeStorage(PREFS_STORAGE_KEY, JSON.stringify(normalized));
+    }
+    return normalized;
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
 }
 
 export function saveAppPreferences(prefs: AppPreferences): void {
-  try {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // Ignore storage quota errors
+  writeSafeStorage(PREFS_SCHEMA_VERSION_KEY, String(CURRENT_PREFS_SCHEMA_VERSION));
+  writeSafeStorage(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('refourx:prefs-updated', { detail: prefs }));
   }
 }
 

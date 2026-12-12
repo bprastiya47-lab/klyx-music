@@ -383,8 +383,12 @@ export class LazyMatchScheduler {
     };
   }
 
+  isPaused(): boolean {
+    return this.status === 'paused';
+  }
+
   pause(): void {
-    if (this.status !== 'running') return;
+    if (this.status !== 'running' && this.status !== 'idle') return;
     this.status = 'paused';
     this.emitProgress();
     void this.persist();
@@ -397,6 +401,15 @@ export class LazyMatchScheduler {
     for (const wake of waiters) wake();
     this.emitProgress();
     void this.persist();
+  }
+
+  togglePause(): MatchJobProgress['status'] {
+    if (this.status === 'paused') {
+      this.resume();
+    } else if (this.status === 'running') {
+      this.pause();
+    }
+    return this.status;
   }
 
   cancel(): void {

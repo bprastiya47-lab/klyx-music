@@ -1,0 +1,592 @@
+import React from 'react';
+import { Check, Eye, Globe, Lock, Music2, Palette, Play, Shield } from 'lucide-react';
+import {
+  triggerHaptic,
+  type AccentTheme,
+  type AppPreferences,
+} from '../../utils/appPreferences';
+import type { FestivalPreviewMode } from '../../utils/festivalThemes';
+import { useI18n, type AppLocale } from '../../i18n';
+import { SecurityAndBackupSection } from '../../features/v9/core/SecurityAndBackupSection';
+import { BlockedTracksSettingsSection } from '../../features/v10/songBlocker/BlockedTracksSettingsSection';
+import { VoiceScreenOffSettingsSection } from '../../features/v10/voiceBot/VoiceScreenOffSettingsSection';
+import {
+  KlyxConnectSettingsSection,
+  WidgetEcosystemSettingsSection,
+} from './ConnectAndWidgetSections';
+import { SettingsToggleSwitch } from './SettingsToggleSwitch';
+
+const THEME_OPTIONS: Array<{ id: NonNullable<AppPreferences['surfaceTheme']>; label: string }> = [
+  { id: 'warm', label: 'Obsidian' },
+  { id: 'amoled', label: 'AMOLED' },
+  { id: 'high-contrast', label: 'Kontras' },
+  { id: 'light', label: 'Light Editorial' },
+];
+
+const ACCENT_OPTIONS: Array<{ id: AccentTheme; label: string; dot: string }> = [
+  { id: 'lime', label: 'ReFourX Lime', dot: '#C4F135' },
+  { id: 'white', label: 'Bone White', dot: '#FFFFFF' },
+];
+
+export interface AppearancePrivacyTabProps {
+  preferences: AppPreferences;
+  onUpdatePreferences: (patch: Partial<AppPreferences>) => void;
+  kidsEnabled: boolean;
+  onToggleKidsMode: () => void;
+  onNotify: (msg: string) => void;
+  onClose: () => void;
+  onSimulateBirthday?: () => void;
+  onReplayIntro?: () => void;
+  isDesktop: boolean;
+}
+
+export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
+  preferences,
+  onUpdatePreferences,
+  kidsEnabled,
+  onToggleKidsMode,
+  onNotify,
+  onClose,
+  onSimulateBirthday,
+  onReplayIntro,
+  isDesktop,
+}) => {
+  const { locale, setLocale, t } = useI18n();
+
+  const handleLocaleChange = (nextLocale: AppLocale) => {
+    if (nextLocale === locale) return;
+    triggerHaptic(5);
+    setLocale(nextLocale);
+    onNotify(
+      nextLocale === 'en'
+        ? 'Language switched to English'
+        : 'Bahasa aplikasi diubah ke Bahasa Indonesia'
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Tampilan, Aksesibilitas & Mode Anak */}
+      <section className="space-y-3">
+        <h3 className="px-1 text-sm font-semibold text-white/90">
+          Tampilan, Aksesibilitas &amp; Mode Anak
+        </h3>
+        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+          <div className="px-5 py-4 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Palette className="w-4 h-4 text-[#C4F135] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white tracking-tight">Permukaan &amp; Aksen</p>
+                  <p className="text-xs text-white/50">Dasar gelap obsidian dan sorotan kontrol aktif</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {ACCENT_OPTIONS.map((ac) => (
+                  <button
+                    key={ac.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      onUpdatePreferences({ accentTheme: ac.id });
+                    }}
+                    aria-label={`Aksen ${ac.label}`}
+                    className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
+                      preferences.accentTheme === ac.id
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141715] scale-105'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: ac.dot }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {THEME_OPTIONS.map((tm) => {
+                const isSelected = (preferences.surfaceTheme || 'warm') === tm.id;
+                const swatchBg =
+                  tm.id === 'warm'
+                    ? '#0B0F0C'
+                    : tm.id === 'amoled'
+                      ? '#000000'
+                      : tm.id === 'light'
+                        ? '#F6F5F2'
+                        : '#050505';
+                return (
+                  <button
+                    key={tm.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      onUpdatePreferences({ surfaceTheme: tm.id });
+                    }}
+                    className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#171C19] border-[#C4F135]/70 text-white'
+                        : 'bg-[#0F1210] border-white/[0.07] text-white/65 hover:text-white hover:border-white/20'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-md shrink-0 ${
+                        tm.id === 'light' ? 'border border-black/15' : 'border border-white/20'
+                      }`}
+                      style={{ backgroundColor: swatchBg }}
+                    />
+                    <span className="text-xs font-medium truncate">{tm.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bahasa Aplikasi (Indonesia / English) */}
+            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/[0.06]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Globe className="w-4 h-4 text-[#C4F135] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white">{t('settings.language')}</p>
+                  <p className="text-[11px] text-white/50">{t('settings.languageDesc')}</p>
+                </div>
+              </div>
+              <div
+                className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.08] shrink-0"
+                role="radiogroup"
+                aria-label={t('settings.language')}
+              >
+                {(
+                  [
+                    { id: 'id' as AppLocale, label: 'Indonesia' },
+                    { id: 'en' as AppLocale, label: 'English' },
+                  ] as const
+                ).map((opt) => {
+                  const active = locale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleLocaleChange(opt.id)}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#C4F135] text-[#0B0F0C]'
+                          : 'text-white/65 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {onReplayIntro && (
+              <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/[0.06]">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-white/85">Animasi Pembuka ReFourX</p>
+                  <p className="text-[11px] text-white/45">
+                    Otomatis nonaktif setelah kunjungan pertama agar musik langsung siap
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onClose();
+                    onReplayIntro();
+                  }}
+                  className="shrink-0 min-h-[36px] px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
+                  <span>Putar Ulang Intro</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Studio Tema Perayaan & Figuran Hidup */}
+          <div className="px-5 py-4 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white tracking-tight">
+                  Tema Perayaan &amp; Figuran Hidup
+                </p>
+                <p className="text-xs text-white/50 mt-0.5">
+                  Pilih tema musiman dengan palet obsidian terkurasi dan figuran hidup di seluruh layar
+                </p>
+              </div>
+              <SettingsToggleSwitch
+                checked={preferences.festivalLiveAnimationsEnabled !== false}
+                onChange={() =>
+                  onUpdatePreferences({
+                    festivalLiveAnimationsEnabled: !(
+                      preferences.festivalLiveAnimationsEnabled !== false
+                    ),
+                  })
+                }
+                label="Animasi Tema Hidup"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.06]">
+              {(
+                [
+                  {
+                    id: 'auto',
+                    label: 'Otomatis',
+                    active:
+                      preferences.autoFestivalTheme !== false &&
+                      (preferences.festivalThemePreview || 'auto') === 'auto',
+                    onClick: () =>
+                      onUpdatePreferences({
+                        autoFestivalTheme: true,
+                        festivalThemePreview: 'auto',
+                      }),
+                  },
+                  {
+                    id: 'album',
+                    label: 'Sampul Album',
+                    active: preferences.festivalThemePreview === 'album-dynamic',
+                    onClick: () =>
+                      onUpdatePreferences({
+                        autoFestivalTheme: true,
+                        festivalThemePreview: 'album-dynamic',
+                      }),
+                  },
+                  {
+                    id: 'obsidian',
+                    label: 'Obsidian Polos',
+                    active:
+                      preferences.festivalThemePreview === 'none' ||
+                      preferences.autoFestivalTheme === false,
+                    onClick: () =>
+                      onUpdatePreferences({
+                        autoFestivalTheme: false,
+                        festivalThemePreview: 'none',
+                      }),
+                  },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(5);
+                    mode.onClick();
+                  }}
+                  className={`h-8 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    mode.active
+                      ? 'bg-[#1D241F] text-white border border-white/12'
+                      : 'text-white/55 hover:text-white'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {(
+                [
+                  {
+                    id: 'christmas' as FestivalPreviewMode,
+                    name: 'Natal',
+                    figure: 'Kereta Santa',
+                    bg: '#100B0B',
+                    surface: '#1D1412',
+                    accent: '#F5C451',
+                    secondary: '#EF4444',
+                  },
+                  {
+                    id: 'new-year' as FestivalPreviewMode,
+                    name: 'Tahun Baru',
+                    figure: 'Kembang Api',
+                    bg: '#0A0D12',
+                    surface: '#141B24',
+                    accent: '#F5C451',
+                    secondary: '#C4F135',
+                  },
+                  {
+                    id: 'islamic' as FestivalPreviewMode,
+                    name: 'Ramadan',
+                    figure: 'Lentera Fanoos',
+                    bg: '#08120E',
+                    surface: '#11221B',
+                    accent: '#F5C451',
+                    secondary: '#34D399',
+                  },
+                  {
+                    id: 'imlek' as FestivalPreviewMode,
+                    name: 'Imlek',
+                    figure: 'Lampion Emas',
+                    bg: '#14090A',
+                    surface: '#241112',
+                    accent: '#F5C451',
+                    secondary: '#DC2626',
+                  },
+                  {
+                    id: 'independence-id' as FestivalPreviewMode,
+                    name: '17 Agustus',
+                    figure: 'Umbul-Umbul',
+                    bg: '#120A0B',
+                    surface: '#201314',
+                    accent: '#EF4444',
+                    secondary: '#F8FAFC',
+                  },
+                  {
+                    id: 'nyepi-waisak' as FestivalPreviewMode,
+                    name: 'Nyepi & Waisak',
+                    figure: 'Lentera Teratai',
+                    bg: '#0E0B14',
+                    surface: '#1A1424',
+                    accent: '#FBBF24',
+                    secondary: '#C4B5FD',
+                  },
+                  {
+                    id: 'birthday' as FestivalPreviewMode,
+                    name: 'Ulang Tahun',
+                    figure: 'Balon & Konfeti',
+                    bg: '#0C100B',
+                    surface: '#171E15',
+                    accent: '#C4F135',
+                    secondary: '#F5C451',
+                  },
+                  {
+                    id: 'auto' as FestivalPreviewMode,
+                    name: 'Kalender Auto',
+                    figure: 'Ikuti Tanggal',
+                    bg: '#0B0F0C',
+                    surface: '#151C17',
+                    accent: '#C4F135',
+                    secondary: '#9BA89E',
+                  },
+                ]
+              ).map((swatch) => {
+                const isSelected =
+                  preferences.autoFestivalTheme !== false &&
+                  (preferences.festivalThemePreview || 'auto') === swatch.id;
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onUpdatePreferences({
+                        festivalThemePreview: swatch.id,
+                        autoFestivalTheme: true,
+                        festivalLiveAnimationsEnabled: true,
+                      });
+                      if (swatch.id === 'birthday' && onSimulateBirthday) {
+                        onClose();
+                        onSimulateBirthday();
+                      }
+                    }}
+                    className={`group rounded-xl overflow-hidden border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#C4F135] ring-1 ring-[#C4F135]/40 bg-[#141A16]'
+                        : 'border-white/[0.08] hover:border-white/25 bg-[#0F1310]'
+                    }`}
+                  >
+                    {/* Miniature Live Palette + Vector Figure Canvas */}
+                    <div
+                      className="relative h-14 w-full overflow-hidden border-b border-white/[0.06]"
+                      style={{
+                        background: `linear-gradient(135deg, ${swatch.bg} 0%, ${swatch.surface} 100%)`,
+                      }}
+                    >
+                      <div
+                        className="absolute bottom-2 left-2.5 h-1 w-8 rounded-full opacity-85"
+                        style={{ backgroundColor: swatch.accent }}
+                      />
+                      <div
+                        className="absolute bottom-2 left-12 h-1 w-3.5 rounded-full opacity-55"
+                        style={{ backgroundColor: swatch.secondary }}
+                      />
+                      <svg
+                        viewBox="0 0 64 36"
+                        className="absolute right-1.5 top-1.5 w-14 h-9 opacity-90"
+                        aria-hidden="true"
+                      >
+                        {swatch.id === 'christmas' && (
+                          <g>
+                            <path d="M6,26 L26,26 Q30,26 31,22" fill="none" stroke="#F5C451" strokeWidth="1.6" strokeLinecap="round" />
+                            <path d="M9,23 L12,16 L24,18 L27,23 Z" fill="#F5C451" />
+                            <circle cx="19" cy="14" r="2.2" fill="#FFF7DB" />
+                            <path d="M17,12 L20,8 L22,12 Z" fill="#EF4444" />
+                            <ellipse cx="44" cy="17" rx="5.5" ry="2.4" fill="#FFF4D6" transform="rotate(-8 44 17)" />
+                            <circle cx="51" cy="13" r="1.4" fill="#EF4444" />
+                            <circle cx="8" cy="10" r="1.1" fill="#FFF" opacity="0.7" />
+                            <circle cx="32" cy="8" r="1.2" fill="#FFF" opacity="0.5" />
+                          </g>
+                        )}
+                        {swatch.id === 'new-year' && (
+                          <g stroke={swatch.accent} strokeWidth="1.4" strokeLinecap="round">
+                            <line x1="38" y1="18" x2="38" y2="7" />
+                            <line x1="38" y1="18" x2="48" y2="11" stroke={swatch.secondary} />
+                            <line x1="38" y1="18" x2="49" y2="21" />
+                            <line x1="38" y1="18" x2="38" y2="29" stroke={swatch.secondary} />
+                            <line x1="38" y1="18" x2="28" y2="24" />
+                            <line x1="38" y1="18" x2="27" y2="12" stroke={swatch.secondary} />
+                            <circle cx="38" cy="18" r="2.2" fill="#FFF7DB" stroke="none" />
+                          </g>
+                        )}
+                        {swatch.id === 'islamic' && (
+                          <g>
+                            <line x1="46" y1="0" x2="46" y2="9" stroke="#F5C451" strokeWidth="1.2" />
+                            <path d="M46,9 L51,14 L50,24 L46,28 L42,24 L41,14 Z" fill="rgba(245,196,81,0.28)" stroke="#F5C451" strokeWidth="1.2" />
+                            <path d="M26,8 A7,7 0 1,0 31,19 A5.5,5.5 0 1,1 26,8 Z" fill="#F5C451" />
+                          </g>
+                        )}
+                        {swatch.id === 'imlek' && (
+                          <g>
+                            <line x1="44" y1="0" x2="44" y2="7" stroke="#F5C451" strokeWidth="1.3" />
+                            <ellipse cx="44" cy="17" rx="8.5" ry="9.5" fill="rgba(220,38,38,0.75)" stroke="#F5C451" strokeWidth="1.2" />
+                            <line x1="44" y1="26.5" x2="44" y2="33" stroke="#F5C451" strokeWidth="1.4" />
+                          </g>
+                        )}
+                        {swatch.id === 'independence-id' && (
+                          <g>
+                            <path d="M8,6 Q34,15 58,7" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" />
+                            <polygon points="14,9 24,11 19,21" fill="#EF4444" />
+                            <polygon points="28,11 38,11 33,22" fill="#F8FAFC" />
+                            <polygon points="42,10 52,8 47,20" fill="#EF4444" />
+                          </g>
+                        )}
+                        {swatch.id === 'nyepi-waisak' && (
+                          <g>
+                            <path d="M42,8 Q46,16 42,25 Q38,16 42,8 Z" fill="#FBBF24" />
+                            <path d="M42,25 Q33,19 30,13 Q37,17 42,25 Z M42,25 Q51,19 54,13 Q47,17 42,25 Z" fill="#C4B5FD" opacity="0.85" />
+                          </g>
+                        )}
+                        {swatch.id === 'birthday' && (
+                          <g>
+                            <ellipse cx="36" cy="14" rx="5.5" ry="7" fill="rgba(196,241,53,0.45)" stroke="#C4F135" strokeWidth="1.1" />
+                            <ellipse cx="47" cy="17" rx="5" ry="6.5" fill="rgba(245,196,81,0.45)" stroke="#F5C451" strokeWidth="1.1" />
+                            <path d="M36,21 L35,31 M47,23.5 L48,32" stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+                          </g>
+                        )}
+                        {swatch.id === 'auto' && (
+                          <g stroke="#C4F135" strokeWidth="1.3" fill="none">
+                            <rect x="33" y="8" width="18" height="18" rx="4" opacity="0.85" />
+                            <line x1="33" y1="14" x2="51" y2="14" opacity="0.55" />
+                            <circle cx="42" cy="20" r="2" fill="#C4F135" stroke="none" />
+                          </g>
+                        )}
+                      </svg>
+
+                      {isSelected && (
+                        <span className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="px-2.5 py-2">
+                      <p className="text-xs font-semibold text-white truncate">{swatch.name}</p>
+                      <p className="text-[10px] text-white/48 truncate">{swatch.figure}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <Eye className="w-4 h-4 text-white/70 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Kurangi Silau &amp; Jaga Kontras</p>
+                <p className="text-xs text-white/50">
+                  Redam cahaya latar dan pertahankan keterbacaan teks di ruang redup
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={preferences.reduceGlare}
+              onChange={() => onUpdatePreferences({ reduceGlare: !preferences.reduceGlare })}
+              label="Kurangi Silau"
+            />
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <Shield className="w-4 h-4 text-white/70 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  Mode Anak &amp; Filter Konten Eksplisit
+                </p>
+                <p className="text-xs text-white/50">
+                  Saring lagu eksplisit untuk pengalaman dengar ramah keluarga
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={kidsEnabled}
+              onChange={onToggleKidsMode}
+              label="Mode Anak dan Filter Konten Eksplisit"
+            />
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <Music2 className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Lirik Sinkron di Layar Kunci</p>
+                <p className="text-xs text-white/50">
+                  Tampilkan baris lirik aktif pada kontrol media layar kunci (Android, iOS, Web/PWA, Windows &amp; Linux)
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={preferences.lockscreenLyricsEnabled !== false}
+              onChange={() =>
+                onUpdatePreferences({
+                  lockscreenLyricsEnabled: preferences.lockscreenLyricsEnabled === false,
+                })
+              }
+              label="Lirik Sinkron di Layar Kunci"
+            />
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <Lock className="w-4 h-4 text-white/70 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  Layar Lirik Penuh saat Terkunci <span className="text-[10px] font-mono uppercase text-white/45 ml-1">Android</span>
+                </p>
+                <p className="text-xs text-white/50">
+                  Opsional: tampilkan 3 baris lirik sinkron &amp; kontrol musik saat layar dinyalakan ketika musik diputar
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={Boolean(preferences.androidLockscreenOverlayEnabled)}
+              onChange={() =>
+                onUpdatePreferences({
+                  androidLockscreenOverlayEnabled: !preferences.androidLockscreenOverlayEnabled,
+                })
+              }
+              label="Layar Lirik Penuh saat Terkunci Android"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="px-1 text-sm font-semibold text-white/90">
+          Keamanan Privasi, Sesi Perangkat &amp; Cadangan .klyx
+        </h3>
+        <SecurityAndBackupSection />
+      </section>
+
+      <section className="space-y-3">
+        <BlockedTracksSettingsSection onNotify={onNotify} />
+      </section>
+
+      <KlyxConnectSettingsSection />
+      <VoiceScreenOffSettingsSection onNotify={onNotify} />
+      <WidgetEcosystemSettingsSection isDesktop={isDesktop} />
+    </div>
+  );
+};

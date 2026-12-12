@@ -21,6 +21,75 @@ export const BOOSTER_LIMITER_CONFIG = {
   release: 0.1,
 } as const;
 
+export interface SafeBoosterLimiterParams {
+  threshold: number;
+  knee: number;
+  ratio: number;
+  attack: number;
+  release: number;
+  softClipDrive: number;
+  ceilingLinear: number;
+}
+
+/**
+ * Strengthens brickwall limiter protection progressively as boost climbs toward 400%,
+ * preventing harsh digital clipping and speaker transducer distortion.
+ */
+export function computeSafeBoosterLimiterConfig(boostPercent: number): SafeBoosterLimiterParams {
+  const clamped = clampBoostPercent(boostPercent);
+  if (clamped >= 300) {
+    return {
+      threshold: -6,
+      knee: 2,
+      ratio: 20,
+      attack: 0.001,
+      release: 0.08,
+      softClipDrive: 1.65,
+      ceilingLinear: 0.94,
+    };
+  }
+  if (clamped > 200) {
+    return {
+      threshold: -4.5,
+      knee: 1,
+      ratio: 20,
+      attack: 0.0015,
+      release: 0.09,
+      softClipDrive: 1.35,
+      ceilingLinear: 0.96,
+    };
+  }
+  return {
+    threshold: BOOSTER_LIMITER_CONFIG.threshold,
+    knee: BOOSTER_LIMITER_CONFIG.knee,
+    ratio: BOOSTER_LIMITER_CONFIG.ratio,
+    attack: BOOSTER_LIMITER_CONFIG.attack,
+    release: BOOSTER_LIMITER_CONFIG.release,
+    softClipDrive: 1.0,
+    ceilingLinear: 0.98,
+  };
+}
+
+/**
+ * Generates a symmetric tanh soft-clipper curve capped safely below 0 dBFS so peaks at 400%
+ * boost are smoothly rounded instead of hard-clipped into square-wave distortion.
+ */
+export function createAntiClipSoftLimiterCurve(
+  boostPercent: number,
+  samplesCount = 1024
+): Float32Array {
+  const size = Math.max(64, samplesCount);
+  const curve = new Float32Array(size);
+  const safe = computeSafeBoosterLimiterConfig(boostPercent);
+  const drive = safe.softClipDrive;
+  const norm = Math.tanh(drive) || 1;
+  for (let i = 0; i < size; i++) {
+    const x = (i * 2) / (size - 1) - 1;
+    curve[i] = (Math.tanh(x * drive) / norm) * safe.ceilingLinear;
+  }
+  return curve;
+}
+
 export const BOOST_SAVED_LEVEL_STORAGE_KEY = 'takt_boost_last_percent_v1';
 const BOOST_IDB_NAME = 'takt-boost-store';
 const BOOST_IDB_VERSION = 1;
@@ -104,8 +173,11 @@ export interface BoosterAudioParamLike {
 }
 
 export interface BoosterNodeLike {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  connect: (destination: any) => unknown;
+  connect(destination: never): unknown;
+}
+
+function connectBoosterNode(source: BoosterNodeLike, target: unknown): void {
+  (source.connect as (destination: unknown) => unknown)(target);
 }
 
 export interface BoosterGainNodeLike extends BoosterNodeLike {
@@ -167,10 +239,10 @@ export function attachBoosterChain(
   meterAnalyser.fftSize = 256;
   meterAnalyser.smoothingTimeConstant = 0.82;
 
-  inputNode.connect(gainNode);
-  gainNode.connect(limiterNode);
-  limiterNode.connect(meterAnalyser);
-  meterAnalyser.connect(destination);
+  connectBoosterNode(inputNode, gainNode);
+  connectBoosterNode(gainNode, limiterNode);
+  connectBoosterNode(limiterNode, meterAnalyser);
+  connectBoosterNode(meterAnalyser, destination);
 
   return { gainNode, limiterNode, meterAnalyser };
 }
@@ -197,6 +269,24 @@ export function applyBoosterGainRamp(
     param.value = targetGain;
   }
   return targetGain;
+}
+
+/**
+ * Tightens the brickwall DynamicsCompressorNode parameters when boost exceeds 200%.
+ */
+export function applyBoosterLimiterSafety(
+  limiterNode: BoosterCompressorNodeLike | null | undefined,
+  boostPercent: number
+): SafeBoosterLimiterParams {
+  const cfg = computeSafeBoosterLimiterConfig(boostPercent);
+  if (limiterNode) {
+    limiterNode.threshold.value = cfg.threshold;
+    limiterNode.knee.value = cfg.knee;
+    limiterNode.ratio.value = cfg.ratio;
+    limiterNode.attack.value = cfg.attack;
+    limiterNode.release.value = cfg.release;
+  }
+  return cfg;
 }
 
 /**

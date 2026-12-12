@@ -3,6 +3,9 @@
  * Honest limitation: client-side heuristic filtering cannot catch 100% of third-party uploads;
  * for strictest safety, enable "Hanya Playlist Disetujui Orang Tua".
  */
+import { readSafeStorage } from '../utils/safeStorage';
+import { isTrackBlocked } from '../features/v10/songBlocker/blockerEngine';
+import type { Track } from '../types/music';
 
 export interface KidsModeConfig {
   enabled: boolean;
@@ -83,7 +86,7 @@ export async function verifyKidsPin(
 }
 
 export function isTrackAllowedInKidsMode(
-  track: { title: string; artist: string; channelName?: string },
+  track: { id?: string; title: string; artist: string; channelName?: string; duration?: number },
   config: KidsModeConfig,
   playlistId?: string
 ): { allowed: boolean; reason?: string } {
@@ -96,6 +99,21 @@ export function isTrackAllowedInKidsMode(
       return { allowed: false, reason: 'Mode Anak hanya mengizinkan playlist yang disetujui orang tua.' };
     }
   }
+  // Enforce blockerEngine rules (keywords, channels, snooze 30d, blocked artists/tracks, extreme durations)
+  const candidateTrack: Track = {
+    id: track.id || `kids-check:${track.title}:${track.artist}`,
+    title: track.title,
+    artist: track.artist,
+    channelName: track.channelName,
+    duration: typeof track.duration === 'number' ? track.duration : 0,
+    genre: '',
+    artworkUrl: '',
+    streamUrl: '',
+    source: 'youtube',
+  };
+  if (isTrackBlocked(candidateTrack, { recordDuplicateHit: false })) {
+    return { allowed: false, reason: 'Lagu disaring oleh aturan blokir aktif pada Mode Anak.' };
+  }
   const combined = `${track.title} ${track.artist} ${track.channelName || ''}`;
   if (EXPLICIT_HEURISTIC_PATTERN.test(combined)) {
     return { allowed: false, reason: 'Lagu disaring oleh filter konten Mode Anak.' };
@@ -106,7 +124,7 @@ export function isTrackAllowedInKidsMode(
 export function loadKidsModeConfig(): KidsModeConfig {
   const today = new Date().toISOString().slice(0, 10);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readSafeStorage(STORAGE_KEY);
     if (!raw) {
       return {
         enabled: false,

@@ -134,6 +134,64 @@ export function stripRemixWords(title: string): string {
     .trim();
 }
 
+const DISPLAY_TAG_NOISE_RE =
+  /\s*[\(\[\{【（]\s*(?:official(?:\s+(?:music|lyric|lyrics|audio|video|mv|visualizer|hd|4k|klip))*\s*(?:video|audio|mv|klip|visualizer)?|music\s+video|lyric\s+video|lyrics?\s+video|video\s+klip|audio\s+only|full\s+audio|full\s+video|visualizer|hd|4k|uhd|hq|mv|m\/v|lirik(?:\s+lagu)?)\s*[\)\]\}】）]/gi;
+
+const INSTRUMENTAL_TRACK_RE =
+  /(?:[\(\[\-–—\|]\s*|\b)(?:instrumental|minus\s*one|backing\s*track|no\s*vocals?|vocal\s*free|karaoke\s*(?:version|ver\.?|track|instrumental)|type\s*beat|lo-?fi\s*beats?\s*(?:to\s*study|instrumental)|piano\s*solo\s*instrumental)(?:\s*[\)\]]|\b)/i;
+
+/**
+ * Cleans raw YouTube/streaming tags from display titles on Now Playing & Fullscreen Lyrics
+ * (e.g., "Tulus - Hati-Hati di Jalan (Official Music Video)" -> "Hati-Hati di Jalan").
+ */
+export function cleanDisplayTrackTitle(rawTitle: string, rawArtist = ''): string {
+  const original = (rawTitle || '').trim();
+  if (!original) return '';
+
+  let cleaned = original
+    .replace(DISPLAY_TAG_NOISE_RE, ' ')
+    .replace(UNCLOSED_TRAILING_BRACKET_NOISE_RE, '')
+    .replace(/\s*\|\s*(?:official|music|video|audio|lirik|lyrics|vevo|topic).*$/i, '')
+    .replace(/\s+[-–—]\s*(?:official\s*(?:music\s*)?(?:video|audio|mv|lyric\s*video|visualizer))$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Remove duplicate leading "Artist - " prefix when artist matches rawArtist
+  const primaryArtist = cleanPrimaryArtist(rawArtist);
+  if (primaryArtist) {
+    const dashSplit = cleaned.split(/\s+[-–—]\s+/);
+    if (dashSplit.length >= 2) {
+      const leftNorm = normalizeTextForMatch(dashSplit[0]);
+      const artistNorm = normalizeTextForMatch(primaryArtist);
+      const rightPart = dashSplit.slice(1).join(' - ').trim();
+      if (
+        rightPart.length >= 2 &&
+        leftNorm &&
+        artistNorm &&
+        (leftNorm === artistNorm || leftNorm.includes(artistNorm) || artistNorm.includes(leftNorm))
+      ) {
+        cleaned = rightPart;
+      }
+    }
+  }
+
+  return cleaned || original;
+}
+
+/**
+ * Detects instrumental / karaoke / backing tracks so lyrics search & Whisper transcription
+ * are skipped automatically instead of returning wrong or hallucinated lyrics.
+ */
+export function isLikelyInstrumentalTrack(input: {
+  title: string;
+  artist?: string;
+  album?: string;
+}): boolean {
+  const combined = `${input.title || ''} ${input.album || ''}`.trim();
+  if (!combined) return false;
+  return INSTRUMENTAL_TRACK_RE.test(combined);
+}
+
 /**
  * Strips all DJ/remix/pipe/bracket/video noise from a raw track title and returns
  * a clean searchable title string (e.g. "DJ I WILL BE FINE - WIRO | BY FIRA RMX" -> "I WILL BE FINE").
@@ -391,7 +449,7 @@ export function scoreCandidate(
     if (albSim >= 0.7) score += 6;
   }
 
-  // Duration closeness (±3s exact bonus, strong penalty for > 30s mismatch)
+  // Duration closeness (±4s sweet-spot bonus, strong penalty for > 30s mismatch)
   if (
     typeof query.durationSec === 'number' &&
     query.durationSec > 10 &&
@@ -399,8 +457,8 @@ export function scoreCandidate(
     candidate.duration > 10
   ) {
     const diff = Math.abs(candidate.duration - query.durationSec);
-    if (diff <= 3) score += 22;
-    else if (diff <= 7) score += 14;
+    if (diff <= 4) score += 22;
+    else if (diff <= 8) score += 14;
     else if (diff <= 15) score += 5;
     else if (diff <= 30) score -= 4;
     else score -= 24;

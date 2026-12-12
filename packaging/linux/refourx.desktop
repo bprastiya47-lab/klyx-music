@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=ReFourX Music
+GenericName=Music Player
+Comment=ReFourX — Musik apa pun, gratis, di semua perangkat.
+Exec=refourx --ozone-platform-hint=auto %U
+Icon=refourx
+Terminal=false
+StartupNotify=true
+StartupWMClass=ReFourX Music
+Categories=AudioVideo;Audio;Player;
+Keywords=Music;Audio;Streaming;Equalizer;Lyrics;ReFourX;MPRIS;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/wav;audio/x-wav;x-scheme-handler/takt;x-scheme-handler/klyx;x-scheme-handler/refourx;
+Actions=PlayPause;NextTrack;PrevTrack;
+
+[Desktop Action PlayPause]
+Name=Putar / Jeda
+Exec=sh -c 'printf "toggle\n" | nc -U "${XDG_CACHE_HOME:-$HOME/.cache}/refourx/control.sock"'
+
+[Desktop Action NextTrack]
+Name=Lagu Berikutnya
+Exec=sh -c 'printf "next\n" | nc -U "${XDG_CACHE_HOME:-$HOME/.cache}/refourx/control.sock"'
+
+[Desktop Action PrevTrack]
+Name=Lagu Sebelumnya
+Exec=sh -c 'printf "prev\n" | nc -U "${XDG_CACHE_HOME:-$HOME/.cache}/refourx/control.sock"'

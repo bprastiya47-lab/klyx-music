@@ -337,17 +337,21 @@ export class AmbienceSynthesizer {
 export const ambienceSynth = new AmbienceSynthesizer();
 
 // ============================================================================
-// Study Mode — Pomodoro 25/5 Focus Timer + Ambience Synth + Social Blocker
+// Study Mode — Smart Pomodoro 25/5 or 50/10 Focus Timer + Ambience Synth + Social Blocker
 // ============================================================================
 
 export const POMODORO_FOCUS_SEC = 25 * 60;
 export const POMODORO_BREAK_SEC = 5 * 60;
+export const POMODORO_50_FOCUS_SEC = 50 * 60;
+export const POMODORO_50_BREAK_SEC = 10 * 60;
 
 export type StudyPhase = 'focus' | 'break';
+export type StudyFocusMinutes = 25 | 50;
 
 export interface StudyModeStatus {
   active: boolean;
   phase: StudyPhase;
+  focusDurationMinutes: StudyFocusMinutes;
   remainingSec: number;
   completedSessions: number;
   blockSocialNotifications: boolean;
@@ -359,6 +363,7 @@ const studyListeners = new Set<(status: StudyModeStatus) => void>();
 let studyStatus: StudyModeStatus = {
   active: false,
   phase: 'focus',
+  focusDurationMinutes: 25,
   remainingSec: POMODORO_FOCUS_SEC,
   completedSessions: 0,
   blockSocialNotifications: true,
@@ -388,22 +393,76 @@ export function updateStudyModeStatus(patch: Partial<StudyModeStatus>): StudyMod
   return { ...studyStatus };
 }
 
+/**
+ * Starts a Smart Study Session (25/5 or 50/10 Pomodoro block) synchronized with
+ * optional rain/cafe ambience from `ambienceSynth`.
+ */
+export function startSmartStudySession(
+  focusMinutes: StudyFocusMinutes = 25,
+  ambiencePreset: StudyModeStatus['ambiencePreset'] = 'rain'
+): StudyModeStatus {
+  const focusSec = focusMinutes === 50 ? POMODORO_50_FOCUS_SEC : POMODORO_FOCUS_SEC;
+  if (ambiencePreset === 'rain') {
+    ambienceSynth.setChannelVolume('rain', 36);
+    ambienceSynth.setChannelVolume('cafe', 0);
+    ambienceSynth.setChannelVolume('white-noise', 0);
+  } else if (ambiencePreset === 'cafe') {
+    ambienceSynth.setChannelVolume('cafe', 32);
+    ambienceSynth.setChannelVolume('rain', 0);
+    ambienceSynth.setChannelVolume('white-noise', 0);
+  } else if (ambiencePreset === 'white-noise') {
+    ambienceSynth.setChannelVolume('white-noise', 26);
+    ambienceSynth.setChannelVolume('rain', 0);
+    ambienceSynth.setChannelVolume('cafe', 0);
+  } else {
+    ambienceSynth.setChannelVolume('rain', 0);
+    ambienceSynth.setChannelVolume('cafe', 0);
+    ambienceSynth.setChannelVolume('white-noise', 0);
+  }
+
+  return updateStudyModeStatus({
+    active: true,
+    phase: 'focus',
+    focusDurationMinutes: focusMinutes,
+    remainingSec: focusSec,
+    ambiencePreset,
+  });
+}
+
+export function stopSmartStudySession(): StudyModeStatus {
+  ambienceSynth.setChannelVolume('rain', 0);
+  ambienceSynth.setChannelVolume('cafe', 0);
+  ambienceSynth.setChannelVolume('white-noise', 0);
+  const resetSec =
+    studyStatus.focusDurationMinutes === 50 ? POMODORO_50_FOCUS_SEC : POMODORO_FOCUS_SEC;
+  return updateStudyModeStatus({
+    active: false,
+    phase: 'focus',
+    remainingSec: resetSec,
+  });
+}
+
 export function advanceStudyPomodoroTick(): StudyModeStatus {
   if (!studyStatus.active) return getStudyModeStatus();
   if (studyStatus.remainingSec > 1) {
     return updateStudyModeStatus({ remainingSec: studyStatus.remainingSec - 1 });
   }
-  // Phase transition: Focus (25m) -> Break (5m) -> Focus (25m)
+  const focusSec =
+    studyStatus.focusDurationMinutes === 50 ? POMODORO_50_FOCUS_SEC : POMODORO_FOCUS_SEC;
+  const breakSec =
+    studyStatus.focusDurationMinutes === 50 ? POMODORO_50_BREAK_SEC : POMODORO_BREAK_SEC;
+
+  // Phase transition: Focus (25m/50m) -> Break (5m/10m) -> Focus
   if (studyStatus.phase === 'focus') {
     return updateStudyModeStatus({
       phase: 'break',
-      remainingSec: POMODORO_BREAK_SEC,
+      remainingSec: breakSec,
       completedSessions: studyStatus.completedSessions + 1,
     });
   }
   return updateStudyModeStatus({
     phase: 'focus',
-    remainingSec: POMODORO_FOCUS_SEC,
+    remainingSec: focusSec,
   });
 }
 

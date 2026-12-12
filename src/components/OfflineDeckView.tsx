@@ -5,33 +5,62 @@ import {
   CloudUpload,
   Database,
   Download,
+  FolderOpen,
   HardDrive,
   Image as ImageIcon,
+  ListPlus,
   Loader2,
   MoreHorizontal,
   Pause,
   Pencil,
+  Pin,
   Play,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
-import { offlineMetaToTrack, updateOfflineTrackMetadata } from '../db/offlineStore';
+import {
+  deleteOfflineTrack,
+  getOfflineBlob,
+  offlineMetaToTrack,
+  toggleOfflineTrackPinned,
+  updateOfflineTrackMetadata,
+} from '../db/offlineStore';
+import {
+  DYNAMIC_CACHE_LIMIT_BYTES,
+  DYNAMIC_CACHE_LIMIT_MB,
+  loadSmartOfflineSettings,
+  pruneOfflineCacheLru,
+  saveSmartOfflineSettings,
+  verifyOfflineTrackIntegrity,
+  type DynamicCacheLimitPreset,
+} from '../services/offlineCache';
 import {
   fetchDriveLockerStreamUrl,
   listDriveLockerFiles,
   uploadAudioToDriveLocker,
   type CloudLockerFile,
 } from '../services/cloudSync';
-import { cleanTrackTitleAndArtist } from '../services/metadataEnricher';
-import { sanitizeMetadataText, scanAudioFileMagicBytes } from '../services/security/mediaFileGuard';
+import {
+  applyAllLocalMetadataOverrides,
+  createHybridTrackFromLocalFile,
+  groupLocalTracksByFolder,
+  loadSavedHybridLocalIndex,
+  saveHybridLocalIndex,
+  saveLocalTrackMetadataOverride,
+  type HybridTrackItem,
+} from '../services/hybridLibrary';
+import { getDetailedStorageEstimate } from '../services/storagePersistence';
+import { sanitizeMetadataText } from '../services/security/mediaFileGuard';
 import type { DataUsageStats, DownloadState, OfflineTrackMeta, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatBytes, formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
+import { VirtualTrackList } from './VirtualTrackList';
 
 interface OfflineDeckViewProps {
   offlineTracks: OfflineTrackMeta[];
@@ -39,11 +68,15 @@ interface OfflineDeckViewProps {
   extraDataSaver: boolean;
   dataStats: DataUsageStats;
   offlineLimitMb?: number;
+  onChangeOfflineLimitMb?: (mb: number) => void;
   currentTrack: Track | null;
   isPlaying: boolean;
   isSavingStarter: boolean;
   downloads?: Record<string, DownloadState>;
   downloadTracks?: Record<string, Track>;
+  downloadsPaused?: boolean;
+  onTogglePauseDownloads?: () => void;
+  onCancelAllDownloads?: () => void;
   onCancelDownload?: (trackId: string) => void;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
@@ -54,6 +87,7 @@ interface OfflineDeckViewProps {
   onOpenContextMenu: (track: Track) => void;
   onRetryDownloadTrack?: (track: Track) => void;
   onRefreshOffline?: () => void;
+  onAddToQueue?: (track: Track) => void;
   cacheClearedMsg: string | null;
 }
 
@@ -63,11 +97,15 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   extraDataSaver,
   dataStats,
   offlineLimitMb = 512,
+  onChangeOfflineLimitMb,
   currentTrack,
   isPlaying,
   isSavingStarter,
   downloads = {},
   downloadTracks = {},
+  downloadsPaused = false,
+  onTogglePauseDownloads,
+  onCancelAllDownloads,
   onCancelDownload,
   onPlayTrack,
   onTogglePlayPause,
@@ -78,6 +116,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   onOpenContextMenu,
   onRetryDownloadTrack,
   onRefreshOffline,
+  onAddToQueue,
   cacheClearedMsg,
 }) => {
   const [deviceEstimate, setDeviceEstimate] = useState<{ usage: number; quota: number } | null>(
@@ -85,12 +124,21 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   );
   const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [smartOffline, setSmartOffline] = useState(() => loadSmartOfflineSettings());
+  const [smartActionNotice, setSmartActionNotice] = useState<string | null>(null);
+  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
+  const [hybridLocalTracks, setHybridLocalTracks] = useState<HybridTrackItem[]>(() =>
+    loadSavedHybridLocalIndex()
+  );
+  const [selectedFolderPath, setSelectedFolderPath] = useState<string | null>(null);
+  const [editingLocalTrack, setEditingLocalTrack] = useState<HybridTrackItem | null>(null);
 
   // Tag Editor & Cover Art Replacer state
   const [editingMeta, setEditingMeta] = useState<OfflineTrackMeta | null>(null);
   const [tagTitle, setTagTitle] = useState('');
   const [tagArtist, setTagArtist] = useState('');
   const [tagAlbum, setTagAlbum] = useState('');
+  const [tagGenre, setTagGenre] = useState('');
   const [tagLyrics, setTagLyrics] = useState('');
   const [tagCoverUrl, setTagCoverUrl] = useState<string | null>(null);
 
@@ -100,21 +148,51 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   const [lockerMsg, setLockerMsg] = useState<string | null>(null);
 
   const openTagEditor = (meta: OfflineTrackMeta) => {
+    setEditingLocalTrack(null);
     setEditingMeta(meta);
     setTagTitle(meta.title);
     setTagArtist(meta.artist);
     setTagAlbum(meta.album || '');
+    setTagGenre(meta.genre || '');
     setTagLyrics(meta.plainLyrics || '');
     setTagCoverUrl(meta.artworkUrl);
   };
 
+  const openLocalTagEditor = (item: HybridTrackItem) => {
+    setEditingMeta(null);
+    setEditingLocalTrack(item);
+    setTagTitle(item.title);
+    setTagArtist(item.artist);
+    setTagAlbum(item.album || '');
+    setTagGenre(item.genre || '');
+    setTagLyrics('');
+    setTagCoverUrl(item.artworkUrl);
+  };
+
   const handleSaveTagEditor = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (editingLocalTrack) {
+      saveLocalTrackMetadataOverride(editingLocalTrack.id, {
+        title: tagTitle,
+        artist: tagArtist,
+        album: tagAlbum,
+        genre: tagGenre,
+      });
+      setHybridLocalTracks((prev) => {
+        const updated = applyAllLocalMetadataOverrides(prev);
+        saveHybridLocalIndex(updated);
+        return updated;
+      });
+      setEditingLocalTrack(null);
+      setImportFeedback('Tag metadata lokal berhasil diperbarui.');
+      return;
+    }
     if (!editingMeta) return;
     await updateOfflineTrackMetadata(editingMeta.id, {
       title: sanitizeMetadataText(tagTitle, 120) || editingMeta.title,
       artist: sanitizeMetadataText(tagArtist, 100) || editingMeta.artist,
       album: sanitizeMetadataText(tagAlbum, 100),
+      genre: sanitizeMetadataText(tagGenre, 60) || editingMeta.genre,
       plainLyrics: sanitizeMetadataText(tagLyrics, 4000),
       artworkUrl: tagCoverUrl,
     });
@@ -184,32 +262,42 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   };
 
   const handleImportLocalAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const fileList = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file) return;
-    try {
-      const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
-      const scan = scanAudioFileMagicBytes(head);
-      if (!scan.safe) {
-        setImportFeedback(scan.reason || 'Format berkas audio tidak didukung atau rusak.');
-        return;
+    if (fileList.length === 0) return;
+
+    const imported: HybridTrackItem[] = [];
+    let skipped = 0;
+    for (const file of fileList) {
+      const res = await createHybridTrackFromLocalFile(
+        file as File & { webkitRelativePath?: string }
+      );
+      if (res.ok) imported.push(res.track);
+      else skipped += 1;
+    }
+
+    if (imported.length === 0) {
+      setImportFeedback('Format berkas audio lokal tidak didukung atau rusak.');
+      return;
+    }
+
+    setHybridLocalTracks((prev) => {
+      const byId = new Map<string, HybridTrackItem>();
+      for (const item of [...imported, ...prev]) {
+        if (!byId.has(item.id)) byId.set(item.id, item);
       }
-      const rawName = sanitizeMetadataText(file.name.replace(/\.[^.]+$/, ''), 120);
-      const { cleanTitle, cleanArtist } = cleanTrackTitleAndArtist(rawName, 'Audio Lokal');
-      const localTrack: Track = {
-        id: `local-${Date.now()}`,
-        title: cleanTitle,
-        artist: cleanArtist,
-        genre: `Lokal (${scan.format?.toUpperCase() || 'AUDIO'})`,
-        duration: 210,
-        artworkUrl: null,
-        streamUrl: URL.createObjectURL(file),
-        source: 'local',
-      };
-      setImportFeedback(`Audio terverifikasi (${scan.format?.toUpperCase()}) · Memutar "${cleanTitle}"`);
-      onPlayTrack(localTrack, [localTrack]);
-    } catch {
-      setImportFeedback('Gagal membaca berkas audio lokal.');
+      const merged = Array.from(byId.values());
+      saveHybridLocalIndex(merged);
+      return merged;
+    });
+
+    if (imported.length === 1) {
+      setImportFeedback(`Audio lokal terverifikasi · Memutar "${imported[0].title}"`);
+      onPlayTrack(imported[0], imported);
+    } else {
+      setImportFeedback(
+        `${imported.length} lagu lokal dimuat ke Browser Folder${skipped > 0 ? ` (${skipped} dilewati)` : ''}.`
+      );
     }
   };
   const isIOSDevice =
@@ -219,41 +307,96 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
         typeof navigator.maxTouchPoints === 'number' &&
         navigator.maxTouchPoints > 1));
 
-  useEffect(() => {
-    let active = true;
-    if (typeof navigator !== 'undefined' && navigator.storage) {
-      if (typeof navigator.storage.persist === 'function') {
-        navigator.storage
-          .persist()
-          .then((granted) => {
-            if (active) setStoragePersisted(granted);
-          })
-          .catch(() => {});
-      }
-      if (typeof navigator.storage.estimate === 'function') {
-        navigator.storage
-          .estimate()
-          .then((est) => {
-            if (!active) return;
-            if (typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
-              setDeviceEstimate({ usage: est.usage, quota: est.quota });
-            }
-          })
-          .catch(() => {});
+  const refreshStorageEstimate = async (requestPersist = false) => {
+    const details = await getDetailedStorageEstimate(requestPersist);
+    if (details.supported) {
+      setStoragePersisted(details.persisted);
+      if (details.quotaBytes > 0) {
+        setDeviceEstimate({ usage: details.usageBytes, quota: details.quotaBytes });
       }
     }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void getDetailedStorageEstimate(true).then((details) => {
+      if (!active || !details.supported) return;
+      setStoragePersisted(details.persisted);
+      if (details.quotaBytes > 0) {
+        setDeviceEstimate({ usage: details.usageBytes, quota: details.quotaBytes });
+      }
+    });
     return () => {
       active = false;
     };
   }, [offlineTracks.length]);
 
   const totalBytes = offlineTracks.reduce((acc, t) => acc + (t.byteSize || 0), 0);
-  const limitBytes = Math.max(64, offlineLimitMb) * 1024 * 1024;
-  const usagePercent = Math.min(100, Math.round((totalBytes / limitBytes) * 100));
+  const isUnlimitedQuota = offlineLimitMb <= 0;
+  const limitBytes = isUnlimitedQuota ? 0 : Math.max(64, offlineLimitMb) * 1024 * 1024;
+  const usagePercent = isUnlimitedQuota
+    ? offlineTracks.length > 0
+      ? 16
+      : 0
+    : Math.min(100, Math.round((totalBytes / limitBytes) * 100));
   const playableList = offlineTracks.map(offlineMetaToTrack);
   const activeDownloads = Object.values(downloads).filter(
     (d) => d.status === 'downloading' || d.status === 'queued'
   );
+
+  const handleSelectCachePreset = (preset: DynamicCacheLimitPreset) => {
+    triggerHaptic(5);
+    const next = saveSmartOfflineSettings({ cacheLimitPreset: preset });
+    setSmartOffline(next);
+    onChangeOfflineLimitMb?.(DYNAMIC_CACHE_LIMIT_MB[preset]);
+    setSmartActionNotice(
+      preset === 'unlimited'
+        ? 'Batas cache dinamis diatur ke Tak Terbatas.'
+        : `Batas cache dinamis diatur ke ${preset.toUpperCase()}.`
+    );
+  };
+
+  const handleRunLruCleanup = async () => {
+    triggerHaptic(8);
+    const maxBytes = DYNAMIC_CACHE_LIMIT_BYTES[smartOffline.cacheLimitPreset];
+    const plan = await pruneOfflineCacheLru({
+      tracks: offlineTracks,
+      maxBytes,
+      maxAgeDays: smartOffline.lruMaxAgeDays,
+      deleteTrack: deleteOfflineTrack,
+    });
+    if (plan.evictedIds.length > 0) {
+      onRefreshOffline?.();
+      setSmartActionNotice(
+        `LRU membersihkan ${plan.evictedIds.length} lagu tidak dipin (${formatBytes(plan.freedBytes)} dibebaskan).`
+      );
+    } else {
+      setSmartActionNotice('Semua lagu tersimpan masih aktif atau dipin — tidak ada yang dibersihkan.');
+    }
+  };
+
+  const handleVerifyIntegrity = async () => {
+    if (checkingIntegrity) return;
+    triggerHaptic(8);
+    setCheckingIntegrity(true);
+    try {
+      let okCount = 0;
+      let corruptCount = 0;
+      for (const meta of offlineTracks) {
+        const blobRecord = await getOfflineBlob(meta.id);
+        const check = await verifyOfflineTrackIntegrity(meta, blobRecord?.audioBlob);
+        if (check.ok) okCount += 1;
+        else corruptCount += 1;
+      }
+      setSmartActionNotice(
+        corruptCount === 0
+          ? `Cek integritas selesai: ${okCount} lagu sehat dan siap putar offline.`
+          : `Cek integritas: ${okCount} sehat, ${corruptCount} berkas terdeteksi korup — coba unduh ulang.`
+      );
+    } finally {
+      setCheckingIntegrity(false);
+    }
+  };
 
   return (
     <div className="space-y-6 pb-36 md:pb-24">
@@ -292,7 +435,8 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 {offlineTracks.length} Lagu Tersimpan
               </p>
               <p className="font-mono text-[11.5px] text-[#A1A1AA]">
-                {formatBytes(totalBytes)} / {offlineLimitMb} MB ({usagePercent}%)
+                {formatBytes(totalBytes)} /{' '}
+                {isUnlimitedQuota ? 'Tak Terbatas' : `${offlineLimitMb} MB (${usagePercent}%)`}
               </p>
             </div>
           </div>
@@ -326,11 +470,24 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             </button>
             <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#FFFFFF]/30 text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
               <HardDrive className="w-3.5 h-3.5" />
-              <span>Impor Audio Lokal</span>
+              <span>Impor Audio</span>
               <input
                 type="file"
+                multiple
                 accept="audio/*,.flac,.mp3,.wav,.ogg,.m4a,.opus"
-                onChange={handleImportLocalAudio}
+                onChange={(e) => void handleImportLocalAudio(e)}
+                className="hidden"
+              />
+            </label>
+            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.15] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
+              <FolderOpen className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+              <span>Buka Folder Lokal</span>
+              <input
+                type="file"
+                multiple
+                webkitdirectory=""
+                accept="audio/*,.flac,.mp3,.wav,.ogg,.m4a,.opus"
+                onChange={(e) => void handleImportLocalAudio(e)}
                 className="hidden"
               />
             </label>
@@ -349,10 +506,32 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             />
           </div>
           {deviceEstimate && (
-            <p className="font-mono text-[10.5px] text-white/50">
-              Penyimpanan perangkat: {formatBytes(deviceEstimate.usage)} terpakai dari{' '}
-              {formatBytes(deviceEstimate.quota)} tersedia
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <p className="font-mono text-[10.5px] text-white/50">
+                Penyimpanan perangkat: {formatBytes(deviceEstimate.usage)} terpakai dari{' '}
+                {formatBytes(deviceEstimate.quota)} tersedia
+              </p>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`font-mono text-[10px] px-2 py-0.5 rounded-md border ${
+                    storagePersisted
+                      ? 'border-[var(--takt-accent)]/35 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
+                      : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                  }`}
+                >
+                  {storagePersisted ? 'Persisten Aktif' : 'Belum Persisten'}
+                </span>
+                {storagePersisted === false && (
+                  <button
+                    type="button"
+                    onClick={() => void refreshStorageEstimate(true)}
+                    className="font-mono text-[10px] underline text-white/75 hover:text-white cursor-pointer"
+                  >
+                    Lindungi Cache
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
 
@@ -382,6 +561,113 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               {formatBytes(dataStats.offlineDownloadBytes)}
             </p>
           </div>
+        </div>
+
+        {/* Sprint 5B: Manajemen Offline Pintar */}
+        <div className="rounded-2xl bg-[#090909]/70 border border-white/[0.06] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--takt-accent)]">
+              Offline Pintar · LRU {smartOffline.lruMaxAgeDays} Hari
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['1gb', '1 GB'],
+                  ['2gb', '2 GB'],
+                  ['5gb', '5 GB'],
+                  ['unlimited', 'Tak Terbatas'],
+                ] as const
+              ).map(([preset, label]) => {
+                const active = smartOffline.cacheLimitPreset === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleSelectCachePreset(preset)}
+                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer ${
+                      active
+                        ? 'bg-[var(--takt-accent)] text-[#090909]'
+                        : 'bg-white/[0.06] text-white/75 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSmartOffline(
+                  saveSmartOfflineSettings({
+                    autoOfflineSwitch: !smartOffline.autoOfflineSwitch,
+                  })
+                )
+              }
+              className={`h-8 px-3 rounded-full border text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                smartOffline.autoOfflineSwitch
+                  ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35 text-[var(--takt-accent)]'
+                  : 'bg-white/[0.04] border-white/[0.08] text-white/65'
+              }`}
+            >
+              <WifiOff className="w-3.5 h-3.5" />
+              <span>
+                Auto Online/Offline: {smartOffline.autoOfflineSwitch ? 'Aktif' : 'Mati'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setSmartOffline(
+                  saveSmartOfflineSettings({
+                    wifiOnlyDownloads: !smartOffline.wifiOnlyDownloads,
+                  })
+                )
+              }
+              className={`h-8 px-3 rounded-full border text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                smartOffline.wifiOnlyDownloads
+                  ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35 text-[var(--takt-accent)]'
+                  : 'bg-white/[0.04] border-white/[0.08] text-white/65'
+              }`}
+            >
+              <Wifi className="w-3.5 h-3.5" />
+              <span>
+                Hanya Wi-Fi: {smartOffline.wifiOnlyDownloads ? 'Aktif' : 'Bebas'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleRunLruCleanup()}
+              disabled={offlineTracks.length === 0}
+              className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11.5px] text-white/85 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+              <span>Bersihkan LRU (&gt;60 hr)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleVerifyIntegrity()}
+              disabled={checkingIntegrity || offlineTracks.length === 0}
+              className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11.5px] text-white/85 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              {checkingIntegrity ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+              )}
+              <span>{checkingIntegrity ? 'Memeriksa...' : 'Cek Integritas'}</span>
+            </button>
+          </div>
+
+          {smartActionNotice && (
+            <p className="text-[11.5px] text-[var(--takt-accent)]">{smartActionNotice}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -426,11 +712,34 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       {/* Active & Queued Downloads (K9) */}
       {activeDownloads.length > 0 && (
         <section className="rounded-[24px] bg-[#141414] border border-[var(--takt-accent)]/25 p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[12px] font-semibold text-[var(--takt-accent)] inline-flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Antrean Unduhan ({activeDownloads.length})</span>
+              <Loader2 className={`w-3.5 h-3.5 ${downloadsPaused ? '' : 'animate-spin'}`} />
+              <span>
+                Antrean Unduhan ({activeDownloads.length} · Maks 2 Paralel
+                {downloadsPaused ? ' · Dijeda' : ''})
+              </span>
             </p>
+            <div className="flex items-center gap-1.5">
+              {onTogglePauseDownloads && (
+                <button
+                  type="button"
+                  onClick={onTogglePauseDownloads}
+                  className="h-7 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-[11px] font-semibold text-white cursor-pointer"
+                >
+                  {downloadsPaused ? 'Lanjutkan' : 'Jeda Antrean'}
+                </button>
+              )}
+              {onCancelAllDownloads && (
+                <button
+                  type="button"
+                  onClick={onCancelAllDownloads}
+                  className="h-7 px-3 rounded-full bg-red-500/15 hover:bg-red-500/25 text-[11px] font-semibold text-red-200 cursor-pointer"
+                >
+                  Batalkan Semua
+                </button>
+              )}
+            </div>
           </div>
           <div className="space-y-2">
             {activeDownloads.map((dl) => {
@@ -487,14 +796,18 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          {offlineTracks.map((meta) => {
+        <VirtualTrackList
+          items={offlineTracks}
+          itemHeight={74}
+          gap={8}
+          ariaLabel="Daftar lagu tersimpan offline"
+          getKey={(meta) => meta.id}
+          renderItem={(meta) => {
             const track = offlineMetaToTrack(meta);
             const isActive = currentTrack?.id === meta.id;
 
             return (
               <div
-                key={meta.id}
                 onClick={() => {
                   triggerHaptic(6);
                   if (isActive) onTogglePlayPause();
@@ -587,6 +900,22 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                     )}
                   <button
                     type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      void toggleOfflineTrackPinned(meta.id).then(() => onRefreshOffline?.());
+                    }}
+                    aria-label={meta.pinned ? 'Lepas pin lagu offline' : 'Pin lagu agar tidak dibersihkan LRU'}
+                    title={meta.pinned ? 'Dipin (terlindungi dari LRU 60 hari)' : 'Pin agar tidak dibersihkan LRU'}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
+                      meta.pinned
+                        ? 'text-[var(--takt-accent)] bg-[var(--takt-accent-soft)]'
+                        : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <Pin className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openTagEditor(meta)}
                     aria-label="Edit tag dan sampul"
                     title="Edit Tag & Sampul"
@@ -613,8 +942,128 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 </div>
               </div>
             );
-          })}
-        </div>
+          }}
+        />
+      )}
+
+      {/* Hybrid Local Library & Folder Browser */}
+      {hybridLocalTracks.length > 0 && (
+        <section className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <FolderOpen className="w-5 h-5 text-[var(--takt-accent)]" />
+              <div>
+                <h3 className="font-display text-base font-bold text-[#FFFFFF]">
+                  Browser Folder Lokal (Pustaka Hibrida)
+                </h3>
+                <p className="text-xs text-white/55">
+                  Campur lagu lokal berdampingan dengan stream online dalam satu antrean &amp; playlist
+                </p>
+              </div>
+            </div>
+            {selectedFolderPath && (
+              <button
+                type="button"
+                onClick={() => setSelectedFolderPath(null)}
+                className="h-8 px-3 rounded-full bg-white/[0.08] text-xs font-semibold text-white cursor-pointer"
+              >
+                Semua Folder
+              </button>
+            )}
+          </div>
+
+          {(() => {
+            const folders = groupLocalTracksByFolder(hybridLocalTracks);
+            const activeFolder = selectedFolderPath
+              ? folders.find((f) => f.folderPath === selectedFolderPath) ?? null
+              : null;
+
+            return (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {folders.map((folder) => {
+                    const isSelected = selectedFolderPath === folder.folderPath;
+                    return (
+                      <button
+                        key={folder.folderPath}
+                        type="button"
+                        onClick={() =>
+                          setSelectedFolderPath(isSelected ? null : folder.folderPath)
+                        }
+                        className={`h-9 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer ${
+                          isSelected
+                            ? 'bg-[var(--takt-accent)] text-[#090909] border-transparent font-bold'
+                            : 'bg-[#090909] border-white/[0.08] text-white/80 hover:border-white/20'
+                        }`}
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>{folder.folderName}</span>
+                        <span className="font-mono text-[10px] opacity-70">{folder.trackCount}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <VirtualTrackList
+                  items={activeFolder ? activeFolder.tracks : hybridLocalTracks}
+                  itemHeight={62}
+                  gap={8}
+                  ariaLabel="Daftar berkas audio lokal"
+                  getKey={(item) => item.id}
+                  renderItem={(item) => (
+                    <div className="rounded-2xl bg-[#090909] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#FFFFFF] truncate">{item.title}</p>
+                        <p className="text-[11px] text-white/55 truncate">
+                          {item.artist}
+                          {item.album ? ` · ${item.album}` : ''}
+                          {item.folderPath ? ` · ${item.folderPath}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openLocalTagEditor(item)}
+                          aria-label={`Edit tag ${item.title}`}
+                          className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/75 flex items-center justify-center cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        {onAddToQueue && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(5);
+                              onAddToQueue(item);
+                              setImportFeedback(`"${item.title}" ditambahkan ke antrean aktif.`);
+                            }}
+                            aria-label={`Tambah ${item.title} ke antrean`}
+                            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/75 flex items-center justify-center cursor-pointer"
+                          >
+                            <ListPlus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayTrack(
+                              item,
+                              activeFolder ? activeFolder.tracks : hybridLocalTracks
+                            )
+                          }
+                          className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Putar</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                />
+              </>
+            );
+          })()}
+        </section>
       )}
 
       {/* TAKT Cloud Locker (5TB Personal Google Drive Audio Storage) */}
@@ -685,12 +1134,15 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       </section>
 
       {/* Tag Editor & Cover Art Replacer Modal */}
-      {editingMeta && (
+      {(editingMeta || editingLocalTrack) && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Edit Tag dan Sampul Lagu"
-          onClick={() => setEditingMeta(null)}
+          onClick={() => {
+            setEditingMeta(null);
+            setEditingLocalTrack(null);
+          }}
           className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
         >
           <form
@@ -704,29 +1156,34 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setEditingMeta(null)}
+                onClick={() => {
+                  setEditingMeta(null);
+                  setEditingLocalTrack(null);
+                }}
                 className="w-8 h-8 rounded-full bg-white/[0.08] text-white/75 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl overflow-hidden bg-black/40 border border-white/10 shrink-0">
-                {tagCoverUrl ? (
-                  <img src={tagCoverUrl} alt="Sampul" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-white/30">
-                    <ImageIcon className="w-6 h-6" />
-                  </div>
-                )}
+            {editingMeta && (
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-black/40 border border-white/10 shrink-0">
+                  {tagCoverUrl ? (
+                    <img src={tagCoverUrl} alt="Sampul" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-white/30">
+                      <ImageIcon className="w-6 h-6" />
+                    </div>
+                  )}
+                </div>
+                <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
+                  <ImageIcon className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <span>Ganti Sampul</span>
+                  <input type="file" accept="image/*" onChange={handleCoverReplaceUpload} className="hidden" />
+                </label>
               </div>
-              <label className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
-                <ImageIcon className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                <span>Ganti Sampul</span>
-                <input type="file" accept="image/*" onChange={handleCoverReplaceUpload} className="hidden" />
-              </label>
-            </div>
+            )}
 
             <div className="space-y-2.5">
               <input
@@ -750,13 +1207,22 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 placeholder="Nama Album"
                 className="w-full h-10 px-3.5 rounded-xl bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
-              <textarea
-                rows={3}
-                value={tagLyrics}
-                onChange={(e) => setTagLyrics(e.target.value)}
-                placeholder="Lirik lagu (opsional)..."
-                className="w-full rounded-xl bg-[#090909] border border-white/10 p-3 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+              <input
+                type="text"
+                value={tagGenre}
+                onChange={(e) => setTagGenre(e.target.value)}
+                placeholder="Genre (mis. Pop, Akustik, Lo-Fi)"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#090909] border border-white/10 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
+              {editingMeta && (
+                <textarea
+                  rows={3}
+                  value={tagLyrics}
+                  onChange={(e) => setTagLyrics(e.target.value)}
+                  placeholder="Lirik lagu (opsional)..."
+                  className="w-full rounded-xl bg-[#090909] border border-white/10 p-3 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                />
+              )}
             </div>
 
             <button

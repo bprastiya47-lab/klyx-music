@@ -71,12 +71,13 @@ function main() {
   const brandPath = path.join(ROOT, 'src', 'brand', 'brand.json');
   const brand = fs.existsSync(brandPath)
     ? JSON.parse(fs.readFileSync(brandPath, 'utf8'))
-    : { colors: { background: '#0B0F0C', accent: '#C4F135' } };
+    : { colors: { background: '#0B0F0C', accent: '#C4F135', foreground: '#F4F7F4' } };
 
   const pngBuffers = ICO_SIZES.map((sz) =>
     renderKlyxSquarePng(sz, {
       bgHex: brand.colors?.background || '#0B0F0C',
       accentHex: brand.colors?.accent || '#C4F135',
+      fgHex: brand.colors?.foreground || '#F4F7F4',
     })
   );
   const icoBuffer = buildIcoBuffer(pngBuffers);

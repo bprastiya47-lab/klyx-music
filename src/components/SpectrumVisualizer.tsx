@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { DspMode } from '../hooks/useAudioPlayer';
+import { isBatterySaverVisualThrottleActive } from '../utils/appPreferences';
 
 interface SpectrumVisualizerProps {
   getAnalyserNode: () => AnalyserNode | null;
@@ -12,9 +13,9 @@ interface SpectrumVisualizerProps {
 }
 
 /**
- * 60 FPS Swiss Studio LED Spectrum Analyzer + Peak-Hold Meter.
- * Reads live Web Audio API AnalyserNode FFT bins; uses harmonic EQ-weighted envelope
- * when playing via direct or YouTube full engines.
+ * Swiss Studio LED Spectrum Analyzer + Peak-Hold Meter.
+ * Halts requestAnimationFrame immediately when the tab is hidden, Android Activity pauses,
+ * Ultra Battery Saver / Safe Mode is active, or playback is paused.
  */
 export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   getAnalyserNode,
@@ -28,6 +29,34 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const peaksRef = useRef<number[]>(new Array(barCount).fill(0));
   const smoothBarsRef = useRef<number[]>(new Array(barCount).fill(0));
+  const [docHidden, setDocHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [androidUiPaused, setAndroidUiPaused] = useState<boolean>(false);
+  const [batteryThrottled, setBatteryThrottled] = useState<boolean>(() =>
+    isBatterySaverVisualThrottleActive()
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const onVis = () => setDocHidden(document.hidden);
+    const onAndroidPause = () => setAndroidUiPaused(true);
+    const onAndroidResume = () => setAndroidUiPaused(false);
+    const onPrefsUpdate = () => setBatteryThrottled(isBatterySaverVisualThrottleActive());
+
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('refourx:android-ui-pause', onAndroidPause);
+    window.addEventListener('refourx:android-ui-resume', onAndroidResume);
+    window.addEventListener('refourx:prefs-updated', onPrefsUpdate);
+    window.addEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('refourx:android-ui-pause', onAndroidPause);
+      window.removeEventListener('refourx:android-ui-resume', onAndroidResume);
+      window.removeEventListener('refourx:prefs-updated', onPrefsUpdate);
+      window.removeEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -41,9 +70,17 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const shouldLoop = isPlaying && !docHidden && !androidUiPaused && !batteryThrottled && !prefersReducedMotion;
+
     const render = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = 0;
+        return;
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(120, Math.floor(rect.width));
@@ -57,11 +94,9 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Recessed Dark-Green Well background
       ctx.fillStyle = '#0D0D0D';
       ctx.fillRect(0, 0, w, h);
 
-      // Precision horizontal dB graticule hairlines
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
       ctx.lineWidth = 1;
       for (let g = 1; g <= 3; g++) {
@@ -72,17 +107,17 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         ctx.stroke();
       }
 
-      const analyser = getAnalyserNode();
+      const analyser = shouldLoop ? getAnalyserNode() : null;
       let hasLiveSignal = false;
 
-      if (analyser && isPlaying && dspMode === 'live') {
+      if (analyser && shouldLoop && dspMode === 'live') {
         analyser.getByteFrequencyData(freqBuffer);
         let energySum = 0;
         for (let i = 0; i < 64; i++) energySum += freqBuffer[i];
         hasLiveSignal = energySum > 18;
       }
 
-      phase += isPlaying ? (prefersReducedMotion ? 0.02 : 0.058) : 0.008;
+      phase += shouldLoop ? 0.058 : 0;
 
       const paddingX = 8;
       const gap = 2.5;
@@ -96,7 +131,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       for (let i = 0; i < barCount; i++) {
         let norm = 0;
 
-        if (isPlaying) {
+        if (shouldLoop) {
           if (hasLiveSignal) {
             const binStart = Math.floor(Math.pow(i / barCount, 1.35) * 68);
             const binEnd = Math.max(
@@ -126,16 +161,18 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
             norm = Math.max(0.04, Math.min(0.95, (rolloff + pulse1 + pulse2 + beat) * eqBoost));
           }
         } else {
-          norm = 0.02;
+          norm = 0.04;
         }
 
-        smooth[i] = smooth[i] + (norm - smooth[i]) * (norm > smooth[i] ? 0.36 : 0.14);
+        smooth[i] = shouldLoop
+          ? smooth[i] + (norm - smooth[i]) * (norm > smooth[i] ? 0.36 : 0.14)
+          : norm;
         const val = smooth[i];
 
         if (val >= peaks[i]) {
           peaks[i] = val;
         } else {
-          peaks[i] = Math.max(0.02, peaks[i] - 0.01);
+          peaks[i] = shouldLoop ? Math.max(0.02, peaks[i] - 0.01) : 0.04;
         }
 
         const x = paddingX + i * (barW + gap);
@@ -149,28 +186,31 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
           const sy = h - 5 - (s + 1) * (segH + segGap) + segGap;
           const segRatio = (s * (segH + segGap)) / maxBarH;
           if (segRatio > 0.62) {
-            ctx.fillStyle = '#FFFFFF'; // Lime peak zone
+            ctx.fillStyle = '#FFFFFF';
           } else if (segRatio > 0.34) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'; // Soft lime mid zone
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
           } else {
-            ctx.fillStyle = '#2B3A30'; // Deep green base zone
+            ctx.fillStyle = '#2B3A30';
           }
           ctx.fillRect(x, sy, barW, segH);
         }
 
-        // Sharp peak-hold cap
         const peakY = h - 5 - Math.max(2, peaks[i] * maxBarH) - 2;
-        ctx.fillStyle = isPlaying && peaks[i] > 0.12 ? '#FFFFFF' : '#243128';
+        ctx.fillStyle = shouldLoop && peaks[i] > 0.12 ? '#FFFFFF' : '#243128';
         ctx.fillRect(x, Math.max(3, peakY), barW, 1.5);
       }
 
       ctx.restore();
-      rafId = window.requestAnimationFrame(render);
+      if (shouldLoop) {
+        rafId = window.requestAnimationFrame(render);
+      }
     };
 
-    rafId = window.requestAnimationFrame(render);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [barCount, dspMode, eqEnabled, eqGains, getAnalyserNode, isPlaying]);
+    render();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [androidUiPaused, barCount, batteryThrottled, docHidden, dspMode, eqEnabled, eqGains, getAnalyserNode, isPlaying]);
 
   return (
     <div className="w-full rounded-[20px] border border-white/[0.06] bg-[#0D0D0D] overflow-hidden">
@@ -178,7 +218,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         ref={canvasRef}
         style={{ height: `${height}px` }}
         className="w-full block"
-        aria-label="Spektrum audio studio real-time 60 FPS"
+        aria-label="Spektrum audio studio real-time"
       />
     </div>
   );

@@ -80,8 +80,8 @@ describe('ReFourX v10 — Rebranding, Minimal Geometric X & Continuity Invariant
     expect(isAcceptedNativeScheme('klyx')).toBe(true);
     expect(isAcceptedNativeScheme('refourx')).toBe(true);
 
-    // 1.4s kinetic X -> ReFourX splash duration
-    expect(INTRO_DURATION_MS.full).toBe(1400);
+    // 2.4s cinematic vertical Folded-Ribbon X -> ReFourX splash duration
+    expect(INTRO_DURATION_MS.full).toBe(2400);
   });
 
   it('generates minimal geometric X brand SVGs with crisp electric lime and zero blurry glow', () => {

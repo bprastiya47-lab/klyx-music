@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isBatterySaverVisualThrottleActive } from '../utils/appPreferences';
 
 export interface BeatVisualGuardInput {
   isPlaying: boolean;
@@ -6,11 +7,20 @@ export interface BeatVisualGuardInput {
   reducedMotion?: boolean;
   documentHidden?: boolean;
   batteryLow?: boolean;
+  androidUiPaused?: boolean;
+  batterySaverThrottle?: boolean;
 }
 
 export function shouldAnimateBeatVisuals(input: BeatVisualGuardInput): boolean {
   if (!input.isPlaying) return false;
-  if (input.extraDataSaver || input.reducedMotion || input.documentHidden || input.batteryLow) {
+  if (
+    input.extraDataSaver ||
+    input.reducedMotion ||
+    input.documentHidden ||
+    input.batteryLow ||
+    input.androidUiPaused ||
+    input.batterySaverThrottle
+  ) {
     return false;
   }
   return true;
@@ -83,6 +93,10 @@ function useBeatEnergy({
   const [hidden, setHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hidden : false
   );
+  const [androidUiPaused, setAndroidUiPaused] = useState<boolean>(false);
+  const [batteryThrottle, setBatteryThrottle] = useState<boolean>(() =>
+    isBatterySaverVisualThrottleActive()
+  );
   const [snapshot, setSnapshot] = useState<BeatEnergySnapshot>(IDLE_SNAPSHOT);
 
   useEffect(() => {
@@ -95,10 +109,24 @@ function useBeatEnergy({
   }, []);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const onVis = () => setHidden(document.hidden);
+    const onAndroidPause = () => setAndroidUiPaused(true);
+    const onAndroidResume = () => setAndroidUiPaused(false);
+    const onPrefsUpdate = () => setBatteryThrottle(isBatterySaverVisualThrottleActive());
+
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('refourx:android-ui-pause', onAndroidPause);
+    window.addEventListener('refourx:android-ui-resume', onAndroidResume);
+    window.addEventListener('refourx:prefs-updated', onPrefsUpdate);
+    window.addEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('refourx:android-ui-pause', onAndroidPause);
+      window.removeEventListener('refourx:android-ui-resume', onAndroidResume);
+      window.removeEventListener('refourx:prefs-updated', onPrefsUpdate);
+      window.removeEventListener('refourx:safe-mode-change', onPrefsUpdate);
+    };
   }, []);
 
   const enabled = shouldAnimateBeatVisuals({
@@ -106,6 +134,8 @@ function useBeatEnergy({
     extraDataSaver,
     reducedMotion,
     documentHidden: hidden,
+    androidUiPaused,
+    batterySaverThrottle: batteryThrottle,
   });
 
   useEffect(() => {

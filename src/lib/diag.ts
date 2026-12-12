@@ -15,7 +15,7 @@ export interface DiagReportContext {
   sources?: Array<{ name: string; status: string }>;
 }
 
-const MAX_DIAG_EVENTS = 500;
+export const MAX_DIAG_EVENTS = 200;
 const ring: DiagEvent[] = [];
 
 function redactSensitive(text: string): string {

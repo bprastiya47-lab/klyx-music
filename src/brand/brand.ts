@@ -37,6 +37,11 @@ export interface BrandConfig {
     readonly defaultOAuthScheme: string;
     readonly acceptedSchemes: readonly string[];
   };
+  readonly socialLinks: {
+    readonly youtube: BrandSocialChannel;
+    readonly tiktok: BrandSocialChannel;
+    readonly instagram: BrandSocialChannel;
+  };
   readonly internal: {
     readonly appId: string;
     readonly legacyProductName: string;
@@ -47,7 +52,15 @@ export interface BrandConfig {
   };
 }
 
-export const BRAND: BrandConfig = brandJson;
+export interface BrandSocialChannel {
+  readonly label: string;
+  readonly action: 'Subscribe' | 'Follow';
+  readonly handle: string;
+  readonly url: string;
+  readonly description: string;
+}
+
+export const BRAND: BrandConfig = brandJson as BrandConfig;
 
 /**
  * Default native OAuth callback scheme.
@@ -58,6 +71,16 @@ export const OAUTH_NATIVE_SCHEME: string = BRAND.schemes.defaultOAuthScheme;
 
 export function getFeatureName(key: keyof BrandConfig['features']): string {
   return BRAND.features[key];
+}
+
+export function getBrandSocialLinks(): ReadonlyArray<
+  BrandSocialChannel & { readonly id: 'youtube' | 'tiktok' | 'instagram' }
+> {
+  return [
+    { id: 'youtube', ...BRAND.socialLinks.youtube },
+    { id: 'tiktok', ...BRAND.socialLinks.tiktok },
+    { id: 'instagram', ...BRAND.socialLinks.instagram },
+  ];
 }
 
 export function isAcceptedNativeScheme(schemeWithoutColon: string): boolean {

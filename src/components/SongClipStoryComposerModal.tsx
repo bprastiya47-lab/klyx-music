@@ -27,6 +27,7 @@ import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
 import { TrackArtwork } from './TrackArtwork';
+import { StudioAudioTrimmerBar } from './studio/StudioAudioTrimmerBar';
 
 interface SongClipStoryComposerModalProps {
   open: boolean;
@@ -51,13 +52,6 @@ const TEMPLATES: ReadonlyArray<{ id: StoryCardTemplateId; label: string; desc: s
 
 const STICKERS = ['🔥 On Repeat', '🌙 Malam Ini', '✨ Anthem', '🎧 Night Drive', '💚 Favorit'];
 
-const SEGMENTS = [
-  { id: 'intro', label: 'Intro', ratio: 0.05 },
-  { id: 'verse', label: 'Verse', ratio: 0.2 },
-  { id: 'chorus', label: 'Chorus / Reff', ratio: 0.38 },
-  { id: 'outro', label: 'Outro', ratio: 0.72 },
-] as const;
-
 export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProps> = ({
   open,
   initialTrack,
@@ -74,6 +68,8 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(initialTrack);
   const [clipDurationSec, setClipDurationSec] = useState<15 | 30>(15);
   const [clipStartSec, setClipStartSec] = useState(35);
+  const [fadeInSec, setFadeInSec] = useState(0.8);
+  const [fadeOutSec, setFadeOutSec] = useState(1.2);
   const [template, setTemplate] = useState<StoryCardTemplateId>(
     initialWrappedBadge ? 'wrapped-stats' : 'album-glass'
   );
@@ -471,53 +467,20 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
             )}
           </div>
 
-          {/* 2. Clip Segment & Duration */}
-          <div className="rounded-xl bg-[#141715] border border-white/10 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white/80">
-                Potongan Audio ({formatDuration(safeStart)} – {formatDuration(safeStart + clipDurationSec)})
-              </span>
-              <div className="flex items-center gap-1">
-                {([15, 30] as const).map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setClipDurationSec(d)}
-                    className={`h-6 px-2.5 rounded-full text-[11px] font-bold cursor-pointer ${
-                      clipDurationSec === d
-                        ? 'bg-[#B8F21D] text-[#060606]'
-                        : 'bg-white/10 text-white/75'
-                    }`}
-                  >
-                    {d}d
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {SEGMENTS.map((seg) => (
-                <button
-                  key={seg.id}
-                  type="button"
-                  onClick={() => setClipStartSec(Math.min(maxStart, Math.round(songDur * seg.ratio)))}
-                  className="h-7 px-2.5 rounded-full bg-[#060606] hover:bg-white/12 border border-white/12 text-[11px] font-semibold text-white/85 cursor-pointer"
-                >
-                  {seg.label}
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="range"
-              min={0}
-              max={maxStart}
-              value={safeStart}
-              onChange={(e) => setClipStartSec(Number(e.target.value))}
-              aria-label="Geser awal cuplikan lagu"
-              className="w-full accent-[#B8F21D] cursor-pointer"
-            />
-          </div>
+          {/* 2. Shared Studio Audio Trimmer + Fade-In/Out (0.5-2.0s) */}
+          <StudioAudioTrimmerBar
+            songDurationSec={songDur}
+            clipStartSec={safeStart}
+            clipDurationSec={clipDurationSec}
+            fadeInSec={fadeInSec}
+            fadeOutSec={fadeOutSec}
+            durationOptions={[15, 30]}
+            onChangeStartSec={(nextStart) => setClipStartSec(nextStart)}
+            onChangeDurationSec={(nextDur) => setClipDurationSec(nextDur === 30 ? 30 : 15)}
+            onChangeFadeInSec={setFadeInSec}
+            onChangeFadeOutSec={setFadeOutSec}
+            compact
+          />
 
           {/* 3. Visual Template & Optional Photo */}
           <div className="space-y-2">

@@ -126,6 +126,8 @@ export async function saveTrackOffline(
     hasArtworkBlob: Boolean(artworkBlob),
     cacheMode: cacheMode ?? (audioBytes > 0 || track.source === 'studio' ? 'full-audio' : 'metadata-only'),
     savedAt: Date.now(),
+    lastPlayedAt: Date.now(),
+    pinned: false,
   };
 
   if (resolvedSyncedRaw || resolvedPlain) {
@@ -266,6 +268,7 @@ export async function updateOfflineTrackMetadata(
     title?: string;
     artist?: string;
     album?: string;
+    genre?: string;
     plainLyrics?: string;
     artworkUrl?: string | null;
   }
@@ -287,12 +290,61 @@ export async function updateOfflineTrackMetadata(
           title: patch.title !== undefined ? patch.title : existing.title,
           artist: patch.artist !== undefined ? patch.artist : existing.artist,
           album: patch.album !== undefined ? patch.album : existing.album,
+          genre: patch.genre !== undefined ? patch.genre : existing.genre,
           plainLyrics: patch.plainLyrics !== undefined ? patch.plainLyrics : existing.plainLyrics,
           artworkUrl: patch.artworkUrl !== undefined ? patch.artworkUrl : existing.artworkUrl,
         };
         store.put(updated);
       };
       tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function touchOfflineTrackPlayed(id: string, playedAt = Date.now()): Promise<boolean> {
+  try {
+    const db = await openOfflineDB();
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction([STORE_META], 'readwrite');
+      const store = tx.objectStore(STORE_META);
+      const req = store.get(id);
+      req.onsuccess = () => {
+        const existing = req.result as OfflineTrackMeta | undefined;
+        if (!existing) {
+          resolve(false);
+          return;
+        }
+        store.put({ ...existing, lastPlayedAt: playedAt });
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleOfflineTrackPinned(id: string, pinned?: boolean): Promise<boolean> {
+  try {
+    const db = await openOfflineDB();
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction([STORE_META], 'readwrite');
+      const store = tx.objectStore(STORE_META);
+      const req = store.get(id);
+      let nextPinned = false;
+      req.onsuccess = () => {
+        const existing = req.result as OfflineTrackMeta | undefined;
+        if (!existing) {
+          resolve(false);
+          return;
+        }
+        nextPinned = typeof pinned === 'boolean' ? pinned : !existing.pinned;
+        store.put({ ...existing, pinned: nextPinned });
+      };
+      tx.oncomplete = () => resolve(nextPinned);
       tx.onerror = () => resolve(false);
     });
   } catch {

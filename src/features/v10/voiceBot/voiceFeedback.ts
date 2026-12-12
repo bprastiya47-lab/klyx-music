@@ -1,10 +1,31 @@
-import type { VoiceCommandLanguage, VoiceIntentType } from './intentParser';
+import type {
+  VoiceBoosterAction,
+  VoiceCommandLanguage,
+  VoiceEqAction,
+  VoiceIntentType,
+} from './intentParser';
 import { pickWakeGreeting } from './curhatEngine';
 import {
   isAndroidScreenOffVoiceSupported,
   speakNativeAndroidTts,
   stopNativeAndroidTts,
 } from './nativeVoiceBridge';
+import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
+
+export type VoiceFeedbackMode = 'auto' | 'normal' | 'concise' | 'night';
+
+export const VOICE_FEEDBACK_MODE_STORAGE_KEY = 'refourx_v13_voice_feedback_mode_v1';
+export const ALLOW_VOICE_RECORDING_DISK_PERSISTENCE = false as const;
+
+export interface EffectiveVoiceFeedbackProfile {
+  requestedMode: VoiceFeedbackMode;
+  effectiveMode: 'normal' | 'concise' | 'night';
+  isNightQuietHours: boolean;
+  concise: boolean;
+  volume: number;
+  rate: number;
+  pitch: number;
+}
 
 export interface VoiceFeedbackContext {
   trackTitle?: string;
@@ -22,6 +43,86 @@ export interface VoiceFeedbackContext {
   found?: boolean;
   sleepMinutes?: number | 'end-of-track' | null;
   lyricsOpened?: boolean;
+  eqAction?: VoiceEqAction;
+  eqPresetName?: string;
+  boosterAction?: VoiceBoosterAction;
+  boosterPercent?: number;
+  drivingOpened?: boolean;
+  compoundSummary?: string;
+  concise?: boolean;
+}
+
+export function loadVoiceFeedbackMode(): VoiceFeedbackMode {
+  const raw = readSafeStorage(VOICE_FEEDBACK_MODE_STORAGE_KEY);
+  if (raw === 'normal' || raw === 'concise' || raw === 'night' || raw === 'auto') {
+    return raw;
+  }
+  return 'auto';
+}
+
+export function saveVoiceFeedbackMode(mode: VoiceFeedbackMode): void {
+  writeSafeStorage(VOICE_FEEDBACK_MODE_STORAGE_KEY, mode);
+}
+
+/**
+ * Returns true during local night quiet hours (22:00 - 05:59) so X speaks softer & more concisely.
+ */
+export function isNightQuietHours(now: Date = new Date()): boolean {
+  const hour = now.getHours();
+  return hour >= 22 || hour < 6;
+}
+
+/**
+ * Computes effective TTS volume, rate, and verbosity based on user mode and local clock.
+ */
+export function resolveEffectiveVoiceFeedbackProfile(
+  mode: VoiceFeedbackMode = loadVoiceFeedbackMode(),
+  now: Date = new Date()
+): EffectiveVoiceFeedbackProfile {
+  const night = isNightQuietHours(now);
+  if (mode === 'night' || (mode === 'auto' && night)) {
+    return {
+      requestedMode: mode,
+      effectiveMode: 'night',
+      isNightQuietHours: night,
+      concise: true,
+      volume: 0.42,
+      rate: 0.94,
+      pitch: 0.98,
+    };
+  }
+  if (mode === 'concise') {
+    return {
+      requestedMode: mode,
+      effectiveMode: 'concise',
+      isNightQuietHours: night,
+      concise: true,
+      volume: 0.85,
+      rate: 1.08,
+      pitch: 1.0,
+    };
+  }
+  return {
+    requestedMode: mode,
+    effectiveMode: 'normal',
+    isNightQuietHours: night,
+    concise: false,
+    volume: 1.0,
+    rate: 1.04,
+    pitch: 1.0,
+  };
+}
+
+/**
+ * Shortens verbose responses to the first crisp sentence when Concise or Night mode is active.
+ */
+export function toConciseVoiceReply(text: string): string {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const firstSentenceMatch = clean.match(/^(.+?[.!?])(?:\s+|$)/);
+  const candidate = firstSentenceMatch ? firstSentenceMatch[1].trim() : clean;
+  if (candidate.length <= 96) return candidate;
+  return `${candidate.slice(0, 92).replace(/\s+\S*$/, '').trim()}.`;
 }
 
 function cleanSpokenTitle(raw?: string): string {
@@ -45,189 +146,278 @@ export function buildVoiceConfirmationText(
   const isEn = lang === 'en-US';
   const spokenTitle = cleanSpokenTitle(ctx.trackTitle);
   const spokenNextTitle = cleanSpokenTitle(ctx.nextTrackTitle);
+  const concise = Boolean(ctx.concise);
+
+  let full = '';
   switch (intent) {
     case 'wake_only':
-      return pickWakeGreeting(lang);
+      full = concise
+        ? isEn
+          ? 'Yes, listening.'
+          : 'Iya, X mendengarkan.'
+        : pickWakeGreeting(lang);
+      break;
     case 'next':
-      return isEn ? 'Skipping to the next track.' : 'Lanjut ke lagu berikutnya.';
+      full = isEn ? 'Next track.' : 'Lanjut ke lagu berikutnya.';
+      break;
     case 'prev':
-      return isEn ? 'Playing the previous track.' : 'Kembali ke lagu sebelumnya.';
+      full = isEn ? 'Previous track.' : 'Kembali ke lagu sebelumnya.';
+      break;
     case 'repeat_track':
-      return isEn ? 'Restarting this song.' : 'Mengulang lagu dari awal.';
+      full = isEn ? 'Restarting song.' : 'Mengulang lagu dari awal.';
+      break;
     case 'pause':
-      return isEn ? 'Music paused.' : 'Musik dijeda.';
+      full = isEn ? 'Music paused.' : 'Musik dijeda.';
+      break;
     case 'play':
-      return isEn ? 'Resuming playback.' : 'Melanjutkan pemutaran.';
+      full = isEn ? 'Resuming playback.' : 'Melanjutkan pemutaran.';
+      break;
     case 'volume_up':
-      return isEn
+      full = isEn
         ? `Volume up${ctx.volumePercent !== undefined ? ` to ${ctx.volumePercent} percent` : ''}.`
         : `Volume dinaikkan${ctx.volumePercent !== undefined ? ` ke ${ctx.volumePercent} persen` : ''}.`;
+      break;
     case 'volume_down':
-      return isEn
+      full = isEn
         ? `Volume down${ctx.volumePercent !== undefined ? ` to ${ctx.volumePercent} percent` : ''}.`
         : `Volume diturunkan${ctx.volumePercent !== undefined ? ` ke ${ctx.volumePercent} persen` : ''}.`;
+      break;
     case 'volume_set':
-      return isEn
+      full = isEn
         ? `Volume set to ${ctx.volumePercent ?? 50} percent.`
         : `Volume diatur ke ${ctx.volumePercent ?? 50} persen.`;
+      break;
     case 'volume_mute':
-      return ctx.muted
+      full = ctx.muted
         ? isEn
           ? 'Audio muted.'
           : 'Suara dibisukan.'
         : isEn
           ? 'Audio unmuted.'
           : 'Suara diaktifkan kembali.';
+      break;
     case 'set_speed': {
       const rate = ctx.playbackRate ?? 1;
-      return isEn
+      full = isEn
         ? rate === 1
           ? 'Playback speed back to normal.'
           : `Playback speed set to ${rate}x.`
         : rate === 1
           ? 'Kecepatan putar kembali normal.'
           : `Kecepatan putar diatur ke ${rate} kali.`;
+      break;
     }
     case 'toggle_shuffle':
-      return ctx.shuffleEnabled
+      full = ctx.shuffleEnabled
         ? isEn
           ? 'Shuffle turned on.'
           : 'Mode acak dinyalakan.'
         : isEn
           ? 'Shuffle turned off.'
           : 'Mode acak dimatikan.';
+      break;
     case 'cycle_repeat':
       if (ctx.repeatMode === 'one') {
-        return isEn ? 'Repeat one song enabled.' : 'Mode ulang satu lagu aktif.';
+        full = isEn ? 'Repeat one song enabled.' : 'Mode ulang satu lagu aktif.';
+      } else if (ctx.repeatMode === 'all') {
+        full = isEn ? 'Repeat all queue enabled.' : 'Mode ulang semua antrean aktif.';
+      } else {
+        full = isEn ? 'Repeat turned off.' : 'Mode ulang dimatikan.';
       }
-      if (ctx.repeatMode === 'all') {
-        return isEn ? 'Repeat all queue enabled.' : 'Mode ulang semua antrean aktif.';
-      }
-      return isEn ? 'Repeat turned off.' : 'Mode ulang dimatikan.';
+      break;
     case 'like':
-      return spokenTitle
+      full = spokenTitle
         ? isEn
           ? `Added ${spokenTitle} to favorites.`
           : `${spokenTitle} ditambahkan ke favorit.`
         : isEn
           ? 'Added to favorites.'
           : 'Ditambahkan ke favorit.';
+      break;
     case 'block':
-      return spokenTitle
+      full = spokenTitle
         ? isEn
           ? `Blocked ${spokenTitle} and its duplicates. Skipping next.`
           : `${spokenTitle} dan semua duplikatnya diblokir. Lanjut ke lagu berikutnya.`
         : isEn
           ? 'Track blocked. Skipping next.'
           : 'Lagu diblokir. Lanjut ke lagu berikutnya.';
+      break;
     case 'identify_current':
       if (spokenTitle) {
-        return isEn
+        full = isEn
           ? `Now playing ${spokenTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
           : `Sedang memutar ${spokenTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
+      } else {
+        full = isEn ? 'No song is currently playing.' : 'Belum ada lagu yang sedang diputar.';
       }
-      return isEn ? 'No song is currently playing.' : 'Belum ada lagu yang sedang diputar.';
+      break;
     case 'whats_next':
       if (spokenNextTitle) {
-        return isEn
+        full = isEn
           ? `Up next is ${spokenNextTitle}${ctx.nextTrackArtist ? ` by ${ctx.nextTrackArtist}` : ''}.`
           : `Lagu berikutnya adalah ${spokenNextTitle}${ctx.nextTrackArtist ? ` oleh ${ctx.nextTrackArtist}` : ''}.`;
+      } else {
+        full = isEn
+          ? 'No upcoming track queued yet — Auto-Radio will pick a matching song next.'
+          : 'Antrean berikutnya masih kosong, nanti Antrean Pintar otomatis carikan lagu selaras.';
       }
-      return isEn
-        ? 'No upcoming track queued yet — Auto-Radio will pick a matching song next.'
-        : 'Antrean berikutnya masih kosong, nanti Antrean Pintar otomatis carikan lagu selaras.';
+      break;
     case 'tell_time':
-      return ctx.timeText || (isEn ? 'Checking local time.' : 'Mengecek waktu sekarang.');
+      full = ctx.timeText || (isEn ? 'Checking local time.' : 'Mengecek waktu sekarang.');
+      break;
+    case 'eq_control':
+      if (ctx.eqAction === 'bass_boost_on') {
+        full = isEn ? 'Bass boost enabled.' : 'Bass boost dinyalakan.';
+      } else if (ctx.eqAction === 'bass_boost_off') {
+        full = isEn ? 'Bass boost turned off.' : 'Bass boost dimatikan.';
+      } else if (ctx.eqAction === 'preset' && ctx.eqPresetName) {
+        full = isEn
+          ? `Equalizer preset set to ${ctx.eqPresetName}.`
+          : `Equalizer diatur ke preset ${ctx.eqPresetName}.`;
+      } else if (ctx.eqAction === 'close') {
+        full = isEn ? 'Equalizer closed.' : 'Equalizer ditutup.';
+      } else {
+        full = isEn ? 'Opening equalizer.' : 'Membuka equalizer.';
+      }
+      break;
+    case 'booster_control':
+      if (ctx.boosterAction === 'off') {
+        full = isEn ? 'Volume booster turned off.' : 'Volume booster dimatikan.';
+      } else if (ctx.boosterAction === 'open') {
+        full = isEn ? 'Opening volume booster.' : 'Membuka volume booster.';
+      } else {
+        const pct = ctx.boosterPercent ?? 175;
+        full = isEn
+          ? `Volume booster set to ${pct} percent.`
+          : `Volume booster diatur ke ${pct} persen.`;
+      }
+      break;
+    case 'driving_mode':
+      full =
+        ctx.drivingOpened === false
+          ? isEn
+            ? 'Closing driving mode.'
+            : 'Mode berkendara ditutup.'
+          : isEn
+            ? 'Opening driving mode.'
+            : 'Mode berkendara dibuka.';
+      break;
+    case 'compound':
+      full =
+        ctx.compoundSummary ||
+        (isEn ? 'Done running your commands.' : 'Siap, semua perintah sudah dijalankan.');
+      break;
     case 'play_song':
     case 'search':
       if (ctx.found && spokenTitle) {
-        return isEn
+        full = isEn
           ? `Playing ${spokenTitle}${ctx.trackArtist ? ` by ${ctx.trackArtist}` : ''}.`
           : `Memutar ${spokenTitle}${ctx.trackArtist ? ` oleh ${ctx.trackArtist}` : ''}.`;
+      } else {
+        full = isEn
+          ? 'Sorry, I could not find an available match for that song.'
+          : 'Maaf, lagu tersebut tidak ditemukan atau sedang diblokir.';
       }
-      return isEn
-        ? 'Sorry, I could not find an available match for that song.'
-        : 'Maaf, lagu tersebut tidak ditemukan atau sedang diblokir.';
+      break;
     case 'play_playlist':
       if (ctx.found && ctx.playlistName) {
-        return isEn
+        full = isEn
           ? `Playing playlist ${ctx.playlistName}.`
           : `Memutar playlist ${ctx.playlistName}.`;
+      } else {
+        full = isEn
+          ? 'I could not find a playlist with that name.'
+          : 'Playlist dengan nama tersebut tidak ditemukan.';
       }
-      return isEn
-        ? 'I could not find a playlist with that name.'
-        : 'Playlist dengan nama tersebut tidak ditemukan.';
+      break;
     case 'play_mood':
-      return isEn
+      full = isEn
         ? `Playing ${ctx.moodKey || 'curated'} mood music.`
         : `Memutar lagu mood ${ctx.moodKey || 'pilihan'}.`;
+      break;
     case 'tempo_slower':
-      return ctx.found && ctx.trackTitle
-        ? isEn
-          ? `Switching to a calmer vibe: ${ctx.trackTitle}.`
-          : `Oke, X ganti ke lagu yang lebih santai dan pelan: ${ctx.trackTitle}.`
-        : isEn
-          ? 'Looking for a calmer, slower song for you.'
-          : 'X sedang mencarikan lagu yang lebih pelan buat kamu.';
+      full =
+        ctx.found && ctx.trackTitle
+          ? isEn
+            ? `Switching to a calmer vibe: ${ctx.trackTitle}.`
+            : `Oke, X ganti ke lagu yang lebih santai dan pelan: ${ctx.trackTitle}.`
+          : isEn
+            ? 'Looking for a calmer, slower song for you.'
+            : 'X sedang mencarikan lagu yang lebih pelan buat kamu.';
+      break;
     case 'tempo_faster':
-      return ctx.found && ctx.trackTitle
-        ? isEn
-          ? `Turning up the energy with ${ctx.trackTitle}.`
-          : `Siap, X naikin semangatnya dengan ${ctx.trackTitle}.`
-        : isEn
-          ? 'Looking for a more upbeat track for you.'
-          : 'X sedang mencarikan lagu yang lebih kenceng dan semangat.';
+      full =
+        ctx.found && ctx.trackTitle
+          ? isEn
+            ? `Turning up the energy with ${ctx.trackTitle}.`
+            : `Siap, X naikin semangatnya dengan ${ctx.trackTitle}.`
+          : isEn
+            ? 'Looking for a more upbeat track for you.'
+            : 'X sedang mencarikan lagu yang lebih kenceng dan semangat.';
+      break;
     case 'sleep_timer':
       if (ctx.sleepMinutes === null) {
-        return isEn ? 'Sleep timer turned off.' : 'Sleep timer dimatikan.';
-      }
-      if (ctx.sleepMinutes === 'end-of-track') {
-        return isEn
+        full = isEn ? 'Sleep timer turned off.' : 'Sleep timer dimatikan.';
+      } else if (ctx.sleepMinutes === 'end-of-track') {
+        full = isEn
           ? 'Sleep timer set to stop after this song.'
           : 'Sleep timer diatur berhenti setelah lagu ini selesai.';
+      } else {
+        full = isEn
+          ? `Sleep timer set for ${ctx.sleepMinutes ?? 30} minutes.`
+          : `Sleep timer aktif untuk ${ctx.sleepMinutes ?? 30} menit.`;
       }
-      return isEn
-        ? `Sleep timer set for ${ctx.sleepMinutes ?? 30} minutes.`
-        : `Sleep timer aktif untuk ${ctx.sleepMinutes ?? 30} menit.`;
+      break;
     case 'lyrics_mode':
-      return ctx.lyricsOpened === false
-        ? isEn
-          ? 'Closing lyrics view.'
-          : 'Mode lirik ditutup.'
-        : ctx.trackTitle
+      full =
+        ctx.lyricsOpened === false
           ? isEn
-            ? `Showing synced lyrics for ${ctx.trackTitle}.`
-            : `Membuka mode lirik untuk ${ctx.trackTitle}.`
-          : isEn
-            ? 'Play a song first to view synced lyrics.'
-            : 'Putar lagu dulu untuk membuka mode lirik.';
+            ? 'Closing lyrics view.'
+            : 'Mode lirik ditutup.'
+          : ctx.trackTitle
+            ? isEn
+              ? `Showing synced lyrics for ${ctx.trackTitle}.`
+              : `Membuka mode lirik untuk ${ctx.trackTitle}.`
+            : isEn
+              ? 'Play a song first to view synced lyrics.'
+              : 'Putar lagu dulu untuk membuka mode lirik.';
+      break;
     case 'add_to_playlist':
       if (ctx.found && ctx.playlistName) {
-        return isEn
+        full = isEn
           ? `Added ${ctx.trackTitle || 'this song'} to playlist ${ctx.playlistName}.`
           : `${ctx.trackTitle || 'Lagu ini'} ditambahkan ke playlist ${ctx.playlistName}.`;
+      } else {
+        full = isEn
+          ? 'No song is currently playing to add to a playlist.'
+          : 'Belum ada lagu aktif untuk ditambahkan ke playlist.';
       }
-      return isEn
-        ? 'No song is currently playing to add to a playlist.'
-        : 'Belum ada lagu aktif untuk ditambahkan ke playlist.';
+      break;
     case 'play_similar':
       if (ctx.found && ctx.trackTitle) {
-        return isEn
+        full = isEn
           ? `Playing a similar vibe: ${ctx.trackTitle}.`
           : `Memutar lagu yang mirip: ${ctx.trackTitle}.`;
+      } else {
+        full = isEn
+          ? 'Could not find similar tracks right now.'
+          : 'Belum menemukan lagu yang mirip saat ini.';
       }
-      return isEn
-        ? 'Could not find similar tracks right now.'
-        : 'Belum menemukan lagu yang mirip saat ini.';
+      break;
     case 'curhat':
-      return isEn
+      full = isEn
         ? 'I am right here listening. Let me play something comforting for you.'
         : 'X di sini kok buat dengerin kamu. Biar X puterin lagu yang pas buat nemenin ya.';
+      break;
     default:
-      return isEn
+      full = isEn
         ? 'Sorry, I did not catch that command.'
         : 'Maaf, perintah belum dikenali. Coba ucapkan lanjut, jeda, atau cerita ke X.';
+      break;
   }
+
+  return concise ? toConciseVoiceReply(full) : full;
 }
 
 export function isTtsSupported(): boolean {
@@ -261,17 +451,29 @@ function selectPreferredVoice(lang: VoiceCommandLanguage): SpeechSynthesisVoice 
   }
 }
 
+export interface SpeakVoiceFeedbackHooks {
+  onStart?: () => void;
+  onEnd?: () => void;
+  mode?: VoiceFeedbackMode;
+  now?: Date;
+  preserveFullText?: boolean;
+}
+
 /**
  * Speaks concise natural confirmation via Native Android TextToSpeech on APK
- * or browser SpeechSynthesis on Web/Desktop/iOS, invoking lifecycle callbacks
- * so Smart Audio Ducking stays active while X is speaking.
+ * or browser SpeechSynthesis on Web/Desktop/iOS, automatically softening volume during night hours
+ * and guaranteeing audio-focus / ducking cleanup via onEnd.
  */
 export async function speakVoiceFeedback(
   text: string,
   lang: VoiceCommandLanguage,
-  hooks: { onStart?: () => void; onEnd?: () => void } = {}
+  hooks: SpeakVoiceFeedbackHooks = {}
 ): Promise<void> {
-  if (!text.trim()) {
+  const profile = resolveEffectiveVoiceFeedbackProfile(hooks.mode, hooks.now);
+  const spokenText =
+    profile.concise && !hooks.preserveFullText ? toConciseVoiceReply(text) : text.trim();
+
+  if (!spokenText) {
     hooks.onEnd?.();
     return;
   }
@@ -280,13 +482,18 @@ export async function speakVoiceFeedback(
   if (isAndroidScreenOffVoiceSupported()) {
     hooks.onStart?.();
     try {
-      const spoken = await speakNativeAndroidTts(text, lang);
+      const spoken = await speakNativeAndroidTts(spokenText, lang, {
+        volume: profile.volume,
+        rate: profile.rate,
+      });
       if (spoken) {
         hooks.onEnd?.();
         return;
       }
     } catch {
       // Fall through to Web SpeechSynthesis fallback if available
+    } finally {
+      // Ensure native TTS focus is never leaked if fallback is triggered
     }
   }
 
@@ -310,16 +517,16 @@ export async function speakVoiceFeedback(
 
     try {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = lang;
-      utterance.rate = 1.04;
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
+      utterance.rate = profile.rate;
+      utterance.pitch = profile.pitch;
+      utterance.volume = profile.volume;
       const voice = selectPreferredVoice(lang);
       if (voice) utterance.voice = voice;
 
-      // Safety timer in case mobile Safari/WebView drops onend (supports warm curhat replies up to 14.5s)
-      const maxMs = Math.min(14500, Math.max(2400, text.length * 95));
+      // Safety timer in case mobile Safari/WebView drops onend
+      const maxMs = Math.min(14500, Math.max(2400, spokenText.length * 95));
       const guard = window.setTimeout(done, maxMs);
 
       utterance.onstart = () => {

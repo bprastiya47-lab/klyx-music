@@ -6,9 +6,19 @@ import {
   isTrackBlocked,
 } from '../features/v10/songBlocker/blockerEngine';
 import { deduplicateVoiceSearchResults } from '../features/v10/voiceBot/searchDeduplicate';
+import { isTrackAllowedInKidsMode, loadKidsModeConfig } from '../services/kidsMode';
 
 export const AUTO_QUEUE_MIN_DURATION_SEC = 90;
 export const AUTO_QUEUE_MAX_DURATION_SEC = 360;
+
+function isTrackDisallowedBySafetyOrBlocker(track: Track): boolean {
+  if (isTrackBlocked(track)) return true;
+  const kidsCfg = loadKidsModeConfig();
+  if (kidsCfg.enabled && !isTrackAllowedInKidsMode(track, kidsCfg).allowed) {
+    return true;
+  }
+  return false;
+}
 
 const CHANNEL_OR_LABEL_RE =
   /\b(music|musik|official|channel|records|entertainment|production|studio|tv|vevo|topic|live|cover|remix|rmx|dj)\b/i;
@@ -284,7 +294,7 @@ export function appendSmartQueueTracks(
   const uniqueAdditions: Track[] = [];
   for (const tr of additions) {
     if (!tr || seenIds.has(tr.id)) continue;
-    if (isTrackBlocked(tr)) continue;
+    if (isTrackDisallowedBySafetyOrBlocker(tr)) continue;
     if (!isAutoQueueDurationValid(tr)) continue;
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (hasCoreSongMatch(key, seenTitles)) continue;
@@ -318,7 +328,7 @@ export function replaceUpcomingQueue(state: QueueState, upcoming: Track[]): Queu
   for (const tr of upcoming) {
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (keptIds.has(tr.id)) continue;
-    if (isTrackBlocked(tr)) continue;
+    if (isTrackDisallowedBySafetyOrBlocker(tr)) continue;
     if (hasCoreSongMatch(key, keptTitles)) continue;
     keptIds.add(tr.id);
     if (key.length >= 4) keptTitles.add(key);
@@ -391,7 +401,7 @@ export function buildVoiceDeduplicatedQueue(
       query: options.query || '',
       maxResults: options.maxResults ?? 6,
       maxDurationSec: options.maxDurationSec ?? 600,
-      isBlocked: (tr) => isTrackBlocked(tr),
+      isBlocked: (tr) => isTrackDisallowedBySafetyOrBlocker(tr as Track),
     }
   );
   return cleaned as Track[];
@@ -447,7 +457,7 @@ export function filterQueueAgainstListenHistory(
   const result: Track[] = [];
   for (const tr of candidates) {
     if (seenIds.has(tr.id)) continue;
-    if (isTrackBlocked(tr)) continue;
+    if (isTrackDisallowedBySafetyOrBlocker(tr)) continue;
     const key = extractCoreSongTitleKey(tr.title, tr.artist);
     if (hasCoreSongMatch(key, seenKeys)) continue;
     seenIds.add(tr.id);

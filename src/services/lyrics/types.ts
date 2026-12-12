@@ -5,6 +5,8 @@
 export type LyricOrigin =
   | 'lrclib-synced'
   | 'lrclib-plain'
+  | 'elrc-synced'
+  | 'ttml-synced'
   | 'youtube-caption-manual'
   | 'youtube-caption-auto'
   | 'lyrics-ovh'
@@ -15,6 +17,8 @@ export type LyricOrigin =
   | 'experimental';
 
 export type LyricConfidence = 'high' | 'medium' | 'low';
+
+export type LyricSourceFormat = 'lrc' | 'elrc' | 'ttml' | 'srt' | 'vtt' | 'plain';
 
 export interface LyricWord {
   word: string;
@@ -28,6 +32,8 @@ export interface LyricLine {
   endTime?: number;
   text: string;
   words?: LyricWord[];
+  pronunciation?: string | null;
+  translation?: string | null;
   lowConfidence?: boolean;
 }
 
@@ -40,6 +46,7 @@ export interface LyricsQuery {
   videoId?: string;
   preferredLang?: string;
   enableExperimental?: boolean;
+  skipInstrumentalCheck?: boolean;
 }
 
 export interface LyricsProviderAttempt {
@@ -55,6 +62,7 @@ export interface LyricsProviderPayload {
   lines: LyricLine[];
   plainText: string | null;
   syncedRaw: string | null;
+  sourceFormat?: LyricSourceFormat;
   origin: LyricOrigin;
   originLabel: string;
   confidence: LyricConfidence;
@@ -81,6 +89,10 @@ export function formatLyricOriginLabel(origin: LyricOrigin): string {
   switch (origin) {
     case 'lrclib-synced':
       return 'LRCLIB · tersinkron';
+    case 'elrc-synced':
+      return 'Enhanced LRC · per kata';
+    case 'ttml-synced':
+      return 'Apple TTML · per kata';
     case 'youtube-caption-manual':
       return 'Caption YouTube';
     case 'youtube-caption-auto':

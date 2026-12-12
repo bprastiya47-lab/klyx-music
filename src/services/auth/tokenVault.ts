@@ -564,3 +564,69 @@ export function getVaultDiagnostics(): VaultDiagnostics {
     warning: activeVaultWarning,
   };
 }
+
+// ============================================================================
+// PORTABLE WEB CRYPTO AES-256-GCM HELPERS (Sprint 5C)
+// ============================================================================
+
+export interface AesGcmVaultEnvelope {
+  alg: 'AES-256-GCM';
+  ivBase64: string;
+  ciphertextBase64: string;
+}
+
+function encodeBase64Bytes(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function decodeBase64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function generateVaultAesGcmKey(extractable = false): Promise<CryptoKey> {
+  return crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    extractable,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptVaultPayloadAesGcm(
+  plaintext: string,
+  key: CryptoKey
+): Promise<AesGcmVaultEnvelope> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
+    key,
+    new TextEncoder().encode(plaintext)
+  );
+  return {
+    alg: 'AES-256-GCM',
+    ivBase64: encodeBase64Bytes(iv),
+    ciphertextBase64: encodeBase64Bytes(new Uint8Array(encrypted)),
+  };
+}
+
+export async function decryptVaultPayloadAesGcm(
+  envelope: AesGcmVaultEnvelope,
+  key: CryptoKey
+): Promise<string> {
+  if (!envelope || envelope.alg !== 'AES-256-GCM') {
+    throw new Error('Amplop enkripsi token tidak valid.');
+  }
+  const iv = decodeBase64Bytes(envelope.ivBase64);
+  const ciphertext = decodeBase64Bytes(envelope.ciphertextBase64);
+  const decrypted = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
+    key,
+    ciphertext.buffer as ArrayBuffer
+  );
+  return new TextDecoder().decode(decrypted);
+}
+

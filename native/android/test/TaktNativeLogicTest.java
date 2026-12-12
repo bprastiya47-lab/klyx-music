@@ -275,4 +275,50 @@ public class TaktNativeLogicTest {
         assertFalse(TaktBoostMapper.isAllowedCapacitorOrigin("https://example.com"));
         assertFalse(TaktBoostMapper.isAllowedCapacitorOrigin(null));
     }
+
+    @Test
+    public void testOfflineCachePolicyLimitsAndLruEviction() {
+        // Safe cache limit clamping & free-space quarter cap
+        assertEquals(
+            OfflineCachePolicy.MIN_CACHE_LIMIT_BYTES,
+            OfflineCachePolicy.computeSafeCacheLimitBytes(1024L, 10L * 1024L * 1024L * 1024L)
+        );
+        assertEquals(
+            OfflineCachePolicy.MAX_CACHE_LIMIT_BYTES,
+            OfflineCachePolicy.computeSafeCacheLimitBytes(99L * 1024L * 1024L * 1024L, 100L * 1024L * 1024L * 1024L)
+        );
+        long free400Mb = 400L * 1024L * 1024L;
+        assertEquals(
+            100L * 1024L * 1024L,
+            OfflineCachePolicy.computeSafeCacheLimitBytes(512L * 1024L * 1024L, free400Mb)
+        );
+
+        // LRU eviction: pinned items never evicted; oldest unpinned evicted first until total <= budget
+        List<OfflineCachePolicy.CacheEntry> entries = Arrays.asList(
+            new OfflineCachePolicy.CacheEntry("pinned_old", 40L, 100L, true),
+            new OfflineCachePolicy.CacheEntry("old_a", 30L, 200L, false),
+            new OfflineCachePolicy.CacheEntry("mid_b", 35L, 300L, false),
+            new OfflineCachePolicy.CacheEntry("new_c", 25L, 400L, false)
+        );
+        // Total = 130, budget = 70 -> need to free 60 -> evict old_a (30) + mid_b (35) = 65 freed -> remaining 65 <= 70
+        List<String> evicted = OfflineCachePolicy.planEviction(entries, 70L);
+        assertEquals(2, evicted.size());
+        assertEquals("old_a", evicted.get(0));
+        assertEquals("mid_b", evicted.get(1));
+
+        // Filename sanitization blocks path traversal and dot-prefix hiding
+        assertEquals("abc_123.mp3", OfflineCachePolicy.sanitizeSafeFilename("../abc/123", ".MP3"));
+        assertEquals("track.audio", OfflineCachePolicy.sanitizeSafeFilename("...", ""));
+
+        // Incoming ACTION_VIEW / ACTION_SEND audio validation
+        assertTrue(OfflineCachePolicy.isAllowedIncomingAudioMime("audio/mpeg"));
+        assertTrue(OfflineCachePolicy.isAllowedIncomingAudioMime("audio/flac"));
+        assertTrue(OfflineCachePolicy.isAllowedIncomingAudioMime("application/ogg"));
+        assertFalse(OfflineCachePolicy.isAllowedIncomingAudioMime("text/html"));
+        assertFalse(OfflineCachePolicy.isAllowedIncomingAudioMime("application/vnd.android.package-archive"));
+        assertTrue(OfflineCachePolicy.isAllowedIncomingAudioUriScheme("content"));
+        assertTrue(OfflineCachePolicy.isAllowedIncomingAudioUriScheme("file"));
+        assertFalse(OfflineCachePolicy.isAllowedIncomingAudioUriScheme("javascript"));
+        assertFalse(OfflineCachePolicy.isAllowedIncomingAudioUriScheme("http"));
+    }
 }

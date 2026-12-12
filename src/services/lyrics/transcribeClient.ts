@@ -9,6 +9,7 @@
  */
 
 import { mediaProxyUrl } from '../../lib/api';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from '../../utils/safeStorage';
 import {
   classifyTranscriptionError,
   extractClipMono16k,
@@ -22,6 +23,68 @@ import type { TranscribeWorkerResponse } from '../../workers/transcribe.worker';
 
 const MODEL_PREF_KEY = 'takt_whisper_model_pref';
 const CONSENT_KEY = 'takt_whisper_consent_models';
+export const WHISPER_WORKER_IDLE_TIMEOUT_MS = 120_000;
+
+let sharedWhisperWorker: Worker | null = null;
+let sharedWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function terminateWhisperWorkerNow(): void {
+  if (sharedWorkerIdleTimer) {
+    clearTimeout(sharedWorkerIdleTimer);
+    sharedWorkerIdleTimer = null;
+  }
+  if (sharedWhisperWorker) {
+    sharedWhisperWorker.terminate();
+    sharedWhisperWorker = null;
+  }
+}
+
+function scheduleIdleWorkerTermination(): void {
+  if (sharedWorkerIdleTimer) clearTimeout(sharedWorkerIdleTimer);
+  sharedWorkerIdleTimer = setTimeout(() => {
+    terminateWhisperWorkerNow();
+  }, WHISPER_WORKER_IDLE_TIMEOUT_MS);
+}
+
+export async function detectWhisperBackend(): Promise<'webgpu' | 'wasm'> {
+  try {
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<unknown> } })
+      : null;
+    if (!nav?.gpu?.requestAdapter) return 'wasm';
+    const adapter = await nav.gpu.requestAdapter();
+    return adapter ? 'webgpu' : 'wasm';
+  } catch {
+    return 'wasm';
+  }
+}
+
+export function isOnCellularConnection(): {
+  isCellular: boolean;
+  effectiveType: string;
+  saveData: boolean;
+} {
+  try {
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & {
+          connection?: { type?: string; effectiveType?: string; saveData?: boolean };
+        })
+      : null;
+    const conn = nav?.connection;
+    const type = (conn?.type || '').toLowerCase();
+    const effectiveType = (conn?.effectiveType || '').toLowerCase();
+    const saveData = Boolean(conn?.saveData);
+    const isCellular =
+      type === 'cellular' ||
+      saveData ||
+      effectiveType === '2g' ||
+      effectiveType === 'slow-2g' ||
+      effectiveType === '3g';
+    return { isCellular, effectiveType: effectiveType || type || 'unknown', saveData };
+  } catch {
+    return { isCellular: false, effectiveType: 'unknown', saveData: false };
+  }
+}
 
 export function getDeviceRecommendedWhisperModel(): WhisperModelId {
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number; gpu?: unknown }) : null;
@@ -32,26 +95,18 @@ export function getDeviceRecommendedWhisperModel(): WhisperModelId {
 }
 
 export function loadSavedWhisperModel(): WhisperModelId {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_PREF_KEY) : null;
-    if (raw === 'tiny' || raw === 'base' || raw === 'small') return raw;
-  } catch {
-    // fallback to device recommendation
-  }
+  const raw = readSafeStorage(MODEL_PREF_KEY);
+  if (raw === 'tiny' || raw === 'base' || raw === 'small') return raw;
   return getDeviceRecommendedWhisperModel();
 }
 
 export function saveWhisperModelPreference(modelId: WhisperModelId): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(MODEL_PREF_KEY, modelId);
-  } catch {
-    // ignore storage errors
-  }
+  writeSafeStorage(MODEL_PREF_KEY, modelId);
 }
 
 export function hasWhisperDownloadConsent(modelId: WhisperModelId): boolean {
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CONSENT_KEY) : null;
+    const raw = readSafeStorage(CONSENT_KEY);
     if (!raw) return false;
     const list = JSON.parse(raw) as string[];
     return Array.isArray(list) && list.includes(modelId);
@@ -62,12 +117,11 @@ export function hasWhisperDownloadConsent(modelId: WhisperModelId): boolean {
 
 export function grantWhisperDownloadConsent(modelId: WhisperModelId): void {
   try {
-    if (typeof localStorage === 'undefined') return;
-    const raw = localStorage.getItem(CONSENT_KEY);
+    const raw = readSafeStorage(CONSENT_KEY);
     const list: string[] = raw ? JSON.parse(raw) : [];
     if (!list.includes(modelId)) {
       list.push(modelId);
-      localStorage.setItem(CONSENT_KEY, JSON.stringify(list));
+      writeSafeStorage(CONSENT_KEY, JSON.stringify(list));
     }
   } catch {
     // ignore storage errors
@@ -93,11 +147,7 @@ export async function clearWhisperModelCache(): Promise<{ deletedCaches: number 
   } catch {
     // Cache Storage unavailable
   }
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(CONSENT_KEY);
-  } catch {
-    // ignore
-  }
+  removeSafeStorage(CONSENT_KEY);
   return { deletedCaches };
 }
 
@@ -168,6 +218,7 @@ export interface RunClipTranscriptionOptions {
   consentGranted: boolean;
   signal?: AbortSignal;
   onProgress?: (stage: string, percent?: number) => void;
+  onPartialLines?: (lines: LyricLine[]) => void;
   onWarning?: (code: 'NO_WEBGPU_USING_WASM', message: string) => void;
 }
 
@@ -210,19 +261,33 @@ export async function runClipTranscription(
   }
 
   const jobId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const worker = new Worker(new URL('../../workers/transcribe.worker.ts', import.meta.url), {
-    type: 'module',
-  });
+  if (sharedWorkerIdleTimer) {
+    clearTimeout(sharedWorkerIdleTimer);
+    sharedWorkerIdleTimer = null;
+  }
+  const worker =
+    sharedWhisperWorker ||
+    new Worker(new URL('../../workers/transcribe.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+  sharedWhisperWorker = worker;
 
   return new Promise<RunClipTranscriptionResult>((resolve, reject) => {
-    const cleanup = () => {
+    const releaseIdle = () => {
       if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
-      worker.terminate();
+      worker.onmessage = null;
+      worker.onerror = null;
+      scheduleIdleWorkerTermination();
+    };
+
+    const forceTerminate = () => {
+      if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+      terminateWhisperWorkerNow();
     };
 
     const onAbort = () => {
       worker.postMessage({ type: 'cancel', jobId });
-      cleanup();
+      forceTerminate();
       const classified = classifyTranscriptionError(new Error('WORKER_ABORTED'));
       reject(Object.assign(new Error(classified.message), { classified }));
     };
@@ -240,21 +305,23 @@ export async function runClipTranscription(
       if (!msg || msg.jobId !== jobId) return;
       if (msg.type === 'progress') {
         opts.onProgress?.(msg.stage || 'Memproses...', msg.percent);
+      } else if (msg.type === 'partial' && Array.isArray(msg.lines)) {
+        opts.onPartialLines?.(msg.lines);
       } else if (msg.type === 'warning' && msg.warningCode) {
         opts.onWarning?.(msg.warningCode, msg.message || '');
       } else if (msg.type === 'result') {
-        cleanup();
+        releaseIdle();
         resolve({
           lines: msg.lines || [],
           words: msg.words || [],
           modelSpec: WHISPER_MODELS[opts.modelId],
         });
       } else if (msg.type === 'cancelled') {
-        cleanup();
+        forceTerminate();
         const classified = classifyTranscriptionError(new Error('WORKER_ABORTED'));
         reject(Object.assign(new Error(classified.message), { classified }));
       } else if (msg.type === 'error') {
-        cleanup();
+        forceTerminate();
         const classified: ClassifiedTranscriptionError = classifyTranscriptionError(
           new Error(msg.errorCode ? `${msg.errorCode}: ${msg.message}` : msg.message)
         );
@@ -263,7 +330,7 @@ export async function runClipTranscription(
     };
 
     worker.onerror = (ev) => {
-      cleanup();
+      forceTerminate();
       const classified = classifyTranscriptionError(new Error(ev.message || 'Worker error'));
       reject(Object.assign(new Error(classified.message), { classified }));
     };

@@ -140,6 +140,40 @@ import {
   type AlphaOverlayExportMode,
 } from '../features/v9/studio/studioUltraHdEngine';
 import { shareMediaFileOnly } from '../services/social/audioShareExporter';
+import type { BeatIntensityLevel } from '../features/v9/studio/beatSyncAutoCut';
+import type { EditorialStudioPresetId } from '../services/studioViralPresets';
+import {
+  createDefaultAestheticUserVideoConfig,
+  getAestheticAspectDimensions,
+  type AestheticUserMediaClip,
+  type AestheticUserVideoConfig,
+} from '../services/studio/aestheticUserVideoEngine';
+import { renderAestheticUserVideoFrame } from '../services/studio/aestheticFrameRenderer';
+import {
+  loadRecentStudioExports,
+  ObjectUrlRegistry,
+  pickBestSocialExportMime,
+  recordRecentStudioExport,
+  resolveExportResolutionFallback,
+  shareStudioExportBlob,
+  type RecentStudioExportItem,
+} from '../services/studio/webCodecsPipeline';
+import {
+  canRedoStudioHistory,
+  canUndoStudioHistory,
+  createStudioHistory,
+  loadStudioDraft as loadV13StudioDraft,
+  pushStudioHistory,
+  redoStudioHistory,
+  saveStudioDraft as saveV13StudioDraft,
+  undoStudioHistory,
+  type StudioHistoryStack,
+} from '../services/studio/studioDraftStore';
+import { StudioPresetGallery } from './studio/StudioPresetGallery';
+import { AestheticUserVideoInspector } from './studio/AestheticUserVideoInspector';
+import { StudioAudioTrimmerBar } from './studio/StudioAudioTrimmerBar';
+import { StudioExportPanel } from './studio/StudioExportPanel';
+import { MultiSongPosterModal } from './MultiSongPosterModal';
 
 /** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
 export interface StudioPlaybackBridge {
@@ -288,6 +322,8 @@ interface StudioPreviewLiveSnapshot {
   actualClipLenSec: number;
   partMode: boolean;
   reelsTemplate: ReelsTemplateId;
+  aestheticVideoMode: boolean;
+  paintAestheticFrame: (canvas: HTMLCanvasElement, elapsedMs: number, forExport?: boolean) => void;
   videoReady: boolean;
   songDuration: number;
 }
@@ -351,7 +387,9 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         const L = liveRef.current;
         const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
         const containerSize = containerSizeRef.current;
-        if (L.reelsTemplate !== 'poster-3d') {
+        if (L.aestheticVideoMode) {
+          L.paintAestheticFrame(canvas, elapsedMs, false);
+        } else if (L.reelsTemplate !== 'poster-3d') {
           renderReelsVideoFrame(
             canvas,
             {
@@ -464,7 +502,9 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
 
         if (canvas) {
           const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
-          if (L.reelsTemplate !== 'poster-3d') {
+          if (L.aestheticVideoMode) {
+            L.paintAestheticFrame(canvas, elapsedSec * 1000, false);
+          } else if (L.reelsTemplate !== 'poster-3d') {
             renderReelsVideoFrame(
               canvas,
               {
@@ -583,6 +623,29 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   const [customDateLabel, setCustomDateLabel] = useState('');
   const [lockscreenIntroSec, setLockscreenIntroSec] = useState<2 | 4>(2);
   const [extraScenes, setExtraScenes] = useState<ReelsSceneItem[]>([]);
+
+  // v13 Sprint 4B: Aesthetic User Video + Lirik, 20-step Undo/Redo, Recent Exports & Multi-Song Poster
+  const [aestheticVideoMode, setAestheticVideoMode] = useState(false);
+  const [activeEditorialPresetId, setActiveEditorialPresetId] =
+    useState<EditorialStudioPresetId | null>(null);
+  const [aestheticHistory, setAestheticHistory] = useState<
+    StudioHistoryStack<AestheticUserVideoConfig>
+  >(() => createStudioHistory(createDefaultAestheticUserVideoConfig()));
+  const aestheticConfig = aestheticHistory.present;
+  const [beatIntensityLevel, setBeatIntensityLevel] = useState<BeatIntensityLevel>('medium');
+  const [multiSongPosterOpen, setMultiSongPosterOpen] = useState(false);
+  const [recentExports, setRecentExports] = useState<RecentStudioExportItem[]>(() =>
+    loadRecentStudioExports()
+  );
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const objectUrlRegistryRef = useRef<ObjectUrlRegistry | null>(null);
+  if (!objectUrlRegistryRef.current) {
+    objectUrlRegistryRef.current = new ObjectUrlRegistry();
+  }
+  const aestheticMediaElementsRef = useRef<
+    Map<string, HTMLVideoElement | HTMLImageElement>
+  >(new Map());
+  const lastExportArtifactRef = useRef<{ blob: Blob; fileName: string } | null>(null);
 
   // Layer 1: Photo / Video + 6 Analog Film LUTs + Blur/Vignette/Grain
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
@@ -1262,6 +1325,266 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     ]
   );
 
+  const updateAestheticConfig = useCallback(
+    (updater: (prev: AestheticUserVideoConfig) => AestheticUserVideoConfig) => {
+      setAestheticHistory((prev) => pushStudioHistory(prev, updater(prev.present)));
+    },
+    []
+  );
+
+  const handleUndoStudio = useCallback(() => {
+    setAestheticHistory((prev) => undoStudioHistory(prev));
+  }, []);
+
+  const handleRedoStudio = useCallback(() => {
+    setAestheticHistory((prev) => redoStudioHistory(prev));
+  }, []);
+
+  const handleAddAestheticMediaFiles = useCallback(
+    (files: FileList) => {
+      const registry = objectUrlRegistryRef.current;
+      if (!registry) return;
+      const addedClips: AestheticUserMediaClip[] = [];
+      for (const file of Array.from(files)) {
+        const isVideo = file.type.startsWith('video/');
+        const isImage = file.type.startsWith('image/');
+        if (!isVideo && !isImage) continue;
+        const url = registry.create(file);
+        const clipId = `clip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        if (isVideo) {
+          const vid = document.createElement('video');
+          vid.src = url;
+          vid.muted = aestheticConfig.grade.muteOriginalAudio;
+          vid.loop = true;
+          vid.playsInline = true;
+          vid.playbackRate = aestheticConfig.grade.playbackRate || 1;
+          void vid.play().catch(() => {});
+          aestheticMediaElementsRef.current.set(clipId, vid);
+        } else {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.src = url;
+          aestheticMediaElementsRef.current.set(clipId, img);
+        }
+        addedClips.push({
+          id: clipId,
+          kind: isVideo ? 'video' : 'image',
+          name: file.name || (isVideo ? 'Video Galeri' : 'Foto Galeri'),
+          objectUrl: url,
+          durationSec: isVideo ? 8 : 5,
+          width: 1080,
+          height: 1920,
+        });
+      }
+      if (addedClips.length > 0) {
+        setAestheticVideoMode(true);
+        setActiveEditorialPresetId('aesthetic-user-video');
+        updateAestheticConfig((prev) => ({
+          ...prev,
+          clips: [...prev.clips, ...addedClips],
+        }));
+        setStatusMessage(`${addedClips.length} klip galeri siap untuk Aesthetic Video + Lirik.`);
+      }
+    },
+    [aestheticConfig.grade.muteOriginalAudio, aestheticConfig.grade.playbackRate, updateAestheticConfig]
+  );
+
+  const handleRemoveAestheticClip = useCallback(
+    (clipId: string) => {
+      const target = aestheticConfig.clips.find((c) => c.id === clipId);
+      if (target) {
+        objectUrlRegistryRef.current?.revoke(target.objectUrl);
+      }
+      const el = aestheticMediaElementsRef.current.get(clipId);
+      if (el instanceof HTMLVideoElement) {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      }
+      aestheticMediaElementsRef.current.delete(clipId);
+      updateAestheticConfig((prev) => ({
+        ...prev,
+        clips: prev.clips.filter((c) => c.id !== clipId),
+      }));
+    },
+    [aestheticConfig.clips, updateAestheticConfig]
+  );
+
+  const handleSelectEditorialPreset = useCallback(
+    (presetId: EditorialStudioPresetId) => {
+      setActiveEditorialPresetId(presetId);
+      if (presetId === 'aesthetic-user-video') {
+        setAestheticVideoMode(true);
+        return;
+      }
+      setAestheticVideoMode(false);
+      if (presetId === 'film-35mm') {
+        setFilmLut('warm-film');
+        setReelsTemplate('poster-3d');
+      } else if (presetId === 'swiss-minimal') {
+        setFilmLut('noir-bw');
+        setReelsTemplate('lockscreen-lyrics');
+      } else {
+        setReelsTemplate('poster-3d');
+      }
+    },
+    []
+  );
+
+  // Strict cleanup of user media Object URLs & offscreen video elements on close/unmount
+  useEffect(() => {
+    if (open) return;
+    for (const el of aestheticMediaElementsRef.current.values()) {
+      if (el instanceof HTMLVideoElement) {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      }
+    }
+    aestheticMediaElementsRef.current.clear();
+    objectUrlRegistryRef.current?.revokeAll();
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      for (const el of aestheticMediaElementsRef.current.values()) {
+        if (el instanceof HTMLVideoElement) {
+          el.pause();
+          el.removeAttribute('src');
+          el.load();
+        }
+      }
+      aestheticMediaElementsRef.current.clear();
+      objectUrlRegistryRef.current?.revokeAll();
+    };
+  }, []);
+
+  // Sync mute & playbackRate to imported user video elements
+  useEffect(() => {
+    for (const el of aestheticMediaElementsRef.current.values()) {
+      if (el instanceof HTMLVideoElement) {
+        el.muted = aestheticConfig.grade.muteOriginalAudio;
+        el.playbackRate = aestheticConfig.grade.playbackRate || 1;
+      }
+    }
+  }, [aestheticConfig.grade.muteOriginalAudio, aestheticConfig.grade.playbackRate]);
+
+  // IndexedDB Auto-Save & Restore for Aesthetic Studio configuration
+  useEffect(() => {
+    if (!open || !activeTrackId) return;
+    let cancelled = false;
+    void loadV13StudioDraft<{
+      grade?: AestheticUserVideoConfig['grade'];
+      overlay?: AestheticUserVideoConfig['overlay'];
+      aspect?: AestheticUserVideoConfig['aspect'];
+    }>(`v13-aesthetic-${activeTrackId}`).then((saved) => {
+      if (cancelled || !saved?.payload) return;
+      setAestheticHistory((prev) =>
+        createStudioHistory({
+          ...prev.present,
+          aspect: saved.payload.aspect || prev.present.aspect,
+          grade: saved.payload.grade ? { ...prev.present.grade, ...saved.payload.grade } : prev.present.grade,
+          overlay: saved.payload.overlay
+            ? { ...prev.present.overlay, ...saved.payload.overlay }
+            : prev.present.overlay,
+        })
+      );
+      setDraftSavedAt(saved.updatedAt);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrackId, open]);
+
+  useEffect(() => {
+    if (!open || !activeTrackId) return;
+    const timer = window.setTimeout(() => {
+      void saveV13StudioDraft(`v13-aesthetic-${activeTrackId}`, {
+        aspect: aestheticConfig.aspect,
+        grade: aestheticConfig.grade,
+        overlay: aestheticConfig.overlay,
+      }).then(() => setDraftSavedAt(Date.now()));
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [activeTrackId, aestheticConfig.aspect, aestheticConfig.grade, aestheticConfig.overlay, open]);
+
+  const syncedLyricTimestampsSec = useMemo(
+    () =>
+      studioLyricsLines
+        .filter((l) => typeof l.time === 'number' && Number.isFinite(l.time))
+        .map((l) => l.time),
+    [studioLyricsLines]
+  );
+
+  const paintAestheticFrame = useCallback(
+    (canvas: HTMLCanvasElement, elapsedMs: number, forExport = false) => {
+      const clipTimeSec = startSec + elapsedMs / 1000;
+      const synced = studioLyricsLines.filter(
+        (l) => typeof l.time === 'number' && Number.isFinite(l.time)
+      );
+      let activeLine = parsedLines[0] || activeStudioTitle;
+      let nextLine: string | undefined = parsedLines[1];
+      let lineProgress = ((elapsedMs / 1000) % 3.5) / 3.5;
+
+      if (synced.length > 0) {
+        let activeIdx = 0;
+        for (let i = 0; i < synced.length; i++) {
+          if (synced[i].time <= clipTimeSec) activeIdx = i;
+        }
+        activeLine = synced[activeIdx]?.text || activeLine;
+        nextLine = synced[activeIdx + 1]?.text;
+        const curStart = synced[activeIdx]?.time ?? startSec;
+        const nextStart = synced[activeIdx + 1]?.time ?? curStart + 3.5;
+        const span = Math.max(0.8, nextStart - curStart);
+        lineProgress = Math.max(0, Math.min(1, (clipTimeSec - curStart) / span));
+      } else if (parsedLines.length > 1) {
+        const idx = Math.floor((elapsedMs / 1000) / 3.2) % parsedLines.length;
+        activeLine = parsedLines[idx];
+        nextLine = parsedLines[(idx + 1) % parsedLines.length];
+      }
+
+      // Select active user clip (cycles smoothly across multi-clip list)
+      let activeMedia: HTMLVideoElement | HTMLImageElement | null = null;
+      if (aestheticConfig.clips.length > 0) {
+        const segLenSec = Math.max(2.5, actualClipLenSec / aestheticConfig.clips.length);
+        const clipIdx =
+          Math.floor((elapsedMs / 1000) / segLenSec) % aestheticConfig.clips.length;
+        const clip = aestheticConfig.clips[clipIdx];
+        activeMedia = aestheticMediaElementsRef.current.get(clip.id) ?? null;
+      } else if (videoReady && videoElRef.current) {
+        activeMedia = videoElRef.current;
+      } else if (photoImg) {
+        activeMedia = photoImg;
+      }
+
+      renderAestheticUserVideoFrame({
+        canvas,
+        config: aestheticConfig,
+        mediaSource: activeMedia,
+        fallbackCover: activeCoverImg,
+        activeLyricText: activeLine,
+        nextLyricText: nextLine,
+        lineProgress,
+        trackTitle: activeStudioTitle,
+        artist: activeStudioArtist,
+        elapsedMs,
+        forExport,
+      });
+    },
+    [
+      activeCoverImg,
+      activeStudioArtist,
+      activeStudioTitle,
+      actualClipLenSec,
+      aestheticConfig,
+      parsedLines,
+      photoImg,
+      startSec,
+      studioLyricsLines,
+      videoReady,
+    ]
+  );
+
   // Keep the latest builders/state reachable from the 60fps loop without restarting it
   const liveRef = useRef({
     buildReelsConfig,
@@ -1271,6 +1594,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     actualClipLenSec,
     partMode,
     reelsTemplate,
+    aestheticVideoMode,
+    paintAestheticFrame,
     videoReady,
     songDuration,
   });
@@ -1283,6 +1608,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       actualClipLenSec,
       partMode,
       reelsTemplate,
+      aestheticVideoMode,
+      paintAestheticFrame,
       videoReady,
       songDuration,
     };
@@ -1878,11 +2205,18 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         setWakeLockWarning(true);
       }
 
-      // Full export resolution @ 60fps (9:16 -> 1080x1920, 1:1 -> 1440x1440, 16:9 -> 1920x1080)
-      const dims =
-        reelsTemplate !== 'poster-3d'
+      // Export resolution with mid-range hardware fallback (1080p30 / 720p30)
+      const requestedDims = aestheticVideoMode
+        ? getAestheticAspectDimensions(aestheticConfig.aspect)
+        : reelsTemplate !== 'poster-3d'
           ? getVideoExportCanvasDimensions(videoAspect)
           : getStudioExportDimensions(aspect);
+      const exportProfile = resolveExportResolutionFallback(
+        requestedDims.width,
+        requestedDims.height,
+        60
+      );
+      const dims = { width: exportProfile.width, height: exportProfile.height };
       ensureValidCanvasSize(canvas, dims.width, dims.height);
 
       // Prepare audio source ONLY when "Dengan lagu" is selected (R14, R15, R16)
@@ -1935,8 +2269,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         return;
       }
 
-      // Full supersampling 1080x1920 @ 60fps reserved exclusively for final Export
-      const targetFps = 60;
+      const targetFps = exportProfile.fps;
       const videoStream = canvas.captureStream(targetFps);
       const audioTracks =
         includeAudio && preparedAudio ? preparedAudio.stream.getAudioTracks() : [];
@@ -1946,22 +2279,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           : videoStream;
       const hasAudio = includeAudio && audioTracks.length > 0;
 
-      const codecPriority = hasAudio
-        ? [
-            'video/mp4;codecs=avc1.640028,mp4a.40.2',
-            'video/mp4;codecs=avc1,mp4a.40.2',
-            'video/webm;codecs=vp9,opus',
-            'video/webm;codecs=vp8,opus',
-            'video/webm',
-          ]
-        : [
-            'video/mp4;codecs=avc1.640028',
-            'video/mp4;codecs=avc1',
-            'video/webm;codecs=vp9',
-            'video/webm;codecs=vp8',
-            'video/webm',
-          ];
-      const mimeType = codecPriority.find((t) => MediaRecorder.isTypeSupported(t)) || 'video/webm';
+      const mimeType = pickBestSocialExportMime();
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const bitratePlan = selectAdaptiveBitrate(lenSec, 0);
 
@@ -1999,24 +2317,25 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               return;
             }
             const blob = new Blob(chunks, { type: mimeType });
-            const file = new File([blob], fileName, { type: mimeType });
-            const nav = navigator as Navigator & {
-              canShare?: (data: { files?: File[] }) => boolean;
-            };
-            let shared = false;
-            if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
-              try {
-                await nav.share({
-                  title: `${trackTitle} — ${artist}`,
-                  text: `LISTEN ON ReFourX · ${trackTitle}`,
-                  files: [file],
-                });
-                shared = true;
-              } catch {
-                shared = false;
-              }
-            }
-            if (!shared) {
+            lastExportArtifactRef.current = { blob, fileName };
+            setRecentExports(
+              recordRecentStudioExport({
+                title: activeStudioTitle,
+                artist: activeStudioArtist,
+                presetName: aestheticVideoMode ? 'Aesthetic Video + Lirik' : reelsTemplate,
+                mimeType,
+                sizeBytes: blob.size,
+                durationSec: lenSec,
+                aspect: aestheticVideoMode ? aestheticConfig.aspect : videoAspect,
+              })
+            );
+            const outcome = await shareStudioExportBlob({
+              blob,
+              filename: fileName,
+              title: `${trackTitle} — ${artist}`,
+              text: `LISTEN ON ReFourX · ${trackTitle}`,
+            });
+            if (outcome !== 'shared') {
               const url = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.download = fileName;
@@ -2024,6 +2343,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               link.click();
               window.setTimeout(() => URL.revokeObjectURL(url), 4000);
             }
+            videoStream.getTracks().forEach((tr) => tr.stop());
             resolve();
           })();
         };
@@ -2042,7 +2362,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       );
 
       // Render frame 0 synchronously before MediaRecorder starts so HD export is never blank
-      if (reelsTemplate !== 'poster-3d') {
+      if (aestheticVideoMode) {
+        paintAestheticFrame(canvas, 0, true);
+      } else if (reelsTemplate !== 'poster-3d') {
         renderReelsVideoFrame(canvas, reelsExportConfig, 0);
       } else {
         renderStudioPosterToCanvas(canvas, exportConfig, 0);
@@ -2087,7 +2409,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           return;
         }
 
-        if (reelsTemplate !== 'poster-3d') {
+        if (aestheticVideoMode) {
+          paintAestheticFrame(canvas, elapsed, true);
+        } else if (reelsTemplate !== 'poster-3d') {
           renderReelsVideoFrame(canvas, reelsExportConfig, elapsed);
         } else {
           renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
@@ -2580,7 +2904,32 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Studio Mode / Motion Preset (14 Presets: 3 Reference + Reels + 10 Viral) */}
+          {/* 3. Studio Mode / Editorial Preset Gallery + Aesthetic User Video Inspector */}
+          <StudioPresetGallery
+            aestheticVideoActive={aestheticVideoMode}
+            activeEditorialPresetId={activeEditorialPresetId}
+            onSelectAestheticUserVideo={() => {
+              setAestheticVideoMode(true);
+              setActiveEditorialPresetId('aesthetic-user-video');
+            }}
+            onSelectEditorialPreset={handleSelectEditorialPreset}
+            onOpenMultiSongPoster={() => setMultiSongPosterOpen(true)}
+          />
+
+          {aestheticVideoMode && (
+            <AestheticUserVideoInspector
+              config={aestheticConfig}
+              beatIntensityLevel={beatIntensityLevel}
+              onChangeConfig={updateAestheticConfig}
+              onChangeBeatIntensityLevel={(lvl) => {
+                setBeatIntensityLevel(lvl);
+                setBeatIntensity(lvl === 'subtle' ? 35 : lvl === 'bold' ? 88 : 65);
+              }}
+              onAddMediaFiles={handleAddAestheticMediaFiles}
+              onRemoveClip={handleRemoveAestheticClip}
+            />
+          )}
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
@@ -2592,13 +2941,14 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-1.5 max-h-[248px] overflow-y-auto pr-1">
               {ALL_REELS_TEMPLATES.map((tpl) => {
-                const active = reelsTemplate === tpl.id;
+                const active = !aestheticVideoMode && reelsTemplate === tpl.id;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => {
                       triggerHaptic(5);
+                      setAestheticVideoMode(false);
                       // Synchronous immediate first-frame draw on preset switch (zero black flash)
                       drawImmediatePreviewFrame({ nextTemplate: tpl.id });
                       setReelsTemplate(tpl.id);
@@ -2644,7 +2994,33 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             )}
           </div>
 
-          {/* 4. Song Section / Segment Chopper + Duration + Play Part */}
+          {/* 4. Shared Audio Trimmer (Snap ke Awal Baris Lirik + Fade-In/Out 0.5-2.0s) */}
+          <StudioAudioTrimmerBar
+            songDurationSec={songDuration}
+            clipStartSec={startSec}
+            clipDurationSec={clipLength}
+            fadeInSec={aestheticConfig.overlay.fadeInSec}
+            fadeOutSec={aestheticConfig.overlay.fadeOutSec}
+            lyricTimestampsSec={syncedLyricTimestampsSec}
+            durationOptions={[15, 30, 60]}
+            onChangeStartSec={(nextStart) => setClipStartSec(nextStart)}
+            onChangeDurationSec={(d) => setClipLength(d === 60 ? 60 : d === 30 ? 30 : 15)}
+            onChangeFadeInSec={(sec) =>
+              updateAestheticConfig((prev) => ({
+                ...prev,
+                overlay: { ...prev.overlay, fadeInSec: sec },
+              }))
+            }
+            onChangeFadeOutSec={(sec) =>
+              updateAestheticConfig((prev) => ({
+                ...prev,
+                overlay: { ...prev.overlay, fadeOutSec: sec },
+              }))
+            }
+            compact
+          />
+
+          {/* Song Section / Segment Chopper + Duration + Play Part */}
           <div className="space-y-2 rounded-xl bg-[#060606] border border-white/[0.08] p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
@@ -3456,9 +3832,40 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 5: EKSPOR & BAGIKAN (TAKT v5 — Dengan/Tanpa Lagu + Klip hingga 1m) */}
+          {/* TAB 5: EKSPOR & BAGIKAN (TAKT v5 + v13 Undo/Redo, Estimator & Recent Exports) */}
           {dockTab === 'export' && (
             <div className="max-w-2xl mx-auto space-y-2.5">
+              <StudioExportPanel
+                width={
+                  aestheticVideoMode
+                    ? getAestheticAspectDimensions(aestheticConfig.aspect).width
+                    : getVideoExportCanvasDimensions(videoAspect).width
+                }
+                height={
+                  aestheticVideoMode
+                    ? getAestheticAspectDimensions(aestheticConfig.aspect).height
+                    : getVideoExportCanvasDimensions(videoAspect).height
+                }
+                fps={resolveExportResolutionFallback(1080, 1920, 60).fps}
+                durationSec={actualClipLenSec}
+                includeAudio={exportAudioMode === 'with-audio'}
+                canUndo={canUndoStudioHistory(aestheticHistory)}
+                canRedo={canRedoStudioHistory(aestheticHistory)}
+                draftSavedAt={draftSavedAt}
+                recentExports={recentExports}
+                onUndo={handleUndoStudio}
+                onRedo={handleRedoStudio}
+                hasShareableLastBlob={Boolean(lastExportArtifactRef.current)}
+                onShareLastExport={() => {
+                  const last = lastExportArtifactRef.current;
+                  if (!last) return;
+                  void shareStudioExportBlob({
+                    blob: last.blob,
+                    filename: last.fileName,
+                    title: `${activeStudioTitle} — ${activeStudioArtist}`,
+                  });
+                }}
+              />
               <StudioFold title="Mode audio">
                 {/* Explicit Audio Mode Toggle (R14) */}
                 <div className="rounded-xl bg-[#090909] border border-white/[0.10] p-2.5 space-y-2">
@@ -3707,6 +4114,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         onApply={handleApplyEditorLyrics}
         onResetToSource={() => void handleResetLyricsToSource()}
         onClose={() => setLyricsEditorOpen(false)}
+      />
+      <MultiSongPosterModal
+        open={multiSongPosterOpen}
+        availableTracks={trackPool}
+        initialTrack={primaryStudioTrack}
+        onClose={() => setMultiSongPosterOpen(false)}
       />
     </div>
   );

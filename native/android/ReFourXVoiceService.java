@@ -7,16 +7,21 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -33,6 +38,8 @@ import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -73,8 +80,14 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private static final long STANDBY_FALLBACK_POLL_MS = 5_500L;
     private static final long MAX_BACKOFF_MS = 12_000L;
     private static final long CALL_PAUSE_RETRY_MS = 5_000L;
+    private static final int LOW_BATTERY_PAUSE_THRESHOLD_PCT = 15;
+    private static final int MAX_CONSECUTIVE_NO_MATCH = 3;
+    private static final long STANDBY_NO_MATCH_COOLDOWN_MS = 30_000L;
 
-    // Silent AudioRecord VAD gate parameters (background/screen-off battery saver: zero AudioFocus steal, zero system beep chimes)
+    // Privacy invariant: voice command audio buffers are strictly transient in RAM and NEVER persisted to disk
+    private static final boolean ALLOW_PERMANENT_AUDIO_DISK_SAVE = false;
+    private static final float NIGHT_QUIET_TTS_VOLUME = 0.45f;
+    private static final float NIGHT_QUIET_TTS_RATE = 0.94f;
     private static final int VAD_SAMPLE_RATE_HZ = 16_000;
     private static final int VAD_FRAME_SAMPLES = 320; // 20ms frame at 16kHz
     private static final double VAD_MIN_VOICE_RMS = 420.0;
@@ -137,6 +150,19 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private long lastWakeProcessedMs = 0L;
     private int wakeGreetingCounter = 0;
     private int activeRetryCount = 0;
+    private int consecutiveStandbyNoMatch = 0;
+    private volatile boolean batteryOrPowerSavePaused = false;
+    private boolean batteryReceiverRegistered = false;
+    private AudioFocusRequest ttsAudioFocusRequest;
+    private boolean ttsAudioFocusHeld = false;
+    private final AudioManager.OnAudioFocusChangeListener ttsFocusChangeListener = focusChange -> {};
+
+    private final BroadcastReceiver batteryAndPowerSaveReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            evaluateBatteryAndPowerSaveState(intent);
+        }
+    };
 
     private final Runnable restartRecognizerTask = this::startRecognitionCycle;
     private final Runnable startStandbyMonitorTask = this::beginStandbyMonitoring;
@@ -311,6 +337,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     } catch (Throwable ignored) {}
                 }
                 svc.ttsSpeaking = false;
+                svc.abandonTtsAudioFocus();
                 svc.exitActiveCommandMode(false);
             });
             return;
@@ -330,6 +357,17 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         preferredLanguage = prefs.getString(KEY_VOICE_LANGUAGE, "id-ID");
+
+        try {
+            IntentFilter powerFilter = new IntentFilter();
+            powerFilter.addAction(Intent.ACTION_BATTERY_CHANGED);
+            powerFilter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+            Intent stickyBattery = registerReceiver(batteryAndPowerSaveReceiver, powerFilter);
+            batteryReceiverRegistered = true;
+            evaluateBatteryAndPowerSaveState(stickyBattery);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed registering battery/power-save receiver", t);
+        }
 
         ensureNotificationChannel();
         initTextToSpeech();
@@ -364,6 +402,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 } catch (Throwable ignored) {}
             }
             ttsSpeaking = false;
+            abandonTtsAudioFocus();
             exitActiveCommandMode(false);
             return standbyEnabled ? START_STICKY : START_NOT_STICKY;
         }
@@ -589,12 +628,88 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
     }
 
+    private boolean isBatteryOrPowerSaveRestricted(@Nullable Intent batteryIntent) {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && pm.isPowerSaveMode()) {
+                return true;
+            }
+            Intent bi = batteryIntent;
+            if (bi == null) {
+                bi = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            }
+            if (bi != null) {
+                int level = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                int status = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+                if (!charging && level >= 0 && scale > 0) {
+                    int pct = (int) ((level * 100L) / scale);
+                    if (pct < LOW_BATTERY_PAUSE_THRESHOLD_PCT) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed checking battery/power-save state", t);
+        }
+        return false;
+    }
+
+    private void evaluateBatteryAndPowerSaveState(@Nullable Intent intent) {
+        boolean restricted = isBatteryOrPowerSaveRestricted(
+            intent != null && Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction()) ? intent : null
+        );
+        if (restricted == batteryOrPowerSavePaused) {
+            return;
+        }
+        batteryOrPowerSavePaused = restricted;
+        if (isDestroyed || !standbyEnabled) return;
+
+        mainHandler.post(() -> {
+            if (isDestroyed || !standbyEnabled) return;
+            if (batteryOrPowerSavePaused) {
+                Log.i(TAG, "Auto-pausing wake-word standby due to low battery (<15%) or Android Power Save Mode");
+                if (!activeCommandMode) {
+                    stopRecognitionInternal();
+                    releaseStandbyWakeLock();
+                    standbyRunning = false;
+                    updateNotification("Asisten X dijeda otomatis (Hemat Daya / Baterai < 15%)");
+                    TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                        false,
+                        false,
+                        getDetectedAudioRoute(this),
+                        "battery_paused",
+                        "Wake-word X dijeda otomatis karena baterai < 15% atau Hemat Daya aktif"
+                    );
+                }
+            } else if (!activeCommandMode) {
+                Log.i(TAG, "Resuming wake-word standby after battery/Power Save recovery");
+                standbyRunning = true;
+                consecutiveStandbyNoMatch = 0;
+                updateNotification("Siaga senyap · Ucapkan \"Hello X\" atau \"X\" kapan saja");
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
+                scheduleStandbyMonitoring(450L);
+            }
+        });
+    }
+
     private boolean shouldUseDirectForegroundStandby() {
         return appInForeground && isScreenInteractive();
     }
 
     private void beginStandbyMonitoring() {
         if (isDestroyed || !standbyEnabled || activeCommandMode || recognizerBusy) return;
+        if (batteryOrPowerSavePaused || isBatteryOrPowerSaveRestricted(null)) {
+            batteryOrPowerSavePaused = true;
+            standbyRunning = false;
+            stopSilentVadLoop();
+            releaseStandbyWakeLock();
+            updateNotification("Asisten X dijeda otomatis (Hemat Daya / Baterai < 15%)");
+            TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "battery_paused");
+            return;
+        }
         if (ttsSpeaking) {
             scheduleStandbyMonitoring(450L);
             return;
@@ -712,9 +827,9 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
 
         boolean voiceTriggered = false;
+        short[] frame = new short[VAD_FRAME_SAMPLES];
         try {
             recorder.startRecording();
-            short[] frame = new short[VAD_FRAME_SAMPLES];
             double noiseFloor = 450.0;
             int consecutiveVoiceFrames = 0;
             int warmupFrames = 0;
@@ -762,6 +877,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         } catch (Throwable t) {
             Log.w(TAG, "Silent VAD loop interrupted", t);
         } finally {
+            // Zero transient PCM audio buffer in RAM; raw voice audio is never written to disk
+            Arrays.fill(frame, (short) 0);
             synchronized (vadLock) {
                 vadRunning = false;
                 if (activeAudioRecord == recorder) {
@@ -912,6 +1029,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             activeCommandMode = true;
             activeListening = true;
             activeRetryCount = 0;
+            consecutiveStandbyNoMatch = 0;
             acquireCommandWakeLock();
             setMusicDucking(true);
             activateBluetoothScoIfConnected();
@@ -1042,6 +1160,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     @Override
     public void onBeginningOfSpeech() {
+        consecutiveStandbyNoMatch = 0;
         if (activeCommandMode) {
             mainHandler.removeCallbacks(activeTimeoutTask);
             mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
@@ -1106,7 +1225,19 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
 
         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-            scheduleStandbyMonitoring(STANDBY_POST_CAPTURE_COOLDOWN_MS);
+            consecutiveStandbyNoMatch++;
+            if (consecutiveStandbyNoMatch >= MAX_CONSECUTIVE_NO_MATCH) {
+                consecutiveStandbyNoMatch = 0;
+                // Cap retries at MAX_CONSECUTIVE_NO_MATCH (3) with battery-safe cooldown before resuming standby
+                long cooldownMs = shouldUseDirectForegroundStandby()
+                    ? STANDBY_NO_MATCH_COOLDOWN_MS
+                    : Math.max(STANDBY_POST_CAPTURE_COOLDOWN_MS, 2_500L);
+                Log.d(TAG, "Standby NO_MATCH cap (" + MAX_CONSECUTIVE_NO_MATCH + ") reached; cooling down " + cooldownMs + "ms");
+                scheduleStandbyMonitoring(cooldownMs);
+                return;
+            }
+            long backoffDelay = Math.min(MAX_BACKOFF_MS, STANDBY_POST_CAPTURE_COOLDOWN_MS * (1L << consecutiveStandbyNoMatch));
+            scheduleStandbyMonitoring(backoffDelay);
             return;
         }
 
@@ -1123,6 +1254,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     @Override
     public void onResults(Bundle results) {
         recognizerBusy = false;
+        consecutiveStandbyNoMatch = 0;
         if (isDestroyed) return;
         String transcript = pickBestTranscript(results);
         if (transcript == null || transcript.isEmpty()) {
@@ -1178,7 +1310,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (core.matches("^(pause(\\s+(the\\s+)?(music|song|track))?|berhenti(\\s+musik|\\s+lagu)?|jeda(\\s+musik|\\s+lagu)?|stop(\\s+(the\\s+)?(music|song|track))?|henti(kan)?(\\s+musik|\\s+lagu)?|mati(in|kan)\\s+(musik(nya)?|lagu(nya)?)|diam)$")) return true;
         if (core.matches("^(ulang(i|in)?(\\s+lagu(\\s+ini)?)?|putar\\s+(ulang|lagi)(\\s+dari\\s+awal)?|dari\\s+awal|repeat(\\s+song)?|restart(\\s+song)?|play\\s+again)$")) return true;
         if (core.matches("^(play|putar|lanjut(kan|in)?(\\s+(lagi|lagu(nya)?|musik(nya)?))?|resume(\\s+(music|song))?|mulai(\\s+(lagi|lagu(nya)?|musik(nya)?))?|putar\\s+lagu|play\\s+music|nyala(in|kan)\\s+(lagu(nya)?|musik(nya)?))$")) return true;
-        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|volume|suara|louder|quieter|lirik|lyrics|sleep\\s*timer|favorit|suka|blokir|block|playlist|santai|semangat|fokus|galau|tidur|pesta).*")) return true;
+        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|volume|suara|louder|quieter|lirik|lyrics|sleep\\s*timer|timer\\s*tidur|favorit|suka|blokir|block|playlist|santai|semangat|fokus|galau|tidur|pesta|bass\\s*boost|equalizer|\\beq\\b|booster|mode\\s+berkendara|mode\\s+nyetir|driving\\s+mode).*")) return true;
         return extractSongQuery(cleaned) != null;
     }
 
@@ -1423,6 +1555,53 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         });
     }
 
+    private void requestTtsAudioFocus() {
+        if (audioManager == null || ttsAudioFocusHeld) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+                ttsAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(ttsFocusChangeListener)
+                    .build();
+                int res = audioManager.requestAudioFocus(ttsAudioFocusRequest);
+                ttsAudioFocusHeld = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            } else {
+                int res = audioManager.requestAudioFocus(
+                    ttsFocusChangeListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                );
+                ttsAudioFocusHeld = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "requestTtsAudioFocus skipped", t);
+        }
+    }
+
+    private void abandonTtsAudioFocus() {
+        if (audioManager == null || !ttsAudioFocusHeld) return;
+        ttsAudioFocusHeld = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ttsAudioFocusRequest != null) {
+                audioManager.abandonAudioFocusRequest(ttsAudioFocusRequest);
+                ttsAudioFocusRequest = null;
+            } else {
+                audioManager.abandonAudioFocus(ttsFocusChangeListener);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "abandonTtsAudioFocus skipped", t);
+        }
+    }
+
+    private boolean isNightQuietHours() {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return hour >= 22 || hour < 6;
+    }
+
     private void speakFeedback(String text, String lang, @Nullable Runnable onDone) {
         if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) {
             if (onDone != null) mainHandler.post(onDone);
@@ -1431,13 +1610,17 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         try {
             Locale loc = "en-US".equalsIgnoreCase(lang) ? Locale.US : new Locale("id", "ID");
             tts.setLanguage(loc);
+            boolean nightQuiet = isNightQuietHours();
+            tts.setSpeechRate(nightQuiet ? NIGHT_QUIET_TTS_RATE : 1.02f);
             final String uttId = "rfx_voice_" + System.currentTimeMillis();
             final boolean[] callbackFired = new boolean[]{false};
             ttsSpeaking = true;
+            requestTtsAudioFocus();
             Runnable fireOnce = () -> {
                 if (!callbackFired[0]) {
                     callbackFired[0] = true;
                     ttsSpeaking = false;
+                    abandonTtsAudioFocus();
                     if (onDone != null) onDone.run();
                 }
             };
@@ -1461,11 +1644,13 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             });
             Bundle params = new Bundle();
             params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, nightQuiet ? NIGHT_QUIET_TTS_VOLUME : 1.0f);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, uttId);
-            // Failsafe timeout so music volume is ALWAYS restored even if TTS engine stalls
+            // Failsafe timeout so music volume & audio focus are ALWAYS restored even if TTS engine stalls
             mainHandler.postDelayed(fireOnce, 6_500L);
         } catch (Throwable t) {
             ttsSpeaking = false;
+            abandonTtsAudioFocus();
             Log.w(TAG, "TTS speakFeedback failed", t);
             if (onDone != null) mainHandler.post(onDone);
         }
@@ -1484,9 +1669,16 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         activeListening = false;
         activeCommandMode = false;
         ttsSpeaking = false;
+        if (batteryReceiverRegistered) {
+            try {
+                unregisterReceiver(batteryAndPowerSaveReceiver);
+            } catch (Throwable ignored) {}
+            batteryReceiverRegistered = false;
+        }
         stopSilentVadLoop();
         mainHandler.removeCallbacksAndMessages(null);
         setMusicDucking(false);
+        abandonTtsAudioFocus();
         releaseBluetoothSco();
         releaseCommandWakeLock();
         releaseStandbyWakeLock();

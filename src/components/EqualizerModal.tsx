@@ -35,10 +35,13 @@ import {
   type AudioVibePresetId,
 } from '../player/audioVibeLab';
 import {
+  AUDIO_OUTPUT_CATEGORY_LABELS,
   AUTO_EQ_HEADPHONE_PRESETS,
+  DEFAULT_PARAMETRIC_EQ_BANDS,
   EQ_10_BAND_LABELS,
   type AmbienceId,
   type FxPresetId,
+  type ParametricFilterType,
   type ReverbRoomType,
 } from '../player/dspPro';
 import type { DataUsageStats, SleepTimerMinutes } from '../types/music';
@@ -223,6 +226,23 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic(6);
+                  player.toggleAbBypass();
+                }}
+                aria-pressed={Boolean(dspPro.abBypassEnabled)}
+                aria-label="Bandingkan A/B Bypass DSP"
+                className={`h-9 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                  dspPro.abBypassEnabled
+                    ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
+                    : 'bg-[#141414] border-white/[0.10] text-white/80 hover:text-[#FFFFFF]'
+                }`}
+              >
+                <span>{dspPro.abBypassEnabled ? 'A/B: Dry (Asli)' : 'A/B: Wet (DSP)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   triggerHaptic(8);
                   player.setEqEnabled(!player.eqEnabled);
                 }}
@@ -287,17 +307,36 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
              =============================================================== */}
           {activeTab === 'eq' && (
             <div className="space-y-5">
-              {/* Bluetooth Per-Device Auto-EQ + Smart LUFS & Night Comfort Bar */}
+              {/* Per-Device Output Auto-EQ + Smart LUFS & Night Comfort Bar */}
               <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#FFFFFF] truncate">
-                    Perangkat Aktif: {player.activeAudioDeviceLabel}
-                  </p>
-                  <p className="text-[11px] text-white/55">
-                    {btSavedNotice || 'Simpan kurva EQ & Booster khusus untuk perangkat Bluetooth/output ini'}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs font-bold text-[#FFFFFF] truncate">
+                      Output: {player.activeAudioDeviceLabel}
+                    </p>
+                    <span className="px-2 py-0.5 rounded-md bg-white/[0.08] text-[10px] font-mono text-[var(--klyx-accent-primary,#C4F135)]">
+                      {AUDIO_OUTPUT_CATEGORY_LABELS[player.activeAudioDeviceCategory]}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/55 mt-0.5">
+                    {btSavedNotice || 'Profil EQ otomatis menyesuaikan Speaker, Headphone Kabel, atau Bluetooth TWS'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setAutoDeviceEqEnabled(!player.autoDeviceEqEnabled);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      player.autoDeviceEqEnabled
+                        ? 'bg-[var(--klyx-accent-primary,#C4F135)]/15 border-[var(--klyx-accent-primary,#C4F135)]/40 text-[var(--klyx-accent-primary,#C4F135)]'
+                        : 'bg-white/[0.05] border-white/10 text-white/65'
+                    }`}
+                  >
+                    Auto-EQ: {player.autoDeviceEqEnabled ? 'Aktif' : 'Mati'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -335,9 +374,56 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold cursor-pointer"
                   >
-                    Simpan Profil BT
+                    Simpan Profil Output
                   </button>
                 </div>
+              </div>
+
+              {/* 10-Band Graphic vs Parametric EQ Mode Switch */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl bg-[#141414] border border-white/[0.08] p-1 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      player.setParametricEnabled(false);
+                    }}
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer ${
+                      !dspPro.parametricEnabled
+                        ? 'bg-[#FFFFFF] text-[#090909] font-bold'
+                        : 'text-white/65 hover:text-white'
+                    }`}
+                  >
+                    Grafis 10-Band
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      player.setParametricEnabled(true);
+                    }}
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer ${
+                      dspPro.parametricEnabled
+                        ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#090909] font-bold'
+                        : 'text-white/65 hover:text-white'
+                    }`}
+                  >
+                    Parametric EQ Pro
+                  </button>
+                </div>
+                {dspPro.parametricEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.resetParametricEq();
+                    }}
+                    className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-white/75 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Band</span>
+                  </button>
+                )}
               </div>
 
               {/* AutoEQ Headphone Presets */}
@@ -404,42 +490,158 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 </svg>
               </div>
 
-              {/* 10 Vertical Sliders (32Hz – 16kHz) */}
-              <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
-                {EQ_10_BAND_LABELS.map((label, idx) => {
-                  const gain = gains10[idx] ?? 0;
-                  return (
+              {/* Parametric EQ Controls OR 10-Band Vertical Sliders */}
+              {dspPro.parametricEnabled ? (
+                <div className="space-y-2.5">
+                  {(dspPro.parametricBands ?? DEFAULT_PARAMETRIC_EQ_BANDS).map((band, idx) => (
                     <div
-                      key={label}
-                      className="rounded-2xl bg-[#141414] border border-white/[0.07] py-2.5 px-1 flex flex-col items-center"
+                      key={band.id}
+                      className="rounded-2xl bg-[#141414] border border-white/[0.08] p-3.5 space-y-2.5"
                     >
-                      <span
-                        className={`font-mono text-[10px] tabular-nums font-semibold ${
-                          gain !== 0 && player.eqEnabled ? 'text-[#FFFFFF]' : 'text-white/50'
-                        }`}
-                      >
-                        {gain > 0 ? `+${gain.toFixed(0)}` : gain.toFixed(0)}
-                      </span>
-                      <div className="relative h-28 w-7 my-1.5 flex items-center justify-center">
-                        <input
-                          type="range"
-                          min={-12}
-                          max={12}
-                          step={0.5}
-                          value={gain}
-                          aria-label={`Band ${label} Hz`}
-                          onChange={(e) => {
-                            setActiveHeadphone('custom');
-                            player.setEq10BandGain(idx, parseFloat(e.target.value));
-                          }}
-                          className="takt-range w-24 -rotate-90 origin-center"
-                        />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#FFFFFF]">
+                            Band {idx + 1}
+                          </span>
+                          <select
+                            aria-label={`Tipe filter band ${idx + 1}`}
+                            value={band.type}
+                            onChange={(e) =>
+                              player.updateParametricBand(idx, {
+                                type: e.target.value as ParametricFilterType,
+                              })
+                            }
+                            className="h-7 px-2 rounded-lg bg-[#090909] border border-white/15 text-[11px] text-white"
+                          >
+                            <option value="lowshelf">Low Shelf</option>
+                            <option value="peaking">Peaking</option>
+                            <option value="highshelf">High Shelf</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            player.updateParametricBand(idx, { enabled: !band.enabled })
+                          }
+                          className={`h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer ${
+                            band.enabled
+                              ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#090909]'
+                              : 'bg-white/[0.07] text-white/55'
+                          }`}
+                        >
+                          {band.enabled ? 'Aktif' : 'Bypass'}
+                        </button>
                       </div>
-                      <span className="font-mono text-[10px] text-[#FFFFFF]/85">{label}</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px]">
+                            <span className="text-white/60">Frekuensi</span>
+                            <span className="font-mono text-white tabular-nums">
+                              {band.frequency >= 1000
+                                ? `${(band.frequency / 1000).toFixed(1)} kHz`
+                                : `${band.frequency} Hz`}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={20}
+                            max={16000}
+                            step={10}
+                            value={band.frequency}
+                            aria-label={`Frekuensi Band ${idx + 1}`}
+                            onChange={(e) =>
+                              player.updateParametricBand(idx, {
+                                frequency: Number(e.target.value),
+                              })
+                            }
+                            className="w-full takt-range"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px]">
+                            <span className="text-white/60">Q-Factor</span>
+                            <span className="font-mono text-white tabular-nums">
+                              Q {band.q.toFixed(2)}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.3}
+                            max={8}
+                            step={0.1}
+                            value={band.q}
+                            aria-label={`Q-Factor Band ${idx + 1}`}
+                            onChange={(e) =>
+                              player.updateParametricBand(idx, {
+                                q: parseFloat(e.target.value),
+                              })
+                            }
+                            className="w-full takt-range"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px]">
+                            <span className="text-white/60">Gain</span>
+                            <span className="font-mono text-white tabular-nums">
+                              {band.gainDb > 0 ? `+${band.gainDb.toFixed(1)}` : band.gainDb.toFixed(1)} dB
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-12}
+                            max={12}
+                            step={0.5}
+                            value={band.gainDb}
+                            aria-label={`Gain Band ${idx + 1}`}
+                            onChange={(e) =>
+                              player.updateParametricBand(idx, {
+                                gainDb: parseFloat(e.target.value),
+                              })
+                            }
+                            className="w-full takt-range"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+                  {EQ_10_BAND_LABELS.map((label, idx) => {
+                    const gain = gains10[idx] ?? 0;
+                    return (
+                      <div
+                        key={label}
+                        className="rounded-2xl bg-[#141414] border border-white/[0.07] py-2.5 px-1 flex flex-col items-center"
+                      >
+                        <span
+                          className={`font-mono text-[10px] tabular-nums font-semibold ${
+                            gain !== 0 && player.eqEnabled ? 'text-[#FFFFFF]' : 'text-white/50'
+                          }`}
+                        >
+                          {gain > 0 ? `+${gain.toFixed(0)}` : gain.toFixed(0)}
+                        </span>
+                        <div className="relative h-28 w-7 my-1.5 flex items-center justify-center">
+                          <input
+                            type="range"
+                            min={-12}
+                            max={12}
+                            step={0.5}
+                            value={gain}
+                            aria-label={`Band ${label} Hz`}
+                            onChange={(e) => {
+                              setActiveHeadphone('custom');
+                              player.setEq10BandGain(idx, parseFloat(e.target.value));
+                            }}
+                            className="takt-range w-24 -rotate-90 origin-center"
+                          />
+                        </div>
+                        <span className="font-mono text-[10px] text-[#FFFFFF]/85">{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Live Spectrum */}
               <div className="rounded-2xl overflow-hidden border border-white/[0.07]">
@@ -810,6 +1012,92 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   <p className="text-xs font-semibold text-[#FFFFFF]">
                     Aktif: mengulang {formatDuration(abLoop.pointASec)} – {formatDuration(abLoop.pointBSec)}
                   </p>
+                )}
+              </div>
+
+              {/* AutoMix Pro (Adaptive Equal-Power Crossfade + BPM/Energy Matching) */}
+              <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+                    <div>
+                      <p className="text-sm font-bold text-[#FFFFFF]">AutoMix Adaptif Pro</p>
+                      <p className="text-[11px] text-white/55">
+                        Transisi equal-power adaptif + penyelarasan energi &amp; tempo/BPM halus antar lagu
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={player.autoMixConfig.enabled}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setAutoMixConfig({ enabled: !player.autoMixConfig.enabled });
+                    }}
+                    className={`h-8 px-3.5 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
+                      player.autoMixConfig.enabled
+                        ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#090909]'
+                        : 'bg-white/[0.08] text-white/65'
+                    }`}
+                  >
+                    {player.autoMixConfig.enabled ? 'Aktif' : 'Mati'}
+                  </button>
+                </div>
+
+                {player.autoMixConfig.enabled && (
+                  <div className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-white/75">Durasi Transisi AutoMix</span>
+                      <span className="font-mono font-bold text-white tabular-nums">
+                        {player.autoMixConfig.durationSec} dtk
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={2}
+                      max={12}
+                      step={1}
+                      value={player.autoMixConfig.durationSec}
+                      onChange={(e) =>
+                        player.setAutoMixConfig({ durationSec: Number(e.target.value) })
+                      }
+                      aria-label="Durasi Transisi AutoMix"
+                      className="w-full takt-range"
+                    />
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          player.setAutoMixConfig({
+                            tempoMatchEnabled: !player.autoMixConfig.tempoMatchEnabled,
+                          })
+                        }
+                        className={`h-7 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                          player.autoMixConfig.tempoMatchEnabled
+                            ? 'bg-white/[0.12] border-white/25 text-white'
+                            : 'bg-white/[0.04] border-white/10 text-white/55'
+                        }`}
+                      >
+                        Cocokkan BPM/Tempo: {player.autoMixConfig.tempoMatchEnabled ? 'Aktif' : 'Mati'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          player.setAutoMixConfig({
+                            energyMatchEnabled: !player.autoMixConfig.energyMatchEnabled,
+                          })
+                        }
+                        className={`h-7 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                          player.autoMixConfig.energyMatchEnabled
+                            ? 'bg-white/[0.12] border-white/25 text-white'
+                            : 'bg-white/[0.04] border-white/10 text-white/55'
+                        }`}
+                      >
+                        Adaptasi Energi: {player.autoMixConfig.energyMatchEnabled ? 'Aktif' : 'Mati'}
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
 

@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 export interface DesktopMediaControlCallbacks {
   onTogglePlay: () => void;
+  onPlay?: () => void;
+  onPause?: () => void;
   onNext: () => void;
   onPrevious: () => void;
   onStop: () => void;
@@ -12,8 +14,8 @@ export interface DesktopMediaControlCallbacks {
 }
 
 /**
- * Connects Electron tray/thumbar/globalShortcut media commands AND standard
- * desktop keyboard shortcuts (Space, ArrowLeft/Right, Shift+Arrow, Up/Down, M, Q).
+ * Connects Electron tray/thumbar/globalShortcut + Linux MPRIS2 + Windows SMTC media commands
+ * AND standard desktop keyboard shortcuts (Space, ArrowLeft/Right, Shift+Arrow, Up/Down, M, Q).
  */
 export function useDesktopMediaControls(callbacks: DesktopMediaControlCallbacks): void {
   useEffect(() => {
@@ -21,6 +23,14 @@ export function useDesktopMediaControls(callbacks: DesktopMediaControlCallbacks)
       switch (cmd) {
         case 'toggle':
           callbacks.onTogglePlay();
+          break;
+        case 'play':
+          if (callbacks.onPlay) callbacks.onPlay();
+          else callbacks.onTogglePlay();
+          break;
+        case 'pause':
+          if (callbacks.onPause) callbacks.onPause();
+          else callbacks.onTogglePlay();
           break;
         case 'next':
           callbacks.onNext();

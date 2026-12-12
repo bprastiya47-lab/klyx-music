@@ -8,28 +8,82 @@
  */
 
 import { generateAcousticRoomImpulse } from '../features/v9/audio/proAudioDspEngine';
+import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 export const EQ_10_BAND_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
 export const EQ_10_BAND_LABELS = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'] as const;
 
+export type AudioOutputCategory = 'speaker' | 'wired' | 'bluetooth';
+
+export const AUDIO_OUTPUT_CATEGORY_LABELS: Record<AudioOutputCategory, string> = {
+  speaker: 'Speaker Perangkat',
+  wired: 'Headphone Kabel / IEM',
+  bluetooth: 'Bluetooth / TWS',
+};
+
 export interface AutoEqHeadphonePreset {
   id: string;
   brand: string;
   model: string;
+  outputCategory?: AudioOutputCategory;
   gains: number[]; // 10 bands (-12..+12 dB)
 }
 
 export const AUTO_EQ_HEADPHONE_PRESETS: readonly AutoEqHeadphonePreset[] = [
-  { id: 'flat', brand: 'Flat', model: 'Netral', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  { id: 'sony-xm5', brand: 'Sony', model: 'WH-1000XM5', gains: [-2.5, -3.0, -2.0, -0.5, 1.0, 1.5, 2.0, 1.5, 0.5, 0] },
-  { id: 'airpods-pro-2', brand: 'AirPods', model: 'Pro', gains: [0.5, 0, -0.5, 0, 0.5, 1.0, 1.5, 0.5, 0, 0.5] },
-  { id: 'moondrop-chu-2', brand: 'Moondrop', model: 'Chu II', gains: [1.0, 0.5, 0, -0.5, 0, 0.5, -1.0, 0, 0.5, 1.0] },
-  { id: 'kz-zsn-pro', brand: 'KZ', model: 'ZSN Pro', gains: [-1.5, -1.0, 0, 1.0, 1.5, 0.5, -2.5, -3.0, -1.5, 0] },
-  { id: 'jbl-bass', brand: 'JBL', model: 'Bass', gains: [4.5, 3.5, 2.0, 0.5, -0.5, 0, 1.0, 1.5, 1.0, 0.5] },
-  { id: 'sennheiser-hd600', brand: 'Sennheiser', model: 'HD600', gains: [3.5, 2.0, 0.5, 0, 0, 0, -0.5, 0, 0.5, 1.0] },
-  { id: 'studio-vocal', brand: 'Studio', model: 'Vocal', gains: [-2.0, -1.0, 0, 1.5, 3.0, 3.5, 2.5, 1.5, 0.5, 0] },
+  { id: 'flat', brand: 'Flat', model: 'Netral', outputCategory: 'speaker', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 'sony-xm5', brand: 'Sony', model: 'WH-1000XM5', outputCategory: 'bluetooth', gains: [-2.5, -3.0, -2.0, -0.5, 1.0, 1.5, 2.0, 1.5, 0.5, 0] },
+  { id: 'sony-wf-xm5', brand: 'Sony', model: 'WF-1000XM5', outputCategory: 'bluetooth', gains: [-1.5, -2.0, -1.0, 0, 0.5, 1.0, 2.0, 1.5, 1.0, 0.5] },
+  { id: 'airpods-pro-2', brand: 'AirPods', model: 'Pro 2', outputCategory: 'bluetooth', gains: [0.5, 0, -0.5, 0, 0.5, 1.0, 1.5, 0.5, 0, 0.5] },
+  { id: 'galaxy-buds-2-pro', brand: 'Samsung', model: 'Galaxy Buds2 Pro', outputCategory: 'bluetooth', gains: [-1.0, -0.5, 0, 0.5, 0.5, 0, -1.0, -1.5, 0.5, 0] },
+  { id: 'soundcore-liberty-4', brand: 'Soundcore', model: 'Liberty 4', outputCategory: 'bluetooth', gains: [-2.5, -2.0, -1.0, 0.5, 1.0, 1.0, 0.5, -1.5, -2.0, 0] },
+  { id: 'bose-qc-ultra', brand: 'Bose', model: 'QC Ultra', outputCategory: 'bluetooth', gains: [-2.0, -1.5, -0.5, 0.5, 1.0, 1.0, 1.5, 0.5, 0, 0.5] },
+  { id: 'moondrop-chu-2', brand: 'Moondrop', model: 'Chu II', outputCategory: 'wired', gains: [1.0, 0.5, 0, -0.5, 0, 0.5, -1.0, 0, 0.5, 1.0] },
+  { id: 'kz-zsn-pro', brand: 'KZ', model: 'ZSN Pro', outputCategory: 'wired', gains: [-1.5, -1.0, 0, 1.0, 1.5, 0.5, -2.5, -3.0, -1.5, 0] },
+  { id: 'salnotes-zero', brand: '7Hz', model: 'Salnotes Zero', outputCategory: 'wired', gains: [2.0, 1.5, 0.5, 0, 0, 0, -0.5, -1.0, 0, 0.5] },
+  { id: 'ath-m50x', brand: 'Audio-Technica', model: 'ATH-M50x', outputCategory: 'wired', gains: [-1.5, -1.0, 0, 1.0, 1.5, 0.5, -0.5, 1.0, -1.0, 0] },
+  { id: 'sennheiser-hd600', brand: 'Sennheiser', model: 'HD600', outputCategory: 'wired', gains: [3.5, 2.0, 0.5, 0, 0, 0, -0.5, 0, 0.5, 1.0] },
+  { id: 'jbl-bass', brand: 'JBL', model: 'Bass / TWS', outputCategory: 'bluetooth', gains: [4.5, 3.5, 2.0, 0.5, -0.5, 0, 1.0, 1.5, 1.0, 0.5] },
+  { id: 'phone-speaker-clarity', brand: 'Speaker', model: 'Ponsel Jernih', outputCategory: 'speaker', gains: [-2.0, 0.5, 2.0, 1.5, 1.0, 1.5, 2.0, 1.0, 0.5, 0] },
+  { id: 'laptop-speaker-warm', brand: 'Speaker', model: 'Laptop Hangat', outputCategory: 'speaker', gains: [1.5, 2.5, 2.0, 1.0, 0, 0.5, 1.0, 0.5, 0, -0.5] },
+  { id: 'studio-vocal', brand: 'Studio', model: 'Vocal Reference', outputCategory: 'wired', gains: [-2.0, -1.0, 0, 1.5, 3.0, 3.5, 2.5, 1.5, 0.5, 0] },
 ];
+
+export type ParametricFilterType = 'peaking' | 'lowshelf' | 'highshelf';
+
+export interface ParametricEqBand {
+  id: string;
+  frequency: number; // 20..20000 Hz
+  q: number; // 0.3..10
+  gainDb: number; // -12..+12 dB
+  type: ParametricFilterType;
+  enabled: boolean;
+}
+
+export const DEFAULT_PARAMETRIC_EQ_BANDS: readonly ParametricEqBand[] = [
+  { id: 'peq-1', frequency: 65, q: 0.8, gainDb: 0, type: 'lowshelf', enabled: true },
+  { id: 'peq-2', frequency: 250, q: 1.2, gainDb: 0, type: 'peaking', enabled: true },
+  { id: 'peq-3', frequency: 1000, q: 1.4, gainDb: 0, type: 'peaking', enabled: true },
+  { id: 'peq-4', frequency: 3600, q: 1.4, gainDb: 0, type: 'peaking', enabled: true },
+  { id: 'peq-5', frequency: 10500, q: 0.8, gainDb: 0, type: 'highshelf', enabled: true },
+];
+
+export function sanitizeParametricEqBand(band: ParametricEqBand): ParametricEqBand {
+  const safeType: ParametricFilterType =
+    band.type === 'lowshelf' || band.type === 'highshelf' || band.type === 'peaking'
+      ? band.type
+      : 'peaking';
+  return {
+    id: band.id || 'peq-band',
+    frequency: Math.max(20, Math.min(20000, Math.round(Number.isFinite(band.frequency) ? band.frequency : 1000))),
+    q: Number(Math.max(0.3, Math.min(10, Number.isFinite(band.q) ? band.q : 1.2)).toFixed(2)),
+    gainDb: Number(
+      Math.max(-12, Math.min(12, Math.round((Number.isFinite(band.gainDb) ? band.gainDb : 0) * 2) / 2)).toFixed(1)
+    ),
+    type: safeType,
+    enabled: Boolean(band.enabled),
+  };
+}
 
 export type FxPresetId =
   | 'normal'
@@ -39,7 +93,8 @@ export type FxPresetId =
   | 'concert-hall'
   | 'lofi-radio'
   | 'bass-head'
-  | 'karaoke';
+  | 'karaoke'
+  | 'enhance-dialogue';
 
 export type ReverbRoomType = 'room' | 'hall' | 'studio' | 'car-cabin';
 
@@ -51,11 +106,15 @@ export interface DspProState {
   reverbRoom: ReverbRoomType;
   playbackRate: number; // 0.5..2.0
   preservePitch: boolean;
-  vocalDucking: number; // 0..100 (Karaoke vocal remover)
+  vocalDucking: number; // 0..100 (Sing Mode / Karaoke vocal reducer)
+  enhanceDialogueEnabled?: boolean;
   eightDEnabled: boolean;
   lofiRadioEnabled: boolean;
   replayGainEnabled: boolean;
   targetLufs: number; // default -14
+  parametricEnabled?: boolean;
+  parametricBands?: ParametricEqBand[];
+  abBypassEnabled?: boolean;
 }
 
 export const DEFAULT_DSP_PRO_STATE: DspProState = {
@@ -67,10 +126,14 @@ export const DEFAULT_DSP_PRO_STATE: DspProState = {
   playbackRate: 1.0,
   preservePitch: true,
   vocalDucking: 0,
+  enhanceDialogueEnabled: false,
   eightDEnabled: false,
   lofiRadioEnabled: false,
   replayGainEnabled: true,
   targetLufs: -14,
+  parametricEnabled: false,
+  parametricBands: DEFAULT_PARAMETRIC_EQ_BANDS.map((b) => ({ ...b })),
+  abBypassEnabled: false,
 };
 
 export function applyFxPreset(base: DspProState, preset: FxPresetId): DspProState {
@@ -138,9 +201,21 @@ export function applyFxPreset(base: DspProState, preset: FxPresetId): DspProStat
       return {
         ...base,
         vocalDucking: 85,
+        enhanceDialogueEnabled: false,
         reverbMix: 18,
         reverbRoom: 'studio',
         lofiRadioEnabled: false,
+      };
+    case 'enhance-dialogue':
+      return {
+        ...base,
+        vocalDucking: 0,
+        enhanceDialogueEnabled: true,
+        reverbMix: 0,
+        spatialWidth: 0,
+        eightDEnabled: false,
+        lofiRadioEnabled: false,
+        gains10: [-4.0, -3.0, -2.0, -1.5, 1.0, 2.5, 4.0, 3.5, 1.5, -1.0],
       };
     case 'normal':
     default:
@@ -293,19 +368,17 @@ export function normalizeAudioDeviceKey(label: string): string {
 }
 
 export function loadDeviceEqProfiles(): Record<string, BluetoothDeviceEqProfile> {
-  if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-    try {
-      const raw = localStorage.getItem(BT_EQ_PROFILES_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, BluetoothDeviceEqProfile>;
-        if (parsed && typeof parsed === 'object') {
-          memoryBtProfiles = parsed;
-          return { ...parsed };
-        }
+  try {
+    const raw = readSafeStorage(BT_EQ_PROFILES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, BluetoothDeviceEqProfile>;
+      if (parsed && typeof parsed === 'object') {
+        memoryBtProfiles = parsed;
+        return { ...parsed };
       }
-    } catch {
-      // Fallback to memory
     }
+  } catch {
+    // Fallback to memory
   }
   return { ...memoryBtProfiles };
 }
@@ -326,13 +399,7 @@ export function saveDeviceEqProfile(
   const all = loadDeviceEqProfiles();
   all[key] = profile;
   memoryBtProfiles = { ...all };
-  if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-    try {
-      localStorage.setItem(BT_EQ_PROFILES_KEY, JSON.stringify(all));
-    } catch {
-      // Ignore quota errors
-    }
-  }
+  writeSafeStorage(BT_EQ_PROFILES_KEY, JSON.stringify(all));
   return profile;
 }
 
@@ -342,15 +409,68 @@ export function getDeviceEqProfile(deviceLabel: string): BluetoothDeviceEqProfil
   return all[key] ?? null;
 }
 
+/**
+ * Classifies an audio output device label into `bluetooth`, `wired`, or `speaker`.
+ */
+export function classifyAudioOutputCategory(deviceLabel: string): AudioOutputCategory {
+  const lower = (deviceLabel || '').toLowerCase();
+  if (
+    /(bluetooth|airpods|buds|tws|wireless|wf-|wh-|xm4|xm5|bose|soundcore|anker|jabra|beats|marshall|galaxy buds|freebuds|earfun|edifier|sony\s+wh|sony\s+wf|hands-free)/i.test(
+      lower
+    )
+  ) {
+    return 'bluetooth';
+  }
+  if (
+    /(headphone|headset|earphone|iem|wired|3\.5|aux|jack|usb\s*dac|dongle|moondrop|kz|sennheiser|audio-technica|ath-|salnotes|truthear|tangzu|line\s*out)/i.test(
+      lower
+    )
+  ) {
+    return 'wired';
+  }
+  return 'speaker';
+}
+
+/**
+ * Recommends the best curated AutoEQ preset for a detected output label & category.
+ */
+export function recommendAutoEqForOutput(
+  deviceLabel: string,
+  explicitCategory?: AudioOutputCategory
+): AutoEqHeadphonePreset {
+  const lower = (deviceLabel || '').toLowerCase();
+  const byId = (id: string) =>
+    AUTO_EQ_HEADPHONE_PRESETS.find((p) => p.id === id) ?? AUTO_EQ_HEADPHONE_PRESETS[0];
+
+  if (/wf-1000|wf1000/.test(lower)) return byId('sony-wf-xm5');
+  if (/sony|wh-1000|xm4|xm5/.test(lower)) return byId('sony-xm5');
+  if (/airpods|earpods|beats/.test(lower)) return byId('airpods-pro-2');
+  if (/galaxy\s*buds|samsung\s*buds/.test(lower)) return byId('galaxy-buds-2-pro');
+  if (/soundcore|anker|liberty/.test(lower)) return byId('soundcore-liberty-4');
+  if (/bose|quietcomfort|qc\s*ultra/.test(lower)) return byId('bose-qc-ultra');
+  if (/moondrop|chu|aria|blessing/.test(lower)) return byId('moondrop-chu-2');
+  if (/\bkz\b|zsn|edx|cca/.test(lower)) return byId('kz-zsn-pro');
+  if (/salnotes|7hz/.test(lower)) return byId('salnotes-zero');
+  if (/m50x|audio-technica|ath-/.test(lower)) return byId('ath-m50x');
+  if (/sennheiser|hd600|hd650|momentum/.test(lower)) return byId('sennheiser-hd600');
+  if (/jbl|flip|charge|partybox|car|mobil/.test(lower)) return byId('jbl-bass');
+
+  const category = explicitCategory ?? classifyAudioOutputCategory(deviceLabel);
+  if (category === 'bluetooth') return byId('airpods-pro-2');
+  if (category === 'wired') return byId('studio-vocal');
+  if (/macbook|laptop|desktop|realtek|built-in/.test(lower)) return byId('laptop-speaker-warm');
+  return byId('phone-speaker-clarity');
+}
+
 export async function detectActiveAudioOutputLabel(): Promise<string> {
   try {
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
       const devices = await navigator.mediaDevices.enumerateDevices();
       const outputs = devices.filter((d) => d.kind === 'audiooutput' && d.label);
-      const bt = outputs.find((d) =>
-        /(bluetooth|airpods|buds|tws|headset|sony|bose|jbl|anker|beats|marshall|jabra)/i.test(d.label)
-      );
+      const bt = outputs.find((d) => classifyAudioOutputCategory(d.label) === 'bluetooth');
       if (bt) return bt.label;
+      const wired = outputs.find((d) => classifyAudioOutputCategory(d.label) === 'wired');
+      if (wired) return wired.label;
       if (outputs[0]?.label) return outputs[0].label;
     }
   } catch {

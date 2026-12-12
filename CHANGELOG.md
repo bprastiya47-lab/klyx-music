@@ -1,5 +1,25 @@
 # Changelog
 
+## [13.0.0] — ReFourX v13: Sculptural Folded-Ribbon X, Linux First-Class, Asisten "Hai X", Lirik & Studio Generasi Baru, Virtualisasi 5.000+ Lagu & Audit Rilis Final
+
+### Identitas Visual, Tema Editorial & Intro Baru (Sprint 6A)
+- **Remake Logo Sculptural Folded-Ribbon X (`public/brand/*`, `src/components/KlyxLogo.tsx`, `scripts/generate-brand.mjs`, `scripts/generate-ico.mjs`)**: Satu sumber SVG pita lipat presisi untuk seluruh varian ikon Web/PWA, OG, Splash, 6-ukuran `build/icon.ico`, dan drawable monokrom Android.
+- **Splash Intro Satu Kali & Chime Akustik (`SplashIntro.tsx`, `src/brand/introState.ts`, `src/audio/klyxChime.ts`)**: Animasi ~1,05 dtk, lewati 1-ketuk, otomatis nonaktif setelah kunjungan pertama, patuh `prefers-reduced-motion`, serta tombol *Putar Ulang Intro* di Pengaturan.
+- **Sistem Tema Editorial & Kontras WCAG AA (`src/index.css`, `src/utils/contrastGuard.ts`)**: Penambahan tema **Light Editorial Matte** (`#F6F5F2`), layering tonal obsidian bersih tanpa glow neon berlebihan, dan jaminan kontras ≥ 4,5:1.
+
+### Performa 5.000+ Lagu, Fokus, i18n, Demo Mode & Follow/Subscribe (Sprint 6B–6C)
+- **Virtualisasi 60fps & CLS-0 (`VirtualTrackList.tsx`, `TrackArtwork.tsx`, `GeometricCover.tsx`)**: Windowing O(1) pada `PlaylistsView`, `SearchView`, `OfflineDeckView`, dan `QueueDrawer`, plus rasio aspek tetap dan gestur swipe di `DynamicIslandPlayer`.
+- **Library Pinning, Ringkasan Pekan Ini & Smart Study Pomodoro (`libraryPinning.ts`, `listeningInsights.ts`, `WrappedStoryModal.tsx`, `SmartStudyPomodoroBar.tsx`)**: Sematkan hingga 6 album/playlist/artis, kartu statistik 7 hari (9:16 PNG) + lencana pencapaian lokal non-spam, dan sesi fokus Pomodoro 25/50 menit terhubung sintesis hujan/kafe.
+- **Preset Onboarding, Kartu Rekomendasi & Multi-Bahasa (`onboardingPresets.ts`, `recommendationCard.ts`, `src/i18n/`)**: 4 profil cepat (Pelajar, Audiophile, Hemat Kuota, Kreator), ekspor Kartu Rekomendasi Lagu ReFourX di menu konteks, serta pemilih bahasa **Indonesia / English**.
+- **Mode Demo (`?demo=1`), Apa yang Baru v13, Status Sumber (`/status`) & Ikuti/Subscribe (`demoAndRelease.ts`, `WhatsNewV13Modal.tsx`, `SourceStatusView.tsx`, `brand.json`)**: Katalog studio bebas royalti tanpa login wall, pemantau kesehatan node Piped/Invidious + `/api/health`, salin laporan bug non-personal ter-sanitasi, kartu **Ikuti & Subscribe** (YouTube, TikTok, Instagram terpusat di `brand.json`), dan kartu ekosistem **OHTERNYATA**.
+
+### Lintas Platform, Asisten Suara, Lirik, Studio, Backend & Keamanan (Sprint 1–5C)
+- **Asisten Suara "Hai X", Curhat Engine & Blocker (`src/features/v10/voiceBot/`, `ReFourXVoiceService.java`)**: Perintah berantai bahasa Indonesia, koreksi fonetik/fuzzy matching, kontrol suara penuh, dan pemblokiran lagu/artis presisi.
+- **Linux First-Class, Windows Desktop, Android Media3 & iOS Swift (`electron/`, `native/android/`, `ios/App/App/`)**: Dukungan Wayland/X11, MPRIS2 D-Bus, Waybar JSON, System Tray, scrobbling Last.fm/ListenBrainz + Discord RPC opt-in, floating Dynamic Island overlay Android, dan WidgetKit iOS.
+- **Layar Sedang Diputar, Panel Lirik Desktop & Studio/Cam (`LyricsFullscreenView.tsx`, `src/components/studio/`, `KlyxStudioModal.tsx`, `KlyxCamModal.tsx`)**: Panel lirik samping kanan desktop, lembar akor gitar/piano, preset **Aesthetic Video with Lyric** dari video pengguna, dan **Multi-Song Poster Editor**.
+- **Backend Modular, Smart Playlists & Keamanan Sosial (`server/routes/catalog/`, `smartPlaylists.ts`, `supabase/migrations/003_refourx_hardening.sql`)**: Endpoint `/api/artist/:id`, Smart Dynamic Playlists, Radio Tuner, Speed Dial 3×3, RLS hardening, Sesi Privat, PBKDF2 ≥ 310.000 iterasi, EXIF stripper, dan CSP ketat.
+- **SEO, CI/CD & Audit Rilis Final (`index.html`, `public/robots.txt`, `public/sitemap.xml`, `.github/workflows/ci.yml`, `corpus-health.yml`, `lighthouserc.json`, `e2e/smoke.spec.ts`)**: JSON-LD `SoftwareApplication`, cold-start serverless ringan di `api/index.ts`, guard merek untuk UI + dokumentasi, serta seluruh gerbang kualitas otomatis.
+
 ## [7.2.0] — Pemisahan Profil & Pengaturan, Modularisasi Inti, Circuit Breaker, Offline Lyrics, WebCodecs & Paritas Lintas Platform (Tasks 3–6)
 
 ### Profil Pengguna & Pengaturan Aplikasi Terpisah (Task 3)

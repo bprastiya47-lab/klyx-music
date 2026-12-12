@@ -137,11 +137,12 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
       },
       onPlaybackSync: (payload) => {
         if (payload.hostId === selfUserId) return;
+        const clockOffsetMs = clientRef.current?.getClockOffsetMs?.() ?? 0;
         const targetPos = computeSyncedPositionSec(
           payload.positionSec,
           payload.sentAtMs,
           Date.now(),
-          0,
+          clockOffsetMs,
           payload.playing
         );
         const sameTrack = player.currentTrack?.id === payload.track.id;
@@ -157,7 +158,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
             streamUrl: null,
             source: payload.track.videoId ? 'youtube' : 'studio',
           });
-        } else if (Math.abs(player.currentTime - targetPos) > 1.8) {
+        } else if (Math.abs(player.currentTime - targetPos) > 0.25) {
           player.seekTo(targetPos);
         }
         if (payload.playing !== player.isPlaying) {

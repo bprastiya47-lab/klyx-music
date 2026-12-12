@@ -232,20 +232,27 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     );
   }
 
+  const intrinsicPx = size === 'lg' ? 320 : size === 'md' ? 160 : 48;
+
   return (
     <div
-      className={`relative overflow-hidden shrink-0 ${className}`}
-      style={{ backgroundColor: track.dominantColor || '#18181B' }}
+      className={`relative aspect-square overflow-hidden shrink-0 ${className}`}
+      style={{
+        backgroundColor: track.dominantColor || '#161B17',
+        contain: 'layout paint',
+      }}
     >
       {!imgLoaded && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#1B1B1F] animate-pulse"
+          className="absolute inset-0 bg-[#181D1A] transition-opacity duration-200"
         />
       )}
       <img
         ref={imgRef}
         src={src}
+        width={intrinsicPx}
+        height={intrinsicPx}
         alt={`${track.title} — ${track.artist}`}
         loading="lazy"
         decoding="async"

@@ -15,7 +15,73 @@ export interface AppVersionManifest {
   buildTime: string;
   buildId: string;
   downloadUrl?: string;
+  checksumUrl?: string;
+  sha256?: string;
+  assetName?: string;
   source?: 'web' | 'github-releases';
+}
+
+export interface Sha256VerificationResult {
+  valid: boolean;
+  actualHex: string;
+  expectedHex: string;
+}
+
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/i;
+
+/**
+ * Parses a standard SHA256SUMS.txt file (`<64-hex>  <filename>`) into a filename -> hex map.
+ */
+export function parseSha256SumsText(content: string): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!content || typeof content !== 'string') return result;
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+    if (!match) continue;
+    const hash = match[1].toLowerCase();
+    const filename = match[2].trim().split(/[\\/]/).pop() || '';
+    if (filename && SHA256_HEX_PATTERN.test(hash)) {
+      result.set(filename, hash);
+    }
+  }
+  return result;
+}
+
+/**
+ * Computes a lowercase SHA-256 hex digest using Web Crypto SubtleCrypto.
+ */
+export async function computeSha256Hex(data: ArrayBuffer | Uint8Array | string): Promise<string> {
+  const bytes =
+    typeof data === 'string'
+      ? new TextEncoder().encode(data)
+      : data instanceof Uint8Array
+        ? data
+        : new Uint8Array(data);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes as BufferSource);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Verifies payload bytes/text against an expected SHA-256 hex checksum.
+ */
+export async function verifySha256Checksum(
+  data: ArrayBuffer | Uint8Array | string,
+  expectedHex: string
+): Promise<Sha256VerificationResult> {
+  const cleanExpected = String(expectedHex || '').trim().toLowerCase();
+  const actualHex = await computeSha256Hex(data);
+  if (!SHA256_HEX_PATTERN.test(cleanExpected)) {
+    return { valid: false, actualHex, expectedHex: cleanExpected };
+  }
+  let diff = actualHex.length ^ cleanExpected.length;
+  for (let i = 0; i < actualHex.length; i += 1) {
+    diff |= actualHex.charCodeAt(i) ^ cleanExpected.charCodeAt(i);
+  }
+  return { valid: diff === 0, actualHex, expectedHex: cleanExpected };
 }
 
 export interface ManualUpdateCheckResult {
@@ -108,6 +174,9 @@ export async function getInstalledAppVersion(): Promise<string> {
   } catch {
     // Fallback to bundled APP_VERSION
   }
+  if (typeof window !== 'undefined' && window.taktDesktop?.version) {
+    return String(window.taktDesktop.version).trim() || APP_VERSION;
+  }
   return APP_VERSION;
 }
 
@@ -137,8 +206,13 @@ function isSafeGitHubReleaseAssetUrl(url: unknown): url is string {
 
 /**
  * Converts a GitHub Releases `/releases/latest` JSON response into an `AppVersionManifest`.
+ * Automatically picks the right installer asset for Android (.apk), Windows (.exe/.zip),
+ * or Linux (.AppImage/.deb/.rpm), plus the matching SHA256SUMS manifest when present.
  */
-export function parseGitHubReleaseToManifest(payload: unknown): AppVersionManifest | null {
+export function parseGitHubReleaseToManifest(
+  payload: unknown,
+  targetPlatform?: 'android' | 'win32' | 'linux' | 'web'
+): AppVersionManifest | null {
   if (!payload || typeof payload !== 'object') return null;
   const raw = payload as {
     id?: number | string;
@@ -154,17 +228,37 @@ export function parseGitHubReleaseToManifest(payload: unknown): AppVersionManife
   const buildId = tag || (raw.id !== undefined ? `gh-${raw.id}` : '');
   if (!buildId) return null;
 
-  const apkAsset = Array.isArray(raw.assets)
-    ? raw.assets.find(
-        (asset) =>
-          typeof asset?.name === 'string' &&
-          /\.apk$/i.test(asset.name) &&
-          isSafeGitHubReleaseAssetUrl(asset.browser_download_url)
-      )
-    : undefined;
+  const assets = Array.isArray(raw.assets) ? raw.assets : [];
+  const resolvedPlatform =
+    targetPlatform ||
+    (typeof window !== 'undefined' && window.taktDesktop?.platform === 'linux'
+      ? 'linux'
+      : typeof window !== 'undefined' && window.taktDesktop?.platform === 'win32'
+        ? 'win32'
+        : 'android');
 
-  const downloadUrl = apkAsset?.browser_download_url
-    ? apkAsset.browser_download_url
+  const findAsset = (pattern: RegExp) =>
+    assets.find(
+      (asset) =>
+        typeof asset?.name === 'string' &&
+        pattern.test(asset.name) &&
+        isSafeGitHubReleaseAssetUrl(asset.browser_download_url)
+    );
+
+  const primaryAsset =
+    resolvedPlatform === 'linux'
+      ? findAsset(/\.AppImage$/i) || findAsset(/\.deb$/i) || findAsset(/\.rpm$/i)
+      : resolvedPlatform === 'win32'
+        ? findAsset(/Setup.*\.exe$/i) || findAsset(/\.exe$/i) || findAsset(/\.zip$/i)
+        : findAsset(/\.apk$/i);
+
+  const checksumAsset =
+    resolvedPlatform === 'linux'
+      ? findAsset(/SHA256SUMS-linux\.txt$/i) || findAsset(/SHA256SUMS\.txt$/i)
+      : findAsset(/SHA256SUMS\.txt$/i);
+
+  const downloadUrl = primaryAsset?.browser_download_url
+    ? primaryAsset.browser_download_url
     : isSafeGitHubReleaseAssetUrl(raw.html_url)
       ? raw.html_url
       : undefined;
@@ -174,6 +268,8 @@ export function parseGitHubReleaseToManifest(payload: unknown): AppVersionManife
     buildTime: String(raw.published_at || ''),
     buildId: `github-${buildId}`,
     downloadUrl,
+    assetName: primaryAsset?.name,
+    checksumUrl: checksumAsset?.browser_download_url,
     source: 'github-releases',
   };
 }
