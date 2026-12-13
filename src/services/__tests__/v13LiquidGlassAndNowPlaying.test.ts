@@ -89,7 +89,7 @@ describe('ReFourX v13 — Now Playing z-index layering & Liquid Glass', () => {
       expect(css).toContain('.rfx-liquid-bubble');
       expect(css).toContain('backdrop-filter: blur(24px) saturate(1.85)');
       expect(css).toContain(':root[data-theme="light"] .rfx-liquid-glass');
-      expect(css).toContain('.rfx-liquid-bubble {\n    display: none !important;');
+      expect(css).toMatch(/\.rfx-liquid-bubble\s*\{\s*display:\s*none\s*!important;/);
     });
   });
 });
