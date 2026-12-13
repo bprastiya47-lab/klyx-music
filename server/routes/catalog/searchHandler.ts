@@ -393,6 +393,19 @@ async function searchViaYouTubePage(
   }
 }
 
+export async function searchArtistCatalogTracks(
+  query: string,
+  limit = 18
+): Promise<NormalizedServerTrack[]> {
+  const safeLimit = Math.min(25, Math.max(6, limit));
+  const pipedTracks = await searchViaPiped(query, 'music_songs', safeLimit);
+  if (pipedTracks.length >= 6) {
+    return pipedTracks;
+  }
+  const ytPageTracks = await searchViaYouTubePage(query, safeLimit, 'ID', 'id');
+  return pipedTracks.length > 0 ? [...pipedTracks, ...ytPageTracks] : ytPageTracks;
+}
+
 export async function searchViaAudius(query: string, limit: number): Promise<NormalizedServerTrack[]> {
   try {
     const res = await fetchJsonWithTimeout<{

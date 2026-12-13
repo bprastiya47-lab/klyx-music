@@ -19,9 +19,6 @@ import type { CommandAction } from './CommandPalette';
 import { ErrorBoundary } from './ErrorBoundary';
 import { XKilatLoader } from './XKilatLoader';
 
-const ArtistProfileView = lazy(() =>
-  import('./ArtistProfileView').then((m) => ({ default: m.ArtistProfileView }))
-);
 const MoodCompassModal = lazy(() =>
   import('./MoodCompassModal').then((m) => ({ default: m.MoodCompassModal }))
 );
@@ -136,8 +133,6 @@ export interface AppModalRegistryProps {
   onCloseTimeCapsule: () => void;
   soundcheckOpen: boolean;
   onCloseSoundcheck: () => void;
-  selectedArtistName: string | null;
-  onSelectArtistName: (name: string | null) => void;
   commandPaletteOpen: boolean;
   onCloseCommandPalette: () => void;
   commandActions: CommandAction[];
@@ -238,8 +233,6 @@ export function AppModalRegistry(props: AppModalRegistryProps) {
     onCloseTimeCapsule,
     soundcheckOpen,
     onCloseSoundcheck,
-    selectedArtistName,
-    onSelectArtistName,
     commandPaletteOpen,
     onCloseCommandPalette,
     commandActions,
@@ -495,21 +488,6 @@ export function AppModalRegistry(props: AppModalRegistryProps) {
               recentlyPlayed.reduce((acc, t) => acc + (t.duration || 180), 0) / 60
             )}
             onClose={onCloseSoundcheck}
-          />
-        </Suspense>
-      )}
-
-      {selectedArtistName && (
-        <Suspense fallback={null}>
-          <ArtistProfileView
-            artistName={selectedArtistName}
-            localCatalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
-            onClose={() => onSelectArtistName(null)}
-            onPlayTrack={(t, list) => {
-              void player.playTrack(t, list);
-            }}
-            onSelectArtist={onSelectArtistName}
-            onSearchAlbum={onSearchCatalog}
           />
         </Suspense>
       )}

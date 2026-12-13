@@ -77,6 +77,7 @@ import {
   filterBlockedTracks,
   useBlockedTracks,
 } from '../features/v10/songBlocker/blockerEngine';
+import { extractPrimaryArtistName } from '../services/metadataEnricher';
 
 export { isCleanHomeTrack };
 
@@ -108,7 +109,7 @@ interface HomeViewProps {
   language?: AppLanguage;
   regionCode?: RegionCode;
   activeCategoryMode?: SearchFilterMode;
-  activeTopCategory?: 'all' | 'music' | 'podcast' | 'radio';
+  activeTopCategory?: 'all' | 'music' | 'indie' | 'podcast' | 'radio';
   savedSession?: SavedSessionResume | null;
   onResumeSavedSession?: () => void;
   onDismissSavedSession?: () => void;
@@ -128,6 +129,7 @@ interface HomeViewProps {
   onOpenSettings?: (focus?: 'diagnostics' | null) => void;
   activeFestival?: FestivalThemeSpec | null;
   onOpenBirthdayCard?: () => void;
+  onOpenArtist?: (artistName: string) => void;
 }
 
 const MOOD_ACTIVITIES: {
@@ -308,6 +310,7 @@ const ShelfTrackCard: React.FC<{
   onTogglePlayPause: () => void;
   onToggleLike?: (track: Track) => void;
   onOpenContextMenu: (track: Track) => void;
+  onOpenArtist?: (artistName: string) => void;
 }> = ({
   track,
   contextList,
@@ -321,6 +324,7 @@ const ShelfTrackCard: React.FC<{
   onTogglePlayPause,
   onToggleLike,
   onOpenContextMenu,
+  onOpenArtist,
 }) => {
   const longPress = useLongPressHandlers(() => onOpenContextMenu(track));
   const prof = useMemo(() => analyzeTrackPsychology(track), [track]);
@@ -437,10 +441,28 @@ const ShelfTrackCard: React.FC<{
           >
             {track.title}
           </h3>
-          <p className="text-xs text-white/60 truncate mt-0.5">
-            {track.artist}
-            {isSaved ? ' · Offline' : ''}
-          </p>
+          {onOpenArtist ? (
+            <div className="flex items-center gap-1 mt-0.5 min-w-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic(6);
+                  onOpenArtist(extractPrimaryArtistName(track.artist));
+                }}
+                title={`Buka profil artis ${extractPrimaryArtistName(track.artist)}`}
+                className="text-xs text-white/60 hover:text-[#C4F135] hover:underline truncate text-left cursor-pointer transition-colors"
+              >
+                {track.artist}
+              </button>
+              {isSaved && <span className="text-xs text-white/45 shrink-0">· Offline</span>}
+            </div>
+          ) : (
+            <p className="text-xs text-white/60 truncate mt-0.5">
+              {track.artist}
+              {isSaved ? ' · Offline' : ''}
+            </p>
+          )}
         </div>
 
         <button
@@ -474,6 +496,7 @@ const ShelfRow: React.FC<{
   onTogglePlayPause: () => void;
   onToggleLike?: (track: Track) => void;
   onOpenContextMenu: (track: Track) => void;
+  onOpenArtist?: (artistName: string) => void;
 }> = ({
   id,
   title,
@@ -492,6 +515,7 @@ const ShelfRow: React.FC<{
   onTogglePlayPause,
   onToggleLike,
   onOpenContextMenu,
+  onOpenArtist,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -573,6 +597,7 @@ const ShelfRow: React.FC<{
             onTogglePlayPause={onTogglePlayPause}
             onToggleLike={onToggleLike}
             onOpenContextMenu={onOpenContextMenu}
+            onOpenArtist={onOpenArtist}
           />
         ))}
       </div>
@@ -595,6 +620,7 @@ const LazyGlobalShelfRow: React.FC<{
   onTogglePlayPause: () => void;
   onToggleLike?: (track: Track) => void;
   onOpenContextMenu: (track: Track) => void;
+  onOpenArtist?: (artistName: string) => void;
 }> = ({
   spec,
   regionCode,
@@ -610,6 +636,7 @@ const LazyGlobalShelfRow: React.FC<{
   onTogglePlayPause,
   onToggleLike,
   onOpenContextMenu,
+  onOpenArtist,
 }) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [shelf, setShelf] = useState<HomeShelf | null>(null);
@@ -672,6 +699,7 @@ const LazyGlobalShelfRow: React.FC<{
       onTogglePlayPause={onTogglePlayPause}
       onToggleLike={onToggleLike}
       onOpenContextMenu={onOpenContextMenu}
+      onOpenArtist={onOpenArtist}
     />
   );
 };
@@ -717,6 +745,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenSettings,
   activeFestival = null,
   onOpenBirthdayCard,
+  onOpenArtist,
 }) => {
   const t = getTranslations(language);
   const homeFilter = activeTopCategory;
@@ -983,7 +1012,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={onRefresh}
+                onClick={() => {
+                  window.dispatchEvent(new Event('refourx:recheck-online'));
+                  onRefresh();
+                }}
                 className="h-9 px-3.5 rounded-full bg-[var(--takt-accent)] text-[#090909] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -1176,13 +1208,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {quickPicks.slice(0, 3).map((track, idx) => {
                 const active = currentTrack?.id === track.id;
                 return (
-                  <button
+                  <div
                     key={`ed-qp-${track.id}`}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       triggerHaptic(7);
                       if (active) onTogglePlayPause();
                       else onPlayTrack(track, quickPicks);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        triggerHaptic(7);
+                        if (active) onTogglePlayPause();
+                        else onPlayTrack(track, quickPicks);
+                      }
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -1211,12 +1252,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       >
                         {cleanDisplayTitle(track.title)}
                       </p>
-                      <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
+                      {onOpenArtist ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic(6);
+                            onOpenArtist(extractPrimaryArtistName(track.artist));
+                          }}
+                          className="text-[11px] text-white/50 hover:text-[#C4F135] hover:underline truncate max-w-full text-left block cursor-pointer transition-colors"
+                        >
+                          {track.artist}
+                        </button>
+                      ) : (
+                        <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
+                      )}
                     </div>
                     <span className="font-mono text-[10.5px] text-white/40 tabular-nums shrink-0 pr-1">
                       {formatDuration(track.duration)}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1363,6 +1418,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onTogglePlayPause={onTogglePlayPause}
           onToggleLike={onToggleLike}
           onOpenContextMenu={onOpenContextMenu}
+          onOpenArtist={onOpenArtist}
         />
       )}
 
@@ -1399,6 +1455,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onTogglePlayPause={onTogglePlayPause}
             onToggleLike={onToggleLike}
             onOpenContextMenu={onOpenContextMenu}
+            onOpenArtist={onOpenArtist}
           />
         ) : null;
       })()}
@@ -1420,6 +1477,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onTogglePlayPause={onTogglePlayPause}
           onToggleLike={onToggleLike}
           onOpenContextMenu={onOpenContextMenu}
+          onOpenArtist={onOpenArtist}
         />
       )}
 
@@ -1441,6 +1499,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onTogglePlayPause={onTogglePlayPause}
           onToggleLike={onToggleLike}
           onOpenContextMenu={onOpenContextMenu}
+          onOpenArtist={onOpenArtist}
         />
       )}
 
@@ -1485,6 +1544,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onTogglePlayPause={onTogglePlayPause}
             onToggleLike={onToggleLike}
             onOpenContextMenu={onOpenContextMenu}
+            onOpenArtist={onOpenArtist}
           />
         ))
       )}
@@ -1509,12 +1569,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onTogglePlayPause={onTogglePlayPause}
               onToggleLike={onToggleLike}
               onOpenContextMenu={onOpenContextMenu}
+              onOpenArtist={onOpenArtist}
             />
           ))}
         </div>
       )}
 
-      {/* EXPLICITLY LABELED TAKT STUDIO (BAWAAN) SHELF */}
+      {/* EXPLICITLY LABELED STUDIO (BAWAAN) SHELF */}
       {studioShelves.map((shelf) => (
         <ShelfRow
           key={shelf.id}
@@ -1533,6 +1594,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onTogglePlayPause={onTogglePlayPause}
           onToggleLike={onToggleLike}
           onOpenContextMenu={onOpenContextMenu}
+          onOpenArtist={onOpenArtist}
         />
       ))}
     </div>

@@ -4,6 +4,7 @@ import {
   triggerHaptic,
   type AccentTheme,
   type AppPreferences,
+  type IntroMode,
 } from '../../utils/appPreferences';
 import type { FestivalPreviewMode } from '../../utils/festivalThemes';
 import { useI18n, type AppLocale } from '../../i18n';
@@ -180,28 +181,70 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
               </div>
             </div>
 
-            {onReplayIntro && (
-              <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/[0.06]">
+            <div className="pt-3 space-y-3 border-t border-white/[0.06]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-white/85">Animasi Pembuka ReFourX</p>
-                  <p className="text-[11px] text-white/45">
-                    Otomatis nonaktif setelah kunjungan pertama agar musik langsung siap
+                  <p className="text-xs font-semibold text-white">Animasi Pembuka ReFourX</p>
+                  <p className="text-[11px] text-white/50">
+                    Tampil saat membuka aplikasi (mendukung skip 1-ketuk &amp; mode hemat gerak)
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    onClose();
-                    onReplayIntro();
-                  }}
-                  className="shrink-0 min-h-[36px] px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
-                  <span>Putar Ulang Intro</span>
-                </button>
+                {onReplayIntro && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      onClose();
+                      onReplayIntro();
+                    }}
+                    className="shrink-0 min-h-[36px] px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+                  >
+                    <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
+                    <span>Putar Ulang Intro</span>
+                  </button>
+                )}
               </div>
-            )}
+
+              <div
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.08]"
+                role="radiogroup"
+                aria-label="Mode Animasi Pembuka ReFourX"
+              >
+                {(
+                  [
+                    { id: 'full' as IntroMode, label: 'Penuh 2.4d' },
+                    { id: 'short' as IntroMode, label: 'Cepat 1.35d' },
+                    { id: 'off' as IntroMode, label: 'Mati' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (preferences.introMode || 'full') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        triggerHaptic(5);
+                        onUpdatePreferences({ introMode: opt.id });
+                        onNotify(
+                          opt.id === 'off'
+                            ? 'Animasi pembuka dinonaktifkan.'
+                            : `Animasi pembuka diatur ke ${opt.label}.`
+                        );
+                      }}
+                      className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#C4F135] text-[#0B0F0C]'
+                          : 'text-white/65 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Studio Tema Perayaan & Figuran Hidup */}

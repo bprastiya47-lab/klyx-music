@@ -399,7 +399,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-36 md:pb-24">
+    <div className="space-y-6 pb-44 md:pb-24">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -441,7 +441,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {playableList.length > 0 && (
               <button
                 type="button"
@@ -449,7 +449,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   triggerHaptic(8);
                   onPlayTrack(playableList[0], playableList);
                 }}
-                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5  cursor-pointer"
+                className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Putar Semua</span>
@@ -459,7 +459,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               type="button"
               onClick={onSaveStarterPack}
               disabled={isSavingStarter}
-              className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isSavingStarter ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
@@ -468,7 +468,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               )}
               <span>Paket Studio 0 KB</span>
             </button>
-            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#FFFFFF]/30 text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
+            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.12] border border-[#FFFFFF]/30 text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
               <HardDrive className="w-3.5 h-3.5" />
               <span>Impor Audio</span>
               <input
@@ -479,7 +479,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 className="hidden"
               />
             </label>
-            <label className="h-10 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.15] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
+            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.15] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
               <FolderOpen className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
               <span>Buka Folder Lokal</span>
               <input

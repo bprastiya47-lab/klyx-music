@@ -7,6 +7,7 @@ import {
   Compass,
   Disc3,
   EyeOff,
+  FileText,
   Flame,
   HardDrive,
   Image as ImageIcon,
@@ -26,7 +27,7 @@ import { formatBytes } from '../utils/dataTracker';
 import { PWAInstallButton } from './PWAInstallButton';
 import { KlyxLogo, KlyxMark } from './KlyxLogo';
 
-export type TopBarCategory = 'all' | 'music' | 'podcast' | 'radio';
+export type TopBarCategory = 'all' | 'music' | 'indie' | 'podcast' | 'radio';
 
 interface FloatingTopBarProps {
   activeTab: NavTab;
@@ -34,6 +35,9 @@ interface FloatingTopBarProps {
   searchInput: string;
   onQuickSearchChange: (val: string) => void;
   onQuickSearchFocus: () => void;
+  onSubmitSearch?: () => void;
+  lyricMode?: boolean;
+  onToggleLyricMode?: () => void;
   activeCategory?: TopBarCategory;
   onSelectCategory?: (cat: TopBarCategory) => void;
   sidebarCollapsed?: boolean;
@@ -64,6 +68,7 @@ interface FloatingTopBarProps {
 const TOP_CATEGORIES: ReadonlyArray<{ id: TopBarCategory; label: string }> = [
   { id: 'all', label: 'Semua' },
   { id: 'music', label: 'Musik' },
+  { id: 'indie', label: 'Indie/SoundCloud' },
   { id: 'podcast', label: 'Podcast' },
   { id: 'radio', label: 'Radio' },
 ];
@@ -81,6 +86,9 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   searchInput,
   onQuickSearchChange,
   onQuickSearchFocus,
+  onSubmitSearch,
+  lyricMode = false,
+  onToggleLyricMode,
   activeCategory = 'all',
   onSelectCategory,
   sidebarCollapsed = false,
@@ -195,7 +203,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     <>
       {/* MOBILE TOP BAR (Single unified header across Home, Search, Playlists, Social, Offline) */}
       <header
-        className={`md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe ${headerGlassClass} !border-x-0 !border-t-0 flex items-center justify-between gap-3 transition-colors`}
+        className={`md:hidden sticky top-0 z-30 h-[56px] px-3 pt-safe ${headerGlassClass} !border-x-0 !border-t-0 flex items-center justify-between gap-1.5 min-w-0 overflow-x-clip transition-colors`}
         style={{
           borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
         }}
@@ -204,18 +212,18 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             type="button"
             onClick={() => onSelectTab('home')}
             aria-label="Kembali ke Beranda ReFourX"
-            className="flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
+            className="flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
           >
             <KlyxLogo compact />
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 shrink">
             {onOpenCommandPalette && (
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
                 aria-label="Buka ReFourX Hub"
-                className="w-9 h-9 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Command className="w-4 h-4" />
               </button>
@@ -224,7 +232,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               type="button"
               onClick={onOpenEq}
               aria-label="Buka Equalizer & DSP Pro"
-              className={`w-9 h-9 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
+              className={`w-8 h-8 shrink-0 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                 eqEnabled
                   ? 'border-[#B8F21D]/45 bg-[#141414] text-[#B8F21D]'
                   : 'border-white/[0.08] bg-[#141414] text-white/60'
@@ -238,9 +246,9 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenProfile}
                 aria-label="Buka Profil & Akun"
-                className="h-9 pl-1 pr-2.5 rounded-full border border-white/[0.1] bg-[#141414] hover:bg-[#1C1C1C] text-white flex items-center gap-2 active:scale-95 transition-all cursor-pointer max-w-[148px]"
+                className="h-8 pl-1 pr-2 rounded-full border border-white/[0.1] bg-[#141414] hover:bg-[#1C1C1C] text-white flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer min-w-0 max-w-[116px] sm:max-w-[148px] shrink"
               >
-                <span className="relative w-7 h-7 rounded-full bg-[#18211B] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
+                <span className="relative w-6 h-6 rounded-full bg-[#18211B] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
                   {userAvatarUrl ? (
                     <img
                       src={userAvatarUrl}
@@ -259,7 +267,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   )}
                 </span>
                 <span className="text-[11px] font-semibold truncate">{listenerName}</span>
-                <span className="text-[10px] font-mono text-white/55 shrink-0">{regionCode}</span>
+                <span className="hidden min-[380px]:inline text-[10px] font-mono text-white/55 shrink-0">{regionCode}</span>
               </button>
             )}
 
@@ -268,7 +276,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenSettings}
                 aria-label="Buka Pengaturan Aplikasi"
-                className="w-9 h-9 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -286,35 +294,79 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           sidebarCollapsed ? 'left-[68px]' : 'left-[228px]'
         }`}
       >
-        {/* Quick Catalog Search Field + Category Pills */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="relative w-full max-w-[300px] shrink-0">
-            <Search className="w-3.5 h-3.5 text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchInput}
-              onFocus={onQuickSearchFocus}
-              onChange={(e) => onQuickSearchChange(e.target.value)}
-              placeholder="Cari lagu, artis, lirik..."
-              aria-label="Pencarian cepat katalog global"
-              className="w-full h-9 pl-9 pr-8 rounded-full bg-[#141414] border border-white/[0.08] focus:border-[#B8F21D] text-xs text-white placeholder:text-white/40 focus:outline-none transition-colors"
-            />
-            {searchInput && (
+        {/* Unified Desktop Search Field + Cari Lirik + Listen + Synchronized Category Pills */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+            <div className="relative w-[220px] lg:w-[270px] xl:w-[310px] shrink-0">
+              <Search className="w-3.5 h-3.5 text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchInput}
+                onFocus={onQuickSearchFocus}
+                onChange={(e) => onQuickSearchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onSubmitSearch?.();
+                  }
+                }}
+                placeholder={
+                  lyricMode
+                    ? 'Ketik penggalan lirik lalu tekan Enter...'
+                    : 'Cari lagu, artis, lirik...'
+                }
+                aria-label="Pencarian cepat katalog global"
+                className={`w-full h-9 pl-9 pr-8 rounded-full bg-[#141414] border text-xs text-white placeholder:text-white/40 focus:outline-none transition-colors ${
+                  lyricMode
+                    ? 'border-[#C4F135]/70 focus:border-[#C4F135]'
+                    : 'border-white/[0.08] focus:border-[#B8F21D]'
+                }`}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => onQuickSearchChange('')}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {onToggleLyricMode && (
               <button
                 type="button"
-                onClick={() => onQuickSearchChange('')}
-                aria-label="Hapus pencarian"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
+                onClick={onToggleLyricMode}
+                aria-pressed={lyricMode}
+                title="Cari lagu lewat penggalan lirik"
+                aria-label="Cari Lirik"
+                className={`h-9 px-2.5 xl:px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                  lyricMode
+                    ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent'
+                    : 'bg-[#141414] border-white/[0.08] text-white/75 hover:border-white/25 hover:text-white'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline whitespace-nowrap">Cari Lirik</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={onOpenListen}
+              title="ReFourX Listen — Deteksi Lagu"
+              aria-label="Cari lewat suara ReFourX Listen"
+              className="w-9 h-9 rounded-full bg-[#C4F135] hover:bg-[#d3fa52] text-[#0B0F0C] flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
+            >
+              <AudioLines className="w-4 h-4" />
+            </button>
           </div>
 
           <div
             role="tablist"
             aria-label="Kategori cepat"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0"
           >
             {TOP_CATEGORIES.map((cat) => {
               const active = activeCategory === cat.id;
@@ -325,7 +377,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onSelectCategory?.(cat.id)}
-                  className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)]'
                       : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11] hover:text-white'

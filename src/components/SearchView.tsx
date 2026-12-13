@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AudioLines,
+  BadgeCheck,
   Check,
+  ChevronRight,
   Clock,
   Compass,
   Download,
@@ -61,6 +63,11 @@ import {
   useBlockedTracks,
 } from '../features/v10/songBlocker/blockerEngine';
 import { isTrackAllowedInKidsMode, loadKidsModeConfig } from '../services/kidsMode';
+import {
+  extractPrimaryArtistName,
+  fetchArtistUniverse,
+  type ArtistUniverseData,
+} from '../services/metadataEnricher';
 
 interface SearchViewProps {
   query: string;
@@ -100,6 +107,11 @@ interface SearchViewProps {
   onOpenContextMenu: (track: Track) => void;
   onQuickExploreMood: (query: string, mode: SearchFilterMode) => void;
   onOpenArtist?: (artistName: string) => void;
+  sourceTab?: 'all' | 'music' | 'indie' | 'podcast' | 'radio';
+  onSourceTabChange?: (tab: 'all' | 'music' | 'indie' | 'podcast' | 'radio') => void;
+  lyricMode?: boolean;
+  onLyricModeChange?: (enabled: boolean) => void;
+  lyricSearchNonce?: number;
 }
 
 const TRENDING_SEARCH_CHIPS = [
@@ -239,8 +251,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onOpenContextMenu,
   onQuickExploreMood,
   onOpenArtist,
+  sourceTab: controlledSourceTab,
+  onSourceTabChange,
+  lyricMode: controlledLyricMode,
+  onLyricModeChange,
+  lyricSearchNonce = 0,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'all' | 'music' | 'indie' | 'podcast' | 'radio'>('all');
+  const [internalSourceTab, setInternalSourceTab] = useState<'all' | 'music' | 'indie' | 'podcast' | 'radio'>('all');
+  const sourceTab = controlledSourceTab ?? internalSourceTab;
+  const setSourceTab = (next: 'all' | 'music' | 'indie' | 'podcast' | 'radio') => {
+    setInternalSourceTab(next);
+    onSourceTabChange?.(next);
+  };
   const [radioCountry, setRadioCountry] = useState<string>('ID');
   const [radioStations, setRadioStations] = useState<RadioStation[]>([...CURATED_RADIO_STATIONS]);
   const [radioLoading, setRadioLoading] = useState(false);
@@ -311,7 +333,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const t = getTranslations(language);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
-  const [lyricMode, setLyricMode] = useState(false);
+  const [internalLyricMode, setInternalLyricMode] = useState(false);
+  const lyricMode = controlledLyricMode ?? internalLyricMode;
+  const setLyricMode = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(lyricMode) : next;
+    setInternalLyricMode(resolved);
+    onLyricModeChange?.(resolved);
+  };
   const [lyricSearching, setLyricSearching] = useState(false);
   const [lyricMatchBanner, setLyricMatchBanner] = useState<{
     title: string;
@@ -320,6 +348,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
     tracks: Track[];
   } | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(60);
+  const [topArtistMatch, setTopArtistMatch] = useState<ArtistUniverseData | null>(null);
+  const [topArtistImgFailed, setTopArtistImgFailed] = useState(false);
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const swipeRowStartRef = useRef<{ x: number; y: number; trackId: string } | null>(null);
@@ -331,6 +361,58 @@ export const SearchView: React.FC<SearchViewProps> = ({
     setVisibleLimit(60);
     setLyricMatchBanner(null);
   }, [query, filterMode]);
+
+  // Top Artist Profile Card lookup (debounced & abortable)
+  useEffect(() => {
+    const clean = query.trim();
+    if (
+      !isOnline ||
+      clean.length < 2 ||
+      lyricMode ||
+      sourceTab === 'radio' ||
+      sourceTab === 'podcast' ||
+      !onOpenArtist
+    ) {
+      setTopArtistMatch(null);
+      setTopArtistImgFailed(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchArtistUniverse(clean, [], controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          const hasRichCatalog =
+            data.popularTracks.length > 0 || data.albums.length > 0 || Boolean(data.bannerUrl);
+          if (!hasRichCatalog || !data.name) {
+            setTopArtistMatch(null);
+            return;
+          }
+          const qNorm = clean.toLowerCase();
+          const aNorm = data.name.toLowerCase();
+          const qWords = qNorm.split(/\s+/).filter((w) => w.length >= 2);
+          const nameMatches =
+            aNorm.includes(qNorm) ||
+            qNorm.includes(aNorm) ||
+            qWords.some((w) => aNorm.includes(w));
+          if (!nameMatches && !data.fans) {
+            setTopArtistMatch(null);
+            return;
+          }
+          setTopArtistImgFailed(false);
+          setTopArtistMatch(data);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setTopArtistMatch(null);
+        });
+    }, 260);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOnline, lyricMode, onOpenArtist, query, sourceTab]);
 
   // Autocomplete suggestions (180ms debounce via /api/suggest)
   useEffect(() => {
@@ -373,8 +455,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
     return () => io.disconnect();
   }, [hasMore, isLoading, isLoadingMore, onLoadMore]);
 
-  const handleLyricSearchSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runLyricSearch = async () => {
     const clean = query.trim();
     if (!lyricMode || clean.length < 3) return;
     setLyricSearching(true);
@@ -393,6 +474,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
     } finally {
       setLyricSearching(false);
     }
+  };
+
+  useEffect(() => {
+    if (lyricSearchNonce > 0 && lyricMode && query.trim().length >= 3) {
+      void runLyricSearch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lyricSearchNonce]);
+
+  const handleLyricSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runLyricSearch();
   };
 
   const { entries: blockedEntries } = useBlockedTracks();
@@ -419,18 +512,24 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <div className="space-y-6 pb-36 md:pb-24">
-      {/* Header + Pill Search Input */}
+      {/* Header + Mobile-only Search Input & Category Tabs (Desktop unified in FloatingTopBar) */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
               ReFourX EXPLORE · MULTI-SUMBER
             </p>
-            <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
-              {language === 'en' ? 'All Songs Worldwide' : 'Semua Lagu Dunia'}
+            <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5 truncate">
+              {query.trim()
+                ? language === 'en'
+                  ? `Results for "${query.trim()}"`
+                  : `Hasil untuk "${query.trim()}"`
+                : language === 'en'
+                  ? 'All Songs Worldwide'
+                  : 'Semua Lagu Dunia'}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {isLoading && results.length > 0 && (
               <span className="h-7 px-3 rounded-full bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/30 font-mono text-[10px] text-[var(--takt-accent)] inline-flex items-center gap-1.5">
                 <XKilatLoader variant="mini" size={13} />
@@ -445,8 +544,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </div>
         </div>
 
-        {/* Multi-Source Universal Tabs */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {/* Multi-Source Universal Tabs (Mobile only — Desktop synchronized in FloatingTopBar) */}
+        <div className="md:hidden flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {(
             [
               ['all', 'Semua'],
@@ -709,9 +808,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </div>
         )}
 
-        {/* Glass Pill Search Bar + Autocomplete Dropdown + Lyric Mode Toggle (K5) */}
+        {/* Glass Pill Search Bar + Autocomplete Dropdown + Lyric Mode Toggle (Mobile only — Desktop unified in FloatingTopBar) */}
         <form onSubmit={handleLyricSearchSubmit} className="space-y-2.5">
-          <div className="flex items-center gap-2">
+          <div className="md:hidden flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-white/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -823,29 +922,31 @@ export const SearchView: React.FC<SearchViewProps> = ({
           )}
         </form>
 
-        {/* Horizontal Filter Chips: Semua · Resmi · Cover · Remix · Live · Akustik · Lirik · Instrumental */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0">
-          {SEARCH_FILTER_OPTIONS.map((opt) => {
-            const active = filterMode === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(6);
-                  onFilterModeChange(opt.id);
-                }}
-                className={`h-9 px-4 rounded-full text-[12.5px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
-                    : 'bg-[#141414] text-white/75 border border-white/[0.08] hover:border-white/20 hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Horizontal Version Filter Chips: Semua · Resmi · Cover · Remix · Live · Akustik · Lirik · Instrumental (only for All/Music) */}
+        {(sourceTab === 'all' || sourceTab === 'music') && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0">
+            {SEARCH_FILTER_OPTIONS.map((opt) => {
+              const active = filterMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onFilterModeChange(opt.id);
+                  }}
+                  className={`h-8 md:h-8 px-3.5 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--takt-accent)] text-[#090909] font-semibold'
+                      : 'bg-[#141414] text-white/75 border border-white/[0.08] hover:border-white/20 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Search History + Trending Chips (when search input is empty) */}
         {!query.trim() && (
@@ -961,6 +1062,93 @@ export const SearchView: React.FC<SearchViewProps> = ({
           ))}
         </div>
       )}
+
+      {/* Top Artist Profile Match Card (Spotify-style) */}
+      {query.trim().length >= 2 &&
+        topArtistMatch &&
+        onOpenArtist &&
+        !lyricMode &&
+        sourceTab !== 'radio' &&
+        sourceTab !== 'podcast' && (
+          <section aria-label="Hasil Teratas Profil Artis">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                triggerHaptic(8);
+                onOpenArtist(topArtistMatch.name);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpenArtist(topArtistMatch.name);
+                }
+              }}
+              className="group rounded-[24px] bg-gradient-to-r from-[#141A15] via-[#121513] to-[#111211] border border-white/[0.09] hover:border-[#C4F135]/45 p-4 sm:p-5 flex items-center justify-between gap-4 transition-all cursor-pointer shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+            >
+              <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full overflow-hidden bg-[#1D241E] border border-white/15 shrink-0 flex items-center justify-center shadow-lg">
+                  {topArtistMatch.bannerUrl && !topArtistImgFailed ? (
+                    <img
+                      src={topArtistMatch.bannerUrl}
+                      alt={topArtistMatch.name}
+                      loading="eager"
+                      referrerPolicy="no-referrer"
+                      onError={() => setTopArtistImgFailed(true)}
+                      className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <span className="font-display text-lg font-extrabold text-[#C4F135]">
+                      {topArtistMatch.name
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() || '')
+                        .join('') || 'AR'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C4F135]">
+                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Hasil Teratas · Profil Artis</span>
+                  </div>
+                  <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-tight text-white truncate mt-0.5">
+                    {topArtistMatch.name}
+                  </h2>
+                  <p className="text-[12px] text-white/60 truncate mt-0.5">
+                    Artis
+                    {topArtistMatch.fans && topArtistMatch.fans > 0
+                      ? ` · ${
+                          topArtistMatch.fans >= 1_000_000
+                            ? `${(topArtistMatch.fans / 1_000_000).toFixed(1).replace(/\.0$/, '')} jt`
+                            : topArtistMatch.fans >= 1_000
+                              ? `${(topArtistMatch.fans / 1_000).toFixed(1).replace(/\.0$/, '')} rb`
+                              : topArtistMatch.fans
+                        } penggemar`
+                      : ''}
+                    {topArtistMatch.albums.length > 0
+                      ? ` · ${topArtistMatch.albums.length} rilisan`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic(8);
+                  onOpenArtist(topArtistMatch.name);
+                }}
+                className="h-9 sm:h-10 px-4 rounded-full bg-[#C4F135] hover:bg-[#d3fa52] text-[#090909] text-[12px] sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_8px_22px_rgba(196,241,53,0.28)]"
+              >
+                <span>Buka Profil</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
 
       {/* Progressive Results List */}
       {query.trim() && displayedResults.length > 0 && (
@@ -1086,9 +1274,24 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                      <span className="text-[12px] text-[#A1A1AA] truncate max-w-[160px] sm:max-w-[260px]">
-                        {track.artist}
-                      </span>
+                      {onOpenArtist ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic(6);
+                            onOpenArtist(extractPrimaryArtistName(track.artist));
+                          }}
+                          title={`Buka profil artis ${extractPrimaryArtistName(track.artist)}`}
+                          className="text-[12px] text-[#A1A1AA] hover:text-[#C4F135] hover:underline truncate max-w-[160px] sm:max-w-[260px] text-left cursor-pointer transition-colors"
+                        >
+                          {track.artist}
+                        </button>
+                      ) : (
+                        <span className="text-[12px] text-[#A1A1AA] truncate max-w-[160px] sm:max-w-[260px]">
+                          {track.artist}
+                        </span>
+                      )}
                       <span className="text-white/25">·</span>
                       <span className="font-mono text-[11px] text-[#A1A1AA]">
                         {formatDuration(track.duration)}

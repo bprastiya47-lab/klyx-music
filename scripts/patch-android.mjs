@@ -654,13 +654,85 @@ export function patchStringsXmlContent(content) {
   return next;
 }
 
+export function buildAdaptiveLauncherIconXml() {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
+`;
+}
+
+export function buildAndroid12SplashStylesXml() {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+        <item name="android:windowBackground">#0B0F0C</item>
+        <item name="android:windowSplashScreenBackground">#0B0F0C</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#0B0F0C</item>
+        <item name="android:statusBarColor">#0B0F0C</item>
+        <item name="android:navigationBarColor">#0B0F0C</item>
+    </style>
+</resources>
+`;
+}
+
+export function removeDefaultCapacitorSplashPngs(resDir) {
+  if (!fs.existsSync(resDir)) return 0;
+  let removed = 0;
+  for (const entry of fs.readdirSync(resDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith('drawable')) continue;
+    const splashPng = path.join(resDir, entry.name, 'splash.png');
+    if (fs.existsSync(splashPng)) {
+      fs.unlinkSync(splashPng);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
 export function patchStylesXmlContent(content) {
   let next = content;
   const closeStyle = '</style>';
   if (!next.includes(closeStyle)) {
     throw new Error(`Anchor "${closeStyle}" not found in styles.xml`);
   }
-  if (!next.includes('android:windowBackground')) {
+
+  // 1. Ensure AppTheme uses matte obsidian #0B0F0C window, status bar, and navigation bar
+  const appThemeRegex = /(<style\s+name="AppTheme"[^>]*>)([\s\S]*?)(<\/style>)/;
+  if (appThemeRegex.test(next)) {
+    next = next.replace(appThemeRegex, (_full, openTag, body, endTag) => {
+      let updatedBody = body;
+      if (!updatedBody.includes('android:windowBackground')) {
+        updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:windowBackground">#0B0F0C</item>`;
+      } else {
+        updatedBody = updatedBody.replace(
+          /<item name="android:windowBackground">[^<]*<\/item>/g,
+          '<item name="android:windowBackground">#0B0F0C</item>'
+        );
+      }
+      if (!updatedBody.includes('android:statusBarColor')) {
+        updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:statusBarColor">#0B0F0C</item>`;
+      } else {
+        updatedBody = updatedBody.replace(
+          /<item name="android:statusBarColor">[^<]*<\/item>/g,
+          '<item name="android:statusBarColor">#0B0F0C</item>'
+        );
+      }
+      if (!updatedBody.includes('android:navigationBarColor')) {
+        updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:navigationBarColor">#0B0F0C</item>`;
+      } else {
+        updatedBody = updatedBody.replace(
+          /<item name="android:navigationBarColor">[^<]*<\/item>/g,
+          '<item name="android:navigationBarColor">#0B0F0C</item>'
+        );
+      }
+      return `${openTag}${updatedBody.replace(/\s*$/, '')}\n    ${endTag}`;
+    });
+  } else if (!next.includes('android:windowBackground')) {
     next = next.replace(
       closeStyle,
       `        <item name="android:windowBackground">#0B0F0C</item>\n        <item name="android:statusBarColor">#0B0F0C</item>\n        <item name="android:navigationBarColor">#0B0F0C</item>\n    ${closeStyle}`
@@ -671,6 +743,38 @@ export function patchStylesXmlContent(content) {
       '<item name="android:windowBackground">#0B0F0C</item>'
     );
   }
+
+  // 2. Ensure AppTheme.NoActionBarLaunch points android:background to @drawable/splash on #0B0F0C
+  const launchThemeRegex =
+    /(<style\s+name="AppTheme\.NoActionBarLaunch"[^>]*>)([\s\S]*?)(<\/style>)/;
+  if (launchThemeRegex.test(next)) {
+    next = next.replace(launchThemeRegex, (_full, openTag, body, endTag) => {
+      let updatedBody = body;
+      if (updatedBody.includes('android:background')) {
+        updatedBody = updatedBody.replace(
+          /<item name="android:background">[^<]*<\/item>/g,
+          '<item name="android:background">@drawable/splash</item>'
+        );
+      } else {
+        updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:background">@drawable/splash</item>`;
+      }
+      if (updatedBody.includes('android:windowBackground')) {
+        updatedBody = updatedBody.replace(
+          /<item name="android:windowBackground">[^<]*<\/item>/g,
+          '<item name="android:windowBackground">#0B0F0C</item>'
+        );
+      } else {
+        updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:windowBackground">#0B0F0C</item>`;
+      }
+      return `${openTag}${updatedBody.replace(/\s*$/, '')}\n    ${endTag}`;
+    });
+  } else if (next.includes('</resources>')) {
+    next = next.replace(
+      '</resources>',
+      `    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n        <item name="android:background">@drawable/splash</item>\n        <item name="android:windowBackground">#0B0F0C</item>\n    </style>\n</resources>`
+    );
+  }
+
   return next;
 }
 
@@ -708,12 +812,24 @@ function runCheck() {
     'ic_launcher_foreground.xml',
     'ic_launcher_background.xml',
     'ic_launcher_monochrome.xml',
+    'splash.xml',
     ...WIDGET_DRAWABLE_FILES,
   ]) {
     const iconPath = path.join(NATIVE_DIR, 'res', 'drawable', drawableFile);
     if (!fs.existsSync(iconPath)) {
       fail(`Missing Android drawable resource: ${iconPath}`);
     }
+  }
+  const splashXmlContent = fs.readFileSync(
+    path.join(NATIVE_DIR, 'res', 'drawable', 'splash.xml'),
+    'utf8'
+  );
+  if (
+    !splashXmlContent.includes('#0B0F0C') ||
+    !splashXmlContent.includes('@drawable/ic_launcher_foreground') ||
+    !splashXmlContent.includes('160dp')
+  ) {
+    fail('native/android/res/drawable/splash.xml must define #0B0F0C background and 160dp @drawable/ic_launcher_foreground');
   }
   for (const xmlFile of [
     'network_security_config.xml',
@@ -809,10 +925,36 @@ function runCheck() {
     fail('patchStringsXmlContent did not update app_name to ReFourX');
   }
 
-  const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">\n    </style>\n</resources>\n`;
+  const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">\n    </style>\n    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n        <item name="android:background">@drawable/splash_old</item>\n    </style>\n</resources>\n`;
   const onceStyles = patchStylesXmlContent(sampleStyles);
   if (onceStyles !== patchStylesXmlContent(onceStyles)) {
     fail('patchStylesXmlContent is not idempotent');
+  }
+  if (
+    !onceStyles.includes('<item name="android:windowBackground">#0B0F0C</item>') ||
+    !onceStyles.includes('<item name="android:background">@drawable/splash</item>')
+  ) {
+    fail('patchStylesXmlContent did not configure #0B0F0C windowBackground and @drawable/splash');
+  }
+
+  const v31Styles = buildAndroid12SplashStylesXml();
+  if (
+    !v31Styles.includes('<item name="android:windowSplashScreenBackground">#0B0F0C</item>') ||
+    !v31Styles.includes(
+      '<item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>'
+    ) ||
+    !v31Styles.includes('<item name="android:background">@drawable/splash</item>')
+  ) {
+    fail('buildAndroid12SplashStylesXml did not configure Android 12+ Folded-Ribbon X splash attributes');
+  }
+
+  const adaptiveXml = buildAdaptiveLauncherIconXml();
+  if (
+    !adaptiveXml.includes('@drawable/ic_launcher_background') ||
+    !adaptiveXml.includes('@drawable/ic_launcher_foreground') ||
+    !adaptiveXml.includes('@drawable/ic_launcher_monochrome')
+  ) {
+    fail('buildAdaptiveLauncherIconXml did not reference all adaptive launcher layers');
   }
 
   for (const [name, fn, badInput] of [
@@ -890,14 +1032,19 @@ function runPatch() {
     );
   }
 
-  // Copy monochrome notification icon, adaptive launcher XMLs, & ReFourX widget drawables
-  const drawableDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
+  // Remove default Capacitor splash.png across all drawable* buckets before installing ReFourX splash.xml
+  const androidResDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res');
+  removeDefaultCapacitorSplashPngs(androidResDir);
+
+  // Copy monochrome notification icon, adaptive launcher XMLs, vector splash.xml, & ReFourX widget drawables
+  const drawableDstDir = path.join(androidResDir, 'drawable');
   fs.mkdirSync(drawableDstDir, { recursive: true });
   for (const drawableFile of [
     'ic_stat_takt.xml',
     'ic_launcher_foreground.xml',
     'ic_launcher_background.xml',
     'ic_launcher_monochrome.xml',
+    'splash.xml',
     ...WIDGET_DRAWABLE_FILES,
   ]) {
     fs.copyFileSync(
@@ -905,6 +1052,13 @@ function runPatch() {
       path.join(drawableDstDir, drawableFile)
     );
   }
+
+  // Write/overwrite Android 8+ adaptive launcher icons (ic_launcher.xml & ic_launcher_round.xml)
+  const mipmapAnyDpiDir = path.join(androidResDir, 'mipmap-anydpi-v26');
+  fs.mkdirSync(mipmapAnyDpiDir, { recursive: true });
+  const adaptiveIconXml = buildAdaptiveLauncherIconXml();
+  fs.writeFileSync(path.join(mipmapAnyDpiDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
+  fs.writeFileSync(path.join(mipmapAnyDpiDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
 
   const xmlDstDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'xml');
   fs.mkdirSync(xmlDstDir, { recursive: true });
@@ -946,7 +1100,7 @@ function runPatch() {
       patchStringsXmlContent(fs.readFileSync(stringsPath, 'utf8')),
       'utf8'
     );
-    const stylesPath = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'values', 'styles.xml');
+    const stylesPath = path.join(androidResDir, 'values', 'styles.xml');
     if (fs.existsSync(stylesPath)) {
       fs.writeFileSync(
         stylesPath,
@@ -954,6 +1108,15 @@ function runPatch() {
         'utf8'
       );
     }
+
+    // Write Android 12+ (API 31+) SplashScreen theme using Sculptural Folded-Ribbon X
+    const valuesV31Dir = path.join(androidResDir, 'values-v31');
+    fs.mkdirSync(valuesV31Dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(valuesV31Dir, 'styles.xml'),
+      buildAndroid12SplashStylesXml(),
+      'utf8'
+    );
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

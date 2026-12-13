@@ -4,7 +4,7 @@ export type ResolvedIntroMode = 'full' | 'short' | 'reduced' | 'off';
 
 export type IntroTimelinePhase = 'x-land' | 'refourx-reveal' | 'hold' | 'done';
 
-export const INTRO_VERSION_STORAGE_KEY = 'refourx_intro_last_version_v13';
+export const INTRO_VERSION_STORAGE_KEY = 'refourx_intro_last_version_v13_ribbon';
 export const LEGACY_INTRO_VERSION_STORAGE_KEY = 'takt_intro_last_version_v1';
 export const INTRO_SKIP_UNLOCK_MS = 250;
 export const INTRO_FAILSAFE_BUFFER_MS = 250;

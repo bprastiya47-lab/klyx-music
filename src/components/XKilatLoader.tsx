@@ -1,5 +1,5 @@
 import React from 'react';
-import { KLYX_ACCENT_HEX, KLYX_WHITE_HEX } from './KlyxLogo';
+import { ReFourXMark } from './KlyxLogo';
 
 export type XKilatLoaderVariant = 'fullscreen' | 'overlay' | 'inline' | 'mini';
 
@@ -11,16 +11,16 @@ export interface XKilatLoaderProps {
 }
 
 const DEFAULT_SIZES: Record<XKilatLoaderVariant, number> = {
-  fullscreen: 44,
-  overlay: 36,
-  inline: 28,
-  mini: 16,
+  fullscreen: 52,
+  overlay: 40,
+  inline: 32,
+  mini: 18,
 };
 
 /**
- * Universal GPU-accelerated KLYX "X Kilat" Loader:
- * Two-tone KLYX X glyph (#B8F21D + #FFFFFF) with high-velocity diagonal light sweep
- * (`x-kilat-sweep`) and subtle scale pulse (0.94 -> 1.04), using transform/opacity only.
+ * Universal GPU-accelerated ReFourX Sculptural Folded-Ribbon X Loader:
+ * Uses the canonical ReFourXMark (without tile) paired with a high-velocity diagonal light sweep
+ * (`x-kilat-sweep`) and subtle scale pulse over matte obsidian (#0B0F0C).
  */
 export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
   variant = 'inline',
@@ -28,31 +28,22 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
   size,
   className = '',
 }) => {
-  const height = size ?? DEFAULT_SIZES[variant];
-  const width = Math.max(12, Math.round((height / 48) * 52));
+  const emblemSize = Math.max(14, size ?? DEFAULT_SIZES[variant]);
 
   const glyph = (
     <span
+      data-brand-concept="sculptural-folded-ribbon-x"
       className="relative inline-flex items-center justify-center overflow-hidden x-kilat-pulse shrink-0"
-      style={{ width, height }}
+      style={{ width: emblemSize, height: emblemSize }}
       aria-hidden="true"
     >
-      <svg
-        width={width}
-        height={height}
-        viewBox="0 0 52 48"
-        fill="none"
-        className="block shrink-0"
-      >
-        <polygon points="4,40 14.5,40 48,8 37.5,8" fill={KLYX_WHITE_HEX} />
-        <polygon points="4,8 14.5,8 48,40 37.5,40" fill={KLYX_ACCENT_HEX} />
-      </svg>
+      <ReFourXMark size={emblemSize} withTile={false} className="block shrink-0" />
       {/* High-velocity diagonal light sweep (GPU transform only) */}
       <span
         className="pointer-events-none absolute inset-y-[-30%] w-[55%] x-kilat-sweep"
         style={{
           background:
-            'linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.75) 50%, transparent 100%)',
+            'linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.68) 50%, transparent 100%)',
         }}
       />
     </span>
@@ -77,7 +68,7 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
         role="status"
         aria-live="polite"
         aria-label={label || 'Memuat ReFourX'}
-        className={`fixed inset-0 z-[110] bg-[#060606] text-white flex flex-col items-center justify-center gap-3.5 select-none ${className}`}
+        className={`fixed inset-0 z-[110] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center gap-3.5 select-none ${className}`}
       >
         {glyph}
         {label ? <p className="text-xs font-mono text-white/60 tracking-wide">{label}</p> : null}
@@ -91,7 +82,7 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
         role="status"
         aria-live="polite"
         aria-label={label || 'Memuat'}
-        className={`absolute inset-0 z-20 bg-[#060606]/70 backdrop-blur-md flex flex-col items-center justify-center gap-3 select-none ${className}`}
+        className={`absolute inset-0 z-20 bg-[#0B0F0C]/75 backdrop-blur-md flex flex-col items-center justify-center gap-3 select-none ${className}`}
       >
         {glyph}
         {label ? <p className="text-xs font-mono text-white/70">{label}</p> : null}

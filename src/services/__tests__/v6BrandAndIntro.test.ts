@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
@@ -100,6 +101,7 @@ describe('ReFourX Brand, Multi-Scheme OAuth, Electron Continuity & Assets', () =
       'native/android/res/drawable/ic_launcher_foreground.xml',
       'native/android/res/drawable/ic_launcher_background.xml',
       'native/android/res/drawable/ic_launcher_monochrome.xml',
+      'native/android/res/drawable/splash.xml',
     ];
     for (const rel of requiredFiles) {
       const full = path.join(root, rel);
@@ -194,5 +196,103 @@ describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
     expect(computeIntroPhase(250, 'reduced')).toBe('hold');
     expect(computeIntroPhase(520, 'reduced')).toBe('done');
     expect(computeIntroPhase(0, 'off')).toBe('done');
+  });
+
+  it('keeps the full Web & Android v13 Sculptural Folded-Ribbon X splash chain synced without legacy flash', async () => {
+    const root = path.resolve(__dirname, '../../..');
+
+    // 1. Pre-hydration HTML boot splash matches Frame 0 (132x132, viewBox 0 0 240 240, Folded-Ribbon X)
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('id="refourx-boot-splash"');
+    expect(indexHtml).toContain('width="132"');
+    expect(indexHtml).toContain('height="132"');
+    expect(indexHtml).toContain('viewBox="0 0 240 240"');
+    expect(indexHtml).toContain('data-brand-concept="sculptural-folded-ribbon-x"');
+    expect(indexHtml).toContain('#C4F135');
+    expect(indexHtml).toContain('#0B0F0C');
+    expect(indexHtml).not.toContain('viewBox="0 0 46 48"');
+
+    // 2. XKilatLoader uses canonical ReFourXMark (withTile={false}) + light sweep on #0B0F0C
+    const xKilatLoader = fs.readFileSync(path.join(root, 'src/components/XKilatLoader.tsx'), 'utf8');
+    expect(xKilatLoader).toContain('ReFourXMark');
+    expect(xKilatLoader).toContain('withTile={false}');
+    expect(xKilatLoader).toContain('x-kilat-sweep');
+    expect(xKilatLoader).toContain('#0B0F0C');
+    expect(xKilatLoader).not.toContain('viewBox="0 0 52 48"');
+
+    // 3. App.tsx triggers cold-launch intro (firstVisitOnly: false) & Settings exposes all 3 modes
+    const appTsx = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+    expect(appTsx).toContain('firstVisitOnly: false');
+    const appearanceTab = fs.readFileSync(
+      path.join(root, 'src/components/settings/AppearancePrivacyTab.tsx'),
+      'utf8'
+    );
+    expect(appearanceTab).toContain('Penuh 2.4d');
+    expect(appearanceTab).toContain('Cepat 1.35d');
+    expect(appearanceTab).toContain('Mati');
+    expect(appearanceTab).toContain('Putar Ulang Intro');
+
+    // 4. Native Android vector splash.xml
+    const splashXml = fs.readFileSync(
+      path.join(root, 'native/android/res/drawable/splash.xml'),
+      'utf8'
+    );
+    expect(splashXml).toContain('<layer-list');
+    expect(splashXml).toContain('#0B0F0C');
+    expect(splashXml).toContain('160dp');
+    expect(splashXml).toContain('@drawable/ic_launcher_foreground');
+
+    // 5. patch-android.mjs helpers (styles.xml, values-v31/styles.xml, adaptive icons, splash.png cleanup)
+    const patchAndroid = (await import('../../../scripts/patch-android.mjs')) as {
+      patchStylesXmlContent: (content: string) => string;
+      buildAndroid12SplashStylesXml: () => string;
+      buildAdaptiveLauncherIconXml: () => string;
+      removeDefaultCapacitorSplashPngs: (resDir: string) => number;
+    };
+
+    const sampleStyles = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+    <item name="colorPrimary">#3F51B5</item>
+  </style>
+  <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+    <item name="android:background">@drawable/splash</item>
+  </style>
+</resources>`;
+    const patchedOnce = patchAndroid.patchStylesXmlContent(sampleStyles);
+    const patchedTwice = patchAndroid.patchStylesXmlContent(patchedOnce);
+    expect(patchedOnce).toContain('#0B0F0C');
+    expect(patchedOnce).toContain('@drawable/splash');
+    expect(patchedTwice).toBe(patchedOnce);
+
+    const v31Styles = patchAndroid.buildAndroid12SplashStylesXml();
+    expect(v31Styles).toContain('android:windowSplashScreenBackground');
+    expect(v31Styles).toContain('#0B0F0C');
+    expect(v31Styles).toContain('android:windowSplashScreenAnimatedIcon');
+    expect(v31Styles).toContain('@drawable/ic_launcher_foreground');
+
+    const adaptiveXml = patchAndroid.buildAdaptiveLauncherIconXml();
+    expect(adaptiveXml).toContain('@drawable/ic_launcher_background');
+    expect(adaptiveXml).toContain('@drawable/ic_launcher_foreground');
+    expect(adaptiveXml).toContain('@drawable/ic_launcher_monochrome');
+
+    const tmpRes = fs.mkdtempSync(path.join(os.tmpdir(), 'rfx-android-res-'));
+    try {
+      const drawableDir = path.join(tmpRes, 'drawable');
+      const portHdpiDir = path.join(tmpRes, 'drawable-port-hdpi');
+      fs.mkdirSync(drawableDir, { recursive: true });
+      fs.mkdirSync(portHdpiDir, { recursive: true });
+      fs.writeFileSync(path.join(drawableDir, 'splash.xml'), splashXml, 'utf8');
+      fs.writeFileSync(path.join(drawableDir, 'splash.png'), 'fake-png');
+      fs.writeFileSync(path.join(portHdpiDir, 'splash.png'), 'fake-png');
+
+      const removed = patchAndroid.removeDefaultCapacitorSplashPngs(tmpRes);
+      expect(removed).toBe(2);
+      expect(fs.existsSync(path.join(drawableDir, 'splash.png'))).toBe(false);
+      expect(fs.existsSync(path.join(portHdpiDir, 'splash.png'))).toBe(false);
+      expect(fs.existsSync(path.join(drawableDir, 'splash.xml'))).toBe(true);
+    } finally {
+      fs.rmSync(tmpRes, { recursive: true, force: true });
+    }
   });
 });

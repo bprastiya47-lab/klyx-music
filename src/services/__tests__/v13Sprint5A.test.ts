@@ -451,6 +451,12 @@ describe('ReFourX v13 Sprint 5A — Backend API, Stream Resolver & Multi-Source 
               { status: 200, headers: { 'content-type': 'application/json' } }
             );
           }
+          if (url.startsWith('https://itunes.apple.com/')) {
+            return new Response(JSON.stringify({ results: [] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
           return realFetch(input, init);
         })
       );

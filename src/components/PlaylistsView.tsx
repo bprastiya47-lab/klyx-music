@@ -29,7 +29,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { generateSmartPlaylists } from '../services/metadataEnricher';
+import { extractPrimaryArtistName, generateSmartPlaylists } from '../services/metadataEnricher';
 import {
   canStartOfflineDownload,
   estimatePlaylistDownloadBytes,
@@ -122,6 +122,7 @@ interface PlaylistsViewProps {
   showCreateModal: boolean;
   onSetShowCreateModal: (open: boolean) => void;
   onRestoreTrashedPlaylist?: (playlist: CustomPlaylist) => void;
+  onOpenArtist?: (artistName: string) => void;
 }
 
 export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
@@ -154,6 +155,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   showCreateModal,
   onSetShowCreateModal,
   onRestoreTrashedPlaylist,
+  onOpenArtist,
 }) => {
   const [trashedEntries, setTrashedEntries] = useState<TrashedPlaylistEntry[]>(() =>
     loadTrashedPlaylists()
@@ -1103,19 +1105,36 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       >
                         {track.title}
                       </p>
-                      <p className="text-[12px] text-[#A1A1AA] truncate">
-                        {track.artist}
-                        {track.duration > 0 ? ` · ${formatDuration(track.duration)}` : ''}
-                        {isResolvingThis
-                          ? ' · Mencocokkan sumber...'
-                          : importStatus === 'pending'
-                            ? ' · Ketuk untuk cocokan'
-                            : importStatus === 'review'
-                              ? ' · Perlu tinjau'
-                              : importStatus === 'unmatched'
-                                ? ' · Tidak ditemukan'
-                                : ''}
-                      </p>
+                      <div className="flex items-center gap-1 text-[12px] text-[#A1A1AA] min-w-0">
+                        {onOpenArtist ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerHaptic(6);
+                              onOpenArtist(extractPrimaryArtistName(track.artist));
+                            }}
+                            title={`Buka profil artis ${extractPrimaryArtistName(track.artist)}`}
+                            className="hover:text-[#C4F135] hover:underline truncate text-left cursor-pointer transition-colors"
+                          >
+                            {track.artist}
+                          </button>
+                        ) : (
+                          <span className="truncate">{track.artist}</span>
+                        )}
+                        <span className="shrink-0">
+                          {track.duration > 0 ? ` · ${formatDuration(track.duration)}` : ''}
+                          {isResolvingThis
+                            ? ' · Mencocokkan sumber...'
+                            : importStatus === 'pending'
+                              ? ' · Ketuk untuk cocokan'
+                              : importStatus === 'review'
+                                ? ' · Perlu tinjau'
+                                : importStatus === 'unmatched'
+                                  ? ' · Tidak ditemukan'
+                                  : ''}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>

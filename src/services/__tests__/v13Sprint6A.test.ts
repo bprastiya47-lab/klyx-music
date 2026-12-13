@@ -121,7 +121,7 @@ describe('ReFourX v13 Patch 1 — Vertical Cinematic Splash Intro & Acoustic Chi
     expect(INTRO_DURATION_MS.short).toBe(1350);
     expect(INTRO_DURATION_MS.full).toBe(2400);
     expect(INTRO_DURATION_MS.reduced).toBe(500);
-    expect(INTRO_VERSION_STORAGE_KEY).toBe('refourx_intro_last_version_v13');
+    expect(INTRO_VERSION_STORAGE_KEY).toBe('refourx_intro_last_version_v13_ribbon');
     expect(LEGACY_INTRO_VERSION_STORAGE_KEY).toBe('takt_intro_last_version_v1');
 
     // Verify legacy storage migration fallback when localStorage is available
@@ -147,7 +147,7 @@ describe('ReFourX v13 Patch 1 — Vertical Cinematic Splash Intro & Acoustic Chi
       })
     ).toBe('short');
 
-    // Subsequent launch on same version auto-disables intro
+    // Subsequent launch on same version auto-disables intro when firstVisitOnly is true
     expect(
       resolveStartupIntroMode({
         preference: 'short',
@@ -157,6 +157,17 @@ describe('ReFourX v13 Patch 1 — Vertical Cinematic Splash Intro & Acoustic Chi
         firstVisitOnly: true,
       })
     ).toBe('off');
+
+    // Repeat cold launch plays short (1350ms) when firstVisitOnly is false (default app launch behavior)
+    expect(
+      resolveStartupIntroMode({
+        preference: 'full',
+        lastSeenVersion: '13.0.1',
+        currentVersion: '13.0.1',
+        reducedMotion: false,
+        firstVisitOnly: false,
+      })
+    ).toBe('short');
 
     // Manual replay from Settings ("Putar Ulang Intro") plays cinematic full mode (2400ms)
     expect(

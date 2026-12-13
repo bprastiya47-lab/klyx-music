@@ -39,6 +39,24 @@ if (isNativeCapacitor || isElectronDesktop) {
       (window.location.protocol === 'http:' && window.location.hostname === 'localhost'));
 
   if (canRegisterSw) {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      let controllerReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (controllerReloaded) return;
+        controllerReloaded = true;
+        const RELOAD_GUARD_KEY = 'refourx_sw_controller_reloaded_v1';
+        try {
+          if (window.sessionStorage.getItem(RELOAD_GUARD_KEY) === '1') return;
+          window.sessionStorage.setItem(RELOAD_GUARD_KEY, '1');
+        } catch {
+          // Ignore sessionStorage restrictions in private contexts
+        }
+        void cleanupLegacyCachesOnStartup().finally(() => {
+          window.location.reload();
+        });
+      });
+    }
+
     const updateSW = registerSW({
       immediate: true,
       onRegisteredSW(_swUrl, registration) {

@@ -63,6 +63,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     onSelectTab(tab);
   };
 
+  const handleSelectSlotByDrag = (slotIndex: number) => {
+    if (slotIndex === 0) {
+      handleSelect('home');
+    } else if (slotIndex === 1) {
+      handleSelect('search');
+    } else if (slotIndex === 3) {
+      handleSelect('playlists');
+    } else if (slotIndex === 4) {
+      triggerHaptic(6);
+      setFeaturesOpen(true);
+    }
+  };
+
   const isFeatureTabActive = activeTab === 'social' || activeTab === 'offline';
   const activeSlotIndex =
     featuresOpen || isFeatureTabActive
@@ -85,10 +98,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <LiquidGlassSurface
           batterySaver={batterySaver}
           extraDataSaver={extraDataSaver}
-          bubbleSize={88}
           activeSlotIndex={activeSlotIndex}
           slotCount={5}
-          className="pointer-events-auto h-[62px] px-1.5 rounded-full shadow-[0_14px_40px_rgba(0,0,0,0.65)] grid grid-cols-5 items-center"
+          onSelectSlotByDrag={handleSelectSlotByDrag}
+          className="pointer-events-auto relative h-[62px] p-1.5 rounded-full shadow-[0_14px_40px_rgba(0,0,0,0.65)] grid grid-cols-5 items-center"
         >
           {/* Slot 1: Beranda */}
           <button
@@ -119,7 +132,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </button>
 
           {/* Slot 3: Center Elevated Listen Hero Action (Full-App Celebration Theme aware) */}
-          <div className="relative z-10 flex flex-col items-center justify-center">
+          <div className="relative z-20 flex flex-col items-center justify-center">
             <button
               type="button"
               onClick={() => {

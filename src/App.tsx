@@ -258,8 +258,12 @@ import {
   isSourceStatusRoute,
   shouldShowWhatsNew,
 } from './utils/demoAndRelease';
+import { extractPrimaryArtistName } from './services/metadataEnricher';
 
 // Perceptual performance: code-split primary secondary views (modals live in AppModalRegistry)
+const ArtistProfileView = lazy(() =>
+  import('./components/ArtistProfileView').then((m) => ({ default: m.ArtistProfileView }))
+);
 const OfflineDeckView = lazy(() =>
   import('./components/OfflineDeckView').then((m) => ({ default: m.OfflineDeckView }))
 );
@@ -327,18 +331,18 @@ export default function App() {
     });
   }, []);
 
-  // KLYX v6 3-mode Intro (full 3s / short 1.2s / reduced 0.6s / off 0s)
+  // ReFourX v13 Sculptural Folded-Ribbon X Intro (full 2.4s / short 1.35s / reduced 0.5s / off 0s)
   const [introModeResolved, setIntroModeResolved] = useState<ResolvedIntroMode>(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return resolveStartupIntroMode({
-      preference: loadAppPreferences().introMode ?? 'short',
+      preference: loadAppPreferences().introMode ?? 'full',
       lastSeenVersion: loadLastIntroVersion(),
       currentVersion: APP_VERSION,
       reducedMotion: prefersReduced,
-      firstVisitOnly: true,
+      firstVisitOnly: false,
     });
   });
   const [showSplash, setShowSplash] = useState<boolean>(() => introModeResolved !== 'off');
@@ -390,6 +394,19 @@ export default function App() {
     settingsFocusSection,
     setSettingsFocusSection,
   } = useAppNavigation();
+
+  const handleOpenArtist = useCallback(
+    (name: string) => {
+      const clean = extractPrimaryArtistName(name);
+      if (!clean) return;
+      setIslandExpanded(false);
+      setSelectedArtistName(clean);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [setIslandExpanded, setSelectedArtistName]
+  );
 
   const demoShowcaseMode = useMemo(() => isDemoShowcaseMode(), []);
   const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
@@ -542,6 +559,8 @@ export default function App() {
   );
   const [dockLyricsFullscreenOpen, setDockLyricsFullscreenOpen] = useState(false);
   const [activeTopCategory, setActiveTopCategory] = useState<TopBarCategory>('all');
+  const [searchLyricMode, setSearchLyricMode] = useState(false);
+  const [lyricSubmitNonce, setLyricSubmitNonce] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchFilterMode, setSearchFilterMode] = useState<SearchFilterMode>('all');
@@ -3987,7 +4006,7 @@ export default function App() {
       )}
 
       {entryView === 'splash_skeleton' ? (
-        <div className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center">
+        <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
           {!showSplash && (
             <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
           )}
@@ -4025,28 +4044,40 @@ export default function App() {
       <FloatingTopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
+          setSelectedArtistName(null);
           setActiveTab(tab);
           if (tab !== 'playlists') setSelectedPlaylistId(null);
         }}
         searchInput={searchInput}
-        onQuickSearchFocus={() => setActiveTab('search')}
+        onQuickSearchFocus={() => {
+          setSelectedArtistName(null);
+          setActiveTab('search');
+        }}
         onQuickSearchChange={(val) => {
+          setSelectedArtistName(null);
           setSearchInput(val);
+          if (activeTab !== 'search') setActiveTab('search');
+        }}
+        onSubmitSearch={() => {
+          setSelectedArtistName(null);
+          if (activeTab !== 'search') setActiveTab('search');
+          if (searchLyricMode) {
+            setLyricSubmitNonce((n) => n + 1);
+          }
+        }}
+        lyricMode={searchLyricMode}
+        onToggleLyricMode={() => {
+          setSelectedArtistName(null);
+          setSearchLyricMode((v) => !v);
           if (activeTab !== 'search') setActiveTab('search');
         }}
         activeCategory={activeTopCategory}
         onSelectCategory={(cat) => {
+          setSelectedArtistName(null);
           setActiveTopCategory(cat);
-          if (cat === 'podcast') {
-            setSearchInput('npr tiny desk concert');
+          if (cat === 'indie' || cat === 'podcast' || cat === 'radio') {
             setActiveTab('search');
-          } else if (cat === 'radio') {
-            setSearchInput('lofi hip hop radio 24/7');
-            setActiveTab('search');
-          } else if (cat === 'music' || cat === 'all') {
-            if (activeTab === 'search' && (searchInput === 'npr tiny desk concert' || searchInput === 'lofi hip hop radio 24/7')) {
-              setSearchInput('');
-            }
+          } else if (activeTab !== 'search' && activeTab !== 'home') {
             setActiveTab('home');
           }
         }}
@@ -4068,7 +4099,10 @@ export default function App() {
         onOpenProfile={() => setProfileOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        onOpenSocial={() => setActiveTab('social')}
+        onOpenSocial={() => {
+          setSelectedArtistName(null);
+          setActiveTab('social');
+        }}
         onOpenStudio={() => setStudioOpen(true)}
         onOpenCam={() => setCamOpen(true)}
         onOpenDriving={() => setDrivingOpen(true)}
@@ -4224,12 +4258,53 @@ export default function App() {
         >
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeTab}
+              key={selectedArtistName ? `artist:${selectedArtistName}` : activeTab}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             >
+              {selectedArtistName ? (
+                <ErrorBoundary
+                  variant="modal"
+                  featureName="Profil Artis"
+                  onClose={() => setSelectedArtistName(null)}
+                >
+                  <Suspense
+                    fallback={<XKilatLoader variant="inline" label="Memuat Profil Artis..." />}
+                  >
+                    <ArtistProfileView
+                      artistName={selectedArtistName}
+                      localCatalog={[
+                        ...recentlyPlayed,
+                        ...playlists.flatMap((pl) => pl.tracks),
+                        ...shelves.flatMap((sh) => sh.tracks),
+                      ]}
+                      currentTrack={player.currentTrack}
+                      isPlaying={player.isPlaying}
+                      likedIds={likedIds}
+                      offlineIds={offlineIds}
+                      downloads={downloads}
+                      onClose={() => setSelectedArtistName(null)}
+                      onPlayTrack={(t, list) => {
+                        void player.playTrack(t, list);
+                      }}
+                      onTogglePlayPause={player.togglePlayPause}
+                      onToggleLike={handleToggleLike}
+                      onDownloadTrack={(t) => handleDownloadTrack(t)}
+                      onSelectArtist={handleOpenArtist}
+                      onSearchAlbum={(q) => {
+                        setSelectedArtistName(null);
+                        setSearchInput(q);
+                        setDebouncedQuery(q);
+                        setActiveTab('search');
+                      }}
+                      onToast={showToast}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              ) : (
+                <>
               {activeTab === 'home' && (
                 <HomeView
                   shelves={shelves}
@@ -4280,6 +4355,7 @@ export default function App() {
                   }}
                   activeFestival={activeFestival}
                   onOpenBirthdayCard={() => setBirthdayOpen(true)}
+                  onOpenArtist={handleOpenArtist}
                 />
               )}
 
@@ -4330,7 +4406,12 @@ export default function App() {
                   onDownloadTrack={(t) => handleDownloadTrack(t)}
                   onOpenContextMenu={setContextTrack}
                   onQuickExploreMood={handleQuickExploreMood}
-                  onOpenArtist={setSelectedArtistName}
+                  onOpenArtist={handleOpenArtist}
+                  sourceTab={activeTopCategory}
+                  onSourceTabChange={setActiveTopCategory}
+                  lyricMode={searchLyricMode}
+                  onLyricModeChange={setSearchLyricMode}
+                  lyricSearchNonce={lyricSubmitNonce}
                 />
               )}
 
@@ -4374,6 +4455,7 @@ export default function App() {
                     showCreateModal={showCreatePlaylistModal}
                     onSetShowCreateModal={setShowCreatePlaylistModal}
                     onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
+                    onOpenArtist={handleOpenArtist}
                   />
                 </Suspense>
               )}
@@ -4447,6 +4529,8 @@ export default function App() {
                   />
                 </Suspense>
               )}
+                </>
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
@@ -4494,8 +4578,9 @@ export default function App() {
           setActiveTab('social');
         }}
         onOpenDriving={() => setDrivingOpen(true)}
-        onOpenArtist={setSelectedArtistName}
+        onOpenArtist={handleOpenArtist}
         onBlockTrack={handleBlockTrack}
+        sidebarCollapsed={sidebarCollapsed}
         rightDockOpen={desktopRightDockOpen}
         onToggleRightDock={() => {
           setDesktopRightDockOpen((prev) => {
@@ -4558,6 +4643,7 @@ export default function App() {
       <MobileBottomNav
         activeTab={activeTab}
         onSelectTab={(tab) => {
+          setSelectedArtistName(null);
           setActiveTab(tab);
           if (tab !== 'playlists') setSelectedPlaylistId(null);
         }}
@@ -4808,8 +4894,6 @@ export default function App() {
         onCloseTimeCapsule={() => setTimeCapsuleOpen(false)}
         soundcheckOpen={soundcheckOpen}
         onCloseSoundcheck={() => setSoundcheckOpen(false)}
-        selectedArtistName={selectedArtistName}
-        onSelectArtistName={setSelectedArtistName}
         commandPaletteOpen={commandPaletteOpen}
         onCloseCommandPalette={() => setCommandPaletteOpen(false)}
         commandActions={commandActions}
@@ -4854,8 +4938,12 @@ export default function App() {
         onOpenWhatsNew={() => setWhatsNewOpen(true)}
         onOpenSourceStatus={() => setSourceStatusOpen(true)}
         onSetPendingDmMomentText={setPendingDmMomentText}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tab) => {
+          setSelectedArtistName(null);
+          setActiveTab(tab);
+        }}
         onSearchCatalog={(q) => {
+          setSelectedArtistName(null);
           setSearchInput(q);
           setDebouncedQuery(q);
           setActiveTab('search');
