@@ -225,12 +225,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     for (AudioDeviceInfo dev : inputs) {
                         int type = dev.getType();
                         if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                            || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                            || (Build.VERSION.SDK_INT >= 31 && type == AudioDeviceInfo.TYPE_BLE_HEADSET)
                             || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
                             return "bluetooth_tws";
                         }
                         if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                            || type == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                            || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && type == AudioDeviceInfo.TYPE_USB_HEADSET)) {
                             hasWired = true;
                         }
                     }
@@ -362,7 +362,9 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             IntentFilter powerFilter = new IntentFilter();
             powerFilter.addAction(Intent.ACTION_BATTERY_CHANGED);
             powerFilter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
-            Intent stickyBattery = registerReceiver(batteryAndPowerSaveReceiver, powerFilter);
+            Intent stickyBattery = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? registerReceiver(batteryAndPowerSaveReceiver, powerFilter, Context.RECEIVER_NOT_EXPORTED)
+                : registerReceiver(batteryAndPowerSaveReceiver, powerFilter);
             batteryReceiverRegistered = true;
             evaluateBatteryAndPowerSaveState(stickyBattery);
         } catch (Throwable t) {

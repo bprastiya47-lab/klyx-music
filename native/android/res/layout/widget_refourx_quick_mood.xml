@@ -13,8 +13,8 @@
         android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="2dp"
-        android:paddingRight="2dp">
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp">
 
         <TextView
             android:layout_width="0dp"
@@ -46,7 +46,7 @@
             android:id="@+id/widget_mood_favorites"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginRight="4dp"
+            android:layout_marginEnd="4dp"
             android:layout_marginBottom="4dp"
             android:layout_weight="1"
             android:background="@drawable/refourx_widget_tile_bg"
@@ -76,7 +76,7 @@
             android:id="@+id/widget_mood_santai"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginLeft="4dp"
+            android:layout_marginStart="4dp"
             android:layout_marginBottom="4dp"
             android:layout_weight="1"
             android:background="@drawable/refourx_widget_tile_bg"
@@ -114,7 +114,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginTop="4dp"
-            android:layout_marginRight="4dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:background="@drawable/refourx_widget_tile_bg"
             android:gravity="center"
@@ -143,7 +143,7 @@
             android:id="@+id/widget_mood_summon_x"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginLeft="4dp"
+            android:layout_marginStart="4dp"
             android:layout_marginTop="4dp"
             android:layout_weight="1"
             android:background="@drawable/refourx_widget_mic_x_bg"

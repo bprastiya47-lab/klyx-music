@@ -319,6 +319,7 @@ export function patchManifestContent(content) {
   appTag = enforceAttr(appTag, 'android:usesCleartextTraffic', 'false');
   appTag = enforceAttr(appTag, 'android:networkSecurityConfig', '@xml/network_security_config');
   appTag = enforceAttr(appTag, 'android:dataExtractionRules', '@xml/data_extraction_rules');
+  appTag = enforceAttr(appTag, 'tools:targetApi', 's');
   next = next.replace(appTagMatch[0], appTag);
 
   if (!next.includes(TAKT_SERVICE_MARKER)) {
@@ -399,7 +400,8 @@ export function patchManifestContent(content) {
             android:exported="true"
             android:icon="@drawable/ic_stat_takt"
             android:label="ReFourX"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:targetApi="n">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -551,6 +553,7 @@ export function patchManifestContent(content) {
   if (mainActivityTagMatch) {
     let actTag = mainActivityTagMatch[0];
     actTag = enforceAttr(actTag, 'android:supportsPictureInPicture', 'true');
+    actTag = enforceAttr(actTag, 'tools:targetApi', 'n');
     next = next.replace(mainActivityTagMatch[0], actTag);
   }
 

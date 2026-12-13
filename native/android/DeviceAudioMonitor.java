@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 
 /**
  * Monitors active Android audio output devices via AudioDeviceCallback (API 23+).
@@ -145,7 +146,7 @@ public final class DeviceAudioMonitor {
                 if (dev == null) continue;
                 int t = dev.getType();
                 if (t == AudioDeviceInfo.TYPE_USB_DEVICE
-                    || t == AudioDeviceInfo.TYPE_USB_HEADSET
+                    || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && t == AudioDeviceInfo.TYPE_USB_HEADSET)
                     || t == AudioDeviceInfo.TYPE_USB_ACCESSORY) {
                     usbDevice = dev;
                 } else if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET
@@ -155,7 +156,7 @@ public final class DeviceAudioMonitor {
                     || t == AudioDeviceInfo.TYPE_LINE_DIGITAL) {
                     wiredDevice = dev;
                 } else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                    || t == AudioDeviceInfo.TYPE_HEARING_AID
+                    || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && t == AudioDeviceInfo.TYPE_HEARING_AID)
                     || (Build.VERSION.SDK_INT >= 31 && (t == AudioDeviceInfo.TYPE_BLE_HEADSET
                         || t == AudioDeviceInfo.TYPE_BLE_SPEAKER))
                     || (Build.VERSION.SDK_INT >= 33 && t == AudioDeviceInfo.TYPE_BLE_BROADCAST)) {
@@ -210,6 +211,7 @@ public final class DeviceAudioMonitor {
         return new OutputDeviceSnapshot(TYPE_SPEAKER, "Speaker Perangkat", false, false, 48000);
     }
 
+    @RequiresApi(api = Build.VERSION_CODES.M)
     private static String safeProductName(AudioDeviceInfo info, String fallback) {
         try {
             CharSequence name = info.getProductName();
@@ -221,6 +223,7 @@ public final class DeviceAudioMonitor {
         return fallback;
     }
 
+    @RequiresApi(api = Build.VERSION_CODES.M)
     private static int extractMaxSampleRate(AudioDeviceInfo info) {
         int max = 48000;
         try {

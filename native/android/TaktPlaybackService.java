@@ -634,11 +634,15 @@ public class TaktPlaybackService extends MediaSessionService {
 
         Intent launchIntent = new Intent(this, MainActivity.class);
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int sessionActivityFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            sessionActivityFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
         PendingIntent sessionActivity = PendingIntent.getActivity(
             this,
             0,
             launchIntent,
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+            sessionActivityFlags
         );
 
         mediaSession = new MediaSession.Builder(this, player)
@@ -1041,7 +1045,9 @@ public class TaktPlaybackService extends MediaSessionService {
                 }
             }
             ReFourXFloatingIslandService.syncPlaybackStateIfRunning(this, title, artist, playing, "#C4F135");
-            ReFourXQuickTileService.requestTileSync(this);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                ReFourXQuickTileService.requestTileSync(this);
+            }
             broadcastLockscreenLyricsUpdate();
         } catch (Throwable ignored) {}
     }
