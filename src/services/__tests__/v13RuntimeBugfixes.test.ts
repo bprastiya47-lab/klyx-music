@@ -150,4 +150,16 @@ describe('ReFourX v13 — 6 Cross-Platform Runtime Bugfixes', () => {
     expect(BRAND.socialLinks.tiktok.handle).toBe('@ohternyataohternyata');
     expect(BRAND.socialLinks.tiktok.url).toBe('https://www.tiktok.com/@ohternyataohternyata');
   });
+
+  it('7. guards CI installers: ReFourXQuickTileService uses WidgetState and package.json uses electron-builder v26 linux.desktop.entry', () => {
+    const tileSrc = readFile('native/android/ReFourXQuickTileService.java');
+    expect(tileSrc).toContain('TaktPlaybackStore.WidgetState meta = TaktPlaybackStore.loadWidgetState(this);');
+    expect(tileSrc).not.toContain('JSONObject meta = TaktPlaybackStore.loadWidgetState');
+
+    const pkg = JSON.parse(readFile('package.json')) as {
+      build?: { linux?: { desktop?: { entry?: Record<string, string>; Name?: string } } };
+    };
+    expect(pkg.build?.linux?.desktop?.entry?.Name).toBe('ReFourX Music');
+    expect(pkg.build?.linux?.desktop?.Name).toBeUndefined();
+  });
 });

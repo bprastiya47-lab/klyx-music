@@ -115,9 +115,11 @@
       "maintainer": "OHTERNYATAPEDIA <support@ohternyatapedia.my.id>",
       "icon": "public/pwa-512x512.png",
       "desktop": {
-        "Name": "ReFourX Music",
-        "Comment": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
-        "Categories": "AudioVideo;Audio;Player;"
+        "entry": {
+          "Name": "ReFourX Music",
+          "Comment": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
+          "Categories": "AudioVideo;Audio;Player;"
+        }
       },
       "artifactName": "ReFourX-${version}-${arch}.${ext}"
     }

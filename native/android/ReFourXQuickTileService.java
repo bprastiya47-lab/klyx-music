@@ -9,7 +9,6 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import androidx.annotation.RequiresApi;
-import org.json.JSONObject;
 
 /**
  * Android Quick Settings Tile (API 24+) for one-tap Play/Pause control from the system shade.
@@ -66,10 +65,10 @@ public class ReFourXQuickTileService extends TileService {
         try {
             TaktPlaybackService svc = TaktPlaybackService.instance;
             boolean isPlaying = svc != null && svc.isCurrentlyPlaying();
-            JSONObject meta = TaktPlaybackStore.loadWidgetState(this);
-            String title = meta != null ? meta.optString("title", "ReFourX") : "ReFourX";
+            TaktPlaybackStore.WidgetState meta = TaktPlaybackStore.loadWidgetState(this);
+            String title = meta != null && meta.title != null ? meta.title : "ReFourX";
             if (!isPlaying && meta != null) {
-                isPlaying = meta.optBoolean("isPlaying", false);
+                isPlaying = meta.isPlaying;
             }
 
             tile.setState(isPlaying ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
