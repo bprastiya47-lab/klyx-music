@@ -3742,18 +3742,22 @@ export default function App() {
     });
   }, [lockscreenLyricsEnabled, androidLockscreenOverlayEnabled]);
 
-  // Event-driven sync of active synced lyric line to OS lockscreens (Web/PWA/SMTC, Android Media3, iOS MPNowPlayingInfoCenter)
+  // Event-driven sync of active synced lyric line to OS lockscreens (Web/PWA/SMTC, Android Media3, iOS MPNowPlayingInfoCenter, Linux MPRIS2)
+  const lastDesktopMprisSigRef = useRef<string>('');
   useEffect(() => {
     const activeLine = lockscreenLyricsEnabled ? widgetLyricWindow.activeLine : '';
     const prevLine = lockscreenLyricsEnabled ? widgetLyricWindow.prevLine : '';
     const nextLine = lockscreenLyricsEnabled ? widgetLyricWindow.nextLine : '';
 
-    updateMediaSessionLyricLine(
-      player.currentTrack,
-      activeLine,
-      currentTrackArtwork || null,
-      { enabled: lockscreenLyricsEnabled }
-    );
+    // Prevent duplicate Android media notifications: native Media3 owns lockscreen metadata when activeEngineKind === 'native-android'
+    if (player.activeEngineKind !== 'native-android') {
+      updateMediaSessionLyricLine(
+        player.currentTrack,
+        activeLine,
+        currentTrackArtwork || null,
+        { enabled: lockscreenLyricsEnabled }
+      );
+    }
 
     void updateLockscreenLyricNative({
       activeLine,
@@ -3768,20 +3772,86 @@ export default function App() {
       nextLine,
       enabled: lockscreenLyricsEnabled,
     });
+
+    // Event-driven Electron/Linux MPRIS2 sync via window.taktDesktop bridge
+    const desktopBridge = (
+      window as unknown as {
+        taktDesktop?: {
+          pushWidgetState?: (snapshot: Record<string, unknown>) => Promise<boolean> | void;
+        };
+      }
+    ).taktDesktop;
+    if (desktopBridge?.pushWidgetState) {
+      const cleanTrackAlbum = (player.currentTrack?.album || '').trim();
+      const fallbackAlbum =
+        cleanTrackAlbum && !/^(takt|klyx)$/i.test(cleanTrackAlbum)
+          ? cleanTrackAlbum
+          : 'ReFourX Music';
+      const desktopAlbum = lockscreenLyricsEnabled && activeLine ? `♪ ${activeLine}` : fallbackAlbum;
+      const mprisSig = [
+        currentTrackId || '',
+        currentTrackTitle,
+        currentTrackArtist,
+        desktopAlbum,
+        activeLine,
+        player.isPlaying ? '1' : '0',
+      ].join('|');
+      if (mprisSig !== lastDesktopMprisSigRef.current) {
+        lastDesktopMprisSigRef.current = mprisSig;
+        void Promise.resolve(
+          desktopBridge.pushWidgetState({
+            trackId: currentTrackId,
+            title: currentTrackTitle,
+            artist: currentTrackArtist,
+            album: desktopAlbum,
+            artworkUrl: currentTrackArtwork || null,
+            artworkThumbnailBase64: widgetThumbReady,
+            isPlaying: player.isPlaying,
+            isLiked: currentTrackLiked,
+            activeLyricLine: activeLine,
+            prevLyricLine: prevLine,
+            nextLyricLine: nextLine,
+            accentHex: widgetAccentHex,
+            auraRgb: widgetAuraRgb,
+            moodPresets: DEFAULT_WIDGET_MOODS,
+            voiceListening: widgetVoiceListening,
+            durationSec: player.duration || player.currentTrack?.duration || 0,
+            positionSec: player.currentTime || 0,
+          })
+        ).catch(() => {});
+      }
+    }
   }, [
+    currentTrackArtist,
     currentTrackArtwork,
+    currentTrackId,
+    currentTrackLiked,
+    currentTrackTitle,
     lockscreenLyricsEnabled,
+    player.activeEngineKind,
     player.currentTrack,
+    player.duration,
+    player.isPlaying,
+    widgetAccentHex,
+    widgetAuraRgb,
     widgetLyricWindow.activeLine,
     widgetLyricWindow.nextLine,
     widgetLyricWindow.prevLine,
+    widgetThumbReady,
+    widgetVoiceListening,
   ]);
 
   useEffect(() => {
+    const cleanTrackAlbum = (player.currentTrack?.album || '').trim();
+    const fallbackAlbum =
+      cleanTrackAlbum && !/^(takt|klyx)$/i.test(cleanTrackAlbum)
+        ? cleanTrackAlbum
+        : 'ReFourX Music';
     void syncWidgetSnapshotEventDriven({
       trackId: currentTrackId,
       title: currentTrackTitle,
       artist: currentTrackArtist,
+      album: lockscreenLyricsEnabled && widgetActiveLyric ? `♪ ${widgetActiveLyric}` : fallbackAlbum,
       artworkUrl: currentTrackArtwork || null,
       artworkThumbnailBase64: widgetThumbReady,
       isPlaying: player.isPlaying,
@@ -3800,6 +3870,8 @@ export default function App() {
     currentTrackId,
     currentTrackLiked,
     currentTrackTitle,
+    lockscreenLyricsEnabled,
+    player.currentTrack?.album,
     player.isPlaying,
     widgetAccentHex,
     widgetActiveLyric,
@@ -3984,6 +4056,7 @@ export default function App() {
         offlineCount={offlineTracks.length}
         sessionBytes={totalSessionBytes}
         extraDataSaver={extraDataSaver}
+        batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
         eqEnabled={player.eqEnabled}
         listenerName={userProfile?.name || preferences.listenerName}
         userAvatarUrl={userProfile?.avatarUrl}
@@ -4493,6 +4566,7 @@ export default function App() {
         language={preferences.language}
         eqEnabled={player.eqEnabled}
         extraDataSaver={extraDataSaver}
+        batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
         onOpenStudio={() => setStudioOpen(true)}
         onOpenCam={() => setCamOpen(true)}
         onOpenEq={() => setEqOpen(true)}

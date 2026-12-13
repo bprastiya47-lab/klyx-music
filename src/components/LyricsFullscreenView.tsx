@@ -695,38 +695,40 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
           </div>
         </div>
       ) : (
-        <BorderlessLyricScroller
-          lines={karaokeLines}
-          bilingualLines={bilingualLines}
-          activeLineIdx={activeLineIdx}
-          effectiveTimeSec={effectiveTimeSec}
-          fontScale={fontScale}
-          textAlign={textAlign}
-          showChords={showChords}
-          transposeSemitones={transpose}
-          capoFret={capoFret}
-          showTranslation={showTranslation}
-          showPronunciation={showPronunciation}
-          studyMode={studyMode}
-          languageLearnMode={languageLearnMode}
-          selectingForCard={selectingForCard}
-          selectedCardLineIndices={selectedCardIndices}
-          bpmAutoScroll={bpmAutoScroll}
-          bpmScrollPxPerSec={computeBpmAutoScrollPxPerSec(
-            keyBpmInfo?.bpm ?? 96,
-            Math.max(900, karaokeLines.length * 64),
-            player.duration || track.duration || 180
-          )}
-          isPlaying={player.isPlaying}
-          onSeekToLine={(lineSec) => {
-            triggerHaptic(5);
-            const seekTarget = computeSeekTimeForLyricSec(lineSec, player.lyricOffsetMs);
-            player.seekTo(seekTarget);
-          }}
-          onSelectChord={(chordName) => setActiveChordModal(chordName)}
-          onTapWord={handleTapWord}
-          onToggleCardLine={handleToggleCardLine}
-        />
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+          <BorderlessLyricScroller
+            lines={karaokeLines}
+            bilingualLines={bilingualLines}
+            activeLineIdx={activeLineIdx}
+            effectiveTimeSec={effectiveTimeSec}
+            fontScale={fontScale}
+            textAlign={textAlign}
+            showChords={showChords}
+            transposeSemitones={transpose}
+            capoFret={capoFret}
+            showTranslation={showTranslation}
+            showPronunciation={showPronunciation}
+            studyMode={studyMode}
+            languageLearnMode={languageLearnMode}
+            selectingForCard={selectingForCard}
+            selectedCardLineIndices={selectedCardIndices}
+            bpmAutoScroll={bpmAutoScroll}
+            bpmScrollPxPerSec={computeBpmAutoScrollPxPerSec(
+              keyBpmInfo?.bpm ?? 96,
+              Math.max(900, karaokeLines.length * 64),
+              player.duration || track.duration || 180
+            )}
+            isPlaying={player.isPlaying}
+            onSeekToLine={(lineSec) => {
+              triggerHaptic(5);
+              const seekTarget = computeSeekTimeForLyricSec(lineSec, player.lyricOffsetMs);
+              player.seekTo(seekTarget);
+            }}
+            onSelectChord={(chordName) => setActiveChordModal(chordName)}
+            onTapWord={handleTapWord}
+            onToggleCardLine={handleToggleCardLine}
+          />
+        </div>
       )}
 
       {/* 5. Minimalist Transport Footer */}

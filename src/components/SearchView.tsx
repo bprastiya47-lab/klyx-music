@@ -1050,7 +1050,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                     if (isActive) onTogglePlayPause();
                     else onPlayTrack(track);
                   }}
-                  className={`group rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
+                  className={`group h-full rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
                       : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'

@@ -129,7 +129,7 @@ public class SimpleRunner {
   fs.writeFileSync(testDst, testRaw.replaceAll('__TAKT_PACKAGE__', PKG), 'utf8');
   filesToCompile.push(testDst);
 
-  execFileSync('javac', ['-d', outDir, ...filesToCompile], { stdio: 'inherit' });
+  execFileSync('javac', ['-encoding', 'UTF-8', '-d', outDir, ...filesToCompile], { stdio: 'inherit' });
   execFileSync('java', ['-cp', outDir, 'org.junit.SimpleRunner', `${PKG}.TaktNativeLogicTest`], {
     stdio: 'inherit',
   });

@@ -42,6 +42,7 @@ interface FloatingTopBarProps {
   offlineCount: number;
   sessionBytes: number;
   extraDataSaver: boolean;
+  batterySaver?: boolean;
   eqEnabled: boolean;
   listenerName?: string;
   userAvatarUrl?: string | null;
@@ -88,6 +89,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
   offlineCount,
   sessionBytes,
   extraDataSaver,
+  batterySaver = false,
   eqEnabled,
   listenerName = 'Pendengar',
   userAvatarUrl = null,
@@ -187,13 +189,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     },
   ];
 
+  const headerGlassClass = batterySaver || extraDataSaver ? 'takt-glass' : 'rfx-liquid-glass';
+
   return (
     <>
       {/* MOBILE TOP BAR (Single unified header across Home, Search, Playlists, Social, Offline) */}
       <header
-        className="md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe backdrop-blur-xl border-b flex items-center justify-between gap-3 transition-colors"
+        className={`md:hidden sticky top-0 z-30 h-[56px] px-4 pt-safe ${headerGlassClass} !border-x-0 !border-t-0 flex items-center justify-between gap-3 transition-colors`}
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--klyx-bg-base, #0B0F0C) 90%, transparent)',
           borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
         }}
       >
@@ -277,10 +280,9 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
       <header
         aria-label="Bilah Atas ReFourX"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--klyx-bg-base, #0B0F0C) 88%, transparent)',
           borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
         }}
-        className={`hidden md:flex fixed top-0 right-0 z-30 h-14 px-5 backdrop-blur-xl border-b items-center justify-between gap-4 transition-[left,background-color] duration-200 ${
+        className={`hidden md:flex fixed top-0 right-0 z-30 h-14 px-5 ${headerGlassClass} !border-x-0 !border-t-0 items-center justify-between gap-4 transition-[left,background-color] duration-200 ${
           sidebarCollapsed ? 'left-[68px]' : 'left-[228px]'
         }`}
       >

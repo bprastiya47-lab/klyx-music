@@ -85,6 +85,7 @@ import {
 } from '../player/iosPlayback';
 import { TrackArtwork } from './TrackArtwork';
 import { BeatMicroAura, LiveMiniWaveform } from './BeatReactiveVisuals';
+import { LiquidGlassSurface, useLiquidPointerTracker } from './LiquidGlassSurface';
 import { blockTrack, type BlockMode } from '../features/v10/songBlocker/blockerEngine';
 import { BlockTrackChoiceMenu } from '../features/v10/songBlocker/BlockTrackChoicePopover';
 import {
@@ -218,6 +219,16 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   batterySaver = false,
 }) => {
   const t = getTranslations(language);
+  const mobileMiniGlass = useLiquidPointerTracker({
+    batterySaver,
+    extraDataSaver,
+    bubbleSize: 108,
+  });
+  const desktopDockGlass = useLiquidPointerTracker({
+    batterySaver,
+    extraDataSaver,
+    bubbleSize: 120,
+  });
   const [activeSubTab, setActiveSubTab] = useState<'lyrics' | 'queue' | 'mood'>('lyrics');
   const [playerVisualMode, setPlayerVisualMode] = useState<'modern' | 'edge' | 'vinyl'>('modern');
   const [inlineTunerOpen, setInlineTunerOpen] = useState(false);
@@ -787,29 +798,61 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         {!expanded && !miniDismissed && (
           <motion.div
             key="takt-mobile-mini-pill"
+            ref={mobileMiniGlass.surfaceRef}
+            data-liquid-glass={mobileMiniGlass.isFallback ? 'fallback' : 'active'}
             initial={{ y: 24, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            onPointerMove={mobileMiniGlass.handlers.onPointerMove}
+            onPointerDown={mobileMiniGlass.handlers.onPointerDown}
+            onPointerLeave={mobileMiniGlass.handlers.onPointerLeave}
+            onPointerCancel={mobileMiniGlass.handlers.onPointerCancel}
             onTouchStart={onMiniTouchStart}
-            onTouchMove={onMiniTouchMove}
-            onTouchEnd={onMiniTouchEnd}
-            onTouchCancel={resetMiniSwipe}
+            onTouchMove={(e) => {
+              mobileMiniGlass.handlers.onTouchMove(e);
+              onMiniTouchMove(e);
+            }}
+            onTouchEnd={(e) => {
+              mobileMiniGlass.handlers.onTouchEnd();
+              onMiniTouchEnd(e);
+            }}
+            onTouchCancel={() => {
+              mobileMiniGlass.handlers.onTouchCancel();
+              resetMiniSwipe();
+            }}
             style={{
               bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)',
-              backgroundColor: 'color-mix(in srgb, var(--klyx-bg-elevated, #101312) 82%, transparent)',
               borderColor:
                 Math.abs(miniSwipeX) >= 44
                   ? 'rgba(196, 241, 53, 0.48)'
                   : 'var(--klyx-border-subtle, rgba(255,255,255,0.15))',
             }}
-            className="md:hidden fixed left-3 right-3 z-40 rounded-full backdrop-blur-2xl border shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden touch-pan-y"
+            className={`md:hidden fixed left-3 right-3 z-40 rounded-full ${
+              mobileMiniGlass.isFallback ? 'takt-glass' : 'rfx-liquid-glass'
+            } overflow-hidden touch-pan-y`}
           >
+            {!mobileMiniGlass.isFallback && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] z-0"
+              >
+                <span
+                  ref={mobileMiniGlass.bubbleRef}
+                  className="rfx-liquid-bubble"
+                  style={{
+                    width: `${mobileMiniGlass.bubbleSize}px`,
+                    height: `${mobileMiniGlass.bubbleSize}px`,
+                    opacity: 0,
+                  }}
+                />
+              </div>
+            )}
             {/* Subtle directional edge cues during horizontal track swipe */}
             {miniSwipeX > 20 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[#C4F135] opacity-90"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10 flex items-center gap-1 text-[#C4F135] opacity-90"
               >
                 <ChevronLeft className="w-4 h-4" />
               </div>
@@ -817,7 +860,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             {miniSwipeX < -20 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[#C4F135] opacity-90"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10 flex items-center gap-1 text-[#C4F135] opacity-90"
               >
                 <ChevronRight className="w-4 h-4" />
               </div>
@@ -829,7 +872,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   ? 'none'
                   : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
-              className="h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2 will-change-transform"
+              className="relative z-10 h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2 will-change-transform"
             >
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
               {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
@@ -1028,12 +1071,39 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         {!expanded && (
           <motion.div
             key="takt-desktop-transport"
+            ref={desktopDockGlass.surfaceRef}
+            data-liquid-glass={desktopDockGlass.isFallback ? 'fallback' : 'active'}
             initial={{ y: 24, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="hidden md:block fixed bottom-4 left-1/2 -translate-x-1/2 w-[540px] max-w-[calc(100vw-260px)] z-40 rounded-2xl bg-[#101312]/72 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
+            onPointerMove={desktopDockGlass.handlers.onPointerMove}
+            onPointerDown={desktopDockGlass.handlers.onPointerDown}
+            onPointerLeave={desktopDockGlass.handlers.onPointerLeave}
+            onPointerCancel={desktopDockGlass.handlers.onPointerCancel}
+            onTouchMove={desktopDockGlass.handlers.onTouchMove}
+            onTouchEnd={desktopDockGlass.handlers.onTouchEnd}
+            onTouchCancel={desktopDockGlass.handlers.onTouchCancel}
+            className={`hidden md:block fixed bottom-4 left-1/2 -translate-x-1/2 w-[540px] max-w-[calc(100vw-260px)] z-40 rounded-2xl ${
+              desktopDockGlass.isFallback ? 'takt-glass' : 'rfx-liquid-glass'
+            } overflow-hidden`}
           >
+            {!desktopDockGlass.isFallback && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] z-0"
+              >
+                <span
+                  ref={desktopDockGlass.bubbleRef}
+                  className="rfx-liquid-bubble"
+                  style={{
+                    width: `${desktopDockGlass.bubbleSize}px`,
+                    height: `${desktopDockGlass.bubbleSize}px`,
+                    opacity: 0,
+                  }}
+                />
+              </div>
+            )}
             <div
               onClick={(e) => {
                 if (player.duration <= 0) return;
@@ -1041,7 +1111,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                 player.seekTo(ratio * player.duration);
               }}
-              className="relative h-[2.5px] w-full bg-white/[0.1] cursor-pointer"
+              className="relative z-10 h-[2.5px] w-full bg-white/[0.1] cursor-pointer"
               role="presentation"
             >
               <div
@@ -1050,7 +1120,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               />
             </div>
 
-            <div className="h-[68px] px-3.5 flex items-center justify-between gap-3">
+            <div className="relative z-10 h-[68px] px-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1 group">
                 {/* 56x56px mini video pill docked near cover on desktop transport bar (never blocks lists!) */}
                 {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (
@@ -1394,7 +1464,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               </button>
             </header>
 
-            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none max-w-full w-full no-scrollbar px-5 sm:px-6 py-6 pb-12">
+            <div className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none max-w-full w-full no-scrollbar px-5 sm:px-6 py-6 pb-12">
               <div className="max-w-[460px] lg:max-w-[1040px] mx-auto w-full min-w-0 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-start space-y-6 lg:space-y-0">
                 {/* LEFT COLUMN: Clean Square Artwork + Title/Like + Seekbar + Transport + 4-Icon Bar */}
                 <div className="lg:col-span-5 space-y-6">
@@ -1978,8 +2048,13 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </button>
                   </div>
 
-                  {/* 6. Minimalist 4-Icon Bottom Bar: Lirik & Chord · Antrean · TAKT Studio/Share · TAKT DM */}
-                  <div className="flex items-center justify-around pt-1">
+                  {/* 6. Minimalist 4-Icon Bottom Bar: Lirik & Chord · Antrean · ReFourX Studio/Share · ReFourX DM */}
+                  <LiquidGlassSurface
+                    batterySaver={batterySaver}
+                    extraDataSaver={extraDataSaver}
+                    bubbleSize={80}
+                    className="rounded-2xl px-2 py-2.5 flex items-center justify-around"
+                  >
                     <button
                       type="button"
                       onClick={() => {
@@ -1987,7 +2062,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         setLyricsFullscreen(true);
                       }}
                       aria-label="Buka Lirik dan Chord"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                      className="relative z-10 flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <FileText className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Lirik</span>
@@ -2000,7 +2075,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         onOpenQueue();
                       }}
                       aria-label="Buka Antrean"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                      className="relative z-10 flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <ListMusic className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Antrean</span>
@@ -2014,7 +2089,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         else handleShare();
                       }}
                       aria-label="ReFourX Studio dan Bagikan"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                      className="relative z-10 flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <Share2 className="w-5 h-5" />
                       <span className="text-[10px] font-medium">Studio</span>
@@ -2028,19 +2103,24 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         else handleShare();
                       }}
                       aria-label="Kirim ke ReFourX DM"
-                      className="flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                      className="relative z-10 flex flex-col items-center gap-1 text-white/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       <MessageCircle className="w-5 h-5" />
                       <span className="text-[10px] font-medium">ReFourX DM</span>
                     </button>
-                  </div>
+                  </LiquidGlassSurface>
                 </div>
 
                 {/* 7. BORDERLESS EDITORIAL LYRICS & CHORD STREAM (Right Column) */}
                 <div className="lg:col-span-7 min-w-0 max-w-full w-full">
-                  <div className="bg-white/[0.03] backdrop-blur-md rounded-3xl p-4 sm:p-6 flex flex-col min-w-0 max-w-full w-full overflow-hidden">
+                  <LiquidGlassSurface
+                    batterySaver={batterySaver}
+                    extraDataSaver={extraDataSaver}
+                    bubbleSize={148}
+                    className="rounded-3xl p-4 sm:p-6 flex flex-col min-w-0 max-w-full w-full overflow-hidden"
+                  >
                     {/* Editorial Header with Progressive Disclosure Tuner & Sync */}
-                    <div className="flex flex-col gap-3 pb-3.5 mb-3.5 border-b border-white/[0.07] min-w-0 w-full">
+                    <div className="relative z-10 flex flex-col gap-3 pb-3.5 mb-3.5 border-b border-white/[0.07] min-w-0 w-full">
                       <div className="flex justify-between items-center gap-2 min-w-0 w-full">
                         <div className="flex items-center gap-2 min-w-0">
                           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-zinc-200 whitespace-nowrap">
@@ -2214,7 +2294,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                           setInlineLyricUserScrolling(false);
                         }, 6000);
                       }}
-                      className="max-h-[320px] lg:max-h-[430px] overflow-y-auto space-y-3.5 pr-2 no-scrollbar"
+                      className="relative z-10 max-h-[320px] lg:max-h-[430px] overflow-y-auto space-y-3.5 pr-2 no-scrollbar"
                     >
                       {player.lyricsLoading ? (
                         <div className="py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
@@ -2328,7 +2408,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </div>
 
                     {/* Card Footer Actions */}
-                    <div className="flex items-center justify-between gap-3 pt-4 mt-4 border-t border-white/10">
+                    <div className="relative z-10 flex items-center justify-between gap-3 pt-4 mt-4 border-t border-white/10">
                       <button
                         type="button"
                         onClick={() => {
@@ -2359,7 +2439,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         Layar Penuh
                       </button>
                     </div>
-                  </div>
+                  </LiquidGlassSurface>
                 </div>
               </div>
             </div>

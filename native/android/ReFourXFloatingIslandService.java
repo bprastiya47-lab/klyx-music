@@ -412,7 +412,11 @@ public class ReFourXFloatingIslandService extends Service {
             IntentFilter filter = new IntentFilter();
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
-            registerReceiver(screenReceiver, filter);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenReceiver, filter);
+            }
             screenReceiverRegistered = true;
         } catch (Throwable t) {
             Log.w(TAG, "Failed registering Floating Island screen-off auto-sleep receiver", t);

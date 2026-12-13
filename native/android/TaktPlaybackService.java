@@ -417,7 +417,11 @@ public class TaktPlaybackService extends MediaSessionService {
             IntentFilter screenFilter = new IntentFilter();
             screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
             screenFilter.addAction(Intent.ACTION_SCREEN_ON);
-            registerReceiver(screenStateReceiver, screenFilter);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenStateReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenStateReceiver, screenFilter);
+            }
             screenReceiverRegistered = true;
         } catch (Throwable t) {
             Log.w(TAG, "Failed registering screen state receiver", t);
@@ -572,6 +576,14 @@ public class TaktPlaybackService extends MediaSessionService {
 
             @Override
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+                boolean isMetadataOnlyUpdate =
+                    mediaItem != null
+                        && mediaItem.mediaId != null
+                        && mediaItem.mediaId.equals(lastActiveMediaId)
+                        && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED;
+                if (isMetadataOnlyUpdate) {
+                    return;
+                }
                 if (mediaItem != null) {
                     lastActiveMediaId = mediaItem.mediaId;
                     if (isMarkedFailed(mediaItem.mediaId) && player.hasNextMediaItem()

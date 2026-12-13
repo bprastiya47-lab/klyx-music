@@ -369,6 +369,6 @@ describe('v12.1 Structural Checks — Media Cleanup, Native Ear, ProGuard, & CI 
     expect(ci).toContain('rm -rf public/assets/aistudio .aistudio');
     expect(ci).toContain('VITE_PUBLIC_SITE_URL');
     expect(ci).toContain('VITE_SPOTIFY_REDIRECT_URI');
-    expect(ci).toContain('ReFourX-v12.1');
+    expect(ci).toContain('ReFourX-v13.0');
   });
 });

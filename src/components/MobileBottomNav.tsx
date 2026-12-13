@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { NavTab } from '../types/music';
 import { triggerHaptic, type AppLanguage, getTranslations } from '../utils/appPreferences';
+import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface MobileBottomNavProps {
   activeTab: NavTab;
@@ -26,6 +27,7 @@ interface MobileBottomNavProps {
   language?: AppLanguage;
   eqEnabled?: boolean;
   extraDataSaver?: boolean;
+  batterySaver?: boolean;
   onOpenStudio?: () => void;
   onOpenCam?: () => void;
   onOpenEq?: () => void;
@@ -45,6 +47,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   language = 'id',
   eqEnabled = false,
   extraDataSaver = false,
+  batterySaver = false,
   onOpenStudio,
   onOpenCam,
   onOpenEq,
@@ -61,6 +64,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   };
 
   const isFeatureTabActive = activeTab === 'social' || activeTab === 'offline';
+  const activeSlotIndex =
+    featuresOpen || isFeatureTabActive
+      ? 4
+      : activeTab === 'home'
+        ? 0
+        : activeTab === 'search'
+          ? 1
+          : activeTab === 'playlists'
+            ? 3
+            : null;
 
   return (
     <>
@@ -69,14 +82,21 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         className="md:hidden fixed left-3 right-3 z-40 pointer-events-none"
         style={{ bottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
       >
-        <div className="pointer-events-auto h-[62px] px-1.5 rounded-full takt-glass shadow-[0_14px_40px_rgba(0,0,0,0.65)] grid grid-cols-5 items-center">
+        <LiquidGlassSurface
+          batterySaver={batterySaver}
+          extraDataSaver={extraDataSaver}
+          bubbleSize={88}
+          activeSlotIndex={activeSlotIndex}
+          slotCount={5}
+          className="pointer-events-auto h-[62px] px-1.5 rounded-full shadow-[0_14px_40px_rgba(0,0,0,0.65)] grid grid-cols-5 items-center"
+        >
           {/* Slot 1: Beranda */}
           <button
             type="button"
             onClick={() => handleSelect('home')}
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
-            className={`min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
               activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -90,7 +110,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('search')}
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
-            className={`min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
               activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -99,7 +119,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </button>
 
           {/* Slot 3: Center Elevated Listen Hero Action (Full-App Celebration Theme aware) */}
-          <div className="flex flex-col items-center justify-center">
+          <div className="relative z-10 flex flex-col items-center justify-center">
             <button
               type="button"
               onClick={() => {
@@ -129,7 +149,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('playlists')}
             aria-label={t.navPlaylists}
             aria-current={activeTab === 'playlists' ? 'page' : undefined}
-            className={`min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
               activeTab === 'playlists' ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -149,7 +169,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }}
             aria-label="Buka menu Fitur"
             aria-expanded={featuresOpen}
-            className={`relative min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
               featuresOpen || isFeatureTabActive ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -166,7 +186,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             </div>
             <span className="text-[10px] font-medium leading-none">Fitur</span>
           </button>
-        </div>
+        </LiquidGlassSurface>
       </nav>
 
       {/* Mobile "Fitur" Bottom Sheet */}

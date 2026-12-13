@@ -13,7 +13,7 @@
  *                "Lanjut tanpa lagu", "Coba lagi", or "Batal".
  */
 
-import { mediaProxyUrl } from '../lib/api';
+import { apiUrl, mediaProxyUrl } from '../lib/api';
 import { readSafeStorage, writeSafeStorage } from '../utils/safeStorage';
 
 export type StudioAudioExportMode = 'with-audio' | 'silent';
@@ -568,12 +568,11 @@ export function createWebAudioFallbackSource(opts: {
 }
 
 function toFetchableAudioUrl(rawUrl: string): string {
-  if (
-    rawUrl.startsWith('blob:') ||
-    rawUrl.startsWith('data:') ||
-    rawUrl.startsWith('/api/')
-  ) {
+  if (rawUrl.startsWith('blob:') || rawUrl.startsWith('data:')) {
     return rawUrl;
+  }
+  if (rawUrl.startsWith('/api/')) {
+    return apiUrl(rawUrl);
   }
   try {
     if (typeof window !== 'undefined' && rawUrl.startsWith(window.location.origin)) {
@@ -600,16 +599,31 @@ export async function prepareStudioExportAudio(
   if (!candidateUrl && opts.videoId && typeof fetch === 'function') {
     try {
       onStatus?.('Menyiapkan aliran audio lagu...');
-      const res = await fetch(`/api/play?videoId=${encodeURIComponent(opts.videoId)}`, {
-        signal,
-      });
-      if (res.ok) {
+      const res = await fetch(
+        apiUrl(`/api/resolve-full-stream?videoId=${encodeURIComponent(opts.videoId)}`),
+        {
+          signal,
+          headers: { Accept: 'application/json' },
+        }
+      );
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
-          playableUrl?: string | null;
+          url?: string | null;
           streamUrl?: string | null;
+          playableUrl?: string | null;
           directBrowserUrl?: string | null;
+          proxyUrl?: string | null;
+          signedProxyUrl?: string | null;
         };
-        candidateUrl = data.playableUrl || data.streamUrl || data.directBrowserUrl || null;
+        candidateUrl =
+          data.playableUrl ||
+          data.signedProxyUrl ||
+          data.proxyUrl ||
+          data.streamUrl ||
+          data.url ||
+          data.directBrowserUrl ||
+          null;
       }
     } catch (err) {
       if (signal.aborted) {

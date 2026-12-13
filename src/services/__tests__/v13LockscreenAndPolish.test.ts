@@ -43,6 +43,7 @@ function makeTrack(overrides: Partial<Track> = {}): Track {
     duration: overrides.duration ?? 242,
     source: overrides.source ?? 'youtube',
     artworkUrl: overrides.artworkUrl ?? 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg',
+    streamUrl: overrides.streamUrl ?? null,
     videoId: overrides.videoId,
     ...overrides,
   };
@@ -51,10 +52,32 @@ function makeTrack(overrides: Partial<Track> = {}): Track {
 describe('v13.0.1 Patch 2 — Lockscreen Metadata, Synced Lyrics, HomeView Polish & CI', () => {
   const originalMediaSession = (navigator as unknown as { mediaSession?: unknown }).mediaSession;
   const originalMediaMetadata = (globalThis as unknown as { MediaMetadata?: unknown }).MediaMetadata;
+  const originalLocalStorage = (globalThis as unknown as { localStorage?: Storage }).localStorage;
   let assignedMetadataHistory: Array<Record<string, unknown> | null> = [];
+  let memoryStorage: Map<string, string>;
 
   beforeEach(() => {
     assignedMetadataHistory = [];
+    memoryStorage = new Map<string, string>();
+    const mockLocalStorage: Storage = {
+      get length() {
+        return memoryStorage.size;
+      },
+      clear: () => memoryStorage.clear(),
+      getItem: (key: string) => (memoryStorage.has(key) ? memoryStorage.get(key)! : null),
+      key: (index: number) => Array.from(memoryStorage.keys())[index] ?? null,
+      removeItem: (key: string) => {
+        memoryStorage.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        memoryStorage.set(key, String(value));
+      },
+    };
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: mockLocalStorage,
+    });
     resetMediaSessionLyricCache();
 
     class MockMediaMetadata {
@@ -101,6 +124,13 @@ describe('v13.0.1 Patch 2 — Lockscreen Metadata, Synced Lyrics, HomeView Polis
     });
     (globalThis as unknown as { MediaMetadata: unknown }).MediaMetadata = originalMediaMetadata;
     localStorage.clear();
+    if (originalLocalStorage !== undefined) {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        writable: true,
+        value: originalLocalStorage,
+      });
+    }
   });
 
   it('setMediaSessionMetadata never emits TAKT, cleans raw video/audio tags, and appends local PNG artwork fallbacks', () => {

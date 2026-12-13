@@ -3,6 +3,13 @@
   "private": true,
   "version": "13.0.0",
   "description": "ReFourX — Musik apa pun, gratis, di semua perangkat.",
+  "author": "OHTERNYATAPEDIA <support@ohternyatapedia.my.id>",
+  "homepage": "https://refourx.vercel.app",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bprastiya47-lab/klyx-music.git"
+  },
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -34,7 +41,7 @@
     "productName": "ReFourX Music",
     "copyright": "Copyright © 2026 OHTERNYATAPEDIA",
     "extraMetadata": {
-      "author": "OHTERNYATAPEDIA"
+      "author": "OHTERNYATAPEDIA <support@ohternyatapedia.my.id>"
     },
     "directories": {
       "output": "release-win"
@@ -105,6 +112,7 @@
         }
       ],
       "category": "AudioVideo;Audio;Player;",
+      "maintainer": "OHTERNYATAPEDIA <support@ohternyatapedia.my.id>",
       "icon": "public/pwa-512x512.png",
       "desktop": {
         "Name": "ReFourX Music",

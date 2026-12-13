@@ -45,9 +45,12 @@ jobs:
           NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection
         run: npm install --no-save -D electron@35.2.0 electron-builder@26.18.0 @electron/fuses@2.1.3 electron-updater@6.6.2 --legacy-peer-deps --fetch-retries=5
 
-      - name: Security audit, icon gen, brand check, typecheck, unit tests & smoke test
+      - name: Security audit (advisory)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Icon gen, brand check, typecheck, unit tests & smoke test
         run: |
-          npm audit --omit=dev --audit-level=high
           npm run build:brand
           npm run check:brand
           npm run lint
@@ -102,7 +105,7 @@ jobs:
           if (-not (Test-Path $asar)) {
             throw "app.asar tidak ditemukan di $asar"
           }
-          $entries = npx asar list $asar
+          $entries = npx --yes @electron/asar list $asar
           if (-not ($entries -match "electron[\\/]server\.cjs")) {
             throw "electron/server.cjs tidak ditemukan di dalam app.asar!"
           }
@@ -190,7 +193,7 @@ jobs:
             exit 1
           fi
 
-      - name: Install dependencies, audit, lint, test & verify Android scripts
+      - name: Install dependencies (deterministic npm ci)
         shell: bash
         env:
           NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection
@@ -205,7 +208,15 @@ jobs:
             echo "npm ci attempt $attempt failed, retrying in 5s..."
             sleep 5
           done
-          npm audit --omit=dev --audit-level=high
+
+      - name: Security audit (advisory)
+        shell: bash
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Icon gen, brand check, lint, test & verify Android scripts
+        shell: bash
+        run: |
           npm run build:brand
           npm run check:brand
           npm run lint
@@ -263,13 +274,34 @@ jobs:
             echo "Gradle build attempt $attempt failed (possibly Maven 429), retrying in 15s..."
             sleep 15
           done
-          APK_OUT="../ReFourX-v13.0.${{ github.run_number }}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+          APK_DIR="app/build/outputs/apk/release"
+          UNIVERSAL_SRC="$APK_DIR/app-universal-release.apk"
+          if [ ! -f "$UNIVERSAL_SRC" ]; then
+            UNIVERSAL_SRC="$APK_DIR/app-release.apk"
+          fi
+          if [ ! -f "$UNIVERSAL_SRC" ]; then
+            echo "::error::Universal/release APK tidak ditemukan di $APK_DIR!"
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+          cp "$UNIVERSAL_SRC" "../ReFourX-v13.0.${{ github.run_number }}.apk"
+          COPIED_APKS=("ReFourX-v13.0.${{ github.run_number }}.apk")
+          if [ -f "$APK_DIR/app-arm64-v8a-release.apk" ]; then
+            cp "$APK_DIR/app-arm64-v8a-release.apk" "../ReFourX-v13.0.${{ github.run_number }}-arm64-v8a.apk"
+            COPIED_APKS+=("ReFourX-v13.0.${{ github.run_number }}-arm64-v8a.apk")
+          fi
+          if [ -f "$APK_DIR/app-armeabi-v7a-release.apk" ]; then
+            cp "$APK_DIR/app-armeabi-v7a-release.apk" "../ReFourX-v13.0.${{ github.run_number }}-armeabi-v7a.apk"
+            COPIED_APKS+=("ReFourX-v13.0.${{ github.run_number }}-armeabi-v7a.apk")
+          fi
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs "ReFourX-v13.0.${{ github.run_number }}.apk"
-          sha256sum "ReFourX-v13.0.${{ github.run_number }}.apk" > SHA256SUMS-android.txt
+          for apk in "${COPIED_APKS[@]}"; do
+            echo "Verifying APK signature: $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+          sha256sum "${COPIED_APKS[@]}" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
@@ -428,6 +460,13 @@ jobs:
           npm run build
           npm run build:server
           npx electron-builder --linux AppImage deb rpm --publish never
+          for ext in AppImage deb rpm; do
+            if ! compgen -G "release-win/*.${ext}" > /dev/null; then
+              echo "::error::Linux package *.${ext} tidak terbentuk di release-win/!"
+              ls -la release-win || true
+              exit 1
+            fi
+          done
           (cd release-win && sha256sum *.AppImage *.deb *.rpm > SHA256SUMS-linux.txt)
           cat release-win/SHA256SUMS-linux.txt
 

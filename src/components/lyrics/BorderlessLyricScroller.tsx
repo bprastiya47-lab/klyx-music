@@ -140,7 +140,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
   const alignClass = textAlign === 'center' ? 'text-center items-center' : 'text-left items-start';
 
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col">
+    <div className="relative z-10 flex-1 min-h-0 flex flex-col">
       <div
         ref={containerRef}
         onWheel={triggerManualScrollMode}

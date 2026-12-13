@@ -28,11 +28,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Setup JDK 21 for Android native unit tests
+      - name: Setup JDK 17 for Android native unit tests
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '17'
 
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
@@ -45,6 +45,9 @@ jobs:
 
       - name: Android native Java tests
         run: npm run test:java
+
+      - name: Generate brand assets
+        run: npm run build:brand
 
       - name: Brand display guard
         run: npm run check:brand

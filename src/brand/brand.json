@@ -36,15 +36,15 @@
     "youtube": {
       "label": "YouTube",
       "action": "Subscribe",
-      "handle": "@ohternyata",
-      "url": "https://www.youtube.com/@ohternyata",
+      "handle": "@ohternyataohternyata",
+      "url": "https://www.youtube.com/@ohternyataohternyata",
       "description": "Demo fitur baru, rangkuman rilis, dan panduan ReFourX Studio."
     },
     "tiktok": {
       "label": "TikTok",
       "action": "Follow",
-      "handle": "@ohternyata",
-      "url": "https://www.tiktok.com/@ohternyata",
+      "handle": "@ohternyataohternyata",
+      "url": "https://www.tiktok.com/@ohternyataohternyata",
       "description": "Trik audio singkat, klip lirik estetik, dan pembaruan harian."
     },
     "instagram": {

@@ -285,6 +285,125 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* ReFourX v13 Liquid Glass + Transparent Bubble Surface */
+.rfx-liquid-glass {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--klyx-bg-elevated, #181c19) 64%, rgba(255, 255, 255, 0.08)) 0%,
+    color-mix(in srgb, var(--klyx-bg-base, #0b0f0c) 76%, transparent) 100%
+  );
+  backdrop-filter: blur(24px) saturate(1.85);
+  -webkit-backdrop-filter: blur(24px) saturate(1.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 22px rgba(255, 255, 255, 0.035);
+}
+
+:root[data-theme="amoled"] .rfx-liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 24, 23, 0.74) 0%,
+    rgba(6, 7, 7, 0.86) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme="light"] .rfx-liquid-glass,
+:root[data-theme="light-editorial"] .rfx-liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.8) 0%,
+    rgba(236, 234, 228, 0.7) 100%
+  );
+  border-color: rgba(24, 24, 27, 0.12);
+  box-shadow:
+    0 12px 34px rgba(24, 24, 27, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(24, 24, 27, 0.05),
+    inset 0 0 18px rgba(255, 255, 255, 0.45);
+}
+
+.rfx-liquid-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  background: radial-gradient(
+    circle at 36% 30%,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(var(--takt-accent-rgb, 196, 241, 53), 0.1) 64%,
+    transparent 78%
+  );
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.08),
+    0 0 16px rgba(255, 255, 255, 0.08);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="light"] .rfx-liquid-bubble,
+:root[data-theme="light-editorial"] .rfx-liquid-bubble {
+  background: radial-gradient(
+    circle at 36% 30%,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.45) 40%,
+    rgba(63, 98, 18, 0.1) 68%,
+    transparent 80%
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(24, 24, 27, 0.08),
+    0 2px 12px rgba(24, 24, 27, 0.08);
+}
+
+.rfx-liquid-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  pointer-events: none;
+  border-radius: 9999px;
+  will-change: transform;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 4px 14px rgba(0, 0, 0, 0.24);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+:root[data-theme="light"] .rfx-liquid-pill,
+:root[data-theme="light-editorial"] .rfx-liquid-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.55) 100%
+  );
+  border-color: rgba(24, 24, 27, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 3px 10px rgba(24, 24, 27, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rfx-liquid-bubble {
+    display: none !important;
+  }
+  .rfx-liquid-pill {
+    transition: none !important;
+  }
+}
+
 /* Editorial Tonal Surface Layering (replaces heavy borders & neon glows) */
 .rfx-surface-tonal {
   background-color: var(--takt-surface);

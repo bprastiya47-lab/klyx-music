@@ -270,6 +270,16 @@ export function patchBuildGradleContent(content) {
 export function patchManifestContent(content) {
   let next = content;
 
+  // Ensure xmlns:tools is declared on <manifest> so tools:targetApi passes Android lintRelease
+  const manifestTagMatch = next.match(/<manifest\b[^>]*>/);
+  if (manifestTagMatch && !manifestTagMatch[0].includes('xmlns:tools=')) {
+    const patchedManifestTag = manifestTagMatch[0].replace(
+      />$/,
+      '\n    xmlns:tools="http://schemas.android.com/tools">'
+    );
+    next = next.replace(manifestTagMatch[0], patchedManifestTag);
+  }
+
   const missingPerms = REQUIRED_PERMISSIONS.filter((p) => !next.includes(p));
   if (missingPerms.length > 0) {
     const appOpenAnchor = '<application';
@@ -424,9 +434,15 @@ export function patchManifestContent(content) {
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:showWhenLocked="true"
+            tools:targetApi="o_mr1"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     `;
     next = next.replace(appCloseAnchor, `${lockscreenLyricsActivityDecl}${appCloseAnchor}`);
+  } else if (!next.includes('tools:targetApi="o_mr1"')) {
+    next = next.replace(
+      'android:showWhenLocked="true"',
+      'android:showWhenLocked="true"\n            tools:targetApi="o_mr1"'
+    );
   }
 
   // Register 3 ReFourX Home-Screen AppWidgetProviders (strictly event-driven, updatePeriodMillis=0)
@@ -758,6 +774,12 @@ function runCheck() {
   }
   if (!onceManifest.includes('android:name="android.hardware.camera" android:required="false"')) {
     fail('patchManifestContent did not inject optional camera uses-feature tag');
+  }
+  if (
+    !onceManifest.includes('xmlns:tools="http://schemas.android.com/tools"') ||
+    !onceManifest.includes('tools:targetApi="o_mr1"')
+  ) {
+    fail('patchManifestContent did not inject xmlns:tools and tools:targetApi="o_mr1" for ReFourXLockscreenLyricsActivity');
   }
   if (
     !onceManifest.includes('android:name=".ReFourXMediaLibraryService"') ||

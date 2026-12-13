@@ -19,15 +19,38 @@ function resolveLinuxCacheDir(env = process.env, homeDir = os.homedir()) {
   return path.join(base, 'refourx');
 }
 
+function cleanMprisTitle(raw) {
+  return String(raw || '')
+    .replace(/\s*[\(\[]\s*(official\s*(music\s*|lyric\s*|audio\s*)?(video|audio|mv|visualizer|clip)|lyric\s*video|audio\s*only|music\s*video|hd|4k|uhd|hq|full\s*hd)\s*[\)\]]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+}
+
+function cleanMprisArtist(raw) {
+  return String(raw || '')
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
 /**
  * Builds an MPRIS2 + Waybar compatible JSON status snapshot.
  * Waybar custom modules & playerctl wrappers can directly consume `text`, `tooltip`,
  * `class`, `playbackStatus`, and `mprisMetadata`.
  */
 function buildMprisNowPlayingPayload(snapshot = {}) {
-  const title = String(snapshot.title || '').trim().slice(0, 180);
-  const artist = String(snapshot.artist || '').trim().slice(0, 160);
-  const album = String(snapshot.album || 'ReFourX Music').trim().slice(0, 160);
+  const title = cleanMprisTitle(snapshot.title);
+  const artist = cleanMprisArtist(snapshot.artist);
+  const activeLyricLine = String(snapshot.activeLyricLine || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const rawAlbum = String(snapshot.album || '').trim().slice(0, 160);
+  const baseAlbum = !rawAlbum || /^(takt|klyx)$/i.test(rawAlbum) ? 'ReFourX Music' : rawAlbum;
+  const album = activeLyricLine
+    ? activeLyricLine.startsWith('♪')
+      ? activeLyricLine
+      : `♪ ${activeLyricLine}`
+    : baseAlbum;
   const artworkUrl =
     typeof snapshot.artworkUrl === 'string' && /^https?:\/\//i.test(snapshot.artworkUrl)
       ? snapshot.artworkUrl.slice(0, 512)
@@ -54,6 +77,7 @@ function buildMprisNowPlayingPayload(snapshot = {}) {
     title,
     artist,
     album,
+    activeLyricLine,
     artworkUrl,
     durationSec,
     positionSec,

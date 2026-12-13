@@ -180,6 +180,14 @@ export function VirtualTrackList<T>({
     [shouldVirtualize, items.length, stride, metrics.scrollTop, metrics.viewportHeight, overscan]
   );
 
+  const slotStyle: React.CSSProperties = {
+    height: `${itemHeight}px`,
+    minHeight: `${itemHeight}px`,
+    overflow: 'hidden',
+    boxSizing: 'border-box',
+    flexShrink: 0,
+  };
+
   if (!shouldVirtualize) {
     return (
       <div
@@ -190,7 +198,9 @@ export function VirtualTrackList<T>({
         style={{ display: 'flex', flexDirection: 'column', gap: `${gap}px` }}
       >
         {items.map((item, idx) => (
-          <React.Fragment key={getKey(item, idx)}>{renderItem(item, idx)}</React.Fragment>
+          <div key={getKey(item, idx)} data-virtual-slot="true" style={slotStyle}>
+            {renderItem(item, idx)}
+          </div>
         ))}
       </div>
     );
@@ -228,9 +238,9 @@ export function VirtualTrackList<T>({
         {visibleSlice.map((item, localIdx) => {
           const globalIdx = range.startIndex + localIdx;
           return (
-            <React.Fragment key={getKey(item, globalIdx)}>
+            <div key={getKey(item, globalIdx)} data-virtual-slot="true" style={slotStyle}>
               {renderItem(item, globalIdx)}
-            </React.Fragment>
+            </div>
           );
         })}
       </div>

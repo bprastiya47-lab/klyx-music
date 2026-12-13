@@ -89,7 +89,7 @@ public final class OfflineCachePolicy {
 
     public static String sanitizeSafeFilename(String id, String ext) {
         String safeId = (id == null ? "" : id.trim()).replaceAll("[^a-zA-Z0-9._-]", "_");
-        while (safeId.startsWith(".")) {
+        while (safeId.startsWith(".") || safeId.startsWith("_")) {
             safeId = safeId.substring(1);
         }
         if (safeId.isEmpty()) {

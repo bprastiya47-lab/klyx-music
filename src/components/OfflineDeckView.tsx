@@ -813,7 +813,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   if (isActive) onTogglePlayPause();
                   else onPlayTrack(track, playableList);
                 }}
-                className={`rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
+                className={`h-full rounded-[20px] px-3 py-2.5 border flex items-center gap-3 transition-all cursor-pointer ${
                   isActive
                     ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/35'
                     : 'bg-[#141414] border-white/[0.06] hover:border-white/[0.14]'
@@ -1011,7 +1011,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   ariaLabel="Daftar berkas audio lokal"
                   getKey={(item) => item.id}
                   renderItem={(item) => (
-                    <div className="rounded-2xl bg-[#090909] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="h-full rounded-2xl bg-[#090909] border border-white/[0.06] px-3.5 py-2 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#FFFFFF] truncate">{item.title}</p>
                         <p className="text-[11px] text-white/55 truncate">

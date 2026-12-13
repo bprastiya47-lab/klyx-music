@@ -58,6 +58,7 @@ export interface WidgetSnapshot {
   trackId: string | null;
   title: string;
   artist: string;
+  album?: string;
   artworkUrl: string | null;
   artworkThumbnailBase64: string | null;
   isPlaying: boolean;
@@ -229,6 +230,7 @@ export function computeWidgetSnapshotSignature(
     snap.trackId || '',
     snap.title,
     snap.artist,
+    snap.album || '',
     snap.artworkUrl || '',
     snap.artworkThumbnailBase64 ? `b64:${snap.artworkThumbnailBase64.length}` : '',
     snap.isPlaying ? '1' : '0',
