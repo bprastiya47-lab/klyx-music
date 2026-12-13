@@ -153,7 +153,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private int consecutiveStandbyNoMatch = 0;
     private volatile boolean batteryOrPowerSavePaused = false;
     private boolean batteryReceiverRegistered = false;
-    private AudioFocusRequest ttsAudioFocusRequest;
+    private Object ttsAudioFocusRequest;
     private boolean ttsAudioFocusHeld = false;
     private final AudioManager.OnAudioFocusChangeListener ttsFocusChangeListener = focusChange -> {};
 
@@ -1565,11 +1565,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build();
-                ttsAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                AudioFocusRequest focusReq = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                     .setAudioAttributes(attrs)
                     .setOnAudioFocusChangeListener(ttsFocusChangeListener)
                     .build();
-                int res = audioManager.requestAudioFocus(ttsAudioFocusRequest);
+                ttsAudioFocusRequest = focusReq;
+                int res = audioManager.requestAudioFocus(focusReq);
                 ttsAudioFocusHeld = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
             } else {
                 int res = audioManager.requestAudioFocus(
@@ -1588,8 +1589,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (audioManager == null || !ttsAudioFocusHeld) return;
         ttsAudioFocusHeld = false;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ttsAudioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(ttsAudioFocusRequest);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ttsAudioFocusRequest instanceof AudioFocusRequest) {
+                audioManager.abandonAudioFocusRequest((AudioFocusRequest) ttsAudioFocusRequest);
                 ttsAudioFocusRequest = null;
             } else {
                 audioManager.abandonAudioFocus(ttsFocusChangeListener);

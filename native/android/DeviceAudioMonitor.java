@@ -54,7 +54,7 @@ public final class DeviceAudioMonitor {
     private final AudioManager audioManager;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     @Nullable private DeviceChangeListener listener;
-    @Nullable private AudioDeviceCallback callback;
+    @Nullable private Object callback;
     private volatile OutputDeviceSnapshot lastSnapshot =
         new OutputDeviceSnapshot(TYPE_SPEAKER, "Speaker", false, false, 48000);
     private boolean registered = false;
@@ -68,11 +68,18 @@ public final class DeviceAudioMonitor {
     public void start(@Nullable DeviceChangeListener changeListener) {
         this.listener = changeListener;
         refreshSnapshot(true);
-        if (registered || audioManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        if (registered || audioManager == null) {
             return;
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            registerAudioCallbackApi23();
+        }
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.M)
+    private void registerAudioCallbackApi23() {
         try {
-            callback = new AudioDeviceCallback() {
+            AudioDeviceCallback cb = new AudioDeviceCallback() {
                 @Override
                 public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
                     refreshSnapshot(true);
@@ -83,7 +90,8 @@ public final class DeviceAudioMonitor {
                     refreshSnapshot(true);
                 }
             };
-            audioManager.registerAudioDeviceCallback(callback, mainHandler);
+            audioManager.registerAudioDeviceCallback(cb, mainHandler);
+            callback = cb;
             registered = true;
         } catch (Throwable t) {
             Log.w(TAG, "Failed registering AudioDeviceCallback", t);
@@ -96,9 +104,9 @@ public final class DeviceAudioMonitor {
         if (!registered || audioManager == null || callback == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && callback instanceof AudioDeviceCallback) {
             try {
-                audioManager.unregisterAudioDeviceCallback(callback);
+                audioManager.unregisterAudioDeviceCallback((AudioDeviceCallback) callback);
             } catch (Throwable ignored) {}
         }
         callback = null;
@@ -132,9 +140,15 @@ public final class DeviceAudioMonitor {
 
     @NonNull
     private OutputDeviceSnapshot detectActiveOutputDevice() {
-        if (audioManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return new OutputDeviceSnapshot(TYPE_SPEAKER, "Speaker", false, false, 48000);
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return detectActiveOutputDeviceApi23();
         }
+        return new OutputDeviceSnapshot(TYPE_SPEAKER, "Speaker", false, false, 48000);
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.M)
+    @NonNull
+    private OutputDeviceSnapshot detectActiveOutputDeviceApi23() {
         try {
             AudioDeviceInfo[] outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
             AudioDeviceInfo usbDevice = null;

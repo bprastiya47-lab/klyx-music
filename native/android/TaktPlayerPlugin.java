@@ -22,6 +22,7 @@ import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
@@ -864,12 +865,13 @@ public class TaktPlayerPlugin extends Plugin {
         try {
             if (!promptedNotificationPermOnce
                 && Build.VERSION.SDK_INT >= 33
-                && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED
                 && getActivity() != null) {
                 promptedNotificationPermOnce = true;
                 try {
-                    getActivity().requestPermissions(
+                    ActivityCompat.requestPermissions(
+                        getActivity(),
                         new String[]{Manifest.permission.POST_NOTIFICATIONS},
                         MainActivity.REQ_POST_NOTIFICATIONS
                     );
@@ -1302,7 +1304,7 @@ public class TaktPlayerPlugin extends Plugin {
     public void hasNotificationPermission(PluginCall call) {
         try {
             boolean granted = Build.VERSION.SDK_INT < 33
-                || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
                     == PackageManager.PERMISSION_GRANTED;
             JSObject out = new JSObject();
             out.put("granted", granted);
@@ -1317,7 +1319,7 @@ public class TaktPlayerPlugin extends Plugin {
     public void requestNotificationPermission(PluginCall call) {
         try {
             if (Build.VERSION.SDK_INT < 33
-                || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
                     == PackageManager.PERMISSION_GRANTED) {
                 JSObject out = new JSObject();
                 out.put("granted", true);
@@ -1329,7 +1331,8 @@ public class TaktPlayerPlugin extends Plugin {
                 call.reject("NO_ACTIVITY", "Activity unavailable");
                 return;
             }
-            getActivity().requestPermissions(
+            ActivityCompat.requestPermissions(
+                getActivity(),
                 new String[]{Manifest.permission.POST_NOTIFICATIONS},
                 MainActivity.REQ_POST_NOTIFICATIONS
             );

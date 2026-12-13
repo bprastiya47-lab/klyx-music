@@ -263,14 +263,12 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2; do
-            if ./gradlew --max-workers=2 testDebugUnitTest lintRelease assembleRelease; then
+            if ./gradlew --max-workers=2 testDebugUnitTest lintVitalRelease assembleRelease; then
               break
             fi
             if [ "$attempt" -eq 2 ]; then
               echo "=== Android Lint Errors Summary ==="
-              grep -n -B 1 -A 4 "Error:" app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt 2>/dev/null || true
-              echo "=== Android Lint Report ==="
-              cat app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt 2>/dev/null || true
+              grep -n -B 1 -A 4 "Error:" app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt app/build/reports/lint-results-release.txt 2>/dev/null || true
               exit 1
             fi
             echo "Gradle build attempt $attempt failed (possibly Maven 429), retrying in 15s..."

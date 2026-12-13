@@ -20,6 +20,8 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.RequiresApi;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -56,10 +58,11 @@ public class MainActivity extends BridgeActivity {
         // so lock-screen & shade media controls work immediately without manual OS settings.
         if (!askedStartupNotificationPerm && Build.VERSION.SDK_INT >= 33) {
             askedStartupNotificationPerm = true;
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
                 try {
-                    requestPermissions(
+                    ActivityCompat.requestPermissions(
+                        this,
                         new String[]{Manifest.permission.POST_NOTIFICATIONS},
                         REQ_POST_NOTIFICATIONS
                     );
@@ -442,8 +445,8 @@ public class MainActivity extends BridgeActivity {
         }
 
         if (requestCode == REQ_VOICE_STANDBY_AUDIO) {
-            boolean hasMic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            boolean hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
             if (hasMic) {
                 boolean started = ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(
@@ -471,15 +474,15 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             java.util.List<String> needed = new java.util.ArrayList<>();
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.RECORD_AUDIO);
             }
             if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.POST_NOTIFICATIONS);
             }
             if (Build.VERSION.SDK_INT >= 31
-                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.BLUETOOTH_CONNECT);
             }
             if (needed.isEmpty()) {
@@ -487,7 +490,7 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             try {
-                requestPermissions(needed.toArray(new String[0]), REQ_VOICE_STANDBY_AUDIO);
+                ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_VOICE_STANDBY_AUDIO);
             } catch (Throwable t) {
                 Log.w(TAG, "Failed requesting voice standby permissions", t);
             }

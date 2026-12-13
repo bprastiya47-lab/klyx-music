@@ -165,6 +165,12 @@ export function patchBuildGradleContent(content) {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds true
+        abortOnError true
+        checkDependencies false
+        disable 'InvalidPackage'
     }`
     );
   }

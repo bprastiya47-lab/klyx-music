@@ -10,6 +10,8 @@
         android:shortcutLongLabel="@string/shortcut_search_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:targetPackage="id.my.ohternyatapedia.takt"
+            android:targetClass="id.my.ohternyatapedia.takt.MainActivity"
             android:data="refourx://widget?action=ACTION_SEARCH" />
     </shortcut>
     <shortcut
@@ -20,6 +22,8 @@
         android:shortcutLongLabel="@string/shortcut_offline_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:targetPackage="id.my.ohternyatapedia.takt"
+            android:targetClass="id.my.ohternyatapedia.takt.MainActivity"
             android:data="refourx://widget?action=ACTION_OFFLINE" />
     </shortcut>
     <shortcut
@@ -30,6 +34,8 @@
         android:shortcutLongLabel="@string/shortcut_voice_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:targetPackage="id.my.ohternyatapedia.takt"
+            android:targetClass="id.my.ohternyatapedia.takt.MainActivity"
             android:data="refourx://widget?action=ACTION_SUMMON_X" />
     </shortcut>
 </shortcuts>
