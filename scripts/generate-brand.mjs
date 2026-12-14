@@ -620,6 +620,14 @@ ${cavityPaths}
 `;
 }
 
+const ANDROID_MIPMAP_SPECS = [
+  { bucket: 'mipmap-mdpi', size: 48 },
+  { bucket: 'mipmap-hdpi', size: 72 },
+  { bucket: 'mipmap-xhdpi', size: 96 },
+  { bucket: 'mipmap-xxhdpi', size: 144 },
+  { bucket: 'mipmap-xxxhdpi', size: 192 },
+];
+
 const REQUIRED_ASSETS = [
   'public/brand/mark.svg',
   'public/brand/mark-mono.svg',
@@ -640,6 +648,11 @@ const REQUIRED_ASSETS = [
   'native/android/res/drawable/ic_launcher_foreground.xml',
   'native/android/res/drawable/ic_launcher_background.xml',
   'native/android/res/drawable/ic_launcher_monochrome.xml',
+  'native/android/res/mipmap-mdpi/ic_launcher.png',
+  'native/android/res/mipmap-hdpi/ic_launcher.png',
+  'native/android/res/mipmap-xhdpi/ic_launcher.png',
+  'native/android/res/mipmap-xxhdpi/ic_launcher.png',
+  'native/android/res/mipmap-xxxhdpi/ic_launcher.png',
 ];
 
 function main() {
@@ -710,6 +723,15 @@ function main() {
 `,
     'utf8'
   );
+
+  // Android rasterized legacy & MIUI/Recents mipmap launcher icons across all 5 DPI buckets
+  for (const spec of ANDROID_MIPMAP_SPECS) {
+    const dir = path.join(ROOT, 'native', 'android', 'res', spec.bucket);
+    fs.mkdirSync(dir, { recursive: true });
+    const pngBuf = renderReFourXSquarePng(spec.size, { bgHex, accentHex, fgHex });
+    fs.writeFileSync(path.join(dir, 'ic_launcher.png'), pngBuf);
+    fs.writeFileSync(path.join(dir, 'ic_launcher_round.png'), pngBuf);
+  }
 
   for (const rel of REQUIRED_ASSETS) {
     const full = path.join(ROOT, rel);

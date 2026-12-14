@@ -6,7 +6,7 @@
  * 2. Normalisasi judul & artis kanonik (termasuk channel re-upload lirik seperti "Judul - Artis | Lirik Lagu").
  * 3. Penyaringan otomatis video kompilasi/medley (> 10 menit / "Top Songs" / "Full Album").
  * 4. Penyaringan versi DJ, remix, cover, karaoke, pop punk, versi arab, sped up, dll. (kecuali diminta user).
- * 5. Aturan ketat "1 Judul Inti = Maksimal 1 Lagu" di antrean X, dengan prioritas versi resmi artis asli.
+ * 5. Aturan ketat "1 Judul Inti = Maksimal 1 Lagu" di antrean Leo, dengan prioritas versi resmi artis asli.
  */
 
 export interface DedupTrackLike {
@@ -489,7 +489,7 @@ export interface DeduplicateVoiceSearchOptions<T extends DedupTrackLike> {
 }
 
 /**
- * Menyaring dan mengurutkan hasil pencarian suara X agar:
+ * Menyaring dan mengurutkan hasil pencarian suara Leo agar:
  * - Koreksi fonetik otomatis membantu skor relevansi artis/lagu resmi
  * - Bebas kompilasi/medley > 10 menit & "Top Songs"
  * - Bebas versi DJ/remix/cover/karaoke/pop punk/versi arab kecuali diminta user

@@ -2,7 +2,7 @@
  * ReFourX v11 Native Android Voice, TTS & Standalone On-Device Bridge
  *
  * Bridges JavaScript <-> Capacitor TaktPlayerPlugin <-> ReFourXVoiceService & TaktStreamResolver:
- * - Screen-off & foreground hands-free voice ("Hello X" / "Halo X" + TWS button + Orb tap)
+ * - Screen-off & foreground hands-free voice ("Halo Leo" / "Hey Leo" + alias "Halo X" + TWS button + Orb tap)
  * - Native Android TextToSpeech with automatic 15% audio ducking
  * - On-device NewPipeExtractor catalog search & direct OkHttp LRCLIB lyrics (zero Vercel server)
  */

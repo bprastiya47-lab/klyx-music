@@ -9,7 +9,7 @@ import __TAKT_PACKAGE__.TaktPlaybackStore;
 
 /**
  * Widget 3 — ReFourX Quick Mood & Akses Cepat (2x2).
- * Four instant touch tiles: Lagu Favorit, Mix Santai, Mode Fokus, and Panggil Bot X.
+ * Four instant touch tiles: Lagu Favorit, Mix Santai, Mode Fokus, and Panggil Leo.
  */
 public class ReFourXQuickMoodWidget extends AppWidgetProvider {
 

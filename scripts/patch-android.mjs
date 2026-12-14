@@ -90,6 +90,14 @@ const EXTRA_XML_FILES = [
   'automotive_app_desc.xml',
 ];
 
+const ANDROID_MIPMAP_BUCKETS = [
+  'mipmap-mdpi',
+  'mipmap-hdpi',
+  'mipmap-xhdpi',
+  'mipmap-xxhdpi',
+  'mipmap-xxxhdpi',
+];
+
 const REQUIRED_PERMISSIONS = [
   'android.permission.INTERNET',
   'android.permission.CAMERA',
@@ -321,6 +329,8 @@ export function patchManifestContent(content) {
     if (re.test(tag)) return tag.replace(re, `${attr}="${val}"`);
     return tag.replace(/>$/, `\n        ${attr}="${val}">`);
   };
+  appTag = enforceAttr(appTag, 'android:icon', '@mipmap/ic_launcher');
+  appTag = enforceAttr(appTag, 'android:roundIcon', '@mipmap/ic_launcher_round');
   appTag = enforceAttr(appTag, 'android:allowBackup', 'false');
   appTag = enforceAttr(appTag, 'android:usesCleartextTraffic', 'false');
   appTag = enforceAttr(appTag, 'android:networkSecurityConfig', '@xml/network_security_config');
@@ -462,7 +472,7 @@ export function patchManifestContent(content) {
     const widgetReceivers = `        <receiver
             android:name=".widgets.ReFourXPlayerWidget"
             android:exported="true"
-            android:label="ReFourX Pemutar + Mic X">
+            android:label="ReFourX Pemutar + Mic Leo">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="id.my.ohternyatapedia.takt.WIDGET_TRANSPORT" />
@@ -485,7 +495,7 @@ export function patchManifestContent(content) {
         <receiver
             android:name=".widgets.ReFourXQuickMoodWidget"
             android:exported="true"
-            android:label="ReFourX Quick Mood &amp; Bot X">
+            android:label="ReFourX Quick Mood &amp; Leo">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -622,15 +632,15 @@ export function patchStringsXmlContent(content) {
     );
   }
   const widgetStrings = [
-    ['widget_refourx_player_desc', 'Kontrol pemutar ReFourX dengan tombol pintas Mic X'],
+    ['widget_refourx_player_desc', 'Kontrol pemutar ReFourX dengan tombol pintas Mic Leo'],
     ['widget_refourx_lyrics_desc', 'Lirik sinkron real-time dan aura warna album ReFourX'],
-    ['widget_refourx_quick_mood_desc', 'Akses cepat Lagu Favorit, Mix Santai, Mode Fokus, dan Bot X'],
+    ['widget_refourx_quick_mood_desc', 'Akses cepat Lagu Favorit, Mix Santai, Mode Fokus, dan Asisten Leo'],
     ['shortcut_search_short', 'Cari Lagu'],
     ['shortcut_search_long', 'Cari Lagu di ReFourX'],
     ['shortcut_offline_short', 'Offline Deck'],
     ['shortcut_offline_long', 'Buka Koleksi Offline'],
-    ['shortcut_voice_short', 'Hai X'],
-    ['shortcut_voice_long', 'Panggil Asisten Suara X'],
+    ['shortcut_voice_short', 'Halo Leo'],
+    ['shortcut_voice_long', 'Panggil Asisten Suara Leo'],
   ];
   for (const [key, val] of widgetStrings) {
     if (!next.includes(`name="${key}"`)) {
@@ -667,9 +677,21 @@ export function buildAdaptiveLauncherIconXml() {
 export function buildAndroid12SplashStylesXml() {
   return `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
         <item name="android:windowBackground">#0B0F0C</item>
+        <item name="android:colorBackground">#0B0F0C</item>
+        <item name="android:statusBarColor">#0B0F0C</item>
+        <item name="android:navigationBarColor">#0B0F0C</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:windowBackground">#0B0F0C</item>
+        <item name="windowSplashScreenBackground">#0B0F0C</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">#0B0F0C</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="android:windowSplashScreenBackground">#0B0F0C</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#0B0F0C</item>
@@ -678,6 +700,49 @@ export function buildAndroid12SplashStylesXml() {
     </style>
 </resources>
 `;
+}
+
+export function removeDefaultCapacitorLauncherResources(resDir) {
+  if (!fs.existsSync(resDir)) return 0;
+  let removed = 0;
+  // Critical: Capacitor's default drawable-v24/ic_launcher_foreground.xml (Android robot!)
+  // overrides drawable/ic_launcher_foreground.xml on API 24+ unless purged or replaced.
+  for (const staleRel of [
+    path.join('drawable-v24', 'ic_launcher_foreground.xml'),
+    path.join('drawable-v24', 'ic_launcher_background.xml'),
+  ]) {
+    const full = path.join(resDir, staleRel);
+    if (fs.existsSync(full)) {
+      fs.unlinkSync(full);
+      removed += 1;
+    }
+  }
+  for (const entry of fs.readdirSync(resDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith('mipmap-')) {
+      for (const fgFile of [
+        'ic_launcher_foreground.png',
+        'ic_launcher_foreground.webp',
+        'ic_launcher_background.png',
+        'ic_launcher_background.webp',
+      ]) {
+        const full = path.join(resDir, entry.name, fgFile);
+        if (fs.existsSync(full)) {
+          fs.unlinkSync(full);
+          removed += 1;
+        }
+      }
+    } else if (entry.name.startsWith('drawable')) {
+      for (const staleIcon of ['ic_launcher_foreground.png', 'ic_launcher_foreground.webp']) {
+        const full = path.join(resDir, entry.name, staleIcon);
+        if (fs.existsSync(full)) {
+          fs.unlinkSync(full);
+          removed += 1;
+        }
+      }
+    }
+  }
+  return removed;
 }
 
 export function removeDefaultCapacitorSplashPngs(resDir) {
@@ -744,6 +809,32 @@ export function patchStylesXmlContent(content) {
     );
   }
 
+  // 1b. Patch AppTheme.NoActionBar (BridgeActivity switches to this in onCreate!) to matte obsidian #0B0F0C
+  const noActionBarRegex = /(<style\s+name="AppTheme\.NoActionBar"[^>]*>)([\s\S]*?)(<\/style>)/;
+  if (noActionBarRegex.test(next)) {
+    next = next.replace(noActionBarRegex, (_full, openTag, body, endTag) => {
+      const darkOpen = openTag.replace(
+        /parent="[^"]*"/,
+        'parent="Theme.AppCompat.NoActionBar"'
+      );
+      let updatedBody = body;
+      for (const [attr, val] of [
+        ['android:windowBackground', '#0B0F0C'],
+        ['android:colorBackground', '#0B0F0C'],
+        ['android:statusBarColor', '#0B0F0C'],
+        ['android:navigationBarColor', '#0B0F0C'],
+      ]) {
+        const re = new RegExp(`<item name="${attr}">[^<]*<\\/item>`, 'g');
+        if (re.test(updatedBody)) {
+          updatedBody = updatedBody.replace(re, `<item name="${attr}">${val}</item>`);
+        } else {
+          updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="${attr}">${val}</item>`;
+        }
+      }
+      return `${darkOpen}${updatedBody.replace(/\s*$/, '')}\n    ${endTag}`;
+    });
+  }
+
   // 2. Ensure AppTheme.NoActionBarLaunch points android:background to @drawable/splash on #0B0F0C
   const launchThemeRegex =
     /(<style\s+name="AppTheme\.NoActionBarLaunch"[^>]*>)([\s\S]*?)(<\/style>)/;
@@ -765,6 +856,20 @@ export function patchStylesXmlContent(content) {
         );
       } else {
         updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="android:windowBackground">#0B0F0C</item>`;
+      }
+      const splashCompatItems = [
+        ['windowSplashScreenBackground', '#0B0F0C'],
+        ['windowSplashScreenAnimatedIcon', '@drawable/ic_launcher_foreground'],
+        ['windowSplashScreenIconBackgroundColor', '#0B0F0C'],
+        ['postSplashScreenTheme', '@style/AppTheme.NoActionBar'],
+      ];
+      for (const [attr, val] of splashCompatItems) {
+        const re = new RegExp(`<item name="${attr}">[^<]*<\\/item>`, 'g');
+        if (re.test(updatedBody)) {
+          updatedBody = updatedBody.replace(re, `<item name="${attr}">${val}</item>`);
+        } else {
+          updatedBody = `${updatedBody.replace(/\s*$/, '')}\n        <item name="${attr}">${val}</item>`;
+        }
       }
       return `${openTag}${updatedBody.replace(/\s*$/, '')}\n    ${endTag}`;
     });
@@ -840,6 +945,14 @@ function runCheck() {
     const xp = path.join(NATIVE_DIR, 'res', 'xml', xmlFile);
     if (!fs.existsSync(xp)) {
       fail(`Missing Android XML resource: ${xp}`);
+    }
+  }
+  for (const bucket of ANDROID_MIPMAP_BUCKETS) {
+    for (const pngFile of ['ic_launcher.png', 'ic_launcher_round.png']) {
+      const mp = path.join(NATIVE_DIR, 'res', bucket, pngFile);
+      if (!fs.existsSync(mp)) {
+        fail(`Missing Android mipmap launcher icon: ${mp}. Run "npm run build:brand" first.`);
+      }
     }
   }
 
@@ -943,7 +1056,7 @@ function runCheck() {
     !v31Styles.includes(
       '<item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>'
     ) ||
-    !v31Styles.includes('<item name="android:background">@drawable/splash</item>')
+    !v31Styles.includes('<item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>')
   ) {
     fail('buildAndroid12SplashStylesXml did not configure Android 12+ Folded-Ribbon X splash attributes');
   }
@@ -1032,13 +1145,16 @@ function runPatch() {
     );
   }
 
-  // Remove default Capacitor splash.png across all drawable* buckets before installing ReFourX splash.xml
+  // Remove default Capacitor splash.png & Android robot drawable-v24/mipmap launcher files
   const androidResDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res');
   removeDefaultCapacitorSplashPngs(androidResDir);
+  removeDefaultCapacitorLauncherResources(androidResDir);
 
   // Copy monochrome notification icon, adaptive launcher XMLs, vector splash.xml, & ReFourX widget drawables
   const drawableDstDir = path.join(androidResDir, 'drawable');
+  const drawableV24DstDir = path.join(androidResDir, 'drawable-v24');
   fs.mkdirSync(drawableDstDir, { recursive: true });
+  fs.mkdirSync(drawableV24DstDir, { recursive: true });
   for (const drawableFile of [
     'ic_stat_takt.xml',
     'ic_launcher_foreground.xml',
@@ -1052,6 +1168,35 @@ function runPatch() {
       path.join(drawableDstDir, drawableFile)
     );
   }
+  // Mirror adaptive launcher foreground/background into drawable-v24 so API 24+ never falls back to default robot
+  for (const v24File of ['ic_launcher_foreground.xml', 'ic_launcher_background.xml']) {
+    fs.copyFileSync(
+      path.join(NATIVE_DIR, 'res', 'drawable', v24File),
+      path.join(drawableV24DstDir, v24File)
+    );
+  }
+
+  // Overwrite legacy & MIUI/Recents raster mipmap PNGs across all 5 density buckets
+  for (const bucket of ANDROID_MIPMAP_BUCKETS) {
+    const srcBucketDir = path.join(NATIVE_DIR, 'res', bucket);
+    const dstBucketDir = path.join(androidResDir, bucket);
+    fs.mkdirSync(dstBucketDir, { recursive: true });
+    for (const pngFile of ['ic_launcher.png', 'ic_launcher_round.png']) {
+      const srcPng = path.join(srcBucketDir, pngFile);
+      if (fs.existsSync(srcPng)) {
+        fs.copyFileSync(srcPng, path.join(dstBucketDir, pngFile));
+      }
+    }
+  }
+
+  // Ensure values/ic_launcher_background.xml uses ReFourX matte obsidian #0B0F0C
+  const valuesDir = path.join(androidResDir, 'values');
+  fs.mkdirSync(valuesDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(valuesDir, 'ic_launcher_background.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B0F0C</color>\n</resources>\n`,
+    'utf8'
+  );
 
   // Write/overwrite Android 8+ adaptive launcher icons (ic_launcher.xml & ic_launcher_round.xml)
   const mipmapAnyDpiDir = path.join(androidResDir, 'mipmap-anydpi-v26');

@@ -95,24 +95,24 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES = 3; // ~60ms crisp voice onset
 
     private static final String[] WAKE_GREETINGS_ID = new String[]{
-        "Hai! Ada apa nih? Mau muter lagu atau cerita?",
-        "Halo! X di sini, mau dengerin lagu apa atau lagi pengen ngobrol?",
-        "Iya, hadir! Mau putar musik favorit atau curhat santai nih?",
-        "Hai hai! X siap dengerin, ada yang bisa X bantuin sekarang?"
+        "Hai! Leo di sini, mau muter lagu atau cerita?",
+        "Halo! Leo siap bantu, mau dengerin lagu apa atau lagi pengen ngobrol?",
+        "Iya, Leo hadir! Mau putar musik favorit atau curhat santai nih?",
+        "Hai hai! Leo siap dengerin, ada yang bisa Leo bantuin sekarang?"
     };
     private static final String[] WAKE_GREETINGS_EN = new String[]{
-        "Hey! What is up? Want to play a song or just chat?",
-        "Hi there! X is here. Want some music or feel like talking?",
-        "Hey, I am listening! Ready for a track or a quick chat?",
-        "Hello! What are we vibing to today, or want to talk?"
+        "Hey! Leo here. Want to play a song or just chat?",
+        "Hi there! Leo is listening. Want some music or feel like talking?",
+        "Hey, Leo is ready! Pick a track or tell me what's on your mind.",
+        "Hello! Leo here — what are we vibing to today?"
     };
 
-    // Matches fuzzy phonetic wake-word "X" with optional 1-2 short leading fillers & merged STT glitches
+    // Matches primary wake-word "Leo" (plus phonetic variants & secondary "Halo X" compatibility alias)
     private static final Pattern WAKE_PREFIX_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|yo)\\s*[,:]?\\s*(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)\\b|(?:hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:x|eks)\\s*[,:]\\s*|(?:x|eks)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|tambah|tambahin|tambahkan|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?)\\b))"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:leo|lio|lewo|leyo|x|eks)\\s*[,:]\\s*|(?:leo|lio|lewo|leyo|x|eks)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|bikinin|fokus|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|radio)\\b))"
     );
     private static final Pattern STANDALONE_WAKE_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|yo)\\s*[,:]?\\s*(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)|(?:hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:x|eks))\\s*[!.,?]*$"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:leo|lio|lewo|leyo|x|eks))\\s*[!.,?]*$"
     );
     private static final Pattern EN_HINT_PATTERN = Pattern.compile(
         "(?i)\\b(hello|hey|hi|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|who|song|playing|search|find|titled|playlist|joke|bored|morning|advice)\\b"
@@ -434,7 +434,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             }
             String source = intent != null ? intent.getStringExtra(EXTRA_TRIGGER_SOURCE) : null;
             boolean shouldSpeakPrompt = !"orb_tap".equals(source) && !"auto_listen_followup".equals(source);
-            startAsMicrophoneForeground("X Mendengarkan perintah Anda...");
+            startAsMicrophoneForeground("Leo Mendengarkan perintah Anda...");
             enterActiveCommandMode(shouldSpeakPrompt, null, preferredLanguage);
             return standbyEnabled ? START_STICKY : START_NOT_STICKY;
         }
@@ -444,7 +444,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         standbyRunning = true;
         saveStandbyPreference(this, true, preferredLanguage);
         acquireStandbyWakeLock();
-        startAsMicrophoneForeground("Siaga senyap · Ucapkan \"Hello X\" atau \"X\" kapan saja");
+        startAsMicrophoneForeground("Siaga senyap · Ucapkan \"Halo Leo\" kapan saja");
         TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
         scheduleStandbyMonitoring(300L);
         return START_STICKY;
@@ -459,7 +459,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     "Asisten Suara ReFourX (Layar Mati)",
                     NotificationManager.IMPORTANCE_LOW
                 );
-                channel.setDescription("Mendengarkan frasa \"Hello X\" / \"Halo X\" dan tombol TWS saat layar mati");
+                channel.setDescription("Mendengarkan frasa \"Halo Leo\" / \"Hey Leo\" dan tombol TWS saat layar mati");
                 channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 channel.setShowBadge(false);
                 nm.createNotificationChannel(channel);
@@ -524,7 +524,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_takt)
-            .setContentTitle(activeCommandMode ? "ReFourX · Asisten X Aktif" : "ReFourX · Asisten X Siaga")
+            .setContentTitle(activeCommandMode ? "ReFourX · Asisten Leo Aktif" : "ReFourX · Asisten Leo Siaga")
             .setContentText(statusLine)
             .setOngoing(true)
             .setSilent(true)
@@ -677,7 +677,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     stopRecognitionInternal();
                     releaseStandbyWakeLock();
                     standbyRunning = false;
-                    updateNotification("Asisten X dijeda otomatis (Hemat Daya / Baterai < 15%)");
+                    updateNotification("Asisten Leo dijeda otomatis (Hemat Daya / Baterai < 15%)");
                     TaktPlayerPlugin.dispatchNativeVoiceStatus(
                         false,
                         false,
@@ -690,7 +690,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 Log.i(TAG, "Resuming wake-word standby after battery/Power Save recovery");
                 standbyRunning = true;
                 consecutiveStandbyNoMatch = 0;
-                updateNotification("Siaga senyap · Ucapkan \"Hello X\" atau \"X\" kapan saja");
+                updateNotification("Siaga senyap · Ucapkan \"Halo Leo\" kapan saja");
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
                 scheduleStandbyMonitoring(450L);
             }
@@ -708,7 +708,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             standbyRunning = false;
             stopSilentVadLoop();
             releaseStandbyWakeLock();
-            updateNotification("Asisten X dijeda otomatis (Hemat Daya / Baterai < 15%)");
+            updateNotification("Asisten Leo dijeda otomatis (Hemat Daya / Baterai < 15%)");
             TaktPlayerPlugin.dispatchNativeVoiceStatus(false, false, getDetectedAudioRoute(this), "battery_paused");
             return;
         }
@@ -1035,7 +1035,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             acquireCommandWakeLock();
             setMusicDucking(true);
             activateBluetoothScoIfConnected();
-            updateNotification("X Mendengarkan perintah Anda...");
+            updateNotification("Leo Mendengarkan perintah Anda...");
             TaktPlayerPlugin.dispatchNativeVoiceStatus(standbyEnabled, true, getDetectedAudioRoute(this), "listening");
 
             stopRecognitionInternal();
@@ -1072,7 +1072,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             if (standbyEnabled && !isDestroyed) {
                 standbyRunning = true;
                 acquireStandbyWakeLock();
-                updateNotification("Siaga senyap · Ucapkan \"Hello X\" atau \"X\" kapan saja");
+                updateNotification("Siaga senyap · Ucapkan \"Halo Leo\" kapan saja");
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
                 scheduleStandbyMonitoring(keepDuckingForTts ? 1_200L : STANDBY_POST_CAPTURE_COOLDOWN_MS);
             } else {
@@ -1312,7 +1312,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (core.matches("^(pause(\\s+(the\\s+)?(music|song|track))?|berhenti(\\s+musik|\\s+lagu)?|jeda(\\s+musik|\\s+lagu)?|stop(\\s+(the\\s+)?(music|song|track))?|henti(kan)?(\\s+musik|\\s+lagu)?|mati(in|kan)\\s+(musik(nya)?|lagu(nya)?)|diam)$")) return true;
         if (core.matches("^(ulang(i|in)?(\\s+lagu(\\s+ini)?)?|putar\\s+(ulang|lagi)(\\s+dari\\s+awal)?|dari\\s+awal|repeat(\\s+song)?|restart(\\s+song)?|play\\s+again)$")) return true;
         if (core.matches("^(play|putar|lanjut(kan|in)?(\\s+(lagi|lagu(nya)?|musik(nya)?))?|resume(\\s+(music|song))?|mulai(\\s+(lagi|lagu(nya)?|musik(nya)?))?|putar\\s+lagu|play\\s+music|nyala(in|kan)\\s+(lagu(nya)?|musik(nya)?))$")) return true;
-        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|volume|suara|louder|quieter|lirik|lyrics|sleep\\s*timer|timer\\s*tidur|favorit|suka|blokir|block|playlist|santai|semangat|fokus|galau|tidur|pesta|bass\\s*boost|equalizer|\\beq\\b|booster|mode\\s+berkendara|mode\\s+nyetir|driving\\s+mode).*")) return true;
+        if (lower.matches(".*(ini\\s+lagu\\s+apa|lagu\\s+apa\\s+ini|judul\\s+lagu|siapa\\s+penyanyi|what\\s+song\\s+is\\s+this|what'?s\\s+playing|volume|suara|louder|quieter|lirik|lyrics|sleep\\s*timer|timer\\s*tidur|favorit|suka|blokir|block|playlist|santai|semangat|fokus|galau|tidur|pesta|bass\\s*boost|equalizer|\\beq\\b|booster|mode\\s+berkendara|mode\\s+nyetir|driving\\s+mode|maju\\s+\\d+|mundur\\s+\\d+|rewind\\s+\\d+|forward\\s+\\d+|simpan.*offline|unduh\\s+lagu|buka\\s+profil|lihat\\s+album).*")) return true;
         return extractSongQuery(cleaned) != null;
     }
 
@@ -1489,6 +1489,50 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             adjustSystemMusicVolume(AudioManager.ADJUST_LOWER);
             TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "volume_down", "", lang, true);
             finishWithSpeech(isEn ? "Volume down." : "Volume diturunkan.", lang);
+            return;
+        }
+
+        // 1b. Fast on-device seek_relative ("maju 30 detik", "mundur 15 detik", "rewind 10 seconds")
+        Matcher seekMatcher = Pattern.compile(
+            "(?i)(maju(?:kan)?|loncat(?:kan)?|forward|skip\\s+forward|mundur(?:kan)?|balik(?:kan)?|rewind|skip\\s+back)\\s+(?:sekitar\\s+)?(\\d{1,3})\\s*(detik|dtk|second|seconds|sec|s|menit|mnt|minute|minutes|min)\\b"
+        ).matcher(lower);
+        if (seekMatcher.find()) {
+            int rawVal = Math.max(1, Math.min(600, Integer.parseInt(seekMatcher.group(2))));
+            String unit = seekMatcher.group(3).toLowerCase(Locale.ROOT);
+            int deltaSec = unit.startsWith("m") ? rawVal * 60 : rawVal;
+            String dirWord = seekMatcher.group(1).toLowerCase(Locale.ROOT);
+            if (dirWord.startsWith("mundur") || dirWord.startsWith("balik") || dirWord.startsWith("rewind") || dirWord.contains("back")) {
+                deltaSec = -deltaSec;
+            }
+            if (playback != null) {
+                playback.executeVoiceSeekRelative(deltaSec);
+            }
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "seek_relative", String.valueOf(deltaSec), lang, true);
+            int absSec = Math.abs(deltaSec);
+            finishWithSpeech(
+                deltaSec >= 0
+                    ? (isEn ? "Skipped forward " + absSec + " seconds." : "Maju " + absSec + " detik.")
+                    : (isEn ? "Rewound " + absSec + " seconds." : "Mundur " + absSec + " detik."),
+                lang
+            );
+            return;
+        }
+
+        // 1c. Fast on-device save_offline ("simpan lagu ini offline", "unduh lagu ini")
+        if (lower.matches(".*(simpan\\s+(lagu\\s+ini\\s+)?(ke\\s+)?offline|simpen\\s+offline|unduh\\s+lagu\\s+ini|download\\s+(lagu\\s+ini|this\\s+song)|save\\s+(this\\s+song\\s+)?offline).*")) {
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "save_offline", "", lang, false);
+            exitActiveCommandMode(false);
+            return;
+        }
+
+        // 1d. Fast on-device open_artist ("buka profil <artis>", "lihat album <artis>")
+        Matcher artistMatcher = Pattern.compile(
+            "(?i)^(?:tolong\\s+)?(?:buka|lihat|tampilkan|open|show)\\s+(?:halaman\\s+)?(?:profil(?:\\s+artis)?|artis|penyanyi|album(?:\\s+dari)?|artist(?:\\s+profile)?)\\s+(.+)$"
+        ).matcher(command.trim());
+        if (artistMatcher.find() && artistMatcher.group(1) != null && !artistMatcher.group(1).trim().isEmpty()) {
+            String artistQuery = artistMatcher.group(1).trim();
+            TaktPlayerPlugin.dispatchNativeVoiceCommand(rawTranscript, "open_artist", artistQuery, lang, false);
+            exitActiveCommandMode(false);
             return;
         }
 

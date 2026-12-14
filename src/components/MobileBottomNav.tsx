@@ -90,6 +90,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   return (
     <>
+      {/* Smooth Bottom Edge Fade Scrim (cross-WebView safe gradient) so scrolling content dissolves beneath floating nav */}
+      <div
+        aria-hidden="true"
+        className="md:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[116px] z-[35]"
+        style={{
+          background:
+            'linear-gradient(to top, #0B0F0C 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
+        }}
+      />
+
       <nav
         aria-label="Navigasi utama mobile"
         className="md:hidden fixed left-3 right-3 z-40 pointer-events-none"
@@ -109,7 +119,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('home')}
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -123,7 +133,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('search')}
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
@@ -135,6 +145,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <div className="relative z-20 flex flex-col items-center justify-center">
             <button
               type="button"
+              data-nav-center-action="true"
               onClick={() => {
                 triggerHaptic(10);
                 setFeaturesOpen(false);
@@ -146,7 +157,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 color: 'var(--takt-accent-fg, #0B0F0C)',
                 boxShadow: 'var(--klyx-glow, 0 8px 24px rgba(196,241,53,0.38))',
               }}
-              className="relative -mt-5 w-14 h-14 rounded-full ring-4 ring-[var(--klyx-bg-base,#0B0F0C)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+              className="relative -mt-5 w-14 h-14 rounded-full ring-4 ring-[var(--klyx-bg-base,#0B0F0C)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer touch-manipulation select-none"
             >
               <span
                 aria-hidden="true"
@@ -162,8 +173,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('playlists')}
             aria-label={t.navPlaylists}
             aria-current={activeTab === 'playlists' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-              activeTab === 'playlists' ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+              activeTab === 'playlists' ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
             <ListMusic
@@ -182,8 +193,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }}
             aria-label="Buka menu Fitur"
             aria-expanded={featuresOpen}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
-              featuresOpen || isFeatureTabActive ? 'text-[#B8F21D]' : 'text-white/60 hover:text-white'
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+              featuresOpen || isFeatureTabActive ? 'text-[var(--klyx-accent-primary,#C4F135)]' : 'text-white/60 hover:text-white'
             }`}
           >
             <div className="relative">

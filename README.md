@@ -5,7 +5,7 @@
 ## Fitur Utama ReFourX v13
 - **Identitas Editorial & Performa 60fps**: Logo **Sculptural Folded-Ribbon X**, tema **Light Editorial Matte**, **Obsidian**, **AMOLED**, dan **Kontras Tinggi** dengan penjaga kontras WCAG AA, animasi pembuka satu kali, virtualisasi 5.000+ lagu (`VirtualTrackList`), serta sampul anti-loncatan (CLS=0).
 - **Pemutar Lintas Platform & Native**: WebAudio DSP 10-band + AutoEQ + Volume Booster 400% berpengaman, **Android Media3 ExoPlayer** + floating overlay & layanan suara, **Linux First-Class** (Wayland/X11, MPRIS2 D-Bus, Waybar JSON, System Tray), **Windows SMTC** + auto-updater, dan **iOS Swift + WidgetKit**.
-- **Asisten Suara "Hai X" & Curhat Engine**: Perintah suara berantai bahasa Indonesia sehari-hari, koreksi fonetik artis/lagu, dukungan mode layar mati Android, dan pemblokir lagu cerdas.
+- **Asisten Suara Mini-AI "Leo" ("Halo Leo") & Curhat Engine**: Perintah suara berantai bahasa Indonesia sehari-hari, memori lokal & anaphora, kalkulator & kamus audio offline, otak AI 3 lapis (Instan / SmolLM2 On-Device / BYOK Gemini), dukungan layar mati Android, dan pemblokir lagu cerdas.
 - **Lirik Generasi Baru, Akor & Panel Samping Desktop**: Layar *Sedang Diputar* sinematik, panel lirik samping kanan di desktop, lembar akor gitar/piano, LRCLIB terskor, Caption YouTube, transkripsi Whisper di perangkat, serta editor `.lrc` ketuk-sinkron.
 - **ReFourX Studio & ReFourX Cam**: Preset **Aesthetic Video with Lyric** dari video pengguna, editor **Multi-Song Poster**, 12 filter lirik mengambang 9:16, serta ekspor klip video/audio 100% diproses di perangkat.
 - **Pustaka Cerdas, Fokus & Transparansi**: Smart Dynamic Playlists, Radio Tuner, Speed Dial 3×3, Library Pinning (maks. 6 favorit), Ringkasan Pekan Ini + lencana lokal, **Smart Study Pomodoro (25/50m)**, Preset Onboarding cepat, Kartu Rekomendasi Lagu, Bahasa Indonesia/English, **Mode Demo (`?demo=1`)**, dan halaman **Status Sumber (`/status`)**.
@@ -47,7 +47,7 @@ npm run build
 - [docs/FEATURES.md](docs/FEATURES.md) — Daftar fitur lengkap ReFourX v13
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — Model ancaman & keamanan S1–S20
 - [docs/AUDIT.md](docs/AUDIT.md) — Laporan audit keamanan & fungsional
-- [docs/QA_MANUAL.md](docs/QA_MANUAL.md) — Checklist uji QA manual (Android 1 jam, layar mati "Hai X", Windows, Linux Wayland/MPRIS2, iOS)
+- [docs/QA_MANUAL.md](docs/QA_MANUAL.md) — Checklist uji QA manual (Android 1 jam, layar mati "Halo Leo", Windows, Linux Wayland/MPRIS2, iOS)
 - [CHANGELOG.md](CHANGELOG.md) — Catatan perubahan per versi
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Panduan kontribusi & standar kualitas
 - [SECURITY.md](SECURITY.md) — Pelaporan kerentanan privat

@@ -190,8 +190,8 @@ export interface VoiceXController {
 }
 
 /**
- * Global Hands-Free Voice Assistant "X" Controller:
- * - Standby mode listens continuously for wake-word ("Halo X" / "Hey X") anytime globally.
+ * Global Hands-Free Voice Assistant "Leo" Controller:
+ * - Standby mode listens continuously for wake-word ("Halo Leo" / "Hey Leo", plus alias "Halo X") anytime globally.
  * - Active listening mode (via wake-word, TWS/wired hardware button, or Orb tap) immediately
  *   ducks music to 15% in 150ms, captures the command, runs intentParser, and restores audio cleanly.
  */
@@ -281,7 +281,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (mode === 'active') {
         callbacks.onStatusChange('error');
         callbacks.onError(
-          'Browser ini belum mendukung pengenalan suara. Gunakan kotak ketik perintah X di bawah.'
+          'Browser ini belum mendukung pengenalan suara. Gunakan kotak ketik perintah Leo di bawah.'
         );
       }
       return;
@@ -359,7 +359,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
           return;
         }
 
-        // Fast-settle 550ms for wake_only ("Hai X" / "Hello X") and crisp offline transport controls
+        // Fast-settle 550ms for wake_only ("Halo Leo" / "Hey Leo") and crisp offline transport controls
         const isFastStandbyCommand =
           parsed.type === 'wake_only' ||
           (parsed.type !== 'curhat' &&
@@ -418,7 +418,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
         callbacks.onDuckAudio(false);
         callbacks.onStatusChange('error');
         callbacks.onError(
-          'Izin mikrofon ditolak. Aktifkan izin mikrofon browser atau ketik perintah langsung ke X.'
+          'Izin mikrofon ditolak. Aktifkan izin mikrofon browser atau ketik perintah langsung ke Leo.'
         );
         activeSession = false;
         return;
@@ -446,7 +446,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
           }
           if (code === 'no-speech' && !activeHadTranscript) {
             callbacks.onError(
-              'X belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah'
+              'Leo belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah'
             );
           }
           callbacks.onDuckAudio(false);
@@ -458,7 +458,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (mode === 'active') {
         callbacks.onDuckAudio(false);
         callbacks.onStatusChange('error');
-        callbacks.onError('Koneksi suara terganggu. Ketuk Orb X atau ketik perintahmu.');
+        callbacks.onError('Koneksi suara terganggu. Ketuk Orb Leo atau ketik perintahmu.');
         activeSession = false;
       }
     };

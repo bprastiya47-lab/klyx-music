@@ -154,7 +154,7 @@
             <ImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
-                android:contentDescription="Panggil Bot X"
+                android:contentDescription="Panggil Leo"
                 android:src="@drawable/ic_widget_mic_x" />
 
             <TextView
@@ -163,7 +163,7 @@
                 android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Panggil X"
+                android:text="Panggil Leo"
                 android:textColor="#FF0B0F0C"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />

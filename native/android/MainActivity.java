@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +25,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -49,9 +51,19 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Install AndroidX Core SplashScreen BEFORE super.onCreate() so Android 12+ smoothly
+        // transitions from ReFourX Folded-Ribbon X splash into matte obsidian AppTheme.NoActionBar
+        try {
+            SplashScreen.installSplashScreen(this);
+        } catch (Throwable t) {
+            Log.w(TAG, "Core SplashScreen install skipped", t);
+        }
         registerPlugin(TaktPlayerPlugin.class);
         registerPlugin(TaktVaultPlugin.class);
         super.onCreate(savedInstanceState);
+        try {
+            getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B0F0C"));
+        } catch (Throwable ignored) {}
         configureEdgeToEdgeWindowInsets();
 
         // Request Android 13+ notification permission directly inside the app on launch
@@ -90,6 +102,7 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView wv = this.bridge.getWebView();
+            wv.setBackgroundColor(Color.parseColor("#0B0F0C"));
             WebSettings ws = wv.getSettings();
             ws.setMediaPlaybackRequiresUserGesture(false);
             // Harden WebView against local file / content provider exposure (Tahap 3.1)

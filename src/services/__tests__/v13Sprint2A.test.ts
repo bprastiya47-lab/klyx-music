@@ -402,7 +402,7 @@ describe('ReFourX v13 Sprint 2A — Audio Engine Pro, AutoMix, Multi-Queue, Hybr
       expect(appSrc).toContain('FestivalLiveBackdrop');
       expect(sidebarSrc).toContain('Studio & Audio');
       expect(sidebarSrc).toContain('Beranda');
-      expect(voiceOrbSrc).toContain('X Siaga');
+      expect(voiceOrbSrc).toContain('Leo Siaga');
     });
   });
 });

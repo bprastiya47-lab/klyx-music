@@ -1085,7 +1085,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
         ) : (
         /* Main Editorial Slide Stage */
         <div className="relative z-10 flex-1 min-h-0 px-5 pb-4 flex flex-col justify-between overflow-y-auto no-scrollbar">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="popLayout" initial={false}>
             {/* SLIDE 1: TOTAL WAKTU & RITME HIDUP (Kinetic Typography + Clock Dial) */}
             {slide === 0 && (
               <motion.div

@@ -812,7 +812,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             onTouchEnd={onMiniTouchEnd}
             onTouchCancel={resetMiniSwipe}
             style={{
-              bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 74px)',
+              bottom: 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 86px)',
               borderColor:
                 Math.abs(miniSwipeX) >= 44
                   ? 'rgba(196, 241, 53, 0.48)'

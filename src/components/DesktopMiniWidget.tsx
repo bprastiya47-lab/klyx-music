@@ -280,12 +280,12 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
               }`}
             >
               {snapshot.voiceListening
-                ? 'Asisten X mendengarkan...'
+                ? 'Asisten Leo mendengarkan...'
                 : snapshot.artist || 'Siap diputar'}
             </p>
           </div>
 
-          {/* Transport + Like + Mic X */}
+          {/* Transport + Like + Mic Leo */}
           <div className="rfx-no-drag flex shrink-0 items-center gap-1">
             <button
               type="button"
@@ -341,8 +341,8 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
               className={`ml-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#C4F135] text-[#0B0F0C] font-bold transition-transform active:scale-95 ${
                 snapshot.voiceListening ? 'ring-2 ring-white/80' : 'hover:brightness-105'
               }`}
-              title="Panggil Asisten Suara X (Ctrl+Shift+X)"
-              aria-label="Panggil Asisten Suara X"
+              title="Panggil Asisten Suara Leo (Ctrl+Shift+X)"
+              aria-label="Panggil Asisten Suara Leo"
             >
               <Mic className="h-4 w-4 stroke-[2.4]" />
             </button>

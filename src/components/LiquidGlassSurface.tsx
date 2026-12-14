@@ -505,6 +505,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const dockPointerDownRef = useRef(false);
   const dockTouchActiveRef = useRef(false);
   const dockDragStartXRef = useRef(0);
+  const dockDragStartYRef = useRef(0);
   const dockLastLocalXRef = useRef(0);
   const dockDragMovedRef = useRef(false);
 
@@ -685,28 +686,32 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       style={style}
       onPointerMove={(e) => {
         if (isSlotMode && !isFallback) {
-          const hit = updateDockFromClientX(e.clientX);
-          if (hit && dockPointerDownRef.current && e.pointerType !== 'touch') {
-            dockLastLocalXRef.current = hit.localX;
-            if (Math.abs(hit.localX - dockDragStartXRef.current) > 10) {
-              dockDragMovedRef.current = true;
+          if (e.pointerType !== 'touch') {
+            const hit = updateDockFromClientX(e.clientX);
+            if (hit && dockPointerDownRef.current) {
+              dockLastLocalXRef.current = hit.localX;
+              if (Math.abs(hit.localX - dockDragStartXRef.current) > 28) {
+                dockDragMovedRef.current = true;
+              }
             }
           }
-        } else {
+        } else if (e.pointerType !== 'touch') {
           tracker.handlers.onPointerMove(e);
         }
         onPointerMove?.(e);
       }}
       onPointerDown={(e) => {
         if (isSlotMode && !isFallback) {
-          const hit = updateDockFromClientX(e.clientX);
-          if (hit && e.pointerType !== 'touch') {
-            dockPointerDownRef.current = true;
-            dockDragStartXRef.current = hit.localX;
-            dockLastLocalXRef.current = hit.localX;
-            dockDragMovedRef.current = false;
+          if (e.pointerType !== 'touch') {
+            const hit = updateDockFromClientX(e.clientX);
+            if (hit) {
+              dockPointerDownRef.current = true;
+              dockDragStartXRef.current = hit.localX;
+              dockLastLocalXRef.current = hit.localX;
+              dockDragMovedRef.current = false;
+            }
           }
-        } else {
+        } else if (e.pointerType !== 'touch') {
           tracker.handlers.onPointerDown(e);
         }
         onPointerDown?.(e);
@@ -724,6 +729,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
                 6
               );
               if (slotIdx !== null) {
+                if (e.cancelable) e.preventDefault();
                 onSelectSlotByDrag(slotIdx);
               }
             }
@@ -755,14 +761,21 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       }}
       onTouchStart={(e) => {
         if (isSlotMode && !isFallback) {
-          const touch = e.touches?.[0];
-          if (touch) {
-            const hit = updateDockFromClientX(touch.clientX);
-            if (hit) {
-              dockTouchActiveRef.current = true;
-              dockDragStartXRef.current = hit.localX;
-              dockLastLocalXRef.current = hit.localX;
-              dockDragMovedRef.current = false;
+          const targetEl = e.target as HTMLElement | null;
+          if (targetEl?.closest?.('[data-nav-center-action="true"]')) {
+            dockTouchActiveRef.current = false;
+            dockDragMovedRef.current = false;
+          } else {
+            const touch = e.touches?.[0];
+            if (touch) {
+              const hit = updateDockFromClientX(touch.clientX);
+              if (hit) {
+                dockTouchActiveRef.current = true;
+                dockDragStartXRef.current = hit.localX;
+                dockDragStartYRef.current = touch.clientY;
+                dockLastLocalXRef.current = hit.localX;
+                dockDragMovedRef.current = false;
+              }
             }
           }
         } else {
@@ -772,13 +785,17 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       }}
       onTouchMove={(e) => {
         if (isSlotMode && !isFallback) {
-          const touch = e.touches?.[0];
-          if (touch) {
-            const hit = updateDockFromClientX(touch.clientX);
-            if (hit) {
-              dockLastLocalXRef.current = hit.localX;
-              if (Math.abs(hit.localX - dockDragStartXRef.current) > 10) {
-                dockDragMovedRef.current = true;
+          if (dockTouchActiveRef.current) {
+            const touch = e.touches?.[0];
+            if (touch) {
+              const hit = updateDockFromClientX(touch.clientX);
+              if (hit) {
+                dockLastLocalXRef.current = hit.localX;
+                const dx = Math.abs(hit.localX - dockDragStartXRef.current);
+                const dy = Math.abs(touch.clientY - dockDragStartYRef.current);
+                if (dx > 28 && dx > dy * 1.5) {
+                  dockDragMovedRef.current = true;
+                }
               }
             }
           }
@@ -796,7 +813,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             if (rect && rect.width > 0) {
               const releaseX = changedTouch ? changedTouch.clientX - rect.left : dockLastLocalXRef.current;
               const slotIdx = resolveSlotIndexFromX(releaseX, rect.width, slotCountNum, 6);
-              if (slotIdx !== null) {
+              if (slotIdx !== null && !(slotCountNum === 5 && slotIdx === 2)) {
+                if (e.cancelable) e.preventDefault();
                 onSelectSlotByDrag(slotIdx);
               }
             }

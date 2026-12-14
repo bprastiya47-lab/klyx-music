@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
 import { DynamicIslandPlayer } from './components/DynamicIslandPlayer';
@@ -196,11 +196,41 @@ import { parseVoiceIntent, type ParsedVoiceIntent } from './features/v10/voiceBo
 import { correctVoiceSearchQuery } from './features/v10/voiceBot/searchDeduplicate';
 import {
   appendCurhatTurn,
-  generateContextualCurhatReply,
   pickWakeGreeting,
   recommendCurhatTracksFromCatalog,
   type CurhatTurn,
 } from './features/v10/voiceBot/curhatEngine';
+import {
+  clearLeoActiveGame,
+  extractNicknameFromText,
+  loadLeoMemory,
+  recordFavoriteArtist,
+  recordFavoriteGenre,
+  recordLeoTurn,
+  resetLeoMemory,
+  resolvePronounReferences,
+  setLeoActiveGame,
+  updateLeoEntities,
+  updateLeoNickname,
+  updateLeoPersonaStyle,
+  type LeoMemoryState,
+  type LeoPersonaStyle,
+} from './features/v10/voiceBot/leoMemory';
+import {
+  answerListeningStats,
+  explainCurrentSong,
+  queryArtistKnowledge,
+} from './features/v10/voiceBot/leoCatalogRag';
+import {
+  answerMiniKnowledgeQuestion,
+  evaluateLyricQuizGuess,
+  loadLeoBrainMode,
+  routeLeoMiddleBrain,
+  startLyricQuiz,
+  subscribeLeoBrainMode,
+  type LeoBrainMode,
+  type LyricQuizCandidate,
+} from './features/v10/voiceBot/leoMiddleBrain';
 import {
   cancelNativeVoiceListening,
   getNativeScreenOffVoiceStatus,
@@ -332,13 +362,16 @@ export default function App() {
   }, []);
 
   // ReFourX v13 Sculptural Folded-Ribbon X Intro (full 2.4s / short 1.35s / reduced 0.5s / off 0s)
+  // On native Android/iOS where the OS SplashScreen already shows the Folded-Ribbon X emblem,
+  // prefer the crisp 1.35s short intro when user hasn't forced full mode so startup stays snappy.
   const [introModeResolved, setIntroModeResolved] = useState<ResolvedIntroMode>(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const savedPref = loadAppPreferences().introMode;
     return resolveStartupIntroMode({
-      preference: loadAppPreferences().introMode ?? 'full',
+      preference: savedPref ?? (Capacitor.isNativePlatform() ? 'short' : 'full'),
       lastSeenVersion: loadLastIntroVersion(),
       currentVersion: APP_VERSION,
       reducedMotion: prefersReduced,
@@ -1629,6 +1662,41 @@ export default function App() {
     setShowSplash(false);
   }, []);
 
+  // Warm lazy primary navigation views on idle after splash so switching tabs is instant with zero blank pause
+  useEffect(() => {
+    if (showSplash || entryView !== 'app') return;
+    const timer = window.setTimeout(() => {
+      void import('./components/PlaylistsView').catch(() => {});
+      void import('./components/OfflineDeckView').catch(() => {});
+      void import('./components/SocialHubView').catch(() => {});
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [entryView, showSplash]);
+
+  // Remember & cleanly restore per-tab scroll position (never leave user stranded in blank space below shorter tabs)
+  const tabScrollPositionsRef = useRef<Partial<Record<NavTab, number>>>({});
+  const prevTabForScrollRef = useRef<NavTab>(activeTab);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prevTab = prevTabForScrollRef.current;
+    if (prevTab !== activeTab) {
+      tabScrollPositionsRef.current[prevTab] = window.scrollY;
+      prevTabForScrollRef.current = activeTab;
+    }
+    if (selectedArtistName) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    const targetY =
+      activeTab === 'home' || activeTab === 'search'
+        ? (tabScrollPositionsRef.current[activeTab] ?? 0)
+        : 0;
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTab, selectedArtistName]);
+
   const handleFilterModeChange = useCallback(
     (mode: SearchFilterMode) => {
       setSearchFilterMode(mode);
@@ -2181,6 +2249,18 @@ export default function App() {
         becameLiked = res.liked;
         return res.playlists;
       });
+      if (becameLiked) {
+        if (track.artist) {
+          const nextA = recordFavoriteArtist(track.artist);
+          leoMemoryRef.current = nextA;
+          setLeoMemory(nextA);
+        }
+        if (track.genre && !/^musik|populer|all$/i.test(track.genre)) {
+          const nextG = recordFavoriteGenre(track.genre);
+          leoMemoryRef.current = nextG;
+          setLeoMemory(nextG);
+        }
+      }
       showToast(
         becameLiked
           ? `"${track.title}" ditambahkan ke Disukai.`
@@ -2675,6 +2755,38 @@ export default function App() {
   const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
   const [curhatCompanion, setCurhatCompanion] = useState<CurhatCompanionState | null>(null);
   const [voiceChatTurns, setVoiceChatTurns] = useState<CurhatTurn[]>([]);
+  const [leoBrainMode, setLeoBrainMode] = useState<LeoBrainMode>(() => loadLeoBrainMode());
+  const [leoMemory, setLeoMemory] = useState<LeoMemoryState>(() => loadLeoMemory());
+  const leoMemoryRef = useRef<LeoMemoryState>(leoMemory);
+  leoMemoryRef.current = leoMemory;
+
+  useEffect(() => subscribeLeoBrainMode(setLeoBrainMode), []);
+
+  useEffect(() => {
+    if (!player.currentTrack) return;
+    const nextMem = updateLeoEntities({
+      lastArtist: player.currentTrack.artist,
+      lastTrackTitle: player.currentTrack.title,
+    });
+    leoMemoryRef.current = nextMem;
+    setLeoMemory(nextMem);
+  }, [player.currentTrack]);
+
+  const handleChangeLeoPersonaStyle = useCallback((style: LeoPersonaStyle) => {
+    const next = updateLeoPersonaStyle(style);
+    leoMemoryRef.current = next;
+    setLeoMemory(next);
+  }, []);
+
+  const handleResetLeoMemory = useCallback(() => {
+    const fresh = resetLeoMemory(true);
+    leoMemoryRef.current = fresh;
+    setLeoMemory(fresh);
+    setVoiceChatTurns([]);
+    voiceChatTurnsRef.current = [];
+    setCurhatCompanion(null);
+    showToast('Memori percakapan lokal Leo direset.');
+  }, [showToast]);
   const [voiceAudioRoute, setVoiceAudioRoute] = useState<VoiceAudioRouteInfo>({
     kind: 'speaker',
     label: 'Speaker Perangkat',
@@ -2730,7 +2842,7 @@ export default function App() {
         }
         if (res.permissionRequested) {
           setVoiceStatus('idle');
-          showToast('Izinkan mikrofon Android agar Asisten X dapat mendengar.');
+          showToast('Izinkan mikrofon Android agar Asisten Leo dapat mendengar.');
         } else if (!res.triggered) {
           setVoiceStatus('idle');
         }
@@ -2770,16 +2882,47 @@ export default function App() {
   );
 
   const executeVoiceIntentRef = useRef<(intent: ParsedVoiceIntent) => Promise<void>>(async () => {});
-  executeVoiceIntentRef.current = async (intent: ParsedVoiceIntent) => {
+  executeVoiceIntentRef.current = async (rawIntent: ParsedVoiceIntent) => {
     cancelAutoListenCountdown();
     setVoiceErrorText(null);
     setVoiceDrawerOpen(true);
+
+    // Resolve nickname & anaphoric pronouns ("dia", "artis itu", "lagu populernya", "profilnya")
+    const rawUtterance = (rawIntent.rawTranscript || rawIntent.cleanedCommand || '').trim();
+    const detectedNick = extractNicknameFromText(rawUtterance);
+    if (detectedNick) {
+      const updatedNick = updateLeoNickname(detectedNick);
+      leoMemoryRef.current = updatedNick;
+      setLeoMemory(updatedNick);
+    }
+
+    let intent = rawIntent;
+    if (
+      rawUtterance &&
+      rawIntent.type !== 'wake_only' &&
+      rawIntent.type !== 'compound'
+    ) {
+      const resolvedText = resolvePronounReferences(
+        rawUtterance,
+        leoMemoryRef.current,
+        player.currentTrack
+      );
+      if (resolvedText && resolvedText !== rawUtterance) {
+        const reparsed = parseVoiceIntent(resolvedText);
+        if (reparsed.type !== 'unknown') {
+          intent = reparsed;
+        }
+      }
+    }
 
     const recordAssistantReply = (
       text: string,
       opts?: { moodLabel?: string; category?: CurhatTurn['category'] }
     ) => {
       if (!text.trim()) return;
+      const nextMem = recordLeoTurn('leo', text, intent.type);
+      leoMemoryRef.current = nextMem;
+      setLeoMemory(nextMem);
       setVoiceChatTurns((prev) => {
         const next = appendCurhatTurn(prev, {
           role: 'assistant',
@@ -2795,6 +2938,9 @@ export default function App() {
 
     const userDisplayText = (intent.cleanedCommand || intent.rawTranscript || '').trim();
     if (userDisplayText && intent.type !== 'wake_only') {
+      const nextMem = recordLeoTurn('user', userDisplayText, intent.type);
+      leoMemoryRef.current = nextMem;
+      setLeoMemory(nextMem);
       setVoiceChatTurns((prev) => {
         const next = appendCurhatTurn(prev, {
           role: 'user',
@@ -2825,6 +2971,37 @@ export default function App() {
       }
       setVoiceStatus((prev) => (prev === 'speaking' || prev === 'processing' ? 'idle' : prev));
     };
+
+    // Intercept active "Tebak Lirik" mini-game answers unless user issued an explicit playback control or new quiz
+    const activeQuiz = leoMemoryRef.current.activeGame;
+    const quizBypassTypes = new Set<ParsedVoiceIntent['type']>([
+      'wake_only',
+      'lyric_quiz',
+      'pause',
+      'play',
+      'next',
+      'prev',
+      'volume_up',
+      'volume_down',
+      'volume_set',
+      'volume_mute',
+    ]);
+    if (
+      activeQuiz?.type === 'lyric_quiz' &&
+      userDisplayText &&
+      !quizBypassTypes.has(intent.type)
+    ) {
+      const evalRes = evaluateLyricQuizGuess(userDisplayText, activeQuiz, intent.language);
+      const nextMem = evalRes.nextGame
+        ? setLeoActiveGame(evalRes.nextGame)
+        : clearLeoActiveGame();
+      leoMemoryRef.current = nextMem;
+      setLeoMemory(nextMem);
+      await speakAndRestore(evalRes.replyText, {
+        moodLabel: `Tebak Lirik · Skor ${evalRes.score}`,
+      });
+      return;
+    }
 
     const searchDeduplicatedTracks = async (query: string, maxResults = 10): Promise<Track[]> => {
       const phonetic = correctVoiceSearchQuery(query);
@@ -3265,7 +3442,13 @@ export default function App() {
           if (safe.length > 0) {
             const top = safe[0];
             player.setVoiceAudioDucking(false);
-            // Start playback immediately without blocking Bot X's spoken confirmation on stream buffering
+            const nextMem = updateLeoEntities({
+              lastArtist: top.artist,
+              lastTrackTitle: top.title,
+            });
+            leoMemoryRef.current = nextMem;
+            setLeoMemory(nextMem);
+            // Start playback immediately without blocking Leo's spoken confirmation on stream buffering
             void player.playTrack(top, safe);
             return replyAndMaybeSpeak(
               buildVoiceConfirmationText(subIntent.type, subIntent.language, {
@@ -3280,14 +3463,382 @@ export default function App() {
             );
           }
         }
+        case 'open_artist': {
+          const artistQuery = (subIntent.artistQuery || subIntent.query || '').trim();
+          if (artistQuery) {
+            handleOpenArtist(artistQuery);
+            const nextMem = recordFavoriteArtist(artistQuery);
+            leoMemoryRef.current = nextMem;
+            setLeoMemory(nextMem);
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('open_artist', subIntent.language, { artistQuery })
+          );
+        }
+        case 'seek_relative': {
+          const delta = subIntent.seekDeltaSec ?? 15;
+          const dur = player.duration > 0 ? player.duration : Number.POSITIVE_INFINITY;
+          const target = Math.max(0, Math.min(dur, player.currentTime + delta));
+          player.seekTo(target);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('seek_relative', subIntent.language, { seekDeltaSec: delta })
+          );
+        }
+        case 'queue_next': {
+          const rawQ = subIntent.query || '';
+          const q = correctVoiceSearchQuery(rawQ).corrected || rawQ;
+          if (!q) {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('queue_next', subIntent.language, { found: false })
+            );
+          }
+          const safe = await searchDeduplicatedTracks(q, 5);
+          if (safe.length > 0) {
+            const top = safe[0];
+            player.playNextInQueue(top);
+            const nextMem = updateLeoEntities({
+              lastArtist: top.artist,
+              lastTrackTitle: top.title,
+            });
+            leoMemoryRef.current = nextMem;
+            setLeoMemory(nextMem);
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('queue_next', subIntent.language, {
+                found: true,
+                trackTitle: top.title,
+                trackArtist: top.artist,
+              })
+            );
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('queue_next', subIntent.language, { found: false })
+          );
+        }
+        case 'save_offline': {
+          const curr = player.currentTrack;
+          if (!curr) {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('save_offline', subIntent.language, { found: false })
+            );
+          }
+          void handleDownloadTrack(curr);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('save_offline', subIntent.language, {
+              found: true,
+              trackTitle: curr.title,
+              trackArtist: curr.artist,
+            })
+          );
+        }
+        case 'switch_media_mode': {
+          const mode = subIntent.mediaMode || 'audio';
+          if (mode === 'video') {
+            handleUpdatePreferences({ videoMode: 'auto' });
+          } else if (mode === 'alternate_source') {
+            void player.playAlternateVersion();
+          } else {
+            handleUpdatePreferences({ videoMode: 'hidden' });
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('switch_media_mode', subIntent.language, {
+              mediaMode: mode,
+            })
+          );
+        }
+        case 'play_radio': {
+          const queryLower = (subIntent.query || '').toLowerCase();
+          const station =
+            (queryLower
+              ? CURATED_RADIO_STATIONS.find(
+                  (st) =>
+                    st.name.toLowerCase().includes(queryLower) ||
+                    st.tags.some((tag) => tag.toLowerCase().includes(queryLower))
+                )
+              : null) || CURATED_RADIO_STATIONS[0];
+          const radioTracks: Track[] = CURATED_RADIO_STATIONS.map((st) => ({
+            id: st.id,
+            title: st.name,
+            artist: `Radio ${st.country}`,
+            genre: st.tags[0] || 'Radio',
+            duration: 3600,
+            artworkUrl: null,
+            streamUrl: st.streamUrl,
+            source: 'radio',
+          }));
+          const pickedTrack = radioTracks.find((t) => t.id === station.id) || radioTracks[0];
+          player.setVoiceAudioDucking(false);
+          void player.playTrack(pickedTrack, radioTracks);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('play_radio', subIntent.language, {
+              radioStationName: station.name,
+            })
+          );
+        }
+        case 'create_smart_playlist': {
+          const rawTopic = (subIntent.query || subIntent.playlistName || '').trim();
+          const isSimilarShortcut = /^mirip(?:\s+ini|\s+lagu\s+ini)?$/i.test(rawTopic);
+          const topic =
+            isSimilarShortcut && player.currentTrack
+              ? `${player.currentTrack.artist} ${player.currentTrack.genre || player.currentTrack.title}`.trim()
+              : isSimilarShortcut
+                ? 'lagu populer santai indonesia'
+                : rawTopic;
+          const desiredCount = Math.max(3, Math.min(20, subIntent.trackCount ?? 8));
+          const playlistName =
+            isSimilarShortcut && player.currentTrack
+              ? `Mirip ${player.currentTrack.title}`.slice(0, 42)
+              : (subIntent.playlistName || topic || 'Leo Smart Mix').trim();
+          const safe = topic ? await searchDeduplicatedTracks(topic, desiredCount) : [];
+          if (safe.length === 0) {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('create_smart_playlist', subIntent.language, {
+                found: false,
+                playlistName,
+              })
+            );
+          }
+          const picked = safe.slice(0, desiredCount);
+          const newPl: CustomPlaylist = {
+            id: `pl-leo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: playlistName,
+            description: `Smart Playlist oleh Leo (${picked.length} lagu · ${topic})`,
+            tracks: picked,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          updatePlaylists((prev) => [newPl, ...prev]);
+          const nextMem = updateLeoEntities({ lastPlaylistName: playlistName });
+          leoMemoryRef.current = nextMem;
+          setLeoMemory(nextMem);
+          player.setVoiceAudioDucking(false);
+          void player.playTrack(picked[0], picked);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('create_smart_playlist', subIntent.language, {
+              found: true,
+              playlistName,
+              trackCount: picked.length,
+            })
+          );
+        }
+        case 'start_focus_timer': {
+          const mins = subIntent.focusMinutes ?? 25;
+          const snappedSleep = mins <= 22 ? 15 : mins <= 37 ? 30 : mins <= 52 ? 45 : 60;
+          player.setSleepTimer(snappedSleep);
+          const moodQ = subIntent.moodQuery || 'lofi focus study instrumental';
+          const safe = await searchDeduplicatedTracks(moodQ, 8);
+          if (safe.length > 0) {
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(safe[0], safe);
+          }
+          const nextMem = updateLeoEntities({ lastMood: 'fokus' });
+          leoMemoryRef.current = nextMem;
+          setLeoMemory(nextMem);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('start_focus_timer', subIntent.language, {
+              focusMinutes: mins,
+            })
+          );
+        }
+        case 'listening_stats': {
+          const statsAnswer = answerListeningStats(
+            subIntent.statsScope || 'summary',
+            subIntent.language
+          );
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('listening_stats', subIntent.language, {
+              statsAnswer,
+            })
+          );
+        }
+        case 'explain_song': {
+          const explanation = explainCurrentSong({
+            track: player.currentTrack,
+            lyricLines: player.lyrics?.synced,
+            plainLyrics: player.lyrics?.plain,
+            lang: subIntent.language,
+            personaStyle: leoMemoryRef.current.personaStyle,
+          });
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('explain_song', subIntent.language, {
+              explanationText: explanation.summary,
+            }),
+            { moodLabel: explanation.moodTags[0] ? `Bedah Lagu · ${explanation.moodTags[0]}` : 'Bedah Lagu' }
+          );
+        }
+        case 'artist_knowledge': {
+          const artistQuery = (
+            subIntent.artistQuery ||
+            subIntent.query ||
+            player.currentTrack?.artist ||
+            leoMemoryRef.current.activeEntities.lastArtist ||
+            ''
+          ).trim();
+          if (!artistQuery) {
+            return replyAndMaybeSpeak(
+              subIntent.language === 'en-US'
+                ? 'Which artist would you like Leo to look up?'
+                : 'Mau cari info atau rekomendasi artis siapa nih?'
+            );
+          }
+          const localCatalog: Track[] = [
+            ...recentlyPlayed,
+            ...shelves.flatMap((s) => s.tracks),
+          ];
+          const info = await queryArtistKnowledge({
+            artistQuery,
+            intentKind: subIntent.artistKnowledgeKind || 'popular_songs',
+            localCatalog,
+            lang: subIntent.language,
+          });
+          const nextMem = updateLeoEntities({ lastArtist: info.artistName });
+          leoMemoryRef.current = nextMem;
+          setLeoMemory(nextMem);
+          if (info.recommendedTracks.length > 0) {
+            setCurhatCompanion({
+              active: true,
+              userMessage: subIntent.cleanedCommand || artistQuery,
+              reply: {
+                category: 'casual_chat',
+                language: subIntent.language,
+                moodLabel: `Info Artis · ${info.artistName}`,
+                accentHex: '#C4F135',
+                replyText: info.replyText,
+                ttsText: info.replyText,
+                therapyQueries: [info.artistName],
+                therapyQueueTitle: `Daftar Putar ${info.artistName}`,
+                quickChips: [
+                  `Buka profil ${info.artistName}`,
+                  `Bikin playlist ${info.artistName}`,
+                  'Main tebak lirik',
+                ],
+              },
+              therapyTracks: info.recommendedTracks.slice(0, 6),
+              isSearchingTherapy: false,
+            });
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('artist_knowledge', subIntent.language, {
+              knowledgeAnswer: info.replyText,
+            }),
+            { moodLabel: `Info Artis · ${info.artistName}` }
+          );
+        }
+        case 'lyric_quiz': {
+          const quizCandidates: LyricQuizCandidate[] = [];
+          if (player.currentTrack && (player.lyrics?.synced?.length || player.lyrics?.plain)) {
+            quizCandidates.push({
+              track: player.currentTrack,
+              lyricLines: player.lyrics?.synced,
+              plainLyrics: player.lyrics?.plain,
+            });
+          }
+          for (const off of offlineTracks) {
+            if (off.syncedLyricsRaw || off.plainLyrics) {
+              quizCandidates.push({
+                track: { title: off.title, artist: off.artist, genre: off.genre },
+                plainLyrics: off.syncedLyricsRaw || off.plainLyrics,
+              });
+            }
+          }
+          const libraryPool = filterBlockedTracks([
+            ...recentlyPlayed,
+            ...shelves.flatMap((s) => s.tracks),
+          ]);
+          if (quizCandidates.length === 0 && libraryPool.length > 0 && isOnline) {
+            const sample = libraryPool[Math.floor(Math.random() * Math.min(libraryPool.length, 12))];
+            try {
+              const { resolveLyrics } = await import('./services/lyrics/providers');
+              const fetched = await resolveLyrics({
+                title: sample.title,
+                artist: sample.artist,
+                album: sample.album,
+                durationSec: sample.duration,
+              });
+              if (fetched.result?.lines?.length || fetched.result?.plainText) {
+                quizCandidates.push({
+                  track: sample,
+                  lyricLines: fetched.result.lines,
+                  plainLyrics: fetched.result.plainText,
+                });
+              }
+            } catch {
+              // Fall back cleanly to library metadata clue
+            }
+          }
+          if (quizCandidates.length === 0) {
+            for (const tr of libraryPool.slice(0, 10)) {
+              quizCandidates.push({ track: tr });
+            }
+          }
+          const prevScore = leoMemoryRef.current.activeGame?.score ?? 0;
+          const started = startLyricQuiz({
+            candidates: quizCandidates,
+            currentScore: prevScore,
+            lang: subIntent.language,
+          });
+          if (!started) {
+            return replyAndMaybeSpeak(
+              subIntent.language === 'en-US'
+                ? 'Play or save a few songs first so Leo can pick a Lyric Quiz challenge from your library!'
+                : 'Putar atau simpan beberapa lagu dulu biar Leo bisa ambil soal Tebak Lirik dari perpustakaanmu!'
+            );
+          }
+          const nextMem = setLeoActiveGame(started.game);
+          leoMemoryRef.current = nextMem;
+          setLeoMemory(nextMem);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('lyric_quiz', subIntent.language, {
+              quizText: started.promptText,
+            }),
+            { moodLabel: `Tebak Lirik · Skor ${started.game.score}` }
+          );
+        }
+        case 'mini_knowledge': {
+          const question = subIntent.rawQuestion || subIntent.cleanedCommand || '';
+          const knowledge = answerMiniKnowledgeQuestion(question, subIntent.language);
+          if (knowledge) {
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('mini_knowledge', subIntent.language, {
+                knowledgeAnswer: knowledge.answer,
+              })
+            );
+          }
+          const routedFallback = await routeLeoMiddleBrain({
+            text: question,
+            lang: subIntent.language,
+            history: voiceChatTurnsRef.current,
+            currentTrack: player.currentTrack,
+            memory: leoMemoryRef.current,
+            listenerName: userProfile?.name || preferences.listenerName,
+            requestedMode: leoBrainMode,
+            env: {
+              isOnline,
+              batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
+              extraDataSaver: Boolean(extraDataSaver),
+            },
+          });
+          return replyAndMaybeSpeak(routedFallback.reply.ttsText, {
+            moodLabel: routedFallback.reply.moodLabel,
+            category: routedFallback.reply.category,
+          });
+        }
         case 'curhat': {
           const userMsg = subIntent.cleanedCommand || subIntent.rawTranscript;
-          const reply = generateContextualCurhatReply(
-            userMsg,
-            voiceChatTurnsRef.current,
-            subIntent.language,
-            subIntent.curhatCategory
-          );
+          const routed = await routeLeoMiddleBrain({
+            text: userMsg,
+            lang: subIntent.language,
+            history: voiceChatTurnsRef.current,
+            currentTrack: player.currentTrack,
+            memory: leoMemoryRef.current,
+            listenerName: userProfile?.name || preferences.listenerName,
+            requestedMode: leoBrainMode,
+            env: {
+              isOnline,
+              batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
+              extraDataSaver: Boolean(extraDataSaver),
+            },
+          });
+          const reply = routed.reply;
           const isEmotionalCurhat =
             reply.category === 'severe_distress' ||
             reply.category === 'heartbreak' ||
@@ -3574,14 +4125,14 @@ export default function App() {
       if (next) {
         void startNativeScreenOffVoiceStandby(lang).then((res) => {
           if (res.permissionRequested) {
-            showToast('Izinkan mikrofon & notifikasi Android agar "Hai X" / "Hello X" siaga saat layar mati.');
+            showToast('Izinkan mikrofon & notifikasi Android agar "Halo Leo" / "Hey Leo" siaga saat layar mati.');
           } else if (res.started) {
             setScreenOffVoiceActive(true);
             if (res.ignoringBatteryOptimizations === false) {
-              showToast('Siaga Layar Mati aktif! Izinkan bebas optimasi baterai agar "Hai X" tetap responsif saat sleep.');
+              showToast('Siaga Layar Mati aktif! Izinkan bebas optimasi baterai agar "Halo Leo" tetap responsif saat sleep.');
               void requestAndroidBatteryOptimizationExemption();
             } else {
-              showToast('Siaga Layar Mati "Hai X" / "Hello X" aktif di latar belakang Android.');
+              showToast('Siaga Layar Mati "Halo Leo" / "Hey Leo" aktif di latar belakang Android.');
             }
           } else {
             saveHandsFreeVoiceEnabled(false);
@@ -3592,7 +4143,7 @@ export default function App() {
       } else {
         void stopNativeScreenOffVoiceStandby().then(() => {
           setScreenOffVoiceActive(false);
-          showToast('Siaga Layar Mati "Halo X" dimatikan.');
+          showToast('Siaga Layar Mati "Halo Leo" dimatikan.');
         });
       }
       return;
@@ -3605,14 +4156,14 @@ export default function App() {
         if (!isVoiceRecognitionSupported()) {
           saveHandsFreeVoiceEnabled(false);
           setVoiceDrawerOpen(true);
-          showToast('Mode chat interaktif X terbuka — mikrofon latar tidak didukung di browser ini.');
+          showToast('Mode chat interaktif Leo terbuka — mikrofon latar tidak didukung di browser ini.');
           return false;
         }
         voiceControllerRef.current?.startStandby();
-        showToast('Siaga Hands-Free "Halo X" / "Hey X" aktif (tetap jalan saat jendela diminimize).');
+        showToast('Siaga Hands-Free "Halo Leo" / "Hey Leo" aktif (tetap jalan saat jendela diminimize).');
       } else {
         voiceControllerRef.current?.stopStandby();
-        showToast('Siaga Hands-Free "Halo X" dimatikan.');
+        showToast('Siaga Hands-Free "Halo Leo" dimatikan.');
       }
       return next;
     });
@@ -4250,289 +4801,293 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Canvas with safe mobile bottom padding for floating glass pill nav + mini player */}
+        {/* Main Canvas: relative z-10 above FestivalLiveBackdrop, zero AnimatePresence deadlock on tab switches */}
         <main
-          className={`flex-1 w-full max-w-none lg:max-w-[1440px] mx-auto px-4 md:px-8 pt-3 md:pt-6 ${
-            hasCurrentTrack ? 'pb-[184px] md:pb-[108px]' : 'pb-[108px] md:pb-12'
+          className={`relative z-10 flex-1 w-full max-w-none lg:max-w-[1440px] mx-auto px-4 md:px-8 pt-3 md:pt-6 ${
+            hasCurrentTrack ? 'pb-[212px] md:pb-[108px]' : 'pb-[132px] md:pb-12'
           }`}
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={selectedArtistName ? `artist:${selectedArtistName}` : activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {selectedArtistName ? (
-                <ErrorBoundary
-                  variant="modal"
-                  featureName="Profil Artis"
-                  onClose={() => setSelectedArtistName(null)}
-                >
-                  <Suspense
-                    fallback={<XKilatLoader variant="inline" label="Memuat Profil Artis..." />}
-                  >
-                    <ArtistProfileView
-                      artistName={selectedArtistName}
-                      localCatalog={[
-                        ...recentlyPlayed,
-                        ...playlists.flatMap((pl) => pl.tracks),
-                        ...shelves.flatMap((sh) => sh.tracks),
-                      ]}
-                      currentTrack={player.currentTrack}
-                      isPlaying={player.isPlaying}
-                      likedIds={likedIds}
-                      offlineIds={offlineIds}
-                      downloads={downloads}
-                      onClose={() => setSelectedArtistName(null)}
-                      onPlayTrack={(t, list) => {
-                        void player.playTrack(t, list);
-                      }}
-                      onTogglePlayPause={player.togglePlayPause}
-                      onToggleLike={handleToggleLike}
-                      onDownloadTrack={(t) => handleDownloadTrack(t)}
-                      onSelectArtist={handleOpenArtist}
-                      onSearchAlbum={(q) => {
-                        setSelectedArtistName(null);
-                        setSearchInput(q);
-                        setDebouncedQuery(q);
-                        setActiveTab('search');
-                      }}
-                      onToast={showToast}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
-              ) : (
-                <>
-              {activeTab === 'home' && (
-                <HomeView
-                  shelves={shelves}
-                  recentlyPlayed={recentlyPlayed}
-                  isLoading={homeLoading}
-                  fromCache={homeFromCache}
-                  updatedAt={homeUpdatedAt}
-                  onlineFailed={homeOnlineFailed}
-                  isOnline={isOnline}
-                  extraDataSaver={extraDataSaver}
-                  audioQuality={preferences.audioQuality}
-                  currentTrack={player.currentTrack}
-                  isPlaying={player.isPlaying}
-                  offlineIds={offlineIds}
-                  likedIds={likedIds}
-                  downloads={downloads}
-                  listenerName={userProfile?.name || preferences.listenerName}
-                  userAvatarUrl={userProfile?.avatarUrl}
-                  isLoggedIn={Boolean(userProfile)}
-                  language={preferences.language}
-                  regionCode={preferences.regionCode}
-                  activeCategoryMode={searchFilterMode}
-                  activeTopCategory={activeTopCategory}
-                  savedSession={savedSession}
-                  onResumeSavedSession={handleResumeSavedSession}
-                  onDismissSavedSession={handleDismissSavedSession}
-                  onRegionChange={(code) => handleUpdatePreferences({ regionCode: code })}
-                  onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
-                  onPlayTrack={player.playTrack}
-                  onTogglePlayPause={player.togglePlayPause}
-                  onToggleLike={handleToggleLike}
-                  onDownloadTrack={(t) => handleDownloadTrack(t)}
-                  onOpenContextMenu={setContextTrack}
-                  onGoExplore={() => setActiveTab('search')}
-                  onSelectCategory={handleHomeSelectCategory}
-                  onSelectMoodActivity={(q, mode) => {
-                    setSearchFilterMode(mode);
-                    setSearchInput(q);
-                    setDebouncedQuery(q);
-                    setActiveTab('search');
-                  }}
-                  onOpenQueue={() => setQueueOpen(true)}
-                  onOpenEq={() => setEqOpen(true)}
-                  onOpenProfile={() => setProfileOpen(true)}
-                  onOpenSettings={(focus) => {
-                    setSettingsFocusSection(focus ?? null);
-                    setSettingsOpen(true);
-                  }}
-                  activeFestival={activeFestival}
-                  onOpenBirthdayCard={() => setBirthdayOpen(true)}
-                  onOpenArtist={handleOpenArtist}
-                />
-              )}
-
-              {activeTab === 'search' && (
-                <SearchView
-                  query={searchInput}
-                  onQueryChange={setSearchInput}
-                  filterMode={searchFilterMode}
-                  onFilterModeChange={handleFilterModeChange}
-                  results={searchResults}
-                  isLoading={searchLoading}
-                  isLoadingMore={searchLoadingMore}
-                  hasMore={Boolean(searchNextPageToken)}
-                  allSourcesFailed={searchAllFailed}
-                  fromCache={searchFromCache}
-                  isOnline={isOnline}
-                  extraDataSaver={extraDataSaver}
-                  audioQuality={preferences.audioQuality}
-                  currentTrack={player.currentTrack}
-                  isPlaying={player.isPlaying}
-                  offlineIds={offlineIds}
-                  likedIds={likedIds}
-                  downloads={downloads}
-                  searchHistory={searchHistory}
-                  language={preferences.language}
-                  inputRef={searchInputRef}
-                  onSelectHistory={(term) => {
-                    setSearchInput(term);
-                    setDebouncedQuery(term);
-                  }}
-                  onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
-                  onClearHistory={handleClearSearchHistory}
-                  onLoadMore={handleLoadMoreSearch}
-                  onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
-                  onOpenDiagnostics={() => {
-                    setSettingsFocusSection('diagnostics');
-                    setSettingsOpen(true);
-                  }}
-                  onOpenListen={() => setListenOpen(true)}
-                  onPlayTrack={player.playTrack}
-                  onShufflePlay={handleShufflePlayTracks}
-                  onAddToQueue={(t) => {
-                    player.addToQueue(t);
-                    showToast(`"${t.title}" ditambahkan ke antrean.`);
-                  }}
-                  onToggleLike={handleToggleLike}
-                  onTogglePlayPause={player.togglePlayPause}
-                  onDownloadTrack={(t) => handleDownloadTrack(t)}
-                  onOpenContextMenu={setContextTrack}
-                  onQuickExploreMood={handleQuickExploreMood}
-                  onOpenArtist={handleOpenArtist}
-                  sourceTab={activeTopCategory}
-                  onSourceTabChange={setActiveTopCategory}
-                  lyricMode={searchLyricMode}
-                  onLyricModeChange={setSearchLyricMode}
-                  lyricSearchNonce={lyricSubmitNonce}
-                />
-              )}
-
-              {activeTab === 'playlists' && (
+          {selectedArtistName && (
+            <div key={`artist:${selectedArtistName}`} className="rfx-tab-enter">
+              <ErrorBoundary
+                variant="modal"
+                featureName="Profil Artis"
+                onClose={() => setSelectedArtistName(null)}
+              >
                 <Suspense
-                  fallback={<XKilatLoader variant="inline" label="Memuat Playlist..." />}
+                  fallback={<XKilatLoader variant="inline" label="Memuat Profil Artis..." />}
                 >
-                  <PlaylistsView
-                    playlists={playlists}
-                    selectedPlaylistId={selectedPlaylistId}
-                    onSelectPlaylist={setSelectedPlaylistId}
-                    extraDataSaver={extraDataSaver}
+                  <ArtistProfileView
+                    artistName={selectedArtistName}
+                    localCatalog={[
+                      ...recentlyPlayed,
+                      ...playlists.flatMap((pl) => pl.tracks),
+                      ...shelves.flatMap((sh) => sh.tracks),
+                    ]}
                     currentTrack={player.currentTrack}
                     isPlaying={player.isPlaying}
+                    likedIds={likedIds}
                     offlineIds={offlineIds}
                     downloads={downloads}
-                    batchProgress={batchProgress}
-                    onCreatePlaylist={handleCreatePlaylist}
-                    onRenamePlaylist={handleRenamePlaylist}
-                    onDeletePlaylist={handleDeletePlaylist}
-                    onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
-                    onReorderPlaylistTrack={handleReorderPlaylistTrack}
-                    onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
-                    onUpdatePlaylistMixTransition={handleUpdatePlaylistMixTransition}
-                    onExportPlaylists={handleExportPlaylists}
-                    onImportPlaylistsJson={handleImportPlaylistsJson}
-                    onImportBundles={handleImportBundles}
-                    onImportPublicUrl={handleImportPublicUrl}
-                    onResyncPlaylist={handleResyncPlaylist}
-                    onPlayTrack={(track, contextList) => {
-                      const activePl = selectedPlaylistId
-                        ? playlists.find((p) => p.id === selectedPlaylistId)
-                        : null;
-                      player.setActivePlaylistMixTransition(activePl?.mixTransition ?? null);
-                      void player.playTrack(track, contextList);
+                    onClose={() => setSelectedArtistName(null)}
+                    onPlayTrack={(t, list) => {
+                      void player.playTrack(t, list);
                     }}
                     onTogglePlayPause={player.togglePlayPause}
+                    onToggleLike={handleToggleLike}
                     onDownloadTrack={(t) => handleDownloadTrack(t)}
-                    onBatchDownloadPlaylist={handleDownloadAllPlaylist}
-                    onOpenContextMenu={setContextTrack}
-                    showCreateModal={showCreatePlaylistModal}
-                    onSetShowCreateModal={setShowCreatePlaylistModal}
-                    onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
-                    onOpenArtist={handleOpenArtist}
+                    onSelectArtist={handleOpenArtist}
+                    onSearchAlbum={(q) => {
+                      setSelectedArtistName(null);
+                      setSearchInput(q);
+                      setDebouncedQuery(q);
+                      setActiveTab('search');
+                    }}
+                    onToast={showToast}
                   />
                 </Suspense>
-              )}
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {activeTab === 'social' && (
-                <ErrorBoundary
-                  variant="modal"
-                  featureName="ReFourX Sosial"
-                  onClose={() => setActiveTab('home')}
-                >
-                  <Suspense
-                    fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
-                  >
-                    <SocialHubView
-                      player={player}
-                      userProfile={userProfile}
-                      onUserProfileChange={setUserProfile}
-                      recentTracks={recentlyPlayed}
-                      initialMomentText={pendingDmMomentText}
-                      onClearInitialMoment={() => setPendingDmMomentText(null)}
-                      onPlayTrack={(t) => void player.playTrack(t)}
-                      onOpenAuthSettings={() => setProfileOpen(true)}
-                      onOpenWrappedStory={() => setWrappedStoryOpen(true)}
-                      onOpenStudio={() => setStudioOpen(true)}
-                      onOpenCam={() => setCamOpen(true)}
-                      stories={klyxStories}
-                      onOpenStoryComposer={(t) =>
-                        setStoryComposerState({
-                          open: true,
-                          track: t || player.currentTrack || recentlyPlayed[0] || null,
-                          wrappedBadge: null,
-                        })
-                      }
-                      onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
-              )}
+          {/* Keep HomeView mounted (hidden when inactive) so returning to Beranda is 0ms instant with zero blank screen */}
+          <div
+            aria-hidden={Boolean(selectedArtistName) || activeTab !== 'home'}
+            className={!selectedArtistName && activeTab === 'home' ? 'block rfx-tab-enter' : 'hidden'}
+          >
+            <HomeView
+              shelves={shelves}
+              recentlyPlayed={recentlyPlayed}
+              isLoading={homeLoading}
+              fromCache={homeFromCache}
+              updatedAt={homeUpdatedAt}
+              onlineFailed={homeOnlineFailed}
+              isOnline={isOnline}
+              extraDataSaver={extraDataSaver}
+              audioQuality={preferences.audioQuality}
+              currentTrack={player.currentTrack}
+              isPlaying={player.isPlaying}
+              offlineIds={offlineIds}
+              likedIds={likedIds}
+              downloads={downloads}
+              listenerName={userProfile?.name || preferences.listenerName}
+              userAvatarUrl={userProfile?.avatarUrl}
+              isLoggedIn={Boolean(userProfile)}
+              language={preferences.language}
+              regionCode={preferences.regionCode}
+              activeCategoryMode={searchFilterMode}
+              activeTopCategory={activeTopCategory}
+              savedSession={savedSession}
+              onResumeSavedSession={handleResumeSavedSession}
+              onDismissSavedSession={handleDismissSavedSession}
+              onRegionChange={(code) => handleUpdatePreferences({ regionCode: code })}
+              onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
+              onPlayTrack={player.playTrack}
+              onTogglePlayPause={player.togglePlayPause}
+              onToggleLike={handleToggleLike}
+              onDownloadTrack={(t) => handleDownloadTrack(t)}
+              onOpenContextMenu={setContextTrack}
+              onGoExplore={() => setActiveTab('search')}
+              onSelectCategory={handleHomeSelectCategory}
+              onSelectMoodActivity={(q, mode) => {
+                setSearchFilterMode(mode);
+                setSearchInput(q);
+                setDebouncedQuery(q);
+                setActiveTab('search');
+              }}
+              onOpenQueue={() => setQueueOpen(true)}
+              onOpenEq={() => setEqOpen(true)}
+              onOpenProfile={() => setProfileOpen(true)}
+              onOpenSettings={(focus) => {
+                setSettingsFocusSection(focus ?? null);
+                setSettingsOpen(true);
+              }}
+              activeFestival={activeFestival}
+              onOpenBirthdayCard={() => setBirthdayOpen(true)}
+              onOpenArtist={handleOpenArtist}
+            />
+          </div>
 
-              {activeTab === 'offline' && (
+          {/* Keep SearchView mounted (hidden when inactive) so switching to/from Eksplorasi is 0ms instant */}
+          <div
+            aria-hidden={Boolean(selectedArtistName) || activeTab !== 'search'}
+            className={!selectedArtistName && activeTab === 'search' ? 'block rfx-tab-enter' : 'hidden'}
+          >
+            <SearchView
+              query={searchInput}
+              onQueryChange={setSearchInput}
+              filterMode={searchFilterMode}
+              onFilterModeChange={handleFilterModeChange}
+              results={searchResults}
+              isLoading={searchLoading}
+              isLoadingMore={searchLoadingMore}
+              hasMore={Boolean(searchNextPageToken)}
+              allSourcesFailed={searchAllFailed}
+              fromCache={searchFromCache}
+              isOnline={isOnline}
+              extraDataSaver={extraDataSaver}
+              audioQuality={preferences.audioQuality}
+              currentTrack={player.currentTrack}
+              isPlaying={player.isPlaying}
+              offlineIds={offlineIds}
+              likedIds={likedIds}
+              downloads={downloads}
+              searchHistory={searchHistory}
+              language={preferences.language}
+              inputRef={searchInputRef}
+              onSelectHistory={(term) => {
+                setSearchInput(term);
+                setDebouncedQuery(term);
+              }}
+              onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
+              onClearHistory={handleClearSearchHistory}
+              onLoadMore={handleLoadMoreSearch}
+              onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
+              onOpenDiagnostics={() => {
+                setSettingsFocusSection('diagnostics');
+                setSettingsOpen(true);
+              }}
+              onOpenListen={() => setListenOpen(true)}
+              onPlayTrack={player.playTrack}
+              onShufflePlay={handleShufflePlayTracks}
+              onAddToQueue={(t) => {
+                player.addToQueue(t);
+                showToast(`"${t.title}" ditambahkan ke antrean.`);
+              }}
+              onToggleLike={handleToggleLike}
+              onTogglePlayPause={player.togglePlayPause}
+              onDownloadTrack={(t) => handleDownloadTrack(t)}
+              onOpenContextMenu={setContextTrack}
+              onQuickExploreMood={handleQuickExploreMood}
+              onOpenArtist={handleOpenArtist}
+              sourceTab={activeTopCategory}
+              onSourceTabChange={setActiveTopCategory}
+              lyricMode={searchLyricMode}
+              onLyricModeChange={setSearchLyricMode}
+              lyricSearchNonce={lyricSubmitNonce}
+            />
+          </div>
+
+          {!selectedArtistName && activeTab === 'playlists' && (
+            <div className="rfx-tab-enter">
+              <Suspense
+                fallback={<XKilatLoader variant="inline" label="Memuat Playlist..." />}
+              >
+                <PlaylistsView
+                  playlists={playlists}
+                  selectedPlaylistId={selectedPlaylistId}
+                  onSelectPlaylist={setSelectedPlaylistId}
+                  extraDataSaver={extraDataSaver}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  offlineIds={offlineIds}
+                  downloads={downloads}
+                  batchProgress={batchProgress}
+                  onCreatePlaylist={handleCreatePlaylist}
+                  onRenamePlaylist={handleRenamePlaylist}
+                  onDeletePlaylist={handleDeletePlaylist}
+                  onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+                  onReorderPlaylistTrack={handleReorderPlaylistTrack}
+                  onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
+                  onUpdatePlaylistMixTransition={handleUpdatePlaylistMixTransition}
+                  onExportPlaylists={handleExportPlaylists}
+                  onImportPlaylistsJson={handleImportPlaylistsJson}
+                  onImportBundles={handleImportBundles}
+                  onImportPublicUrl={handleImportPublicUrl}
+                  onResyncPlaylist={handleResyncPlaylist}
+                  onPlayTrack={(track, contextList) => {
+                    const activePl = selectedPlaylistId
+                      ? playlists.find((p) => p.id === selectedPlaylistId)
+                      : null;
+                    player.setActivePlaylistMixTransition(activePl?.mixTransition ?? null);
+                    void player.playTrack(track, contextList);
+                  }}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onBatchDownloadPlaylist={handleDownloadAllPlaylist}
+                  onOpenContextMenu={setContextTrack}
+                  showCreateModal={showCreatePlaylistModal}
+                  onSetShowCreateModal={setShowCreatePlaylistModal}
+                  onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
+                  onOpenArtist={handleOpenArtist}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {!selectedArtistName && activeTab === 'social' && (
+            <div className="rfx-tab-enter">
+              <ErrorBoundary
+                variant="modal"
+                featureName="ReFourX Sosial"
+                onClose={() => setActiveTab('home')}
+              >
                 <Suspense
-                  fallback={<XKilatLoader variant="inline" label="Memuat Offline Deck..." />}
+                  fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
                 >
-                  <OfflineDeckView
-                    offlineTracks={offlineTracks}
-                    isOnline={isOnline}
-                    extraDataSaver={extraDataSaver}
-                    dataStats={dataStats}
-                    offlineLimitMb={preferences.offlineLimitMb}
-                    onChangeOfflineLimitMb={(mb) => handleUpdatePreferences({ offlineLimitMb: mb })}
-                    currentTrack={player.currentTrack}
-                    isPlaying={player.isPlaying}
-                    isSavingStarter={isSavingStarter}
-                    downloads={downloads}
-                    downloadTracks={downloadTracks}
-                    downloadsPaused={downloadsPaused}
-                    onTogglePauseDownloads={handleTogglePauseDownloads}
-                    onCancelAllDownloads={handleCancelAllDownloads}
-                    onCancelDownload={handleCancelDownload}
-                    onPlayTrack={player.playTrack}
-                    onTogglePlayPause={player.togglePlayPause}
-                    onDeleteOfflineTrack={handleDeleteOffline}
-                    onClearAllOffline={handleClearAllOffline}
-                    onSaveStarterPack={handleSaveStarterPack}
-                    onClearApiCache={handleClearApiCache}
-                    onOpenContextMenu={setContextTrack}
-                    onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
-                    onRefreshOffline={() => void refreshOfflineVault()}
-                    onAddToQueue={player.addToQueue}
-                    cacheClearedMsg={cacheClearedMsg}
+                  <SocialHubView
+                    player={player}
+                    userProfile={userProfile}
+                    onUserProfileChange={setUserProfile}
+                    recentTracks={recentlyPlayed}
+                    initialMomentText={pendingDmMomentText}
+                    onClearInitialMoment={() => setPendingDmMomentText(null)}
+                    onPlayTrack={(t) => void player.playTrack(t)}
+                    onOpenAuthSettings={() => setProfileOpen(true)}
+                    onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+                    onOpenStudio={() => setStudioOpen(true)}
+                    onOpenCam={() => setCamOpen(true)}
+                    stories={klyxStories}
+                    onOpenStoryComposer={(t) =>
+                      setStoryComposerState({
+                        open: true,
+                        track: t || player.currentTrack || recentlyPlayed[0] || null,
+                        wrappedBadge: null,
+                      })
+                    }
+                    onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
                   />
                 </Suspense>
-              )}
-                </>
-              )}
-            </motion.div>
-          </AnimatePresence>
+              </ErrorBoundary>
+            </div>
+          )}
+
+          {!selectedArtistName && activeTab === 'offline' && (
+            <div className="rfx-tab-enter">
+              <Suspense
+                fallback={<XKilatLoader variant="inline" label="Memuat Offline Deck..." />}
+              >
+                <OfflineDeckView
+                  offlineTracks={offlineTracks}
+                  isOnline={isOnline}
+                  extraDataSaver={extraDataSaver}
+                  dataStats={dataStats}
+                  offlineLimitMb={preferences.offlineLimitMb}
+                  onChangeOfflineLimitMb={(mb) => handleUpdatePreferences({ offlineLimitMb: mb })}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  isSavingStarter={isSavingStarter}
+                  downloads={downloads}
+                  downloadTracks={downloadTracks}
+                  downloadsPaused={downloadsPaused}
+                  onTogglePauseDownloads={handleTogglePauseDownloads}
+                  onCancelAllDownloads={handleCancelAllDownloads}
+                  onCancelDownload={handleCancelDownload}
+                  onPlayTrack={player.playTrack}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDeleteOfflineTrack={handleDeleteOffline}
+                  onClearAllOffline={handleClearAllOffline}
+                  onSaveStarterPack={handleSaveStarterPack}
+                  onClearApiCache={handleClearApiCache}
+                  onOpenContextMenu={setContextTrack}
+                  onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
+                  onRefreshOffline={() => void refreshOfflineVault()}
+                  onAddToQueue={player.addToQueue}
+                  cacheClearedMsg={cacheClearedMsg}
+                />
+              </Suspense>
+            </div>
+          )}
         </main>
       </div>
 
@@ -5129,7 +5684,7 @@ export default function App() {
         />
       )}
 
-      {/* ReFourX v11: Global Hands-Free Voice Assistant "X" & Interactive Companion Drawer */}
+      {/* ReFourX v13: Global Hands-Free Mini-AI Voice Assistant "Leo" & Interactive Companion Drawer */}
       <VoiceOrbOverlay
         status={voiceStatus}
         drawerOpen={voiceDrawerOpen}
@@ -5149,6 +5704,13 @@ export default function App() {
         currentTrack={player.currentTrack}
         isPlaying={player.isPlaying}
         likedIds={likedIds}
+        brainMode={leoBrainMode}
+        personaStyle={leoMemory.personaStyle}
+        activeQuizActive={Boolean(leoMemory.activeGame)}
+        batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
+        extraDataSaver={Boolean(extraDataSaver)}
+        onChangePersonaStyle={handleChangeLeoPersonaStyle}
+        onResetMemory={handleResetLeoMemory}
         onOpenDrawer={() => setVoiceDrawerOpen(true)}
         onCloseDrawer={() => setVoiceDrawerOpen(false)}
         onActivateListening={handleActivateVoiceX}

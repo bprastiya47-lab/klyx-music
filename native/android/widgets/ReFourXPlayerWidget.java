@@ -9,9 +9,9 @@ import __TAKT_PACKAGE__.R;
 import __TAKT_PACKAGE__.TaktPlaybackStore;
 
 /**
- * Widget 1 — ReFourX Player + Mic X (4x1 & 4x2 resizable).
+ * Widget 1 — ReFourX Player + Mic Leo (4x1 & 4x2 resizable).
  * Obsidian glass rounded card with rounded album artwork, dynamic live status badge,
- * frosted transport pill with circular Play/Pause hero button, and electric lime Mic X trigger.
+ * frosted transport pill with circular Play/Pause hero button, and electric lime Mic Leo trigger.
  */
 public class ReFourXPlayerWidget extends AppWidgetProvider {
 
@@ -45,13 +45,13 @@ public class ReFourXPlayerWidget extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_refourx_player);
 
         String badgeText = state.voiceListening
-            ? "ASISTEN X"
+            ? "ASISTEN LEO"
             : (state.isPlaying ? "REFOURX · LIVE" : "REFOURX");
         views.setTextViewText(R.id.widget_player_badge, badgeText);
         views.setTextViewText(R.id.widget_player_title, state.title);
         views.setTextViewText(
             R.id.widget_player_artist,
-            state.voiceListening ? "Asisten X mendengarkan..." : state.artist
+            state.voiceListening ? "Asisten Leo mendengarkan..." : state.artist
         );
         ReFourXWidgetHelper.bindCoverArt(views, R.id.widget_player_cover, state.artworkThumbnailBase64);
 

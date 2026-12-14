@@ -1,6 +1,11 @@
 import { detectCurhatInput, type CurhatCategory } from './curhatEngine';
+import type { ArtistKnowledgeIntentKind, LeoStatsScope } from './leoCatalogRag';
+import { parseLeoExtendedIntent } from './leoExtendedIntents';
+import { splitLeoMultiIntentClauses } from './leoMiddleBrain';
 
 export type VoiceCommandLanguage = 'id-ID' | 'en-US';
+export type VoiceLanguage = VoiceCommandLanguage;
+export type VoiceMediaMode = 'audio' | 'video' | 'alternate_source';
 
 export type VoiceIntentType =
   | 'next'
@@ -33,6 +38,19 @@ export type VoiceIntentType =
   | 'eq_control'
   | 'booster_control'
   | 'driving_mode'
+  | 'open_artist'
+  | 'seek_relative'
+  | 'queue_next'
+  | 'save_offline'
+  | 'switch_media_mode'
+  | 'play_radio'
+  | 'create_smart_playlist'
+  | 'start_focus_timer'
+  | 'listening_stats'
+  | 'mini_knowledge'
+  | 'explain_song'
+  | 'artist_knowledge'
+  | 'lyric_quiz'
   | 'compound'
   | 'curhat'
   | 'wake_only'
@@ -48,6 +66,14 @@ export interface ParsedVoiceIntent {
   cleanedCommand: string;
   hadWakeWord: boolean;
   query?: string;
+  artistQuery?: string;
+  artistKnowledgeKind?: ArtistKnowledgeIntentKind;
+  seekDeltaSec?: number;
+  mediaMode?: VoiceMediaMode;
+  trackCount?: number;
+  focusMinutes?: number;
+  statsScope?: LeoStatsScope;
+  rawQuestion?: string;
   playlistName?: string;
   targetPlaylistName?: string;
   sleepMinutes?: number | 'end-of-track' | null;
@@ -67,19 +93,21 @@ export interface ParsedVoiceIntent {
 }
 
 const WAKE_FILLER_PREFIX = '(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}';
-const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|yo)';
+const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)';
+const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo)';
 const WAKE_PHONETIC_X = '(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)';
-const WAKE_MERGED_GLITCH = '(?:hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
+const WAKE_MERGED_GLITCH =
+  '(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
 const WAKE_DIRECT_CMD_LOOKAHEAD =
-  '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|gas|gasin|volume|suara|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|tambah|tambahin|tambahkan|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|bass|eq|equalizer|booster|boost|mode|sleep|timer)\\b)';
+  '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|gas|gasin|volume|suara|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|naik|naikin|turun|turunin|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|buatkan|buatin|bikin|bikinin|create|fokus|pomodoro|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|ceritain|arti|makna|bedah|curhat|jokes?|bass|eq|equalizer|booster|boost|mode|sleep|timer|radio|main|tebak|kuis)\\b)';
 
 const WAKE_WORD_PREFIX_RE = new RegExp(
-  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*${WAKE_PHONETIC_X}\\b|${WAKE_MERGED_GLITCH}\\b|(?:x|eks)\\s*[,:]\\s*|(?:x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_PHONETIC_LEO}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
   'i'
 );
 
 const STANDALONE_WAKE_RE = new RegExp(
-  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*${WAKE_PHONETIC_X}|${WAKE_MERGED_GLITCH}|(?:x|eks))\\s*[!.,?]*$`,
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_PHONETIC_LEO}|${WAKE_PHONETIC_X})|${WAKE_MERGED_GLITCH}|(?:${WAKE_PHONETIC_LEO}|x|eks))\\s*[!.,?]*$`,
   'i'
 );
 
@@ -144,9 +172,6 @@ const EQ_PRESET_ALIASES: Record<string, string> = {
   'r&b': 'R&B',
   podcast: 'Vocal',
 };
-
-const STRONG_COMPOUND_SPLIT_RE =
-  /\s*(?:;\s*|\s+(?:lalu|terus|trus|kemudian|habis\s+itu|abis\s+itu|abis\s+gitu|setelah\s+itu|sekalian|dan\s+juga|and\s+then|after\s+that|then)\s+)\s*/i;
 
 const SOFT_CONJUNCTION_SPLIT_RE = /\s+(?:dan|sama|and)\s+/i;
 
@@ -265,11 +290,8 @@ export function splitCompoundVoiceCommand(command: string): string[] {
   const clean = (command || '').replace(/\s+/g, ' ').trim();
   if (!clean) return [];
 
-  // 1. Explicit sequential connectors ("lalu", "terus", "kemudian", "habis itu", "then", ";")
-  const strongParts = clean
-    .split(STRONG_COMPOUND_SPLIT_RE)
-    .map((p) => p.replace(/^[\s,]+|[\s,]+$/g, '').trim())
-    .filter(Boolean);
+  // 1. Explicit sequential connectors & comma-separated action chains via Leo Middle Brain
+  const strongParts = splitLeoMultiIntentClauses(clean);
 
   if (strongParts.length >= 2) {
     const refined: string[] = [];
@@ -277,7 +299,7 @@ export function splitCompoundVoiceCommand(command: string): string[] {
       const subParts = splitBySoftConjunctionIfActionable(part);
       refined.push(...subParts);
     }
-    return refined.slice(0, 4);
+    return refined.slice(0, 5);
   }
 
   // 2. Soft conjunctions ("dan", "and", "sama") only when BOTH halves are concrete commands
@@ -299,7 +321,7 @@ function splitBySoftConjunctionIfActionable(clause: string): string[] {
 
   // Guard against "putar lagu A dan B" where right half only matched generic play_song/search without an explicit verb
   const explicitCommandStartRe =
-    /^(?:tolong\s+|coba\s+)?(?:putar|putarkan|puter|puterin|setel|setelin|stel|stelin|play|pause|jeda|berhenti|stop|next|lanjut|skip|lewati|prev|sebelumnya|ulang|volume|suara|naik|naikin|naikkan|turun|turunin|turunkan|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|pelan|pelanin|kenceng|kencengin|mute|unmute|bisukan|suka|sukai|favorit|favoritin|like|love|blokir|block|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|open|close|turn|set|atur|sleep|timer|bass|eq|equalizer|booster|boost|mode|shuffle|acak|repeat|loop|cari|search|tambah|tambahin|masukin|gas|gasin)\b/i;
+    /^(?:tolong\s+|coba\s+)?(?:putar|putarkan|puter|puterin|setel|setelin|stel|stelin|play|pause|jeda|berhenti|stop|next|lanjut|skip|lewati|prev|sebelumnya|ulang|volume|suara|naik|naikin|naikkan|turun|turunin|turunkan|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|pelan|pelanin|kenceng|kencengin|mute|unmute|bisukan|suka|sukai|favorit|favoritin|like|love|blokir|block|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|open|close|turn|set|atur|sleep|timer|fokus|pomodoro|bass|eq|equalizer|booster|boost|mode|shuffle|acak|repeat|loop|cari|search|tambah|tambahin|masukin|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|ganti|switch|buat|buatkan|bikinin|create|radio|gas|gasin)\b/i;
 
   for (let i = 1; i < parts.length; i++) {
     if (!explicitCommandStartRe.test(parts[i])) {
@@ -366,7 +388,9 @@ function parseSingleVoiceIntent(
   if (
     /\b(?:lagu\s+(?:selanjutnya|berikutnya)\s+apa|apa\s+lagu\s+(?:selanjutnya|berikutnya)|antrean\s+(?:berikutnya|selanjutnya)|what'?s\s+next|what\s+is\s+next|next\s+up\s+in\s+queue)\b/i.test(
       lower
-    )
+    ) &&
+    !/^(?:taruh|taro|masukin|masukkan|tambah(?:kan|in)?|antrekan|play\s+next|queue\s+next)\b/i.test(core) &&
+    !/\b(?:taruh|masukin)\s+(?:di\s+|ke\s+)?antrean\s+(?:berikutnya|selanjutnya)\b/i.test(lower)
   ) {
     return { ...base, type: 'whats_next', isOfflineCapable: true };
   }
@@ -378,6 +402,12 @@ function parseSingleVoiceIntent(
     )
   ) {
     return { ...base, type: 'tell_time', isOfflineCapable: true };
+  }
+
+  // 2d. ReFourX v13 Leo extended intents (6 playback/nav + 4 tool-calling intents)
+  const leoExtended = parseLeoExtendedIntent(cmd, core, base);
+  if (leoExtended) {
+    return leoExtended;
   }
 
   // 3. Favorite / Like current song (including daily Indonesian slang)
@@ -820,9 +850,10 @@ export function parseCompoundVoiceIntents(rawTranscript: string): ParsedVoiceInt
 }
 
 /**
- * Deterministic bilingual Indonesian + English intent parser for hands-free assistant "X".
- * Supports instant offline playback/audio/blocker controls, compound multi-step commands,
- * Indonesian daily slang, and online search/playlist/mood requests.
+ * Deterministic bilingual Indonesian + English intent parser for hands-free assistant "Leo"
+ * (with backward-compatible secondary alias "Halo X").
+ * Supports instant offline playback/audio/blocker controls, multi-intent chaining,
+ * Indonesian daily slang, catalog RAG, lyric quiz, and online search/playlist/mood requests.
  */
 export function parseVoiceIntent(rawTranscript: string): ParsedVoiceIntent {
   const trimmed = (rawTranscript || '').trim();

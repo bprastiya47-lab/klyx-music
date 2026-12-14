@@ -324,7 +324,7 @@ describe('ReFourX v13 Sprint 1 — Foundation, Refactor, Android Battery & Linux
       expect(sidebarTsx).toContain('Beranda');
 
       const voiceOrbTsx = readRepoFile('src/features/v10/voiceBot/VoiceOrbOverlay.tsx');
-      expect(voiceOrbTsx).toContain('X Siaga');
+      expect(voiceOrbTsx).toContain('Leo Siaga');
     });
   });
 });

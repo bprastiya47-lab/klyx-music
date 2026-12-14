@@ -161,7 +161,7 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
       <div
         aria-hidden="true"
         data-festival-live-backdrop={themeId}
-        className="pointer-events-none fixed inset-0 z-[45] overflow-hidden select-none"
+        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
       >
         {/* CHRISTMAS: Santa Sleigh + 3 Reindeer arc every 25s, parallax snow, warm-gold fairy lights */}
         {themeId === 'christmas' && (

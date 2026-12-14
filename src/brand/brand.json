@@ -4,7 +4,7 @@
   "fullName": "ReFourX Music",
   "tagline": "Musik apa pun, gratis, di semua perangkat.",
   "heroHeadline": "Musik tanpa batas. Bebas iklan.",
-  "description": "Pemutar musik berdurasi penuh hemat kuota dengan katalog global, ReFourX Listen, ReFourX Studio, ReFourX Cam, ReFourX Connect, ReFourX Wrapped, asisten suara X, Volume Booster, Equalizer Pro, dan simpan offline lokal.",
+  "description": "Pemutar musik berdurasi penuh hemat kuota dengan katalog global, ReFourX Listen, ReFourX Studio, ReFourX Cam, ReFourX Connect, ReFourX Wrapped, asisten suara Leo, Volume Booster, Equalizer Pro, dan simpan offline lokal.",
   "features": {
     "social": "ReFourX Sosial",
     "studio": "ReFourX Studio",
@@ -14,7 +14,7 @@
     "lingkar": "Lingkar",
     "wrapped": "ReFourX Wrapped",
     "connect": "ReFourX Connect",
-    "voice": "X"
+    "voice": "Leo"
   },
   "colors": {
     "accent": "#C4F135",

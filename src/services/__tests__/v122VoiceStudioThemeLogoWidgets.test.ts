@@ -98,9 +98,9 @@ describe('v12.2 Voice X strict wake-word, silent VAD, smart music intent, Studio
   });
 
   describe('4. Theme Atelier & visible live festival backdrop', () => {
-    it('renders FestivalLiveBackdrop above app surfaces at z-[45] with immediate Santa sleigh & 3 reindeer', () => {
+    it('renders FestivalLiveBackdrop cleanly behind content at z-[1] with immediate Santa sleigh & 3 reindeer', () => {
       const backdrop = readText('src/components/FestivalLiveBackdrop.tsx');
-      expect(backdrop).toContain('z-[45]');
+      expect(backdrop).toContain('z-[1]');
       expect(backdrop).toContain("animationDelay: '-2.2s'");
       expect(backdrop).toContain('pointer-events-none');
     });

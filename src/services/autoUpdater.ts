@@ -218,14 +218,24 @@ export function parseGitHubReleaseToManifest(
     id?: number | string;
     tag_name?: string;
     name?: string;
+    body?: string;
     published_at?: string;
     html_url?: string;
     assets?: Array<{ name?: string; browser_download_url?: string }>;
   };
 
   const tag = String(raw.tag_name || raw.name || '').trim();
-  const cleanVersion = tag.replace(/^v/i, '').trim();
-  const buildId = tag || (raw.id !== undefined ? `gh-${raw.id}` : '');
+  const bodyVersionMatch = String(raw.body || '').match(
+    /(?:build-version:\s*|build\s+`?)(\d+\.\d+\.\d+(?:[-+][a-z0-9.]+)?)/i
+  );
+  const tagLooksNumeric = /^v?\.?\d+(?:\.\d+)+/i.test(tag);
+  const cleanVersion = tagLooksNumeric
+    ? tag.replace(/^v\.?/i, '').trim()
+    : bodyVersionMatch?.[1]?.trim() || tag.replace(/^v\.?/i, '').trim();
+  const buildId =
+    tag === 'latest' && (bodyVersionMatch?.[1] || raw.published_at)
+      ? `latest-${bodyVersionMatch?.[1] || raw.published_at}`
+      : tag || (raw.id !== undefined ? `gh-${raw.id}` : '');
   if (!buildId) return null;
 
   const assets = Array.isArray(raw.assets) ? raw.assets : [];

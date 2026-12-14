@@ -255,7 +255,7 @@ dependencies {
       expect(sidebar).toContain('Beranda');
 
       const voiceOrb = readRepoFile('src/features/v10/voiceBot/VoiceOrbOverlay.tsx');
-      expect(voiceOrb).toContain('X Siaga');
+      expect(voiceOrb).toContain('Leo Siaga');
     });
   });
 });

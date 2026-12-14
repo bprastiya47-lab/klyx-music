@@ -11,6 +11,7 @@ import {
   Minimize2,
   Pause,
   Play,
+  RotateCcw,
   Send,
   SkipForward,
   Sparkles,
@@ -22,6 +23,8 @@ import type { Track } from '../../../types/music';
 import { TrackArtwork } from '../../../components/TrackArtwork';
 import type { CurhatReply, CurhatTurn } from './curhatEngine';
 import type { VoiceAudioRouteInfo, VoiceEngineStatus } from './voiceEngine';
+import { getLeoBrainBadgeLabel, type LeoBrainMode } from './leoMiddleBrain';
+import type { LeoPersonaStyle } from './leoMemory';
 
 export interface CurhatCompanionState {
   active: boolean;
@@ -50,6 +53,13 @@ interface VoiceOrbOverlayProps {
   currentTrack?: Track | null;
   isPlaying?: boolean;
   likedIds?: Set<string>;
+  brainMode?: LeoBrainMode;
+  personaStyle?: LeoPersonaStyle;
+  activeQuizActive?: boolean;
+  batterySaver?: boolean;
+  extraDataSaver?: boolean;
+  onChangePersonaStyle?: (style: LeoPersonaStyle) => void;
+  onResetMemory?: () => void;
   onOpenDrawer?: () => void;
   onCloseDrawer?: () => void;
   onActivateListening: () => void;
@@ -68,20 +78,34 @@ interface VoiceOrbOverlayProps {
 
 const WAVE_BAR_HEIGHTS = [0.42, 0.85, 1.0, 0.68, 0.92, 0.54, 0.78];
 
-const DEFAULT_QUICK_CHIPS = [
-  'Aku lagi capek banget',
+const TRACK_CONTEXT_CHIPS = [
+  'Lagu ini tentang apa?',
+  'Profil artis ini',
+  'Bikin playlist mirip',
+  'Main tebak lirik',
+];
+
+const IDLE_QUICK_CHIPS = [
   'Putar lagu santai',
-  'Lagu lebih pelan',
-  'Buka lirik',
+  'Statistikku',
+  'Bikin playlist mirip',
+  'Main tebak lirik',
+];
+
+const QUIZ_QUICK_CHIPS = [
+  'Kasih petunjuk',
+  'Nyerah, kasih tau jawabannya',
+  'Main tebak lirik',
+];
+
+const PERSONA_OPTIONS: Array<{ id: LeoPersonaStyle; label: string }> = [
+  { id: 'akrab', label: 'Akrab' },
+  { id: 'ringkas', label: 'Ringkas' },
+  { id: 'hangat', label: 'Hangat' },
 ];
 
 /**
- * ReFourX v11 Interactive Companion Drawer & Floating "X" Voice Assistant:
- * - Flexible mobile bottom sheet (~64dvh default) with Expand-to-Fullscreen (~92dvh) toggle.
- * - Multi-turn scrollable chat bubbles (up to 10 on-device turns), live waveform & typing indicator.
- * - Mini track card with Play/Pause, Skip, and Like buttons.
- * - Auto-Listen Follow-Up 5s countdown + inline toggle during curhat.
- * - Seamless Instant Chat Mode on browsers/iOS without Web SpeechRecognition (zero dead-end errors).
+ * ReFourX v13 Interactive Companion Drawer & Floating "Leo" Mini-AI Voice Assistant.
  */
 export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   status,
@@ -102,6 +126,13 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   currentTrack = null,
   isPlaying = false,
   likedIds,
+  brainMode = 'smart-local',
+  personaStyle = 'akrab',
+  activeQuizActive = false,
+  batterySaver = false,
+  extraDataSaver = false,
+  onChangePersonaStyle,
+  onResetMemory,
   onOpenDrawer,
   onCloseDrawer,
   onActivateListening,
@@ -176,20 +207,26 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   );
   const isCardTrackLiked = Boolean(activeCardTrack && likedIds?.has(activeCardTrack.id));
 
-  const quickChips =
-    curhatCompanion?.reply?.quickChips && curhatCompanion.reply.quickChips.length > 0
+  const quickChips = activeQuizActive
+    ? QUIZ_QUICK_CHIPS
+    : curhatCompanion?.reply?.quickChips && curhatCompanion.reply.quickChips.length > 0
       ? curhatCompanion.reply.quickChips.slice(0, 4)
-      : DEFAULT_QUICK_CHIPS;
+      : currentTrack
+        ? TRACK_CONTEXT_CHIPS
+        : IDLE_QUICK_CHIPS;
+
+  const liquidPillSurface =
+    batterySaver || extraDataSaver ? 'takt-glass' : 'rfx-liquid-glass';
 
   return (
     <>
-      {/* Safe-Positioned Floating "X" Trigger Button (zero overlap with Mini Player, MobileBottomNav, or QueueDrawer) */}
+      {/* Safe-Positioned Floating "Leo" Trigger Button (bottom-right, Liquid Glass) */}
       {!isOverlayExpanded && (
         <div
           className={`fixed right-4 sm:right-5 md:bottom-24 z-[64] flex items-center gap-2 transition-[bottom] duration-200 ${
             currentTrack
-              ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+160px)]'
-              : 'bottom-[calc(env(safe-area-inset-bottom,0px)+88px)]'
+              ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+172px)]'
+              : 'bottom-[calc(env(safe-area-inset-bottom,0px)+94px)]'
           }`}
         >
           <button
@@ -204,22 +241,22 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
             }}
             aria-label={
               handsFreeEnabled || screenOffStandbyActive
-                ? 'Asisten Suara X aktif siaga — ketuk untuk bicara atau curhat'
-                : 'Aktifkan Asisten Suara & Teman Curhat X'
+                ? 'Asisten Suara Leo aktif siaga — ketuk untuk bicara atau curhat'
+                : 'Aktifkan Asisten Suara & Mini-AI Leo'
             }
             title={
               screenOffStandbyActive
-                ? 'Asisten X Siaga Layar Mati ("Hello X" / "Halo X") · Ketuk untuk bicara'
+                ? 'Leo Siaga Layar Mati ("Halo Leo" / "Hey Leo") · Ketuk untuk bicara'
                 : handsFreeEnabled
-                  ? 'Asisten X Siaga ("Hello X" / "Halo X") · Ketuk untuk bicara'
+                  ? 'Leo Siaga ("Halo Leo" / "Hey Leo") · Ketuk untuk bicara'
                   : recognitionSupported
-                    ? 'Ketuk untuk bicara atau curhat dengan X'
-                    : 'Buka Chat Interaktif Teman Curhat X'
+                    ? 'Ketuk untuk bicara atau ngobrol dengan Leo'
+                    : 'Buka Chat Interaktif Leo'
             }
             className={`relative min-h-[46px] min-w-[46px] px-3.5 rounded-full border transition-transform active:scale-95 flex items-center gap-2 cursor-pointer shadow-xl ${
               handsFreeEnabled || screenOffStandbyActive
-                ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135] font-bold'
-                : 'bg-[#121713]/95 text-[#F4F7F4] border-white/[0.14] hover:border-[#C4F135]/60 backdrop-blur-md'
+                ? `${liquidPillSurface} bg-[#C4F135]/90 text-[#0B0F0C] border-[#C4F135] font-bold`
+                : `${liquidPillSurface} text-[#F4F7F4] border-white/[0.18] hover:border-[#C4F135]/60`
             }`}
           >
             {(handsFreeEnabled || screenOffStandbyActive) && (
@@ -229,7 +266,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               />
             )}
             <span className="font-display text-sm font-extrabold tracking-tight leading-none">
-              X
+              Leo
             </span>
             {recognitionSupported ? (
               <Mic className="w-4 h-4 shrink-0" />
@@ -250,7 +287,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
         <div
           role="dialog"
           aria-live="polite"
-          aria-label="Asisten Suara & Teman Curhat ReFourX X"
+          aria-label="Asisten Suara & Mini-AI ReFourX Leo"
           className={`fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:left-auto sm:bottom-24 z-[88] sm:w-[440px] transition-all duration-200 ${
             fullscreenMobile ? 'sm:max-h-[86vh]' : ''
           }`}
@@ -267,13 +304,14 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => setFullscreenMobile((v) => !v)}
-                aria-label={fullscreenMobile ? 'Perkecil panel X' : 'Perbesar panel X ke layar penuh'}
+                aria-label={fullscreenMobile ? 'Perkecil panel Leo' : 'Perbesar panel Leo ke layar penuh'}
                 className="w-12 h-1.5 rounded-full bg-white/20 hover:bg-white/35 cursor-pointer"
               />
             </div>
 
-            {/* Header: X Identity + Waveform + Expand / TTS / Close Controls */}
-            <div className="px-4 pt-2.5 sm:pt-3.5 pb-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2.5 shrink-0">
+            {/* Header: Leo Identity + Brain Badge + Waveform + Expand / TTS / Close Controls */}
+            <div className="px-4 pt-2.5 sm:pt-3.5 pb-2.5 border-b border-white/[0.07] space-y-2 shrink-0">
+              <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -294,22 +332,25 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   ) : hasCompanionCard || turns.length > 0 ? (
                     <MessageCircleHeart className="w-5 h-5" />
                   ) : (
-                    <span className="font-display text-base font-extrabold">X</span>
+                    <span className="font-display text-sm font-extrabold">Leo</span>
                   )}
                 </button>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-semibold text-[#F4F7F4] whitespace-nowrap">
                       {status === 'listening'
-                        ? 'X Mendengarkan...'
+                        ? 'Leo Mendengarkan...'
                         : status === 'processing'
-                          ? 'X Berpikir...'
+                          ? 'Leo Berpikir...'
                           : status === 'speaking'
-                            ? 'X Menjawab...'
+                            ? 'Leo Menjawab...'
                             : hasCompanionCard || turns.length > 0
-                              ? 'Teman Curhat X'
-                              : 'Asisten Suara X'}
+                              ? 'Teman Curhat Leo'
+                              : 'Asisten Suara Leo'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#C4F135]/15 text-[#C4F135] border border-[#C4F135]/30 whitespace-nowrap">
+                      {getLeoBrainBadgeLabel(brainMode)}
                     </span>
 
                     {(status === 'listening' || status === 'speaking') && (
@@ -372,11 +413,43 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                 <button
                   type="button"
                   onClick={handleCloseAll}
-                  aria-label="Tutup panel Asisten X"
+                  aria-label="Tutup panel Asisten Leo"
                   className="min-w-[40px] min-h-[40px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
+              </div>
+              </div>
+
+              {/* Persona Style Selector & Reset Memory */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1" role="group" aria-label="Gaya bicara Leo">
+                  {PERSONA_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangePersonaStyle?.(opt.id)}
+                      className={`h-7 px-2.5 rounded-lg text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                        personaStyle === opt.id
+                          ? 'bg-[#C4F135]/20 text-[#C4F135] border border-[#C4F135]/40'
+                          : 'bg-white/[0.04] text-[#A1A8A3] border border-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {onResetMemory && (
+                  <button
+                    type="button"
+                    onClick={onResetMemory}
+                    className="h-7 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[10.5px] font-medium text-[#A1A8A3] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                    title="Hapus memori percakapan lokal Leo"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset Memori</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -390,12 +463,12 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                 <div className="rounded-2xl bg-[#0B0F0C] border border-white/[0.08] p-3.5 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#C4F135]">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>ReFourX Companion · 100% On-Device</span>
+                    <span>Leo · ReFourX Copilot (Tanpa API)</span>
                   </div>
                   <p className="text-[13px] leading-relaxed text-[#F4F7F4]">
                     {recognitionSupported
-                      ? 'Cerita aja apa yang lagi kamu rasain, atau minta aku putar lagu, atur timer tidur, buka lirik, sampai cari lagu sejenis.'
-                      : 'Mikrofon browser dibatasi perangkat ini, tapi kamu bisa langsung chat curhat atau ketik perintah musik di sini — aku tetap membalas dengan suara & lagu.'}
+                      ? 'Ucapkan "Halo Leo" untuk bedah makna lagu, bikin smart playlist, main tebak lirik, hitung cepat, cek statistik dengar, simpan offline, atau curhat santai.'
+                      : 'Mikrofon browser dibatasi perangkat ini, tapi kamu bisa langsung ketik curhat, tebak lirik, pertanyaan lagu, atau perintah musik untuk Leo di sini.'}
                   </p>
                 </div>
               )}
@@ -437,12 +510,12 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   {transcript ? (
                     <p className="text-[#F4F7F4] font-medium">&ldquo;{transcript}&rdquo;</p>
                   ) : status === 'listening' ? (
-                    <p className="text-[#A1A8A3]">Silakan bicara — X sedang mendengarkan...</p>
+                    <p className="text-[#A1A8A3]">Silakan bicara — Leo sedang mendengarkan...</p>
                   ) : null}
                   {status === 'processing' && (
                     <div className="flex items-center gap-2 text-[#C4F135]">
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      <span>X sedang menyiapkan balasan &amp; lagu yang pas...</span>
+                      <span>Leo sedang menyiapkan balasan &amp; lagu yang pas...</span>
                     </div>
                   )}
                   {feedbackText && turns.length === 0 && (
@@ -574,7 +647,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               {typeof autoListenCountdownSec === 'number' && autoListenCountdownSec > 0 && (
                 <div className="rounded-xl bg-[#C4F135]/12 border border-[#C4F135]/35 px-3 py-2 flex items-center justify-between gap-2 text-xs">
                   <span className="text-[#F4F7F4]">
-                    X akan otomatis mendengarkan lagi dalam{' '}
+                    Leo akan otomatis mendengarkan lagi dalam{' '}
                     <strong className="font-mono tabular-nums text-[#C4F135]">
                       {autoListenCountdownSec} dtk
                     </strong>
@@ -633,8 +706,8 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     {screenOffStandbyActive
                       ? 'Siaga Layar Mati Aktif'
                       : handsFreeEnabled
-                        ? 'Siaga "Halo X" Aktif'
-                        : 'Siaga "Halo X"'}
+                        ? 'Siaga "Halo Leo" Aktif'
+                        : 'Siaga "Halo Leo"'}
                   </span>
                 </button>
 
@@ -664,7 +737,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       if (status === 'listening') onCancelListening();
                       else onActivateListening();
                     }}
-                    aria-label={status === 'listening' ? 'Berhenti mendengar' : 'Bicara ke X'}
+                    aria-label={status === 'listening' ? 'Berhenti mendengar' : 'Bicara ke Leo'}
                     className={`min-w-[46px] min-h-[46px] rounded-2xl flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95 ${
                       status === 'listening'
                         ? 'bg-rose-500 text-white'
@@ -686,15 +759,15 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   onChange={(e) => setTypedValue(e.target.value)}
                   placeholder={
                     recognitionSupported
-                      ? 'Ketik curhat atau perintah untuk X...'
-                      : 'Tulis curhat atau perintah musik (mis. "putar lagu santai")...'
+                      ? 'Ketik curhat, hitung, atau perintah untuk Leo...'
+                      : 'Tulis curhat atau perintah musik untuk Leo...'
                   }
                   className="flex-1 min-h-[46px] px-3.5 rounded-2xl bg-[#141A15] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#A1A8A3]/75 focus:outline-none focus:border-[#C4F135]"
                 />
                 <button
                   type="submit"
                   disabled={!typedValue.trim()}
-                  aria-label="Kirim curhat atau perintah ke X"
+                  aria-label="Kirim curhat atau perintah ke Leo"
                   className="min-w-[46px] min-h-[46px] rounded-2xl bg-[#C4F135] text-[#0B0F0C] disabled:opacity-35 flex items-center justify-center cursor-pointer shrink-0 transition-transform active:scale-95"
                 >
                   <Send className="w-4 h-4" />

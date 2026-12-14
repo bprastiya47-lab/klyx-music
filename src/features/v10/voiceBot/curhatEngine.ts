@@ -1,5 +1,6 @@
 import type { Track } from '../../../types/music';
 import type { VoiceCommandLanguage } from './intentParser';
+import type { LeoConversationContext } from './leoMemory';
 import {
   CURHAT_PROFILES,
   FOLLOWUP_POOLS_EN,
@@ -21,7 +22,7 @@ const lastWakeGreetingIdx: Record<VoiceCommandLanguage, number> = {
 };
 
 /**
- * Returns a natural, varied wake-up greeting when the user calls "Hai X" / "Hello X".
+ * Returns a natural, varied wake-up greeting when the user calls "Halo Leo" / "Hai Leo" (or alias "Halo X").
  */
 export function pickWakeGreeting(lang: VoiceCommandLanguage = 'id-ID'): string {
   const pool = lang === 'en-US' ? WAKE_GREETINGS_EN : WAKE_GREETINGS_ID;
@@ -157,7 +158,7 @@ export function detectCurhatInput(
   };
 }
 
-function toNaturalTtsText(replyText: string): string {
+export function toNaturalTtsText(replyText: string): string {
   return replyText
     .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
     .replace(/[—–]/g, ', ')
@@ -272,6 +273,84 @@ const FOLLOWUP_TALK_MORE_RE =
  * Generates a warm, supportive close-friend reply + 5-song therapy query bundle + 3 quick chips,
  * plus empathetic non-preachy professional help referral whenever severe distress is detected.
  */
+export function classifyCurhatTopic(
+  text: string,
+  preferredLang?: VoiceCommandLanguage
+): CurhatCategory {
+  return detectCurhatInput(text, preferredLang).category;
+}
+
+function getLocalDaypartLabel(hour: number, isEn: boolean): string {
+  if (hour >= 4 && hour < 11) return isEn ? 'morning' : 'pagi';
+  if (hour >= 11 && hour < 15) return isEn ? 'afternoon' : 'siang';
+  if (hour >= 15 && hour < 18) return isEn ? 'afternoon' : 'sore';
+  return isEn ? 'evening' : 'malam';
+}
+
+function applyLeoContextToReply(
+  reply: CurhatReply,
+  leoContext?: LeoConversationContext
+): CurhatReply {
+  if (!leoContext || reply.isSevereDistress) return reply;
+  const isEn = reply.language === 'en-US';
+  let text = reply.replyText;
+
+  // Anti-repetition: if identical to one of Leo's last replies, vary phrasing gently
+  if (leoContext.recentLeoReplies.includes(text)) {
+    const daypart = getLocalDaypartLabel(leoContext.localHour, isEn);
+    text = isEn
+      ? `Still here with you this ${daypart}. ${text}`
+      : `Leo masih nyimak di ${daypart} ini kok. ${text}`;
+  }
+
+  // Persona style shaping
+  if (leoContext.personaStyle === 'ringkas') {
+    const firstSentence = text.match(/^[^.!?]+[.!?]/);
+    if (firstSentence && firstSentence[0].length >= 16) {
+      text = firstSentence[0].trim();
+    }
+  } else if (leoContext.personaStyle === 'hangat' && reply.category !== 'jokes') {
+    const hasWarmEnding = /\b(ya|kok|here for you|pelan-pelan)\b/i.test(text);
+    if (!hasWarmEnding) {
+      text = isEn
+        ? `${text} Take your time, Leo is right here.`
+        : `${text} Pelan-pelan aja ya, Leo nemenin kok.`;
+    }
+  }
+
+  // Personal nickname greeting on conversational categories
+  if (
+    leoContext.nickname &&
+    !text.toLowerCase().includes(leoContext.nickname.toLowerCase()) &&
+    (reply.category === 'greeting' || reply.category === 'casual_chat' || reply.category === 'lonely')
+  ) {
+    text = isEn
+      ? `Hey ${leoContext.nickname}, ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+      : `Hai ${leoContext.nickname}, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  }
+
+  // Subtle awareness of currently playing song during casual chat
+  if (
+    leoContext.activeTrackTitle &&
+    leoContext.personaStyle !== 'ringkas' &&
+    reply.category === 'casual_chat' &&
+    !text.includes(leoContext.activeTrackTitle)
+  ) {
+    const trackRef = leoContext.activeTrackArtist
+      ? `"${leoContext.activeTrackTitle}" (${leoContext.activeTrackArtist})`
+      : `"${leoContext.activeTrackTitle}"`;
+    text = isEn
+      ? `${text} Enjoying ${trackRef} right now?`
+      : `${text} Lagi asik dengerin ${trackRef} nih?`;
+  }
+
+  return {
+    ...reply,
+    replyText: text,
+    ttsText: toNaturalTtsText(text),
+  };
+}
+
 export function generateCurhatReply(
   userText: string,
   preferredLang?: VoiceCommandLanguage,
@@ -303,16 +382,16 @@ export function generateCurhatReply(
       )
     ) {
       replyText = isEn
-        ? 'Loud and clear! X is ready — tell me a song to play or ask anything.'
-        : 'Masuk, suaramu jelas banget! X siap — mau putar lagu apa sekarang?';
+        ? 'Loud and clear! Leo is ready — tell me a song to play or ask anything.'
+        : 'Masuk, suaramu jelas banget! Leo siap — mau putar lagu apa sekarang?';
     } else if (
       /\b(?:ngaco|plenger|salah\s+lagu|bukan\s+itu|bukan\s+gitu|gak\s+nyambung|ga\s+nyambung|nggak\s+nyambung|kok\s+gitu|apa\s+sih|maksudnya\s+apa|wrong\s+song|not\s+that|makes\s+no\s+sense)\b/i.test(
         userText
       )
     ) {
       replyText = isEn
-        ? 'My bad! Tell me the exact song title like "play Starboy" or a quick control like "skip" or "pause" and I will get it right.'
-        : 'Maaf kalau X kurang tepat barusan! Coba sebut langsung judulnya, misalnya "putar lagu Kartonyono Medot Janji", atau perintah seperti "lanjut" dan "jeda".';
+        ? 'My bad! Tell me the exact song title like "play Starboy" or a quick control like "skip" or "pause" and Leo will get it right.'
+        : 'Maaf kalau Leo kurang tepat barusan! Coba sebut langsung judulnya, misalnya "putar lagu Kartonyono Medot Janji", atau perintah seperti "lanjut" dan "jeda".';
     } else if (
       category === 'greeting' &&
       /\b(?:siapa\s+kamu|kamu\s+siapa|nama\s+kamu|kamu\s+bisa\s+apa|who\s+are\s+you|what'?s\s+your\s+name|what\s+is\s+your\s+name|what\s+can\s+you\s+do)\b/i.test(
@@ -321,12 +400,12 @@ export function generateCurhatReply(
     ) {
       const identityPool = isEn
         ? [
-            'I am X, your ReFourX music companion! Ask me to play songs, skip, change speed, set a sleep timer, or just chat anytime.',
-            'Hey! My name is X — your personal music buddy inside ReFourX. I can play tracks, match your mood, or hang out and talk whenever you want!',
+            'I am Leo, your 100% local ReFourX music copilot! Ask me to explain the current song, play a lyric quiz, build smart playlists, check listening stats, or chat anytime.',
+            'Hey! My name is Leo — your local AI music buddy inside ReFourX. I can break down lyrics, control playback, match your mood, or play lyric trivia with zero API keys!',
           ]
         : [
-            'Kenalin, aku X — asisten suara di ReFourX! Kamu bisa suruh aku putar lagu, atur volume atau kecepatan, setel sleep timer, sampai ngobrol santai kapan aja.',
-            'Aku X, teman musik kamu di ReFourX! Tinggal bilang aja mau putar lagu apa, ganti mood, atau sekadar ngobrol santai.',
+            'Kenalin, aku Leo — asisten suara & teman musik pintar lokal di ReFourX! Kamu bisa suruh aku bedah makna lagu, main tebak lirik, bikin smart playlist, hitung cepat, cek statistik dengar, sampai curhat santai.',
+            'Aku Leo, copilot musik lokal kamu di ReFourX (100% tanpa API eksternal)! Tinggal panggil "Halo Leo" buat putar lagu, bedah lirik, simpan offline, atau ngobrol santai.',
           ];
       replyText = identityPool[nextIdx % identityPool.length];
     } else if (
@@ -334,8 +413,8 @@ export function generateCurhatReply(
       /\b(?:makasih|terima\s+kasih|thank\s+you|thanks)\b/i.test(userText)
     ) {
       replyText = isEn
-        ? 'Anytime! Just call me whenever you want another song or a quick chat.'
-        : 'Sama-sama! Panggil X lagi aja kapan pun mau putar lagu atau ngobrol ya.';
+        ? 'Anytime! Just call Leo whenever you want another song or a quick chat.'
+        : 'Sama-sama! Panggil Leo lagi aja kapan pun mau putar lagu atau ngobrol ya.';
     } else if (category === 'light_advice') {
       const choiceMatch = userText.match(
         /(?:mending|pilih|enaknya|menurut\s+kamu|should\s+i\s+(?:pick|choose|have|get|drink|eat))?\s*([a-z0-9\s]{2,24}?)\s+(?:atau|or)\s+([a-z0-9\s]{2,24}?)[?!.,]*$/i
@@ -347,8 +426,8 @@ export function generateCurhatReply(
           const picked = (userText.length + nextIdx) % 2 === 0 ? optA : optB;
           const other = picked === optA ? optB : optA;
           replyText = isEn
-            ? `Tough call, but I would go with ${picked} right now! You can always save ${other} for later. What do you think?`
-            : `Kalau kata X sih pilih ${picked} dulu sekarang biar makin pas, nanti ${other} bisa nyusul belakangan. Setuju nggak?`;
+            ? `Tough call, but Leo would go with ${picked} right now! You can always save ${other} for later. What do you think?`
+            : `Kalau kata Leo sih pilih ${picked} dulu sekarang biar makin pas, nanti ${other} bisa nyusul belakangan. Setuju nggak?`;
         }
       }
     }
@@ -378,7 +457,8 @@ export function generateContextualCurhatReply(
   userText: string,
   history: readonly CurhatTurn[],
   preferredLang?: VoiceCommandLanguage,
-  forcedCategory?: CurhatCategory
+  forcedCategory?: CurhatCategory,
+  leoContext?: LeoConversationContext
 ): CurhatReply {
   const detected = detectCurhatInput(userText, preferredLang);
   const language = preferredLang || detected.language;
@@ -392,37 +472,49 @@ export function generateContextualCurhatReply(
   const recentAssistant = [...history]
     .reverse()
     .find((t) => t.role === 'assistant' && t.category);
-  const priorCategory = recentAssistant?.category;
-  const isFollowUpTurn = history.length >= 2 && Boolean(priorCategory);
+  const validTopics: CurhatCategory[] = [
+    'heartbreak', 'burnout', 'lonely', 'motivation', 'in_love', 'greeting', 'jokes', 'boredom', 'light_advice', 'casual_chat',
+  ];
+  const memoryTopic = leoContext?.lastTopic && validTopics.includes(leoContext.lastTopic as CurhatCategory)
+    ? (leoContext.lastTopic as CurhatCategory)
+    : undefined;
+  const priorCategory = recentAssistant?.category ?? memoryTopic;
+  const isFollowUpTurn = (history.length >= 2 || (leoContext?.recentUserTurns?.length ?? 0) >= 1) && Boolean(priorCategory);
 
   if (isFollowUpTurn && FOLLOWUP_WANT_UPBEAT_RE.test(userText)) {
     const base = generateCurhatReply(userText, language, 'motivation');
     const replyText = isEn
-      ? 'Got it — switching gears right now! Let us lift the room with something brighter and stronger so your energy comes back.'
-      : 'Siap, kita ubah suasananya sekarang! X langsung ganti antrean ke lagu yang lebih cerah dan bertenaga biar mood kamu naik pelan-pelan.';
-    return {
-      ...base,
-      replyText,
-      ttsText: toNaturalTtsText(replyText),
-      quickChips: isEn
-        ? ['Play even faster!', 'Set sleep timer 30m', 'Show lyrics mode']
-        : ['Putar lebih kenceng lagi!', 'Setel sleep timer 30 menit', 'Nyalain mode lirik'],
-    };
+      ? 'Got it — switching gears right now! Leo is lifting the room with something brighter and stronger so your energy comes back.'
+      : 'Siap, kita ubah suasananya sekarang! Leo langsung ganti antrean ke lagu yang lebih cerah dan bertenaga biar mood kamu naik pelan-pelan.';
+    return applyLeoContextToReply(
+      {
+        ...base,
+        replyText,
+        ttsText: toNaturalTtsText(replyText),
+        quickChips: isEn
+          ? ['Play even faster!', 'Set sleep timer 30m', 'Show lyrics mode']
+          : ['Putar lebih kenceng lagi!', 'Setel sleep timer 30 menit', 'Nyalain mode lirik'],
+      },
+      leoContext
+    );
   }
 
   if (isFollowUpTurn && FOLLOWUP_WANT_CALM_RE.test(userText)) {
     const base = generateCurhatReply(userText, language, 'burnout');
     const replyText = isEn
-      ? 'Okay, slowing everything down for you. Close your eyes for a bit while I queue softer, calmer acoustic tracks.'
-      : 'Oke, kita pelanin ritmenya ya. Sandaran santai aja dulu, X langsung siapin lagu yang lebih adem dan lembut biar kepalamu tenang.';
-    return {
-      ...base,
-      replyText,
-      ttsText: toNaturalTtsText(replyText),
-      quickChips: isEn
-        ? ['Set sleep timer 30 minutes', 'Something warmer', 'I am feeling better']
-        : ['Setel sleep timer 30 menit', 'Lagu lebih hangat lagi', 'Makasih X, udah agak lega'],
-    };
+      ? 'Okay, slowing everything down for you. Close your eyes for a bit while Leo queues softer, calmer acoustic tracks.'
+      : 'Oke, kita pelanin ritmenya ya. Sandaran santai aja dulu, Leo langsung siapin lagu yang lebih adem dan lembut biar kepalamu tenang.';
+    return applyLeoContextToReply(
+      {
+        ...base,
+        replyText,
+        ttsText: toNaturalTtsText(replyText),
+        quickChips: isEn
+          ? ['Set sleep timer 30 minutes', 'Something warmer', 'I am feeling better']
+          : ['Setel sleep timer 30 menit', 'Lagu lebih hangat lagi', 'Makasih Leo, udah agak lega'],
+      },
+      leoContext
+    );
   }
 
   if (isFollowUpTurn && (FOLLOWUP_STILL_HEAVY_RE.test(userText) || FOLLOWUP_TALK_MORE_RE.test(userText))) {
@@ -432,18 +524,24 @@ export function generateContextualCurhatReply(
     const pool = isEn ? FOLLOWUP_POOLS_EN[targetCategory] : FOLLOWUP_POOLS_ID[targetCategory];
     const replyText = pool[history.length % pool.length] || base.replyText;
 
-    return {
-      ...base,
-      replyText,
-      ttsText: toNaturalTtsText(replyText),
-      quickChips: isEn
-        ? ['Switch to more upbeat', 'Play something calmer', 'Set sleep timer 30m']
-        : ['Ganti yang lebih semangat', 'Kasih lagu lebih tenang', 'Setel sleep timer 30 menit'],
-    };
+    return applyLeoContextToReply(
+      {
+        ...base,
+        replyText,
+        ttsText: toNaturalTtsText(replyText),
+        quickChips: isEn
+          ? ['Switch to more upbeat', 'Play something calmer', 'Set sleep timer 30m']
+          : ['Ganti yang lebih semangat', 'Kasih lagu lebih tenang', 'Setel sleep timer 30 menit'],
+      },
+      leoContext
+    );
   }
 
   const resolvedCategory =
     forcedCategory ||
     (detected.confidence > 0 ? detected.category : priorCategory || 'casual_chat');
-  return generateCurhatReply(userText, language, resolvedCategory);
+  return applyLeoContextToReply(
+    generateCurhatReply(userText, language, resolvedCategory),
+    leoContext
+  );
 }

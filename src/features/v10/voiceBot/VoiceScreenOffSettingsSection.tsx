@@ -12,13 +12,17 @@ import {
   type NativeScreenOffVoiceStatus,
 } from './nativeVoiceBridge';
 import { dispatchWidgetAction } from '../widgets/widgetBridge';
+import { LeoBrainSettingsCard } from './LeoBrainSettingsCard';
+import type { LeoBrainMode } from './leoMiddleBrain';
 
 interface VoiceScreenOffSettingsSectionProps {
   onNotify?: (message: string) => void;
+  onBrainModeChange?: (mode: LeoBrainMode) => void;
 }
 
 export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSectionProps> = ({
   onNotify,
+  onBrainModeChange,
 }) => {
   const androidNative = isAndroidScreenOffVoiceSupported();
   const [busy, setBusy] = useState(false);
@@ -50,7 +54,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
       if (ev.phase === 'permission_denied') {
         onNotify?.('Izin mikrofon ditolak — aktifkan izin Mikrofon di Pengaturan Android untuk Siaga Layar Mati.');
       } else if (ev.phase === 'standby') {
-        onNotify?.('Siaga Layar Mati aktif: ucapkan "Hello X" atau "Halo X" kapan saja.');
+        onNotify?.('Siaga Layar Mati aktif: ucapkan "Halo Leo" atau "Hey Leo" kapan saja.');
       }
     });
     return () => {
@@ -62,7 +66,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
   const handleToggleScreenOff = async () => {
     if (!androidNative) {
       onNotify?.(
-        'Mode layar mati membutuhkan aplikasi Android ReFourX (APK). Di browser web, gunakan tombol X atau mode siaga saat layar menyala.'
+        'Mode layar mati membutuhkan aplikasi Android ReFourX (APK). Di browser web, gunakan tombol Leo atau mode siaga saat layar menyala.'
       );
       return;
     }
@@ -71,11 +75,11 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
       if (status.standbyRunning || status.standbyEnabled) {
         await stopNativeScreenOffVoiceStandby();
         setStatus((prev) => ({ ...prev, standbyEnabled: false, standbyRunning: false, listening: false }));
-        onNotify?.('Siaga Suara Layar Mati ("Hello X") dimatikan.');
+        onNotify?.('Siaga Suara Layar Mati ("Halo Leo") dimatikan.');
       } else {
         const res = await startNativeScreenOffVoiceStandby('id-ID');
         if (res.permissionRequested) {
-          onNotify?.('Izinkan akses Mikrofon & Notifikasi Android agar "Hai X" / "Hello X" aktif saat layar mati.');
+          onNotify?.('Izinkan akses Mikrofon & Notifikasi Android agar "Halo Leo" / "Hey Leo" aktif saat layar mati.');
         } else if (res.started) {
           setStatus((prev) => ({
             ...prev,
@@ -87,11 +91,11 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
           }));
           if (res.ignoringBatteryOptimizations === false) {
             onNotify?.(
-              'Siaga Layar Mati aktif! Izinkan Pengecualian Optimasi Baterai di bawah agar "Hai X" / "Hello X" tetap responsif saat mode sleep/Doze.'
+              'Siaga Layar Mati aktif! Izinkan Pengecualian Optimasi Baterai di bawah agar "Halo Leo" tetap responsif saat mode sleep/Doze.'
             );
             void requestAndroidBatteryOptimizationExemption();
           } else {
-            onNotify?.('Siaga Layar Mati aktif — cukup ucapkan "Hai X" atau "Hello X" tanpa sentuh HP.');
+            onNotify?.('Siaga Layar Mati aktif — cukup ucapkan "Halo Leo" atau "Hey Leo" tanpa sentuh HP.');
           }
         } else {
           onNotify?.(res.error || 'Gagal menyalakan layanan mikrofon latar belakang Android.');
@@ -106,11 +110,11 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
     const res = await requestAndroidBatteryOptimizationExemption();
     if (res.ignoring) {
       setStatus((prev) => ({ ...prev, ignoringBatteryOptimizations: true }));
-      onNotify?.('Pengecualian Optimasi Baterai sudah aktif — "Hai X" tetap responsif saat HP sleep/Doze.');
+      onNotify?.('Pengecualian Optimasi Baterai sudah aktif — "Halo Leo" tetap responsif saat HP sleep/Doze.');
       return;
     }
     if (res.requested) {
-      onNotify?.('Pilih "Izinkan" / "Tidak Dibatasi" agar Asisten X tidak tertidur saat layar mati.');
+      onNotify?.('Pilih "Izinkan" / "Tidak Dibatasi" agar Asisten Leo tidak tertidur saat layar mati.');
       window.setTimeout(() => {
         void getNativeScreenOffVoiceStatus().then((st) => setStatus(st));
       }, 2500);
@@ -121,11 +125,11 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
     if (androidNative) {
       const res = await triggerNativeScreenOffVoiceListening('settings_test', 'id-ID');
       if (res.permissionRequested) {
-        onNotify?.('Izinkan akses Mikrofon Android agar Asisten X dapat mendengar.');
+        onNotify?.('Izinkan akses Mikrofon Android agar Asisten Leo dapat mendengar.');
         return;
       }
       if (res.triggered) {
-        onNotify?.('Asisten X mendengarkan via mikrofon perangkat/TWS...');
+        onNotify?.('Asisten Leo mendengarkan via mikrofon perangkat/TWS...');
         return;
       }
     }
@@ -148,15 +152,15 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
     <section className="space-y-3">
       <div className="flex items-center justify-between px-1">
         <h3 className="text-sm font-semibold text-white/90">
-          Asisten Suara X · Layar Mati &amp; Bebas Genggam
+          Asisten Suara Leo · Layar Mati &amp; Bebas Genggam
         </h3>
         <span className="font-mono text-[11px] text-[#C4F135]">
-          &ldquo;Hello X&rdquo; / &ldquo;Halo X&rdquo;
+          &ldquo;Halo Leo&rdquo; / &ldquo;Hey Leo&rdquo;
         </span>
       </div>
 
       <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
-        {/* Toggle: Android Native Screen-Off Zero-Touch "Hello X" Standby */}
+        {/* Toggle: Android Native Screen-Off Zero-Touch "Halo Leo" Standby */}
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
             <Mic className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
@@ -166,7 +170,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
               </p>
               <p className="text-xs text-white/55 leading-relaxed">
                 {androidNative
-                  ? 'Cukup ucapkan "Hello X" atau "Halo X" (contoh: "Hello X, next", "Halo X, putar lagu...") tanpa menyentuh HP atau menekan tombol TWS. Berjalan lewat layanan mikrofon latar depan resmi Android dengan peredupan musik 15%.'
+                  ? 'Cukup ucapkan "Halo Leo" atau "Hey Leo" (contoh: "Halo Leo, next", "Halo Leo, putar lagu...") tanpa menyentuh HP atau menekan tombol TWS. Alias lama "Halo X" tetap didukung.'
                   : 'Fitur layar terkunci berjalan melalui Android Native Foreground Service pada APK ReFourX. Di browser web/iOS, sistem operasi menghentikan mikrofon saat layar dikunci.'}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-white/50">
@@ -180,7 +184,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
                     ? status.standbyRunning
                       ? 'Layanan Siaga Aktif di Notifikasi'
                       : 'Layanan Siaga Nonaktif'
-                    : 'Gunakan Orb X / Ctrl+Shift+X saat aktif'}
+                    : 'Gunakan Orb Leo / Ctrl+Shift+X saat aktif'}
                 </span>
               </div>
             </div>
@@ -190,7 +194,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
             type="button"
             role="switch"
             aria-checked={androidNative ? Boolean(status.standbyRunning || status.standbyEnabled) : false}
-            aria-label="Aktifkan Siaga Suara Layar Mati Hello X"
+            aria-label="Aktifkan Siaga Suara Layar Mati Halo Leo"
             disabled={busy}
             onClick={() => void handleToggleScreenOff()}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
@@ -220,8 +224,8 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
                 </p>
                 <p className="text-[11px] text-white/55 leading-relaxed">
                   {status.ignoringBatteryOptimizations
-                    ? 'Aktif — Android tidak akan menidurkan pendeteksi "Hai X" / "Hello X" saat layar terkunci.'
-                    : 'Disarankan aktifkan agar Android tidak memutus wake-word "Hai X" / "Hello X" saat HP masuk mode sleep/Doze.'}
+                    ? 'Aktif — Android tidak akan menidurkan pendeteksi "Halo Leo" saat layar terkunci.'
+                    : 'Disarankan aktifkan agar Android tidak memutus wake-word "Halo Leo" saat HP masuk mode sleep/Doze.'}
                 </p>
               </div>
             </div>
@@ -243,7 +247,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
         <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#131513]">
           <p className="text-[11px] text-white/55 leading-relaxed">
             <strong className="text-white/85">Pemicu Ganda TWS &amp; Headset:</strong> Selain ucapan langsung{' '}
-            <strong className="text-[#C4F135]">&ldquo;Hai X&rdquo; / &ldquo;Hello X&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan X meski layar mati.
+            <strong className="text-[#C4F135]">&ldquo;Halo Leo&rdquo; / &ldquo;Hey Leo&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan Leo meski layar mati.
           </p>
           <button
             type="button"
@@ -251,8 +255,13 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
             className="h-9 px-3.5 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105"
           >
             <Mic className="w-3.5 h-3.5" />
-            <span>Uji Asisten X</span>
+            <span>Uji Asisten Leo</span>
           </button>
+        </div>
+
+        {/* ReFourX v13 — Kecerdasan Leo (100% Tanpa API) */}
+        <div className="px-5 pb-4">
+          <LeoBrainSettingsCard onBrainModeChange={onBrainModeChange} onNotify={onNotify} />
         </div>
       </div>
     </section>

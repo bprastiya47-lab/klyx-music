@@ -3,6 +3,7 @@ import type {
   VoiceCommandLanguage,
   VoiceEqAction,
   VoiceIntentType,
+  VoiceMediaMode,
 } from './intentParser';
 import { pickWakeGreeting } from './curhatEngine';
 import {
@@ -49,6 +50,16 @@ export interface VoiceFeedbackContext {
   boosterPercent?: number;
   drivingOpened?: boolean;
   compoundSummary?: string;
+  artistQuery?: string;
+  seekDeltaSec?: number;
+  mediaMode?: VoiceMediaMode;
+  radioStationName?: string;
+  trackCount?: number;
+  focusMinutes?: number;
+  knowledgeAnswer?: string;
+  statsAnswer?: string;
+  explanationText?: string;
+  quizText?: string;
   concise?: boolean;
 }
 
@@ -65,7 +76,7 @@ export function saveVoiceFeedbackMode(mode: VoiceFeedbackMode): void {
 }
 
 /**
- * Returns true during local night quiet hours (22:00 - 05:59) so X speaks softer & more concisely.
+ * Returns true during local night quiet hours (22:00 - 05:59) so Leo speaks softer & more concisely.
  */
 export function isNightQuietHours(now: Date = new Date()): boolean {
   const hour = now.getHours();
@@ -153,8 +164,8 @@ export function buildVoiceConfirmationText(
     case 'wake_only':
       full = concise
         ? isEn
-          ? 'Yes, listening.'
-          : 'Iya, X mendengarkan.'
+          ? 'Yes, Leo is listening.'
+          : 'Iya, Leo mendengarkan.'
         : pickWakeGreeting(lang);
       break;
     case 'next':
@@ -341,20 +352,20 @@ export function buildVoiceConfirmationText(
         ctx.found && ctx.trackTitle
           ? isEn
             ? `Switching to a calmer vibe: ${ctx.trackTitle}.`
-            : `Oke, X ganti ke lagu yang lebih santai dan pelan: ${ctx.trackTitle}.`
+            : `Oke, Leo ganti ke lagu yang lebih santai dan pelan: ${ctx.trackTitle}.`
           : isEn
             ? 'Looking for a calmer, slower song for you.'
-            : 'X sedang mencarikan lagu yang lebih pelan buat kamu.';
+            : 'Leo sedang mencarikan lagu yang lebih pelan buat kamu.';
       break;
     case 'tempo_faster':
       full =
         ctx.found && ctx.trackTitle
           ? isEn
             ? `Turning up the energy with ${ctx.trackTitle}.`
-            : `Siap, X naikin semangatnya dengan ${ctx.trackTitle}.`
+            : `Siap, Leo naikin semangatnya dengan ${ctx.trackTitle}.`
           : isEn
             ? 'Looking for a more upbeat track for you.'
-            : 'X sedang mencarikan lagu yang lebih kenceng dan semangat.';
+            : 'Leo sedang mencarikan lagu yang lebih kenceng dan semangat.';
       break;
     case 'sleep_timer':
       if (ctx.sleepMinutes === null) {
@@ -405,15 +416,101 @@ export function buildVoiceConfirmationText(
           : 'Belum menemukan lagu yang mirip saat ini.';
       }
       break;
+    case 'open_artist':
+      full = ctx.artistQuery
+        ? isEn
+          ? `Opening artist profile for ${ctx.artistQuery}.`
+          : `Membuka profil artis ${ctx.artistQuery}.`
+        : isEn
+          ? 'Which artist profile should Leo open?'
+          : 'Mau buka profil artis siapa nih?';
+      break;
+    case 'seek_relative': {
+      const delta = ctx.seekDeltaSec ?? 15;
+      const absSec = Math.abs(Math.round(delta));
+      full = delta >= 0
+        ? isEn
+          ? `Skipped forward ${absSec} seconds.`
+          : `Maju ${absSec} detik.`
+        : isEn
+          ? `Rewound ${absSec} seconds.`
+          : `Mundur ${absSec} detik.`;
+      break;
+    }
+    case 'queue_next':
+      full = ctx.found && spokenTitle
+        ? isEn
+          ? `Queued ${spokenTitle} to play next.`
+          : `${spokenTitle} sudah ditaruh di antrean berikutnya.`
+        : isEn
+          ? 'Could not find that track to queue next.'
+          : 'Maaf, lagu itu belum ketemu untuk ditaruh di antrean berikutnya.';
+      break;
+    case 'save_offline':
+      full = ctx.found && spokenTitle
+        ? isEn
+          ? `Saving ${spokenTitle} for offline playback.`
+          : `Menyimpan ${spokenTitle} ke Offline Deck.`
+        : isEn
+          ? 'Play a song first so Leo can save it offline.'
+          : 'Putar lagu dulu supaya Leo bisa simpan ke offline.';
+      break;
+    case 'switch_media_mode':
+      if (ctx.mediaMode === 'video') {
+        full = isEn ? 'Switched to video mode.' : 'Pindah ke mode video.';
+      } else if (ctx.mediaMode === 'alternate_source') {
+        full = isEn ? 'Switching to an alternate audio source.' : 'Mengganti ke sumber lagu alternatif.';
+      } else {
+        full = isEn ? 'Switched back to audio mode.' : 'Kembali ke mode audio hemat kuota.';
+      }
+      break;
+    case 'play_radio':
+      full = ctx.radioStationName
+        ? isEn
+          ? `Tuning into ${ctx.radioStationName} live radio.`
+          : `Memutar siaran radio ${ctx.radioStationName}.`
+        : isEn
+          ? 'Opening live radio.'
+          : 'Membuka siaran radio live.';
+      break;
+    case 'create_smart_playlist':
+      full = ctx.found && ctx.playlistName
+        ? isEn
+          ? `Created playlist ${ctx.playlistName} with ${ctx.trackCount ?? 8} tracks and started playing.`
+          : `Playlist ${ctx.playlistName} berisi ${ctx.trackCount ?? 8} lagu sudah Leo buat dan siap diputar.`
+        : isEn
+          ? 'Could not find enough tracks to build that smart playlist right now.'
+          : 'Belum cukup lagu yang cocok untuk membuat smart playlist itu sekarang.';
+      break;
+    case 'start_focus_timer':
+      full = isEn
+        ? `Focus timer set for ${ctx.focusMinutes ?? 25} minutes. Starting your focus soundtrack.`
+        : `Timer fokus ${ctx.focusMinutes ?? 25} menit aktif. Leo langsung putarkan musik fokus buatmu.`;
+      break;
+    case 'listening_stats':
+      full = ctx.statsAnswer || (isEn ? 'Checking your listening stats.' : 'Mengecek statistik dengarmu.');
+      break;
+    case 'mini_knowledge':
+      full = ctx.knowledgeAnswer || (isEn ? 'Here is what Leo found.' : 'Ini jawaban cepat dari Leo.');
+      break;
+    case 'explain_song':
+      full = ctx.explanationText || (isEn ? 'Reading the vibe of this track.' : 'Leo sedang membedah tema lagu ini.');
+      break;
+    case 'artist_knowledge':
+      full = ctx.knowledgeAnswer || (isEn ? 'Checking the catalog for that artist.' : 'Leo cek info artis itu di katalog ya.');
+      break;
+    case 'lyric_quiz':
+      full = ctx.quizText || (isEn ? 'Starting Lyric Quiz!' : 'Yuk main Tebak Lirik bareng Leo!');
+      break;
     case 'curhat':
       full = isEn
-        ? 'I am right here listening. Let me play something comforting for you.'
-        : 'X di sini kok buat dengerin kamu. Biar X puterin lagu yang pas buat nemenin ya.';
+        ? 'Leo is right here listening. Let me play something comforting for you.'
+        : 'Leo di sini kok buat dengerin kamu. Biar Leo puterin lagu yang pas buat nemenin ya.';
       break;
     default:
       full = isEn
-        ? 'Sorry, I did not catch that command.'
-        : 'Maaf, perintah belum dikenali. Coba ucapkan lanjut, jeda, atau cerita ke X.';
+        ? 'Sorry, Leo did not catch that command.'
+        : 'Maaf, perintah belum dikenali. Coba ucapkan lanjut, jeda, atau cerita ke Leo.';
       break;
   }
 

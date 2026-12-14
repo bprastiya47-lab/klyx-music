@@ -33,7 +33,7 @@ describe('ReFourX Brand, Multi-Scheme OAuth, Electron Continuity & Assets', () =
     expect(getFeatureName('cam')).toBe('ReFourX Cam');
     expect(getFeatureName('connect')).toBe('ReFourX Connect');
     expect(getFeatureName('wrapped')).toBe('ReFourX Wrapped');
-    expect(getFeatureName('voice')).toBe('X');
+    expect(getFeatureName('voice')).toBe('Leo');
     expect(buildBrandShareFooter()).toContain('ReFourX');
   });
 

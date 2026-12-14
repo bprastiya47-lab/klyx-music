@@ -119,15 +119,25 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     setElapsedMs(0);
 
     let rafId = 0;
+    let lastPaintWallMs = 0;
     const tick = (nowPerf: number) => {
       if (completedRef.current) return;
+      const nowWall = Date.now();
       const dt = computeIntroElapsedMs(
         startWallMsRef.current,
-        Date.now(),
+        nowWall,
         startPerfMsRef.current,
         nowPerf
       );
-      setElapsedMs(dt);
+      if (dt >= totalMs) {
+        finish();
+        return;
+      }
+      // Cap React SVG re-renders to ~30fps so cold-start hydration on Android WebView stays buttery & never freezes
+      if (nowWall - lastPaintWallMs >= 28) {
+        lastPaintWallMs = nowWall;
+        setElapsedMs(dt);
+      }
 
       const revealAt = mode === 'reduced' ? -1 : Math.round(totalMs * 0.36);
       if (revealAt > 0 && !hapticFiredRef.current && dt >= revealAt) {
@@ -135,10 +145,6 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
         triggerHaptic(7);
       }
 
-      if (dt >= totalMs) {
-        finish();
-        return;
-      }
       rafId = requestAnimationFrame(tick);
     };
 
@@ -153,11 +159,26 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     };
 
     rafId = requestAnimationFrame(tick);
+    // Wall-clock heartbeat ensures Android WebView rAF throttling can never freeze or stall the splash screen
+    const wallHeartbeat = window.setInterval(() => {
+      if (completedRef.current) return;
+      const nowWall = Date.now();
+      const dt = computeIntroElapsedMs(startWallMsRef.current, nowWall);
+      if (dt >= totalMs) {
+        finish();
+        return;
+      }
+      if (nowWall - lastPaintWallMs >= 65) {
+        lastPaintWallMs = nowWall;
+        setElapsedMs(dt);
+      }
+    }, 60);
     const safetyTimer = window.setTimeout(finish, totalMs + INTRO_FAILSAFE_BUFFER_MS);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       cancelAnimationFrame(rafId);
+      window.clearInterval(wallHeartbeat);
       window.clearTimeout(safetyTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pointerdown', handleFirstInteraction);

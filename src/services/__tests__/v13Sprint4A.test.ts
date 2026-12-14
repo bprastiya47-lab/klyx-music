@@ -233,7 +233,7 @@ describe('ReFourX v13 Sprint 4A — Next-Gen Lyrics, Chords, Editorial Now Playi
 
     expect(topBarSrc.toLowerCase()).toContain('studio &amp; audio');
     expect(topBarSrc).toContain('Beranda');
-    expect(voiceOrbSrc).toContain('X Siaga');
+    expect(voiceOrbSrc).toContain('Leo Siaga');
     expect(capConfig).toContain('id.my.ohternyatapedia.takt');
     expect(lyricsFsSrc).toContain('AdaptiveAmbientBackdrop');
     expect(lyricsFsSrc).toContain('BorderlessLyricScroller');

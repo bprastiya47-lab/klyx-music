@@ -68,7 +68,7 @@ describe('ReFourX v10 — Rebranding, Minimal Geometric X & Continuity Invariant
     expect(BRAND.features.cam).toBe('ReFourX Cam');
     expect(BRAND.features.connect).toBe('ReFourX Connect');
     expect(BRAND.features.wrapped).toBe('ReFourX Wrapped');
-    expect(BRAND.features.voice).toBe('X');
+    expect(BRAND.features.voice).toBe('Leo');
     expect(BRAND.colors.accent).toBe('#C4F135');
     expect(BRAND.colors.background).toBe('#0B0F0C');
 

@@ -407,13 +407,13 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105"
             >
               <Mic className="w-3.5 h-3.5" />
-              <span>Uji Mic X</span>
+              <span>Uji Mic Leo</span>
             </button>
           </div>
 
           <div className="space-y-1.5">
             <p className="text-[11px] font-medium text-white/50">
-              1. Widget Pemutar + Panggil X (4×1 &amp; 4×2)
+              1. Widget Pemutar + Panggil Leo (4×1 &amp; 4×2)
             </p>
             <div className="rounded-2xl border border-white/10 bg-[#0B0F0C] p-3 flex items-center gap-3">
               {coverSrc ? (
@@ -430,7 +430,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-white truncate">{snapshot.title}</p>
                 <p className="text-xs text-white/55 truncate">
-                  {snapshot.voiceListening ? 'Asisten X mendengarkan...' : snapshot.artist}
+                  {snapshot.voiceListening ? 'Asisten Leo mendengarkan...' : snapshot.artist}
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -466,7 +466,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                   type="button"
                   onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
                   className="w-10 h-10 ml-1 rounded-xl bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center font-bold cursor-pointer hover:brightness-105"
-                  aria-label="Preview Panggil Mic X"
+                  aria-label="Preview Panggil Mic Leo"
                 >
                   <Mic className="w-4 h-4 stroke-[2.4]" />
                 </button>
@@ -506,7 +506,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                       type="button"
                       onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
                       className="w-7 h-7 rounded-lg bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center cursor-pointer"
-                      aria-label="Panggil Mic X dari Widget Lirik"
+                      aria-label="Panggil Mic Leo dari Widget Lirik"
                     >
                       <Mic className="w-3.5 h-3.5 stroke-[2.4]" />
                     </button>
@@ -565,7 +565,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                   className="rounded-xl bg-[#C4F135] p-2.5 flex flex-col items-center justify-center gap-1 text-[#0B0F0C] hover:brightness-105 cursor-pointer"
                 >
                   <Mic className="w-4 h-4 stroke-[2.4]" />
-                  <span className="text-[11px] font-bold">Panggil X</span>
+                  <span className="text-[11px] font-bold">Panggil Leo</span>
                 </button>
               </div>
             </div>
@@ -574,7 +574,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
           <p className="text-[11px] text-white/45 leading-relaxed">
             Android &amp; iOS: tahan layar beranda lalu pilih{' '}
             <strong className="text-white/75">Widget → ReFourX</strong>. Di Desktop, tekan{' '}
-            <strong className="text-white/75">Ctrl + Shift + X</strong> kapan saja untuk memanggil Asisten X langsung dari latar belakang.
+            <strong className="text-white/75">Ctrl + Shift + X</strong> kapan saja untuk memanggil Asisten Leo langsung dari latar belakang.
           </p>
         </div>
       </div>

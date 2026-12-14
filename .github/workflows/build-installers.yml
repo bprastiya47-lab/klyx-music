@@ -292,26 +292,26 @@ jobs:
             ls -la "$APK_DIR" || true
             exit 1
           fi
-          cp "$UNIVERSAL_SRC" "../ReFourX-13.0.0.apk"
+          cp "$UNIVERSAL_SRC" "../ReFourX-Android.apk"
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          echo "Verifying APK signature: ReFourX-13.0.0.apk"
-          "$APKSIGNER" verify --print-certs "ReFourX-13.0.0.apk"
-          sha256sum "ReFourX-13.0.0.apk" > SHA256SUMS-android.txt
+          echo "Verifying APK signature: ReFourX-Android.apk"
+          "$APKSIGNER" verify --print-certs "ReFourX-Android.apk"
+          sha256sum "ReFourX-Android.apk" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
         uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
         with:
-          subject-path: ReFourX-13.0.0.apk
+          subject-path: ReFourX-Android.apk
 
       - name: Upload Android Release APK Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ReFourX-Android
           path: |
-            ReFourX-13.0.0.apk
+            ReFourX-Android.apk
             SHA256SUMS-android.txt
 
   create-release:
@@ -337,9 +337,9 @@ jobs:
         run: |
           RELEASE_TAG="${GITHUB_REF_NAME}"
           if [[ "$RELEASE_TAG" != v* ]]; then
-            RELEASE_TAG="v.13"
+            RELEASE_TAG="latest"
           fi
-          if [ "$RELEASE_TAG" = "v.13" ] || [ "$RELEASE_TAG" = "v13" ]; then
+          if [ "$RELEASE_TAG" = "latest" ] || [ "$RELEASE_TAG" = "v.13" ] || [ "$RELEASE_TAG" = "v13" ]; then
             PKG_VERSION="13.0.${GITHUB_RUN_NUMBER}"
           else
             PKG_VERSION="${RELEASE_TAG#v}"
@@ -388,38 +388,63 @@ jobs:
           echo "[winget] Validated manifest for ${RELEASE_TAG} (${EXE_NAME}, SHA256=${EXE_SHA256})"
           cat winget-manifest/Ohternyatapedia.TAKT.yaml
 
-      - name: Clean up legacy versioned APK assets from release
+      - name: Sync rolling release tag, clean stale assets & prune stacked legacy releases
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           RELEASE_TAG="${GITHUB_REF_NAME}"
           if [[ "$RELEASE_TAG" != v* ]]; then
-            RELEASE_TAG="v.13"
+            RELEASE_TAG="latest"
           fi
+          # Move rolling release tag directly to HEAD so GitHub never shows stale commits behind
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$RELEASE_TAG" HEAD
+          git push -f origin "refs/tags/$RELEASE_TAG" || true
+
+          # Remove ALL stale/legacy assets on the rolling release before uploading fresh builds
           ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
           if [ -n "$ASSETS" ]; then
             while IFS= read -r asset; do
               case "$asset" in
-                ReFourX-v13.0.*.apk)
-                  echo "Menghapus aset APK lama dari rilis ${RELEASE_TAG}: ${asset}"
+                ReFourX-v13.0.*.apk|SHA256SUMS*.txt|*.apk|*.exe|*.zip|*.blockmap|*.AppImage|*.deb|*.rpm|latest.yml|Ohternyatapedia.TAKT.yaml)
+                  echo "Membersihkan aset lama dari rilis ${RELEASE_TAG}: ${asset}"
                   gh release delete-asset "$RELEASE_TAG" "$asset" --yes || true
                   ;;
               esac
             done <<< "$ASSETS"
           fi
 
+          # Prune ALL old stacked version releases so GitHub Releases stays focused on one clean rolling update
+          if [ "$RELEASE_TAG" = "latest" ]; then
+            OLD_TAGS=$(gh release list --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null || true)
+            if [ -n "$OLD_TAGS" ]; then
+              while IFS= read -r old_tag; do
+                if [ -n "$old_tag" ] && [ "$old_tag" != "$RELEASE_TAG" ]; then
+                  echo "Menghapus rilis lama bertumpuk: ${old_tag}"
+                  gh release delete "$old_tag" --yes --cleanup-tag || true
+                fi
+              done <<< "$OLD_TAGS"
+            fi
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'v.13' }}
-          name: ReFourX ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'v.13' }}
+          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'latest' }}
+          name: ReFourX — Update Terbaru
+          make_latest: true
+          body: |
+            Update terbaru **ReFourX** (Rolling Update · commit `${{ github.sha }}` · build `13.0.${{ github.run_number }}`).
+            <!-- build-version: 13.0.${{ github.run_number }} -->
+            Semua installer Windows, Android APK (`ReFourX-Android.apk`), dan paket Linux diperbarui otomatis pada satu rilis aktif tanpa menumpuk versi lama.
           files: |
             ReFourX-Windows/*.exe
             ReFourX-Windows/*.zip
             ReFourX-Windows/*.blockmap
             ReFourX-Windows/latest.yml
-            ReFourX-Android/ReFourX-13.0.0.apk
+            ReFourX-Android/ReFourX-Android.apk
             SHA256SUMS.txt
             winget-manifest/Ohternyatapedia.TAKT.yaml
 
@@ -538,16 +563,25 @@ jobs:
         run: |
           RELEASE_TAG="${GITHUB_REF_NAME}"
           if [[ "$RELEASE_TAG" != v* ]]; then
-            RELEASE_TAG="v.13"
+            RELEASE_TAG="latest"
           fi
           cat ReFourX-Windows/SHA256SUMS-win.txt ReFourX-Android/SHA256SUMS-android.txt ReFourX-Linux/SHA256SUMS-linux.txt > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release delete-asset "$RELEASE_TAG" "SHA256SUMS-linux.txt" --yes 2>/dev/null || true
+          ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if [ -n "$ASSETS" ]; then
+            while IFS= read -r asset; do
+              case "$asset" in
+                SHA256SUMS-linux.txt|*.AppImage|*.deb|*.rpm)
+                  gh release delete-asset "$RELEASE_TAG" "$asset" --yes 2>/dev/null || true
+                  ;;
+              esac
+            done <<< "$ASSETS"
+          fi
 
       - name: Attach Linux packages & unified SHA256SUMS to release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'v.13' }}
+          tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'latest' }}
           files: |
             ReFourX-Linux/*.AppImage
             ReFourX-Linux/*.deb

@@ -1417,7 +1417,7 @@ public class TaktPlaybackService extends MediaSessionService {
 
     /**
      * Executes instant voice transport commands directly on ExoPlayer so screen-off
-     * "Hello X" / "Halo X" commands work reliably even if WebView is suspended.
+     * "Halo Leo" / "Hey Leo" (and alias "Halo X") commands work reliably even if WebView is suspended.
      */
     public void executeVoiceTransport(String command) {
         if (command == null || command.trim().isEmpty()) return;
@@ -1484,6 +1484,29 @@ public class TaktPlaybackService extends MediaSessionService {
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
             } catch (Throwable t) {
                 Log.w(TAG, "Failed executing native voice transport: " + upper, t);
+            }
+        });
+    }
+
+    /**
+     * Seeks playback forward or backward by {@code deltaSeconds} directly on ExoPlayer
+     * for screen-off Leo voice commands ("maju 30 detik", "mundur 15 detik").
+     */
+    public void executeVoiceSeekRelative(int deltaSeconds) {
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                long currentPos = Math.max(0L, player.getCurrentPosition());
+                long duration = player.getDuration();
+                long target = Math.max(0L, currentPos + (deltaSeconds * 1000L));
+                if (duration > 0L) {
+                    target = Math.min(duration, target);
+                }
+                player.seekTo(target);
+                TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed executing native voice relative seek: " + deltaSeconds, t);
             }
         });
     }

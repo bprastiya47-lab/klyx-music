@@ -327,7 +327,7 @@ describe('Sprint 4B — Spectral Flux Beat-Sync, ReFourX Cam Pro & Frozen Invari
     const capCfg = fs.readFileSync(path.resolve('capacitor.config.json'), 'utf8');
     expect(navSrc).toContain('Beranda');
     expect(navSrc.toLowerCase()).toContain('studio &amp; audio');
-    expect(voiceSrc).toContain('X Siaga');
+    expect(voiceSrc).toContain('Leo Siaga');
     expect(capCfg).toContain('id.my.ohternyatapedia.takt');
   });
 });

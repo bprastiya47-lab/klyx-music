@@ -136,16 +136,16 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
               type="button"
               onClick={onToggleHandsFreeX}
               aria-pressed={handsFreeXEnabled}
-              aria-label={handsFreeXEnabled ? 'Matikan siaga Halo X' : 'Aktifkan siaga Halo X'}
+              aria-label={handsFreeXEnabled ? 'Matikan siaga Halo Leo' : 'Aktifkan siaga Halo Leo'}
               className={`h-16 px-4 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
                 handsFreeXEnabled
                   ? 'bg-[#C4F135]/20 text-[#C4F135] border-[#C4F135]/50'
                   : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/15 text-white/80'
               }`}
             >
-              <span className="font-display font-extrabold">X</span>
+              <span className="font-display font-extrabold">Leo</span>
               <span className="hidden md:inline text-sm">
-                {handsFreeXEnabled ? 'Siaga Aktif' : 'Siaga Halo X'}
+                {handsFreeXEnabled ? 'Siaga Aktif' : 'Siaga Halo Leo'}
               </span>
             </button>
           )}
@@ -155,8 +155,8 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             aria-pressed={effectiveVoiceActive}
             aria-label={
               effectiveVoiceActive
-                ? 'Asisten Suara X aktif'
-                : 'Aktifkan perintah suara Asisten X'
+                ? 'Asisten Suara Leo aktif'
+                : 'Aktifkan perintah suara Asisten Leo'
             }
             className={`h-16 px-5 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
               effectiveVoiceActive
@@ -168,8 +168,8 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             <span className="hidden sm:inline">
               {onTriggerVoiceX
                 ? voiceXActive
-                  ? 'X Mendengar...'
-                  : 'Bicara ke X'
+                  ? 'Leo Mendengar...'
+                  : 'Bicara ke Leo'
                 : effectiveVoiceActive
                   ? 'Suara Aktif'
                   : 'Perintah Suara'}

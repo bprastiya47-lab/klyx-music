@@ -152,7 +152,7 @@ public struct ReFourXPlayerWidgetView: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                    Text(entry.snapshot.voiceListening ? "Asisten X mendengarkan..." : entry.snapshot.artist)
+                    Text(entry.snapshot.voiceListening ? "Asisten Leo mendengarkan..." : entry.snapshot.artist)
                         .font(.system(size: 12))
                         .foregroundColor(Color.white.opacity(0.68))
                         .lineLimit(1)
@@ -207,7 +207,7 @@ public struct ReFourXHomeWidget: Widget {
             ReFourXPlayerWidgetView(entry: entry)
         }
         .configurationDisplayName("ReFourX Music")
-        .description("Kontrol pemutar ReFourX, lirik aktif, dan pintasan Mic X.")
+        .description("Kontrol pemutar ReFourX, lirik aktif, dan pintasan Mic Leo.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

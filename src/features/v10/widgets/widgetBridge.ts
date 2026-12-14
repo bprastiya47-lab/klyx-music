@@ -49,7 +49,7 @@ export const DEFAULT_WIDGET_MOODS: readonly WidgetQuickMoodItem[] = [
   },
   {
     id: 'summon_x',
-    label: 'Panggil Bot X',
+    label: 'Panggil Leo',
     subtitle: 'Perintah suara instan',
   },
 ] as const;
@@ -102,12 +102,12 @@ export const DEFAULT_WIDGET_PREFS: WidgetUserPrefs = {
 export const INITIAL_WIDGET_SNAPSHOT: WidgetSnapshot = {
   trackId: null,
   title: 'ReFourX Music',
-  artist: 'Ketuk Putar atau panggil Bot X',
+  artist: 'Ketuk Putar atau panggil Leo',
   artworkUrl: null,
   artworkThumbnailBase64: null,
   isPlaying: false,
   isLiked: false,
-  activeLyricLine: 'Ucapkan "Halo X" untuk mulai memutar lagu',
+  activeLyricLine: 'Ucapkan "Halo Leo" untuk mulai memutar lagu',
   prevLyricLine: '',
   nextLyricLine: 'Lirik sinkron tampil otomatis saat lagu diputar',
   accentHex: '#C4F135',
