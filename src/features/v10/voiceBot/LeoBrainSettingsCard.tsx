@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Brain, Cpu, Download, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { Brain, Cpu, Download, RotateCcw, Sparkles, Trash2, Volume2 } from 'lucide-react';
 import {
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
@@ -18,6 +18,14 @@ import {
   type LeoMemoryState,
   type LeoPersonaStyle,
 } from './leoMemory';
+import {
+  getLeoVoiceSampleText,
+  loadLeoVoiceGender,
+  saveLeoVoiceGender,
+  type LeoVoiceGender,
+} from './leoVoiceProfile';
+import { setNativeAndroidVoiceGender } from './nativeVoiceBridge';
+import { speakVoiceFeedback } from './voiceFeedback';
 
 interface LeoBrainSettingsCardProps {
   onBrainModeChange?: (mode: LeoBrainMode) => void;
@@ -30,6 +38,12 @@ const PERSONA_OPTIONS: Array<{ id: LeoPersonaStyle; label: string; hint: string 
   { id: 'hangat', label: 'Hangat', hint: 'Lembut, empatik, penuh perhatian' },
 ];
 
+const VOICE_GENDER_OPTIONS: Array<{ id: LeoVoiceGender; label: string; hint: string }> = [
+  { id: 'male', label: 'Pria · Leo', hint: 'Suara laki-laki natural (Default)' },
+  { id: 'female', label: 'Wanita', hint: 'Suara perempuan lembut' },
+  { id: 'system', label: 'Sistem', hint: 'Ikuti bawaan perangkat' },
+];
+
 export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
   onBrainModeChange,
   onNotify,
@@ -37,6 +51,8 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
   const [brainMode, setBrainMode] = useState<LeoBrainMode>(() => loadLeoBrainMode());
   const [modelState, setModelState] = useState<LeoLocalModelStatus>(() => getLeoLocalModelState());
   const [memory, setMemory] = useState<LeoMemoryState>(() => loadLeoMemory());
+  const [voiceGender, setVoiceGender] = useState<LeoVoiceGender>(() => loadLeoVoiceGender());
+  const [testingVoice, setTestingVoice] = useState(false);
 
   useEffect(() => {
     return subscribeLeoLocalModelState(setModelState);
@@ -60,6 +76,27 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
     const next = updateLeoPersonaStyle(style);
     setMemory(next);
     onNotify?.(`Gaya bicara default Leo diatur ke "${PERSONA_OPTIONS.find((p) => p.id === style)?.label || style}".`);
+  };
+
+  const handleSelectVoiceGender = (gender: LeoVoiceGender) => {
+    const saved = saveLeoVoiceGender(gender);
+    setVoiceGender(saved);
+    void setNativeAndroidVoiceGender(saved);
+    const label = VOICE_GENDER_OPTIONS.find((v) => v.id === saved)?.label || saved;
+    onNotify?.(`Suara Leo diatur ke "${label}".`);
+  };
+
+  const handleTestVoice = async () => {
+    if (testingVoice) return;
+    setTestingVoice(true);
+    try {
+      await speakVoiceFeedback(getLeoVoiceSampleText('id-ID'), 'id-ID', {
+        voiceGender,
+        preserveFullText: true,
+      });
+    } finally {
+      setTestingVoice(false);
+    }
   };
 
   const handleResetMemory = () => {
@@ -120,6 +157,45 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => handleSelectPersona(opt.id)}
+                className={`rounded-lg px-2.5 py-2 text-left border transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--takt-accent)] bg-[var(--takt-accent)]/15 text-white'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                }`}
+              >
+                <p className="text-[11.5px] font-bold">{opt.label}</p>
+                <p className="text-[9.5px] text-zinc-400 leading-snug mt-0.5">{opt.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Leo TTS Voice Gender Selector */}
+      <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-white">
+            <Volume2 className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+            Suara Leo
+          </span>
+          <button
+            type="button"
+            disabled={testingVoice}
+            onClick={() => void handleTestVoice()}
+            className="h-7 px-2.5 rounded-lg text-[10.5px] font-semibold bg-white/10 text-zinc-200 hover:bg-white/15 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Volume2 className="w-3 h-3 text-[var(--takt-accent)]" />
+            <span>{testingVoice ? 'Berbicara...' : 'Tes Suara'}</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Pilihan suara Leo">
+          {VOICE_GENDER_OPTIONS.map((opt) => {
+            const active = voiceGender === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectVoiceGender(opt.id)}
                 className={`rounded-lg px-2.5 py-2 text-left border transition-colors cursor-pointer ${
                   active
                     ? 'border-[var(--takt-accent)] bg-[var(--takt-accent)]/15 text-white'

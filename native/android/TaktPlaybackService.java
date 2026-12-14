@@ -11,6 +11,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -94,7 +96,12 @@ public class TaktPlaybackService extends MediaSessionService {
 
     public static volatile TaktPlaybackService instance;
     private static volatile boolean screenOff = false;
+    private static volatile boolean playbackCurrentlyActive = false;
     private static SimpleCache sharedSimpleCache;
+
+    public static boolean isPlayingAudio() {
+        return playbackCurrentlyActive && instance != null;
+    }
 
     public interface ServiceEventListener {
         void onItemFailed(String mediaId, ErrorKind kind, String message);
@@ -127,7 +134,12 @@ public class TaktPlaybackService extends MediaSessionService {
     private volatile boolean radioFetchInFlight = false;
     private volatile boolean errorRecoveryInFlight = false;
     private volatile boolean voiceDucked = false;
+    private volatile boolean focusDucked = false;
     private volatile float preDuckVolume = 1.0f;
+    private AudioManager playbackAudioManager;
+    private Object playbackAudioFocusRequest;
+    private volatile boolean playbackAudioFocusHeld = false;
+    private volatile boolean resumeAfterTransientFocusLoss = false;
     private volatile boolean lockscreenLyricsEnabled = true;
     private volatile boolean androidLockscreenOverlayEnabled = false;
     private volatile String currentLockscreenActiveLyric = "";
@@ -164,6 +176,149 @@ public class TaktPlaybackService extends MediaSessionService {
         }
     };
 
+    private boolean isPhoneCallAudioMode() {
+        if (playbackAudioManager == null) return false;
+        try {
+            int mode = playbackAudioManager.getMode();
+            return mode == AudioManager.MODE_IN_CALL
+                || mode == AudioManager.MODE_RINGTONE
+                || mode == AudioManager.MODE_IN_COMMUNICATION;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void applyEffectivePlayerVolume() {
+        if (player == null) return;
+        try {
+            if (voiceDucked) {
+                player.setVolume(Math.min(preDuckVolume, 0.15f));
+            } else if (focusDucked) {
+                player.setVolume(Math.min(preDuckVolume, 0.22f));
+            } else {
+                player.setVolume(Math.max(0.2f, Math.min(1.0f, preDuckVolume)));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed applying effective ExoPlayer volume", t);
+        }
+    }
+
+    private final AudioManager.OnAudioFocusChangeListener playbackFocusChangeListener = focusChange ->
+        mainHandler.post(() -> {
+            if (player == null) return;
+            switch (focusChange) {
+                case AudioManager.AUDIOFOCUS_GAIN:
+                    playbackAudioFocusHeld = true;
+                    focusDucked = false;
+                    applyEffectivePlayerVolume();
+                    if (resumeAfterTransientFocusLoss && !explicitStopRequested && player.getMediaItemCount() > 0) {
+                        resumeAfterTransientFocusLoss = false;
+                        player.play();
+                    }
+                    break;
+                case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                    // Ignore transient ducking from our own passive Leo standby wake-word probe
+                    if (ReFourXVoiceService.isStandbyProbeInProgress() && !isPhoneCallAudioMode()) {
+                        return;
+                    }
+                    if (!voiceDucked && !focusDucked) {
+                        float current = player.getVolume();
+                        if (current > 0.2f) preDuckVolume = current;
+                    }
+                    focusDucked = true;
+                    applyEffectivePlayerVolume();
+                    break;
+                case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                    // Phone calls always pause playback cleanly
+                    if (isPhoneCallAudioMode()) {
+                        if (player.getPlayWhenReady()) {
+                            resumeAfterTransientFocusLoss = true;
+                            player.pause();
+                        }
+                        return;
+                    }
+                    // NEVER stop music during Leo's passive wake-word standby probe (no wake-word heard yet)
+                    if (ReFourXVoiceService.isStandbyProbeInProgress()) {
+                        Log.d(TAG, "Ignoring transient focus loss from passive Leo standby probe");
+                        return;
+                    }
+                    // When Leo is actively listening (wake-word heard) or speaking TTS, duck softly instead of pausing
+                    if (ReFourXVoiceService.isCurrentlyListening()
+                        || ReFourXVoiceService.isTtsSpeakingNow()
+                        || TaktPlayerPlugin.isNativeTtsSpeakingNow()) {
+                        setVoiceDucking(true);
+                        return;
+                    }
+                    if (player.getPlayWhenReady()) {
+                        resumeAfterTransientFocusLoss = true;
+                        player.pause();
+                    }
+                    break;
+                case AudioManager.AUDIOFOCUS_LOSS:
+                    if (ReFourXVoiceService.isStandbyProbeInProgress() && !isPhoneCallAudioMode()) {
+                        return;
+                    }
+                    resumeAfterTransientFocusLoss = false;
+                    playbackAudioFocusHeld = false;
+                    focusDucked = false;
+                    if (player.getPlayWhenReady()) {
+                        player.pause();
+                    }
+                    break;
+                default:
+                    break;
+            }
+        });
+
+    private void requestPlaybackAudioFocus() {
+        if (playbackAudioManager == null) {
+            playbackAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        }
+        if (playbackAudioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!(playbackAudioFocusRequest instanceof AudioFocusRequest)) {
+                    android.media.AudioAttributes focusAttrs = new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build();
+                    playbackAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(focusAttrs)
+                        .setAcceptsDelayedFocusGain(true)
+                        .setOnAudioFocusChangeListener(playbackFocusChangeListener)
+                        .build();
+                }
+                int res = playbackAudioManager.requestAudioFocus((AudioFocusRequest) playbackAudioFocusRequest);
+                playbackAudioFocusHeld = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            } else {
+                int res = playbackAudioManager.requestAudioFocus(
+                    playbackFocusChangeListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                );
+                playbackAudioFocusHeld = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "requestPlaybackAudioFocus skipped", t);
+        }
+    }
+
+    private void abandonPlaybackAudioFocus() {
+        if (playbackAudioManager == null || !playbackAudioFocusHeld) return;
+        playbackAudioFocusHeld = false;
+        resumeAfterTransientFocusLoss = false;
+        focusDucked = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackAudioFocusRequest instanceof AudioFocusRequest) {
+                playbackAudioManager.abandonAudioFocusRequest((AudioFocusRequest) playbackAudioFocusRequest);
+            } else {
+                playbackAudioManager.abandonAudioFocus(playbackFocusChangeListener);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "abandonPlaybackAudioFocus skipped", t);
+        }
+    }
+
     private final Runnable detachForegroundAfterPauseTask = () -> {
         if (player != null && !player.isPlaying()) {
             try {
@@ -174,6 +329,10 @@ public class TaktPlaybackService extends MediaSessionService {
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Deferred stopForeground(DETACH) skipped", t);
+            }
+            playbackCurrentlyActive = false;
+            if (!resumeAfterTransientFocusLoss) {
+                abandonPlaybackAudioFocus();
             }
             releasePlaybackLocks();
         }
@@ -518,10 +677,14 @@ public class TaktPlaybackService extends MediaSessionService {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build();
 
+        playbackAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+
+        // handleAudioFocus=false because TaktPlaybackService owns smart audio-focus handling:
+        // music pauses for calls & external apps, NEVER for ReFourXVoiceService's passive standby wake-word probe.
         player = new ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
-            .setAudioAttributes(audioAttributes, true)
+            .setAudioAttributes(audioAttributes, false)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
@@ -533,8 +696,20 @@ public class TaktPlaybackService extends MediaSessionService {
             }
 
             @Override
+            public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                if (playWhenReady) {
+                    resumeAfterTransientFocusLoss = false;
+                    requestPlaybackAudioFocus();
+                }
+            }
+
+            @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                playbackCurrentlyActive = isPlaying;
                 if (isPlaying) {
+                    if (!playbackAudioFocusHeld) {
+                        requestPlaybackAudioFocus();
+                    }
                     explicitStopRequested = false;
                     errorRecoveryInFlight = false;
                     consecutiveFailures = 0;
@@ -1391,7 +1566,7 @@ public class TaktPlaybackService extends MediaSessionService {
     }
 
     /**
-     * Smoothly ducks ExoPlayer output to 15% while Voice Assistant X listens or speaks,
+     * Smoothly ducks ExoPlayer output to 15% while Voice Assistant Leo listens or speaks,
      * and restores the previous player volume immediately upon completion.
      */
     public void setVoiceDucking(boolean ducked) {
@@ -1404,10 +1579,10 @@ public class TaktPlaybackService extends MediaSessionService {
                         preDuckVolume = current > 0.2f ? current : 1.0f;
                         voiceDucked = true;
                     }
-                    player.setVolume(Math.min(preDuckVolume, 0.15f));
+                    applyEffectivePlayerVolume();
                 } else if (voiceDucked) {
                     voiceDucked = false;
-                    player.setVolume(Math.max(0.2f, Math.min(1.0f, preDuckVolume)));
+                    applyEffectivePlayerVolume();
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Failed updating ExoPlayer voice ducking", t);
@@ -1619,6 +1794,8 @@ public class TaktPlaybackService extends MediaSessionService {
     public void onDestroy() {
         mainHandler.removeCallbacks(periodicSaveTask);
         mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
+        playbackCurrentlyActive = false;
+        abandonPlaybackAudioFocus();
         releasePlaybackLocks();
         if (screenReceiverRegistered) {
             try {

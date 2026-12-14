@@ -11,6 +11,12 @@ import {
   speakNativeAndroidTts,
   stopNativeAndroidTts,
 } from './nativeVoiceBridge';
+import {
+  loadLeoVoiceGender,
+  resolveLeoVoicePitch,
+  selectPreferredLeoVoice,
+  type LeoVoiceGender,
+} from './leoVoiceProfile';
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 
 export type VoiceFeedbackMode = 'auto' | 'normal' | 'concise' | 'night';
@@ -534,17 +540,19 @@ export function stopVoiceFeedback(): void {
   }
 }
 
-function selectPreferredVoice(lang: VoiceCommandLanguage): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return null;
+function selectPreferredVoice(
+  lang: VoiceCommandLanguage,
+  gender: LeoVoiceGender
+): { voice: SpeechSynthesisVoice | null; matchedGender: boolean } {
+  if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') {
+    return { voice: null, matchedGender: false };
+  }
   try {
     const voices = window.speechSynthesis.getVoices() || [];
-    if (voices.length === 0) return null;
-    const prefix = lang.slice(0, 2).toLowerCase();
-    const exact = voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase());
-    if (exact) return exact;
-    return voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) || null;
+    if (voices.length === 0) return { voice: null, matchedGender: false };
+    return selectPreferredLeoVoice(voices, lang, gender);
   } catch {
-    return null;
+    return { voice: null, matchedGender: false };
   }
 }
 
@@ -554,11 +562,13 @@ export interface SpeakVoiceFeedbackHooks {
   mode?: VoiceFeedbackMode;
   now?: Date;
   preserveFullText?: boolean;
+  voiceGender?: LeoVoiceGender;
 }
 
 /**
  * Speaks concise natural confirmation via Native Android TextToSpeech on APK
- * or browser SpeechSynthesis on Web/Desktop/iOS, automatically softening volume during night hours
+ * or browser SpeechSynthesis on Web/Desktop/iOS, using Leo's selected voice profile
+ * (default: male), automatically softening volume during night hours,
  * and guaranteeing audio-focus / ducking cleanup via onEnd.
  */
 export async function speakVoiceFeedback(
@@ -567,6 +577,7 @@ export async function speakVoiceFeedback(
   hooks: SpeakVoiceFeedbackHooks = {}
 ): Promise<void> {
   const profile = resolveEffectiveVoiceFeedbackProfile(hooks.mode, hooks.now);
+  const voiceGender = hooks.voiceGender ?? loadLeoVoiceGender();
   const spokenText =
     profile.concise && !hooks.preserveFullText ? toConciseVoiceReply(text) : text.trim();
 
@@ -582,6 +593,7 @@ export async function speakVoiceFeedback(
       const spoken = await speakNativeAndroidTts(spokenText, lang, {
         volume: profile.volume,
         rate: profile.rate,
+        voiceGender,
       });
       if (spoken) {
         hooks.onEnd?.();
@@ -617,10 +629,10 @@ export async function speakVoiceFeedback(
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = lang;
       utterance.rate = profile.rate;
-      utterance.pitch = profile.pitch;
       utterance.volume = profile.volume;
-      const voice = selectPreferredVoice(lang);
+      const { voice, matchedGender } = selectPreferredVoice(lang, voiceGender);
       if (voice) utterance.voice = voice;
+      utterance.pitch = resolveLeoVoicePitch(voiceGender, matchedGender, profile.pitch);
 
       // Safety timer in case mobile Safari/WebView drops onend
       const maxMs = Math.min(14500, Math.max(2400, spokenText.length * 95));

@@ -33,6 +33,7 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -42,6 +43,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -66,6 +68,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private static final String PREFS_NAME = "takt_playback_store";
     private static final String KEY_STANDBY_ENABLED = "voice_screen_off_standby_v1";
     private static final String KEY_VOICE_LANGUAGE = "voice_screen_off_lang_v1";
+    private static final String KEY_VOICE_GENDER = "voice_leo_gender_v1";
+    public static final String DEFAULT_VOICE_GENDER = "male";
 
     public static final String ACTION_START_STANDBY = "id.my.ohternyatapedia.takt.VOICE_START_STANDBY";
     public static final String ACTION_STOP_STANDBY = "id.my.ohternyatapedia.takt.VOICE_STOP_STANDBY";
@@ -93,6 +97,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private static final double VAD_MIN_VOICE_RMS = 420.0;
     private static final double VAD_NOISE_MULTIPLIER = 1.65;
     private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES = 3; // ~60ms crisp voice onset
+    private static final double VAD_MIN_VOICE_RMS_PLAYING_SPEAKER = 1_250.0;
+    private static final double VAD_NOISE_MULTIPLIER_PLAYING_SPEAKER = 2.65;
+    private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES_PLAYING = 5; // ~100ms deliberate call over speaker music
+    private static final long STANDBY_PROBE_FOCUS_GRACE_MS = 1_200L;
 
     private static final String[] WAKE_GREETINGS_ID = new String[]{
         "Hai! Leo di sini, mau muter lagu atau cerita?",
@@ -109,10 +117,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     // Matches primary wake-word "Leo" (plus phonetic variants & secondary "Halo X" compatibility alias)
     private static final Pattern WAKE_PREFIX_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:leo|lio|lewo|leyo|x|eks)\\s*[,:]\\s*|(?:leo|lio|lewo|leyo|x|eks)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|bikinin|fokus|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|radio)\\b))"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|iks|ix|axe)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:leo|lio|lewo|leyo)\\s*[,:]\\s*|(?:leo|lio|lewo|leyo)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|bikinin|fokus|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|radio)\\b))"
     );
     private static final Pattern STANDALONE_WAKE_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:leo|lio|lewo|leyo|x|eks))\\s*[!.,?]*$"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|iks|ix|axe)|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:leo|lio|lewo|leyo))\\s*[!.,?]*$"
     );
     private static final Pattern EN_HINT_PATTERN = Pattern.compile(
         "(?i)\\b(hello|hey|hi|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|who|song|playing|search|find|titled|playlist|joke|bored|morning|advice)\\b"
@@ -124,6 +132,9 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private static volatile ReFourXVoiceService activeService = null;
     private static volatile boolean standbyRunning = false;
     private static volatile boolean activeListening = false;
+    private static volatile boolean standbyProbeActive = false;
+    private static volatile long standbyProbeEndedAtMs = 0L;
+    private static volatile boolean ttsSpeakingGlobal = false;
     private static volatile boolean appInForeground = false;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -146,6 +157,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private boolean recognizerBusy = false;
     private boolean isDestroyed = false;
     private String preferredLanguage = "id-ID";
+    private String preferredVoiceGender = DEFAULT_VOICE_GENDER;
     private long currentBackoffMs = 2_000L;
     private long lastWakeProcessedMs = 0L;
     private int wakeGreetingCounter = 0;
@@ -192,6 +204,166 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     public static boolean isCurrentlyListening() {
         return activeListening;
+    }
+
+    public static boolean isStandbyProbeInProgress() {
+        if (activeListening) return false;
+        if (standbyProbeActive) return true;
+        return standbyProbeEndedAtMs > 0L
+            && (System.currentTimeMillis() - standbyProbeEndedAtMs) < STANDBY_PROBE_FOCUS_GRACE_MS;
+    }
+
+    public static boolean isTtsSpeakingNow() {
+        return ttsSpeakingGlobal;
+    }
+
+    public static String normalizeVoiceGender(@Nullable String raw) {
+        if (raw == null) return DEFAULT_VOICE_GENDER;
+        String clean = raw.trim().toLowerCase(Locale.ROOT);
+        if ("female".equals(clean) || "system".equals(clean) || "male".equals(clean)) {
+            return clean;
+        }
+        return DEFAULT_VOICE_GENDER;
+    }
+
+    public static String getVoiceGenderPreference(Context context) {
+        if (context == null) return DEFAULT_VOICE_GENDER;
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return normalizeVoiceGender(prefs.getString(KEY_VOICE_GENDER, DEFAULT_VOICE_GENDER));
+    }
+
+    public static void saveVoiceGenderPreference(Context context, @Nullable String gender) {
+        String normalized = normalizeVoiceGender(gender);
+        if (context != null) {
+            context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_VOICE_GENDER, normalized)
+                .apply();
+        }
+        ReFourXVoiceService svc = activeService;
+        if (svc != null && !svc.isDestroyed) {
+            svc.preferredVoiceGender = normalized;
+        }
+    }
+
+    /**
+     * Selects a natural male (default for Leo), female, or system TTS Voice on Android API 21+
+     * and applies calibrated pitch fallback if the installed speech pack only provides one gender.
+     */
+    public static void applyLeoTtsVoice(TextToSpeech engine, Locale loc, @Nullable String genderPref) {
+        if (engine == null) return;
+        String gender = normalizeVoiceGender(genderPref);
+        try {
+            engine.setLanguage(loc);
+        } catch (Throwable ignored) {}
+
+        if ("system".equals(gender)) {
+            try {
+                engine.setPitch(1.0f);
+            } catch (Throwable ignored) {}
+            return;
+        }
+
+        boolean wantMale = "male".equals(gender);
+        boolean matchedTargetVoice = false;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                Set<Voice> voices = engine.getVoices();
+                if (voices != null && !voices.isEmpty()) {
+                    String langCode = loc.getLanguage().toLowerCase(Locale.ROOT);
+                    String countryCode = loc.getCountry().toLowerCase(Locale.ROOT);
+                    Voice bestVoice = null;
+                    int bestScore = Integer.MIN_VALUE;
+
+                    for (Voice v : voices) {
+                        if (v == null || v.getLocale() == null) continue;
+                        String vLang = v.getLocale().getLanguage().toLowerCase(Locale.ROOT);
+                        if (!vLang.equals(langCode)) continue;
+
+                        String name = v.getName() != null ? v.getName().toLowerCase(Locale.ROOT) : "";
+                        int score = 0;
+                        if (v.getLocale().getCountry().toLowerCase(Locale.ROOT).equals(countryCode)) {
+                            score += 12;
+                        }
+                        if (!v.isNetworkConnectionRequired()) {
+                            score += 8;
+                        }
+
+                        boolean isMaleHint = name.contains("id-id-x-ide")
+                            || name.contains("id-id-x-dfz")
+                            || name.contains("en-us-x-iom")
+                            || name.contains("en-us-x-iol")
+                            || name.contains("en-us-x-iob")
+                            || name.contains("en-us-x-tpd")
+                            || name.contains("en-gb-x-rjs")
+                            || name.contains("en-gb-x-gbd")
+                            || name.contains("en-au-x-aub")
+                            || name.contains("ardi")
+                            || name.contains("andika")
+                            || name.contains("pria")
+                            || name.contains("laki")
+                            || name.contains("male")
+                            || name.contains("guy")
+                            || name.contains("david")
+                            || name.contains("daniel")
+                            || name.contains("ryan")
+                            || name.contains("mark");
+
+                        boolean isFemaleHint = name.contains("id-id-x-idc")
+                            || name.contains("id-id-x-idd")
+                            || name.contains("en-us-x-sfg")
+                            || name.contains("en-us-x-tpf")
+                            || name.contains("en-us-x-iog")
+                            || name.contains("en-gb-x-gba")
+                            || name.contains("en-gb-x-gbc")
+                            || name.contains("gadis")
+                            || name.contains("damayanti")
+                            || name.contains("wanita")
+                            || name.contains("female")
+                            || name.contains("samantha")
+                            || name.contains("aria")
+                            || name.contains("jenny");
+
+                        if (wantMale) {
+                            if (isMaleHint && !isFemaleHint) {
+                                score += 60;
+                            } else if (isFemaleHint) {
+                                score -= 40;
+                            }
+                        } else {
+                            if (isFemaleHint) {
+                                score += 60;
+                            } else if (isMaleHint) {
+                                score -= 40;
+                            }
+                        }
+
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestVoice = v;
+                        }
+                    }
+
+                    if (bestVoice != null && bestScore >= 40) {
+                        engine.setVoice(bestVoice);
+                        matchedTargetVoice = true;
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Android TTS voice selection fallback", t);
+            }
+        }
+
+        try {
+            if (wantMale) {
+                // Natural warm male pitch when male voice pack is present; deeper masculine fallback if female-only pack
+                engine.setPitch(matchedTargetVoice ? 0.95f : 0.78f);
+            } else {
+                engine.setPitch(matchedTargetVoice ? 1.04f : 1.12f);
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static boolean isStandbyPreferenceEnabled(Context context) {
@@ -337,6 +509,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     } catch (Throwable ignored) {}
                 }
                 svc.ttsSpeaking = false;
+                ttsSpeakingGlobal = false;
                 svc.abandonTtsAudioFocus();
                 svc.exitActiveCommandMode(false);
             });
@@ -357,6 +530,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         preferredLanguage = prefs.getString(KEY_VOICE_LANGUAGE, "id-ID");
+        preferredVoiceGender = normalizeVoiceGender(prefs.getString(KEY_VOICE_GENDER, DEFAULT_VOICE_GENDER));
 
         try {
             IntentFilter powerFilter = new IntentFilter();
@@ -404,6 +578,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 } catch (Throwable ignored) {}
             }
             ttsSpeaking = false;
+            ttsSpeakingGlobal = false;
             abandonTtsAudioFocus();
             exitActiveCommandMode(false);
             return standbyEnabled ? START_STICKY : START_NOT_STICKY;
@@ -561,7 +736,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         ttsReady = (status == TextToSpeech.SUCCESS && tts != null);
         if (ttsReady) {
             try {
-                tts.setLanguage(new Locale("id", "ID"));
+                Locale initLoc = "en-US".equalsIgnoreCase(preferredLanguage) ? Locale.US : new Locale("id", "ID");
+                applyLeoTtsVoice(tts, initLoc, preferredVoiceGender);
             } catch (Throwable ignored) {}
         }
     }
@@ -586,6 +762,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     private void destroySpeechRecognizer() {
         recognizerBusy = false;
+        if (standbyProbeActive) {
+            standbyProbeActive = false;
+            standbyProbeEndedAtMs = System.currentTimeMillis();
+        }
         if (speechRecognizer != null) {
             try {
                 speechRecognizer.cancel();
@@ -603,6 +783,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         mainHandler.removeCallbacks(activeTimeoutTask);
         stopSilentVadLoop();
         recognizerBusy = false;
+        if (standbyProbeActive) {
+            standbyProbeActive = false;
+            standbyProbeEndedAtMs = System.currentTimeMillis();
+        }
         if (speechRecognizer != null) {
             try {
                 speechRecognizer.cancel();
@@ -683,7 +867,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                         false,
                         getDetectedAudioRoute(this),
                         "battery_paused",
-                        "Wake-word X dijeda otomatis karena baterai < 15% atau Hemat Daya aktif"
+                        "Wake-word Leo dijeda otomatis karena baterai < 15% atau Hemat Daya aktif"
                     );
                 }
             } else if (!activeCommandMode) {
@@ -698,6 +882,11 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     }
 
     private boolean shouldUseDirectForegroundStandby() {
+        // While music is actively playing, route standby through silent AudioRecord VAD
+        // so Android SpeechRecognizer never interrupts playback on ambient sound.
+        if (TaktPlaybackService.isPlayingAudio()) {
+            return false;
+        }
         return appInForeground && isScreenInteractive();
     }
 
@@ -863,17 +1052,24 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     continue;
                 }
 
-                double threshold = Math.max(VAD_MIN_VOICE_RMS, noiseFloor * VAD_NOISE_MULTIPLIER);
+                boolean playingOnSpeaker = TaktPlaybackService.isPlayingAudio()
+                    && "speaker".equals(getDetectedAudioRoute(this));
+                double minVoiceRms = playingOnSpeaker ? VAD_MIN_VOICE_RMS_PLAYING_SPEAKER : VAD_MIN_VOICE_RMS;
+                double noiseMultiplier = playingOnSpeaker ? VAD_NOISE_MULTIPLIER_PLAYING_SPEAKER : VAD_NOISE_MULTIPLIER;
+                int requiredFrames = playingOnSpeaker ? VAD_TRIGGER_CONSECUTIVE_FRAMES_PLAYING : VAD_TRIGGER_CONSECUTIVE_FRAMES;
+
+                double threshold = Math.max(minVoiceRms, noiseFloor * noiseMultiplier);
                 if (rms >= threshold) {
                     consecutiveVoiceFrames++;
-                    if (consecutiveVoiceFrames >= VAD_TRIGGER_CONSECUTIVE_FRAMES) {
+                    if (consecutiveVoiceFrames >= requiredFrames) {
                         voiceTriggered = true;
                         break;
                     }
                 } else {
                     consecutiveVoiceFrames = Math.max(0, consecutiveVoiceFrames - 1);
-                    // Slowly adapt noise floor to steady ambient sound or speaker music playback
-                    noiseFloor = (noiseFloor * 0.96) + (rms * 0.04);
+                    // Adapt noise floor to steady ambient sound or speaker music playback
+                    double adaptAlpha = playingOnSpeaker ? 0.10 : 0.04;
+                    noiseFloor = (noiseFloor * (1.0 - adaptAlpha)) + (rms * adaptAlpha);
                 }
             }
         } catch (Throwable t) {
@@ -1030,6 +1226,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 : preferredLanguage;
             activeCommandMode = true;
             activeListening = true;
+            standbyProbeActive = false;
+            standbyProbeEndedAtMs = 0L;
             activeRetryCount = 0;
             consecutiveStandbyNoMatch = 0;
             acquireCommandWakeLock();
@@ -1145,9 +1343,16 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L);
             }
             recognizerBusy = true;
+            if (!activeCommandMode) {
+                standbyProbeActive = true;
+            }
             speechRecognizer.startListening(recIntent);
         } catch (Throwable t) {
             recognizerBusy = false;
+            if (standbyProbeActive) {
+                standbyProbeActive = false;
+                standbyProbeEndedAtMs = System.currentTimeMillis();
+            }
             Log.w(TAG, "startListening failed; scheduling backoff restart", t);
             destroySpeechRecognizer();
             scheduleRecognitionRestart(currentBackoffMs);
@@ -1183,6 +1388,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     @Override
     public void onError(int error) {
         recognizerBusy = false;
+        if (standbyProbeActive) {
+            standbyProbeActive = false;
+            standbyProbeEndedAtMs = System.currentTimeMillis();
+        }
         if (isDestroyed) return;
 
         if (activeCommandMode) {
@@ -1199,7 +1408,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     false,
                     getDetectedAudioRoute(this),
                     "no_match",
-                    "X belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah"
+                    "Leo belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah"
                 );
                 exitActiveCommandMode(false);
                 return;
@@ -1256,6 +1465,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     @Override
     public void onResults(Bundle results) {
         recognizerBusy = false;
+        if (standbyProbeActive) {
+            standbyProbeActive = false;
+            standbyProbeEndedAtMs = System.currentTimeMillis();
+        }
         consecutiveStandbyNoMatch = 0;
         if (isDestroyed) return;
         String transcript = pickBestTranscript(results);
@@ -1656,17 +1869,19 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
         try {
             Locale loc = "en-US".equalsIgnoreCase(lang) ? Locale.US : new Locale("id", "ID");
-            tts.setLanguage(loc);
+            applyLeoTtsVoice(tts, loc, preferredVoiceGender);
             boolean nightQuiet = isNightQuietHours();
             tts.setSpeechRate(nightQuiet ? NIGHT_QUIET_TTS_RATE : 1.02f);
             final String uttId = "rfx_voice_" + System.currentTimeMillis();
             final boolean[] callbackFired = new boolean[]{false};
             ttsSpeaking = true;
+            ttsSpeakingGlobal = true;
             requestTtsAudioFocus();
             Runnable fireOnce = () -> {
                 if (!callbackFired[0]) {
                     callbackFired[0] = true;
                     ttsSpeaking = false;
+                    ttsSpeakingGlobal = false;
                     abandonTtsAudioFocus();
                     if (onDone != null) onDone.run();
                 }
@@ -1697,6 +1912,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             mainHandler.postDelayed(fireOnce, 6_500L);
         } catch (Throwable t) {
             ttsSpeaking = false;
+            ttsSpeakingGlobal = false;
             abandonTtsAudioFocus();
             Log.w(TAG, "TTS speakFeedback failed", t);
             if (onDone != null) mainHandler.post(onDone);
@@ -1715,7 +1931,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         standbyRunning = false;
         activeListening = false;
         activeCommandMode = false;
+        standbyProbeActive = false;
+        standbyProbeEndedAtMs = 0L;
         ttsSpeaking = false;
+        ttsSpeakingGlobal = false;
         if (batteryReceiverRegistered) {
             try {
                 unregisterReceiver(batteryAndPowerSaveReceiver);

@@ -10,6 +10,7 @@
 import { Capacitor } from '@capacitor/core';
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 import type { VoiceAudioRouteInfo } from './voiceEngine';
+import { loadLeoVoiceGender, type LeoVoiceGender } from './leoVoiceProfile';
 
 const SCREEN_OFF_VOICE_KEY = 'refourx_voice_screen_off_v1';
 
@@ -67,13 +68,17 @@ export interface NativeAndroidLyricsResult {
 }
 
 interface TaktPlayerVoicePlugin {
-  startScreenOffVoiceStandby?: (opts: { language?: string }) => Promise<{
+  startScreenOffVoiceStandby?: (opts: { language?: string; voiceGender?: LeoVoiceGender }) => Promise<{
     started?: boolean;
     permissionRequested?: boolean;
     hasMicPermission?: boolean;
     standbyRunning?: boolean;
     ignoringBatteryOptimizations?: boolean;
     audioRoute?: string;
+  }>;
+  setNativeVoiceGender?: (opts: { voiceGender: LeoVoiceGender }) => Promise<{
+    ok?: boolean;
+    voiceGender?: string;
   }>;
   stopScreenOffVoiceStandby?: () => Promise<{ stopped?: boolean; standbyRunning?: boolean }>;
   triggerNativeVoiceListening?: (opts: {
@@ -97,6 +102,7 @@ interface TaktPlayerVoicePlugin {
     language?: string;
     volume?: number;
     rate?: number;
+    voiceGender?: LeoVoiceGender;
   }) => Promise<{ spoken?: boolean; reason?: string }>;
   stopNativeTts?: () => Promise<{ stopped?: boolean }>;
   searchNativeCatalog?: (opts: {
@@ -227,7 +233,10 @@ export async function startNativeScreenOffVoiceStandby(
     return { supported: false, started: false, permissionRequested: false };
   }
   try {
-    const res = await plugin.startScreenOffVoiceStandby({ language });
+    const res = await plugin.startScreenOffVoiceStandby({
+      language,
+      voiceGender: loadLeoVoiceGender(),
+    });
     const started = Boolean(res?.started || res?.standbyRunning);
     if (started) saveScreenOffVoiceEnabled(true);
     return {
@@ -292,10 +301,21 @@ export async function cancelNativeVoiceListening(): Promise<boolean> {
   }
 }
 
+export async function setNativeAndroidVoiceGender(gender: LeoVoiceGender): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.setNativeVoiceGender) return false;
+  try {
+    const res = await plugin.setNativeVoiceGender({ voiceGender: gender });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
 export async function speakNativeAndroidTts(
   text: string,
   language: 'id-ID' | 'en-US' = 'id-ID',
-  options?: { volume?: number; rate?: number }
+  options?: { volume?: number; rate?: number; voiceGender?: LeoVoiceGender }
 ): Promise<boolean> {
   const plugin = getNativeTaktPlayerPlugin();
   if (!plugin?.speakNativeTts || !text.trim()) return false;
@@ -305,6 +325,7 @@ export async function speakNativeAndroidTts(
       language,
       volume: options?.volume,
       rate: options?.rate,
+      voiceGender: options?.voiceGender ?? loadLeoVoiceGender(),
     });
     return Boolean(res?.spoken);
   } catch {

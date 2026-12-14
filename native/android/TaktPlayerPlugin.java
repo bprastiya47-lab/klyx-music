@@ -108,7 +108,12 @@ public class TaktPlayerPlugin extends Plugin {
     private TextToSpeech nativeTts;
     private volatile boolean nativeTtsReady = false;
     private volatile boolean nativeTtsInitStarted = false;
+    private static volatile boolean nativeTtsSpeakingNow = false;
     private final List<Runnable> pendingTtsTasks = new ArrayList<>();
+
+    public static boolean isNativeTtsSpeakingNow() {
+        return nativeTtsSpeakingNow;
+    }
 
     private final Runnable snapshotTicker = new Runnable() {
         @Override
@@ -1703,7 +1708,11 @@ public class TaktPlayerPlugin extends Plugin {
     public void startScreenOffVoiceStandby(PluginCall call) {
         try {
             String language = call.getString("language", "id-ID");
+            String voiceGender = call.getString("voiceGender");
             Context ctx = getContext();
+            if (voiceGender != null && !voiceGender.trim().isEmpty()) {
+                ReFourXVoiceService.saveVoiceGenderPreference(ctx, voiceGender);
+            }
             boolean hasMic = ReFourXVoiceService.hasRecordAudioPermission(ctx);
             if (!hasMic) {
                 Activity act = getActivity();
@@ -1829,7 +1838,11 @@ public class TaktPlayerPlugin extends Plugin {
                         nativeTtsReady = (status == TextToSpeech.SUCCESS && nativeTts != null);
                         if (nativeTtsReady) {
                             try {
-                                nativeTts.setLanguage(new Locale("id", "ID"));
+                                ReFourXVoiceService.applyLeoTtsVoice(
+                                    nativeTts,
+                                    new Locale("id", "ID"),
+                                    ReFourXVoiceService.getVoiceGenderPreference(getContext())
+                                );
                             } catch (Throwable ignored) {}
                         }
                         List<Runnable> tasks = new ArrayList<>(pendingTtsTasks);
@@ -1853,9 +1866,35 @@ public class TaktPlayerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setNativeVoiceGender(PluginCall call) {
+        try {
+            String rawGender = call.getString("voiceGender", ReFourXVoiceService.DEFAULT_VOICE_GENDER);
+            String normalized = ReFourXVoiceService.normalizeVoiceGender(rawGender);
+            ReFourXVoiceService.saveVoiceGenderPreference(getContext(), normalized);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            out.put("voiceGender", normalized);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "setNativeVoiceGender failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
     public void speakNativeTts(PluginCall call) {
         String rawText = call.getString("text", "");
         String language = call.getString("language", "id-ID");
+        String requestedGender = call.getString("voiceGender");
+        Double requestedRate = call.getDouble("rate");
+        final float speechRate = requestedRate != null
+            ? (float) Math.max(0.75d, Math.min(1.35d, requestedRate))
+            : 1.02f;
+        final String effectiveGender = (requestedGender != null && !requestedGender.trim().isEmpty())
+            ? ReFourXVoiceService.normalizeVoiceGender(requestedGender)
+            : ReFourXVoiceService.getVoiceGenderPreference(getContext());
         final String cleanText = rawText != null ? rawText.trim() : "";
         if (cleanText.isEmpty()) {
             JSObject out = new JSObject();
@@ -1876,11 +1915,12 @@ public class TaktPlayerPlugin extends Plugin {
                 Locale loc = (language != null && language.toLowerCase(Locale.ROOT).startsWith("en"))
                     ? Locale.US
                     : new Locale("id", "ID");
-                nativeTts.setLanguage(loc);
-                nativeTts.setSpeechRate(1.03f);
+                ReFourXVoiceService.applyLeoTtsVoice(nativeTts, loc, effectiveGender);
+                nativeTts.setSpeechRate(speechRate);
                 final String uttId = "rfx_plugin_tts_" + System.currentTimeMillis();
                 final boolean[] settled = new boolean[]{false};
 
+                nativeTtsSpeakingNow = true;
                 TaktPlaybackService svc = TaktPlaybackService.instance;
                 if (svc != null) {
                     svc.setVoiceDucking(true);
@@ -1889,6 +1929,7 @@ public class TaktPlayerPlugin extends Plugin {
                 Runnable finish = () -> {
                     if (settled[0]) return;
                     settled[0] = true;
+                    nativeTtsSpeakingNow = false;
                     TaktPlaybackService activeSvc = TaktPlaybackService.instance;
                     if (activeSvc != null && !ReFourXVoiceService.isCurrentlyListening()) {
                         activeSvc.setVoiceDucking(false);
@@ -1924,6 +1965,7 @@ public class TaktPlayerPlugin extends Plugin {
                 mainHandler.postDelayed(finish, failsafeMs);
             } catch (Throwable t) {
                 Log.w(TAG, "speakNativeTts failed", t);
+                nativeTtsSpeakingNow = false;
                 TaktPlaybackService activeSvc = TaktPlaybackService.instance;
                 if (activeSvc != null && !ReFourXVoiceService.isCurrentlyListening()) {
                     activeSvc.setVoiceDucking(false);
@@ -1938,6 +1980,7 @@ public class TaktPlayerPlugin extends Plugin {
     @PluginMethod
     public void stopNativeTts(PluginCall call) {
         mainHandler.post(() -> {
+            nativeTtsSpeakingNow = false;
             try {
                 if (nativeTts != null) {
                     nativeTts.stop();
