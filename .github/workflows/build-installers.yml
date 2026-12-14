@@ -292,37 +292,26 @@ jobs:
             ls -la "$APK_DIR" || true
             exit 1
           fi
-          cp "$UNIVERSAL_SRC" "../ReFourX-v13.0.${{ github.run_number }}.apk"
-          COPIED_APKS=("ReFourX-v13.0.${{ github.run_number }}.apk")
-          if [ -f "$APK_DIR/app-arm64-v8a-release.apk" ]; then
-            cp "$APK_DIR/app-arm64-v8a-release.apk" "../ReFourX-v13.0.${{ github.run_number }}-arm64-v8a.apk"
-            COPIED_APKS+=("ReFourX-v13.0.${{ github.run_number }}-arm64-v8a.apk")
-          fi
-          if [ -f "$APK_DIR/app-armeabi-v7a-release.apk" ]; then
-            cp "$APK_DIR/app-armeabi-v7a-release.apk" "../ReFourX-v13.0.${{ github.run_number }}-armeabi-v7a.apk"
-            COPIED_APKS+=("ReFourX-v13.0.${{ github.run_number }}-armeabi-v7a.apk")
-          fi
+          cp "$UNIVERSAL_SRC" "../ReFourX-13.0.0.apk"
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          for apk in "${COPIED_APKS[@]}"; do
-            echo "Verifying APK signature: $apk"
-            "$APKSIGNER" verify --print-certs "$apk"
-          done
-          sha256sum "${COPIED_APKS[@]}" > SHA256SUMS-android.txt
+          echo "Verifying APK signature: ReFourX-13.0.0.apk"
+          "$APKSIGNER" verify --print-certs "ReFourX-13.0.0.apk"
+          sha256sum "ReFourX-13.0.0.apk" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
         uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
         with:
-          subject-path: ReFourX-v*.apk
+          subject-path: ReFourX-13.0.0.apk
 
       - name: Upload Android Release APK Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ReFourX-Android
           path: |
-            ReFourX-v*.apk
+            ReFourX-13.0.0.apk
             SHA256SUMS-android.txt
 
   create-release:
@@ -399,6 +388,27 @@ jobs:
           echo "[winget] Validated manifest for ${RELEASE_TAG} (${EXE_NAME}, SHA256=${EXE_SHA256})"
           cat winget-manifest/Ohternyatapedia.TAKT.yaml
 
+      - name: Clean up legacy versioned APK assets from release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_TAG="${GITHUB_REF_NAME}"
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            RELEASE_TAG="v.13"
+          fi
+          ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if [ -n "$ASSETS" ]; then
+            while IFS= read -r asset; do
+              case "$asset" in
+                ReFourX-v13.0.*.apk)
+                  echo "Menghapus aset APK lama dari rilis ${RELEASE_TAG}: ${asset}"
+                  gh release delete-asset "$RELEASE_TAG" "$asset" --yes || true
+                  ;;
+              esac
+            done <<< "$ASSETS"
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
@@ -409,7 +419,7 @@ jobs:
             ReFourX-Windows/*.zip
             ReFourX-Windows/*.blockmap
             ReFourX-Windows/latest.yml
-            ReFourX-Android/*.apk
+            ReFourX-Android/ReFourX-13.0.0.apk
             SHA256SUMS.txt
             winget-manifest/Ohternyatapedia.TAKT.yaml
 
@@ -518,13 +528,23 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download Linux artifacts
+      - name: Download release artifacts for unified SHA256SUMS
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: ReFourX-Linux
-          path: ReFourX-Linux
 
-      - name: Attach Linux packages to release
+      - name: Merge Linux checksums into unified SHA256SUMS.txt & remove legacy SHA256SUMS-linux.txt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_TAG="${GITHUB_REF_NAME}"
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            RELEASE_TAG="v.13"
+          fi
+          cat ReFourX-Windows/SHA256SUMS-win.txt ReFourX-Android/SHA256SUMS-android.txt ReFourX-Linux/SHA256SUMS-linux.txt > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release delete-asset "$RELEASE_TAG" "SHA256SUMS-linux.txt" --yes 2>/dev/null || true
+
+      - name: Attach Linux packages & unified SHA256SUMS to release
         uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
           tag_name: ${{ startsWith(github.ref_name, 'v') && github.ref_name || 'v.13' }}
@@ -532,4 +552,4 @@ jobs:
             ReFourX-Linux/*.AppImage
             ReFourX-Linux/*.deb
             ReFourX-Linux/*.rpm
-            ReFourX-Linux/SHA256SUMS-linux.txt
+            SHA256SUMS.txt
