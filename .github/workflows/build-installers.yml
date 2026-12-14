@@ -450,7 +450,7 @@ jobs:
 
   build-linux:
     name: Build Linux Packages (AppImage, .deb, .rpm)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
@@ -468,6 +468,7 @@ jobs:
       - name: Install rpmbuild for .rpm packaging
         shell: bash
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources || true
           sudo apt-get update -y
           sudo apt-get install -y rpm
 
