@@ -1480,7 +1480,7 @@ public class TaktPlaybackService extends MediaSessionService {
                 .setArtist(formattedArtist)
                 .setAlbumTitle(formattedAlbum)
                 .setSubtitle(line.isEmpty() ? null : ("♪ " + line))
-                .setDisplaySubtitle(line.isEmpty() ? null : ("♪ " + line))
+                .setDescription(line.isEmpty() ? null : ("♪ " + line))
                 .build();
             MediaItem updated = cur.buildUpon()
                 .setMediaMetadata(nextMeta)

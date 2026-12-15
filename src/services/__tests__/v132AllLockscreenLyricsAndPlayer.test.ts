@@ -125,7 +125,9 @@ describe('ReFourX v13.2 — All-Platform Lockscreen Synced Lyrics & Media Player
     );
     expect(playbackSvc).toContain('.setArtist(formattedArtist)');
     expect(playbackSvc).toContain('.setAlbumTitle(formattedAlbum)');
-    expect(playbackSvc).toContain('.setDisplaySubtitle(');
+    expect(playbackSvc).toContain('.setSubtitle(');
+    expect(playbackSvc).toContain('.setDescription(');
+    expect(playbackSvc).not.toContain('.setDisplaySubtitle(');
     expect(playbackSvc).toContain('public void seekToPositionMs(long positionMs)');
     expect(playbackSvc).toContain('public void seekByDeltaMs(long deltaMs)');
 
