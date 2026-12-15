@@ -186,8 +186,8 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
       {/* 1. LEFT CHEVRON WING: (34,34) -> (84,120) -> (34,206) */}
       <g
         data-ribbon-part="left-wing"
-        transform={`translate(${(-wingSlide).toFixed(2)}, 0)`}
-        opacity={wingOpacity}
+        transform={wingSlide > 0.01 ? `translate(${(-wingSlide).toFixed(2)}, 0)` : undefined}
+        opacity={wingOpacity < 0.999 ? wingOpacity : undefined}
       >
         {/* Upper-left beveled titanium planes */}
         <polygon points="34,34 55,47 95,95 106,102 98,114 84,120" fill={`url(#${idHighlight})`} />
@@ -250,8 +250,8 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
       {/* 2. RIGHT CHEVRON WING: (206,34) -> (156,120) -> (206,206) */}
       <g
         data-ribbon-part="right-wing"
-        transform={`translate(${wingSlide.toFixed(2)}, 0)`}
-        opacity={wingOpacity}
+        transform={wingSlide > 0.01 ? `translate(${wingSlide.toFixed(2)}, 0)` : undefined}
+        opacity={wingOpacity < 0.999 ? wingOpacity : undefined}
       >
         {/* Upper-right beveled titanium planes */}
         <polygon points="206,34 156,120 142,114 134,102 145,95 185,47" fill={`url(#${idMidBrush})`} />
@@ -314,8 +314,12 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
       {/* 3. INTERLOCKING CENTRAL RIBBON KNOT at (120,120) forming dark central diamond aperture */}
       <g
         data-ribbon-part="center-knot"
-        transform={`translate(120, 120) scale(${knotScale.toFixed(4)}) translate(-120, -120)`}
-        opacity={knotOpacity}
+        transform={
+          Math.abs(knotScale - 1) > 0.001
+            ? `translate(120, 120) scale(${knotScale.toFixed(4)}) translate(-120, -120)`
+            : undefined
+        }
+        opacity={knotOpacity < 0.999 ? knotOpacity : undefined}
       >
         {/* Under-tucked diagonal ribbon planes */}
         <polygon points="134,102 142,114 129,120 120,108" fill={`url(#${idShadowFold})`} />

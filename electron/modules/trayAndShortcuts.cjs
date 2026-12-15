@@ -48,7 +48,7 @@ function createTrayAndShortcutsManager({
       ...nowPlayingItem,
       { label: `Tampilkan ${brandConfig.name}`, click: () => showMainWindow() },
       { label: 'Mini-Widget Melayang', click: () => toggleMiniWidget() },
-      { label: `Panggil Asisten X (${activeShortcuts.summonX})`, click: () => summonAssistantX() },
+      { label: `Panggil Asisten Leo (${activeShortcuts.summonX})`, click: () => summonAssistantX() },
       { type: 'separator' },
       { label: isPlaying ? 'Jeda' : 'Putar / Jeda', click: () => sendMediaCommand('toggle') },
       { label: 'Lagu Berikutnya', click: () => sendMediaCommand('next') },
@@ -104,10 +104,13 @@ function createTrayAndShortcutsManager({
   function updateNowPlayingTrayAndTaskbar(win, snapshot) {
     const title = String(snapshot?.title || '').trim();
     const artist = String(snapshot?.artist || '').trim();
+    const activeLyric = String(snapshot?.activeLyricLine || '').trim();
     const isPlaying = Boolean(snapshot?.isPlaying && title);
     const label = title ? (artist ? `${title} — ${artist}` : title) : '';
     const tooltip = label
-      ? `${brandConfig.name} · ${isPlaying ? 'Memutar' : 'Dijeda'}: ${label}`.slice(0, 127)
+      ? activeLyric && isPlaying
+        ? `${brandConfig.name} · ♪ ${activeLyric} — ${title}`.slice(0, 127)
+        : `${brandConfig.name} · ${isPlaying ? 'Memutar' : 'Dijeda'}: ${label}`.slice(0, 127)
       : brandConfig.fullName;
 
     const changed = label !== lastTrackLabel;

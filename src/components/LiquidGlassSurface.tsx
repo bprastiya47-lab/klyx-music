@@ -521,18 +521,46 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     dockRafRef.current = null;
   }, []);
 
-  const applyDockTransform = useCallback((centerX: number, vx: number, visible: boolean) => {
-    const bubble = dockBubbleRef.current;
-    if (!bubble) return;
-    const w = dockBubbleWRef.current;
-    if (w > 0) {
-      bubble.style.width = `${w.toFixed(1)}px`;
-    }
-    const deform = visible ? computeElasticBubbleDeform(vx) : { scaleX: 1, scaleY: 1, stretch: 0 };
-    const translateX = centerX - w / 2;
-    bubble.style.transform = `translate3d(${translateX.toFixed(2)}px, 0, 0) scaleX(${deform.scaleX.toFixed(4)}) scaleY(${deform.scaleY.toFixed(4)})`;
-    bubble.style.opacity = visible ? '1' : '0';
-  }, []);
+  const applyDockTransform = useCallback(
+    (centerX: number, vx: number, visible: boolean) => {
+      const bubble = dockBubbleRef.current;
+      if (!bubble) return;
+      const w = dockBubbleWRef.current;
+      if (w > 0) {
+        bubble.style.width = `${w.toFixed(1)}px`;
+      }
+      const deform = visible ? computeElasticBubbleDeform(vx) : { scaleX: 1, scaleY: 1, stretch: 0 };
+
+      // When gliding over the elevated center Listen hero action (slot 2 of 5),
+      // smoothly enlarge & lift the refractive glass bubble so it hugs the larger Listen button organically.
+      let listenBoostScaleX = 1;
+      let listenBoostScaleY = 1;
+      let listenLiftY = 0;
+      const host = dockSurfaceRef.current;
+      if (visible && slotCountNum === 5 && host && w > 0) {
+        const rectW = host.clientWidth || host.getBoundingClientRect().width;
+        if (rectW > 0) {
+          const centerTargetX = rectW * 0.5;
+          const zoneRadius = Math.max(36, (rectW / 5) * 0.72);
+          const dist = Math.abs(centerX - centerTargetX);
+          if (dist < zoneRadius) {
+            const proximity = 1 - dist / zoneRadius;
+            const eased = proximity * proximity * (3 - 2 * proximity);
+            listenBoostScaleX = 1 + eased * 0.24;
+            listenBoostScaleY = 1 + eased * 0.34;
+            listenLiftY = -eased * 5;
+          }
+        }
+      }
+
+      const finalScaleX = deform.scaleX * listenBoostScaleX;
+      const finalScaleY = deform.scaleY * listenBoostScaleY;
+      const translateX = centerX - w / 2;
+      bubble.style.transform = `translate3d(${translateX.toFixed(2)}px, ${listenLiftY.toFixed(2)}px, 0) scaleX(${finalScaleX.toFixed(4)}) scaleY(${finalScaleY.toFixed(4)})`;
+      bubble.style.opacity = visible ? '1' : '0';
+    },
+    [slotCountNum]
+  );
 
   const measureDockRestTarget = useCallback((): {
     rectW: number;
@@ -839,10 +867,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       }}
       {...rest}
     >
-      {/* Internal overflow-clipped glass refraction layer (does not clip elevated children like center Listen) */}
+      {/* Internal glass refraction layer (allows center Listen bubble magnification without hard clipping) */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] z-0 ${overlayClassName}`.trim()}
+        className={`pointer-events-none absolute inset-0 ${isSlotMode && slotCountNum === 5 ? 'overflow-visible' : 'overflow-hidden'} rounded-[inherit] z-0 ${overlayClassName}`.trim()}
       >
         {/* Static pill fallback only when Liquid Glass is disabled / reduced motion / power saver */}
         {isFallback && activePill && (

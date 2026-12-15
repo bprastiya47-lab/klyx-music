@@ -91,12 +91,14 @@ public class TaktPlaybackService extends MediaSessionService {
     public static final String ACTION_WIDGET_PREV = "id.my.ohternyatapedia.takt.WIDGET_PREV";
     public static final String ACTION_WIDGET_PLAY_PAUSE = "id.my.ohternyatapedia.takt.WIDGET_PLAY_PAUSE";
     public static final String ACTION_WIDGET_NEXT = "id.my.ohternyatapedia.takt.WIDGET_NEXT";
+    public static final String ACTION_PLAY_VOICE_SEARCH = "id.my.ohternyatapedia.takt.PLAY_VOICE_SEARCH";
     public static final String ACTION_LOCKSCREEN_LYRICS_UPDATE =
         "id.my.ohternyatapedia.takt.LOCKSCREEN_LYRICS_UPDATE";
     private static final int LOCKSCREEN_ARTWORK_MAX_DIM = 512;
     private static final int LOCKSCREEN_ARTWORK_MAX_BYTES = 2 * 1024 * 1024;
 
     public static volatile TaktPlaybackService instance;
+    private static volatile List<TaktStreamResolver.SearchCatalogItem> pendingVoiceSearchItems = null;
     private static volatile boolean screenOff = false;
     private static volatile boolean playbackCurrentlyActive = false;
     private static SimpleCache sharedSimpleCache;
@@ -125,6 +127,7 @@ public class TaktPlaybackService extends MediaSessionService {
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
     private final LruCache<String, byte[]> artworkBytesCache = new LruCache<>(8);
     private final ConcurrentHashMap<String, String> originalArtistByMediaId = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> originalAlbumByMediaId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Integer> retryCounts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> failedIds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Uri> uriRegistry = new ConcurrentHashMap<>();
@@ -205,8 +208,12 @@ public class TaktPlaybackService extends MediaSessionService {
                 screenOff = true;
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 screenOff = false;
-                if (pendingLyricSyncWhileScreenOff) {
-                    pendingLyricSyncWhileScreenOff = false;
+                boolean hadPendingSync = pendingLyricSyncWhileScreenOff;
+                pendingLyricSyncWhileScreenOff = false;
+                if (hadPendingSync || (player != null && player.getCurrentMediaItem() != null)) {
+                    if (hadPendingSync) {
+                        lastAppliedLockscreenLyricKey = "";
+                    }
                     mainHandler.post(() -> {
                         applyLockscreenLyricToActiveItem();
                         broadcastLockscreenLyricsUpdate();
@@ -1440,12 +1447,29 @@ public class TaktPlaybackService extends MediaSessionService {
             originalArtistByMediaId.put(mediaId, baseArtist);
         }
 
+        String baseAlbum = originalAlbumByMediaId.get(mediaId);
+        if (baseAlbum == null) {
+            String existingAlbum = cur.mediaMetadata.albumTitle != null
+                ? cur.mediaMetadata.albumTitle.toString().trim()
+                : "";
+            if (existingAlbum.startsWith("♪ ") || existingAlbum.isEmpty()
+                || "TAKT".equalsIgnoreCase(existingAlbum) || "KLYX".equalsIgnoreCase(existingAlbum)) {
+                baseAlbum = "ReFourX Music";
+            } else {
+                baseAlbum = existingAlbum;
+            }
+            originalAlbumByMediaId.put(mediaId, baseAlbum);
+        }
+
         String line = lockscreenLyricsEnabled ? currentLockscreenActiveLyric : "";
         String formattedArtist = !line.isEmpty()
             ? ("♪ " + line + " • " + baseArtist)
             : baseArtist;
+        String formattedAlbum = !line.isEmpty()
+            ? ("♪ " + line)
+            : baseAlbum;
 
-        String nextKey = mediaId + "::" + formattedArtist;
+        String nextKey = mediaId + "::" + formattedArtist + "::" + formattedAlbum;
         if (nextKey.equals(lastAppliedLockscreenLyricKey)) {
             return;
         }
@@ -1454,7 +1478,9 @@ public class TaktPlaybackService extends MediaSessionService {
         try {
             MediaMetadata nextMeta = cur.mediaMetadata.buildUpon()
                 .setArtist(formattedArtist)
+                .setAlbumTitle(formattedAlbum)
                 .setSubtitle(line.isEmpty() ? null : ("♪ " + line))
+                .setDisplaySubtitle(line.isEmpty() ? null : ("♪ " + line))
                 .build();
             MediaItem updated = cur.buildUpon()
                 .setMediaMetadata(nextMeta)
@@ -1783,6 +1809,9 @@ public class TaktPlaybackService extends MediaSessionService {
                             player.play();
                         }
                         break;
+                    case "SHUFFLE":
+                        player.setShuffleModeEnabled(!player.getShuffleModeEnabled());
+                        break;
                     default:
                         break;
                 }
@@ -1795,24 +1824,146 @@ public class TaktPlaybackService extends MediaSessionService {
     }
 
     /**
+     * Loads and immediately plays on-device catalog search items directly on ExoPlayer.
+     * Enables Leo voice song/mood requests ("Halo Leo, setel lagu ...") to play reliably
+     * in foreground, background, and screen-off modes without waiting for WebView JS.
+     */
+    public void playVoiceSearchItems(@Nullable List<TaktStreamResolver.SearchCatalogItem> items) {
+        if (items == null || items.isEmpty()) return;
+        final List<TaktStreamResolver.SearchCatalogItem> snapshot = new ArrayList<>(items);
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                List<MediaItem> mediaItems = new ArrayList<>(snapshot.size());
+                for (TaktStreamResolver.SearchCatalogItem item : snapshot) {
+                    if (item == null || item.videoId == null || item.videoId.trim().isEmpty()) continue;
+                    String vid = item.videoId.trim();
+                    String mediaId = "yt-" + vid;
+                    Uri uri = Uri.parse("takt://track/" + Uri.encode(mediaId)
+                        + "?v=" + Uri.encode(vid) + "&q=normal");
+                    uriRegistry.put(mediaId, uri);
+                    String safeTitle = item.title != null && !item.title.trim().isEmpty()
+                        ? item.title.trim()
+                        : "ReFourX Track";
+                    String safeArtist = item.artist != null && !item.artist.trim().isEmpty()
+                        ? item.artist.trim()
+                        : "ReFourX";
+                    originalArtistByMediaId.put(mediaId, safeArtist);
+                    MediaMetadata.Builder meta = new MediaMetadata.Builder()
+                        .setTitle(safeTitle)
+                        .setArtist(safeArtist);
+                    if (item.artworkUrl != null && !item.artworkUrl.trim().isEmpty()) {
+                        meta.setArtworkUri(Uri.parse(item.artworkUrl.trim()));
+                    }
+                    mediaItems.add(
+                        new MediaItem.Builder()
+                            .setMediaId(mediaId)
+                            .setUri(uri)
+                            .setRequestMetadata(new MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                            .setMediaMetadata(meta.build())
+                            .build()
+                    );
+                }
+                if (mediaItems.isEmpty()) return;
+                explicitStopRequested = false;
+                errorRecoveryInFlight = false;
+                requestPlaybackAudioFocus();
+                player.setMediaItems(mediaItems, 0, 0L);
+                player.prepare();
+                player.play();
+                TaktPlaybackStore.save(this, player);
+                TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+                syncOverlayAndTileState();
+                ServiceEventListener listener = serviceEventListener;
+                if (listener != null) {
+                    listener.onQueueExtended(mediaItems);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "playVoiceSearchItems failed", t);
+            }
+        });
+    }
+
+    /**
+     * Plays resolved voice search items on the running playback service, or cold-starts
+     * TaktPlaybackService in the background/screen-off state so playback starts immediately.
+     */
+    public static boolean enqueueVoiceSearchItemsAndStart(
+        Context context,
+        @Nullable List<TaktStreamResolver.SearchCatalogItem> items
+    ) {
+        if (context == null || items == null || items.isEmpty()) return false;
+        TaktPlaybackService running = instance;
+        if (running != null) {
+            running.playVoiceSearchItems(items);
+            return true;
+        }
+        pendingVoiceSearchItems = new ArrayList<>(items);
+        try {
+            Intent intent = new Intent(context.getApplicationContext(), TaktPlaybackService.class);
+            intent.setAction(ACTION_PLAY_VOICE_SEARCH);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.getApplicationContext().startForegroundService(intent);
+            } else {
+                context.getApplicationContext().startService(intent);
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed cold-starting TaktPlaybackService for voice search playback", t);
+            return false;
+        }
+    }
+
+    /**
      * Seeks playback forward or backward by {@code deltaSeconds} directly on ExoPlayer
      * for screen-off Leo voice commands ("maju 30 detik", "mundur 15 detik").
      */
     public void executeVoiceSeekRelative(int deltaSeconds) {
+        seekByDeltaMs(deltaSeconds * 1000L);
+    }
+
+    /**
+     * Seeks playback to an exact millisecond position (used by interactive lockscreen SeekBar).
+     */
+    public void seekToPositionMs(long positionMs) {
         mainHandler.post(() -> {
             if (player == null) return;
             try {
-                long currentPos = Math.max(0L, player.getCurrentPosition());
                 long duration = player.getDuration();
-                long target = Math.max(0L, currentPos + (deltaSeconds * 1000L));
+                long target = Math.max(0L, positionMs);
                 if (duration > 0L) {
                     target = Math.min(duration, target);
                 }
                 player.seekTo(target);
                 TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+                broadcastLockscreenLyricsUpdate();
             } catch (Throwable t) {
-                Log.w(TAG, "Failed executing native voice relative seek: " + deltaSeconds, t);
+                Log.w(TAG, "Failed seeking to positionMs: " + positionMs, t);
+            }
+        });
+    }
+
+    /**
+     * Seeks playback forward or backward by {@code deltaMs} milliseconds.
+     */
+    public void seekByDeltaMs(long deltaMs) {
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                long currentPos = Math.max(0L, player.getCurrentPosition());
+                long duration = player.getDuration();
+                long target = Math.max(0L, currentPos + deltaMs);
+                if (duration > 0L) {
+                    target = Math.min(duration, target);
+                }
+                player.seekTo(target);
+                TaktPlaybackStore.updateWidgetPlaybackMeta(this, player);
+                __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(this);
+                broadcastLockscreenLyricsUpdate();
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed seeking by deltaMs: " + deltaMs, t);
             }
         });
     }
@@ -1847,6 +1998,12 @@ public class TaktPlaybackService extends MediaSessionService {
                 || ACTION_WIDGET_NEXT.equals(action)
                 || ACTION_WIDGET_PREV.equals(action)) {
                 mainHandler.post(() -> handleWidgetTransportAction(action));
+            } else if (ACTION_PLAY_VOICE_SEARCH.equals(action)) {
+                List<TaktStreamResolver.SearchCatalogItem> queued = pendingVoiceSearchItems;
+                pendingVoiceSearchItems = null;
+                if (queued != null && !queued.isEmpty()) {
+                    playVoiceSearchItems(queued);
+                }
             }
         }
         return result;

@@ -179,6 +179,28 @@ import {
   suggestLeoStudioClip,
   type LeoStudioClipSuggestion,
 } from '../features/v10/voiceBot/leoStudioHelper';
+import {
+  computeStudioPreviewBudget,
+  createThrottledProgressReporter,
+  downscaleImageForStudio,
+  resolveSafeStudioExportPlan,
+  safeStudioRenderFrame,
+  STUDIO_MAX_VIDEO_FILE_BYTES,
+} from '../services/studio/studioStabilityEngine';
+import {
+  deleteStudioRecipeFromVault,
+  loadSavedStudioRecipes,
+  loadStudioProConfig,
+  saveStudioProConfig,
+  saveStudioRecipeToVault,
+  snapTimeToBpmBeat,
+  type SavedStudioProRecipe,
+  type StudioPlatformExportPreset,
+  type StudioProConfig,
+} from '../services/studio/studioProFeatures';
+import { renderStudioProOverlays } from '../services/studio/studioProOverlayRenderer';
+import { StudioErrorBoundary } from './studio/StudioErrorBoundary';
+import { StudioProToolboxPanel } from './studio/StudioProToolboxPanel';
 
 /** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
 export interface StudioPlaybackBridge {
@@ -329,8 +351,11 @@ interface StudioPreviewLiveSnapshot {
   reelsTemplate: ReelsTemplateId;
   aestheticVideoMode: boolean;
   paintAestheticFrame: (canvas: HTMLCanvasElement, elapsedMs: number, forExport?: boolean) => void;
+  paintProOverlays: (canvas: HTMLCanvasElement, elapsedMs: number, isExporting: boolean, lowPower: boolean, analyser?: AnalyserNode | null) => void;
+  studioProConfig: StudioProConfig;
   videoReady: boolean;
   songDuration: number;
+  onPerformanceSample?: (fps: number, lowPowerActive: boolean) => void;
 }
 
 interface StudioPreviewCanvasProps {
@@ -390,34 +415,46 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         if (!canvas || recordingVideo) return;
         ensureValidCanvasSize(canvas, canvas.width || STUDIO_DEFAULT_CANVAS_WIDTH, canvas.height || STUDIO_DEFAULT_CANVAS_HEIGHT);
         const L = liveRef.current;
-        const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+        const isNativeMobile = Capacitor.isNativePlatform();
+        const budget = computeStudioPreviewBudget({
+          mode: L.studioProConfig.performanceMode,
+          isNativeMobile,
+          isHidden: typeof document !== 'undefined' && document.hidden,
+          isStaticPoster: !L.aestheticVideoMode && L.reelsTemplate === 'poster-3d' && !L.videoReady,
+          autoLowPowerTriggered: lowPowerAutoRef.current,
+        });
+        const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, budget.maxDpr);
         const containerSize = containerSizeRef.current;
-        if (L.aestheticVideoMode) {
-          L.paintAestheticFrame(canvas, elapsedMs, false);
-        } else if (L.reelsTemplate !== 'poster-3d') {
-          renderReelsVideoFrame(
-            canvas,
-            {
-              ...L.buildReelsConfig(false),
-              previewMode: true,
-              previewContainerSize: containerSize,
-              dpr,
-              lowPowerPreview: lowPowerAutoRef.current || L.buildReelsConfig(false).lowPowerPreview,
-            },
-            elapsedMs
-          );
-        } else {
-          renderStudioPosterToCanvas(
-            canvas,
-            {
-              ...L.buildRenderConfig(false),
-              previewMode: true,
-              previewContainerSize: containerSize,
-              dpr,
-            },
-            elapsedMs
-          );
-        }
+        safeStudioRenderFrame(() => {
+          if (L.aestheticVideoMode) {
+            L.paintAestheticFrame(canvas, elapsedMs, false);
+          } else if (L.reelsTemplate !== 'poster-3d') {
+            const reelsCfg = L.buildReelsConfig(false);
+            renderReelsVideoFrame(
+              canvas,
+              {
+                ...reelsCfg,
+                previewMode: true,
+                previewContainerSize: containerSize,
+                dpr,
+                lowPowerPreview: budget.useLowPowerPreview || reelsCfg.lowPowerPreview,
+              },
+              elapsedMs
+            );
+          } else {
+            renderStudioPosterToCanvas(
+              canvas,
+              {
+                ...L.buildRenderConfig(false),
+                previewMode: true,
+                previewContainerSize: containerSize,
+                dpr,
+              },
+              elapsedMs
+            );
+          }
+          L.paintProOverlays(canvas, elapsedMs, false, budget.useLowPowerPreview, null);
+        });
       },
       [canvasRef, containerSizeRef, liveRef, recordingVideo]
     );
@@ -453,12 +490,16 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
       return () => ro.disconnect();
     }, [open, recordingVideo, aspect, videoAspect, reelsTemplate, previewHostRef, containerSizeRef, paintCurrentFrameSync]);
 
-    // Isolated 60fps render loop — zero parent React state updates per frame, ZERO canvas blanking on preset switch
+    // Adaptive, memory-safe preview render loop — paces FPS on Android WebView, pauses when hidden,
+    // zero parent React state updates per frame, and exception-guarded so it never force-closes.
     useEffect(() => {
       if (!open || recordingVideo) return;
-      let lastFrameMs = performance.now();
+      const isNativeMobile = Capacitor.isNativePlatform();
+      let lastPaintMs = performance.now();
+      let lastFpsSampleMs = lastPaintMs;
+      let framesInSampleWindow = 0;
       let slowFrames = 0;
-      simBaseRef.current = lastFrameMs;
+      simBaseRef.current = lastPaintMs;
 
       // Paint first frame synchronously before scheduling rAF to guarantee zero black flash
       paintCurrentFrameSync(0);
@@ -467,18 +508,28 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         const canvas = canvasRef.current;
         const L = liveRef.current;
         const nowMs = performance.now();
-        const frameDelta = nowMs - lastFrameMs;
-        lastFrameMs = nowMs;
+        const isHidden = typeof document !== 'undefined' && document.hidden;
+        const budget = computeStudioPreviewBudget({
+          mode: L.studioProConfig.performanceMode,
+          isNativeMobile,
+          isHidden,
+          isStaticPoster: !L.aestheticVideoMode && L.reelsTemplate === 'poster-3d' && !L.videoReady,
+          autoLowPowerTriggered: lowPowerAutoRef.current,
+        });
 
-        if (frameDelta > 38 && frameDelta < 500) {
-          slowFrames += 1;
-          if (slowFrames >= 24) {
-            lowPowerAutoRef.current = true;
-            slowFrames = 0;
-          }
-        } else {
-          slowFrames = Math.max(0, slowFrames - 1);
+        if (budget.shouldPauseLoop) {
+          activeRafIdRef.current = window.requestAnimationFrame(loop);
+          return;
         }
+
+        const sinceLastPaint = nowMs - lastPaintMs;
+        if (sinceLastPaint < budget.minFrameIntervalMs) {
+          activeRafIdRef.current = window.requestAnimationFrame(loop);
+          return;
+        }
+
+        const paintStartMs = performance.now();
+        lastPaintMs = nowMs;
 
         const len = Math.max(1, L.actualClipLenSec);
         const pb = L.playback;
@@ -492,7 +543,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
           if (inRange) {
             elapsedSec = Math.max(0, t - L.startSec);
             live = true;
-          } else if (L.partMode && nowMs - lastSeekRef.current > 900) {
+          } else if (L.partMode && L.studioProConfig.abLoopEnabled && nowMs - lastSeekRef.current > 900) {
             lastSeekRef.current = nowMs;
             pb.seekTo(L.startSec);
           }
@@ -506,34 +557,58 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
         }
 
         if (canvas) {
-          const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
-          if (L.aestheticVideoMode) {
-            L.paintAestheticFrame(canvas, elapsedSec * 1000, false);
-          } else if (L.reelsTemplate !== 'poster-3d') {
-            renderReelsVideoFrame(
-              canvas,
-              {
-                ...L.buildReelsConfig(false),
-                previewMode: true,
-                previewContainerSize: containerSizeRef.current,
-                dpr,
-                lowPowerPreview: lowPowerAutoRef.current || L.buildReelsConfig(false).lowPowerPreview,
-                analyserNode: live ? pb?.getAnalyserNode() ?? null : null,
-              },
-              elapsedSec * 1000
-            );
-          } else {
-            renderStudioPosterToCanvas(
-              canvas,
-              {
-                ...L.buildRenderConfig(false),
-                previewMode: true,
-                previewContainerSize: containerSizeRef.current,
-                dpr,
-              },
-              elapsedSec * 1000
-            );
+          const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, budget.maxDpr);
+          const analyser = live ? pb?.getAnalyserNode() ?? null : null;
+          safeStudioRenderFrame(() => {
+            if (L.aestheticVideoMode) {
+              L.paintAestheticFrame(canvas, elapsedSec * 1000, false);
+            } else if (L.reelsTemplate !== 'poster-3d') {
+              const reelsCfg = L.buildReelsConfig(false);
+              renderReelsVideoFrame(
+                canvas,
+                {
+                  ...reelsCfg,
+                  previewMode: true,
+                  previewContainerSize: containerSizeRef.current,
+                  dpr,
+                  lowPowerPreview: budget.useLowPowerPreview || reelsCfg.lowPowerPreview,
+                  analyserNode: analyser,
+                },
+                elapsedSec * 1000
+              );
+            } else {
+              renderStudioPosterToCanvas(
+                canvas,
+                {
+                  ...L.buildRenderConfig(false),
+                  previewMode: true,
+                  previewContainerSize: containerSizeRef.current,
+                  dpr,
+                },
+                elapsedSec * 1000
+              );
+            }
+            L.paintProOverlays(canvas, elapsedSec * 1000, false, budget.useLowPowerPreview, analyser);
+          });
+        }
+
+        const renderCostMs = performance.now() - paintStartMs;
+        if (renderCostMs > 28) {
+          slowFrames += 1;
+          if (slowFrames >= 10) {
+            lowPowerAutoRef.current = true;
+            slowFrames = 0;
           }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
+
+        framesInSampleWindow += 1;
+        if (nowMs - lastFpsSampleMs >= 1200) {
+          const measuredFps = Math.round((framesInSampleWindow * 1000) / Math.max(1, nowMs - lastFpsSampleMs));
+          framesInSampleWindow = 0;
+          lastFpsSampleMs = nowMs;
+          L.onPerformanceSample?.(measuredFps, budget.useLowPowerPreview);
         }
 
         activeRafIdRef.current = window.requestAnimationFrame(loop);
@@ -747,7 +822,13 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     message: string;
     details: string;
   } | null>(null);
-  const [lowPowerPreview, setLowPowerPreview] = useState(false);
+  const [lowPowerPreview, setLowPowerPreview] = useState(() => Capacitor.isNativePlatform());
+  const [studioProConfig, setStudioProConfig] = useState<StudioProConfig>(() => loadStudioProConfig());
+  const [savedProRecipes, setSavedProRecipes] = useState<SavedStudioProRecipe[]>(() =>
+    loadSavedStudioRecipes()
+  );
+  const [livePreviewFps, setLivePreviewFps] = useState(30);
+  const [liveLowPowerActive, setLiveLowPowerActive] = useState(() => Capacitor.isNativePlatform());
   const exportAbortRef = useRef<AbortController | null>(null);
   const activeRecorderRef = useRef<MediaRecorder | null>(null);
   const exportCancelledRef = useRef(false);
@@ -1592,8 +1673,59 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     ]
   );
 
-  // Keep the latest builders/state reachable from the 60fps loop without restarting it
-  const liveRef = useRef({
+  useEffect(() => {
+    saveStudioProConfig(studioProConfig);
+    setLowPowerPreview(
+      studioProConfig.performanceMode === 'eco-ram' ||
+        (studioProConfig.performanceMode === 'auto' && Capacitor.isNativePlatform())
+    );
+  }, [studioProConfig]);
+
+  const paintProOverlays = useCallback(
+    (
+      canvas: HTMLCanvasElement,
+      elapsedMs: number,
+      isExporting: boolean,
+      lowPower: boolean,
+      analyser?: AnalyserNode | null
+    ) => {
+      const activeLyric =
+        getLyricPreviewAt(studioLyricsLines, startSec + elapsedMs / 1000) ||
+        parsedLines[0] ||
+        activeStudioTitle;
+      renderStudioProOverlays({
+        canvas,
+        config: studioProConfig,
+        elapsedMs,
+        clipDurationSec: actualClipLenSec,
+        trackTitle: activeStudioTitle,
+        artist: activeStudioArtist,
+        bpm: currentTrack?.bpm || 116,
+        activeLyricText: activeLyric,
+        analyserNode: analyser,
+        isExporting,
+        lowPowerPreview: lowPower,
+      });
+    },
+    [
+      activeStudioArtist,
+      activeStudioTitle,
+      actualClipLenSec,
+      currentTrack?.bpm,
+      parsedLines,
+      startSec,
+      studioLyricsLines,
+      studioProConfig,
+    ]
+  );
+
+  const handlePerformanceSample = useCallback((fps: number, lowPower: boolean) => {
+    setLivePreviewFps(fps);
+    setLiveLowPowerActive(lowPower);
+  }, []);
+
+  // Keep the latest builders/state reachable from the adaptive loop without restarting it
+  const liveRef = useRef<StudioPreviewLiveSnapshot>({
     buildReelsConfig,
     buildRenderConfig,
     playback,
@@ -1603,8 +1735,11 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     reelsTemplate,
     aestheticVideoMode,
     paintAestheticFrame,
+    paintProOverlays,
+    studioProConfig,
     videoReady,
     songDuration,
+    onPerformanceSample: handlePerformanceSample,
   });
   useEffect(() => {
     liveRef.current = {
@@ -1617,8 +1752,11 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       reelsTemplate,
       aestheticVideoMode,
       paintAestheticFrame,
+      paintProOverlays,
+      studioProConfig,
       videoReady,
       songDuration,
+      onPerformanceSample: handlePerformanceSample,
     };
   });
 
@@ -1867,6 +2005,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     if (!file) return;
 
     if (file.type.startsWith('video/')) {
+      if (file.size > STUDIO_MAX_VIDEO_FILE_BYTES) {
+        setStatusMessage('Ukuran video melebihi batas aman 180 MB agar aplikasi tidak force-close.');
+        return;
+      }
       const nextUrl = URL.createObjectURL(file);
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       setPhotoImg(null);
@@ -1884,21 +2026,24 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         setVideoUrl(null);
         setVideoReady(false);
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          setPhotoImg(img);
+      setStatusMessage('Mengoptimalkan resolusi foto agar ringan & bebas lag...');
+      void downscaleImageForStudio(file, { isNativeMobile: Capacitor.isNativePlatform() })
+        .then(({ image, width, height, downscaled }) => {
+          setPhotoImg(image);
           setRefineStrokes([]);
           setDepthCutout(true);
           if (selectedStudioTracks.length >= 2 && layoutPreset === 'hero-center') {
             applyLayoutPreset('four-corners-3d', aspect, selectedStudioTracks.length);
           }
-          setStatusMessage('Foto dimuat lokal. Depth 3D aktif — geser kartu langsung di layar!');
-        };
-        img.src = String(reader.result || '');
-      };
-      reader.readAsDataURL(file);
+          setStatusMessage(
+            downscaled
+              ? `Foto dioptimalkan ke ${width}×${height} (Anti-OOM). Depth 3D aktif!`
+              : 'Foto dimuat lokal. Depth 3D aktif — geser kartu langsung di layar!'
+          );
+        })
+        .catch(() => {
+          setStatusMessage('Gagal memuat foto. Coba pilih format JPG/PNG lain.');
+        });
     }
   };
 
@@ -2024,37 +2169,85 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
     }
   };
 
+  const renderCompositeExportSnapshot = (canvas: HTMLCanvasElement, elapsedMs: number) => {
+    if (aestheticVideoMode) {
+      paintAestheticFrame(canvas, elapsedMs, true);
+    } else if (reelsTemplate !== 'poster-3d') {
+      renderReelsVideoFrame(canvas, buildReelsConfig(true), elapsedMs);
+    } else {
+      renderStudioPosterToCanvas(canvas, buildRenderConfig(true), elapsedMs);
+    }
+    paintProOverlays(canvas, elapsedMs, true, false, null);
+  };
+
   const handleExportPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
-    if (reelsTemplate !== 'poster-3d') {
-      renderReelsVideoFrame(canvas, buildReelsConfig(true), 4200);
-    } else {
-      renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
-    }
-    const link = document.createElement('a');
-    link.download = `klyx-studio-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    safeStudioRenderFrame(() => {
+      renderCompositeExportSnapshot(canvas, reelsTemplate !== 'poster-3d' ? 4200 : 0);
+      const link = document.createElement('a');
+      link.download = `refourx-studio-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
     drawImmediatePreviewFrame();
     setStatusMessage('Poster PNG HD berhasil disimpan.');
+  };
+
+  const handleExportSmartThumbnail = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    triggerHaptic(8);
+    const peakElapsedMs = Math.round(Math.min(actualClipLenSec * 450, 5200));
+    safeStudioRenderFrame(() => {
+      renderCompositeExportSnapshot(canvas, peakElapsedMs);
+      const link = document.createElement('a');
+      link.download = `refourx-thumbnail-${videoAspect.replace(':', 'x')}-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+    drawImmediatePreviewFrame();
+    setStatusMessage('Cover Thumbnail HD PNG berhasil disimpan (siap untuk TikTok/Reels/Shorts).');
+  };
+
+  const handleApplyPlatformPreset = (preset: StudioPlatformExportPreset) => {
+    triggerHaptic(6);
+    setVideoAspect(preset.aspect);
+    if (preset.aspect === '9:16' || preset.aspect === '1:1' || preset.aspect === '16:9') {
+      setAspect(preset.aspect);
+    }
+    setClipLength(preset.recommendedDurationSec);
+    setStudioProConfig((prev) => ({
+      ...prev,
+      safeZonePlatform: preset.safeZone,
+      performanceMode: preset.ecoRamPreferred ? 'eco-ram' : prev.performanceMode,
+    }));
+    setStatusMessage(`Preset ${preset.label} diterapkan (${preset.description}).`);
+  };
+
+  const handleSnapToBpmBeat = () => {
+    triggerHaptic(6);
+    const bpm = currentTrack?.bpm || 116;
+    const maxStart = Math.max(0, songDuration - clipLength);
+    const snapped = snapTimeToBpmBeat(startSec, bpm, maxStart, 2);
+    setClipStartSec(snapped);
+    playback?.seekTo(snapped);
+    setStatusMessage(`Awal klip di-snap ke ketukan ${Math.round(bpm)} BPM (${formatClipTime(snapped)}).`);
   };
 
   const handleSharePoster = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(8);
-    if (reelsTemplate !== 'poster-3d') {
-      renderReelsVideoFrame(canvas, buildReelsConfig(true), 4200);
-    } else {
-      renderStudioPosterToCanvas(canvas, buildRenderConfig(true), 0);
-    }
+    safeStudioRenderFrame(() => {
+      renderCompositeExportSnapshot(canvas, reelsTemplate !== 'poster-3d' ? 4200 : 0);
+    });
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       drawImmediatePreviewFrame();
       if (!blob) return;
-      const file = new File([blob], `klyx-story-${Date.now()}.png`, { type: 'image/png' });
+      const file = new File([blob], `refourx-story-${Date.now()}.png`, { type: 'image/png' });
       const res = await shareMediaFileOnly(file, `${trackTitle} — ${artist}`);
       setStatusMessage(res.message);
     } catch {
@@ -2212,18 +2405,25 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         setWakeLockWarning(true);
       }
 
-      // Export resolution with mid-range hardware fallback (1080p30 / 720p30)
+      // Export resolution with hardware + Android mobile anti-OOM fallback
       const requestedDims = aestheticVideoMode
         ? getAestheticAspectDimensions(aestheticConfig.aspect)
         : reelsTemplate !== 'poster-3d'
           ? getVideoExportCanvasDimensions(videoAspect)
           : getStudioExportDimensions(aspect);
-      const exportProfile = resolveExportResolutionFallback(
+      const baseExportProfile = resolveExportResolutionFallback(
         requestedDims.width,
         requestedDims.height,
-        60
+        Capacitor.isNativePlatform() ? 30 : 60
       );
-      const dims = { width: exportProfile.width, height: exportProfile.height };
+      const safeExportPlan = resolveSafeStudioExportPlan({
+        width: baseExportProfile.width,
+        height: baseExportProfile.height,
+        requestedFps: baseExportProfile.fps,
+        performanceMode: studioProConfig.performanceMode,
+        isNativeMobile: Capacitor.isNativePlatform(),
+      });
+      const dims = { width: safeExportPlan.width, height: safeExportPlan.height };
       ensureValidCanvasSize(canvas, dims.width, dims.height);
 
       // Prepare audio source ONLY when "Dengan lagu" is selected (R14, R15, R16)
@@ -2276,7 +2476,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         return;
       }
 
-      const targetFps = exportProfile.fps;
+      const targetFps = safeExportPlan.fps;
       const videoStream = canvas.captureStream(targetFps);
       const audioTracks =
         includeAudio && preparedAudio ? preparedAudio.stream.getAudioTracks() : [];
@@ -2309,6 +2509,11 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         if (ev.data.size > 0) {
           chunks.push(ev.data);
           totalChunkBytes += ev.data.size;
+          if (totalChunkBytes > safeExportPlan.maxBytes) {
+            stalledError =
+              'Batas memori aman tercapai untuk mencegah force-close. Gunakan durasi lebih singkat atau mode Hemat RAM.';
+            if (recorder.state !== 'inactive') recorder.stop();
+          }
         }
       };
 
@@ -2369,13 +2574,16 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       );
 
       // Render frame 0 synchronously before MediaRecorder starts so HD export is never blank
-      if (aestheticVideoMode) {
-        paintAestheticFrame(canvas, 0, true);
-      } else if (reelsTemplate !== 'poster-3d') {
-        renderReelsVideoFrame(canvas, reelsExportConfig, 0);
-      } else {
-        renderStudioPosterToCanvas(canvas, exportConfig, 0);
-      }
+      safeStudioRenderFrame(() => {
+        if (aestheticVideoMode) {
+          paintAestheticFrame(canvas, 0, true);
+        } else if (reelsTemplate !== 'poster-3d') {
+          renderReelsVideoFrame(canvas, reelsExportConfig, 0);
+        } else {
+          renderStudioPosterToCanvas(canvas, exportConfig, 0);
+        }
+        paintProOverlays(canvas, 0, true, false, reelsExportConfig.analyserNode ?? null);
+      });
 
       // 1-second timeslice keeps memory bounded on 60s exports (R17)
       recorder.start(1000);
@@ -2383,6 +2591,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
 
       const startMs = performance.now();
       let lastTickMs = startMs;
+      let lastRenderedMs = startMs;
+      const exportMinFrameIntervalMs = Math.max(15, Math.floor(1000 / Math.max(24, targetFps)));
+      const progressReporter = createThrottledProgressReporter((pct, remSec) => {
+        setExportProgress(pct);
+        setRecordingSeconds(remSec);
+      }, 220);
 
       const animateFrame = () => {
         if (exportCancelledRef.current || abortCtrl.signal.aborted) {
@@ -2392,8 +2606,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         const now = performance.now();
         const gap = now - lastTickMs;
         lastTickMs = now;
-        // Detect tab backgrounding / severe stall (> 1.4s frame freeze)
-        if (gap > 1400) {
+        // Detect tab backgrounding / severe stall (> 2.4s frame freeze)
+        if (gap > 2400) {
           stalledError =
             'Ekspor terhenti karena tab berpindah ke latar belakang. Tetap buka halaman ini saat merekam lalu coba lagi.';
           if (recorder.state !== 'inactive') recorder.stop();
@@ -2407,21 +2621,28 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             ? preparedAudio.getElapsedMs()
             : wall;
 
-        const pct = Math.min(100, Math.round((Math.max(wall, elapsed) / VIDEO_DURATION_MS) * 100));
-        setExportProgress(pct);
-        setRecordingSeconds(Math.max(0, Math.ceil((VIDEO_DURATION_MS - Math.max(wall, elapsed)) / 1000)));
+        const progressTime = Math.max(wall, elapsed);
+        const pct = Math.min(100, Math.round((progressTime / VIDEO_DURATION_MS) * 100));
+        const remSec = Math.max(0, Math.ceil((VIDEO_DURATION_MS - progressTime) / 1000));
+        progressReporter.report(pct, remSec, pct >= 100);
 
         if (wall >= VIDEO_DURATION_MS || elapsed >= VIDEO_DURATION_MS) {
           if (recorder.state !== 'inactive') recorder.stop();
           return;
         }
 
-        if (aestheticVideoMode) {
-          paintAestheticFrame(canvas, elapsed, true);
-        } else if (reelsTemplate !== 'poster-3d') {
-          renderReelsVideoFrame(canvas, reelsExportConfig, elapsed);
-        } else {
-          renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
+        if (now - lastRenderedMs >= exportMinFrameIntervalMs) {
+          lastRenderedMs = now;
+          safeStudioRenderFrame(() => {
+            if (aestheticVideoMode) {
+              paintAestheticFrame(canvas, elapsed, true);
+            } else if (reelsTemplate !== 'poster-3d') {
+              renderReelsVideoFrame(canvas, reelsExportConfig, elapsed);
+            } else {
+              renderStudioPosterToCanvas(canvas, exportConfig, elapsed);
+            }
+            paintProOverlays(canvas, elapsed, true, false, reelsExportConfig.analyserNode ?? null);
+          });
         }
         window.requestAnimationFrame(animateFrame);
       };
@@ -2467,12 +2688,19 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="ReFourX Studio Pro Max"
-      className="fixed inset-0 z-[92] w-full h-[100dvh] min-h-[100dvh] bg-[#070908] text-[var(--takt-text)] flex flex-col pt-safe overflow-hidden select-none"
+    <StudioErrorBoundary
+      onClose={onClose}
+      onResetSafeMode={() => {
+        setStudioProConfig((prev) => ({ ...prev, performanceMode: 'eco-ram' }));
+        setLowPowerPreview(true);
+      }}
     >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="ReFourX Studio Pro Max"
+        className="fixed inset-0 z-[92] w-full h-[100dvh] min-h-[100dvh] bg-[#070908] text-[var(--takt-text)] flex flex-col pt-safe overflow-hidden select-none"
+      >
       {/* Hidden looping video source for Video Story backgrounds */}
       {videoUrl && (
         <video
@@ -3170,6 +3398,34 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               <span>{partMode && playback?.isPlaying ? 'Jeda Part Ini' : 'Putar Part Ini'}</span>
             </button>
           </div>
+
+          <StudioProToolboxPanel
+            config={studioProConfig}
+            onChange={setStudioProConfig}
+            liveFps={livePreviewFps}
+            lowPowerActive={liveLowPowerActive}
+            savedRecipes={savedProRecipes}
+            onSaveRecipe={(name) => {
+              const next = saveStudioRecipeToVault(name, studioProConfig);
+              setSavedProRecipes(next);
+              setStatusMessage(`Resep "${next[0]?.name || 'Studio'}" disimpan lokal.`);
+            }}
+            onLoadRecipe={(recipe) => {
+              setStudioProConfig({
+                ...recipe.config,
+                colorGrade: { ...recipe.config.colorGrade },
+              });
+              setStatusMessage(`Resep "${recipe.name}" diterapkan.`);
+            }}
+            onDeleteRecipe={(id) => {
+              setSavedProRecipes(deleteStudioRecipeFromVault(id));
+              setStatusMessage('Resep dihapus dari vault lokal.');
+            }}
+            onApplyPlatformPreset={handleApplyPlatformPreset}
+            onSnapToBpmBeat={handleSnapToBpmBeat}
+            onExportSmartThumbnail={handleExportSmartThumbnail}
+            disabled={recordingVideo}
+          />
 
           {/* 5. Tool Tabs & Sub-Controls */}
           <div className="space-y-3 flex-1 min-h-0">
@@ -4190,6 +4446,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         initialTrack={primaryStudioTrack}
         onClose={() => setMultiSongPosterOpen(false)}
       />
-    </div>
+      </div>
+    </StudioErrorBoundary>
   );
 };

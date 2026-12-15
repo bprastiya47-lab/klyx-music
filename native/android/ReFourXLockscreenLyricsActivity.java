@@ -19,10 +19,12 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.content.res.ColorStateList;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import java.util.Locale;
 
 /**
  * Opt-in Android lockscreen synced-lyrics Activity for ReFourX.
@@ -44,8 +46,11 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
     private TextView prevLyricView;
     private TextView activeLyricView;
     private TextView nextLyricView;
-    private ProgressBar progressBar;
+    private SeekBar seekBar;
+    private TextView elapsedTimeView;
+    private TextView totalTimeView;
     private TextView playPauseBtn;
+    private boolean userScrubbing = false;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean receiverRegistered = false;
@@ -227,19 +232,78 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
         lyricsStage.addView(nextLyricView);
         root.addView(lyricsStage);
 
-        // Progress bar
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(1000);
-        progressBar.setProgress(0);
+        // Interactive SeekBar + elapsed/total timestamps
+        seekBar = new SeekBar(this);
+        seekBar.setMax(1000);
+        seekBar.setProgress(0);
+        seekBar.setProgressTintList(ColorStateList.valueOf(ACCENT_LIME));
+        seekBar.setThumbTintList(ColorStateList.valueOf(ACCENT_LIME));
+        seekBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#2A312C")));
         LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(6)
+            LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        progLp.bottomMargin = dp(22);
-        progressBar.setLayoutParams(progLp);
-        root.addView(progressBar);
+        progLp.bottomMargin = dp(4);
+        seekBar.setLayoutParams(progLp);
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                TaktPlaybackService svc = TaktPlaybackService.instance;
+                long dur = svc != null ? svc.getDurationMs() : 0L;
+                if (dur > 0L) {
+                    elapsedTimeView.setText(formatDurationMs((dur * progress) / 1000L));
+                }
+            }
 
-        // Transport controls (Prev / Play-Pause / Next)
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                userScrubbing = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                userScrubbing = false;
+                TaktPlaybackService svc = TaktPlaybackService.instance;
+                if (svc != null) {
+                    long dur = svc.getDurationMs();
+                    if (dur > 0L) {
+                        svc.seekToPositionMs((dur * bar.getProgress()) / 1000L);
+                    }
+                }
+            }
+        });
+        root.addView(seekBar);
+
+        LinearLayout timeRow = new LinearLayout(this);
+        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams timeRowLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        timeRowLp.bottomMargin = dp(18);
+        timeRow.setLayoutParams(timeRowLp);
+
+        elapsedTimeView = new TextView(this);
+        elapsedTimeView.setText("0:00");
+        elapsedTimeView.setTextColor(TEXT_SECONDARY);
+        elapsedTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        elapsedTimeView.setTypeface(Typeface.MONOSPACE);
+        elapsedTimeView.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        totalTimeView = new TextView(this);
+        totalTimeView.setText("0:00");
+        totalTimeView.setTextColor(TEXT_DIM);
+        totalTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        totalTimeView.setTypeface(Typeface.MONOSPACE);
+        totalTimeView.setGravity(Gravity.END);
+        totalTimeView.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        timeRow.addView(elapsedTimeView);
+        timeRow.addView(totalTimeView);
+        root.addView(timeRow);
+
+        // Full Transport controls (-10s / Prev / Play-Pause / Next / +10s)
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         controls.setGravity(Gravity.CENTER);
@@ -249,15 +313,24 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
         );
         controls.setLayoutParams(controlsLp);
 
-        TextView prevBtn = createControlButton("⏮", dp(52), SURFACE_CARD, TEXT_PRIMARY);
+        TextView rwBtn = createControlButton("-10", dp(42), SURFACE_CARD, TEXT_SECONDARY);
+        rwBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        rwBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        rwBtn.setContentDescription("Mundur 10 detik");
+        rwBtn.setOnClickListener(v -> seekDeltaMs(-10_000L));
+
+        TextView prevBtn = createControlButton("⏮", dp(50), SURFACE_CARD, TEXT_PRIMARY);
         prevBtn.setContentDescription("Lagu sebelumnya");
+        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(dp(50), dp(50));
+        prevLp.leftMargin = dp(12);
+        prevBtn.setLayoutParams(prevLp);
         prevBtn.setOnClickListener(v -> sendTransport("PREV"));
 
         playPauseBtn = createControlButton("⏸", dp(64), ACCENT_LIME, BG_OBSIDIAN);
         playPauseBtn.setContentDescription("Putar atau jeda");
         LinearLayout.LayoutParams ppLp = new LinearLayout.LayoutParams(dp(64), dp(64));
-        ppLp.leftMargin = dp(24);
-        ppLp.rightMargin = dp(24);
+        ppLp.leftMargin = dp(16);
+        ppLp.rightMargin = dp(16);
         playPauseBtn.setLayoutParams(ppLp);
         playPauseBtn.setOnClickListener(v -> {
             TaktPlaybackService svc = TaktPlaybackService.instance;
@@ -267,13 +340,24 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
             }
         });
 
-        TextView nextBtn = createControlButton("⏭", dp(52), SURFACE_CARD, TEXT_PRIMARY);
+        TextView nextBtn = createControlButton("⏭", dp(50), SURFACE_CARD, TEXT_PRIMARY);
         nextBtn.setContentDescription("Lagu berikutnya");
+        LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(dp(50), dp(50));
+        nextLp.rightMargin = dp(12);
+        nextBtn.setLayoutParams(nextLp);
         nextBtn.setOnClickListener(v -> sendTransport("NEXT"));
 
+        TextView ffBtn = createControlButton("+10", dp(42), SURFACE_CARD, TEXT_SECONDARY);
+        ffBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        ffBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        ffBtn.setContentDescription("Maju 10 detik");
+        ffBtn.setOnClickListener(v -> seekDeltaMs(10_000L));
+
+        controls.addView(rwBtn);
         controls.addView(prevBtn);
         controls.addView(playPauseBtn);
         controls.addView(nextBtn);
+        controls.addView(ffBtn);
         root.addView(controls);
 
         return root;
@@ -310,6 +394,14 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
         if (svc != null) {
             svc.executeVoiceTransport(cmd);
             uiHandler.postDelayed(this::refreshFromService, 150L);
+        }
+    }
+
+    private void seekDeltaMs(long deltaMs) {
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc != null) {
+            svc.seekByDeltaMs(deltaMs);
+            uiHandler.postDelayed(this::updateProgressOnly, 120L);
         }
     }
 
@@ -352,15 +444,24 @@ public class ReFourXLockscreenLyricsActivity extends Activity {
 
     private void updateProgressOnly() {
         TaktPlaybackService svc = TaktPlaybackService.instance;
-        if (svc == null) return;
+        if (svc == null || userScrubbing) return;
         long dur = svc.getDurationMs();
         long pos = svc.getCurrentPositionMs();
+        elapsedTimeView.setText(formatDurationMs(pos));
+        totalTimeView.setText(formatDurationMs(dur));
         if (dur > 0) {
             int pct = (int) Math.max(0L, Math.min(1000L, (pos * 1000L) / dur));
-            progressBar.setProgress(pct);
+            seekBar.setProgress(pct);
         } else {
-            progressBar.setProgress(0);
+            seekBar.setProgress(0);
         }
+    }
+
+    private static String formatDurationMs(long ms) {
+        long totalSec = Math.max(0L, ms / 1000L);
+        long mins = totalSec / 60L;
+        long secs = totalSec % 60L;
+        return String.format(Locale.US, "%d:%02d", mins, secs);
     }
 
     private GradientDrawable makeCircleBg(int color) {

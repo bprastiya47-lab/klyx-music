@@ -2,6 +2,7 @@ import { detectCurhatInput, type CurhatCategory } from './curhatEngine';
 import type { ArtistKnowledgeIntentKind, LeoStatsScope } from './leoCatalogRag';
 import { parseLeoExtendedIntent } from './leoExtendedIntents';
 import { splitLeoMultiIntentClauses } from './leoMiddleBrain';
+import { cleanColloquialMusicQuery } from './leoSmartRecovery';
 
 export type VoiceCommandLanguage = 'id-ID' | 'en-US';
 export type VoiceLanguage = VoiceCommandLanguage;
@@ -94,13 +95,13 @@ export interface ParsedVoiceIntent {
 
 const WAKE_FILLER_PREFIX = '(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}';
 const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)';
-const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo|liyo|liu|lelo)';
-const WAKE_GREETED_LEO_FUZZY = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|rio|neo|theo|deo)';
+const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow)';
+const WAKE_GREETED_LEO_FUZZY = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow|cleo|rio|riyo|neo|theo|deo)';
 const WAKE_PHONETIC_X = '(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)';
 const WAKE_MERGED_GLITCH =
-  '(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|heylio|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
+  '(?:haloleo|haileo|heyleo|heylo|hileo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|helolio|heylio|halolo|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
 const WAKE_DIRECT_CMD_LOOKAHEAD =
-  '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|gas|gasin|volume|suara|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|naik|naikin|turun|turunin|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|buatkan|buatin|bikin|bikinin|create|fokus|pomodoro|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|ceritain|arti|makna|bedah|curhat|jokes?|bass|eq|equalizer|booster|boost|mode|sleep|timer|radio|main|tebak|kuis)\\b)';
+  '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|musik|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|putarin|puter|puterin|setel|setelin|setelkan|stel|stelin|mainin|mainkan|denger|dengerin|mau|pengen|pingin|ingin|ganti|gas|gasin|volume|suara|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|naik|naikin|turun|turunin|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|buatkan|buatin|bikin|bikinin|create|fokus|pomodoro|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|coba|bisa|boleh|please|apa|gimana|cerita|ceritain|arti|makna|bedah|curhat|jokes?|bass|eq|equalizer|booster|boost|mode|sleep|timer|radio|main|tebak|kuis)\\b)';
 
 const WAKE_WORD_PREFIX_RE = new RegExp(
   `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
@@ -268,11 +269,7 @@ export function detectCommandLanguage(transcript: string): VoiceCommandLanguage 
 }
 
 function cleanTargetQuery(raw: string): string {
-  return (raw || '')
-    .replace(/^(?:berjudul|judul|titled|called|named|tentang|oleh)\s+/i, '')
-    .replace(/^["'“”]+|["'“”]+$/g, '')
-    .replace(/[.?!]+$/, '')
-    .trim();
+  return cleanColloquialMusicQuery(raw);
 }
 
 function stripPoliteFillers(lower: string): string {
@@ -762,16 +759,17 @@ function parseSingleVoiceIntent(
   }
 
   // 11. Natural Indonesian & English song search & auto-play commands (including daily slang)
+  const playPrefix = '(?:(?:tolong|coba|bisa|boleh|mohon|aku|gua|gw|saya|eh|nah)\\s+){0,3}';
   const playSongPatterns = [
-    /^(?:tolong\s+|coba\s+)?(?:carikan|cariin|cari)\s+lagu\s+(?:yang\s+)?(?:berjudul|judul)?\s*(.+)$/i,
-    /^(?:tolong\s+|coba\s+)?(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|play(?:in)?|gas(?:in)?|nyalain|nyalakan|ganti(?:\s+ke)?)\s+lagu\s+(?:berjudul\s+)?(.+)$/i,
-    /^(?:tolong\s+|coba\s+)?(?:mau|pengen|pingin|ingin)?\s*denger(?:in|kan)?\s+(?:lagu\s+)?(.+)$/i,
-    /^(?:tolong\s+|coba\s+)?(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|playin|gasin)\s+(.+)$/i,
-    /^(?:lagu|lagunya)\s+(?:berjudul\s+|judul\s+)?(.+)$/i,
-    /^(?:please\s+)?find\s+(?:a\s+|the\s+)?song\s+(?:titled|called|named)\s+(.+)$/i,
-    /^(?:please\s+)?find\s+song\s+(.+)$/i,
-    /^(?:please\s+)?play\s+(?:the\s+|a\s+)?song\s+(?:titled\s+|called\s+|named\s+)?(.+)$/i,
-    /^(?:please\s+)?(?:play|listen\s+to)\s+(.+)$/i,
+    new RegExp(`^${playPrefix}(?:carikan|cariin|cari)\\s+(?:lagu|musik)\\s+(?:yang\\s+)?(?:berjudul|judul)?\\s*(.+)$`, 'i'),
+    new RegExp(`^${playPrefix}(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|main(?:in|kan)|play(?:in)?|gas(?:in)?|kasih|nyalain|nyalakan|ganti(?:\\s+ke)?)\\s+(?:lagu|lagunya|musik)\\s+(?:yang\\s+)?(?:berjudul\\s+|judul\\s+)?(.+)$`, 'i'),
+    new RegExp(`^${playPrefix}(?:mau|pengen|pingin|ingin)?\\s*denger(?:in|kan)?\\s+(?:lagu\\s+|lagunya\\s+|musik\\s+)?(.+)$`, 'i'),
+    new RegExp(`^${playPrefix}(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|main(?:in|kan)|playin|gasin)\\s+(.+)$`, 'i'),
+    /^(?:lagu|lagunya|musik)\s+(?:yang\s+)?(?:berjudul\s+|judul\s+)?(.+)$/i,
+    /^(?:please\s+|can\s+you\s+)?find\s+(?:a\s+|the\s+)?song\s+(?:titled|called|named)\s+(.+)$/i,
+    /^(?:please\s+|can\s+you\s+)?find\s+song\s+(.+)$/i,
+    /^(?:please\s+|can\s+you\s+)?play\s+(?:the\s+|a\s+)?(?:song|track|music)\s+(?:titled\s+|called\s+|named\s+)?(.+)$/i,
+    /^(?:please\s+|can\s+you\s+)?(?:play|listen\s+to)\s+(.+)$/i,
     /^song\s+(.+)$/i,
   ];
   for (const re of playSongPatterns) {

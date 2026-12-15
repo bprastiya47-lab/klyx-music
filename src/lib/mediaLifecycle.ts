@@ -307,8 +307,10 @@ export function updateMediaSessionLyricLine(
     : '';
 
   const fallbackAlbum = resolveCleanAlbumLabel(track);
+  const baseArtist = cleanMediaDisplayArtist(track.artist);
+  const nextArtist = cleanedLine ? `♪ ${cleanedLine} • ${baseArtist}` : baseArtist;
   const nextAlbum = cleanedLine ? `♪ ${cleanedLine}` : fallbackAlbum;
-  const signature = `${track.id}::${nextAlbum}`;
+  const signature = `${track.id}::${nextArtist}::${nextAlbum}`;
 
   if (lastMetadataTrackId === track.id && lastEmittedLyricSignature === signature) {
     return false;
@@ -316,7 +318,6 @@ export function updateMediaSessionLyricLine(
 
   try {
     const title = cleanMediaDisplayTitle(track.title);
-    const artist = cleanMediaDisplayArtist(track.artist);
     const artwork = buildMediaSessionArtwork(track, localArtworkSrc);
 
     lastMetadataTrackId = track.id;
@@ -324,7 +325,7 @@ export function updateMediaSessionLyricLine(
 
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
-      artist,
+      artist: nextArtist,
       album: nextAlbum,
       artwork,
     });

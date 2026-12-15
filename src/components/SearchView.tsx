@@ -68,6 +68,7 @@ import {
   fetchArtistUniverse,
   type ArtistUniverseData,
 } from '../services/metadataEnricher';
+import { ExploreDiscoveryHub } from './search/ExploreDiscoveryHub';
 
 interface SearchViewProps {
   query: string;
@@ -123,57 +124,6 @@ const TRENDING_SEARCH_CHIPS = [
   'Billie Eilish Birds Of A Feather',
   'SZA Kill Bill',
   'Bruno Mars',
-];
-
-const EXPLORE_CURATIONS: {
-  title: string;
-  subtitle: string;
-  query: string;
-  mode: SearchFilterMode;
-  tag: string;
-}[] = [
-  {
-    title: 'Pop Global & Viral',
-    subtitle: 'Lagu paling banyak diputar dari seluruh dunia',
-    query: 'global pop hits music 2025',
-    mode: 'all',
-    tag: 'GLOBAL',
-  },
-  {
-    title: 'Hip-Hop & R&B Global',
-    subtitle: 'Hits rap internasional, R&B kontemporer, dan kolaborasi populer',
-    query: 'hip hop rnb top hits',
-    mode: 'official',
-    tag: 'R&B',
-  },
-  {
-    title: 'Remix, Slowed & Electronic',
-    subtitle: 'Club edit, slowed + reverb, dan musik elektronik penuh energi',
-    query: 'electronic dance remix hits',
-    mode: 'remix',
-    tag: 'REMIX',
-  },
-  {
-    title: 'Live Concert & Stage',
-    subtitle: 'Rekaman konser langsung dan penampilan panggung populer',
-    query: 'live concert performance music',
-    mode: 'live',
-    tag: 'LIVE',
-  },
-  {
-    title: 'Lirik & Sing-Along',
-    subtitle: 'Lagu populer lengkap dengan lirik untuk bernyanyi bersama',
-    query: 'lagu populer lirik lyrics',
-    mode: 'lyrics',
-    tag: 'LIRIK',
-  },
-  {
-    title: 'Indie & Alternative',
-    subtitle: 'Musik independen, dream pop, dan alternative lintas negara',
-    query: 'indie pop alternative hits',
-    mode: 'all',
-    tag: 'INDIE',
-  },
 ];
 
 function getBadgeStyle(badge?: TrackBadge): { label: string; className: string } | null {
@@ -1498,62 +1448,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
       )}
 
       {!query.trim() && (
-        <section className="space-y-4">
-          <div className="flex items-end justify-between border-b border-white/[0.08] pb-2.5">
-            <div>
-              <span className="text-xs text-[#A1A8A3] block">
-                Indeks Editorial ReFourX
-              </span>
-              <h2 className="font-display text-xl font-semibold tracking-tight text-[#F4F7F4] mt-0.5 [text-wrap:balance]">
-                {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
-              </h2>
-            </div>
-            <span className="font-mono text-xs text-[#A1A8A3] tabular-nums">
-              0{EXPLORE_CURATIONS.length} Koleksi
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            {EXPLORE_CURATIONS.map((item, idx) => {
-              const spanClass =
-                idx === 0
-                  ? 'md:col-span-7 bg-[#151B16]'
-                  : idx === 1
-                    ? 'md:col-span-5 bg-[#111612]'
-                    : 'md:col-span-4 bg-[#151B16]';
-              return (
-                <button
-                  key={item.title}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    onQuickExploreMood(item.query, item.mode);
-                  }}
-                  className={`group text-left rounded-xl ${spanClass} hover:bg-[#1E2620] border border-white/[0.09] hover:border-[#C4F135]/40 p-5 flex flex-col justify-between min-h-[144px] transition-colors cursor-pointer`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#A1A8A3]">
-                    <span className="font-medium text-[#C4F135]">{item.tag}</span>
-                    <span className="font-mono tabular-nums text-[#717A74] group-hover:text-[#F4F7F4] transition-colors">
-                      0{idx + 1}
-                    </span>
-                  </div>
-                  <div className="pt-4">
-                    <p
-                      className={`font-display font-semibold text-[#F4F7F4] leading-snug tracking-tight ${
-                        idx === 0 ? 'text-xl sm:text-2xl' : 'text-base'
-                      }`}
-                    >
-                      {item.title}
-                    </p>
-                    <p className="text-xs text-[#A1A8A3] mt-1.5 leading-relaxed">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <ExploreDiscoveryHub
+          language={language}
+          onQuickExploreMood={onQuickExploreMood}
+          onOpenArtist={onOpenArtist}
+          onOpenListen={onOpenListen}
+        />
       )}
     </div>
   );

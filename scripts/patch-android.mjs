@@ -318,6 +318,25 @@ export function patchManifestContent(content) {
     );
   }
 
+  // Android 11+ (API 30–35) package visibility: REQUIRED so SpeechRecognizer.isRecognitionAvailable(),
+  // createSpeechRecognizer(), and TextToSpeech can bind to Google/system RecognitionService & TTS in
+  // both foreground and background/screen-off standby ("Halo Leo" / "Hello Leo").
+  if (!next.includes('android.speech.RecognitionService')) {
+    const appOpenAnchor = '<application';
+    if (!next.includes(appOpenAnchor)) {
+      throw new Error(`Anchor "${appOpenAnchor}" not found in AndroidManifest.xml`);
+    }
+    const queriesBlock = `    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>\n    ${appOpenAnchor}`;
+    next = next.replace(appOpenAnchor, queriesBlock);
+  }
+
   // Enforce hardened <application> attributes (allowBackup=false, no cleartext, networkSecurityConfig, dataExtractionRules)
   const appTagMatch = next.match(/<application\b[^>]*>/);
   if (!appTagMatch) {

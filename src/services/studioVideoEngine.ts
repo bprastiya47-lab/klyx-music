@@ -528,7 +528,7 @@ export function disposeStudioResources(resources: StudioDisposableResources): vo
   // 3. Disconnect temporary WebAudio nodes / AudioContext
   disconnectStudioAudioNodes(resources.audioNodes, resources.audioCtx);
 
-  // 4. Release module-level scratch canvases (e.g. 3D Coding IDE offscreen canvas) & user canvases
+  // 4. Release module-level scratch canvases (3D Coding IDE + Body Motion detector) & user canvases
   if (ideScratch) {
     try {
       ideScratch.width = 0;
@@ -538,6 +538,18 @@ export function disposeStudioResources(resources: StudioDisposableResources): vo
     }
     ideScratch = null;
   }
+  if (motionScratchCanvas) {
+    try {
+      motionScratchCanvas.width = 0;
+      motionScratchCanvas.height = 0;
+    } catch {
+      // Ignore
+    }
+    motionScratchCanvas = null;
+  }
+  motionScratchPrev = null;
+  motionScratchW = 0;
+  motionScratchH = 0;
   const canvases: Array<HTMLCanvasElement | null | undefined> = [
     resources.canvas,
     ...(resources.extraCanvases || []),
@@ -1847,6 +1859,7 @@ function drawFloatingCodingParticles(
 // MAIN REELS FRAME RENDERER
 // =============================================================================
 
+let motionScratchCanvas: HTMLCanvasElement | null = null;
 let motionScratchPrev: Uint8ClampedArray | null = null;
 let motionScratchW = 0;
 let motionScratchH = 0;
@@ -1874,9 +1887,11 @@ function sampleVideoMotion(
   }
   const w = 64;
   const h = 64;
-  const off = document.createElement('canvas');
-  ensureValidCanvasSize(off, w, h);
-  const octx = off.getContext('2d', { willReadFrequently: true });
+  if (!motionScratchCanvas) {
+    motionScratchCanvas = document.createElement('canvas');
+  }
+  ensureValidCanvasSize(motionScratchCanvas, w, h);
+  const octx = motionScratchCanvas.getContext('2d', { willReadFrequently: true });
   if (!octx) return { motionRatio: 0, centroidX: 0.5, centroidY: 0.5, hotspots: [] };
   try {
     if (!safeDrawImage(octx, media, 0, 0, w, h)) {
@@ -1887,7 +1902,10 @@ function sampleVideoMotion(
       motionScratchPrev && motionScratchW === w && motionScratchH === h
         ? detectBodyMotionCentroid(motionScratchPrev, curr, w, h, 24)
         : { motionRatio: 0, centroidX: 0.5, centroidY: 0.5, hotspots: [] };
-    motionScratchPrev = new Uint8ClampedArray(curr);
+    if (!motionScratchPrev || motionScratchPrev.length !== curr.length) {
+      motionScratchPrev = new Uint8ClampedArray(curr.length);
+    }
+    motionScratchPrev.set(curr);
     motionScratchW = w;
     motionScratchH = h;
     return map;
@@ -2078,7 +2096,10 @@ function renderLockscreenSplitLyrics(
       ctx.save();
       ctx.globalAlpha = 0.84;
       if (typeof ctx.filter === 'string') {
-        ctx.filter = `blur(${Math.round(18 + tl.morphProgress * 22)}px) saturate(1.18) brightness(0.56)`;
+        const blurRadius = config.lowPowerPreview
+          ? Math.round(8 + tl.morphProgress * 6)
+          : Math.round(18 + tl.morphProgress * 22);
+        ctx.filter = `blur(${blurRadius}px) saturate(1.18) brightness(0.56)`;
       }
       drawCoverFitMedia(ctx, wallpaperMedia, width, height, 1.14);
       ctx.restore();

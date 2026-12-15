@@ -359,19 +359,20 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
           return;
         }
 
-        // Fast-settle 550ms for wake_only ("Halo Leo" / "Hey Leo") and crisp offline transport controls
+        // Fast-settle 550ms for wake_only ("Halo Leo" / "Hey Leo") and crisp offline transport controls;
+        // 1200ms settle for one-breath song/mood/chat commands ("Halo Leo setel lagu ...") so continuous STT
+        // never stalls waiting forever for isFinal=true.
         const isFastStandbyCommand =
           parsed.type === 'wake_only' ||
           (parsed.type !== 'curhat' &&
             parsed.type !== 'play_song' &&
             parsed.type !== 'search' &&
             parsed.isOfflineCapable);
-        if (isFastStandbyCommand) {
-          activeSilenceTimer = window.setTimeout(() => {
-            if (disposed || activeSession) return;
-            commitStandby();
-          }, 550);
-        }
+        const standbySettleMs = isFastStandbyCommand ? 550 : 1200;
+        activeSilenceTimer = window.setTimeout(() => {
+          if (disposed || activeSession) return;
+          commitStandby();
+        }, standbySettleMs);
         return;
       }
 

@@ -67,6 +67,12 @@ function buildMprisNowPlayingPayload(snapshot = {}) {
       : title
     : 'ReFourX Siaga';
 
+  const mprisArtist = activeLyricLine
+    ? [artist ? `${album} • ${artist}` : album]
+    : artist
+      ? [artist]
+      : [];
+
   return {
     appId: 'id.my.ohternyatapedia.takt',
     busName: MPRIS_BUS_NAME,
@@ -88,7 +94,7 @@ function buildMprisNowPlayingPayload(snapshot = {}) {
     tooltip: hasTrack
       ? `${title}\n${artist || 'Artis tidak diketahui'} · ${album}`
       : 'ReFourX Music — Tidak ada lagu diputar',
-    // Standard MPRIS2 Metadata dictionary keys
+    // Standard MPRIS2 Metadata dictionary keys (surfaces lyric on GNOME/KDE/Hyprland lockscreen widgets)
     mprisMetadata: {
       'mpris:trackid': `/org/mpris/MediaPlayer2/refourx/track/${encodeURIComponent(
         String(snapshot.trackId || 'active').slice(0, 64)
@@ -96,7 +102,7 @@ function buildMprisNowPlayingPayload(snapshot = {}) {
       'mpris:length': durationSec * 1_000_000,
       'mpris:artUrl': artworkUrl,
       'xesam:title': title,
-      'xesam:artist': artist ? [artist] : [],
+      'xesam:artist': mprisArtist,
       'xesam:album': album,
     },
     updatedAt: new Date().toISOString(),
@@ -153,12 +159,22 @@ function createLinuxMprisBridge({ onMediaCommand, writeLog, statusPath, socketPa
         supportedMimeTypes: ['audio/mpeg', 'audio/flac', 'audio/ogg', 'audio/wav', 'audio/mp4'],
         supportedInterfaces: ['player'],
       });
+      mprisPlayer.canPlay = true;
+      mprisPlayer.canPause = true;
+      mprisPlayer.canGoNext = true;
+      mprisPlayer.canGoPrevious = true;
+      mprisPlayer.canSeek = true;
       mprisPlayer.on('playpause', () => dispatchCmd('toggle'));
       mprisPlayer.on('play', () => dispatchCmd('play'));
       mprisPlayer.on('pause', () => dispatchCmd('pause'));
       mprisPlayer.on('next', () => dispatchCmd('next'));
       mprisPlayer.on('previous', () => dispatchCmd('prev'));
       mprisPlayer.on('stop', () => dispatchCmd('stop'));
+      mprisPlayer.on('seek', (deltaUs) => {
+        if (typeof deltaUs === 'number' && Number.isFinite(deltaUs)) {
+          dispatchCmd(deltaUs >= 0 ? 'next' : 'prev');
+        }
+      });
       dbusActive = true;
       writeLog?.('INFO', `MPRIS2 D-Bus registered as ${MPRIS_BUS_NAME}`);
     } catch {

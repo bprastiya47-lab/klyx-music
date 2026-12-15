@@ -109,15 +109,44 @@ export function pushRecentlyPlayed(track: Track): Track[] {
   return next;
 }
 
+/**
+ * Removes partial typing prefix fragments (e.g. "dj", "dj pa", "dj party") when a more complete
+ * query ("dj party with a jagaban") exists in recent search history.
+ */
+export function dedupePrefixSearchHistory(items: readonly string[]): string[] {
+  const cleaned: string[] = [];
+  for (const raw of items) {
+    const q = (raw || '').trim();
+    if (q.length < 2) continue;
+    const lower = q.toLowerCase();
+    // Skip if already present or strictly a shorter prefix of a more complete newer query
+    const shadowedByLonger = cleaned.some(
+      (existing) =>
+        existing.toLowerCase() === lower ||
+        (existing.toLowerCase().startsWith(lower) && existing.length > q.length)
+    );
+    if (shadowedByLonger) continue;
+    // Remove any older entries that are strict prefixes of this fuller query
+    for (let i = cleaned.length - 1; i >= 0; i--) {
+      if (lower.startsWith(cleaned[i].toLowerCase()) && q.length > cleaned[i].length) {
+        cleaned.splice(i, 1);
+      }
+    }
+    cleaned.push(q);
+  }
+  return cleaned.slice(0, MAX_SEARCH_HISTORY);
+}
+
 export function loadSearchHistory(): string[] {
   try {
     const raw = readSafeStorage(SEARCH_HISTORY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
-        return parsed
-          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-          .slice(0, MAX_SEARCH_HISTORY);
+        const valid = parsed.filter(
+          (item): item is string => typeof item === 'string' && item.trim().length > 0
+        );
+        return dedupePrefixSearchHistory(valid);
       }
     }
   } catch {
@@ -130,7 +159,7 @@ export function pushSearchHistory(query: string): string[] {
   const clean = query.trim().slice(0, 120);
   if (clean.length < 2) return loadSearchHistory();
   const current = loadSearchHistory().filter((q) => q.toLowerCase() !== clean.toLowerCase());
-  const next = [clean, ...current].slice(0, MAX_SEARCH_HISTORY);
+  const next = dedupePrefixSearchHistory([clean, ...current]);
   writeSafeStorage(SEARCH_HISTORY_KEY, JSON.stringify(next));
   return next;
 }

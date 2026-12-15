@@ -574,9 +574,9 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <Music2 className="w-4 h-4 text-[#C4F135] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Lirik Sinkron di Layar Kunci</p>
+                <p className="text-sm font-medium text-white">Lirik &amp; Pemutar Media di Semua Layar Kunci</p>
                 <p className="text-xs text-white/50">
-                  Tampilkan baris lirik aktif pada kontrol media layar kunci (Android, iOS, Web/PWA, Windows &amp; Linux)
+                  Tampilkan baris lirik sinkron &amp; kontrol lengkap (Prev, Play/Pause, Next, Seek) di layar kunci Android, iOS, Windows, macOS, Linux &amp; Web/PWA
                 </p>
               </div>
             </div>
@@ -596,10 +596,10 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
               <Lock className="w-4 h-4 text-white/70 shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">
-                  Layar Lirik Penuh saat Terkunci <span className="text-[10px] font-mono uppercase text-white/45 ml-1">Android</span>
+                  Layar Kunci Penuh (Lirik + Media Player) <span className="text-[10px] font-mono uppercase text-white/45 ml-1">Android</span>
                 </p>
                 <p className="text-xs text-white/50">
-                  Opsional: tampilkan 3 baris lirik sinkron &amp; kontrol musik saat layar dinyalakan ketika musik diputar
+                  Opsional: buka pemutar layar kunci penuh dengan 3 baris lirik sinkron, SeekBar interaktif, -10d/+10d &amp; kontrol musik saat layar dinyalakan
                 </p>
               </div>
             </div>

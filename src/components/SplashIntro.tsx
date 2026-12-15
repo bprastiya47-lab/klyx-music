@@ -200,28 +200,45 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
         }`}
       />
 
-      {/* Vertical Cinematic Composition matching index.html #refourx-boot-splash pixel-for-pixel */}
+      {/* Vertical Cinematic Composition matching reference video & index.html #refourx-boot-splash */}
       <div className="relative z-10 flex flex-col items-center justify-center">
-        <div
-          data-testid="refourx-intro-x-glyph"
-          className={`relative flex items-center justify-center w-[132px] h-[132px] overflow-hidden ${
-            isReduced ? '' : 'rfx-intro-emblem'
-          }`}
-        >
-          <ReFourXMark size={132} withTile={false} className="w-full h-full" />
+        <div className="relative flex items-center justify-center w-[132px] h-[132px]">
+          {/* Subtle concentric orbital radar rings from reference intro */}
           {!isReduced && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 -left-1/2 w-[55%] rfx-intro-gleam"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(196,241,53,0) 0%, rgba(196,241,53,0.42) 50%, rgba(244,247,244,0) 100%)',
-              }}
-            />
+              className="pointer-events-none absolute inset-0 flex items-center justify-center rfx-intro-rings"
+            >
+              <span className="absolute w-[204px] h-[204px] rounded-full border border-white/[0.08]" />
+              <span className="absolute w-[144px] h-[144px] rounded-full border border-white/[0.11]" />
+            </div>
           )}
+
+          <div
+            data-testid="refourx-intro-x-glyph"
+            className={`relative flex items-center justify-center w-[132px] h-[132px] ${
+              isReduced ? '' : 'rfx-intro-emblem'
+            }`}
+          >
+            <ReFourXMark size={132} withTile={false} className="w-full h-full overflow-visible" />
+            {!isReduced && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+              >
+                <div
+                  className="absolute inset-y-0 -left-1/2 w-[55%] rfx-intro-gleam"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(196,241,53,0) 0%, rgba(196,241,53,0.4) 50%, rgba(244,247,244,0) 100%)',
+                  }}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Unified bold geometric grotesque "ReFourX" wordmark (exact 38px height matching boot placeholder) */}
+        {/* Unified bold geometric grotesque "ReFourX" wordmark */}
         <div
           data-testid="refourx-intro-wordmark"
           style={{ letterSpacing: '-0.03em' }}
@@ -232,12 +249,22 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
           {BRAND.name}
         </div>
 
-        {/* Ultra-thin electric lime accent line expanding cleanly from center (exact 1.5px x 80px) */}
+        {/* Signature tagline matching reference intro */}
+        <p
+          data-testid="refourx-intro-tagline"
+          className={`mt-2 h-[20px] leading-[20px] text-[13px] font-medium tracking-[0.01em] text-[#A1A8A3] whitespace-nowrap ${
+            isReduced ? '' : 'rfx-intro-tagline'
+          }`}
+        >
+          Musik tanpa batas. Bebas iklan.
+        </p>
+
+        {/* Ultra-thin electric lime accent hairline */}
         <div
           data-testid="refourx-intro-accent-line"
           aria-hidden="true"
           style={{ backgroundColor: REFOURX_ACCENT_HEX }}
-          className={`mt-[14px] h-[1.5px] w-[80px] origin-center rounded-full ${
+          className={`mt-[12px] h-[1.5px] w-[72px] origin-center rounded-full ${
             isReduced ? '' : 'rfx-intro-accent-line'
           }`}
         />

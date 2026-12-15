@@ -230,6 +230,11 @@ import {
   type LyricQuizCandidate,
 } from './features/v10/voiceBot/leoMiddleBrain';
 import {
+  cleanColloquialMusicQuery,
+  findMatchingLocalLibraryTracks,
+  recoverUnknownVoiceIntent,
+} from './features/v10/voiceBot/leoSmartRecovery';
+import {
   cancelNativeVoiceListening,
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
@@ -872,6 +877,11 @@ export default function App() {
       }
       saveUserAuthProfile(null);
       setUserProfile(null);
+      if (prevEntryChoiceRef.current === 'account') {
+        clearEntryChoice();
+        prevEntryChoiceRef.current = 'unset';
+        setEntryChoice('unset');
+      }
     }
   }, [
     authState.providers.google,
@@ -3034,19 +3044,31 @@ export default function App() {
     }
 
     const searchDeduplicatedTracks = async (query: string, maxResults = 10): Promise<Track[]> => {
-      const phonetic = correctVoiceSearchQuery(query);
-      const effectiveQuery = phonetic.corrected || query;
-      const res = await searchFullCatalog(effectiveQuery, 'all', {
-        limit: Math.max(12, maxResults * 2),
-        regionCode: preferences.regionCode,
-        language: preferences.language,
-      });
-      const deduped = buildVoiceDeduplicatedQueue(res.tracks, {
-        query: effectiveQuery,
-        maxResults,
-      });
-      if (deduped.length > 0) return deduped;
-      return filterBlockedTracks(res.tracks).slice(0, maxResults);
+      const cleanedQ = cleanColloquialMusicQuery(query) || query;
+      const phonetic = correctVoiceSearchQuery(cleanedQ);
+      const effectiveQuery = phonetic.corrected || cleanedQ;
+      const localPool = filterBlockedTracks([
+        ...recentlyPlayed,
+        ...shelves.flatMap((s) => s.tracks),
+        ...playlists.flatMap((p) => p.tracks),
+      ]);
+      try {
+        const res = await searchFullCatalog(effectiveQuery, 'all', {
+          limit: Math.max(12, maxResults * 2),
+          regionCode: preferences.regionCode,
+          language: preferences.language,
+        });
+        const deduped = buildVoiceDeduplicatedQueue(res.tracks, {
+          query: effectiveQuery,
+          maxResults,
+        });
+        if (deduped.length > 0) return deduped;
+        const safeRaw = filterBlockedTracks(res.tracks).slice(0, maxResults);
+        if (safeRaw.length > 0) return safeRaw;
+      } catch {
+        // Fall through cleanly to local library fuzzy match so offline/hiccup requests still play
+      }
+      return findMatchingLocalLibraryTracks(effectiveQuery, localPool, maxResults);
     };
 
     const runSingleVoiceIntent = async (
@@ -3980,6 +4002,59 @@ export default function App() {
           return reply.ttsText;
         }
         default: {
+          const fallbackText = (subIntent.cleanedCommand || subIntent.rawTranscript || '').trim();
+          const localLibraryPool = filterBlockedTracks([
+            ...recentlyPlayed,
+            ...shelves.flatMap((s) => s.tracks),
+            ...playlists.flatMap((p) => p.tracks),
+          ]);
+          const recovered = recoverUnknownVoiceIntent(fallbackText, {
+            language: subIntent.language,
+            libraryTracks: localLibraryPool,
+            followedArtists: leoMemoryRef.current.favoriteArtists,
+            currentTrack: player.currentTrack,
+            memory: leoMemoryRef.current,
+          });
+          if (recovered.kind === 'intent') {
+            return runSingleVoiceIntent(recovered.intent, suppressSpeak);
+          }
+          if (recovered.kind === 'play_local_track') {
+            player.setVoiceAudioDucking(false);
+            const nextMem = updateLeoEntities({
+              lastArtist: recovered.track.artist,
+              lastTrackTitle: recovered.track.title,
+            });
+            leoMemoryRef.current = nextMem;
+            setLeoMemory(nextMem);
+            void player.playTrack(recovered.track, recovered.queue);
+            return replyAndMaybeSpeak(
+              buildVoiceConfirmationText('play_song', recovered.language, {
+                found: true,
+                trackTitle: recovered.track.title,
+                trackArtist: recovered.track.artist,
+              })
+            );
+          }
+          if (recovered.kind === 'chat_fallback') {
+            const routed = await routeLeoMiddleBrain({
+              text: recovered.text,
+              lang: recovered.language,
+              history: voiceChatTurnsRef.current,
+              currentTrack: player.currentTrack,
+              memory: leoMemoryRef.current,
+              listenerName: userProfile?.name || preferences.listenerName,
+              requestedMode: leoBrainMode,
+              env: {
+                isOnline,
+                batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
+                extraDataSaver: Boolean(extraDataSaver),
+              },
+            });
+            return replyAndMaybeSpeak(routed.reply.ttsText, {
+              moodLabel: routed.reply.moodLabel,
+              category: routed.reply.category,
+            });
+          }
           return replyAndMaybeSpeak(buildVoiceConfirmationText('unknown', subIntent.language));
         }
       }
@@ -4110,15 +4185,53 @@ export default function App() {
         return;
       }
       if (ev.handledNatively) {
-        setVoiceFeedbackText(
-          ev.language === 'en-US'
-            ? `Executed natively: ${ev.commandType}`
-            : `Perintah dijalankan: ${ev.rawTranscript}`
-        );
+        const nativeMsg =
+          (ev.commandType === 'play_song' || ev.commandType === 'play_mood') && ev.query?.trim()
+            ? ev.language === 'en-US'
+              ? `Playing ${ev.query.trim()}.`
+              : `Siap, memutar ${ev.query.trim()}.`
+            : ev.language === 'en-US'
+              ? `Executed natively: ${ev.commandType}`
+              : `Perintah dijalankan: ${ev.rawTranscript}`;
+        setVoiceFeedbackText(nativeMsg);
+        if (ev.rawTranscript?.trim()) {
+          setVoiceChatTurns((prev) => {
+            const withUser = appendCurhatTurn(prev, {
+              role: 'user',
+              text: ev.rawTranscript.trim(),
+              timestamp: Date.now(),
+            });
+            const withLeo = appendCurhatTurn(withUser, {
+              role: 'assistant',
+              text: nativeMsg,
+              timestamp: Date.now(),
+            });
+            voiceChatTurnsRef.current = withLeo;
+            return withLeo;
+          });
+        }
         return;
       }
       // Online search / play_song / playlist / mood / curhat / free-chat / smart intents forwarded from native service
-      const parsed = parseVoiceIntent(ev.rawTranscript);
+      let parsed = parseVoiceIntent(ev.rawTranscript);
+      if (
+        (ev.commandType === 'play_song' || ev.commandType === 'play_mood') &&
+        ev.query?.trim() &&
+        parsed.type !== 'play_song' &&
+        parsed.type !== 'play_mood'
+      ) {
+        const cleanQ = cleanColloquialMusicQuery(ev.query);
+        parsed = {
+          type: ev.commandType === 'play_mood' ? 'play_mood' : 'play_song',
+          language: ev.language,
+          rawTranscript: ev.rawTranscript,
+          cleanedCommand: cleanQ || ev.query.trim(),
+          hadWakeWord: true,
+          query: cleanQ || ev.query.trim(),
+          moodQuery: ev.commandType === 'play_mood' ? cleanQ || ev.query.trim() : undefined,
+          isOfflineCapable: false,
+        };
+      }
       void executeVoiceIntentRef.current(parsed);
     });
 
@@ -4312,7 +4425,7 @@ export default function App() {
     : 'ReFourX Music';
   const currentTrackArtist = player.currentTrack
     ? cleanMediaDisplayArtist(player.currentTrack.artist)
-    : 'Ketuk Putar atau panggil Bot X';
+    : 'Ketuk Putar atau panggil Leo';
   const currentTrackLiked = Boolean(currentTrackId && likedIds.has(currentTrackId));
   const widgetAccentHex = activeFestival?.accentHex || '#C4F135';
   const widgetAuraRgb = player.ambientColor || '196, 241, 53';
@@ -5371,7 +5484,7 @@ export default function App() {
         </div>
       )}
 
-      {!showSplash && onboardingOpen && (
+      {!showSplash && entryView === 'app' && onboardingOpen && (
         <Suspense fallback={null}>
           <OnboardingMiniModal
             open={onboardingOpen}

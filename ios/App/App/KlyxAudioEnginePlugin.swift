@@ -134,6 +134,36 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
             return .success
         }
 
+        center.skipBackwardCommand.isEnabled = true
+        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.addTarget { [weak self] event in
+            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? 10
+            let nextPos = max(0, (self?.currentElapsedSec ?? 0) - interval)
+            self?.currentElapsedSec = nextPos
+            self?.notifyListeners("remoteCommand", data: [
+                "command": "seek",
+                "positionSec": nextPos
+            ])
+            self?.refreshNowPlayingInfo(isPlaying: self?.currentIsPlaying ?? true)
+            return .success
+        }
+
+        center.skipForwardCommand.isEnabled = true
+        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.addTarget { [weak self] event in
+            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? 10
+            let dur = self?.currentDurationSec ?? 0
+            let rawPos = (self?.currentElapsedSec ?? 0) + interval
+            let nextPos = dur > 0 ? min(dur, rawPos) : rawPos
+            self?.currentElapsedSec = nextPos
+            self?.notifyListeners("remoteCommand", data: [
+                "command": "seek",
+                "positionSec": nextPos
+            ])
+            self?.refreshNowPlayingInfo(isPlaying: self?.currentIsPlaying ?? true)
+            return .success
+        }
+
         center.changePlaybackPositionCommand.isEnabled = true
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
@@ -238,14 +268,23 @@ public class KlyxAudioEnginePlugin: CAPPlugin {
 
     private func refreshNowPlayingInfo(isPlaying: Bool) {
         currentIsPlaying = isPlaying
+        let hasLiveLyric = lockscreenLyricsEnabled && !currentActiveLyricLine.isEmpty
+        let formattedArtist: String
+        if hasLiveLyric {
+            formattedArtist = currentArtist.isEmpty
+                ? "♪ \(currentActiveLyricLine)"
+                : "♪ \(currentActiveLyricLine) • \(currentArtist)"
+        } else {
+            formattedArtist = currentArtist
+        }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: currentTitle,
-            MPMediaItemPropertyArtist: currentArtist,
+            MPMediaItemPropertyArtist: formattedArtist,
             MPMediaItemPropertyPlaybackDuration: currentDurationSec,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentElapsedSec,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? currentRate : 0.0
         ]
-        if lockscreenLyricsEnabled && !currentActiveLyricLine.isEmpty {
+        if hasLiveLyric {
             info[MPMediaItemPropertyAlbumTitle] = "♪ \(currentActiveLyricLine)"
         } else if !currentAlbum.isEmpty {
             info[MPMediaItemPropertyAlbumTitle] = currentAlbum
