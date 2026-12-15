@@ -20,6 +20,7 @@ import {
   Share2,
   Shuffle,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -174,6 +175,10 @@ import { AestheticUserVideoInspector } from './studio/AestheticUserVideoInspecto
 import { StudioAudioTrimmerBar } from './studio/StudioAudioTrimmerBar';
 import { StudioExportPanel } from './studio/StudioExportPanel';
 import { MultiSongPosterModal } from './MultiSongPosterModal';
+import {
+  suggestLeoStudioClip,
+  type LeoStudioClipSuggestion,
+} from '../features/v10/voiceBot/leoStudioHelper';
 
 /** Live bridge to the app's audio player so Studio can play, sync & record the chosen part. */
 export interface StudioPlaybackBridge {
@@ -755,6 +760,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   // Chorus clip window ("Ambil Part Enak / Reff") — supports 15s, 30s, 60s (1m)
   const [clipLength, setClipLength] = useState<15 | 30 | 60>(15);
   const [clipStartSec, setClipStartSec] = useState(0);
+  const [leoSuggestion, setLeoSuggestion] = useState<LeoStudioClipSuggestion | null>(null);
+  const [copiedLeoCaptionIdx, setCopiedLeoCaptionIdx] = useState<number | null>(null);
   const [partMode, setPartMode] = useState(false);
   const playheadRef = useRef<HTMLDivElement | null>(null);
   const previewHostRef = useRef<HTMLDivElement | null>(null);
@@ -3085,7 +3092,69 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   {segLabel}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={recordingVideo}
+                onClick={() => {
+                  triggerHaptic(6);
+                  const suggestion = suggestLeoStudioClip({
+                    trackTitle,
+                    artist: currentTrack?.artist || '',
+                    durationSec: songDuration,
+                    preferredLengthSec: clipLength === 30 ? 30 : 15,
+                    syncedLyrics,
+                    plainLyrics: lyricsText,
+                  });
+                  setLeoSuggestion(suggestion);
+                  setCopiedLeoCaptionIdx(null);
+                  setActiveSegment('chorus');
+                  setClipLength(suggestion.clipLength);
+                  setClipStartSec(suggestion.startSec);
+                  playback?.seekTo(suggestion.startSec);
+                }}
+                className="h-7 px-2.5 rounded-full text-[10.5px] font-bold border border-[#C4F135]/45 bg-[#C4F135]/15 text-[#C4F135] hover:bg-[#C4F135]/25 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-45"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Saran Leo (Momen Terbaik)</span>
+              </button>
             </div>
+
+            {leoSuggestion && (
+              <div className="rounded-lg bg-[#0D1310] border border-[#C4F135]/25 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-semibold text-[#C4F135] leading-snug">
+                    {leoSuggestion.reason}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setLeoSuggestion(null)}
+                    className="text-[10px] text-white/50 hover:text-white cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {leoSuggestion.captions.map((cap, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                          void navigator.clipboard.writeText(cap).catch(() => {});
+                        }
+                        setCopiedLeoCaptionIdx(idx);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.06] text-[10px] text-zinc-200 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="line-clamp-1">{cap}</span>
+                      <span className="shrink-0 font-mono text-[9.5px] text-[#C4F135]">
+                        {copiedLeoCaptionIdx === idx ? 'Tersalin' : 'Salin'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <button
               type="button"

@@ -11,12 +11,10 @@ import {
   saveDesktopRightDockPrefs,
   type DesktopRightDockTab,
 } from './components/DesktopRightDock';
-import { LyricsFullscreenView } from './components/LyricsFullscreenView';
 import { FloatingTopBar, type TopBarCategory } from './components/FloatingTopBar';
 import { HomeView, type SavedSessionResume } from './components/HomeView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { QueueDrawer } from './components/QueueDrawer';
-import { SearchView } from './components/SearchView';
 import { SplashIntro } from './components/SplashIntro';
 import { EntryGateScreen } from './components/EntryGateScreen';
 import { XKilatLoader } from './components/XKilatLoader';
@@ -279,9 +277,6 @@ import {
   replyToKlyxStory,
   type KlyxStoryItem,
 } from './services/social/storyStore';
-import { OnboardingMiniModal, shouldShowOnboarding } from './components/OnboardingMiniModal';
-import { WhatsNewV13Modal } from './components/WhatsNewV13Modal';
-import { SourceStatusView } from './components/SourceStatusView';
 import {
   getDemoShowcaseCatalog,
   isDemoShowcaseMode,
@@ -289,8 +284,29 @@ import {
   shouldShowWhatsNew,
 } from './utils/demoAndRelease';
 import { extractPrimaryArtistName } from './services/metadataEnricher';
+import { parseArtistDeepLinkParams } from './services/followedArtistsFeed';
+import {
+  evaluateLeoRadioDjTurn,
+  loadLeoRadioDjEnabled,
+  speakLeoRadioDjIntro,
+} from './features/v10/voiceBot/leoRadioDj';
 
-// Perceptual performance: code-split primary secondary views (modals live in AppModalRegistry)
+// Perceptual performance: code-split secondary views & heavy overlays (v13.2 startup optimization)
+const SearchView = lazy(() =>
+  import('./components/SearchView').then((m) => ({ default: m.SearchView }))
+);
+const LyricsFullscreenView = lazy(() =>
+  import('./components/LyricsFullscreenView').then((m) => ({ default: m.LyricsFullscreenView }))
+);
+const OnboardingMiniModal = lazy(() =>
+  import('./components/OnboardingMiniModal').then((m) => ({ default: m.OnboardingMiniModal }))
+);
+const WhatsNewV13Modal = lazy(() =>
+  import('./components/WhatsNewV13Modal').then((m) => ({ default: m.WhatsNewV13Modal }))
+);
+const SourceStatusView = lazy(() =>
+  import('./components/SourceStatusView').then((m) => ({ default: m.SourceStatusView }))
+);
 const ArtistProfileView = lazy(() =>
   import('./components/ArtistProfileView').then((m) => ({ default: m.ArtistProfileView }))
 );
@@ -428,12 +444,16 @@ export default function App() {
     setSettingsFocusSection,
   } = useAppNavigation();
 
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
+  const [hasVisitedSearch, setHasVisitedSearch] = useState<boolean>(false);
+
   const handleOpenArtist = useCallback(
-    (name: string) => {
+    (name: string, albumId?: string | null) => {
       const clean = extractPrimaryArtistName(name);
       if (!clean) return;
       setIslandExpanded(false);
       setSelectedArtistName(clean);
+      setSelectedAlbumId(albumId?.trim() || null);
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -455,7 +475,7 @@ export default function App() {
   const [pendingDmMomentText, setPendingDmMomentText] = useState<string | null>(null);
   const [simulateBirthdayActive, setSimulateBirthdayActive] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
-    () => !isDemoShowcaseMode() && !isSourceStatusRoute() && shouldShowOnboarding()
+    () => !isDemoShowcaseMode() && !isSourceStatusRoute() && readSafeStorage('takt_onboarding_v5_done') !== '1'
   );
   const [userProfile, setUserProfile] = useState<UserAuthProfile | null>(() => loadUserAuthProfile());
   const [safeModeActive, setSafeModeActive] = useState<boolean>(() => isSafeModeSessionActive());
@@ -1351,6 +1371,13 @@ export default function App() {
     }
 
     const params = new URLSearchParams(window.location.search);
+    const artistDeepLink = parseArtistDeepLinkParams(window.location.search);
+    if (artistDeepLink.artistName) {
+      setSelectedArtistName(extractPrimaryArtistName(artistDeepLink.artistName) || artistDeepLink.artistName);
+      setSelectedAlbumId(artistDeepLink.albumId);
+      return;
+    }
+
     const sharedVideoId = params.get('v')?.trim();
     if (sharedVideoId && /^[A-Za-z0-9_-]{11}$/.test(sharedVideoId)) {
       const deepTrack: Track = {
@@ -1682,6 +1709,9 @@ export default function App() {
     if (prevTab !== activeTab) {
       tabScrollPositionsRef.current[prevTab] = window.scrollY;
       prevTabForScrollRef.current = activeTab;
+    }
+    if (activeTab === 'search' && !hasVisitedSearch) {
+      setHasVisitedSearch(true);
     }
     if (selectedArtistName) {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -4529,18 +4559,55 @@ export default function App() {
     };
   }, []);
 
+  // ReFourX v13.2: Sync Smart Volume Leveling (-14 LUFS + Android LoudnessEnhancer) preference to player engine
+  useEffect(() => {
+    player.setSmartLevelingEnabled(preferences.smartVolumeLeveling !== false);
+  }, [player, preferences.smartVolumeLeveling]);
+
+  // ReFourX v13.2: Opt-in Leo Mode Radio DJ announcer (default OFF, 15% audio ducking)
+  const radioDjPrevTrackRef = useRef<Track | null>(null);
+  const radioDjTrackCountRef = useRef(0);
+  const radioDjLastSpokenRef = useRef(0);
+  useEffect(() => {
+    const activeTrack = player.currentTrack;
+    if (!activeTrack || !player.isPlaying) return;
+    const prev = radioDjPrevTrackRef.current;
+    if (prev?.id === activeTrack.id) return;
+    radioDjPrevTrackRef.current = activeTrack;
+    radioDjTrackCountRef.current += 1;
+
+    const djTurn = evaluateLeoRadioDjTurn({
+      enabled: loadLeoRadioDjEnabled(),
+      track: activeTrack,
+      prevTrack: prev,
+      tracksSinceLastIntro: radioDjTrackCountRef.current,
+      lastSpokenAtMs: radioDjLastSpokenRef.current,
+      listenerName: preferences.listenerName,
+      language: preferences.language === 'en' ? 'en-US' : 'id-ID',
+    });
+    if (djTurn.shouldSpeak) {
+      radioDjTrackCountRef.current = 0;
+      radioDjLastSpokenRef.current = Date.now();
+      void speakLeoRadioDjIntro(djTurn.script, preferences.language === 'en' ? 'en-US' : 'id-ID', {
+        onDuckAudio: (ducked) => player.setVoiceAudioDucking(ducked),
+      });
+    }
+  }, [player, preferences.language, preferences.listenerName]);
+
   if (sourceStatusFullPage) {
     return (
-      <SourceStatusView
-        open
-        fullPage
-        onClose={() => {
-          setSourceStatusFullPage(false);
-          if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/status') {
-            window.history.replaceState({}, '', '/');
-          }
-        }}
-      />
+      <Suspense fallback={<XKilatLoader variant="fullscreen" label="Memuat Status Sumber..." />}>
+        <SourceStatusView
+          open
+          fullPage
+          onClose={() => {
+            setSourceStatusFullPage(false);
+            if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/status') {
+              window.history.replaceState({}, '', '/');
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -4819,6 +4886,7 @@ export default function App() {
                 >
                   <ArtistProfileView
                     artistName={selectedArtistName}
+                    initialAlbumId={selectedAlbumId}
                     localCatalog={[
                       ...recentlyPlayed,
                       ...playlists.flatMap((pl) => pl.tracks),
@@ -4829,7 +4897,10 @@ export default function App() {
                     likedIds={likedIds}
                     offlineIds={offlineIds}
                     downloads={downloads}
-                    onClose={() => setSelectedArtistName(null)}
+                    onClose={() => {
+                      setSelectedArtistName(null);
+                      setSelectedAlbumId(null);
+                    }}
                     onPlayTrack={(t, list) => {
                       void player.playTrack(t, list);
                     }}
@@ -4908,64 +4979,68 @@ export default function App() {
             />
           </div>
 
-          {/* Keep SearchView mounted (hidden when inactive) so switching to/from Eksplorasi is 0ms instant */}
+          {/* Keep SearchView mounted after first visit (lazy-loaded on demand) so startup is fast & re-entry is 0ms */}
           <div
             aria-hidden={Boolean(selectedArtistName) || activeTab !== 'search'}
             className={!selectedArtistName && activeTab === 'search' ? 'block rfx-tab-enter' : 'hidden'}
           >
-            <SearchView
-              query={searchInput}
-              onQueryChange={setSearchInput}
-              filterMode={searchFilterMode}
-              onFilterModeChange={handleFilterModeChange}
-              results={searchResults}
-              isLoading={searchLoading}
-              isLoadingMore={searchLoadingMore}
-              hasMore={Boolean(searchNextPageToken)}
-              allSourcesFailed={searchAllFailed}
-              fromCache={searchFromCache}
-              isOnline={isOnline}
-              extraDataSaver={extraDataSaver}
-              audioQuality={preferences.audioQuality}
-              currentTrack={player.currentTrack}
-              isPlaying={player.isPlaying}
-              offlineIds={offlineIds}
-              likedIds={likedIds}
-              downloads={downloads}
-              searchHistory={searchHistory}
-              language={preferences.language}
-              inputRef={searchInputRef}
-              onSelectHistory={(term) => {
-                setSearchInput(term);
-                setDebouncedQuery(term);
-              }}
-              onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
-              onClearHistory={handleClearSearchHistory}
-              onLoadMore={handleLoadMoreSearch}
-              onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
-              onOpenDiagnostics={() => {
-                setSettingsFocusSection('diagnostics');
-                setSettingsOpen(true);
-              }}
-              onOpenListen={() => setListenOpen(true)}
-              onPlayTrack={player.playTrack}
-              onShufflePlay={handleShufflePlayTracks}
-              onAddToQueue={(t) => {
-                player.addToQueue(t);
-                showToast(`"${t.title}" ditambahkan ke antrean.`);
-              }}
-              onToggleLike={handleToggleLike}
-              onTogglePlayPause={player.togglePlayPause}
-              onDownloadTrack={(t) => handleDownloadTrack(t)}
-              onOpenContextMenu={setContextTrack}
-              onQuickExploreMood={handleQuickExploreMood}
-              onOpenArtist={handleOpenArtist}
-              sourceTab={activeTopCategory}
-              onSourceTabChange={setActiveTopCategory}
-              lyricMode={searchLyricMode}
-              onLyricModeChange={setSearchLyricMode}
-              lyricSearchNonce={lyricSubmitNonce}
-            />
+            {(hasVisitedSearch || activeTab === 'search') && (
+              <Suspense fallback={<XKilatLoader variant="inline" label="Memuat Eksplorasi..." />}>
+                <SearchView
+                  query={searchInput}
+                  onQueryChange={setSearchInput}
+                  filterMode={searchFilterMode}
+                  onFilterModeChange={handleFilterModeChange}
+                  results={searchResults}
+                  isLoading={searchLoading}
+                  isLoadingMore={searchLoadingMore}
+                  hasMore={Boolean(searchNextPageToken)}
+                  allSourcesFailed={searchAllFailed}
+                  fromCache={searchFromCache}
+                  isOnline={isOnline}
+                  extraDataSaver={extraDataSaver}
+                  audioQuality={preferences.audioQuality}
+                  currentTrack={player.currentTrack}
+                  isPlaying={player.isPlaying}
+                  offlineIds={offlineIds}
+                  likedIds={likedIds}
+                  downloads={downloads}
+                  searchHistory={searchHistory}
+                  language={preferences.language}
+                  inputRef={searchInputRef}
+                  onSelectHistory={(term) => {
+                    setSearchInput(term);
+                    setDebouncedQuery(term);
+                  }}
+                  onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
+                  onClearHistory={handleClearSearchHistory}
+                  onLoadMore={handleLoadMoreSearch}
+                  onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
+                  onOpenDiagnostics={() => {
+                    setSettingsFocusSection('diagnostics');
+                    setSettingsOpen(true);
+                  }}
+                  onOpenListen={() => setListenOpen(true)}
+                  onPlayTrack={player.playTrack}
+                  onShufflePlay={handleShufflePlayTracks}
+                  onAddToQueue={(t) => {
+                    player.addToQueue(t);
+                    showToast(`"${t.title}" ditambahkan ke antrean.`);
+                  }}
+                  onToggleLike={handleToggleLike}
+                  onTogglePlayPause={player.togglePlayPause}
+                  onDownloadTrack={(t) => handleDownloadTrack(t)}
+                  onOpenContextMenu={setContextTrack}
+                  onQuickExploreMood={handleQuickExploreMood}
+                  onOpenArtist={handleOpenArtist}
+                  sourceTab={activeTopCategory}
+                  onSourceTabChange={setActiveTopCategory}
+                  lyricMode={searchLyricMode}
+                  onLyricModeChange={setSearchLyricMode}
+                  lyricSearchNonce={lyricSubmitNonce}
+                />
+              </Suspense>
+            )}
           </div>
 
           {!selectedArtistName && activeTab === 'playlists' && (
@@ -5171,26 +5246,28 @@ export default function App() {
       {/* Direct Fullscreen Lyrics triggered from Desktop Right Dock */}
       <AnimatePresence>
         {dockLyricsFullscreenOpen && (
-          <LyricsFullscreenView
-            open={dockLyricsFullscreenOpen}
-            player={player}
-            batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive || extraDataSaver)}
-            isOfflineSaved={Boolean(player.currentTrack && offlineIds.has(player.currentTrack.id))}
-            onDownloadTrack={(t) => handleDownloadTrack(t)}
-            onClose={() => setDockLyricsFullscreenOpen(false)}
-            onCreateLyricCard={(lines) => {
-              setDockLyricsFullscreenOpen(false);
-              setStudioCustomLyrics(lines && lines.length > 0 ? lines : null);
-              setStudioOpen(true);
-            }}
-            onShareMomentToDm={(moment) => {
-              setDockLyricsFullscreenOpen(false);
-              setPendingDmMomentText(
-                `Momen "${moment.note}" di ${moment.title} — ${moment.artist}`
-              );
-              setActiveTab('social');
-            }}
-          />
+          <Suspense fallback={null}>
+            <LyricsFullscreenView
+              open={dockLyricsFullscreenOpen}
+              player={player}
+              batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive || extraDataSaver)}
+              isOfflineSaved={Boolean(player.currentTrack && offlineIds.has(player.currentTrack.id))}
+              onDownloadTrack={(t) => handleDownloadTrack(t)}
+              onClose={() => setDockLyricsFullscreenOpen(false)}
+              onCreateLyricCard={(lines) => {
+                setDockLyricsFullscreenOpen(false);
+                setStudioCustomLyrics(lines && lines.length > 0 ? lines : null);
+                setStudioOpen(true);
+              }}
+              onShareMomentToDm={(moment) => {
+                setDockLyricsFullscreenOpen(false);
+                setPendingDmMomentText(
+                  `Momen "${moment.note}" di ${moment.title} — ${moment.artist}`
+                );
+                setActiveTab('social');
+              }}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -5295,21 +5372,29 @@ export default function App() {
       )}
 
       {!showSplash && onboardingOpen && (
-        <OnboardingMiniModal
-          open={onboardingOpen}
-          onDismiss={() => setOnboardingOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <OnboardingMiniModal
+            open={onboardingOpen}
+            onDismiss={() => setOnboardingOpen(false)}
+          />
+        </Suspense>
       )}
 
       {!showSplash && !onboardingOpen && !demoShowcaseMode && entryView === 'app' && whatsNewOpen && (
-        <WhatsNewV13Modal
-          open={whatsNewOpen}
-          onClose={() => setWhatsNewOpen(false)}
-          onOpenSourceStatus={() => setSourceStatusOpen(true)}
-        />
+        <Suspense fallback={null}>
+          <WhatsNewV13Modal
+            open={whatsNewOpen}
+            onClose={() => setWhatsNewOpen(false)}
+            onOpenSourceStatus={() => setSourceStatusOpen(true)}
+          />
+        </Suspense>
       )}
 
-      <SourceStatusView open={sourceStatusOpen} onClose={() => setSourceStatusOpen(false)} />
+      {sourceStatusOpen && (
+        <Suspense fallback={null}>
+          <SourceStatusView open={sourceStatusOpen} onClose={() => setSourceStatusOpen(false)} />
+        </Suspense>
+      )}
 
       {demoShowcaseMode && !demoBannerDismissed && entryView === 'app' && (
         <div

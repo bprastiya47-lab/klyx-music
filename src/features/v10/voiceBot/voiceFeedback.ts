@@ -13,6 +13,7 @@ import {
 } from './nativeVoiceBridge';
 import {
   loadLeoVoiceGender,
+  prepareNaturalTtsText,
   resolveLeoVoicePitch,
   selectPreferredLeoVoice,
   type LeoVoiceGender,
@@ -103,8 +104,8 @@ export function resolveEffectiveVoiceFeedbackProfile(
       effectiveMode: 'night',
       isNightQuietHours: night,
       concise: true,
-      volume: 0.42,
-      rate: 0.94,
+      volume: 0.46,
+      rate: 0.99,
       pitch: 0.98,
     };
   }
@@ -114,9 +115,9 @@ export function resolveEffectiveVoiceFeedbackProfile(
       effectiveMode: 'concise',
       isNightQuietHours: night,
       concise: true,
-      volume: 0.85,
-      rate: 1.08,
-      pitch: 1.0,
+      volume: 0.88,
+      rate: 1.12,
+      pitch: 1.02,
     };
   }
   return {
@@ -125,8 +126,8 @@ export function resolveEffectiveVoiceFeedbackProfile(
     isNightQuietHours: night,
     concise: false,
     volume: 1.0,
-    rate: 1.04,
-    pitch: 1.0,
+    rate: 1.08,
+    pitch: 1.01,
   };
 }
 
@@ -578,8 +579,9 @@ export async function speakVoiceFeedback(
 ): Promise<void> {
   const profile = resolveEffectiveVoiceFeedbackProfile(hooks.mode, hooks.now);
   const voiceGender = hooks.voiceGender ?? loadLeoVoiceGender();
-  const spokenText =
+  const baseText =
     profile.concise && !hooks.preserveFullText ? toConciseVoiceReply(text) : text.trim();
+  const spokenText = prepareNaturalTtsText(baseText, lang);
 
   if (!spokenText) {
     hooks.onEnd?.();

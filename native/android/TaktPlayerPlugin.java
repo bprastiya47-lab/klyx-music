@@ -1683,6 +1683,89 @@ public class TaktPlayerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setSmartLoudness(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        boolean applied = svc != null && svc.setSmartLoudnessEnabled(enabled);
+        JSObject out = new JSObject();
+        out.put("ok", applied);
+        out.put("enabled", enabled);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void setSleepTimer(PluginCall call) {
+        long durationMs = call.getLong("durationMs", 0L);
+        boolean fadeOut = Boolean.TRUE.equals(call.getBoolean("fadeOut", true));
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc != null) {
+            svc.setNativeSleepTimer(durationMs, fadeOut);
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc != null);
+        out.put("durationMs", Math.max(0L, durationMs));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void cancelSleepTimer(PluginCall call) {
+        TaktPlaybackService svc = TaktPlaybackService.instance;
+        if (svc != null) {
+            svc.cancelNativeSleepTimer();
+        }
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void preloadNextGapless(PluginCall call) {
+        JSObject itemObj = call.getObject("item");
+        if (itemObj == null) {
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+            return;
+        }
+        try {
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            if (svc != null) {
+                MediaItem item = buildSingleMediaItem(itemObj, 0, new JSArray());
+                if (item != null) {
+                    Uri resolved = item.localConfiguration != null ? item.localConfiguration.uri : null;
+                    svc.preloadNextGaplessItem(item, resolved);
+                }
+            }
+            JSObject out = new JSObject();
+            out.put("ok", svc != null);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "preloadNextGapless failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void notifyIntroComplete(PluginCall call) {
+        try {
+            Activity act = getActivity();
+            if (act instanceof MainActivity) {
+                ((MainActivity) act).notifyWebIntroComplete();
+            }
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "notifyIntroComplete failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
     public void enterPipMode(PluginCall call) {
         try {
             Activity act = getActivity();
@@ -1891,7 +1974,7 @@ public class TaktPlayerPlugin extends Plugin {
         Double requestedRate = call.getDouble("rate");
         final float speechRate = requestedRate != null
             ? (float) Math.max(0.75d, Math.min(1.35d, requestedRate))
-            : 1.02f;
+            : 1.07f;
         final String effectiveGender = (requestedGender != null && !requestedGender.trim().isEmpty())
             ? ReFourXVoiceService.normalizeVoiceGender(requestedGender)
             : ReFourXVoiceService.getVoiceGenderPreference(getContext());

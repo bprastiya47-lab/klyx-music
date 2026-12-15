@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Brain, Cpu, Download, RotateCcw, Sparkles, Trash2, Volume2 } from 'lucide-react';
+import { Brain, Cpu, Download, Radio, RotateCcw, Sparkles, Trash2, Volume2 } from 'lucide-react';
 import {
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
@@ -24,6 +24,7 @@ import {
   saveLeoVoiceGender,
   type LeoVoiceGender,
 } from './leoVoiceProfile';
+import { loadLeoRadioDjEnabled, saveLeoRadioDjEnabled } from './leoRadioDj';
 import { setNativeAndroidVoiceGender } from './nativeVoiceBridge';
 import { speakVoiceFeedback } from './voiceFeedback';
 
@@ -39,9 +40,9 @@ const PERSONA_OPTIONS: Array<{ id: LeoPersonaStyle; label: string; hint: string 
 ];
 
 const VOICE_GENDER_OPTIONS: Array<{ id: LeoVoiceGender; label: string; hint: string }> = [
-  { id: 'male', label: 'Pria · Leo', hint: 'Suara laki-laki natural (Default)' },
-  { id: 'female', label: 'Wanita', hint: 'Suara perempuan lembut' },
-  { id: 'system', label: 'Sistem', hint: 'Ikuti bawaan perangkat' },
+  { id: 'male', label: 'Pria Enteng', hint: 'Ringan, santai & jernih (Default)' },
+  { id: 'female', label: 'Wanita', hint: 'Lembut & natural' },
+  { id: 'system', label: 'Bawaan Perangkat', hint: 'Ikuti suara asli HP/OS' },
 ];
 
 export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
@@ -53,6 +54,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
   const [memory, setMemory] = useState<LeoMemoryState>(() => loadLeoMemory());
   const [voiceGender, setVoiceGender] = useState<LeoVoiceGender>(() => loadLeoVoiceGender());
   const [testingVoice, setTestingVoice] = useState(false);
+  const [radioDjEnabled, setRadioDjEnabled] = useState<boolean>(() => loadLeoRadioDjEnabled());
 
   useEffect(() => {
     return subscribeLeoLocalModelState(setModelState);
@@ -97,6 +99,16 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
     } finally {
       setTestingVoice(false);
     }
+  };
+
+  const handleToggleRadioDj = () => {
+    const next = saveLeoRadioDjEnabled(!radioDjEnabled);
+    setRadioDjEnabled(next);
+    onNotify?.(
+      next
+        ? 'Mode Radio DJ Leo aktif — Leo akan menyapa singkat setiap 3–4 lagu atau saat suasana berubah.'
+        : 'Mode Radio DJ Leo dimatikan.'
+    );
   };
 
   const handleResetMemory = () => {
@@ -185,9 +197,12 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
             className="h-7 px-2.5 rounded-lg text-[10.5px] font-semibold bg-white/10 text-zinc-200 hover:bg-white/15 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Volume2 className="w-3 h-3 text-[var(--takt-accent)]" />
-            <span>{testingVoice ? 'Berbicara...' : 'Tes Suara'}</span>
+            <span>{testingVoice ? 'Berbicara...' : 'Tes Suara Leo'}</span>
           </button>
         </div>
+        <p className="text-[10px] text-zinc-400 leading-relaxed">
+          Memprioritaskan suara Neural/Natural berkualitas tinggi dengan tempo santai dan pitch ringan agar tetap jernih &amp; bebas kesan robotik.
+        </p>
         <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Pilihan suara Leo">
           {VOICE_GENDER_OPTIONS.map((opt) => {
             const active = voiceGender === opt.id;
@@ -208,6 +223,37 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Mode Radio DJ Leo (Opt-in, Default OFF) */}
+      <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+            <span>Mode Radio DJ Leo</span>
+          </p>
+          <p className="text-[10.5px] text-zinc-400 leading-relaxed">
+            Opsional (default mati). Setiap 3–4 lagu atau saat suasana berubah, Leo menyisipkan narasi singkat 1 kalimat dengan audio ducking 15%.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={radioDjEnabled}
+          aria-label="Aktifkan Mode Radio DJ Leo"
+          onClick={handleToggleRadioDj}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+            radioDjEnabled
+              ? 'bg-[var(--takt-accent)] border-[var(--takt-accent)]'
+              : 'bg-white/10 border-white/15'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+              radioDjEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+            }`}
+          />
+        </button>
       </div>
 
       {/* Local Memory Status */}

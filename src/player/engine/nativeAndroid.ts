@@ -77,6 +77,10 @@ interface TaktPlayerCapacitorPlugin {
     millibels: number;
     deferred?: boolean;
   }>;
+  setSmartLoudness?(opts: { enabled: boolean }): Promise<{ ok?: boolean; enabled?: boolean }>;
+  setSleepTimer?(opts: { durationMs: number; fadeOut?: boolean }): Promise<{ ok?: boolean; durationMs?: number }>;
+  cancelSleepTimer?(): Promise<{ ok?: boolean }>;
+  preloadNextGapless?(opts: { item: QueueItem }): Promise<{ ok?: boolean }>;
   getBoostSupport?(): Promise<{
     supported: boolean;
     maxPercent: number;
@@ -200,6 +204,10 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     setVolume: (opts) => invoke('setVolume', opts),
     setEq: (opts) => invoke('setEq', opts),
     setBoostPercent: (opts) => invoke('setBoostPercent', opts),
+    setSmartLoudness: (opts) => invoke('setSmartLoudness', opts),
+    setSleepTimer: (opts) => invoke('setSleepTimer', opts),
+    cancelSleepTimer: () => invoke('cancelSleepTimer'),
+    preloadNextGapless: (opts) => invoke('preloadNextGapless', opts as unknown as Record<string, unknown>),
     getBoostSupport: () => invoke('getBoostSupport'),
     setForegroundActive: (opts) => invoke('setForegroundActive', opts),
     setUsbDacBitPerfect: (opts) => invoke('setUsbDacBitPerfect', opts),
@@ -798,6 +806,22 @@ export class NativeAndroidPlayerEngine implements PlayerEngine {
 
   setForegroundActive(active: boolean): void {
     void this.plugin.setForegroundActive?.({ active });
+  }
+
+  setSmartLoudness(enabled: boolean): void {
+    void this.plugin.setSmartLoudness?.({ enabled });
+  }
+
+  setSleepTimer(durationMs: number, fadeOut = true): void {
+    void this.plugin.setSleepTimer?.({ durationMs: Math.max(0, Math.round(durationMs)), fadeOut });
+  }
+
+  cancelSleepTimer(): void {
+    void this.plugin.cancelSleepTimer?.();
+  }
+
+  preloadNextGapless(item: QueueItem): void {
+    void this.plugin.preloadNextGapless?.({ item });
   }
 
   snapshot(): EngineSnapshot {

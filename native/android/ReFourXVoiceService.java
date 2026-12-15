@@ -80,26 +80,32 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
     private static final long ACTIVE_WINDOW_TIMEOUT_MS = 14_000L;
     private static final long STANDBY_WAKELOCK_RENEW_MS = 10L * 60L * 1000L;
+    private static final long STANDBY_WAKELOCK_RENEW_INTERVAL_MS = 4L * 60L * 1000L;
     private static final long STANDBY_POST_CAPTURE_COOLDOWN_MS = 450L;
+    private static final long STANDBY_ACTIVE_BREATHER_MS = 650L;
+    private static final long STANDBY_VAD_HANDOVER_DELAY_MS = 120L;
+    private static final long STANDBY_RECOGNIZER_WATCHDOG_MS = 18_000L;
+    private static final long PARTIAL_WAKE_SETTLE_MS = 520L;
     private static final long STANDBY_FALLBACK_POLL_MS = 5_500L;
     private static final long MAX_BACKOFF_MS = 12_000L;
     private static final long CALL_PAUSE_RETRY_MS = 5_000L;
     private static final int LOW_BATTERY_PAUSE_THRESHOLD_PCT = 15;
     private static final int MAX_CONSECUTIVE_NO_MATCH = 3;
-    private static final long STANDBY_NO_MATCH_COOLDOWN_MS = 30_000L;
+    private static final long STANDBY_NO_MATCH_COOLDOWN_MS = 1_500L;
 
     // Privacy invariant: voice command audio buffers are strictly transient in RAM and NEVER persisted to disk
     private static final boolean ALLOW_PERMANENT_AUDIO_DISK_SAVE = false;
-    private static final float NIGHT_QUIET_TTS_VOLUME = 0.45f;
-    private static final float NIGHT_QUIET_TTS_RATE = 0.94f;
+    private static final float NIGHT_QUIET_TTS_VOLUME = 0.46f;
+    private static final float NIGHT_QUIET_TTS_RATE = 0.98f;
+    private static final float NORMAL_TTS_RATE = 1.07f;
     private static final int VAD_SAMPLE_RATE_HZ = 16_000;
     private static final int VAD_FRAME_SAMPLES = 320; // 20ms frame at 16kHz
     private static final double VAD_MIN_VOICE_RMS = 420.0;
     private static final double VAD_NOISE_MULTIPLIER = 1.65;
     private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES = 3; // ~60ms crisp voice onset
-    private static final double VAD_MIN_VOICE_RMS_PLAYING_SPEAKER = 1_250.0;
-    private static final double VAD_NOISE_MULTIPLIER_PLAYING_SPEAKER = 2.65;
-    private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES_PLAYING = 5; // ~100ms deliberate call over speaker music
+    private static final double VAD_MIN_VOICE_RMS_PLAYING_SPEAKER = 620.0;
+    private static final double VAD_NOISE_MULTIPLIER_PLAYING_SPEAKER = 1.75;
+    private static final int VAD_TRIGGER_CONSECUTIVE_FRAMES_PLAYING = 4; // ~80ms deliberate call over speaker music
     private static final long STANDBY_PROBE_FOCUS_GRACE_MS = 1_200L;
 
     private static final String[] WAKE_GREETINGS_ID = new String[]{
@@ -115,12 +121,16 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         "Hello! Leo here — what are we vibing to today?"
     };
 
-    // Matches primary wake-word "Leo" (plus phonetic variants & secondary "Halo X" compatibility alias)
+    // Matches primary wake-word "Leo" (plus Indonesian/English STT phonetic variants & secondary "Halo X" alias)
     private static final Pattern WAKE_PREFIX_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|iks|ix|axe)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:leo|lio|lewo|leyo)\\s*[,:]\\s*|(?:leo|lio|lewo|leyo)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|bikinin|fokus|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|radio)\\b))"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|liyo|liu|lelo|rio|neo|theo|deo|(?:x|eks)|ex|exs|iks|ix|axe)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|heylio|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b|(?:leo|lio|lewo|leyo|liyo)\\s*[,:]\\s*|(?:leo|lio|lewo|leyo|liyo)\\s+(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|volume|mute|bisukan|favorit|suka|like|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|bikinin|fokus|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|curhat|jokes?|radio)\\b))"
     );
     private static final Pattern STANDALONE_WAKE_PATTERN = Pattern.compile(
-        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|(?:x|eks)|ex|exs|iks|ix|axe)|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:leo|lio|lewo|leyo))\\s*[!.,?]*$"
+        "(?i)^\\s*(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|liyo|liu|lelo|rio|neo|theo|deo|(?:x|eks)|ex|exs|iks|ix|axe)|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|heylio|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)|(?:leo|lio|lewo|leyo|liyo))\\s*[!.,?]*$"
+    );
+    // Unanchored wake-word detector so "Hello Leo" / "Halo Leo" STILL fires even if song lyrics or noise precede it
+    private static final Pattern WAKE_ANYWHERE_PATTERN = Pattern.compile(
+        "(?i)(?:^|\\b)(?:(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)\\s*[,:]?\\s*(?:leo|lio|lewo|leyo|liyo|liu|lelo|rio|neo|theo|deo|(?:x|eks)|ex|exs|iks|ix|axe)\\b|(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|heylio|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)\\b)"
     );
     private static final Pattern EN_HINT_PATTERN = Pattern.compile(
         "(?i)\\b(hello|hey|hi|next|skip|previous|prev|back|restart|repeat|pause|stop|play|resume|volume|louder|quieter|mute|like|favorite|block|what|who|song|playing|search|find|titled|playlist|joke|bored|morning|advice)\\b"
@@ -163,8 +173,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     private int wakeGreetingCounter = 0;
     private int activeRetryCount = 0;
     private int consecutiveStandbyNoMatch = 0;
+    private volatile boolean deepIdleVadRequested = false;
     private volatile boolean batteryOrPowerSavePaused = false;
     private boolean batteryReceiverRegistered = false;
+    private boolean screenReceiverRegistered = false;
+    private String pendingPartialWakeText = null;
+    private String pendingPartialWakeLang = null;
     private Object ttsAudioFocusRequest;
     private boolean ttsAudioFocusHeld = false;
     private final AudioManager.OnAudioFocusChangeListener ttsFocusChangeListener = focusChange -> {};
@@ -176,6 +190,35 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
     };
 
+    private final BroadcastReceiver screenStateReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null || isDestroyed || !standbyEnabled) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                mainHandler.post(() -> {
+                    if (isDestroyed || !standbyEnabled) return;
+                    acquireStandbyWakeLock();
+                    if (!activeCommandMode && !recognizerBusy && !vadRunning) {
+                        scheduleStandbyMonitoring(350L);
+                    }
+                });
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                mainHandler.post(() -> {
+                    if (isDestroyed || !standbyEnabled) return;
+                    acquireStandbyWakeLock();
+                    deepIdleVadRequested = false;
+                    consecutiveStandbyNoMatch = 0;
+                    if (!activeCommandMode && vadRunning) {
+                        stopSilentVadLoop();
+                        scheduleStandbyMonitoring(STANDBY_VAD_HANDOVER_DELAY_MS);
+                    } else if (!activeCommandMode && !recognizerBusy) {
+                        scheduleStandbyMonitoring(250L);
+                    }
+                });
+            }
+        }
+    };
+
     private final Runnable restartRecognizerTask = this::startRecognitionCycle;
     private final Runnable startStandbyMonitorTask = this::beginStandbyMonitoring;
     private final Runnable activeTimeoutTask = () -> {
@@ -184,15 +227,59 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             exitActiveCommandMode(false);
         }
     };
+    private final Runnable recognizerWatchdogTask = () -> {
+        if (isDestroyed || !standbyEnabled || activeCommandMode) return;
+        if (recognizerBusy) {
+            Log.w(TAG, "Standby SpeechRecognizer stalled silently; recreating and resuming");
+            destroySpeechRecognizer();
+            acquireStandbyWakeLock();
+            scheduleStandbyMonitoring(250L);
+        }
+    };
+    private final Runnable wakeLockRenewTask = new Runnable() {
+        @Override
+        public void run() {
+            if (isDestroyed || !standbyEnabled || batteryOrPowerSavePaused) return;
+            acquireStandbyWakeLock();
+            mainHandler.postDelayed(this, STANDBY_WAKELOCK_RENEW_INTERVAL_MS);
+        }
+    };
+    private final Runnable pendingPartialWakeTask = () -> {
+        if (isDestroyed || !standbyEnabled || activeCommandMode) return;
+        String wakeText = pendingPartialWakeText;
+        String wakeLang = pendingPartialWakeLang;
+        pendingPartialWakeText = null;
+        pendingPartialWakeLang = null;
+        if (wakeText != null && !wakeText.isEmpty()) {
+            long now = System.currentTimeMillis();
+            if ((now - lastWakeProcessedMs) > 1_500L) {
+                lastWakeProcessedMs = now;
+                Log.i(TAG, "Confirmed settled partial wake word: " + wakeText);
+                enterActiveCommandMode(true, wakeText, wakeLang);
+            }
+        }
+    };
 
     public static void setAppForeground(boolean foreground) {
         appInForeground = foreground;
         ReFourXVoiceService svc = activeService;
-        if (svc != null && foreground && !svc.isDestroyed && svc.standbyEnabled && !svc.activeCommandMode) {
+        if (svc != null && !svc.isDestroyed && svc.standbyEnabled && !svc.activeCommandMode) {
             svc.mainHandler.post(() -> {
-                if (!svc.isDestroyed && svc.standbyEnabled && !svc.activeCommandMode && svc.vadRunning) {
-                    svc.stopSilentVadLoop();
-                    svc.scheduleStandbyMonitoring(120L);
+                if (svc.isDestroyed || !svc.standbyEnabled || svc.activeCommandMode) return;
+                if (foreground) {
+                    svc.deepIdleVadRequested = false;
+                    svc.consecutiveStandbyNoMatch = 0;
+                    if (svc.vadRunning) {
+                        svc.stopSilentVadLoop();
+                        svc.scheduleStandbyMonitoring(STANDBY_VAD_HANDOVER_DELAY_MS);
+                    } else if (!svc.recognizerBusy) {
+                        svc.scheduleStandbyMonitoring(250L);
+                    }
+                } else {
+                    svc.acquireStandbyWakeLock();
+                    if (!svc.recognizerBusy && !svc.vadRunning) {
+                        svc.scheduleStandbyMonitoring(300L);
+                    }
                 }
             });
         }
@@ -248,8 +335,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     }
 
     /**
-     * Selects a natural male (default for Leo), female, or system TTS Voice on Android API 21+
-     * and applies calibrated pitch fallback if the installed speech pack only provides one gender.
+     * Selects a high-quality Neural/Natural male (default for Leo), female, or system TTS Voice
+     * on Android API 21+, skipping uninstalled packs and using light non-robotic pitch calibration.
      */
     public static void applyLeoTtsVoice(TextToSpeech engine, Locale loc, @Nullable String genderPref) {
         if (engine == null) return;
@@ -276,9 +363,14 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     String countryCode = loc.getCountry().toLowerCase(Locale.ROOT);
                     Voice bestVoice = null;
                     int bestScore = Integer.MIN_VALUE;
+                    boolean bestMatchedGender = false;
 
                     for (Voice v : voices) {
                         if (v == null || v.getLocale() == null) continue;
+                        Set<String> features = v.getFeatures();
+                        if (features != null && features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) {
+                            continue;
+                        }
                         String vLang = v.getLocale().getLanguage().toLowerCase(Locale.ROOT);
                         if (!vLang.equals(langCode)) continue;
 
@@ -287,12 +379,24 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                         if (v.getLocale().getCountry().toLowerCase(Locale.ROOT).equals(countryCode)) {
                             score += 12;
                         }
+
+                        // Strongly reward high-quality & Neural/WaveNet voices for natural human intonation
+                        int quality = v.getQuality();
+                        if (quality >= Voice.QUALITY_VERY_HIGH) {
+                            score += 35;
+                        } else if (quality >= Voice.QUALITY_HIGH) {
+                            score += 20;
+                        }
+                        if (name.contains("neural") || name.contains("wavenet") || name.contains("natural")
+                            || name.contains("-network")) {
+                            score += 18;
+                        }
                         if (!v.isNetworkConnectionRequired()) {
-                            score += 8;
+                            score += 10;
                         }
 
-                        boolean isMaleHint = name.contains("id-id-x-ide")
-                            || name.contains("id-id-x-dfz")
+                        boolean isMaleHint = name.contains("id-id-x-dfz")
+                            || name.contains("id-id-x-ide")
                             || name.contains("en-us-x-iom")
                             || name.contains("en-us-x-iol")
                             || name.contains("en-us-x-iob")
@@ -326,15 +430,18 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                             || name.contains("aria")
                             || name.contains("jenny");
 
+                        boolean matchesTarget = false;
                         if (wantMale) {
                             if (isMaleHint && !isFemaleHint) {
                                 score += 60;
+                                matchesTarget = true;
                             } else if (isFemaleHint) {
                                 score -= 40;
                             }
                         } else {
                             if (isFemaleHint) {
                                 score += 60;
+                                matchesTarget = true;
                             } else if (isMaleHint) {
                                 score -= 40;
                             }
@@ -343,12 +450,13 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                         if (score > bestScore) {
                             bestScore = score;
                             bestVoice = v;
+                            bestMatchedGender = matchesTarget;
                         }
                     }
 
-                    if (bestVoice != null && bestScore >= 40) {
+                    if (bestVoice != null && bestScore >= 20) {
                         engine.setVoice(bestVoice);
-                        matchedTargetVoice = true;
+                        matchedTargetVoice = bestMatchedGender;
                     }
                 }
             } catch (Throwable t) {
@@ -358,12 +466,27 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
 
         try {
             if (wantMale) {
-                // Natural warm male pitch when male voice pack is present; deeper masculine fallback if female-only pack
-                engine.setPitch(matchedTargetVoice ? 0.95f : 0.78f);
+                // Light, relaxed male calibration (never drops below 0.94 to avoid robotic/metallic distortion)
+                engine.setPitch(matchedTargetVoice ? 1.01f : 0.94f);
             } else {
-                engine.setPitch(matchedTargetVoice ? 1.04f : 1.12f);
+                engine.setPitch(matchedTargetVoice ? 1.03f : 1.06f);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static String prepareNativeNaturalTtsText(String rawText, String lang) {
+        if (rawText == null) return "";
+        boolean isEn = "en-US".equalsIgnoreCase(lang);
+        String cleaned = rawText
+            .replaceAll("[*_`~#]+", "")
+            .replaceAll("\\s*[·•|—–]\\s*", ", ")
+            .replaceAll("\\bEQ\\b", "equalizer")
+            .replaceAll("\\bBPM\\b", "B P M")
+            .replaceAll("(\\d+(?:[.,]\\d+)?)\\s*%", isEn ? "$1 percent" : "$1 persen")
+            .replaceAll("\\s*&\\s*", isEn ? " and " : " dan ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        return cleaned;
     }
 
     public static boolean isStandbyPreferenceEnabled(Context context) {
@@ -545,6 +668,20 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             Log.w(TAG, "Failed registering battery/power-save receiver", t);
         }
 
+        try {
+            IntentFilter screenFilter = new IntentFilter();
+            screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+            screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenStateReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenStateReceiver, screenFilter);
+            }
+            screenReceiverRegistered = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed registering screen state receiver", t);
+        }
+
         ensureNotificationChannel();
         initTextToSpeech();
         initSpeechRecognizer();
@@ -559,6 +696,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             standbyRunning = false;
             activeListening = false;
             activeRetryCount = 0;
+            mainHandler.removeCallbacks(wakeLockRenewTask);
             saveStandbyPreference(this, false, null);
             exitActiveCommandMode(false);
             releaseStandbyWakeLock();
@@ -617,11 +755,15 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         // Default / ACTION_START_STANDBY
         standbyEnabled = true;
         standbyRunning = true;
+        deepIdleVadRequested = false;
+        consecutiveStandbyNoMatch = 0;
         saveStandbyPreference(this, true, preferredLanguage);
         acquireStandbyWakeLock();
+        mainHandler.removeCallbacks(wakeLockRenewTask);
+        mainHandler.postDelayed(wakeLockRenewTask, STANDBY_WAKELOCK_RENEW_INTERVAL_MS);
         startAsMicrophoneForeground("Siaga senyap · Ucapkan \"Halo Leo\" kapan saja");
         TaktPlayerPlugin.dispatchNativeVoiceStatus(true, false, getDetectedAudioRoute(this), "standby");
-        scheduleStandbyMonitoring(300L);
+        scheduleStandbyMonitoring(250L);
         return START_STICKY;
     }
 
@@ -781,6 +923,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         mainHandler.removeCallbacks(restartRecognizerTask);
         mainHandler.removeCallbacks(startStandbyMonitorTask);
         mainHandler.removeCallbacks(activeTimeoutTask);
+        mainHandler.removeCallbacks(recognizerWatchdogTask);
+        mainHandler.removeCallbacks(pendingPartialWakeTask);
+        pendingPartialWakeText = null;
+        pendingPartialWakeLang = null;
         stopSilentVadLoop();
         recognizerBusy = false;
         if (standbyProbeActive) {
@@ -798,7 +944,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         mainHandler.removeCallbacks(startStandbyMonitorTask);
         mainHandler.removeCallbacks(restartRecognizerTask);
         if (isDestroyed || !standbyEnabled || activeCommandMode) return;
-        mainHandler.postDelayed(startStandbyMonitorTask, Math.max(250L, delayMs));
+        mainHandler.postDelayed(startStandbyMonitorTask, Math.max(120L, delayMs));
     }
 
     private boolean isScreenInteractive() {
@@ -882,12 +1028,20 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     }
 
     private boolean shouldUseDirectForegroundStandby() {
-        // While music is actively playing, route standby through silent AudioRecord VAD
-        // so Android SpeechRecognizer never interrupts playback on ambient sound.
-        if (TaktPlaybackService.isPlayingAudio()) {
-            return false;
-        }
         return appInForeground && isScreenInteractive();
+    }
+
+    /**
+     * Direct SpeechRecognizer standby avoids the ~500ms AudioRecord -> SpeechRecognizer handover clip
+     * so "Hello Leo" / "Halo Leo" triggers on the very first try in foreground, background, and
+     * screen-off music playback (TaktPlaybackService ignores our passive standby audio-focus probe).
+     * Low-power silent AudioRecord VAD is used only when screen is off, music is paused, and room is quiet.
+     */
+    private boolean shouldUseDirectStandbyNow() {
+        if (shouldUseDirectForegroundStandby()) return true;
+        if (isScreenInteractive()) return true;
+        if (TaktPlaybackService.isPlayingAudio()) return true;
+        return !deepIdleVadRequested;
     }
 
     private void beginStandbyMonitoring() {
@@ -910,11 +1064,11 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
         acquireStandbyWakeLock();
-        if (shouldUseDirectForegroundStandby()) {
-            // Direct continuous SpeechRecognizer standby while ReFourX is visible & screen is on (zero VAD handover clip)
+        if (shouldUseDirectStandbyNow()) {
+            // Direct continuous SpeechRecognizer standby (zero VAD handover clip)
             startRecognitionCycle();
         } else {
-            // Silent AudioRecord VAD while screen is off / background to save battery & suppress OS chimes
+            // Ultra-low-power silent AudioRecord VAD during quiet screen-off idle when music is paused
             startSilentVadLoop();
         }
     }
@@ -1021,9 +1175,11 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         short[] frame = new short[VAD_FRAME_SAMPLES];
         try {
             recorder.startRecording();
-            double noiseFloor = 450.0;
+            double noiseFloor = 420.0;
             int consecutiveVoiceFrames = 0;
             int warmupFrames = 0;
+            int routeRefreshCounter = 0;
+            String cachedRoute = getDetectedAudioRoute(this);
 
             while (vadRunning && standbyEnabled && !activeCommandMode && !isDestroyed) {
                 int read = recorder.read(frame, 0, frame.length);
@@ -1039,6 +1195,13 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     continue;
                 }
 
+                // If screen turned on or music started while in deep-idle VAD, wake directly into SpeechRecognizer
+                if (isScreenInteractive() || TaktPlaybackService.isPlayingAudio()) {
+                    deepIdleVadRequested = false;
+                    voiceTriggered = true;
+                    break;
+                }
+
                 double sumSq = 0.0;
                 for (int i = 0; i < read; i++) {
                     double s = frame[i];
@@ -1046,14 +1209,18 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 }
                 double rms = Math.sqrt(sumSq / read);
 
-                if (warmupFrames < 15) {
+                if (warmupFrames < 10) {
                     warmupFrames++;
                     noiseFloor = (noiseFloor * 0.85) + (rms * 0.15);
                     continue;
                 }
 
+                if (++routeRefreshCounter >= 100) {
+                    routeRefreshCounter = 0;
+                    cachedRoute = getDetectedAudioRoute(this);
+                }
                 boolean playingOnSpeaker = TaktPlaybackService.isPlayingAudio()
-                    && "speaker".equals(getDetectedAudioRoute(this));
+                    && "speaker".equals(cachedRoute);
                 double minVoiceRms = playingOnSpeaker ? VAD_MIN_VOICE_RMS_PLAYING_SPEAKER : VAD_MIN_VOICE_RMS;
                 double noiseMultiplier = playingOnSpeaker ? VAD_NOISE_MULTIPLIER_PLAYING_SPEAKER : VAD_NOISE_MULTIPLIER;
                 int requiredFrames = playingOnSpeaker ? VAD_TRIGGER_CONSECUTIVE_FRAMES_PLAYING : VAD_TRIGGER_CONSECUTIVE_FRAMES;
@@ -1068,7 +1235,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 } else {
                     consecutiveVoiceFrames = Math.max(0, consecutiveVoiceFrames - 1);
                     // Adapt noise floor to steady ambient sound or speaker music playback
-                    double adaptAlpha = playingOnSpeaker ? 0.10 : 0.04;
+                    double adaptAlpha = playingOnSpeaker ? 0.08 : 0.04;
                     noiseFloor = (noiseFloor * (1.0 - adaptAlpha)) + (rms * adaptAlpha);
                 }
             }
@@ -1093,8 +1260,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
 
         if (voiceTriggered && !isDestroyed && standbyEnabled && !activeCommandMode && !ttsSpeaking) {
-            // Release AudioRecord finished cleanly -> capture one SpeechRecognizer pass to verify wake word
-            mainHandler.post(this::startRecognitionCycle);
+            // Give AudioFlinger 120ms to finish releasing AudioRecord before SpeechRecognizer opens mic
+            deepIdleVadRequested = false;
+            consecutiveStandbyNoMatch = 0;
+            scheduleRecognitionRestart(STANDBY_VAD_HANDOVER_DELAY_MS);
         } else if (!isDestroyed && standbyEnabled && !activeCommandMode) {
             scheduleStandbyMonitoring(STANDBY_POST_CAPTURE_COOLDOWN_MS);
         }
@@ -1337,18 +1506,19 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             recIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             recIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
             recIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 2600L : 1200L);
-            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 2000L : 900L);
-            if (activeCommandMode) {
-                recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L);
-            }
+            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 2600L : 4500L);
+            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, activeCommandMode ? 2000L : 3500L);
+            recIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, activeCommandMode ? 1500L : 6000L);
             recognizerBusy = true;
             if (!activeCommandMode) {
                 standbyProbeActive = true;
+                mainHandler.removeCallbacks(recognizerWatchdogTask);
+                mainHandler.postDelayed(recognizerWatchdogTask, STANDBY_RECOGNIZER_WATCHDOG_MS);
             }
             speechRecognizer.startListening(recIntent);
         } catch (Throwable t) {
             recognizerBusy = false;
+            mainHandler.removeCallbacks(recognizerWatchdogTask);
             if (standbyProbeActive) {
                 standbyProbeActive = false;
                 standbyProbeEndedAtMs = System.currentTimeMillis();
@@ -1363,6 +1533,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     @Override
     public void onReadyForSpeech(Bundle params) {
         currentBackoffMs = 1_500L;
+        if (!activeCommandMode && standbyEnabled) {
+            mainHandler.removeCallbacks(recognizerWatchdogTask);
+            mainHandler.postDelayed(recognizerWatchdogTask, STANDBY_RECOGNIZER_WATCHDOG_MS);
+        }
     }
 
     @Override
@@ -1371,6 +1545,9 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         if (activeCommandMode) {
             mainHandler.removeCallbacks(activeTimeoutTask);
             mainHandler.postDelayed(activeTimeoutTask, ACTIVE_WINDOW_TIMEOUT_MS);
+        } else {
+            mainHandler.removeCallbacks(recognizerWatchdogTask);
+            mainHandler.postDelayed(recognizerWatchdogTask, STANDBY_RECOGNIZER_WATCHDOG_MS);
         }
     }
 
@@ -1388,6 +1565,10 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
     @Override
     public void onError(int error) {
         recognizerBusy = false;
+        mainHandler.removeCallbacks(recognizerWatchdogTask);
+        mainHandler.removeCallbacks(pendingPartialWakeTask);
+        pendingPartialWakeText = null;
+        pendingPartialWakeLang = null;
         if (standbyProbeActive) {
             standbyProbeActive = false;
             standbyProbeEndedAtMs = System.currentTimeMillis();
@@ -1439,37 +1620,44 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             consecutiveStandbyNoMatch++;
             if (consecutiveStandbyNoMatch >= MAX_CONSECUTIVE_NO_MATCH) {
                 consecutiveStandbyNoMatch = 0;
-                // Cap retries at MAX_CONSECUTIVE_NO_MATCH (3) with battery-safe cooldown before resuming standby
-                long cooldownMs = shouldUseDirectForegroundStandby()
-                    ? STANDBY_NO_MATCH_COOLDOWN_MS
-                    : Math.max(STANDBY_POST_CAPTURE_COOLDOWN_MS, 2_500L);
-                Log.d(TAG, "Standby NO_MATCH cap (" + MAX_CONSECUTIVE_NO_MATCH + ") reached; cooling down " + cooldownMs + "ms");
-                scheduleStandbyMonitoring(cooldownMs);
+                // Only drop into low-power silent VAD when screen is OFF and music is PAUSED;
+                // otherwise stay immediately responsive with a brief breather (never 30s deaf sleep!)
+                if (!isScreenInteractive() && !TaktPlaybackService.isPlayingAudio()) {
+                    deepIdleVadRequested = true;
+                    scheduleStandbyMonitoring(STANDBY_NO_MATCH_COOLDOWN_MS);
+                } else {
+                    scheduleStandbyMonitoring(STANDBY_ACTIVE_BREATHER_MS);
+                }
                 return;
             }
-            long backoffDelay = Math.min(MAX_BACKOFF_MS, STANDBY_POST_CAPTURE_COOLDOWN_MS * (1L << consecutiveStandbyNoMatch));
+            long backoffDelay = Math.min(1_200L, STANDBY_POST_CAPTURE_COOLDOWN_MS * (1L << Math.min(2, consecutiveStandbyNoMatch)));
             scheduleStandbyMonitoring(backoffDelay);
             return;
         }
 
-        // Recoverable recognizer/audio/network hiccup -> exponential backoff back to standby monitor
+        // Recoverable recognizer/audio/network hiccup -> recreate and resume quickly
         if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
             || error == SpeechRecognizer.ERROR_CLIENT
             || error == SpeechRecognizer.ERROR_AUDIO) {
             destroySpeechRecognizer();
         }
-        scheduleStandbyMonitoring(currentBackoffMs);
+        scheduleStandbyMonitoring(Math.min(currentBackoffMs, 4_000L));
         currentBackoffMs = Math.min(MAX_BACKOFF_MS, currentBackoffMs * 2L);
     }
 
     @Override
     public void onResults(Bundle results) {
         recognizerBusy = false;
+        mainHandler.removeCallbacks(recognizerWatchdogTask);
+        mainHandler.removeCallbacks(pendingPartialWakeTask);
+        pendingPartialWakeText = null;
+        pendingPartialWakeLang = null;
         if (standbyProbeActive) {
             standbyProbeActive = false;
             standbyProbeEndedAtMs = System.currentTimeMillis();
         }
         consecutiveStandbyNoMatch = 0;
+        deepIdleVadRequested = false;
         if (isDestroyed) return;
         String transcript = pickBestTranscript(results);
         if (transcript == null || transcript.isEmpty()) {
@@ -1498,12 +1686,29 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         }
         if (!standbyEnabled) return;
 
-        // Instant wake-word reaction on standalone "Hai X" / "Halo X" / "Hello X" / "Hey X" / fuzzy variants
+        mainHandler.removeCallbacks(recognizerWatchdogTask);
+        mainHandler.postDelayed(recognizerWatchdogTask, STANDBY_RECOGNIZER_WATCHDOG_MS);
+
+        // Detect standalone or embedded wake-word ("Hello Leo" / "Halo Leo" / "... hello leo") in partial results.
+        // Wait a crisp 520ms settle window so one-breath commands ("Hello Leo next") are not cut off early.
         long now = System.currentTimeMillis();
-        if (STANDALONE_WAKE_PATTERN.matcher(partial).matches() && (now - lastWakeProcessedMs) > 1_800L) {
-            lastWakeProcessedMs = now;
-            Log.i(TAG, "Detected wake word in partial result: " + partial);
-            enterActiveCommandMode(true, partial, detectLanguage(partial));
+        boolean isStandalone = STANDALONE_WAKE_PATTERN.matcher(partial).matches();
+        Matcher anywhere = WAKE_ANYWHERE_PATTERN.matcher(partial);
+        if (isStandalone || anywhere.find()) {
+            String tail = isStandalone
+                ? ""
+                : partial.substring(anywhere.end()).replaceAll("^[\\s,.:;!?-]+", "").trim();
+            if (tail.isEmpty() && (now - lastWakeProcessedMs) > 1_500L) {
+                pendingPartialWakeText = partial;
+                pendingPartialWakeLang = detectLanguage(partial);
+                mainHandler.removeCallbacks(pendingPartialWakeTask);
+                mainHandler.postDelayed(pendingPartialWakeTask, PARTIAL_WAKE_SETTLE_MS);
+            } else if (!tail.isEmpty()) {
+                // User kept speaking a command right after "Hello Leo" -> let onResults execute full phrase!
+                mainHandler.removeCallbacks(pendingPartialWakeTask);
+                pendingPartialWakeText = null;
+                pendingPartialWakeLang = null;
+            }
         }
     }
 
@@ -1540,7 +1745,8 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             for (int i = 0; i < limit; i++) {
                 String candidate = matches.get(i);
                 if (candidate != null && (STANDALONE_WAKE_PATTERN.matcher(candidate).matches()
-                    || WAKE_PREFIX_PATTERN.matcher(candidate).find())) {
+                    || WAKE_PREFIX_PATTERN.matcher(candidate).find()
+                    || WAKE_ANYWHERE_PATTERN.matcher(candidate).find())) {
                     return candidate.trim();
                 }
             }
@@ -1578,12 +1784,26 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                     enterActiveCommandMode(true, transcript, lang);
                     return;
                 }
-                // One-breath wake-word + command: e.g. "Hello X next" or "Halo X putar lagu ..."
+                // One-breath wake-word + command: e.g. "Hello Leo next" or "Halo Leo putar lagu ..."
                 setMusicDucking(true);
                 executeCommandAndRespond(transcript, commandRest, lang);
                 return;
             }
-            // No wake word heard in standby -> return silently to AudioRecord VAD without looping beeps
+            Matcher anywhereMatcher = WAKE_ANYWHERE_PATTERN.matcher(transcript);
+            if (anywhereMatcher.find()) {
+                String commandRest = transcript.substring(anywhereMatcher.end())
+                    .replaceAll("^[\\s,.:;!?-]+", "")
+                    .trim();
+                if (commandRest.isEmpty()) {
+                    lastWakeProcessedMs = System.currentTimeMillis();
+                    enterActiveCommandMode(true, transcript.substring(anywhereMatcher.start()).trim(), lang);
+                    return;
+                }
+                setMusicDucking(true);
+                executeCommandAndRespond(transcript, commandRest, lang);
+                return;
+            }
+            // No wake word heard in standby -> quickly resume listening without dropping audio
             if (standbyEnabled) {
                 scheduleStandbyMonitoring(STANDBY_POST_CAPTURE_COOLDOWN_MS);
             }
@@ -1868,10 +2088,15 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             return;
         }
         try {
+            String spoken = prepareNativeNaturalTtsText(text, lang);
+            if (spoken.isEmpty()) {
+                if (onDone != null) mainHandler.post(onDone);
+                return;
+            }
             Locale loc = "en-US".equalsIgnoreCase(lang) ? Locale.US : new Locale("id", "ID");
             applyLeoTtsVoice(tts, loc, preferredVoiceGender);
             boolean nightQuiet = isNightQuietHours();
-            tts.setSpeechRate(nightQuiet ? NIGHT_QUIET_TTS_RATE : 1.02f);
+            tts.setSpeechRate(nightQuiet ? NIGHT_QUIET_TTS_RATE : NORMAL_TTS_RATE);
             final String uttId = "rfx_voice_" + System.currentTimeMillis();
             final boolean[] callbackFired = new boolean[]{false};
             ttsSpeaking = true;
@@ -1907,7 +2132,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
             Bundle params = new Bundle();
             params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
             params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, nightQuiet ? NIGHT_QUIET_TTS_VOLUME : 1.0f);
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, uttId);
+            tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, params, uttId);
             // Failsafe timeout so music volume & audio focus are ALWAYS restored even if TTS engine stalls
             mainHandler.postDelayed(fireOnce, 6_500L);
         } catch (Throwable t) {
@@ -1940,6 +2165,12 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
                 unregisterReceiver(batteryAndPowerSaveReceiver);
             } catch (Throwable ignored) {}
             batteryReceiverRegistered = false;
+        }
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenStateReceiver);
+            } catch (Throwable ignored) {}
+            screenReceiverRegistered = false;
         }
         stopSilentVadLoop();
         mainHandler.removeCallbacksAndMessages(null);

@@ -109,7 +109,8 @@ describe('ReFourX v13 — Android Launcher Icon, Instant Tab Switching & Rolling
     const ciSrc = fs.readFileSync(path.join(ROOT, '.github/workflows/build-installers.yml'), 'utf8');
     expect(ciSrc).toContain('RELEASE_TAG="latest"');
     expect(ciSrc).toContain('ReFourX — Update Terbaru');
-    expect(ciSrc).toContain('ReFourX-Android.apk');
+    expect(ciSrc).toContain('BASE_VER=$(node -p "require(\'./package.json\').version")');
+    expect(ciSrc).toContain('ReFourX-${BASE_VER}.apk');
     expect(ciSrc).toContain('git tag -f "$RELEASE_TAG" HEAD');
     expect(ciSrc).toContain('gh release delete "$old_tag" --yes --cleanup-tag');
     expect(ciSrc).toContain('SHA256SUMS-linux.txt');

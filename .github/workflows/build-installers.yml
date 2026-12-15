@@ -258,14 +258,21 @@ jobs:
           npm run android:prepare
 
       - name: Compile signed Release APK & verify signature
+        id: build_apk
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           TAKT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           TAKT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TAKT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TAKT_VERSION_CODE: "${{ github.run_number }}"
-          TAKT_VERSION_NAME: "13.0.${{ github.run_number }}"
         run: |
+          BASE_VER=$(node -p "require('./package.json').version")
+          MAJOR_MINOR="${BASE_VER%.*}"
+          export TAKT_VERSION_NAME="${MAJOR_MINOR}.${GITHUB_RUN_NUMBER}"
+          APK_FILE="ReFourX-${BASE_VER}.apk"
+          echo "apk_file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+          echo "base_ver=${BASE_VER}" >> "$GITHUB_OUTPUT"
+          echo "build_ver=${TAKT_VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "$ANDROID_KEYSTORE_B64" | base64 --decode > /tmp/takt-release.jks
           export TAKT_KEYSTORE_PATH=/tmp/takt-release.jks
           cd android
@@ -292,26 +299,26 @@ jobs:
             ls -la "$APK_DIR" || true
             exit 1
           fi
-          cp "$UNIVERSAL_SRC" "../ReFourX-Android.apk"
+          cp "$UNIVERSAL_SRC" "../${APK_FILE}"
           rm -f /tmp/takt-release.jks
           cd ..
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          echo "Verifying APK signature: ReFourX-Android.apk"
-          "$APKSIGNER" verify --print-certs "ReFourX-Android.apk"
-          sha256sum "ReFourX-Android.apk" > SHA256SUMS-android.txt
+          echo "Verifying APK signature: ${APK_FILE}"
+          "$APKSIGNER" verify --print-certs "${APK_FILE}"
+          sha256sum "${APK_FILE}" > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
 
       - name: Attest Build Provenance (Android)
         uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
         with:
-          subject-path: ReFourX-Android.apk
+          subject-path: ${{ steps.build_apk.outputs.apk_file }}
 
       - name: Upload Android Release APK Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ReFourX-Android
           path: |
-            ReFourX-Android.apk
+            ReFourX-*.apk
             SHA256SUMS-android.txt
 
   create-release:
@@ -333,18 +340,24 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Validate & generate WinGet manifest (docs/WINGET.md parity)
+        id: release_meta
         shell: bash
         run: |
+          BASE_VER=$(node -p "require('./package.json').version")
+          MAJOR_MINOR="${BASE_VER%.*}"
           RELEASE_TAG="${GITHUB_REF_NAME}"
           if [[ "$RELEASE_TAG" != v* ]]; then
             RELEASE_TAG="latest"
           fi
           if [ "$RELEASE_TAG" = "latest" ] || [ "$RELEASE_TAG" = "v.13" ] || [ "$RELEASE_TAG" = "v13" ]; then
-            PKG_VERSION="13.0.${GITHUB_RUN_NUMBER}"
+            PKG_VERSION="${MAJOR_MINOR}.${GITHUB_RUN_NUMBER}"
           else
             PKG_VERSION="${RELEASE_TAG#v}"
             PKG_VERSION="${PKG_VERSION#.}"
           fi
+          echo "base_ver=${BASE_VER}" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=ReFourX-${BASE_VER}.apk" >> "$GITHUB_OUTPUT"
           EXE_FILE=$(find ReFourX-Windows -maxdepth 1 -type f -iname "*Setup*.exe" | sort | head -n 1 || true)
           if [ -z "$EXE_FILE" ]; then
             EXE_FILE=$(find ReFourX-Windows -maxdepth 1 -type f -iname "*.exe" | sort | head -n 1 || true)
@@ -436,15 +449,15 @@ jobs:
           name: ReFourX — Update Terbaru
           make_latest: true
           body: |
-            Update terbaru **ReFourX** (Rolling Update · commit `${{ github.sha }}` · build `13.0.${{ github.run_number }}`).
-            <!-- build-version: 13.0.${{ github.run_number }} -->
-            Semua installer Windows, Android APK (`ReFourX-Android.apk`), dan paket Linux diperbarui otomatis pada satu rilis aktif tanpa menumpuk versi lama.
+            Update terbaru **ReFourX v${{ steps.release_meta.outputs.base_ver }}** (Rolling Update · commit `${{ github.sha }}` · build `${{ steps.release_meta.outputs.pkg_version }}`).
+            <!-- build-version: ${{ steps.release_meta.outputs.pkg_version }} -->
+            Semua installer Windows, Android APK (`${{ steps.release_meta.outputs.apk_file }}`), dan paket Linux diperbarui otomatis pada satu rilis aktif tanpa menumpuk versi lama.
           files: |
             ReFourX-Windows/*.exe
             ReFourX-Windows/*.zip
             ReFourX-Windows/*.blockmap
             ReFourX-Windows/latest.yml
-            ReFourX-Android/ReFourX-Android.apk
+            ReFourX-Android/ReFourX-*.apk
             SHA256SUMS.txt
             winget-manifest/Ohternyatapedia.TAKT.yaml
 

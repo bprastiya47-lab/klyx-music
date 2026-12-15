@@ -29,10 +29,12 @@ import {
 import type { DownloadState, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
+import { buildArtistShareUrl } from '../services/followedArtistsFeed';
 import { XKilatLoader } from './XKilatLoader';
 
 export interface ArtistProfileViewProps {
   artistName: string | null;
+  initialAlbumId?: string | null;
   localCatalog: Track[];
   currentTrack?: Track | null;
   isPlaying?: boolean;
@@ -125,6 +127,7 @@ const ResilientArtwork: React.FC<{
 
 export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
   artistName,
+  initialAlbumId = null,
   localCatalog,
   currentTrack = null,
   isPlaying = false,
@@ -172,6 +175,19 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       if (!cancelled) {
         setData(res);
         setFollowed(isArtistFollowed(res.name || artistName));
+        if (initialAlbumId) {
+          const matchedAlbum = res.albums?.find((alb) => alb.id === initialAlbumId);
+          setSelectedAlbumSummary(
+            matchedAlbum ?? {
+              id: initialAlbumId,
+              title: 'Memuat Album...',
+              year: '',
+              recordType: 'album',
+              artworkUrl: res.bannerUrl || null,
+              trackCount: 0,
+            }
+          );
+        }
         setLoading(false);
       }
     });
@@ -180,7 +196,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [artistName, localCatalog]);
+  }, [artistName, initialAlbumId, localCatalog]);
 
   useEffect(() => {
     if (!selectedAlbumSummary) {
@@ -273,23 +289,20 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
     );
   };
 
-  const handleShare = async (title: string, text: string, pathSuffix: string) => {
+  const handleShare = async (title: string, text: string, targetArtist: string, targetAlbumId?: string | null) => {
     triggerHaptic(5);
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${pathSuffix}`
-        : `https://refourx.vercel.app${pathSuffix}`;
+    const shareUrl = buildArtistShareUrl(targetArtist, targetAlbumId);
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ title, text, url: shareUrl });
         return;
       }
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${text} · ${shareUrl}`);
+        await navigator.clipboard.writeText(shareUrl);
         onToast?.('Tautan berhasil disalin ke papan klip.');
         return;
       }
-      onToast?.(text);
+      onToast?.(shareUrl);
     } catch {
       // User dismissed share sheet
     }
@@ -424,7 +437,8 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                     void handleShare(
                       `${activeAlbumTitle} — ${activeAlbumArtist}`,
                       `Dengarkan album "${activeAlbumTitle}" oleh ${activeAlbumArtist} di ReFourX`,
-                      `/artist/${encodeURIComponent(activeAlbumArtist)}`
+                      activeAlbumArtist,
+                      selectedAlbumSummary.id
                     )
                   }
                   aria-label="Bagikan album"
@@ -782,7 +796,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                 void handleShare(
                   `${displayName} — ReFourX`,
                   `Jelajahi lagu populer dan diskografi ${displayName} di ReFourX`,
-                  `/artist/${encodeURIComponent(displayName)}`
+                  displayName
                 )
               }
               aria-label="Bagikan profil artis"

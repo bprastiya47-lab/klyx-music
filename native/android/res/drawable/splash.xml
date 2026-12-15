@@ -9,7 +9,10 @@
     <item
         android:width="160dp"
         android:height="160dp"
-        android:drawable="@drawable/ic_launcher_foreground"
         android:gravity="center"
-        tools:targetApi="m" />
+        tools:targetApi="m">
+        <inset
+            android:drawable="@drawable/ic_launcher_foreground"
+            android:inset="14dp" />
+    </item>
 </layer-list>

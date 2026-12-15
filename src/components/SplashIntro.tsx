@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Volume2 } from 'lucide-react';
 import { APP_VERSION, BRAND } from '../brand/brand';
 import {
   canSkipIntro,
   computeIntroElapsedMs,
-  computeIntroPhase,
   INTRO_DURATION_MS,
   INTRO_FAILSAFE_BUFFER_MS,
   type ResolvedIntroMode,
@@ -23,39 +23,30 @@ interface SplashIntroProps {
   onComplete: () => void;
 }
 
-function clamp01(v: number): number {
-  return v <= 0 ? 0 : v >= 1 ? 1 : v;
-}
+const NATIVE_SHORT_INTRO_MS = 1250;
 
-/**
- * Exact cubic-bezier(0.22, 1, 0.36, 1) architectural ease-out curve.
- */
-function cubicBezierEaseOut(t: number): number {
-  const x = clamp01(t);
-  let lo = 0;
-  let hi = 1;
-  for (let i = 0; i < 8; i++) {
-    const mid = (lo + hi) * 0.5;
-    const inv = 1 - mid;
-    const bx = 3 * inv * inv * mid * 0.22 + 3 * inv * mid * mid * 0.36 + mid * mid * mid;
-    if (bx < x) lo = mid;
-    else hi = mid;
+function notifyNativeIntroComplete(): void {
+  try {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    const plugins = (
+      Capacitor as unknown as {
+        Plugins?: { TaktPlayer?: { notifyIntroComplete?: () => Promise<unknown> } };
+      }
+    ).Plugins;
+    void plugins?.TaktPlayer?.notifyIntroComplete?.().catch(() => {});
+  } catch {
+    // Ignore bridge unavailability on web
   }
-  const u = (lo + hi) * 0.5;
-  const inv = 1 - u;
-  return 3 * inv * inv * u * 1.0 + 3 * inv * u * u * 1.0 + u * u * u;
 }
 
 /**
- * ReFourX v13 Vertical Cinematic Splash Intro (Sculptural Folded-Ribbon X):
- * - Full-screen matte obsidian (#0B0F0C) with an ultra-subtle radial ambient spotlight behind the emblem.
- * - Phase 1 (0%–38%): Left & right titanium wings glide & unfold + emblem scales 0.86 -> 1.0 while the
- *   interlocking central ribbon knot locks into (120,120).
- * - Phase 2 (35%–72%): Razor-sharp electric lime (#C4F135) bevel gleam sweeps across all 4 inner cavities;
- *   directly beneath the emblem, unified wordmark "ReFourX" rises gently with tightening letter-spacing
- *   (-0.03em) accompanied by an ultra-thin electric lime accent line expanding from center.
- * - Phase 3 (72%–100%): Brief calm settle then smooth opacity crossfade into the app.
- * - App Mode: 1350ms | Cinematic / Replay: 2400ms | Reduced Motion: 500ms | 1-tap skip + anti-stuck failsafe.
+ * ReFourX v13.2 60fps Pure CSS GPU Splash Intro (Sculptural Folded-Ribbon X):
+ * - Zero per-frame React state updates (zero frame timer or rAF re-render loop); all motion runs on the
+ *   GPU compositor via pure CSS @keyframes (transform & opacity only) so Android WebView stays locked 60fps.
+ * - Frame 0 matches index.html #refourx-boot-splash pixel-for-pixel (132x132 emblem + identical vertical
+ *   wordmark & accent line slots) so mounting React causes zero 1px jump.
+ * - Native Android short mode runs a crisp 1250ms timeline and notifies MainActivity on completion
+ *   so system permission dialogs never interrupt the intro.
  */
 export const SplashIntro: React.FC<SplashIntroProps> = ({
   visible,
@@ -65,32 +56,32 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
   const completedRef = useRef(false);
   const startWallMsRef = useRef<number>(0);
   const startPerfMsRef = useRef<number>(0);
-  const hapticFiredRef = useRef(false);
   const chimeRef = useRef<KlyxIntroChimeHandle | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
+
+  const isNative = Capacitor.isNativePlatform();
+  const totalMs =
+    mode === 'short' && isNative ? NATIVE_SHORT_INTRO_MS : INTRO_DURATION_MS[mode];
 
   useEffect(() => {
     if (!visible) return;
     completedRef.current = false;
-    hapticFiredRef.current = false;
     setAudioBlocked(false);
 
     const finish = () => {
       if (completedRef.current) return;
       completedRef.current = true;
+      notifyNativeIntroComplete();
       onCompleteRef.current();
     };
 
-    if (mode === 'off') {
+    if (mode === 'off' || totalMs <= 0) {
       finish();
       return;
     }
-
-    const totalMs = INTRO_DURATION_MS[mode];
 
     let chimeHandle: KlyxIntroChimeHandle | null = null;
     if (mode === 'full' || mode === 'short') {
@@ -116,69 +107,30 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
 
     startWallMsRef.current = Date.now();
     startPerfMsRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
-    setElapsedMs(0);
 
-    let rafId = 0;
-    let lastPaintWallMs = 0;
-    const tick = (nowPerf: number) => {
-      if (completedRef.current) return;
-      const nowWall = Date.now();
-      const dt = computeIntroElapsedMs(
-        startWallMsRef.current,
-        nowWall,
-        startPerfMsRef.current,
-        nowPerf
-      );
-      if (dt >= totalMs) {
-        finish();
-        return;
-      }
-      // Cap React SVG re-renders to ~30fps so cold-start hydration on Android WebView stays buttery & never freezes
-      if (nowWall - lastPaintWallMs >= 28) {
-        lastPaintWallMs = nowWall;
-        setElapsedMs(dt);
-      }
+    const hapticTimer =
+      mode === 'reduced'
+        ? null
+        : window.setTimeout(() => {
+            if (!completedRef.current) triggerHaptic(7);
+          }, Math.round(totalMs * 0.36));
 
-      const revealAt = mode === 'reduced' ? -1 : Math.round(totalMs * 0.36);
-      if (revealAt > 0 && !hapticFiredRef.current && dt >= revealAt) {
-        hapticFiredRef.current = true;
-        triggerHaptic(7);
-      }
-
-      rafId = requestAnimationFrame(tick);
-    };
+    const completeTimer = window.setTimeout(finish, totalMs);
+    const safetyTimer = window.setTimeout(finish, totalMs + INTRO_FAILSAFE_BUFFER_MS);
 
     const handleVisibilityChange = () => {
       if (completedRef.current) return;
       const dt = computeIntroElapsedMs(startWallMsRef.current, Date.now());
       if (dt >= totalMs) {
         finish();
-      } else {
-        setElapsedMs(dt);
       }
     };
 
-    rafId = requestAnimationFrame(tick);
-    // Wall-clock heartbeat ensures Android WebView rAF throttling can never freeze or stall the splash screen
-    const wallHeartbeat = window.setInterval(() => {
-      if (completedRef.current) return;
-      const nowWall = Date.now();
-      const dt = computeIntroElapsedMs(startWallMsRef.current, nowWall);
-      if (dt >= totalMs) {
-        finish();
-        return;
-      }
-      if (nowWall - lastPaintWallMs >= 65) {
-        lastPaintWallMs = nowWall;
-        setElapsedMs(dt);
-      }
-    }, 60);
-    const safetyTimer = window.setTimeout(finish, totalMs + INTRO_FAILSAFE_BUFFER_MS);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.clearInterval(wallHeartbeat);
+      if (hapticTimer !== null) window.clearTimeout(hapticTimer);
+      window.clearTimeout(completeTimer);
       window.clearTimeout(safetyTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pointerdown', handleFirstInteraction);
@@ -186,21 +138,11 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       chimeRef.current?.stop();
       chimeRef.current = null;
     };
-  }, [mode, visible]);
+  }, [mode, totalMs, visible]);
 
   if (!visible || mode === 'off') return null;
 
-  const phase = computeIntroPhase(elapsedMs, mode);
-  const duration = INTRO_DURATION_MS[mode];
-  const progress = duration > 0 ? clamp01(elapsedMs / duration) : 1;
   const isReduced = mode === 'reduced';
-
-  // Phase 3 (72%–100%): Calm settle then smooth opacity crossfade into the app
-  const fadeStartRatio = isReduced ? 0.56 : 0.82;
-  const fadeOut =
-    progress > fadeStartRatio
-      ? clamp01((1 - progress) / (1 - fadeStartRatio))
-      : 1;
 
   const handleSkip = () => {
     if (completedRef.current) return;
@@ -212,6 +154,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     );
     if (!canSkipIntro(dt) && !isReduced) return;
     completedRef.current = true;
+    notifyNativeIntroComplete();
     onCompleteRef.current();
   };
 
@@ -225,102 +168,78 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
     }
   };
 
-  // Phase 1 (0%–38%): Folded wings glide & unfold + emblem scales smoothly 0.86 -> 1.0 + central knot locks
-  const phase1Raw = isReduced ? 1 : clamp01(progress / 0.38);
-  const unfoldT = isReduced ? 1 : cubicBezierEaseOut(phase1Raw);
-  const knotT = isReduced ? 1 : cubicBezierEaseOut(clamp01((progress - 0.06) / 0.32));
-  const emblemScale = isReduced ? 1 : 0.86 + 0.14 * unfoldT;
-  const emblemOpacity = isReduced ? 1 : clamp01(progress / 0.14);
-
-  // Phase 2 (35%–72%): Electric lime bevel gleam + vertical wordmark reveal + ultra-thin lime accent line
-  const phase2Raw = isReduced ? 1 : clamp01((progress - 0.35) / 0.37);
-  const revealT = isReduced ? 1 : cubicBezierEaseOut(phase2Raw);
-  const gleamT = isReduced ? 0 : phase2Raw;
-
-  const wordmarkTranslateY = isReduced ? 0 : (1 - revealT) * 14;
-  const wordmarkOpacity = isReduced ? 1 : clamp01(revealT * 1.35);
-  const wordmarkTrackingEm = isReduced ? -0.03 : 0.12 - 0.15 * revealT;
-  const accentLineScaleX = isReduced
-    ? 1
-    : cubicBezierEaseOut(clamp01((progress - 0.44) / 0.28));
-  const spotlightOpacity = isReduced ? 0.55 : 0.25 + unfoldT * 0.45;
+  const durationStyle = {
+    '--rfx-intro-dur': `${totalMs}ms`,
+    backgroundColor: REFOURX_OBSIDIAN_HEX,
+  } as React.CSSProperties;
 
   return (
     <div
       data-testid="refourx-splash-intro"
-      data-intro-phase={phase}
       data-intro-layout="vertical-cinematic"
+      data-intro-engine="css-gpu-60fps"
       data-app-version={APP_VERSION}
       data-brand-concept="sculptural-folded-ribbon-x"
       onClick={handleSkip}
       role="presentation"
       aria-label={BRAND.name}
-      style={{
-        opacity: fadeOut,
-        backgroundColor: REFOURX_OBSIDIAN_HEX,
-        willChange: 'opacity',
-      }}
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer px-6"
+      style={durationStyle}
+      className={`fixed inset-0 z-[120] flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer px-6 ${
+        isReduced ? 'rfx-intro-shell--reduced' : 'rfx-intro-shell'
+      }`}
     >
       {/* Ultra-subtle radial obsidian ambient spotlight behind the emblem */}
       <div
         aria-hidden="true"
         style={{
-          opacity: spotlightOpacity,
           background:
-            'radial-gradient(circle at 50% 44%, rgba(196, 241, 53, 0.048) 0%, rgba(42, 50, 45, 0.18) 24%, rgba(11, 15, 12, 0) 62%)',
-          willChange: 'opacity',
+            'radial-gradient(circle at 50% 44%, rgba(196, 241, 53, 0.05) 0%, rgba(42, 50, 45, 0.18) 24%, rgba(11, 15, 12, 0) 62%)',
         }}
-        className="pointer-events-none absolute inset-0"
+        className={`pointer-events-none absolute inset-0 ${
+          isReduced ? 'opacity-55' : 'rfx-intro-spotlight'
+        }`}
       />
 
-      {/* Vertical Cinematic Composition: Large Emblem Top-Center -> ReFourX Wordmark -> Ultra-Thin Lime Line */}
+      {/* Vertical Cinematic Composition matching index.html #refourx-boot-splash pixel-for-pixel */}
       <div className="relative z-10 flex flex-col items-center justify-center">
-        {/* Large Sculptural Folded-Ribbon X Emblem (140px desktop / 132px compact viewport) */}
         <div
           data-testid="refourx-intro-x-glyph"
-          style={{
-            opacity: emblemOpacity,
-            transform: `scale(${emblemScale.toFixed(4)})`,
-            willChange: 'transform, opacity',
-          }}
-          className="relative flex items-center justify-center w-[132px] h-[132px] sm:w-[144px] sm:h-[144px]"
+          className={`relative flex items-center justify-center w-[132px] h-[132px] overflow-hidden ${
+            isReduced ? '' : 'rfx-intro-emblem'
+          }`}
         >
-          <ReFourXMark
-            size={144}
-            withTile={false}
-            unfoldProgress={unfoldT}
-            knotProgress={knotT}
-            gleamProgress={gleamT}
-            className="w-full h-full"
-          />
+          <ReFourXMark size={132} withTile={false} className="w-full h-full" />
+          {!isReduced && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 -left-1/2 w-[55%] rfx-intro-gleam"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(196,241,53,0) 0%, rgba(196,241,53,0.42) 50%, rgba(244,247,244,0) 100%)',
+              }}
+            />
+          )}
         </div>
 
-        {/* Unified bold geometric grotesque "ReFourX" wordmark rising cleanly beneath the emblem */}
+        {/* Unified bold geometric grotesque "ReFourX" wordmark (exact 38px height matching boot placeholder) */}
         <div
           data-testid="refourx-intro-wordmark"
-          style={{
-            opacity: wordmarkOpacity,
-            transform: `translate3d(0, ${wordmarkTranslateY.toFixed(2)}px, 0)`,
-            letterSpacing: `${wordmarkTrackingEm.toFixed(4)}em`,
-            willChange: 'transform, opacity',
-          }}
-          className="mt-7 font-display font-bold text-[34px] sm:text-[40px] leading-none text-[#F4F7F4] whitespace-nowrap"
+          style={{ letterSpacing: '-0.03em' }}
+          className={`mt-[28px] h-[38px] leading-[38px] font-display font-bold text-[36px] text-[#F4F7F4] whitespace-nowrap ${
+            isReduced ? '' : 'rfx-intro-wordmark'
+          }`}
         >
           {BRAND.name}
         </div>
 
-        {/* Ultra-thin electric lime accent line expanding cleanly from center beneath the wordmark */}
+        {/* Ultra-thin electric lime accent line expanding cleanly from center (exact 1.5px x 80px) */}
         <div
           data-testid="refourx-intro-accent-line"
           aria-hidden="true"
-          style={{
-            backgroundColor: REFOURX_ACCENT_HEX,
-            transform: `scaleX(${accentLineScaleX.toFixed(4)})`,
-            opacity: wordmarkOpacity,
-            willChange: 'transform, opacity',
-          }}
-          className="mt-3.5 h-[1.5px] w-20 origin-center rounded-full"
+          style={{ backgroundColor: REFOURX_ACCENT_HEX }}
+          className={`mt-[14px] h-[1.5px] w-[80px] origin-center rounded-full ${
+            isReduced ? '' : 'rfx-intro-accent-line'
+          }`}
         />
       </div>
 

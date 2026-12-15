@@ -295,4 +295,43 @@ describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
       fs.rmSync(tmpRes, { recursive: true, force: true });
     }
   });
+
+  it('runs SplashIntro at 60fps via pure CSS GPU without per-frame React state loops and defers Android startup permission popups', () => {
+    const root = path.resolve(__dirname, '../../..');
+    const splashIntro = fs.readFileSync(path.join(root, 'src/components/SplashIntro.tsx'), 'utf8');
+    expect(splashIntro).toContain('data-intro-engine="css-gpu-60fps"');
+    expect(splashIntro).toContain('NATIVE_SHORT_INTRO_MS = 1250');
+    expect(splashIntro).toContain('rfx-intro-emblem');
+    expect(splashIntro).toContain('notifyNativeIntroComplete');
+    expect(splashIntro).not.toContain('setInterval');
+    expect(splashIntro).not.toContain('setElapsedMs');
+
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('rfx-boot-stack');
+    expect(indexHtml).toContain('rfx-boot-wordmark-slot');
+    expect(indexHtml).toContain('rfx-boot-line-slot');
+
+    const indexCss = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
+    expect(indexCss).toContain('@keyframes rfx-intro-emblem');
+    expect(indexCss).toContain('@keyframes rfx-intro-gleam');
+    expect(indexCss).toContain('@keyframes rfx-intro-wordmark');
+    expect(indexCss).toContain('@keyframes rfx-intro-accent-line');
+
+    const mainAct = fs.readFileSync(path.join(root, 'native/android/MainActivity.java'), 'utf8');
+    expect(mainAct).toContain('setKeepOnScreenCondition');
+    expect(mainAct).toContain('NATIVE_SPLASH_MAX_HOLD_MS = 750L');
+    expect(mainAct).toContain('onPageFinished');
+    expect(mainAct).toContain('STARTUP_NOTIF_PERM_DELAY_MS = 2_800L');
+    expect(mainAct).toContain('notifyWebIntroComplete()');
+    expect(mainAct).toContain('deferredNotificationPermTask');
+
+    const pluginJava = fs.readFileSync(path.join(root, 'native/android/TaktPlayerPlugin.java'), 'utf8');
+    expect(pluginJava).toContain('public void notifyIntroComplete(PluginCall call)');
+
+    const splashXml = fs.readFileSync(
+      path.join(root, 'native/android/res/drawable/splash.xml'),
+      'utf8'
+    );
+    expect(splashXml).toContain('<inset');
+  });
 });

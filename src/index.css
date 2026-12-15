@@ -948,9 +948,131 @@ button:active:not(:disabled) {
   .rfx-mote-rise,
   .rfx-petal-drift,
   .rfx-bunting-wave,
-  .rfx-tab-enter {
+  .rfx-tab-enter,
+  .rfx-intro-emblem,
+  .rfx-intro-gleam,
+  .rfx-intro-wordmark,
+  .rfx-intro-accent-line,
+  .rfx-intro-spotlight {
     animation: none !important;
   }
+}
+
+/* ReFourX v13.2 — 60fps Pure CSS GPU-Composited Splash Intro (transform & opacity only) */
+@keyframes rfx-intro-shell-fade {
+  0%, 80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rfx-intro-shell-fade-reduced {
+  0%, 56% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rfx-intro-spotlight {
+  0% {
+    opacity: 0.24;
+  }
+  42%, 82% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0.24;
+  }
+}
+
+@keyframes rfx-intro-emblem {
+  0% {
+    opacity: 1;
+    transform: scale3d(0.94, 0.94, 1);
+  }
+  38%, 100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes rfx-intro-gleam {
+  0%, 28% {
+    opacity: 0;
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  }
+  44% {
+    opacity: 0.72;
+  }
+  66% {
+    opacity: 0;
+    transform: translate3d(150%, 0, 0) skewX(-22deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(150%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes rfx-intro-wordmark {
+  0%, 30% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  64%, 100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rfx-intro-accent-line {
+  0%, 38% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  70%, 100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.rfx-intro-shell {
+  animation: rfx-intro-shell-fade var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
+.rfx-intro-shell--reduced {
+  animation: rfx-intro-shell-fade-reduced var(--rfx-intro-dur, 500ms) ease-out forwards;
+  will-change: opacity;
+}
+
+.rfx-intro-spotlight {
+  animation: rfx-intro-spotlight var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
+.rfx-intro-emblem {
+  animation: rfx-intro-emblem var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.rfx-intro-gleam {
+  animation: rfx-intro-gleam var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.rfx-intro-wordmark {
+  animation: rfx-intro-wordmark var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.rfx-intro-accent-line {
+  animation: rfx-intro-accent-line var(--rfx-intro-dur, 1350ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
 }
 
 /* ReFourX v13 — Instant GPU Page Transition (starts at 0.94 opacity, never flashes blank) */

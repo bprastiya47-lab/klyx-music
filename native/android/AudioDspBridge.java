@@ -25,6 +25,8 @@ public final class AudioDspBridge {
     private float[] lastEqBandsDb = new float[]{0f, 0f, 0f, 0f, 0f};
     private volatile int lastBoostPercent = TaktBoostMapper.MIN_PERCENT;
     private volatile short lastBassStrength = 0;
+    private volatile boolean smartLoudnessEnabled = true;
+    private static final int SMART_LOUDNESS_SAFE_GAIN_MB = 250; // +2.5 dB safe leveling floor preventing clipping
     private volatile boolean loudnessSupported = true;
     private volatile boolean usbDacBitPerfectEnabled = false;
     private volatile int currentAudioSessionId = C.AUDIO_SESSION_ID_UNSET;
@@ -188,17 +190,36 @@ public final class AudioDspBridge {
         return applyBoostPercentInternal(clamped);
     }
 
+    /**
+     * Enables or disables safe Smart Loudness Normalization (+2.5 dB gentle floor via LoudnessEnhancer)
+     * when boost is at 100%, keeping peak output safely below clipping.
+     */
+    public synchronized boolean setSmartLoudnessEnabled(boolean enabled) {
+        smartLoudnessEnabled = enabled;
+        if (usbDacBitPerfectEnabled) {
+            return true;
+        }
+        return applyBoostPercentInternal(lastBoostPercent);
+    }
+
+    public boolean isSmartLoudnessEnabled() {
+        return smartLoudnessEnabled;
+    }
+
     private boolean applyBoostPercentInternal(int clampedPercent) {
         if (nativeLoudness == null) {
             return clampedPercent <= TaktBoostMapper.MIN_PERCENT && loudnessSupported;
         }
         try {
-            int mb = TaktBoostMapper.percentToMillibels(clampedPercent);
-            if (mb <= 0) {
+            int boostMb = TaktBoostMapper.percentToMillibels(clampedPercent);
+            int targetMb = boostMb > 0
+                ? boostMb
+                : (smartLoudnessEnabled ? SMART_LOUDNESS_SAFE_GAIN_MB : 0);
+            if (targetMb <= 0) {
                 nativeLoudness.setTargetGain(0);
                 nativeLoudness.setEnabled(false);
             } else {
-                nativeLoudness.setTargetGain(mb);
+                nativeLoudness.setTargetGain(targetMb);
                 nativeLoudness.setEnabled(true);
             }
             return true;

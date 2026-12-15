@@ -13,6 +13,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import android.util.Rational;
@@ -31,6 +34,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.BridgeWebViewClient;
 import java.io.File;
 
 /**
@@ -44,17 +48,28 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_VOICE_STANDBY_AUDIO = 103;
     public static final String EXTRA_WIDGET_ACTION = "refourx_widget_action";
     public static final String EXTRA_WIDGET_MOOD = "refourx_widget_mood";
+    private static final long NATIVE_SPLASH_MAX_HOLD_MS = 750L;
+    private static final long STARTUP_NOTIF_PERM_DELAY_MS = 2_800L;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean webViewFirstPaintReady = false;
+    private long splashInstallUptimeMs = 0L;
     private PermissionRequest pendingWebPermissionRequest = null;
     private String[] pendingWebResources = null;
     private String pendingVoiceStandbyLanguage = "id-ID";
     private boolean askedStartupNotificationPerm = false;
+    private final Runnable deferredNotificationPermTask = this::requestStartupNotificationPermissionIfNeeded;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Install AndroidX Core SplashScreen BEFORE super.onCreate() so Android 12+ smoothly
-        // transitions from ReFourX Folded-Ribbon X splash into matte obsidian AppTheme.NoActionBar
+        // Install AndroidX Core SplashScreen BEFORE super.onCreate() and hold it cleanly
+        // until WebView onPageFinished (or max 750ms) so there is zero blank flash between OS splash and WebView.
+        splashInstallUptimeMs = SystemClock.uptimeMillis();
         try {
-            SplashScreen.installSplashScreen(this);
+            SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
+            splashScreen.setKeepOnScreenCondition(() ->
+                !webViewFirstPaintReady
+                    && (SystemClock.uptimeMillis() - splashInstallUptimeMs) < NATIVE_SPLASH_MAX_HOLD_MS
+            );
         } catch (Throwable t) {
             Log.w(TAG, "Core SplashScreen install skipped", t);
         }
@@ -66,23 +81,10 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {}
         configureEdgeToEdgeWindowInsets();
 
-        // Request Android 13+ notification permission directly inside the app on launch
-        // so lock-screen & shade media controls work immediately without manual OS settings.
-        if (!askedStartupNotificationPerm && Build.VERSION.SDK_INT >= 33) {
-            askedStartupNotificationPerm = true;
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                try {
-                    ActivityCompat.requestPermissions(
-                        this,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        REQ_POST_NOTIFICATIONS
-                    );
-                } catch (Throwable t) {
-                    Log.w(TAG, "Startup POST_NOTIFICATIONS request skipped", t);
-                }
-            }
-        }
+        // Defer Android 13+ notification permission dialog until after the Splash Intro finishes
+        // so the system popup never interrupts or overlaps the intro animation.
+        mainHandler.removeCallbacks(deferredNotificationPermTask);
+        mainHandler.postDelayed(deferredNotificationPermTask, STARTUP_NOTIF_PERM_DELAY_MS);
 
         boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(isDebuggable);
@@ -103,6 +105,13 @@ public class MainActivity extends BridgeActivity {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView wv = this.bridge.getWebView();
             wv.setBackgroundColor(Color.parseColor("#0B0F0C"));
+            wv.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    webViewFirstPaintReady = true;
+                }
+            });
             WebSettings ws = wv.getSettings();
             ws.setMediaPlaybackRequiresUserGesture(false);
             // Harden WebView against local file / content provider exposure (Tahap 3.1)
@@ -204,16 +213,53 @@ public class MainActivity extends BridgeActivity {
         handleIncomingAudioIntent(getIntent());
     }
 
+    public void notifyWebIntroComplete() {
+        webViewFirstPaintReady = true;
+        mainHandler.removeCallbacks(deferredNotificationPermTask);
+        mainHandler.postDelayed(deferredNotificationPermTask, 320L);
+    }
+
+    private void requestStartupNotificationPermissionIfNeeded() {
+        if (isFinishing() || isDestroyed()) return;
+        if (askedStartupNotificationPerm || Build.VERSION.SDK_INT < 33) return;
+        askedStartupNotificationPerm = true;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            try {
+                ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQ_POST_NOTIFICATIONS
+                );
+            } catch (Throwable t) {
+                Log.w(TAG, "Deferred POST_NOTIFICATIONS request skipped", t);
+            }
+        }
+    }
+
     private void configureEdgeToEdgeWindowInsets() {
         try {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
             View content = findViewById(android.R.id.content);
             if (content != null) {
+                content.setBackgroundColor(Color.parseColor("#0B0F0C"));
+                WindowInsetsCompat initial = ViewCompat.getRootWindowInsets(content);
+                if (initial != null) {
+                    Insets bars = initial.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    content.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                }
                 ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
                     Insets bars = insets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                     );
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    if (v.getPaddingLeft() != bars.left
+                        || v.getPaddingTop() != bars.top
+                        || v.getPaddingRight() != bars.right
+                        || v.getPaddingBottom() != bars.bottom) {
+                        v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    }
                     return insets;
                 });
                 ViewCompat.requestApplyInsets(content);
@@ -542,6 +588,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        mainHandler.removeCallbacks(deferredNotificationPermTask);
         if (pendingWebPermissionRequest != null) {
             try {
                 pendingWebPermissionRequest.deny();

@@ -4,9 +4,12 @@ title = "ReFourX Gitleaks Config"
 useDefault = true
 
 [allowlist]
-description = "Allowlist deterministic test fixtures, loopback smoke tests, and binary SHA-256 checksums"
+description = "Allowlist deterministic test fixtures, loopback smoke tests, localStorage key IDs, and binary SHA-256 checksums"
 paths = [
   '''(^|/)__tests__/''',
   '''^scripts/security-smoke\.mjs$''',
   '''^build/ytdlp\.sha256$''',
+]
+regexes = [
+  '''refourx_v\d+_[a-z0-9_]+''',
 ]

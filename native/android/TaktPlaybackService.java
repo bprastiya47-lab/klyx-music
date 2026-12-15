@@ -13,12 +13,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.audiofx.LoudnessEnhancer;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.LruCache;
 import android.view.KeyEvent;
@@ -140,6 +142,47 @@ public class TaktPlaybackService extends MediaSessionService {
     private Object playbackAudioFocusRequest;
     private volatile boolean playbackAudioFocusHeld = false;
     private volatile boolean resumeAfterTransientFocusLoss = false;
+    private static final long NATIVE_SLEEP_FADE_MS = 5_000L;
+    private volatile long nativeSleepDeadlineElapsedMs = 0L;
+    private volatile boolean nativeSleepFadeEnabled = true;
+    private volatile float preSleepFadeVolume = 1.0f;
+    private volatile boolean sleepFadeActive = false;
+
+    private final Runnable nativeSleepTimerTickTask = new Runnable() {
+        @Override
+        public void run() {
+            if (nativeSleepDeadlineElapsedMs <= 0L || player == null) {
+                return;
+            }
+            long remainingMs = nativeSleepDeadlineElapsedMs - SystemClock.elapsedRealtime();
+            if (remainingMs <= 0L) {
+                nativeSleepDeadlineElapsedMs = 0L;
+                sleepFadeActive = false;
+                try {
+                    player.pause();
+                    player.setVolume(Math.max(0.2f, Math.min(1.0f, preSleepFadeVolume)));
+                } catch (Throwable t) {
+                    Log.w(TAG, "Native sleep timer pause failed", t);
+                }
+                return;
+            }
+            if (nativeSleepFadeEnabled && remainingMs <= NATIVE_SLEEP_FADE_MS) {
+                if (!sleepFadeActive) {
+                    float cur = player.getVolume();
+                    preSleepFadeVolume = cur > 0.2f ? cur : 1.0f;
+                    sleepFadeActive = true;
+                }
+                float ratio = Math.max(0.02f, (float) remainingMs / (float) NATIVE_SLEEP_FADE_MS);
+                try {
+                    player.setVolume(Math.max(0.02f, preSleepFadeVolume * ratio));
+                } catch (Throwable ignored) {}
+                mainHandler.postDelayed(this, 250L);
+            } else {
+                long nextDelay = Math.min(1_000L, Math.max(250L, remainingMs - NATIVE_SLEEP_FADE_MS));
+                mainHandler.postDelayed(this, nextDelay);
+            }
+        }
+    };
     private volatile boolean lockscreenLyricsEnabled = true;
     private volatile boolean androidLockscreenOverlayEnabled = false;
     private volatile String currentLockscreenActiveLyric = "";
@@ -1175,6 +1218,94 @@ public class TaktPlaybackService extends MediaSessionService {
         return dspBridge.applyBoostPercent(percent);
     }
 
+    /**
+     * Enables or disables Smart Loudness Normalization backed by Android's {@link LoudnessEnhancer}
+     * inside {@link AudioDspBridge}, capped at a safe gain floor to prevent digital clipping.
+     */
+    public synchronized boolean setSmartLoudnessEnabled(boolean enabled) {
+        return dspBridge.setSmartLoudnessEnabled(enabled);
+    }
+
+    public boolean isSmartLoudnessEnabled() {
+        return dspBridge.isSmartLoudnessEnabled();
+    }
+
+    /**
+     * Schedules a screen-off/Doze-resilient Native Sleep Timer on the playback service handler
+     * with an optional 5-second linear fade-out before pausing ExoPlayer.
+     */
+    public void setNativeSleepTimer(long durationMs, boolean fadeOutEnabled) {
+        mainHandler.post(() -> {
+            mainHandler.removeCallbacks(nativeSleepTimerTickTask);
+            if (durationMs <= 0L) {
+                cancelNativeSleepTimerInternal();
+                return;
+            }
+            if (player != null) {
+                float cur = player.getVolume();
+                preSleepFadeVolume = cur > 0.2f ? cur : 1.0f;
+            }
+            sleepFadeActive = false;
+            nativeSleepFadeEnabled = fadeOutEnabled;
+            nativeSleepDeadlineElapsedMs = SystemClock.elapsedRealtime() + durationMs;
+            mainHandler.post(nativeSleepTimerTickTask);
+        });
+    }
+
+    public void cancelNativeSleepTimer() {
+        mainHandler.post(this::cancelNativeSleepTimerInternal);
+    }
+
+    private void cancelNativeSleepTimerInternal() {
+        mainHandler.removeCallbacks(nativeSleepTimerTickTask);
+        nativeSleepDeadlineElapsedMs = 0L;
+        if (sleepFadeActive && player != null) {
+            sleepFadeActive = false;
+            try {
+                player.setVolume(Math.max(0.2f, Math.min(1.0f, preSleepFadeVolume)));
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public long getNativeSleepTimerRemainingMs() {
+        long deadline = nativeSleepDeadlineElapsedMs;
+        if (deadline <= 0L) return 0L;
+        return Math.max(0L, deadline - SystemClock.elapsedRealtime());
+    }
+
+    /**
+     * Preloads the known next track into ExoPlayer's active MediaItem queue so transitions
+     * between consecutive tracks execute with 0ms true gapless handoff.
+     */
+    public void preloadNextGaplessItem(@Nullable MediaItem nextItem, @Nullable Uri resolvedUri) {
+        if (nextItem == null || nextItem.mediaId == null || nextItem.mediaId.isEmpty()) return;
+        mainHandler.post(() -> {
+            if (player == null) return;
+            try {
+                if (resolvedUri != null) {
+                    uriRegistry.put(nextItem.mediaId, resolvedUri);
+                }
+                int count = player.getMediaItemCount();
+                if (count == 0) return;
+                int currentIdx = Math.max(0, player.getCurrentMediaItemIndex());
+                int nextIdx = currentIdx + 1;
+                if (nextIdx < count) {
+                    MediaItem existing = player.getMediaItemAt(nextIdx);
+                    if (nextItem.mediaId.equals(existing.mediaId)) {
+                        schedulePrefetchForUpcoming();
+                        return;
+                    }
+                    player.replaceMediaItem(nextIdx, nextItem);
+                } else {
+                    player.addMediaItem(nextItem);
+                }
+                schedulePrefetchForUpcoming();
+            } catch (Throwable t) {
+                Log.w(TAG, "Gapless preloadNextGaplessItem skipped", t);
+            }
+        });
+    }
+
     public synchronized void setUsbDacBitPerfect(boolean enabled) {
         dspBridge.setUsbDacBitPerfect(enabled);
     }
@@ -1794,6 +1925,8 @@ public class TaktPlaybackService extends MediaSessionService {
     public void onDestroy() {
         mainHandler.removeCallbacks(periodicSaveTask);
         mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
+        mainHandler.removeCallbacks(nativeSleepTimerTickTask);
+        nativeSleepDeadlineElapsedMs = 0L;
         playbackCurrentlyActive = false;
         abandonPlaybackAudioFocus();
         releasePlaybackLocks();

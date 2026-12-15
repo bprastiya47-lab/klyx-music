@@ -58,6 +58,7 @@ import {
   isCleanHomeTrack,
 } from '../utils/homeCuration';
 import { SpeedDialAndRadioTuner } from './home/SpeedDialAndRadioTuner';
+import { FollowedArtistsSection } from './home/FollowedArtistsSection';
 import type { FestivalThemeSpec } from '../utils/festivalThemes';
 import {
   fetchLazyHomeShelf,
@@ -129,7 +130,7 @@ interface HomeViewProps {
   onOpenSettings?: (focus?: 'diagnostics' | null) => void;
   activeFestival?: FestivalThemeSpec | null;
   onOpenBirthdayCard?: () => void;
-  onOpenArtist?: (artistName: string) => void;
+  onOpenArtist?: (artistName: string, albumId?: string | null) => void;
 }
 
 const MOOD_ACTIVITIES: {
@@ -1067,6 +1068,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onSelectSmartFilter={setActiveSmartFilter}
             onPlayTrack={onPlayTrack}
             onTogglePlayPause={onTogglePlayPause}
+          />
+        )}
+
+        {/* FOLLOWED ARTISTS & LOCAL RELEASE RADAR (v13.2) */}
+        {homeFilter !== 'radio' && (
+          <FollowedArtistsSection
+            isOnline={isOnline}
+            extraDataSaver={extraDataSaver}
+            onOpenArtist={onOpenArtist}
           />
         )}
       </div>

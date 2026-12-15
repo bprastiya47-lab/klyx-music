@@ -29,7 +29,7 @@
         "@type": "SoftwareApplication",
         "name": "ReFourX",
         "alternateName": "ReFourX Music",
-        "softwareVersion": "13.0.0",
+        "softwareVersion": "13.2.0",
         "applicationCategory": "MusicApplication",
         "operatingSystem": "Web, Android, Windows, Linux, iOS",
         "url": "https://refourx.vercel.app/",
@@ -60,30 +60,46 @@
         position: fixed;
         inset: 0;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        padding: 0 24px;
         background-color: #0B0F0C;
         z-index: 120;
         opacity: 1;
-        transition: opacity 220ms ease-out;
         pointer-events: none;
       }
       #refourx-boot-splash.is-dismissed {
         opacity: 0;
       }
-      @keyframes refourx-boot-x-in {
-        0% { opacity: 0.85; transform: scale(1.06); }
-        100% { opacity: 1; transform: scale(1); }
+      .rfx-boot-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
       }
-      #refourx-boot-splash svg {
-        animation: refourx-boot-x-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      .rfx-boot-emblem {
+        width: 132px;
+        height: 132px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform: scale3d(0.94, 0.94, 1);
+      }
+      .rfx-boot-wordmark-slot {
+        margin-top: 28px;
+        height: 38px;
+        opacity: 0;
+      }
+      .rfx-boot-line-slot {
+        margin-top: 14px;
+        height: 1.5px;
+        width: 80px;
+        opacity: 0;
       }
       @media (prefers-reduced-motion: reduce) {
-        #refourx-boot-splash {
-          transition: none;
-        }
-        #refourx-boot-splash svg {
-          animation: none;
+        .rfx-boot-emblem {
+          transform: none;
         }
       }
     </style>
@@ -98,7 +114,9 @@
     <div id="root">
       <!-- Seamless pre-hydration matte-obsidian Sculptural Folded-Ribbon X boot frame matching SplashIntro Frame 0 -->
       <div id="refourx-boot-splash" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
-        <svg width="132" height="132" viewBox="0 0 240 240" fill="none" aria-hidden="true" data-brand-concept="sculptural-folded-ribbon-x">
+        <div class="rfx-boot-stack">
+          <div class="rfx-boot-emblem">
+            <svg width="132" height="132" viewBox="0 0 240 240" fill="none" aria-hidden="true" data-brand-concept="sculptural-folded-ribbon-x">
           <defs>
             <linearGradient id="rfx-boot-hi" x1="34" y1="34" x2="106" y2="120" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stop-color="#F4F7F4" />
@@ -169,7 +187,11 @@
             <path d="M 120 108 L 134 102 M 120 132 L 106 138" stroke="#0B0F0C" stroke-width="2.4" />
             <polygon points="120,108 129,120 120,132 111,120" fill="#0B0F0C" stroke="#2A322D" stroke-width="1.2" />
           </g>
-        </svg>
+            </svg>
+          </div>
+          <div class="rfx-boot-wordmark-slot" aria-hidden="true"></div>
+          <div class="rfx-boot-line-slot" aria-hidden="true"></div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

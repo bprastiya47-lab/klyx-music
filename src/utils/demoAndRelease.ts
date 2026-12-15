@@ -20,39 +20,39 @@ export interface WhatsNewHighlight {
 
 export const WHATS_NEW_V13_HIGHLIGHTS: readonly WhatsNewHighlight[] = [
   {
-    id: 'brand-intro',
+    id: 'leo-ai-copilot',
+    tag: 'Asisten AI Leo',
+    title: 'Asisten AI Leo 100% Lokal · Radio DJ & Copilot Klip Studio',
+    description:
+      'Kontrol suara bebas genggam ("Halo Leo"), suara pria ringan natural tanpa API key eksternal, mode Radio DJ opsional, serta saran momen chorus otomatis di ReFourX Studio.',
+  },
+  {
+    id: 'liquid-glass-bubble',
     tag: 'Desain',
-    title: 'Logo Sculptural Folded-Ribbon X & Tema Editorial',
+    title: 'Liquid Glass + Transparent Bubble & Intro Android 60fps GPU',
     description:
-      'Identitas visual ReFourX baru dengan tema Light Editorial, Obsidian, AMOLED, dan animasi pembuka satu kali yang tidak menghalangi pemutaran.',
+      'Navigasi melayang Liquid Glass super halus dengan transisi tab instan tanpa jeda dan splash intro pure CSS 60fps yang menyatu dari splash sistem Android.',
   },
   {
-    id: 'virtual-5k',
-    tag: 'Performa',
-    title: 'Virtualisasi 5.000+ Lagu & Cover Tanpa Lompatan (CLS-0)',
+    id: 'artist-radar-deeplink',
+    tag: 'Artis & Berbagi',
+    title: 'Profil Artis, Radar Rilis Lokal & Shareable Deep-Link',
     description:
-      'Gulir daftar pustaka, antrean, pencarian, dan offline hingga ribuan lagu tetap ringan di 60fps dengan gestur geser lagu di pemutar.',
+      'Ikuti artis favoritmu untuk melihat rak "Artis yang Kamu Ikuti" & "Rilis Terbaru dari Artismu" di Beranda serta bagikan tautan langsung ?artist= dan ?album=.',
   },
   {
-    id: 'pin-weekly-pomodoro',
-    tag: 'Fokus & Pustaka',
-    title: 'Sematkan 6 Favorit, Ringkasan Pekan Ini & Smart Study Pomodoro',
+    id: 'true-gapless-loudness',
+    tag: 'Audio Engine',
+    title: 'True Gapless, Smart Loudness (-14 LUFS) & Native Sleep Timer',
     description:
-      'Sematkan hingga 6 album/playlist/artis, unduh kartu statistik 7 hari (9:16), dan jalankan sesi fokus 25 atau 50 menit lengkap dengan bunyi hujan/kafe.',
+      'Transisi antar lagu 0ms di Android Media3, normalisasi volume cerdas anti-clipping (LoudnessEnhancer & Web DSP), serta sleep timer native akurat walau layar mati.',
   },
   {
-    id: 'preset-card-i18n',
-    tag: 'Berbagi & Bahasa',
-    title: 'Preset Onboarding Cepat, Kartu Rekomendasi & Bahasa ID/EN',
+    id: 'offline-deck-pro',
+    tag: 'Offline Deck Pro',
+    title: 'Offline Deck Pro: Editor Metadata Audio Lokal & Kontrol Antrean Batch',
     description:
-      'Pilih profil cepat Pelajar/Audiofil/Hemat Kuota/Kreator, bagikan Kartu Rekomendasi Lagu ReFourX, dan ganti bahasa aplikasi kapan saja.',
-  },
-  {
-    id: 'status-demo',
-    tag: 'Transparansi',
-    title: 'Halaman Status Sumber (/status) & Mode Demo (?demo=1)',
-    description:
-      'Pantau kesehatan server sumber streaming secara langsung atau jelajahi ReFourX dengan katalog bebas royalti melalui parameter ?demo=1.',
+      'Ubah judul, artis, dan album trek lokal langsung di IndexedDB, serta jeda, lanjutkan, atau batalkan antrean unduhan playlist kapan saja.',
   },
 ] as const;
 

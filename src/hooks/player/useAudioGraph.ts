@@ -17,6 +17,7 @@ import {
   type AudioOutputCategory,
   type DspProState,
   type FxPresetId,
+  computeSmartLevelingGain,
   type ParametricEqBand,
   type ReverbRoomType,
 } from '../../player/dspPro';
@@ -949,8 +950,9 @@ export function useAudioGraph({
     };
   }, [autoDeviceEqEnabled, setBoostPercent]);
 
-  // Pillar 3 + Sprint 2A: Measured LUFS Smart Volume Leveling — consistent -14 LUFS across sources
+  // Pillar 3 + Sprint 2A + v13.2: Measured LUFS Smart Volume Leveling — consistent -14 LUFS across sources
   useEffect(() => {
+    nativeEngineRef.current?.setSmartLoudness(smartLevelingEnabled);
     if (!smartLevelingEnabled || !isPlaying || activeChannelRef.current !== 'dsp') return;
     const analyser = analyserRef.current;
     const audioEl = dspAudioRef.current;
@@ -960,11 +962,14 @@ export function useAudioGraph({
     const timer = window.setInterval(() => {
       try {
         analyser.getFloatTimeDomainData(buf);
+        const targetLufs = dspProRef.current.targetLufs || -14;
         const step = loudnessNormalizerRef.current.ingestBuffer(
           activeTrackId,
           buf,
-          dspProRef.current.targetLufs || -14
+          targetLufs
         );
+        const targetGainLinear = computeSmartLevelingGain(step.measuredLufs, targetLufs);
+        const smoothGain = step.gainLinear * 0.65 + targetGainLinear * 0.35;
         if (
           step.measuredLufs > -46 &&
           boostGainNodeRef.current &&
@@ -975,11 +980,11 @@ export function useAudioGraph({
           const gainParam = boostGainNodeRef.current.gain;
           if (typeof gainParam.linearRampToValueAtTime === 'function') {
             gainParam.linearRampToValueAtTime(
-              step.gainLinear,
+              smoothGain,
               audioCtxRef.current.currentTime + 0.25
             );
           } else {
-            gainParam.value = step.gainLinear;
+            gainParam.value = smoothGain;
           }
         }
       } catch {
@@ -987,7 +992,7 @@ export function useAudioGraph({
       }
     }, 600);
     return () => window.clearInterval(timer);
-  }, [activeChannelRef, currentTrack?.id, dspAudioRef, isPlaying, smartLevelingEnabled]);
+  }, [activeChannelRef, currentTrack?.id, dspAudioRef, isPlaying, nativeEngineRef, smartLevelingEnabled]);
 
   // Pillar 3: Adaptive Night Comfort high-frequency softening (>22:00)
   useEffect(() => {

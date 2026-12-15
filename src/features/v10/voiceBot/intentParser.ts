@@ -93,21 +93,27 @@ export interface ParsedVoiceIntent {
 }
 
 const WAKE_FILLER_PREFIX = '(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}';
-const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|bang|bro|yo)';
-const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo)';
+const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)';
+const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo|liyo|liu|lelo)';
+const WAKE_GREETED_LEO_FUZZY = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|rio|neo|theo|deo)';
 const WAKE_PHONETIC_X = '(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)';
 const WAKE_MERGED_GLITCH =
-  '(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
+  '(?:haloleo|haileo|heyleo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|heylio|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
 const WAKE_DIRECT_CMD_LOOKAHEAD =
   '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|puter|puterin|setel|setelin|stel|stelin|denger|dengerin|mau|pengen|ganti|gas|gasin|volume|suara|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|naik|naikin|turun|turunin|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|buatkan|buatin|bikin|bikinin|create|fokus|pomodoro|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|please|apa|gimana|cerita|ceritain|arti|makna|bedah|curhat|jokes?|bass|eq|equalizer|booster|boost|mode|sleep|timer|radio|main|tebak|kuis)\\b)';
 
 const WAKE_WORD_PREFIX_RE = new RegExp(
-  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_PHONETIC_LEO}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
   'i'
 );
 
 const STANDALONE_WAKE_RE = new RegExp(
-  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_PHONETIC_LEO}|${WAKE_PHONETIC_X})|${WAKE_MERGED_GLITCH}|(?:${WAKE_PHONETIC_LEO}|x|eks))\\s*[!.,?]*$`,
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})|${WAKE_MERGED_GLITCH}|(?:${WAKE_PHONETIC_LEO}|x|eks))\\s*[!.,?]*$`,
+  'i'
+);
+
+const WAKE_ANYWHERE_RE = new RegExp(
+  `(?:^|\\b)(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b)`,
   'i'
 );
 
@@ -178,7 +184,7 @@ const SOFT_CONJUNCTION_SPLIT_RE = /\s+(?:dan|sama|and)\s+/i;
 export function hasWakeWord(transcript: string): boolean {
   const clean = (transcript || '').trim();
   if (!clean) return false;
-  return STANDALONE_WAKE_RE.test(clean) || WAKE_WORD_PREFIX_RE.test(clean);
+  return STANDALONE_WAKE_RE.test(clean) || WAKE_WORD_PREFIX_RE.test(clean) || WAKE_ANYWHERE_RE.test(clean);
 }
 
 export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest: string } {
@@ -190,6 +196,14 @@ export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest:
   if (WAKE_WORD_PREFIX_RE.test(clean)) {
     const rest = clean
       .replace(WAKE_WORD_PREFIX_RE, '')
+      .replace(/^[\s,.:;!?-]+/, '')
+      .trim();
+    return { hadWakeWord: true, rest };
+  }
+  const anywhereMatch = WAKE_ANYWHERE_RE.exec(clean);
+  if (anywhereMatch && typeof anywhereMatch.index === 'number') {
+    const rest = clean
+      .slice(anywhereMatch.index + anywhereMatch[0].length)
       .replace(/^[\s,.:;!?-]+/, '')
       .trim();
     return { hadWakeWord: true, rest };

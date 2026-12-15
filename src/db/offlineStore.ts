@@ -304,6 +304,8 @@ export async function updateOfflineTrackMetadata(
   }
 }
 
+export const updateOfflineTrackMeta = updateOfflineTrackMetadata;
+
 export async function touchOfflineTrackPlayed(id: string, playedAt = Date.now()): Promise<boolean> {
   try {
     const db = await openOfflineDB();

@@ -50,19 +50,26 @@ export function useSleepTimer({
   const sleepTimerModeRef = useRef<SleepTimerMinutes>(sleepTimerMinutes);
   sleepTimerModeRef.current = sleepTimerMinutes;
 
-  const setSleepTimer = useCallback((minutes: SleepTimerMinutes) => {
-    setSleepTimerMinutes(minutes);
-    if (typeof minutes === 'number') {
-      setSleepRemainingSec(minutes * 60);
-    } else {
-      setSleepRemainingSec(null);
-    }
-  }, []);
+  const setSleepTimer = useCallback(
+    (minutes: SleepTimerMinutes) => {
+      setSleepTimerMinutes(minutes);
+      if (typeof minutes === 'number') {
+        const sec = minutes * 60;
+        setSleepRemainingSec(sec);
+        nativeEngineRef.current?.setSleepTimer(sec * 1000, true);
+      } else {
+        setSleepRemainingSec(null);
+        nativeEngineRef.current?.cancelSleepTimer();
+      }
+    },
+    [nativeEngineRef]
+  );
 
   const clearSleepTimerMode = useCallback(() => {
     setSleepTimerMinutes(null);
     setSleepRemainingSec(null);
-  }, []);
+    nativeEngineRef.current?.cancelSleepTimer();
+  }, [nativeEngineRef]);
 
   useEffect(() => {
     if (!sleepMotionExtendEnabled || sleepRemainingSec === null || sleepRemainingSec > 60) return;
