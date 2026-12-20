@@ -145,7 +145,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     {
       id: 'listen',
       label: 'Listen',
-      icon: <AudioLines className="w-4 h-4 text-[#B8F21D]" />,
+      icon: <AudioLines className="w-4 h-4 text-[#C4F135]" />,
       onClick: onOpenListen,
     },
     ...(onOpenStudio
@@ -153,7 +153,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           {
             id: 'studio',
             label: 'Studio',
-            icon: <Sparkles className="w-4 h-4 text-[#B8F21D]" />,
+            icon: <Sparkles className="w-4 h-4 text-[#C4F135]" />,
             onClick: onOpenStudio,
           },
         ]
@@ -163,7 +163,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           {
             id: 'cam',
             label: 'ReFourX Cam',
-            icon: <Camera className="w-4 h-4 text-[#B8F21D]" />,
+            icon: <Camera className="w-4 h-4 text-[#C4F135]" />,
             onClick: onOpenCam,
           },
         ]
@@ -173,7 +173,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           {
             id: 'hub',
             label: 'ReFourX Hub',
-            icon: <Command className="w-4 h-4 text-white/75" />,
+            icon: <Command className="w-4 h-4 text-[#8E9690]" />,
             onClick: onOpenCommandPalette,
           },
         ]
@@ -183,7 +183,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           {
             id: 'driving',
             label: 'Berkendara',
-            icon: <Car className="w-4 h-4 text-white/75" />,
+            icon: <Car className="w-4 h-4 text-[#8E9690]" />,
             onClick: onOpenDriving,
           },
         ]
@@ -191,7 +191,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     {
       id: 'eq',
       label: 'Equalizer',
-      icon: <Sliders className={`w-4 h-4 ${eqEnabled ? 'text-[#B8F21D]' : 'text-white/75'}`} />,
+      icon: <Sliders className={`w-4 h-4 ${eqEnabled ? 'text-[#C4F135]' : 'text-[#8E9690]'}`} />,
       onClick: onOpenEq,
       active: eqEnabled,
     },
@@ -226,7 +226,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onQuickSearchFocus]);
 
-  const headerGlassClass = batterySaver || extraDataSaver ? 'takt-glass' : 'rfx-liquid-glass';
+  const headerGlassClass =
+    batterySaver || extraDataSaver ? 'takt-glass' : 'rfx-liquid-glass rfx-liquid-glass-surface';
 
   return (
     <>
@@ -258,14 +259,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   }}
                   placeholder={lyricMode ? 'Ketik penggalan lirik...' : 'Cari lagu, artis, lirik...'}
                   aria-label="Pencarian cepat mobile"
-                  className="w-full h-9 pl-8 pr-8 rounded-full bg-[#131915] border border-[#C4F135]/55 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-[#C4F135]"
+                  className="w-full h-9 pl-8 pr-8 rounded-full bg-[#121713] border border-[#C4F135]/55 text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
                 />
                 {searchInput && (
                   <button
                     type="button"
                     onClick={() => onQuickSearchChange('')}
                     aria-label="Hapus teks pencarian"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -286,7 +287,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 className={`h-8 px-2.5 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer ${
                   searchInput.trim()
                     ? 'bg-[#C4F135] text-[#0B0F0C]'
-                    : 'bg-white/[0.08] text-white/80 hover:text-white'
+                    : 'bg-[#121713] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 {searchInput.trim() ? 'Cari' : 'Tutup'}
@@ -298,7 +299,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={() => onSelectTab('home')}
                 aria-label="Kembali ke Beranda ReFourX"
-                className="flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
+                className="flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4F135] rounded-full"
               >
                 <KlyxLogo compact />
               </button>
@@ -312,7 +313,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                       window.setTimeout(() => mobileInputRef.current?.focus(), 40);
                     }}
                     aria-label="Perluas kolom pencarian cepat"
-                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.1] bg-[#141414] text-white/80 hover:text-[#C4F135] hover:border-[#C4F135]/40 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#121713] text-[#F4F7F4]/80 hover:text-[#C4F135] hover:border-[#C4F135]/40 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
                     <Search className="w-3.5 h-3.5" />
                   </button>
@@ -322,7 +323,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                     type="button"
                     onClick={onOpenCommandPalette}
                     aria-label="Buka ReFourX Hub"
-                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#121713] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
                     <Command className="w-4 h-4" />
                   </button>
@@ -333,8 +334,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   aria-label="Buka Equalizer & DSP Pro"
                   className={`w-8 h-8 shrink-0 rounded-full border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                     eqEnabled
-                      ? 'border-[#B8F21D]/45 bg-[#141414] text-[#B8F21D]'
-                      : 'border-white/[0.08] bg-[#141414] text-white/60'
+                      ? 'border-[#C4F135]/45 bg-[#121713] text-[#C4F135]'
+                      : 'border-white/[0.08] bg-[#121713] text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
                   <Sliders className="w-4 h-4" />
@@ -345,14 +346,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                     type="button"
                     onClick={onOpenProfile}
                     aria-label="Buka Profil & Akun"
-                    className="h-8 pl-1 pr-2 rounded-full border border-white/[0.1] bg-[#141414] hover:bg-[#1C1C1C] text-white flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer min-w-0 max-w-[116px] sm:max-w-[148px] shrink"
+                    className="h-8 pl-1 pr-2 rounded-full border border-white/[0.08] bg-[#121713] hover:bg-[#171D19] text-[#F4F7F4] flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer min-w-0 max-w-[116px] sm:max-w-[148px] shrink"
                   >
-                    <span className="relative w-6 h-6 rounded-full bg-[#18211B] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
+                    <span className="relative w-6 h-6 rounded-full bg-[#0F1410] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
                       {userAvatarUrl ? (
                         <img
                           src={userAvatarUrl}
                           alt={listenerName}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-top"
                           referrerPolicy="no-referrer"
                         />
                       ) : (
@@ -361,12 +362,12 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                       {isLoggedIn && (
                         <span
                           aria-hidden="true"
-                          className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#1DB954] ring-1 ring-[#141414]"
+                          className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#C4F135] ring-1 ring-[#121713]"
                         />
                       )}
                     </span>
                     <span className="text-[11px] font-semibold truncate">{listenerName}</span>
-                    <span className="hidden min-[380px]:inline text-[10px] font-mono text-white/55 shrink-0">{regionCode}</span>
+                    <span className="hidden min-[380px]:inline text-[10px] font-mono text-[#8E9690] shrink-0">{regionCode}</span>
                   </button>
                 )}
 
@@ -375,7 +376,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                     type="button"
                     onClick={onOpenSettings}
                     aria-label="Buka Pengaturan Aplikasi"
-                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#141414] text-white/75 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 shrink-0 rounded-full border border-white/[0.08] bg-[#121713] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
                     <Settings className="w-4 h-4" />
                   </button>
@@ -392,7 +393,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           borderColor: 'var(--klyx-border-subtle, rgba(255,255,255,0.08))',
         }}
         className={`hidden md:flex fixed top-0 right-0 z-30 h-14 px-5 ${headerGlassClass} !border-x-0 !border-t-0 items-center justify-between gap-4 transition-[left,background-color] duration-200 ${
-          sidebarCollapsed ? 'left-[68px]' : 'left-[228px]'
+          sidebarCollapsed ? 'left-[68px]' : 'left-[230px]'
         }`}
       >
         {/* Expandable Desktop Liquid-Glass Search Field + Cari Lirik + Listen + Synchronized Category Pills */}
@@ -449,14 +450,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                       : 'Cari lagu, artis, lirik...'
                 }
                 aria-label="Pencarian cepat katalog global"
-                className={`w-full h-9 pl-9 rounded-full border text-xs text-white placeholder:text-white/40 focus:outline-none transition-all duration-300 ${
+                className={`w-full h-9 pl-9 rounded-full border text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none transition-all duration-300 ${
                   searchInput ? 'pr-20' : 'pr-10'
                 } ${
                   lyricMode
-                    ? 'bg-[#121914] border-[#C4F135]/75 shadow-[0_0_18px_rgba(196,241,53,0.14)]'
+                    ? 'bg-[#121713] border-[#C4F135]/70'
                     : isDesktopSearchExpanded
-                      ? 'bg-[#131A15] border-[#C4F135]/60 shadow-[0_0_20px_rgba(196,241,53,0.12)]'
-                      : 'bg-[#141414] border-white/[0.08] hover:border-white/20'
+                      ? 'bg-[#121713] border-[#C4F135]/55'
+                      : 'bg-[#121713] border-white/[0.08] hover:border-white/[0.14]'
                 }`}
               />
               {searchInput ? (
@@ -469,7 +470,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                       desktopInputRef.current?.focus();
                     }}
                     aria-label="Hapus pencarian"
-                    className="w-6 h-6 rounded-full hover:bg-white/[0.1] text-white/60 hover:text-white flex items-center justify-center cursor-pointer"
+                    className="w-6 h-6 rounded-full hover:bg-white/[0.1] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -477,7 +478,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onSubmitSearch?.()}
-                    className="h-6 px-2.5 rounded-full bg-[#C4F135] hover:bg-[#d3fa52] text-[#0B0F0C] text-[10.5px] font-bold cursor-pointer"
+                    className="h-6 px-2.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[10.5px] font-bold cursor-pointer"
                   >
                     Cari
                   </button>
@@ -487,11 +488,11 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   aria-hidden="true"
                   className={`hidden lg:inline-flex items-center justify-center px-1.5 h-5 rounded-md border text-[10px] font-mono absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-opacity ${
                     isDesktopSearchExpanded
-                      ? 'border-white/15 bg-white/[0.06] text-white/55'
-                      : 'border-white/10 bg-white/[0.04] text-white/35'
+                      ? 'border-white/[0.14] bg-[#171D19] text-[#8E9690]'
+                      : 'border-white/[0.08] bg-[#0F1410] text-[#636C66]'
                   }`}
                 >
-                  {isDesktopSearchExpanded ? 'ESC' : '/'}
+                  {isDesktopSearchExpanded ? 'ESC' : '⌘K'}
                 </kbd>
               )}
             </div>
@@ -507,7 +508,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 className={`h-9 px-2.5 xl:px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                   lyricMode
                     ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent'
-                    : 'bg-[#141414] border-white/[0.08] text-white/75 hover:border-white/25 hover:text-white'
+                    : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:border-white/[0.14] hover:text-[#F4F7F4]'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5 shrink-0" />
@@ -520,7 +521,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               onClick={onOpenListen}
               title="ReFourX Listen — Deteksi Lagu"
               aria-label="Cari lewat suara ReFourX Listen"
-              className="w-9 h-9 rounded-full bg-[#C4F135] hover:bg-[#d3fa52] text-[#0B0F0C] flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
             >
               <AudioLines className="w-4 h-4" />
             </button>
@@ -553,10 +554,10 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   aria-selected={active}
                   tabIndex={isDesktopSearchExpanded ? -1 : 0}
                   onClick={() => onSelectCategory?.(cat.id)}
-                  className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)]'
-                      : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11] hover:text-white'
+                      ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] border-transparent'
+                      : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:bg-[#171D19] hover:text-[#F4F7F4]'
                   }`}
                 >
                   {cat.label}
@@ -574,14 +575,14 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 type="button"
                 onClick={onOpenProfile}
                 aria-label="Buka Profil & Akun"
-                className="h-9 pl-1.5 pr-3 rounded-full bg-[#141414] hover:bg-[#1C1C1C] border border-white/[0.1] hover:border-white/20 text-white flex items-center gap-2 transition-all cursor-pointer"
+                className="h-9 pl-1.5 pr-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] text-[#F4F7F4] flex items-center gap-2 transition-all cursor-pointer"
               >
-                <span className="relative w-6 h-6 rounded-full bg-[#18211B] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
+                <span className="relative w-6 h-6 rounded-full bg-[#0F1410] border border-white/15 overflow-hidden flex items-center justify-center text-[10px] font-display font-bold shrink-0">
                   {userAvatarUrl ? (
                     <img
                       src={userAvatarUrl}
                       alt={listenerName}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-top"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
@@ -590,12 +591,12 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   {isLoggedIn && (
                     <span
                       aria-hidden="true"
-                      className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#1DB954] ring-1 ring-[#141414]"
+                      className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#C4F135] ring-1 ring-[#121713]"
                     />
                   )}
                 </span>
                 <span className="text-xs font-semibold max-w-[110px] truncate">{listenerName}</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10px] font-semibold text-white/80">
+                <span className="px-1.5 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] font-mono text-[10px] font-semibold text-[#8E9690]">
                   {regionCode}
                 </span>
               </button>
@@ -607,7 +608,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 onClick={onOpenSettings}
                 title="Pengaturan Aplikasi"
                 aria-label="Buka Pengaturan Aplikasi"
-                className="w-9 h-9 rounded-full bg-[#141414] hover:bg-[#1C1C1C] border border-white/[0.1] hover:border-white/20 text-white/75 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-all cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -616,16 +617,16 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
         )}
       </header>
 
-      {/* DESKTOP COMPACT SIDEBAR (Fixed h-screen flex-col overflow-hidden, 228px expanded / 68px collapsed) */}
+      {/* DESKTOP COMPACT SIDEBAR (Fixed h-screen flex-col overflow-hidden, 230px expanded / 68px collapsed) */}
       <aside
         aria-label="Studio Rail ReFourX"
-        className={`hidden md:flex fixed inset-y-0 left-0 z-30 h-screen bg-[#0B0B0B] border-r border-white/[0.07] flex-col overflow-hidden select-none transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[228px]'
+        className={`hidden md:flex fixed inset-y-0 left-0 z-30 h-screen bg-[#0F1410] border-r border-white/[0.08] flex-col overflow-hidden select-none transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[230px]'
         }`}
       >
         {/* Brand Plate */}
         <div
-          className={`h-14 border-b border-white/[0.06] flex items-center shrink-0 ${
+          className={`h-14 border-b border-white/[0.08] flex items-center shrink-0 ${
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
           }`}
         >
@@ -633,7 +634,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             type="button"
             onClick={() => onSelectTab('home')}
             aria-label="Kembali ke Beranda ReFourX"
-            className="flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F21D] rounded-full"
+            className="flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4F135] rounded-full"
           >
             {sidebarCollapsed ? <KlyxMark size={24} /> : <KlyxLogo compact />}
           </button>
@@ -644,7 +645,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 title={isOnline ? 'Online' : 'Offline'}
                 aria-label={isOnline ? 'Status Online' : 'Status Offline'}
                 className={`w-2 h-2 rounded-full mr-1 ${
-                  isOnline ? 'bg-[#1DB954] shadow-[0_0_8px_rgba(29,185,84,0.7)]' : 'bg-amber-400'
+                  isOnline ? 'bg-[#C4F135]' : 'bg-[#F59E0B]'
                 }`}
               />
               <button
@@ -652,7 +653,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 onClick={onReplayIntro}
                 title="Putar ulang animasi intro"
                 aria-label="Putar ulang animasi intro ReFourX"
-                className="w-7 h-7 rounded-full hover:bg-white/[0.07] text-white/50 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full hover:bg-white/[0.06] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -662,7 +663,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   onClick={onToggleSidebarCollapse}
                   title="Ciutkan sidebar"
                   aria-label="Ciutkan sidebar"
-                  className="w-7 h-7 rounded-full hover:bg-white/[0.07] text-white/55 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-full hover:bg-white/[0.06] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <PanelLeftClose className="w-4 h-4" />
                 </button>
@@ -679,7 +680,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
               onClick={onToggleSidebarCollapse}
               title="Perluas sidebar"
               aria-label="Perluas sidebar"
-              className="w-full h-9 rounded-xl hover:bg-white/[0.07] text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-full h-9 rounded-xl hover:bg-white/[0.06] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
@@ -695,22 +696,28 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                   type="button"
                   title={sidebarCollapsed ? item.label : undefined}
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative w-full h-9 rounded-xl text-[13px] font-medium flex items-center transition-all cursor-pointer ${
+                  className={`relative w-full h-9 rounded-xl text-[13px] font-medium flex items-center transition-all cursor-pointer overflow-hidden ${
                     sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
                   } ${
                     active
-                      ? 'bg-[#B8F21D] text-[#060606] font-semibold'
-                      : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+                      ? 'bg-white/[0.04] text-[#C4F135] font-semibold'
+                      : 'text-[#8E9690] hover:text-[#F4F7F4] hover:bg-white/[0.04]'
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#C4F135]"
+                    />
+                  )}
                   <span className="inline-flex items-center gap-2.5 min-w-0">
                     {item.icon}
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
                   {!sidebarCollapsed && item.count !== undefined && (
                     <span
-                      className={`font-mono text-[10px] takt-tabular ${
-                        active ? 'text-[#060606]/80 font-bold' : 'text-white/50'
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? 'text-[#C4F135] font-bold' : 'text-[#636C66]'
                       }`}
                     >
                       {item.count}
@@ -721,12 +728,12 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
             })}
           </nav>
 
-          <div className="border-t border-white/[0.06]" />
+          <div className="border-t border-white/[0.08]" />
 
           {/* Compact 2-Column Studio & Audio Tool Grid */}
           <div className="space-y-1.5">
             {!sidebarCollapsed && (
-              <p className="px-1.5 text-[10px] font-mono uppercase tracking-wider text-white/40">
+              <p className="px-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-[#636C66]">
                 Studio &amp; Audio
               </p>
             )}
@@ -743,8 +750,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                       : 'px-2.5 py-2 flex flex-col items-start gap-1 text-left'
                   } ${
                     tool.active
-                      ? 'bg-[#B8F21D]/12 border-[#B8F21D]/35 text-white'
-                      : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.06] text-white/80 hover:text-white'
+                      ? 'bg-[#C4F135]/10 border-[#C4F135]/35 text-[#F4F7F4]'
+                      : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#F4F7F4]/85 hover:text-[#F4F7F4]'
                   }`}
                 >
                   {tool.icon}
@@ -760,7 +767,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
         </div>
 
         {/* Bottom Pinned: Pengaturan + Hemat Kuota Side-by-Side */}
-        <div className="shrink-0 border-t border-white/10 p-2.5 space-y-2 bg-[#090909]/80">
+        <div className="shrink-0 border-t border-white/[0.08] p-2.5 space-y-2 bg-[#0B0F0C]/90">
           <div className={sidebarCollapsed ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
             {onOpenSettings && (
               <button
@@ -768,7 +775,7 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 onClick={onOpenSettings}
                 title="Pengaturan Aplikasi"
                 aria-label="Buka Pengaturan Aplikasi"
-                className={`h-9 rounded-xl bg-[#141414] hover:bg-white/[0.09] border border-white/[0.08] text-white/80 hover:text-white flex items-center justify-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`h-9 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4]/85 hover:text-[#F4F7F4] flex items-center justify-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                   sidebarCollapsed ? 'px-0' : 'px-2'
                 }`}
               >
@@ -786,8 +793,8 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
                 sidebarCollapsed ? 'px-0' : 'px-2'
               } ${
                 extraDataSaver
-                  ? 'bg-[#B8F21D]/15 border-[#B8F21D]/40 text-[#B8F21D]'
-                  : 'bg-[#141414] hover:bg-white/[0.09] border-white/[0.08] text-white/80 hover:text-white'
+                  ? 'bg-[#C4F135]/12 border-[#C4F135]/40 text-[#C4F135]'
+                  : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#F4F7F4]/85 hover:text-[#F4F7F4]'
               }`}
             >
               {extraDataSaver ? (
@@ -800,9 +807,9 @@ export const FloatingTopBar: React.FC<FloatingTopBarProps> = ({
           </div>
 
           {!sidebarCollapsed && (
-            <div className="flex items-center justify-between px-1 text-[10px] font-mono takt-tabular text-white/50">
+            <div className="flex items-center justify-between px-1 text-[10px] font-mono tabular-nums text-[#636C66]">
               <span>{isOnline ? 'Sesi aktif' : 'Offline'}</span>
-              <span className="text-white/80">{formatBytes(sessionBytes)}</span>
+              <span className="text-[#8E9690]">{formatBytes(sessionBytes)}</span>
             </div>
           )}
 

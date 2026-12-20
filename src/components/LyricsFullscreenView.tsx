@@ -20,6 +20,7 @@ import {
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
 import { LyricQuoteCardModal } from './LyricQuoteCardModal';
 import { StudioLyricsEditorModal } from './StudioLyricsEditorModal';
+import { TrackArtwork } from './TrackArtwork';
 import { AdaptiveAmbientBackdrop } from './lyrics/AdaptiveAmbientBackdrop';
 import { BorderlessLyricScroller } from './lyrics/BorderlessLyricScroller';
 import { ChordDiagramModal } from './lyrics/ChordStripOverlay';
@@ -695,54 +696,169 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col">
-          <BorderlessLyricScroller
-            lines={karaokeLines}
-            bilingualLines={bilingualLines}
-            activeLineIdx={activeLineIdx}
-            effectiveTimeSec={effectiveTimeSec}
-            fontScale={fontScale}
-            textAlign={textAlign}
-            showChords={showChords}
-            transposeSemitones={transpose}
-            capoFret={capoFret}
-            showTranslation={showTranslation}
-            showPronunciation={showPronunciation}
-            studyMode={studyMode}
-            languageLearnMode={languageLearnMode}
-            selectingForCard={selectingForCard}
-            selectedCardLineIndices={selectedCardIndices}
-            bpmAutoScroll={bpmAutoScroll}
-            bpmScrollPxPerSec={computeBpmAutoScrollPxPerSec(
-              keyBpmInfo?.bpm ?? 96,
-              Math.max(900, karaokeLines.length * 64),
-              player.duration || track.duration || 180
-            )}
-            isPlaying={player.isPlaying}
-            onSeekToLine={(lineSec) => {
-              triggerHaptic(5);
-              const seekTarget = computeSeekTimeForLyricSec(lineSec, player.lyricOffsetMs);
-              player.seekTo(seekTarget);
-            }}
-            onSelectChord={(chordName) => setActiveChordModal(chordName)}
-            onTapWord={handleTapWord}
-            onToggleCardLine={handleToggleCardLine}
-          />
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12">
+          {/* Desktop Left Column: Dark Editorial Cover, Real Audio Telemetry & #C4F135 Transport */}
+          <aside className="hidden lg:flex lg:col-span-5 flex-col items-center justify-center px-10 py-8 border-r border-white/[0.08] bg-[#0B0F0C]/70 backdrop-blur-md">
+            <div className="w-full max-w-[340px] space-y-6">
+              <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#121713] border border-white/[0.10] shadow-2xl">
+                <TrackArtwork
+                  track={track}
+                  extraDataSaver={batterySaver}
+                  isOfflineSaved={isOfflineSaved}
+                  isActive={player.isPlaying}
+                  size="lg"
+                  className="w-full h-full object-cover rounded-none"
+                />
+              </div>
+
+              <div className="text-center space-y-1">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-[#F4F7F4] truncate">
+                  {displayTitle}
+                </h2>
+                <p className="text-sm text-[#8E9690] truncate">{track.artist}</p>
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#636C66] tabular-nums pt-0.5">
+                  {keyBpmInfo ? `${keyBpmInfo.rootKey} · ~${keyBpmInfo.bpm} BPM · ` : ''}
+                  48KHZ · GAPLESS
+                </p>
+              </div>
+
+              {/* Desktop Scrub Bar (#C4F135) */}
+              <div className="space-y-1.5">
+                <div className="relative h-4 flex items-center">
+                  <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#C4F135] transition-[width] duration-100 ease-linear"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={player.duration || 100}
+                    step={0.5}
+                    value={Math.min(liveTimeSec, player.duration || 100)}
+                    onChange={(e) => player.seekTo(parseFloat(e.target.value))}
+                    aria-label="Geser posisi lagu desktop"
+                    className="takt-range absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#8E9690] tabular-nums">
+                  <span>{formatDuration(liveTimeSec)}</span>
+                  <span>{formatDuration(player.duration)}</span>
+                </div>
+              </div>
+
+              {/* Desktop Transport Controls */}
+              <div className="flex items-center justify-center gap-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    void player.prevTrack();
+                  }}
+                  aria-label="Lagu sebelumnya"
+                  className="w-11 h-11 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <SkipBack className="w-5 h-5 fill-current" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    void player.togglePlayPause();
+                  }}
+                  aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
+                  className="w-14 h-14 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                >
+                  {player.isPlaying ? (
+                    <Pause className="w-6 h-6 fill-current" />
+                  ) : (
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    void player.nextTrack();
+                  }}
+                  aria-label="Lagu berikutnya"
+                  className="w-11 h-11 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <SkipForward className="w-5 h-5 fill-current" />
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Column (Desktop) / Main Stage (Mobile): Borderless Synced Lyrics & Chords */}
+          <div className="lg:col-span-7 flex-1 min-h-0 flex flex-col">
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+              <BorderlessLyricScroller
+                lines={karaokeLines}
+                bilingualLines={bilingualLines}
+                activeLineIdx={activeLineIdx}
+                effectiveTimeSec={effectiveTimeSec}
+                fontScale={fontScale}
+                textAlign={textAlign}
+                showChords={showChords}
+                transposeSemitones={transpose}
+                capoFret={capoFret}
+                showTranslation={showTranslation}
+                showPronunciation={showPronunciation}
+                studyMode={studyMode}
+                languageLearnMode={languageLearnMode}
+                selectingForCard={selectingForCard}
+                selectedCardLineIndices={selectedCardIndices}
+                bpmAutoScroll={bpmAutoScroll}
+                bpmScrollPxPerSec={computeBpmAutoScrollPxPerSec(
+                  keyBpmInfo?.bpm ?? 96,
+                  Math.max(900, karaokeLines.length * 64),
+                  player.duration || track.duration || 180
+                )}
+                isPlaying={player.isPlaying}
+                onSeekToLine={(lineSec) => {
+                  triggerHaptic(5);
+                  const seekTarget = computeSeekTimeForLyricSec(lineSec, player.lyricOffsetMs);
+                  player.seekTo(seekTarget);
+                }}
+                onSelectChord={(chordName) => setActiveChordModal(chordName)}
+                onTapWord={handleTapWord}
+                onToggleCardLine={handleToggleCardLine}
+              />
+            </div>
+          </div>
         </div>
       )}
 
-      {/* 5. Minimalist Transport Footer */}
+      {/* 5. Mobile Dark Editorial Transport Footer (Desktop uses left split panel) */}
       <footer
-        className="relative z-20 shrink-0 px-5 sm:px-8 pt-2 pb-5 bg-gradient-to-t from-black/80 via-black/45 to-transparent"
+        className="relative z-20 lg:hidden shrink-0 px-5 sm:px-8 pt-3 pb-5 bg-[#0F1410]/95 backdrop-blur-xl border-t border-white/[0.08]"
         style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 18px))' }}
       >
         <div className="max-w-2xl mx-auto space-y-3">
-          {/* Sleek hairline progress bar */}
+          {/* Compact Active Lyric + Chord Peek Card */}
+          {karaokeLines.length > 0 && karaokeLines[activeLineIdx] && (
+            <div className="rounded-xl bg-[#121713] border border-white/[0.08] px-3.5 py-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[#F4F7F4] truncate">
+                {karaokeLines[activeLineIdx].text}
+              </p>
+              {showChords && karaokeLines[activeLineIdx].chords && karaokeLines[activeLineIdx].chords!.length > 0 && (
+                <span className="font-mono text-[10px] font-bold text-[#C4F135] bg-[#C4F135]/12 border border-[#C4F135]/30 px-2 py-0.5 rounded-md shrink-0">
+                  {karaokeLines[activeLineIdx].chords!.slice(0, 3).join(' · ')}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Sleek hairline progress bar (#C4F135) */}
           <div className="space-y-1">
             <div className="relative h-4 flex items-center">
-              <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
+              <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-white transition-[width] duration-100 ease-linear"
+                  className="h-full rounded-full bg-[#C4F135] transition-[width] duration-100 ease-linear"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -757,8 +873,9 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 className="takt-range absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
             </div>
-            <div className="flex items-center justify-between font-mono text-[10.5px] text-white/55 tabular-nums">
+            <div className="flex items-center justify-between font-mono text-[10.5px] text-[#8E9690] tabular-nums">
               <span>{formatDuration(liveTimeSec)}</span>
+              <span className="text-[10px] text-[#636C66]">48KHZ · GAPLESS</span>
               <span>{formatDuration(player.duration)}</span>
             </div>
           </div>
@@ -771,7 +888,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 void player.prevTrack();
               }}
               aria-label="Lagu sebelumnya"
-              className="w-10 h-10 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
@@ -783,7 +900,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 void player.togglePlayPause();
               }}
               aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-              className="w-13 h-13 rounded-full bg-white text-[#080B09] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center shadow-[0_8px_28px_rgba(255,255,255,0.22)] cursor-pointer"
+              className="w-13 h-13 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
             >
               {player.isPlaying ? (
                 <Pause className="w-5 h-5 fill-current" />
@@ -799,7 +916,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 void player.nextTrack();
               }}
               aria-label="Lagu berikutnya"
-              className="w-10 h-10 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>

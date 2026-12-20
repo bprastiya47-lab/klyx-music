@@ -816,12 +816,19 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               borderColor:
                 Math.abs(miniSwipeX) >= 44
                   ? 'rgba(196, 241, 53, 0.48)'
-                  : 'var(--klyx-border-subtle, rgba(255,255,255,0.15))',
+                  : 'rgba(255, 255, 255, 0.09)',
             }}
-            className={`md:hidden fixed left-3 right-3 z-40 rounded-full ${
-              isGlassFallback ? 'takt-glass' : 'rfx-liquid-glass'
+            className={`md:hidden fixed left-3 right-3 z-40 rounded-2xl ${
+              isGlassFallback ? 'takt-glass' : 'rfx-liquid-glass rfx-liquid-glass-surface'
             } overflow-hidden touch-pan-y`}
           >
+            {/* Razor-thin 2px #C4F135 top progress hairline */}
+            <div className="h-[2px] w-full bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full bg-[#C4F135] transition-[width] duration-150 ease-linear"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
             {/* Subtle directional edge cues during horizontal track swipe */}
             {miniSwipeX > 20 && (
               <div
@@ -885,8 +892,8 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     triggerHaptic(6);
                     onSetExpanded(true);
                   }}
-                  className={`w-11 h-11 ml-1 rounded-xl overflow-hidden border bg-[#090909] shadow-md shrink-0 cursor-pointer transition-all ${
-                    player.isPlaying ? 'border-[#B8F21D]/55 ring-2 ring-[#B8F21D]/20' : 'border-white/15'
+                  className={`w-11 h-11 ml-1 rounded-xl overflow-hidden border bg-[#0B0F0C] shrink-0 cursor-pointer transition-all ${
+                    player.isPlaying ? 'border-[#C4F135]/55' : 'border-white/[0.10]'
                   }`}
                 >
                   <TrackArtwork
@@ -956,7 +963,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     }}
                     aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
                     className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer ${
-                      isLiked ? 'text-[#B8F21D]' : 'text-white/70 hover:text-white'
+                      isLiked ? 'text-[#C4F135]' : 'text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
@@ -970,7 +977,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.cancelPlaybackLoading();
                     }}
                     aria-label="Batal memuat"
-                    className="h-11 px-3 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-90 transition-transform cursor-pointer"
+                    className="h-11 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.10] text-[#F4F7F4] text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-90 transition-transform cursor-pointer"
                   >
                     <XKilatLoader variant="mini" size={14} />
                     <span>Batal</span>
@@ -983,7 +990,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.triggerManualYouTubePlay();
                     }}
                     aria-label="Putar"
-                    className="h-11 px-3 rounded-full bg-[#B8F21D] text-[#060606] text-[11px] font-bold inline-flex items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                    className="h-11 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 active:scale-90 transition-transform cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Putar</span>
@@ -996,7 +1003,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       player.togglePlayPause();
                     }}
                     aria-label={player.isPlaying ? 'Jeda' : 'Putar'}
-                    className="w-12 h-12 rounded-full bg-[#B8F21D] text-[#060606] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                    className="w-11 h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                   >
                     {player.isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
@@ -1010,7 +1017,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     type="button"
                     onClick={() => onUpdateVideoMode('auto')}
                     aria-label="Tampilkan video"
-                    className="h-11 px-2.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[#B8F21D] active:scale-90 transition-transform cursor-pointer"
+                    className="h-11 px-2.5 rounded-full bg-[#121713] border border-white/[0.08] text-[10px] font-medium text-[#C4F135] active:scale-90 transition-transform cursor-pointer"
                   >
                     Tampilkan
                   </button>
@@ -1028,14 +1035,6 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                 </button>
               </div>
             </div>
-
-            {/* Razor-thin #B8F21D progress bar inside Dock Island */}
-            <div className="mx-6 mb-1.5 h-[2.5px] rounded-full bg-white/[0.12] overflow-hidden">
-              <div
-                className="h-full bg-[#B8F21D] transition-[width] duration-150 ease-linear"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1045,7 +1044,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         {!expanded && (
           <div
             className={`hidden md:flex fixed bottom-4 z-40 pointer-events-none justify-center px-3 transition-[left,right] duration-200 ${
-              sidebarCollapsed ? 'md:left-[68px]' : 'md:left-[228px]'
+              sidebarCollapsed ? 'md:left-[68px]' : 'md:left-[230px]'
             } ${rightDockOpen ? 'right-0 lg:right-[344px]' : 'right-0'}`}
           >
             <motion.div
@@ -1058,7 +1057,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
               className={`relative pointer-events-auto w-[min(920px,calc(100vw-260px))] ${
                 rightDockOpen ? 'xl:min-w-[600px]' : 'lg:min-w-[600px]'
               } max-w-full rounded-2xl ${
-                isGlassFallback ? 'takt-glass' : 'rfx-liquid-glass'
+                isGlassFallback ? 'takt-glass' : 'rfx-liquid-glass rfx-liquid-glass-surface'
               } overflow-hidden`}
             >
               <div
@@ -1068,7 +1067,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                   player.seekTo(ratio * player.duration);
                 }}
-                className="relative z-10 h-[2.5px] w-full bg-white/[0.1] cursor-pointer"
+                className="relative z-10 h-[2px] w-full bg-white/[0.08] cursor-pointer"
                 role="presentation"
               >
                 <div

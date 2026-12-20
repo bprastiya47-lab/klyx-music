@@ -238,8 +238,8 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                     <p
                       className={`font-display font-bold tracking-tight transition-all duration-300 ${
                         isActive
-                          ? `${FONT_SCALE_ACTIVE[fontScale]} text-white drop-shadow-[0_4px_24px_rgba(255,255,255,0.16)]`
-                          : `${FONT_SCALE_INACTIVE[fontScale]} text-white/85`
+                          ? `${FONT_SCALE_ACTIVE[fontScale]} text-[#F4F7F4]`
+                          : `${FONT_SCALE_INACTIVE[fontScale]} text-[#8E9690]`
                       }`}
                     >
                       {hasWordTimings && isActive ? (
@@ -261,10 +261,10 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                               }
                               className={`inline-block mr-[0.26em] transition-all duration-150 ${
                                 singing
-                                  ? 'text-[#C4F135] scale-[1.03] drop-shadow-[0_0_16px_rgba(196,241,53,0.45)]'
+                                  ? 'text-[#C4F135] scale-[1.02]'
                                   : sung
-                                    ? 'text-white'
-                                    : 'text-white/48'
+                                    ? 'text-[#F4F7F4]'
+                                    : 'text-[#8E9690]'
                               } ${languageLearnMode ? 'underline decoration-dotted decoration-white/30 underline-offset-4' : ''}`}
                             >
                               {w.word}
