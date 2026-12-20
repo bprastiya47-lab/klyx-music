@@ -30,3 +30,5 @@ ios/App/build/
 electron/server.cjs
 SHA256SUMS*.txt
 
+
+_design-refs/
