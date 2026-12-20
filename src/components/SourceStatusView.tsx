@@ -122,22 +122,22 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
       className={
         fullPage
           ? 'w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6 focus:outline-none'
-          : 'w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-[#111512] border border-white/[0.1] shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 sm:p-6 space-y-5 focus:outline-none'
+          : 'w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-[#0F1410] border border-white/[0.08] shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 sm:p-6 space-y-5 focus:outline-none'
       }
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-[#171E18] border border-[#C4F135]/30 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#121713] border border-[#C4F135]/30 flex items-center justify-center shrink-0">
             <ReFourXMark size={24} />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11px] text-[#C4F135]">/status</span>
               <span className="text-white/25" aria-hidden="true">·</span>
-              <span className="font-mono text-[11px] text-white/45">ReFourX v{APP_VERSION}</span>
+              <span className="font-mono text-[11px] text-[#8E9690]">ReFourX v{APP_VERSION}</span>
             </div>
-            <h1 className="font-display text-lg sm:text-xl font-extrabold text-white tracking-tight">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#F4F7F4] tracking-tight">
               Status Sumber &amp; Mesin Streaming
             </h1>
           </div>
@@ -148,16 +148,16 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
             type="button"
             disabled={checking}
             onClick={() => void refreshStatus()}
-            className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[#C4F135] ${checking ? 'animate-spin' : ''}`} />
             <span>Segarkan</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             aria-label={fullPage ? 'Kembali ke ReFourX' : 'Tutup Status Sumber'}
-            className="min-w-[40px] min-h-[40px] px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] text-white/80 hover:text-white inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
+            className="min-w-[40px] min-h-[40px] px-3 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
           >
             {fullPage ? (
               <>
@@ -173,25 +173,25 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="rounded-2xl bg-[#161B17] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex items-start gap-2.5">
           {isOnline ? (
             <Wifi className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
           ) : (
             <WifiOff className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           )}
           <div className="min-w-0">
-            <p className="text-[11px] text-white/50">Koneksi Perangkat</p>
-            <p className="text-sm font-bold text-white">
+            <p className="text-[11px] text-[#8E9690]">Koneksi Perangkat</p>
+            <p className="text-sm font-bold text-[#F4F7F4]">
               {isOnline ? 'Online' : 'Offline (Mode Lokal)'}
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#161B17] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
-          <Server className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex items-start gap-2.5">
+          <Server className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <p className="text-[11px] text-white/50">Backend ReFourX (/api/health)</p>
-            <p className="text-sm font-bold text-white font-mono tabular-nums">
+            <p className="text-[11px] text-[#8E9690]">Backend ReFourX (/api/health)</p>
+            <p className="text-sm font-bold text-[#F4F7F4] font-mono tabular-nums">
               {apiHealth.ok === null
                 ? 'Memeriksa...'
                 : apiHealth.ok
@@ -201,11 +201,11 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#161B17] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
-          <Activity className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex items-start gap-2.5">
+          <Activity className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <p className="text-[11px] text-white/50">Node Sumber Publik</p>
-            <p className="text-sm font-bold text-white font-mono tabular-nums">
+            <p className="text-[11px] text-[#8E9690]">Node Sumber Publik</p>
+            <p className="text-sm font-bold text-[#F4F7F4] font-mono tabular-nums">
               {healthyCount} Siap · {probingCount} Uji · {openCount} Jeda
             </p>
           </div>
@@ -213,7 +213,7 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
       </div>
 
       {/* Detailed Instance List */}
-      <div className="rounded-2xl bg-[#141815] border border-white/[0.07] overflow-hidden">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] overflow-hidden">
         <div className="px-4 py-3 border-b border-white/[0.06] flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-white/85">
             Daftar Node Piped &amp; Invidious (Circuit Breaker Otomatis)

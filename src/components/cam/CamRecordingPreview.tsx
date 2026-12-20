@@ -30,7 +30,7 @@ export const CamRecordingPreview: React.FC<CamRecordingPreviewProps> = ({
   if (!capturedPhotoUrl && multiClipSegments.length === 0) return null;
 
   return (
-    <div className="rounded-2xl bg-[#0D110E]/95 border border-white/12 p-3 space-y-3">
+    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-3">
       {capturedPhotoUrl && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">

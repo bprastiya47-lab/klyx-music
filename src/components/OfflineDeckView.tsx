@@ -403,19 +403,19 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#C4F135]">
             INDEXEDDB VAULT · 0 KB STREAM
           </p>
-          <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
-            Offline Deck
+          <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F4F7F4] leading-tight mt-0.5">
+            Offline Deck Pro
           </h1>
         </div>
 
         <span
-          className={`h-8 px-3.5 rounded-full text-[11.5px] font-mono inline-flex items-center gap-1.5 border ${
+          className={`h-8 px-3.5 rounded-full text-[11px] font-mono inline-flex items-center gap-1.5 border ${
             isOnline
-              ? 'bg-[var(--takt-accent-soft)] border-[var(--takt-accent)]/30 text-[var(--takt-accent)]'
-              : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
+              ? 'bg-[#C4F135]/10 border-[#C4F135]/35 text-[#C4F135]'
+              : 'bg-[#F59E0B]/12 border-[#F59E0B]/35 text-[#F59E0B]'
           }`}
         >
           {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
@@ -423,18 +423,18 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
         </span>
       </div>
 
-      {/* Storage & Quota Card */}
-      <section className="rounded-[26px] bg-[#141414] border border-white/[0.07] p-5 space-y-4">
+      {/* Storage & Quota Card — Dark Editorial Industrial */}
+      <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--takt-accent-soft)] border border-[var(--takt-accent)]/25 flex items-center justify-center text-[var(--takt-accent)]">
+            <div className="w-11 h-11 rounded-2xl bg-[#0F1410] border border-[#C4F135]/30 flex items-center justify-center text-[#C4F135]">
               <HardDrive className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-display text-[17px] font-semibold text-[#FFFFFF]">
+              <p className="font-display text-[17px] font-semibold text-[#F4F7F4]">
                 {offlineTracks.length} Lagu Tersimpan
               </p>
-              <p className="font-mono text-[11.5px] text-[#A1A1AA]">
+              <p className="font-mono tabular-nums text-[11.5px] text-[#8E9690]">
                 {formatBytes(totalBytes)} /{' '}
                 {isUnlimitedQuota ? 'Tak Terbatas' : `${offlineLimitMb} MB (${usagePercent}%)`}
               </p>
@@ -449,7 +449,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   triggerHaptic(8);
                   onPlayTrack(playableList[0], playableList);
                 }}
-                className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] py-2 px-4 rounded-full whitespace-nowrap shrink-0 bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] font-bold text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Putar Semua</span>
@@ -459,17 +459,17 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
               type="button"
               onClick={onSaveStarterPack}
               disabled={isSavingStarter}
-              className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[12.5px] font-medium text-[#F4F7F4] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
             >
               {isSavingStarter ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--takt-accent)]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C4F135]" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
               )}
               <span>Paket Studio 0 KB</span>
             </button>
-            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.12] border border-[#FFFFFF]/30 text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
-              <HardDrive className="w-3.5 h-3.5" />
+            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[12.5px] font-medium text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+              <HardDrive className="w-3.5 h-3.5 text-[#C4F135]" />
               <span>Impor Audio</span>
               <input
                 type="file"
@@ -479,8 +479,8 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 className="hidden"
               />
             </label>
-            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.15] text-[12.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer">
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+            <label className="min-h-[40px] py-2 px-3.5 rounded-full whitespace-nowrap shrink-0 bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[12.5px] font-medium text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+              <FolderOpen className="w-3.5 h-3.5 text-[#C4F135]" />
               <span>Buka Folder Lokal</span>
               <input
                 type="file"
@@ -494,20 +494,20 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
           </div>
         </div>
         {importFeedback && (
-          <p className="font-mono text-[11px] text-[#FFFFFF]">{importFeedback}</p>
+          <p className="font-mono text-[11px] text-[#C4F135]">{importFeedback}</p>
         )}
 
-        {/* Lime Storage Bar */}
+        {/* Electric Lime Storage Bar */}
         <div className="space-y-1.5">
-          <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--takt-accent)] transition-all duration-300"
+              className="h-full rounded-full bg-[#C4F135] transition-all duration-300"
               style={{ width: `${Math.max(usagePercent, offlineTracks.length > 0 ? 3 : 0)}%` }}
             />
           </div>
           {deviceEstimate && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <p className="font-mono text-[10.5px] text-white/50">
+              <p className="font-mono tabular-nums text-[10.5px] text-[#8E9690]">
                 Penyimpanan perangkat: {formatBytes(deviceEstimate.usage)} terpakai dari{' '}
                 {formatBytes(deviceEstimate.quota)} tersedia
               </p>
@@ -515,8 +515,8 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                 <span
                   className={`font-mono text-[10px] px-2 py-0.5 rounded-md border ${
                     storagePersisted
-                      ? 'border-[var(--takt-accent)]/35 bg-[var(--takt-accent)]/10 text-[var(--takt-accent)]'
-                      : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                      ? 'border-[#C4F135]/35 bg-[#C4F135]/10 text-[#C4F135]'
+                      : 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]'
                   }`}
                 >
                   {storagePersisted ? 'Persisten Aktif' : 'Belum Persisten'}
@@ -525,7 +525,7 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void refreshStorageEstimate(true)}
-                    className="font-mono text-[10px] underline text-white/75 hover:text-white cursor-pointer"
+                    className="font-mono text-[10px] underline text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
                   >
                     Lindungi Cache
                   </button>
@@ -537,27 +537,27 @@ export const OfflineDeckView: React.FC<OfflineDeckViewProps> = ({
 
         {/* Compact Data Breakdown */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#A1A1AA]">API Katalog</p>
-            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
+          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#8E9690]">API Katalog</p>
+            <p className="font-mono tabular-nums text-[13px] font-semibold text-[#F4F7F4] mt-0.5">
               {formatBytes(dataStats.apiBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#A1A1AA]">Sampul</p>
-            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
+          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#8E9690]">Sampul</p>
+            <p className="font-mono tabular-nums text-[13px] font-semibold text-[#F4F7F4] mt-0.5">
               {formatBytes(dataStats.artworkBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#A1A1AA]">Streaming</p>
-            <p className="font-mono text-[13px] font-semibold text-[#FFFFFF] mt-0.5">
+          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#8E9690]">Streaming</p>
+            <p className="font-mono tabular-nums text-[13px] font-semibold text-[#F4F7F4] mt-0.5">
               {formatBytes(dataStats.streamBytes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#090909]/60 border border-white/[0.05] px-3 py-2.5">
-            <p className="text-[10.5px] text-[#A1A1AA]">Unduhan Offline</p>
-            <p className="font-mono text-[13px] font-semibold text-[var(--takt-accent)] mt-0.5">
+          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5">
+            <p className="text-[10.5px] text-[#8E9690]">Unduhan Offline</p>
+            <p className="font-mono tabular-nums text-[13px] font-semibold text-[#C4F135] mt-0.5">
               {formatBytes(dataStats.offlineDownloadBytes)}
             </p>
           </div>

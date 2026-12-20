@@ -290,7 +290,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
 
-      const accent = aura.primaryHex || '#B8F21D';
+      const accent = aura.primaryHex || '#C4F135';
       const secondary = aura.secondaryHex || '#F4F4EE';
       const topTrackPlays = topTrackEntry?.plays ?? Math.max(1, Math.round(displayPlays * 0.28));
       const moodPeakLabel =
@@ -763,12 +763,12 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </div>
 
               {/* Top Weekly Anthem */}
-              <div className="rounded-2xl bg-[#121714] border border-white/[0.08] p-4 space-y-1">
-                <p className="text-[11px] font-semibold text-[#C4F135]">Anthem Pekan Ini</p>
-                <p className="font-display text-lg font-bold text-white truncate">
+              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-1">
+                <p className="font-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#C4F135]">Anthem Pekan Ini</p>
+                <p className="font-display text-lg font-bold text-[#F4F7F4] truncate">
                   {weeklySnapshot.topTrack?.title || 'Belum ada lagu pekan ini'}
                 </p>
-                <p className="text-xs text-white/65 truncate">
+                <p className="text-xs text-[#8E9690] truncate">
                   {weeklySnapshot.topArtist?.artist || 'ReFourX'} · {weeklySnapshot.topGenre}
                 </p>
               </div>
@@ -887,7 +887,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </section>
 
               {/* Top 5 Lagu */}
-              <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-2.5">
+              <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
                     Top 5 Lagu
@@ -944,7 +944,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </section>
 
               {/* Top 5 Artis */}
-              <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-2.5">
+              <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
                     Top 5 Artis

@@ -145,7 +145,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
         <h3 className="px-1 text-sm font-semibold text-white/90">
           Sumber Streaming &amp; Prioritas Fallback
         </h3>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
           <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Globe className="w-4 h-4 text-white/70 shrink-0" />
@@ -230,7 +230,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    bridgeCfg.enabled || privateSrc.enabled ? 'text-[#1DB954]' : 'text-white/55'
+                    bridgeCfg.enabled || privateSrc.enabled ? 'text-[#C4F135]' : 'text-[#8E9690]'
                   }`}
                 >
                   {bridgeCfg.enabled || privateSrc.enabled ? 'Aktif' : 'Bawaan'}
@@ -362,7 +362,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 {bridgeTestResult && (
                   <p
                     className={`text-[11.5px] flex items-center gap-1.5 ${
-                      bridgeTestResult.ok ? 'text-[#1DB954]' : 'text-amber-300'
+                      bridgeTestResult.ok ? 'text-[#C4F135]' : 'text-[#F59E0B]'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -383,7 +383,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
         <h3 className="px-1 text-sm font-semibold text-white/90">
           Penyimpanan Offline &amp; Cache
         </h3>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
           <div className="px-5 py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -395,9 +395,9 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 {preferences.offlineLimitMb <= 0 ? 'Tak Terbatas' : `${preferences.offlineLimitMb} MB`}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#1DB954] transition-[width] duration-200"
+                className="h-full rounded-full bg-[#C4F135] transition-[width] duration-200"
                 style={{
                   width: `${preferences.offlineLimitMb <= 0 ? 18 : offlineUsagePct}%`,
                 }}

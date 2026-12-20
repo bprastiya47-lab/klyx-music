@@ -72,7 +72,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
         <h3 className="px-1 text-sm font-semibold text-white/90">
           Tampilan, Aksesibilitas &amp; Mode Anak
         </h3>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
           <div className="px-5 py-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">

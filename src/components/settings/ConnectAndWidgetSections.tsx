@@ -55,7 +55,7 @@ export const KlyxConnectSettingsSection: React.FC = () => {
       <h3 className="px-1 text-sm font-semibold text-white/90">
         ReFourX Connect &amp; QR Quick Login
       </h3>
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Smartphone className="w-4 h-4 text-[#C4F135] shrink-0" />
@@ -79,7 +79,7 @@ export const KlyxConnectSettingsSection: React.FC = () => {
         </div>
 
         {qrOpen && session && matrix && (
-          <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#131313]">
+          <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#0F1410]">
             <div
               className="p-2.5 rounded-xl bg-white shrink-0"
               aria-label={`Kode QR ReFourX Connect ${session.pairingCode}`}
@@ -260,7 +260,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
         </span>
       </div>
 
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Monitor className="w-4 h-4 text-[#C4F135] shrink-0" />
@@ -362,16 +362,16 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pl-7">
-            <div className="inline-flex rounded-lg bg-[#121212] p-0.5 border border-white/[0.06]">
+            <div className="inline-flex rounded-lg bg-[#0B0F0C] p-0.5 border border-white/[0.08]">
               {(['compact', 'standard'] as const).map((sz) => (
                 <button
                   key={sz}
                   type="button"
                   onClick={() => void handleFloatingIslandSize(sz)}
-                  className={`px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                     islandCfg.size === sz
-                      ? 'bg-[#2A2A2A] text-white'
-                      : 'text-white/55 hover:text-white'
+                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
                   {sz === 'compact' ? 'Compact' : 'Standard'}
@@ -393,7 +393,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
           )}
         </div>
 
-        <div className="px-5 py-4 space-y-4 bg-[#131513]">
+        <div className="px-5 py-4 space-y-4 bg-[#0F1410]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <LayoutGrid className="w-4 h-4 text-[#C4F135]" />

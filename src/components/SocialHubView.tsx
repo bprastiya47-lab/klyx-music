@@ -145,7 +145,7 @@ function renderSimpleQrSvg(seed: string): React.ReactNode {
     }
   }
   return (
-    <svg viewBox="0 0 120 120" className="w-28 h-28 rounded-2xl bg-[#090909] p-2 border border-white/10">
+    <svg viewBox="0 0 120 120" className="w-28 h-28 rounded-2xl bg-[#0B0F0C] p-2 border border-white/[0.08]">
       {rects}
     </svg>
   );
@@ -789,22 +789,22 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             className="relative cursor-pointer group shrink-0"
           >
             {userProfile?.avatarUrl ? (
-              <div className="w-[60px] h-[60px] rounded-full overflow-hidden border-2 border-white/40 bg-[#141414]">
+              <div className="w-[60px] h-[60px] rounded-full overflow-hidden border-2 border-[#C4F135]/70 bg-[#121713]">
                 <img
                   src={userProfile.avatarUrl}
                   alt={userProfile.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-top"
                   referrerPolicy="no-referrer"
                 />
               </div>
             ) : (
               <SonicAuraAvatar
                 aura={mySonicAura}
-                initials={userProfile?.name || 'TK'}
+                initials={userProfile?.name || 'RX'}
                 size={60}
               />
             )}
-            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center shadow-md">
+            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center border-2 border-[#0B0F0C]">
               <Camera className="w-3.5 h-3.5" />
             </span>
             <input
@@ -816,18 +816,18 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           </label>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FFFFFF]">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7F4]">
                 ReFourX Sosial
               </h1>
               {highestStreak > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1">
+                <span className="px-2.5 py-1 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 font-mono text-xs font-bold tabular-nums text-[#C4F135] inline-flex items-center gap-1">
                   <Flame className="w-3.5 h-3.5" />
                   {highestStreak} hari
                 </span>
               )}
             </div>
-            <p className="text-xs text-white/55 mt-0.5 inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" />
+            <p className="text-xs text-[#8E9690] mt-0.5 inline-flex items-center gap-1.5 font-mono tabular-nums">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#C4F135]" />
               <span>Aura: {mySonicAura.label} · {mySonicAura.avgBpm} BPM · {mySonicAura.dominantMood}</span>
             </p>
           </div>
@@ -836,7 +836,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           <button
             type="button"
             onClick={onOpenWrappedStory}
-            className="h-10 px-4 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Wrapped Story</span>
@@ -847,20 +847,20 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       {/* =====================================================================
           ReFourX STORIES BAR (ALWAYS VISIBLE EVEN IN GUEST MODE)
          ===================================================================== */}
-      <section aria-label="ReFourX Stories" className="space-y-2.5">
+      <section aria-label="ReFourX Stories" className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#B8F21D]" />
-            <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/80">
-              ReFourX Stories · Cuplikan Lagu
+            <span className="w-2 h-2 rounded-full bg-[#C4F135]" />
+            <h2 className="font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#F4F7F4]">
+              Song Clip Stories
             </h2>
           </div>
-          <span className="text-[10px] font-mono text-white/45">
-            {stories.length} aktif 24 jam
+          <span className="text-[10.5px] font-mono tabular-nums text-[#8E9690]">
+            {stories.length} aktif 24j
           </span>
         </div>
 
-        <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1.5 pt-0.5">
+        <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1 pt-0.5">
           {/* + Buat Story CTA */}
           <button
             type="button"
@@ -870,24 +870,24 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             }}
             className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] group cursor-pointer"
           >
-            <div className="relative w-[68px] h-[68px] rounded-full p-[2.5px] bg-gradient-to-tr from-[#B8F21D] via-[#34D399] to-[#22D3EE] shadow-[0_0_20px_rgba(184,242,29,0.28)] group-hover:scale-105 transition-transform">
-              <div className="w-full h-full rounded-full bg-[#101211] border-2 border-[#080909] overflow-hidden flex items-center justify-center">
+            <div className="relative w-[64px] h-[64px] rounded-full p-[2px] border-2 border-dashed border-[#C4F135]/70 group-hover:border-[#C4F135] transition-colors">
+              <div className="w-full h-full rounded-full bg-[#0F1410] overflow-hidden flex items-center justify-center">
                 {userProfile?.avatarUrl ? (
                   <img
                     src={userProfile.avatarUrl}
                     alt={userProfile.name || 'Profilmu'}
-                    className="w-full h-full object-cover opacity-80"
+                    className="w-full h-full object-cover object-top opacity-80"
                   />
                 ) : (
-                  <Music2 className="w-6 h-6 text-[#B8F21D]" />
+                  <Music2 className="w-5 h-5 text-[#C4F135]" />
                 )}
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#B8F21D] text-[#060606] border-2 border-[#080909] flex items-center justify-center shadow-md">
+              <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#C4F135] text-[#0B0F0C] border-2 border-[#121713] flex items-center justify-center">
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
               </span>
             </div>
-            <span className="text-[11px] font-bold text-[#B8F21D] truncate w-full text-center">
-              + Buat Story
+            <span className="text-[11px] font-bold text-[#C4F135] truncate w-full text-center">
+              + Story
             </span>
           </button>
 
@@ -902,26 +902,26 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               }}
               className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] group cursor-pointer"
             >
-              <div className="relative w-[68px] h-[68px] rounded-full p-[2.5px] bg-gradient-to-tr from-[#B8F21D] via-[#C4F135] to-[#38BDF8] shadow-[0_0_16px_rgba(184,242,29,0.22)] group-hover:scale-105 transition-transform">
-                <div className="w-full h-full rounded-full bg-[#121212] border-2 border-[#080909] overflow-hidden flex items-center justify-center">
+              <div className="relative w-[64px] h-[64px] rounded-full p-[2px] border-2 border-[#C4F135] group-hover:border-[#D4FA5E] transition-colors">
+                <div className="w-full h-full rounded-full bg-[#0B0F0C] overflow-hidden flex items-center justify-center">
                   {story.backgroundImageUrl || story.track.artworkUrl ? (
                     <img
                       src={story.backgroundImageUrl || story.track.artworkUrl || undefined}
                       alt={story.track.title}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-top"
                     />
                   ) : (
-                    <Music2 className="w-6 h-6 text-white/60" />
+                    <Music2 className="w-5 h-5 text-[#8E9690]" />
                   )}
                 </div>
-                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#090909] border border-[#B8F21D]/70 text-[#B8F21D] flex items-center justify-center">
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#0B0F0C] border border-[#C4F135] text-[#C4F135] flex items-center justify-center">
                   <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-white/90 truncate w-full text-center leading-tight">
+              <span className="text-[11px] font-semibold text-[#F4F7F4] truncate w-full text-center leading-tight">
                 {story.authorName}
               </span>
-              <span className="text-[9.5px] text-white/45 truncate w-full text-center -mt-1">
+              <span className="text-[9.5px] text-[#8E9690] truncate w-full text-center -mt-1">
                 {story.track.title}
               </span>
             </button>
@@ -930,7 +930,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       </section>
 
       {/* 5 Clean Full-Screen Navigation Tabs */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-white/[0.08]">
         {(
           [
             ['dm', 'Pesan (DM)', MessageCircle],
@@ -950,10 +950,10 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 setSubTab(id);
                 if (id !== 'dm') setActivePeer(null);
               }}
-              className={`h-10 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer ${
+              className={`h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer border ${
                 active
-                  ? 'bg-[#FFFFFF] text-[#090909]'
-                  : 'bg-[#141414] border border-white/[0.08] text-white/75 hover:text-[#FFFFFF]'
+                  ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                  : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] hover:bg-[#171D19]'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -965,7 +965,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
       {/* Offline Stored Session Banner (R4) */}
       {isLoggedInSocial && authState.offlineWithStoredSession && (
-        <div className="rounded-2xl bg-[#141414] border border-white/20 px-4 py-3 text-xs text-white/80 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.10] px-4 py-3 text-xs text-[#F4F7F4]/85 flex items-center justify-between gap-3">
           <span>
             Mode offline — sesi tersimpan. Data sosial memakai cache hingga koneksi kembali aktif.
           </span>
@@ -977,23 +977,23 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
          ===================================================================== */}
       {isRestoringAuth && (subTab === 'dm' || subTab === 'lingkar' || subTab === 'mutual') && (
         <div
-          className="rounded-3xl bg-[#141414] border border-white/[0.08] p-6 sm:p-8 space-y-5 animate-pulse"
+          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-6 sm:p-8 space-y-5 animate-pulse"
           aria-busy="true"
           aria-label="Memulihkan sesi ReFourX Sosial"
         >
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-white/10" />
+            <div className="w-12 h-12 rounded-full bg-white/[0.08]" />
             <div className="space-y-2 flex-1">
-              <div className="h-4 w-40 rounded bg-white/10" />
-              <div className="h-3 w-64 rounded bg-white/[0.06]" />
+              <div className="h-4 w-40 rounded bg-white/[0.08]" />
+              <div className="h-3 w-64 rounded bg-white/[0.05]" />
             </div>
           </div>
           <div className="space-y-2.5">
-            <div className="h-14 rounded-2xl bg-white/[0.06]" />
-            <div className="h-14 rounded-2xl bg-white/[0.06]" />
-            <div className="h-14 rounded-2xl bg-white/[0.06]" />
+            <div className="h-14 rounded-2xl bg-white/[0.05]" />
+            <div className="h-14 rounded-2xl bg-white/[0.05]" />
+            <div className="h-14 rounded-2xl bg-white/[0.05]" />
           </div>
-          <p className="text-xs text-white/55 text-center">Memulihkan sesi tersimpan...</p>
+          <p className="text-xs text-[#8E9690] text-center">Memulihkan sesi tersimpan...</p>
         </div>
       )}
 
@@ -1006,16 +1006,16 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         socialAccess.showAuthPrompt ? (
           <AuthPrompt feature="social" authReason={authNotice || authState.reason} />
         ) : (
-          <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-7 sm:p-9 text-center max-w-xl mx-auto space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-[#C4F135] mx-auto">
+          <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-7 sm:p-9 text-center max-w-xl mx-auto space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#0F1410] border border-white/[0.08] flex items-center justify-center text-[#C4F135] mx-auto">
               <Flame className="w-7 h-7" />
             </div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#FFFFFF]">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#F4F7F4]">
               {socialAccess.reason === 'TOKEN_REFRESHING'
                 ? 'Menyegarkan Sesi ReFourX Sosial'
                 : 'Layanan Sosial Belum Aktif di Build Ini'}
             </h2>
-            <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#8E9690] leading-relaxed">
               {socialAccess.explanation}
             </p>
             {socialAccess.reason === 'TOKEN_REFRESHING' && (
@@ -1023,14 +1023,14 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 type="button"
                 disabled={refreshingSession}
                 onClick={() => void handleRefreshSession()}
-                className="min-h-[44px] px-5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer disabled:opacity-60"
               >
                 {refreshingSession ? 'Menyegarkan...' : 'Segarkan Sesi Sekarang'}
               </button>
             )}
-            {authNotice && <p className="text-xs text-amber-200">{authNotice}</p>}
-            <p className="text-xs text-white/45">
-              Kamu tetap bisa bermain <strong>ReFourX Quiz</strong> dan melihat <strong>Kalender Musik</strong> di tab atas.
+            {authNotice && <p className="text-xs text-[#F59E0B]">{authNotice}</p>}
+            <p className="text-xs text-[#636C66]">
+              Kamu tetap bisa bermain <strong className="text-[#F4F7F4]">ReFourX Quiz</strong> dan melihat <strong className="text-[#F4F7F4]">Kalender Musik</strong> di tab atas.
             </p>
           </div>
         )
@@ -1042,21 +1042,21 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       <section aria-label="Lingkar Dengar Aktif" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#B8F21D] animate-pulse" />
-            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-white/85">
-              Lingkar Dengar Aktif
+            <span className="w-2 h-2 rounded-full bg-[#C4F135]" />
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#F4F7F4]">
+              Lingkar · Dengar Bareng Real-Time
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setSubTab('lingkar')}
-            className="text-[11px] font-semibold text-[#B8F21D] hover:underline cursor-pointer"
+            className="text-[11px] font-bold text-[#C4F135] hover:underline cursor-pointer"
           >
             Buka Semua Ruang
           </button>
         </div>
 
-        <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {(
             [
               {
@@ -1081,24 +1081,25 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           ).map((circle) => (
             <div
               key={circle.id}
-              className="shrink-0 w-[264px] rounded-2xl bg-[#0A0C0B]/85 backdrop-blur-xl border border-white/10 p-3.5 flex flex-col justify-between gap-3"
+              className="rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] p-4 flex flex-col justify-between gap-3.5 transition-colors"
             >
               <div className="flex items-center gap-3">
-                <div className="relative w-11 h-11 rounded-full bg-[#131815] border-2 border-[#B8F21D] flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(184,242,29,0.22)]">
-                  <div className="flex items-end gap-[2px] h-4">
-                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-1" />
-                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-2" />
-                    <span className="w-[2.5px] h-full bg-[#B8F21D] rounded-full takt-wave-3" />
+                <div className="relative w-11 h-11 rounded-xl bg-[#0F1410] border border-[#C4F135]/40 flex items-center justify-center shrink-0">
+                  <div className="flex items-end gap-[2.5px] h-4">
+                    <span className="w-[2.5px] h-full bg-[#C4F135] rounded-full takt-wave-1" />
+                    <span className="w-[2.5px] h-full bg-[#C4F135] rounded-full takt-wave-2" />
+                    <span className="w-[2.5px] h-full bg-[#C4F135] rounded-full takt-wave-3" />
                   </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="text-xs font-bold text-white truncate">{circle.roomName}</p>
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#B8F21D]/15 text-[#B8F21D] font-mono text-[9.5px] font-bold shrink-0">
-                      {circle.listeners} live
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className="text-xs font-bold text-[#F4F7F4] truncate">{circle.roomName}</p>
+                    <span className="px-2 py-0.5 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 text-[#C4F135] font-mono text-[9.5px] font-bold uppercase tabular-nums shrink-0 inline-flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                      {circle.listeners} LIVE
                     </span>
                   </div>
-                  <p className="text-[11px] text-white/60 truncate mt-0.5">
+                  <p className="text-[11px] text-[#8E9690] truncate mt-0.5">
                     {circle.track.title} · {circle.track.artist}
                   </p>
                 </div>
@@ -1110,7 +1111,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   onPlayTrack(circle.track);
                   setSubTab('lingkar');
                 }}
-                className="w-full h-8 rounded-xl bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="w-full h-9 rounded-xl bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Headphones className="w-3.5 h-3.5" />
                 <span>Gabung Dengar</span>
@@ -1120,13 +1121,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         </div>
       </section>
 
-      {/* Creative Share Feed: Poster 3D · KLYX Cam Pose · Studio Motion */}
+      {/* Creative Share Feed: Poster 3D · ReFourX Cam Pose · Studio Motion */}
       <section aria-label="Creative Share Feed" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-white/75">
+          <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
             Creative Share Feed
           </h2>
-          <span className="text-[10.5px] font-mono text-white/45">Poster 3D · Cam · Motion</span>
+          <span className="text-[10.5px] font-mono text-[#636C66]">Poster 3D · Cam · Motion</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1144,7 +1145,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 id: 'share-cam-pose',
                 badge: 'ReFourX Cam Pose',
                 title: (recentTracks[1] || BUILTIN_STUDIO_TRACKS[1]).title,
-                subtitle: 'Pose Buka Tangan + Filter iPhone Viral',
+                subtitle: 'Pose Buka Tangan + Filter Studio',
                 target: 'cam' as const,
                 track: recentTracks[1] || BUILTIN_STUDIO_TRACKS[1],
               },
@@ -1160,11 +1161,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           ).map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl bg-[#0A0C0B]/85 backdrop-blur-xl border border-white/10 p-3.5 flex flex-col justify-between gap-3 hover:border-[#B8F21D]/40 transition-colors"
+              className="rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] p-4 flex flex-col justify-between gap-3 transition-colors"
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-2 py-0.5 rounded-full bg-[#B8F21D]/15 border border-[#B8F21D]/35 text-[#B8F21D] text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#C4F135]/12 border border-[#C4F135]/30 text-[#C4F135] font-mono text-[10px] font-bold">
                     {item.badge}
                   </span>
                   <button
@@ -1174,13 +1175,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       onPlayTrack(item.track);
                     }}
                     aria-label={`Putar pratinjau ${item.title}`}
-                    className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-[#0F1410] border border-white/[0.08] hover:border-[#C4F135]/50 text-[#F4F7F4] flex items-center justify-center cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current ml-0.5" />
                   </button>
                 </div>
-                <p className="text-xs font-bold text-white truncate">{item.title}</p>
-                <p className="text-[11px] text-white/55 line-clamp-2">{item.subtitle}</p>
+                <p className="text-xs font-bold text-[#F4F7F4] truncate">{item.title}</p>
+                <p className="text-[11px] text-[#8E9690] line-clamp-2">{item.subtitle}</p>
               </div>
               <button
                 type="button"
@@ -1190,7 +1191,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   if (item.target === 'cam') onOpenCam?.();
                   else onOpenStudio?.();
                 }}
-                className="w-full h-8 rounded-xl bg-white/[0.08] hover:bg-[#B8F21D] hover:text-[#060606] border border-white/10 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="w-full h-9 rounded-xl bg-[#0F1410] hover:bg-[#C4F135] hover:text-[#0B0F0C] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Pakai Template</span>
@@ -1230,11 +1231,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 className="flex flex-col items-center gap-1.5 shrink-0 w-20 cursor-pointer group"
               >
                 <div className="relative">
-                  <div className="w-16 h-16 rounded-full bg-[#141414] border-2 border-dashed border-[#FFFFFF]/60 group-hover:border-[#FFFFFF] flex items-center justify-center text-[#FFFFFF]">
+                  <div className="w-16 h-16 rounded-full bg-[#121713] border-2 border-dashed border-[#C4F135]/60 group-hover:border-[#C4F135] flex items-center justify-center text-[#C4F135]">
                     <Plus className="w-6 h-6" />
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold text-[#FFFFFF] truncate w-full text-center">
+                <span className="text-[11px] font-semibold text-[#F4F7F4] truncate w-full text-center">
                   Catatanmu
                 </span>
               </button>
@@ -1264,14 +1265,14 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   className="flex flex-col items-center gap-1.5 shrink-0 w-24 cursor-pointer group"
                 >
                   <div className="relative flex flex-col items-center">
-                    <div className="mb-1 px-2.5 py-1 rounded-2xl bg-[#1D1D1D] border border-white/15 text-[10px] text-[#FFFFFF] line-clamp-2 max-w-[96px] text-center shadow-lg">
+                    <div className="mb-1 px-2.5 py-1 rounded-xl bg-[#171D19] border border-white/[0.10] text-[10px] text-[#F4F7F4] line-clamp-2 max-w-[96px] text-center">
                       {n.note_text}
                     </div>
-                    <div className="w-14 h-14 rounded-full ring-2 ring-[#FFFFFF] bg-[#141414] flex items-center justify-center font-display text-sm font-bold text-[#FFFFFF]">
-                      {(n.author?.display_name || 'TK').slice(0, 2).toUpperCase()}
+                    <div className="w-14 h-14 rounded-full ring-2 ring-[#C4F135] bg-[#121713] flex items-center justify-center font-display text-sm font-bold text-[#F4F7F4]">
+                      {(n.author?.display_name || 'RX').slice(0, 2).toUpperCase()}
                     </div>
                   </div>
-                  <span className="text-[11px] text-white/75 truncate w-full text-center">
+                  <span className="text-[11px] text-[#8E9690] truncate w-full text-center">
                     @{n.author?.username || 'teman'}
                   </span>
                 </button>
@@ -1281,7 +1282,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             {noteComposerOpen && (
               <form
                 onSubmit={(e) => void handlePublishNote(e)}
-                className="rounded-2xl bg-[#141414] border border-[#FFFFFF]/35 p-3 flex flex-wrap items-center gap-2"
+                className="rounded-2xl bg-[#121713] border border-[#C4F135]/35 p-3 flex flex-wrap items-center gap-2"
               >
                 <input
                   type="text"
@@ -1293,11 +1294,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       ? `Tulis catatan + tempel "${player.currentTrack.title}"...`
                       : 'Tulis catatan singkat (aktif 24 jam)...'
                   }
-                  className="flex-1 min-w-[200px] h-9 px-3 rounded-full bg-[#090909] text-xs text-[#FFFFFF] focus:outline-none"
+                  className="flex-1 min-w-[200px] h-9 px-3 rounded-full bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
                 />
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
                 >
                   Bagikan 24 Jam
                 </button>
@@ -1307,14 +1308,14 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
           {/* DM Inbox List */}
           <div className="space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-white/55">
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
               Pesan Langsung
             </h2>
             {profiles.length === 0 ? (
-              <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-8 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#FFFFFF]">Belum ada percakapan</p>
-                <p className="text-xs text-white/55">
-                  Buka tab <strong>Mutualan</strong> untuk mencari teman berdasarkan @username dan mulai kirim lagu.
+              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Belum ada percakapan</p>
+                <p className="text-xs text-[#8E9690]">
+                  Buka tab <strong className="text-[#F4F7F4]">Mutualan</strong> untuk mencari teman berdasarkan @username dan mulai kirim lagu.
                 </p>
               </div>
             ) : (
@@ -1326,28 +1327,28 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     key={peer.id}
                     type="button"
                     onClick={() => void handleOpenChatWithPeer(peer)}
-                    className="w-full rounded-2xl bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.07] p-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] p-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div
                         className={`relative w-12 h-12 rounded-full flex items-center justify-center font-display text-sm font-bold shrink-0 ${
                           listening
-                            ? 'ring-2 ring-[#FFFFFF] bg-[#FFFFFF]/15 text-[#FFFFFF]'
-                            : 'bg-white/[0.08] text-[#FFFFFF]'
+                            ? 'ring-2 ring-[#C4F135] bg-[#C4F135]/15 text-[#C4F135]'
+                            : 'bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4]'
                         }`}
                       >
                         {peer.display_name.slice(0, 2).toUpperCase()}
                         {listening && (
-                          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center">
+                          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center">
                             <Music2 className="w-2.5 h-2.5" />
                           </span>
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#FFFFFF] truncate">
+                        <p className="text-sm font-bold text-[#F4F7F4] truncate">
                           {peer.display_name}
                         </p>
-                        <p className="text-xs text-white/55 truncate">
+                        <p className="text-xs text-[#8E9690] truncate">
                           {listening
                             ? formatRichPresenceLabel(
                                 peer.current_track_json!.title,
@@ -1361,7 +1362,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
                     <div className="flex items-center gap-2 shrink-0">
                       {st && st.current_count > 0 && (
-                        <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-xs font-bold">
+                        <span className="px-2.5 py-1 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/30 text-[#C4F135] font-mono text-xs font-bold tabular-nums">
                           {getStreakTierBadge(st.tier as StreakTier)} {st.current_count}
                         </span>
                       )}
@@ -1378,9 +1379,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           FULL-SCREEN DM CHAT ROOM (WHATSAPP + DISCORD GRADE, CUSTOM WALLPAPER)
          ===================================================================== */}
       {isLoggedInSocial && subTab === 'dm' && activePeer && (
-        <div className="relative rounded-3xl bg-[#0B0D0C] border border-white/[0.10] overflow-hidden flex flex-col min-h-[560px] max-h-[75vh]">
+        <div className="relative rounded-2xl bg-[#0B0F0C] border border-white/[0.08] overflow-hidden flex flex-col min-h-[560px] max-h-[75vh]">
           {/* Chat Header + Rich Presence + Custom Wallpaper Trigger */}
-          <div className="relative z-10 px-4 py-3.5 bg-[#131615] border-b border-white/[0.08] flex items-center justify-between gap-3">
+          <div className="relative z-10 px-4 py-3.5 bg-[#0F1410] border-b border-white/[0.08] flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
@@ -1390,13 +1391,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   setWallpaperDrawerOpen(false);
                 }}
                 aria-label="Kembali ke inbox"
-                className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#FFFFFF] truncate">{activePeer.display_name}</p>
-                <p className="text-[11px] text-[#B8F21D] font-medium truncate">
+                <p className="text-sm font-bold text-[#F4F7F4] truncate">{activePeer.display_name}</p>
+                <p className="text-[11px] text-[#C4F135] font-mono font-medium truncate">
                   {peerTyping
                     ? 'sedang mengetik...'
                     : activePeer.current_track_json
@@ -1415,7 +1416,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               return (
                 <div className="flex items-center gap-1.5 shrink-0">
                   {st && (
-                    <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF]/12 text-[#FFFFFF] text-xs font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-[#C4F135]/12 border border-[#C4F135]/30 text-[#C4F135] font-mono text-xs font-bold tabular-nums">
                       {getStreakTierBadge(st.tier as StreakTier)} {st.current_count}
                     </span>
                   )}
@@ -1426,8 +1427,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     aria-label="Atur wallpaper chat"
                     className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                       wallpaperDrawerOpen || chatWallpaper.imageDataUrl
-                        ? 'bg-[#B8F21D]/15 border-[#B8F21D]/45 text-[#B8F21D]'
-                        : 'bg-white/[0.06] border-white/10 text-white/75 hover:text-white'
+                        ? 'bg-[#C4F135]/15 border-[#C4F135]/45 text-[#C4F135]'
+                        : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
@@ -1439,9 +1440,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                         if (sessionUserId) void touchMutualStreak(sessionUserId, activePeer.id, true);
                       }}
                       title="Gunakan Streak Freeze (1x/minggu)"
-                      className="h-8 px-2.5 rounded-full bg-sky-500/15 text-sky-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-2.5 rounded-full bg-[#121713] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Snowflake className="w-3 h-3" />
+                      <Snowflake className="w-3 h-3 text-[#C4F135]" />
                       <span>Freeze</span>
                     </button>
                   )}
@@ -1452,11 +1453,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
           {/* Custom Chat Wallpaper Settings Drawer (Gallery Photo + Blur + Brightness) */}
           {wallpaperDrawerOpen && (
-            <div className="relative z-10 px-4 py-3 bg-[#101312] border-b border-white/[0.08] space-y-2.5">
+            <div className="relative z-10 px-4 py-3 bg-[#121713] border-b border-white/[0.08] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">Custom Chat Wallpaper</span>
+                <span className="text-xs font-bold text-[#F4F7F4]">Custom Chat Wallpaper</span>
                 <div className="flex items-center gap-2">
-                  <label className="h-8 px-3 rounded-full bg-[#B8F21D] text-[#060606] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>Pilih Foto Galeri</span>
                     <input
@@ -1476,7 +1477,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                         });
                         setChatWallpaper(cleared);
                       }}
-                      className="h-8 px-3 rounded-full bg-white/[0.08] text-[11px] font-semibold text-white/80 hover:text-white cursor-pointer"
+                      className="h-8 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] text-[11px] font-semibold text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
                     >
                       Reset
                     </button>
@@ -1485,9 +1486,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
                 <label className="space-y-1">
-                  <div className="flex justify-between text-white/70">
+                  <div className="flex justify-between text-[#8E9690]">
                     <span>Blur Latar</span>
-                    <span className="font-mono text-[#B8F21D]">{chatWallpaper.blurPx}px</span>
+                    <span className="font-mono tabular-nums text-[#C4F135]">{chatWallpaper.blurPx}px</span>
                   </div>
                   <input
                     type="range"
@@ -1501,13 +1502,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       });
                       setChatWallpaper(next);
                     }}
-                    className="w-full accent-[#B8F21D] cursor-pointer"
+                    className="w-full accent-[#C4F135] cursor-pointer"
                   />
                 </label>
                 <label className="space-y-1">
-                  <div className="flex justify-between text-white/70">
+                  <div className="flex justify-between text-[#8E9690]">
                     <span>Kecerahan</span>
-                    <span className="font-mono text-[#B8F21D]">{chatWallpaper.brightnessPct}%</span>
+                    <span className="font-mono tabular-nums text-[#C4F135]">{chatWallpaper.brightnessPct}%</span>
                   </div>
                   <input
                     type="range"
@@ -1521,7 +1522,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       });
                       setChatWallpaper(next);
                     }}
-                    className="w-full accent-[#B8F21D] cursor-pointer"
+                    className="w-full accent-[#C4F135] cursor-pointer"
                   />
                 </label>
               </div>
@@ -1547,7 +1548,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             )}
             <div className="relative z-10 space-y-3">
             {messages.length === 0 ? (
-              <p className="text-xs text-white/55 text-center py-12">
+              <p className="text-xs text-[#8E9690] text-center py-12">
                 Mulai obrolan, kirim foto HD, voice note, atau kirim file audio asli!
               </p>
             ) : (
@@ -1583,12 +1584,12 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       onDoubleClick={() => void handleReactMessage(m, '❤️')}
                       className={`max-w-[84%] rounded-2xl px-3.5 py-2.5 space-y-1.5 select-text backdrop-blur-md ${
                         isMine
-                          ? 'bg-[#1D241C]/90 border border-[#B8F21D]/30 text-[#FFFFFF]'
-                          : 'bg-[#161918]/90 border border-white/[0.10] text-[#FFFFFF]'
+                          ? 'bg-[#171D19]/95 border border-[#C4F135]/30 text-[#F4F7F4]'
+                          : 'bg-[#121713]/95 border border-white/[0.08] text-[#F4F7F4]'
                       }`}
                     >
                       {repliedMsg && (
-                        <div className="px-2.5 py-1 rounded-lg bg-black/35 border-l-2 border-[#B8F21D] text-[11px] text-white/65 truncate">
+                        <div className="px-2.5 py-1 rounded-lg bg-[#0B0F0C]/70 border-l-2 border-[#C4F135] text-[11px] text-[#8E9690] truncate">
                           {repliedMsg.body || 'Lampiran Media'}
                         </div>
                       )}
@@ -1608,15 +1609,15 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
                       {/* Real Audio File Bubble (Playable + Shareable as Real Audio File — ZERO Links!) */}
                       {m.attachment?.kind === 'audio-file' && m.attachment.audioDataUrl && (
-                        <div className="rounded-xl bg-[#0B0D0C]/90 border border-[#B8F21D]/30 p-2.5 space-y-2">
+                        <div className="rounded-xl bg-[#0B0F0C]/95 border border-[#C4F135]/30 p-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <FileAudio className="w-4 h-4 text-[#B8F21D] shrink-0" />
+                              <FileAudio className="w-4 h-4 text-[#C4F135] shrink-0" />
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-white truncate">
+                                <p className="text-xs font-bold text-[#F4F7F4] truncate">
                                   {m.attachment.track?.title || m.attachment.audioFileName || 'Audio ReFourX'}
                                 </p>
-                                <p className="text-[10.5px] text-white/55 truncate">
+                                <p className="text-[10.5px] font-mono text-[#8E9690] truncate">
                                   {m.attachment.track?.artist || 'File Audio Asli'}
                                   {m.attachment.audioMode === 'clip' ? ' · Potongan Audio' : ' · Full Audio'}
                                 </p>
@@ -1634,7 +1635,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                                 await shareMediaFileOnly(file, m.attachment!.track?.title || fname);
                               }}
                               aria-label="Bagikan file audio asli"
-                              className="h-7 px-2.5 rounded-full bg-[#B8F21D] text-[#060606] text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                              className="h-7 px-2.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                             >
                               <Share2 className="w-3 h-3" />
                               <span>Kirim File</span>
@@ -1646,12 +1647,12 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
                       {/* Playable Inline Track Card */}
                       {m.attachment?.kind === 'track' && m.attachment.track && (
-                        <div className="rounded-xl bg-[#090909]/85 border border-white/10 p-2.5 flex items-center justify-between gap-3">
+                        <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-2.5 flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#FFFFFF] truncate">
+                            <p className="text-xs font-bold text-[#F4F7F4] truncate">
                               {m.attachment.track.title}
                             </p>
-                            <p className="text-[11px] text-white/55 truncate">
+                            <p className="text-[11px] text-[#8E9690] truncate">
                               {m.attachment.track.artist}
                             </p>
                           </div>
@@ -1670,7 +1671,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                                 source: m.attachment!.track!.videoId ? 'youtube' : 'studio',
                               })
                             }
-                            className="h-8 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" />
                             <span>Putar</span>
@@ -1689,11 +1690,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                               <span
                                 key={bi}
                                 style={{ height: `${Math.round(bar * 100)}%` }}
-                                className="w-1 rounded-full bg-[#B8F21D]/80"
+                                className="w-1 rounded-full bg-[#C4F135]"
                               />
                             ))}
                             {m.attachment.voiceDurationSec && (
-                              <span className="ml-2 font-mono text-[10px] text-white/60">
+                              <span className="ml-2 font-mono tabular-nums text-[10px] text-[#8E9690]">
                                 {m.attachment.voiceDurationSec}d
                               </span>
                             )}
@@ -1710,23 +1711,26 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                             setPendingLingkarCode(m.attachment!.roomCode!);
                             setSubTab('lingkar');
                           }}
-                          className="w-full rounded-xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/45 p-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                          className="w-full rounded-xl bg-[#0F1410] border border-[#C4F135]/40 p-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
                         >
                           <div>
-                            <p className="text-xs font-bold text-[#FFFFFF]">Undangan Dengar Bareng</p>
-                            <p className="text-[11px] text-[#FFFFFF]">{m.attachment.roomTitle || 'Lingkar'}</p>
+                            <p className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#C4F135] inline-flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                              Ruang Lingkar LIVE
+                            </p>
+                            <p className="text-xs font-bold text-[#F4F7F4]">{m.attachment.roomTitle || 'Lingkar'}</p>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold">
+                          <span className="px-3 py-1 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[11px] font-extrabold">
                             Gabung
                           </span>
                         </button>
                       )}
 
                       {/* Meta, Read Receipts, Quick Reactions & Reply */}
-                      <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] text-white/45">
-                        <span className="inline-flex items-center gap-1">
+                      <div className="flex items-center justify-between gap-3 pt-0.5 font-mono text-[10px] text-[#636C66]">
+                        <span className="inline-flex items-center gap-1 tabular-nums">
                           {formatShortTime(m.created_at)}
-                          {isMine && <CheckCheck className="w-3 h-3 text-[#B8F21D]" />}
+                          {isMine && <CheckCheck className="w-3 h-3 text-[#C4F135]" />}
                         </span>
                         <div className="flex items-center gap-1">
                           {REACTION_EMOJIS.map((em) => (
@@ -1743,7 +1747,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                             type="button"
                             onClick={() => setReplyTo(m)}
                             aria-label="Balas pesan"
-                            className="ml-1 hover:text-white cursor-pointer"
+                            className="ml-1 hover:text-[#F4F7F4] cursor-pointer"
                           >
                             <Reply className="w-3 h-3" />
                           </button>
@@ -1752,7 +1756,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     </div>
 
                     {reactionList.length > 0 && (
-                      <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#131615] border border-white/10 text-xs">
+                      <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#121713] border border-white/[0.08] text-xs">
                         {reactionList.join(' ')}
                       </div>
                     )}
@@ -1764,11 +1768,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           </div>
 
           {/* Composer Footer (HD Photo · Local Audio/Doc · Real Song Clip Audio · Voice Note Waveform · Text) */}
-          <div className="relative z-10 p-3 bg-[#131615] border-t border-white/[0.08] space-y-2">
+          <div className="relative z-10 p-3 bg-[#0F1410] border-t border-white/[0.08] space-y-2">
             {dmError && <p className="text-xs text-rose-400 px-1">{dmError}</p>}
 
             {replyTo && (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.06] border-l-2 border-[#B8F21D] text-xs text-white/80">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#121713] border-l-2 border-[#C4F135] text-xs text-[#F4F7F4]/85">
                 <span className="truncate">Membalas: {replyTo.body || 'Lampiran Media'}</span>
                 <button type="button" onClick={() => setReplyTo(null)} className="cursor-pointer">
                   <X className="w-3.5 h-3.5" />
@@ -1780,7 +1784,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               {/* HD Photo Upload */}
               <label
                 title="Kirim Foto HD"
-                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ImageIcon className="w-4 h-4" />
                 <input
@@ -1795,7 +1799,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               {/* Local Audio / Document File */}
               <label
                 title="Kirim File Audio / Dokumen (.mp3/.m4a/.wav)"
-                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <Paperclip className="w-4 h-4" />
                 <input
@@ -1814,7 +1818,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   disabled={sendingMediaBusy}
                   onClick={() => void handleSendCurrentTrackAsRealAudio('clip')}
                   title={`Kirim file audio asli: ${player.currentTrack.title}`}
-                  className="h-9 px-2.5 rounded-full bg-white/[0.08] hover:bg-[#B8F21D] hover:text-[#060606] text-[#FFFFFF] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                  className="h-9 px-2.5 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#C4F135] hover:text-[#0B0F0C] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-50"
                 >
                   <FileAudio className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Audio</span>
@@ -1826,14 +1830,14 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 type="button"
                 onClick={() => void handleToggleVoiceRecord()}
                 aria-label={recordingVoice ? 'Hentikan rekaman suara' : 'Rekam pesan suara'}
-                className={`h-9 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                className={`h-9 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border ${
                   recordingVoice
-                    ? 'bg-rose-500 text-white animate-pulse'
-                    : 'bg-white/[0.08] hover:bg-white/[0.14] text-white/80'
+                    ? 'bg-rose-500 border-rose-500 text-white animate-pulse'
+                    : 'bg-[#121713] border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4]'
                 }`}
               >
                 {recordingVoice ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
-                {recordingVoice && <span className="font-mono">{voiceSec}d</span>}
+                {recordingVoice && <span className="font-mono tabular-nums">{voiceSec}d</span>}
               </button>
 
               <form onSubmit={(e) => void handleSendDm(e)} className="flex-1 flex gap-1.5 min-w-0">
@@ -1845,12 +1849,12 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     dmChannelRef.current?.sendBroadcast('dm-typing', { senderId: sessionUserId });
                   }}
                   placeholder={sendingMediaBusy ? 'Memproses file media...' : 'Tulis pesan...'}
-                  className="flex-1 min-w-0 h-9 px-3.5 rounded-full bg-[#090B0A] border border-white/[0.12] text-xs text-[#FFFFFF] focus:outline-none focus:border-[#B8F21D]"
+                  className="flex-1 min-w-0 h-9 px-3.5 rounded-full bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
                 />
                 <button
                   type="submit"
                   aria-label="Kirim pesan"
-                  className="h-9 px-3.5 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="h-9 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -1894,39 +1898,39 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#8E9690] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={searchUserQuery}
                 onChange={(e) => void handleSearchUsers(e.target.value)}
                 placeholder="Cari @username atau nama teman..."
-                className="w-full h-11 pl-10 pr-4 rounded-full bg-[#141414] border border-white/[0.10] text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                className="w-full h-11 pl-10 pr-4 rounded-full bg-[#121713] border border-white/[0.08] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
               />
             </div>
             <button
               type="button"
               onClick={() => setShowQrCard((v) => !v)}
-              className="h-11 px-4 rounded-full bg-[#141414] border border-[#FFFFFF]/40 text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-2 cursor-pointer"
+              className="h-11 px-4 rounded-full bg-[#121713] border border-[#C4F135]/40 hover:bg-[#171D19] text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-2 cursor-pointer"
             >
-              <QrCode className="w-4 h-4" />
+              <QrCode className="w-4 h-4 text-[#C4F135]" />
               <span>QR Tambah Teman</span>
             </button>
           </div>
 
           {showQrCard && (
-            <div className="rounded-3xl bg-[#141414] border border-[#FFFFFF]/35 p-5 flex items-center gap-4 max-w-md">
+            <div className="rounded-2xl bg-[#121713] border border-[#C4F135]/35 p-5 flex items-center gap-4 max-w-md">
               {renderSimpleQrSvg(`takt:@${selfUsername}`)}
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <SonicAuraAvatar aura={mySonicAura} initials={userProfile!.name} size={40} />
                   <div className="min-w-0">
-                    <p className="font-display text-base font-bold text-[#FFFFFF] truncate">
+                    <p className="font-display text-base font-bold text-[#F4F7F4] truncate">
                       {userProfile!.name}
                     </p>
-                    <p className="font-mono text-xs text-[#FFFFFF] truncate">@{selfUsername}</p>
+                    <p className="font-mono text-xs text-[#C4F135] truncate">@{selfUsername}</p>
                   </div>
                 </div>
-                <p className="text-[11px] text-white/55">
+                <p className="text-[11px] font-mono text-[#8E9690]">
                   Sonic Aura: {mySonicAura.label} · Energi {mySonicAura.energyScore}%
                 </p>
               </div>
@@ -1942,11 +1946,11 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               return (
                 <div
                   key={p.id}
-                  className="rounded-2xl bg-[#141414] border border-white/[0.08] p-4 flex items-center justify-between gap-3"
+                  className="rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] p-4 flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#FFFFFF] truncate">{p.display_name}</p>
-                    <p className="text-xs text-white/55 truncate">@{p.username}</p>
+                    <p className="text-sm font-bold text-[#F4F7F4] truncate">{p.display_name}</p>
+                    <p className="text-xs font-mono text-[#8E9690] truncate">@{p.username}</p>
                     {listening && (
                       <button
                         type="button"
@@ -1963,7 +1967,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                             source: p.current_track_json!.videoId ? 'youtube' : 'studio',
                           })
                         }
-                        className="mt-1.5 text-[11px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1 hover:underline cursor-pointer"
+                        className="mt-1.5 text-[11px] font-semibold text-[#C4F135] inline-flex items-center gap-1 hover:underline cursor-pointer"
                       >
                         <Headphones className="w-3 h-3" />
                         <span>Ikut Dengar: {p.current_track_json!.title}</span>
@@ -1975,12 +1979,12 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleToggleFollow(p.id)}
-                      className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer border ${
                         isMutual
-                          ? 'bg-[#FFFFFF]/18 border border-[#FFFFFF]/50 text-[#FFFFFF]'
+                          ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
                           : isFollowing
-                            ? 'bg-white/[0.10] text-[#FFFFFF]'
-                            : 'bg-[#FFFFFF] text-[#090909]'
+                            ? 'bg-[#0F1410] border-white/[0.12] text-[#F4F7F4]'
+                            : 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
                       }`}
                     >
                       {isMutual ? (
@@ -2015,29 +2019,29 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
         <div className="max-w-2xl mx-auto space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FFFFFF] inline-flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#FFFFFF]" />
+              <h2 className="font-display text-lg font-bold text-[#F4F7F4] inline-flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#C4F135]" />
                 <span>ReFourX Quiz — Tebak Cuplikan 5 Detik</span>
               </h2>
-              <p className="text-xs text-white/55">
+              <p className="text-xs text-[#8E9690]">
                 Putar cuplikan 5 detik dan tebak judul lagu yang tepat dari katalogmu.
               </p>
             </div>
-            <span className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] font-mono text-xs font-bold">
+            <span className="px-3.5 py-1.5 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 text-[#C4F135] font-mono tabular-nums text-xs font-bold">
               Skor {quizScore.correct}/{quizScore.total}
             </span>
           </div>
 
           {quizRound ? (
-            <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 space-y-4">
+            <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-white/65">
-                  Petunjuk Artis: <strong className="text-[#FFFFFF]">{quizRound.artist}</strong>
+                <p className="text-xs text-[#8E9690]">
+                  Petunjuk Artis: <strong className="text-[#F4F7F4]">{quizRound.artist}</strong>
                 </p>
                 <button
                   type="button"
                   onClick={handlePlayQuizSnippet}
-                  className="h-9 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>{quizPreviewing ? 'Memutar 5 detik...' : 'Putar Cuplikan 5 Detik'}</span>
@@ -2048,9 +2052,9 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                 {quizRound.options.map((opt) => {
                   const picked = quizChoice === opt.trackId;
                   const isCorrect = opt.trackId === quizRound.correctTrackId;
-                  let style = 'bg-[#090909] border-white/[0.10] text-[#FFFFFF] hover:border-[#FFFFFF]/50';
+                  let style = 'bg-[#0B0F0C] border-white/[0.08] text-[#F4F7F4] hover:border-[#C4F135]/40';
                   if (quizChoice) {
-                    if (isCorrect) style = 'bg-[#FFFFFF]/20 border-[#FFFFFF] text-[#FFFFFF]';
+                    if (isCorrect) style = 'bg-[#C4F135]/15 border-[#C4F135] text-[#C4F135]';
                     else if (picked) style = 'bg-rose-500/20 border-rose-400 text-rose-200';
                   }
                   return (
@@ -2058,7 +2062,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                       key={opt.trackId}
                       type="button"
                       onClick={() => handleSelectQuizOption(opt.trackId)}
-                      className={`p-3.5 rounded-2xl border text-left text-xs font-semibold transition-colors cursor-pointer ${style}`}
+                      className={`p-3.5 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${style}`}
                     >
                       {opt.label}
                     </button>
@@ -2067,8 +2071,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               </div>
 
               {quizChoice && (
-                <div className="flex items-center justify-between pt-2 border-t border-white/[0.07]">
-                  <span className="text-xs text-white/80">
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
+                  <span className="text-xs text-[#F4F7F4]">
                     {quizChoice === quizRound.correctTrackId
                       ? 'Tepat sekali!'
                       : `Jawaban benar: ${quizRound.correctTitle}`}
@@ -2076,7 +2080,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
                   <button
                     type="button"
                     onClick={handleNextQuiz}
-                    className="h-9 px-4 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold cursor-pointer"
+                    className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
                   >
                     Ronde Berikutnya
                   </button>
@@ -2084,7 +2088,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               )}
             </div>
           ) : (
-            <p className="text-xs text-white/60">Putar minimal 4 lagu untuk memulai ReFourX Quiz.</p>
+            <p className="text-xs text-[#8E9690]">Putar minimal 4 lagu untuk memulai ReFourX Quiz.</p>
           )}
         </div>
       )}
@@ -2095,18 +2099,18 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
       {subTab === 'calendar' && (
         <div className="space-y-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-[#FFFFFF]">
+            <h2 className="font-display text-lg font-bold text-[#F4F7F4]">
               Kalender Musik — Lagu Utamamu Setiap Hari
             </h2>
-            <p className="text-xs text-white/55">
+            <p className="text-xs text-[#8E9690]">
               Dicatat otomatis dari riwayat putar nyatamu di perangkat ini.
             </p>
           </div>
 
           {calendarDays.length === 0 ? (
-            <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-8 text-center space-y-1.5">
-              <p className="text-sm font-semibold text-[#FFFFFF]">Belum ada catatan harian</p>
-              <p className="text-xs text-white/55">
+            <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-8 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-[#F4F7F4]">Belum ada catatan harian</p>
+              <p className="text-xs text-[#8E9690]">
                 Dengarkan lagu favoritmu hari ini agar muncul di grid Kalender Musik.
               </p>
             </div>
@@ -2115,25 +2119,25 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
               {calendarDays.map((day) => (
                 <div
                   key={day.date}
-                  className="rounded-2xl bg-[#141414] border border-white/[0.08] p-3.5 space-y-2"
+                  className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 space-y-2"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] font-bold text-[#FFFFFF]">
+                    <span className="font-mono text-[11px] font-bold tabular-nums text-[#F4F7F4]">
                       {day.date}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/[0.07] font-mono text-[10px] text-white/75">
+                    <span className="px-2 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] font-mono tabular-nums text-[10px] text-[#C4F135]">
                       {day.plays}×
                     </span>
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-[#FFFFFF] line-clamp-2">
+                    <p className="text-xs font-bold text-[#F4F7F4] line-clamp-2">
                       {day.topTrackTitle}
                     </p>
-                    <p className="text-[11px] text-white/55 truncate mt-0.5">
+                    <p className="text-[11px] text-[#8E9690] truncate mt-0.5">
                       {day.topArtist}
                     </p>
                   </div>
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#FFFFFF]/12 text-[10px] text-[#FFFFFF]">
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] font-mono text-[10px] text-[#8E9690]">
                     {day.mood}
                   </span>
                 </div>

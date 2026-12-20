@@ -246,15 +246,15 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-2xl max-h-[90vh] rounded-t-[28px] md:rounded-[28px] bg-[#101211] border border-white/[0.10] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+        className="w-full md:max-w-2xl max-h-[90vh] rounded-t-[28px] md:rounded-[28px] bg-[#0F1410] border border-white/[0.08] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
       >
         {/* Header */}
         <div className="shrink-0 px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div>
             <p className="text-[10.5px] font-mono uppercase tracking-[0.18em] text-[#C4F135]">
-              HUB IMPOR PLAYLIST
+              REFOURX HUB · IMPOR PLAYLIST
             </p>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#F4F7F4]">
               Pindahkan Playlist ke ReFourX
             </h2>
           </div>
@@ -262,14 +262,14 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup Hub Impor"
-            className="w-10 h-10 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/80 flex items-center justify-center cursor-pointer"
+            className="w-10 h-10 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* 4-Card Method Selector (I1) */}
-        <div className="shrink-0 px-5 pt-4 pb-3 grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-white/[0.06]">
+        <div className="shrink-0 px-5 pt-4 pb-3 grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-white/[0.08]">
           {HUB_CARDS.map((card) => {
             const active = activeTab === card.id;
             const Icon =
@@ -290,19 +290,19 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 }}
                 className={`rounded-2xl p-3 text-left border transition-colors cursor-pointer space-y-1 ${
                   active
-                    ? 'bg-[#C4F135]/12 border-[#C4F135]/60 text-white'
-                    : 'bg-[#161917] border-white/[0.07] hover:border-white/20 text-white/75'
+                    ? 'bg-[#C4F135]/10 border-[#C4F135]/55 text-[#F4F7F4]'
+                    : 'bg-[#121713] border-white/[0.08] hover:bg-[#171D19] hover:border-white/[0.14] text-[#8E9690]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <Icon className={`w-4 h-4 ${active ? 'text-[#C4F135]' : 'text-white/60'}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#C4F135]' : 'text-[#8E9690]'}`} />
                   {card.badge && (
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-[#C4F135]">
+                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#C4F135]">
                       Utama
                     </span>
                   )}
                 </div>
-                <p className="text-[11.5px] font-bold leading-snug line-clamp-2">{card.title}</p>
+                <p className="text-[11.5px] font-bold leading-snug line-clamp-2 text-[#F4F7F4]">{card.title}</p>
               </button>
             );
           })}
@@ -325,13 +325,13 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 }}
               />
 
-              <div className="rounded-2xl bg-[#161917] border border-dashed border-white/20 p-5 text-center space-y-3">
+              <div className="rounded-2xl bg-[#121713] border border-dashed border-white/[0.16] p-5 text-center space-y-3">
                 <Upload className="w-7 h-7 text-[#C4F135] mx-auto" />
                 <div>
-                  <p className="text-sm font-bold text-white">
+                  <p className="text-sm font-bold text-[#F4F7F4]">
                     Pilih berkas CSV (Exportify), JSON (Spotify Data), M3U8, atau TXT
                   </p>
-                  <p className="text-xs text-white/55 mt-1">
+                  <p className="text-xs text-[#8E9690] mt-1">
                     Diproses 100% di perangkatmu (maks. 5 MB · maks. 5.000 baris). Berkas tidak pernah diunggah ke server.
                   </p>
                 </div>
@@ -339,7 +339,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                   type="button"
                   disabled={fileBusy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-11 px-5 rounded-full bg-[#C4F135] hover:bg-[#D2F754] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
                 >
                   {fileBusy ? (
                     <>

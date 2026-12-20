@@ -76,9 +76,9 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
   };
 
   return (
-    <div className="rounded-2xl bg-[#0D110E]/90 border border-white/10 p-3 space-y-2.5">
+    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-2.5">
       {/* Capture Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/50 border border-white/[0.08]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.08]">
         {MODE_LABELS.map((m) => (
           <button
             key={m.id}

@@ -197,7 +197,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
   return (
     <section className="space-y-3">
       <h3 className="px-1 text-sm font-semibold text-white/90">Tentang &amp; Pembaruan</h3>
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
         <div className="px-5 py-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -360,7 +360,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
               <Radio className="w-4 h-4 text-[var(--takt-accent)] shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-white/50">WebAudio DSP</p>
@@ -370,7 +370,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
               <Cpu className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-white/50">Bridge Native / Desktop</p>
@@ -386,7 +386,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-white/50">Service Worker</p>
@@ -402,7 +402,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
               <HardDrive className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-white/50">Penyimpanan &amp; Kuota</p>
@@ -414,7 +414,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
               <Wifi className="w-4 h-4 text-[var(--takt-accent)] shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-white/50">Jaringan &amp; Health-Ping</p>
@@ -429,7 +429,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
             </div>
 
             {desktopDiag && (
-              <div className="rounded-xl bg-[#131313] border border-white/[0.06] p-3 flex items-start gap-2.5">
+              <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
                 <Activity className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-[11px] text-white/50">Integrasi Desktop</p>
@@ -467,7 +467,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
           </button>
 
           {advancedOpen && (
-            <div className="px-5 pb-5 pt-2 space-y-4 border-t border-white/[0.06] bg-[#141414]">
+            <div className="px-5 pb-5 pt-2 space-y-4 border-t border-white/[0.08] bg-[#0F1410]">
               <div className="space-y-2.5 pt-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -702,7 +702,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                         <span className="text-white/80 truncate">{item.label}</span>
                         <span
                           className={`font-mono tabular-nums text-[11px] ${
-                            item.status === 'ok' ? 'text-[#1DB954]' : 'text-amber-300'
+                            item.status === 'ok' ? 'text-[#C4F135]' : 'text-[#F59E0B]'
                           }`}
                         >
                           {item.status === 'ok'
@@ -732,7 +732,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       </div>
 
       {/* Ikuti & Subscribe (Non-Intrusif, 0 Iklan, Tanpa Pop-up) */}
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
           <Heart className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">
@@ -774,7 +774,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       </div>
 
       {/* OHTERNYATA Ecosystem */}
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
           <Layers className="w-4 h-4 text-white/75 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">

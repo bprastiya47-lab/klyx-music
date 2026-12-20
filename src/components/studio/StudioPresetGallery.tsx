@@ -54,10 +54,10 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
           triggerHaptic(8);
           onSelectAestheticUserVideo();
         }}
-        className={`w-full rounded-2xl p-3 border text-left transition-all cursor-pointer ${
+        className={`w-full rounded-2xl p-3 border text-left transition-colors cursor-pointer ${
           aestheticVideoActive
-            ? 'bg-[#C4F135]/14 border-[#C4F135]/65 shadow-[0_0_24px_rgba(196,241,53,0.12)]'
-            : 'bg-[#121613] border-white/12 hover:border-white/25'
+            ? 'bg-[#171D19] border-[#C4F135]'
+            : 'bg-[#121713] border-white/[0.08] hover:border-white/[0.16]'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -98,8 +98,8 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
               }}
               className={`rounded-xl px-2.5 py-2 border text-left transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-white/[0.14] border-[#C4F135]/60 text-white'
-                  : 'bg-[#101311] border-white/10 text-white/75 hover:border-white/22 hover:text-white'
+                  ? 'bg-[#171D19] border-[#C4F135] text-[#F4F7F4]'
+                  : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:border-white/[0.16] hover:text-[#F4F7F4]'
               }`}
             >
               <div className="flex items-center gap-1">

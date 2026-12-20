@@ -156,29 +156,29 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
       if (!ctx) return;
 
       const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
-      grad.addColorStop(0, '#131D15');
-      grad.addColorStop(0.55, '#090B0A');
-      grad.addColorStop(1, '#050505');
+      grad.addColorStop(0, '#121713');
+      grad.addColorStop(0.55, '#0F1410');
+      grad.addColorStop(1, '#0B0F0C');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      ctx.fillStyle = '#B8F21D';
+      ctx.fillStyle = '#C4F135';
       ctx.font = '800 32px monospace';
       ctx.fillText(`ReFourX STORY · ${clipDurationSec}D CLIP`, 90, 140);
 
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fillRect(90, 480, 900, 680);
 
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#F4F7F4';
       ctx.font = '900 58px system-ui, -apple-system, sans-serif';
       ctx.fillText(selectedTrack.title.slice(0, 26), 140, 620);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillStyle = '#8E9690';
       ctx.font = '600 38px system-ui, -apple-system, sans-serif';
       ctx.fillText(selectedTrack.artist.slice(0, 32), 140, 690);
 
       if (lyricHighlight || caption) {
-        ctx.fillStyle = '#B8F21D';
+        ctx.fillStyle = '#C4F135';
         ctx.font = '700 40px system-ui, -apple-system, sans-serif';
         ctx.fillText(`"${(lyricHighlight || caption).slice(0, 44)}"`, 140, 860);
       }
@@ -268,11 +268,11 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl rounded-[28px] bg-[#0B0D0C] border border-white/12 shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_1fr] max-h-[92vh]"
+        className="w-full max-w-4xl rounded-3xl bg-[#0F1410] border border-white/[0.08] shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_1fr] max-h-[92vh]"
       >
         {/* LEFT: Live 9:16 Story Preview */}
-        <div className="p-4 bg-[#060606] border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col items-center justify-center gap-3">
-          <div className="relative w-full max-w-[260px] aspect-[9/16] rounded-[24px] overflow-hidden border border-white/15 bg-[#101411] shadow-2xl flex flex-col justify-between p-4">
+        <div className="p-4 bg-[#0B0F0C] border-b lg:border-b-0 lg:border-r border-white/[0.08] flex flex-col items-center justify-center gap-3">
+          <div className="relative w-full max-w-[260px] aspect-[9/16] rounded-[24px] overflow-hidden border border-white/[0.10] bg-[#121713] shadow-2xl flex flex-col justify-between p-4">
             {(bgImageUrl || selectedTrack?.artworkUrl) && (
               <img
                 src={bgImageUrl || selectedTrack?.artworkUrl || ''}
@@ -291,10 +291,10 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
 
             {/* Top Author Pill */}
             <div className="relative z-10 flex items-center justify-between gap-2">
-              <span className="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 text-[10px] font-bold text-white truncate">
+              <span className="px-2 py-0.5 rounded-full bg-[#0B0F0C]/75 border border-white/[0.10] text-[10px] font-bold text-[#F4F7F4] truncate">
                 {authorName}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-[9.5px] font-black">
+              <span className="px-2 py-0.5 rounded-full bg-[#C4F135] text-[#0B0F0C] font-mono tabular-nums text-[9.5px] font-black">
                 {clipDurationSec}D
               </span>
             </div>
@@ -302,33 +302,33 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
             {/* Center Template Card */}
             <div className="relative z-10 my-auto space-y-2.5">
               {template === 'ios-island' && selectedTrack && (
-                <div className="rounded-full bg-black/90 border border-white/20 px-3 py-2 flex items-center gap-2.5 shadow-xl">
+                <div className="rounded-full bg-[#0B0F0C]/90 border border-white/[0.14] px-3 py-2 flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full overflow-hidden shrink-0">
                     <TrackArtwork track={selectedTrack} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold text-white truncate">{selectedTrack.title}</p>
-                    <p className="text-[9.5px] text-white/60 truncate">{selectedTrack.artist}</p>
+                    <p className="text-[11px] font-bold text-[#F4F7F4] truncate">{selectedTrack.title}</p>
+                    <p className="text-[9.5px] text-[#8E9690] truncate">{selectedTrack.artist}</p>
                   </div>
-                  <span className="w-2 h-2 rounded-full bg-[#B8F21D] animate-pulse shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" />
                 </div>
               )}
 
               {template === 'vinyl-turntable' && selectedTrack && (
                 <div className="flex flex-col items-center gap-2">
-                  <div className="w-32 h-32 rounded-full bg-[#090909] border border-white/20 flex items-center justify-center animate-spin" style={{ animationDuration: '10s' }}>
-                    <div className="w-20 h-20 rounded-full overflow-hidden border border-[#B8F21D]/70">
+                  <div className="w-32 h-32 rounded-full bg-[#0B0F0C] border border-white/[0.14] flex items-center justify-center animate-spin" style={{ animationDuration: '10s' }}>
+                    <div className="w-20 h-20 rounded-full overflow-hidden border border-[#C4F135]/70">
                       <TrackArtwork track={selectedTrack} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
                     </div>
                   </div>
-                  <p className="text-xs font-extrabold text-white text-center line-clamp-1">{selectedTrack.title}</p>
+                  <p className="text-xs font-extrabold text-[#F4F7F4] text-center line-clamp-1">{selectedTrack.title}</p>
                 </div>
               )}
 
               {(template === 'album-glass' || template === 'wrapped-stats') && selectedTrack && (
-                <div className="rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 p-3 space-y-2">
+                <div className="rounded-2xl bg-[#0F1410]/80 backdrop-blur-xl border border-white/[0.12] p-3 space-y-2">
                   {template === 'wrapped-stats' && (
-                    <span className="inline-block px-2 py-0.5 rounded bg-[#B8F21D] text-[#060606] font-mono text-[9px] font-black uppercase">
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#C4F135] text-[#0B0F0C] font-mono text-[9px] font-black uppercase">
                       {initialWrappedBadge || 'ReFourX WRAPPED 2026'}
                     </span>
                   )}
@@ -337,17 +337,17 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                       <TrackArtwork track={selectedTrack} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-white line-clamp-2 leading-tight">
+                      <p className="text-xs font-extrabold text-[#F4F7F4] line-clamp-2 leading-tight">
                         {selectedTrack.title}
                       </p>
-                      <p className="text-[10px] text-white/65 truncate">{selectedTrack.artist}</p>
+                      <p className="text-[10px] text-[#8E9690] truncate">{selectedTrack.artist}</p>
                     </div>
                   </div>
                 </div>
               )}
 
               {lyricHighlight && (
-                <p className="text-center font-display text-sm font-black text-white drop-shadow leading-snug">
+                <p className="text-center font-display text-sm font-black text-[#F4F7F4] leading-snug">
                   “{lyricHighlight}”
                 </p>
               )}
@@ -356,12 +356,12 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
             {/* Bottom Caption & Sticker */}
             <div className="relative z-10 space-y-1">
               {sticker && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[10px] font-bold text-white">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#0F1410]/80 border border-white/[0.10] text-[10px] font-bold text-[#F4F7F4]">
                   {sticker}
                 </span>
               )}
               {caption && (
-                <p className="text-[11px] text-white/90 line-clamp-2 leading-snug">{caption}</p>
+                <p className="text-[11px] text-[#F4F7F4]/90 line-clamp-2 leading-snug">{caption}</p>
               )}
             </div>
           </div>
@@ -377,9 +377,9 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                   onPreviewTrackClip(selectedTrack, safeStart);
                 }
               }}
-              className="h-8 px-4 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] font-mono tabular-nums text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#B8F21D]" /> : <Play className="w-3.5 h-3.5 text-[#B8F21D]" />}
+              {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#C4F135]" /> : <Play className="w-3.5 h-3.5 text-[#C4F135]" />}
               <span>
                 Pratinjau {formatDuration(safeStart)} – {formatDuration(safeStart + clipDurationSec)}
               </span>
@@ -391,10 +391,10 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
         <div className="p-5 overflow-y-auto space-y-4 no-scrollbar">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#B8F21D]">
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4F135]">
                 ReFourX STORY COMPOSER
               </p>
-              <h2 className="font-display text-lg font-black text-white">
+              <h2 className="font-display text-lg font-black text-[#F4F7F4]">
                 Buat Story Cuplikan Lagu
               </h2>
             </div>
@@ -402,7 +402,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
               type="button"
               onClick={onClose}
               aria-label="Tutup pembuat Story"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -411,38 +411,38 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
           {/* 1. Song Picker */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white/75">Lagu Cuplikan</span>
+              <span className="text-xs font-bold text-[#8E9690]">Lagu Cuplikan</span>
               <button
                 type="button"
                 onClick={() => setSongSearchOpen((v) => !v)}
-                className="text-xs font-bold text-[#B8F21D] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#C4F135] hover:underline cursor-pointer"
               >
                 {songSearchOpen ? 'Tutup Pencarian' : 'Ganti Lagu'}
               </button>
             </div>
             {selectedTrack && (
-              <div className="rounded-xl bg-[#141715] border border-white/10 p-2.5 flex items-center gap-3">
+              <div className="rounded-xl bg-[#121713] border border-white/[0.08] p-2.5 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
                   <TrackArtwork track={selectedTrack} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-white truncate">{selectedTrack.title}</p>
-                  <p className="text-[11px] text-white/55 truncate">{selectedTrack.artist}</p>
+                  <p className="text-xs font-bold text-[#F4F7F4] truncate">{selectedTrack.title}</p>
+                  <p className="text-[11px] text-[#8E9690] truncate">{selectedTrack.artist}</p>
                 </div>
-                <Music2 className="w-4 h-4 text-[#B8F21D] shrink-0" />
+                <Music2 className="w-4 h-4 text-[#C4F135] shrink-0" />
               </div>
             )}
 
             {songSearchOpen && (
-              <div className="rounded-xl bg-[#060606] border border-white/12 p-2.5 space-y-2">
+              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-2.5 space-y-2">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#636C66] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
                     value={songQuery}
                     onChange={(e) => handleSearchChange(e.target.value)}
                     placeholder="Cari lagu apa pun dari katalog ReFourX..."
-                    className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#141414] border border-white/12 text-xs text-white focus:outline-none focus:border-[#B8F21D]"
+                    className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#121713] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
                   />
                 </div>
                 <div className="max-h-36 overflow-y-auto space-y-1 no-scrollbar">
@@ -455,13 +455,13 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                         setClipStartSec(Math.round((tr.duration || 210) * 0.35));
                         setSongSearchOpen(false);
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.12] text-left cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#121713] hover:bg-[#171D19] text-left cursor-pointer"
                     >
-                      <p className="text-xs font-bold text-white truncate">{tr.title}</p>
-                      <p className="text-[10px] text-white/55 truncate">{tr.artist}</p>
+                      <p className="text-xs font-bold text-[#F4F7F4] truncate">{tr.title}</p>
+                      <p className="text-[10px] text-[#8E9690] truncate">{tr.artist}</p>
                     </button>
                   ))}
-                  {searching && <p className="text-[11px] text-white/55 px-1">Mencari...</p>}
+                  {searching && <p className="text-[11px] text-[#8E9690] px-1">Mencari...</p>}
                 </div>
               </div>
             )}
@@ -485,9 +485,9 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
           {/* 3. Visual Template & Optional Photo */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white/80">Gaya Kartu Story</span>
-              <label className="text-xs font-semibold text-white/75 hover:text-white inline-flex items-center gap-1 cursor-pointer">
-                <ImageIcon className="w-3.5 h-3.5 text-[#B8F21D]" />
+              <span className="text-xs font-bold text-[#8E9690]">Gaya Kartu Story</span>
+              <label className="text-xs font-semibold text-[#F4F7F4] hover:text-[#C4F135] inline-flex items-center gap-1 cursor-pointer">
+                <ImageIcon className="w-3.5 h-3.5 text-[#C4F135]" />
                 <span>{bgImageUrl ? 'Ganti Foto Latar' : 'Tambah Foto Latar'}</span>
                 <input type="file" accept="image/*" onChange={handleUploadBg} className="hidden" />
               </label>
@@ -500,12 +500,12 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                   onClick={() => setTemplate(tpl.id)}
                   className={`rounded-xl px-2.5 py-2 border text-left cursor-pointer transition-colors ${
                     template === tpl.id
-                      ? 'bg-[#B8F21D] text-[#060606] border-[#B8F21D]'
-                      : 'bg-[#141715] text-white/85 border-white/10 hover:border-white/25'
+                      ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
+                      : 'bg-[#121713] text-[#F4F7F4] border-white/[0.08] hover:border-white/[0.16]'
                   }`}
                 >
                   <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
-                  <p className={`text-[9.5px] truncate ${template === tpl.id ? 'text-[#060606]/70' : 'text-white/45'}`}>
+                  <p className={`text-[9.5px] truncate ${template === tpl.id ? 'text-[#0B0F0C]/70' : 'text-[#8E9690]'}`}>
                     {tpl.desc}
                   </p>
                 </button>
@@ -521,7 +521,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Tulis caption singkat untuk Story-mu..."
               maxLength={140}
-              className="w-full h-9 px-3 rounded-xl bg-[#141715] border border-white/12 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#B8F21D]"
+              className="w-full h-9 px-3 rounded-xl bg-[#121713] border border-white/[0.08] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
             />
             <input
               type="text"
@@ -529,7 +529,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
               onChange={(e) => setLyricHighlight(e.target.value)}
               placeholder="Kutipan lirik favorit (opsional)..."
               maxLength={120}
-              className="w-full h-9 px-3 rounded-xl bg-[#141715] border border-white/12 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#B8F21D]"
+              className="w-full h-9 px-3 rounded-xl bg-[#121713] border border-white/[0.08] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
             />
             <div className="flex flex-wrap gap-1.5">
               {STICKERS.map((st) => (
@@ -539,8 +539,8 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                   onClick={() => setSticker(sticker === st ? '' : st)}
                   className={`h-7 px-2.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
                     sticker === st
-                      ? 'bg-[#B8F21D]/20 border-[#B8F21D] text-[#B8F21D]'
-                      : 'bg-white/[0.05] border-white/10 text-white/75'
+                      ? 'bg-[#C4F135]/15 border-[#C4F135] text-[#C4F135]'
+                      : 'bg-[#121713] border-white/[0.08] text-[#8E9690]'
                   }`}
                 >
                   {st}
@@ -549,7 +549,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
             </div>
           </div>
 
-          {feedback && <p className="text-xs font-semibold text-[#B8F21D]">{feedback}</p>}
+          {feedback && <p className="text-xs font-semibold text-[#C4F135]">{feedback}</p>}
 
           {/* Primary Actions: Story + Media-Only File Share + Real Audio File Share (ZERO Links!) */}
           <div className="space-y-2 pt-1">
@@ -558,7 +558,7 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                 type="button"
                 disabled={!selectedTrack}
                 onClick={handlePost}
-                className="flex-1 h-11 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-45 text-[#060606] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-45 text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>Posting ke ReFourX Story</span>
@@ -567,9 +567,9 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                 type="button"
                 disabled={!selectedTrack}
                 onClick={() => void handleDownload916()}
-                className="h-11 px-4 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-45 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-11 px-4 rounded-full bg-[#121713] hover:bg-[#171D19] disabled:opacity-45 border border-white/[0.08] text-[#F4F7F4] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Share2 className="w-4 h-4 text-[#B8F21D]" />
+                <Share2 className="w-4 h-4 text-[#C4F135]" />
                 <span>Bagikan PNG 9:16 (WA/IG)</span>
               </button>
             </div>
@@ -578,18 +578,18 @@ export const SongClipStoryComposerModal: React.FC<SongClipStoryComposerModalProp
                 type="button"
                 disabled={!selectedTrack || exportingAudio}
                 onClick={() => void handleShareRealAudioFile('clip')}
-                className="h-10 px-3 rounded-full bg-[#141715] hover:bg-white/12 disabled:opacity-45 border border-white/12 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] disabled:opacity-45 border border-white/[0.08] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <FileAudio className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <FileAudio className="w-3.5 h-3.5 text-[#C4F135]" />
                 <span>Kirim Klip Audio {clipDurationSec}d</span>
               </button>
               <button
                 type="button"
                 disabled={!selectedTrack || exportingAudio}
                 onClick={() => void handleShareRealAudioFile('full')}
-                className="h-10 px-3 rounded-full bg-[#141715] hover:bg-white/12 disabled:opacity-45 border border-white/12 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] disabled:opacity-45 border border-white/[0.08] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <Download className="w-3.5 h-3.5 text-[#C4F135]" />
                 <span>Kirim Full Lagu (File)</span>
               </button>
             </div>

@@ -58,7 +58,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
         <h3 className="px-1 text-sm font-semibold text-white/90">
           Mode Ultra Hemat Baterai &amp; Performa
         </h3>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
           <div className="px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0">
               <Zap className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
@@ -151,7 +151,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
         <h3 className="px-1 text-sm font-semibold text-white/90">
           Panduan Optimasi Baterai OEM (Android)
         </h3>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
           {isNativeAndroid && !ignoringBatteryOpt ? (
             <button
               type="button"
@@ -205,7 +205,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
                   />
                 </button>
                 {isOpen && (
-                  <ol className="px-5 pb-4 pt-1 space-y-1.5 list-decimal list-inside text-xs text-white/70 leading-relaxed bg-[#141414]">
+                  <ol className="px-5 pb-4 pt-1 space-y-1.5 list-decimal list-inside text-xs text-[#8E9690] leading-relaxed bg-[#0F1410]">
                     {guide.steps.map((step, idx) => (
                       <li key={idx}>{step}</li>
                     ))}

@@ -324,14 +324,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[85] bg-[#121212] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[85] bg-[#0B0F0C] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Pengaturan Aplikasi & Audio ReFourX"
         >
           {/* Sticky Header */}
           <header
-            className="shrink-0 px-5 pb-3 border-b border-white/[0.08] bg-[#121212]/95 backdrop-blur-xl space-y-3"
+            className="shrink-0 px-5 pb-0 border-b border-white/[0.08] bg-[#0F1410]/95 backdrop-blur-xl space-y-3"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="flex items-center justify-between gap-3">
@@ -340,11 +340,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Tutup Pengaturan"
-                  className="w-10 h-10 rounded-full hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
-                <h2 className="font-display text-xl font-bold tracking-tight text-white">
+                <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
                   {t('settings.title')}
                 </h2>
               </div>
@@ -357,7 +357,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClose();
                       onOpenProfile();
                     }}
-                    className="h-9 px-3.5 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white/85 whitespace-nowrap cursor-pointer"
+                    className="h-9 px-3.5 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
                   >
                     Profil &amp; Akun
                   </button>
@@ -366,10 +366,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            {/* Category Tab Bar */}
+            {/* 5-Tab Strip with Precision 2px #C4F135 Bottom Underline */}
             <nav
               aria-label="Kategori Pengaturan"
-              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar"
             >
               {SETTINGS_TABS.map((tab) => {
                 const isSelected = activeSettingsTab === tab.id;
@@ -382,13 +382,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       triggerHaptic(5);
                       setActiveSettingsTab(tab.id);
                     }}
-                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                    className={`relative min-h-[44px] px-3.5 text-xs font-bold whitespace-nowrap inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer border-b-2 ${
                       isSelected
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
-                        : 'bg-white/[0.05] text-white/70 hover:text-white hover:bg-white/[0.09]'
+                        ? 'border-[#C4F135] text-[#F4F7F4]'
+                        : 'border-transparent text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
-                    <TabIcon className="w-3.5 h-3.5 shrink-0" />
+                    <TabIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#C4F135]' : ''}`} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -399,7 +399,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Main Scrollable Active Category */}
           <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-5 pb-20">
             <div className="max-w-2xl mx-auto space-y-6">
-              <p className="px-1 text-xs text-white/45">{activeTabMeta.summary}</p>
+              <p className="px-1 font-mono text-[11px] text-[#8E9690]">{activeTabMeta.summary}</p>
 
               {activeSettingsTab === 'audio' && (
                 <AudioDspTab

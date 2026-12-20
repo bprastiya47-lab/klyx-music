@@ -138,15 +138,17 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#090909] border border-white/[0.10] p-5 sm:p-6 space-y-5 shadow-2xl"
+        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0F1410] border border-white/[0.08] p-5 sm:p-6 space-y-5 shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Compass className="w-5 h-5 text-[#FFFFFF]" />
+            <div className="w-9 h-9 rounded-xl bg-[#121713] border border-[#C4F135]/35 flex items-center justify-center text-[#C4F135]">
+              <Compass className="w-5 h-5" />
+            </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FFFFFF]">ReFourX Mood Compass</h2>
-              <p className="text-xs text-white/55">
+              <h2 className="font-display text-lg font-bold text-[#F4F7F4]">ReFourX Mood Compass</h2>
+              <p className="text-xs text-[#8E9690]">
                 Geser titik perasaanmu untuk meracik antrean lagu secara instan
               </p>
             </div>
@@ -155,14 +157,14 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup Mood Compass"
-            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/75 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-          {/* Interactive 2D Compass Pad */}
+          {/* Interactive 2D Concentric Radar Pad (Dark Editorial Industrial — zero purple/blue slop) */}
           <div className="space-y-3">
             <div
               ref={padRef}
@@ -177,43 +179,43 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
               onPointerUp={() => {
                 draggingRef.current = false;
               }}
-              style={{
-                background:
-                  'radial-gradient(circle at 75% 25%, rgba(255, 255, 255,0.22), transparent 52%), radial-gradient(circle at 25% 75%, rgba(90,120,210,0.20), transparent 55%), #121814',
-              }}
-              className="relative aspect-square w-full rounded-3xl border border-white/[0.12] overflow-hidden touch-none cursor-crosshair select-none"
+              className="relative aspect-square w-full rounded-2xl bg-[#0B0F0C] border border-white/[0.08] overflow-hidden touch-none cursor-crosshair select-none"
             >
+              {/* Concentric Radar Rings */}
+              <div className="pointer-events-none absolute inset-[14%] rounded-full border border-white/[0.06]" />
+              <div className="pointer-events-none absolute inset-[30%] rounded-full border border-white/[0.08]" />
+              <div className="pointer-events-none absolute inset-[44%] rounded-full border border-[#C4F135]/20" />
               {/* Crosshair Axes */}
-              <div className="absolute inset-y-0 left-1/2 w-px bg-white/10" />
-              <div className="absolute inset-x-0 top-1/2 h-px bg-white/10" />
+              <div className="absolute inset-y-0 left-1/2 w-px bg-white/[0.08]" />
+              <div className="absolute inset-x-0 top-1/2 h-px bg-white/[0.08]" />
 
               {/* Axis Labels */}
-              <span className="absolute top-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#FFFFFF]">
+              <span className="absolute top-3 left-1/2 -translate-x-1/2 font-mono text-[10.5px] uppercase tracking-wider font-bold text-[#F4F7F4]">
                 Bahagia
               </span>
-              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/60">
+              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 font-mono text-[10.5px] uppercase tracking-wider font-bold text-[#8E9690]">
                 Melankolis
               </span>
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-white/60">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[10.5px] uppercase tracking-wider font-bold text-[#8E9690]">
                 Tenang
               </span>
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#FFFFFF]">
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10.5px] uppercase tracking-wider font-bold text-[#C4F135]">
                 Energik
               </span>
 
-              {/* Draggable Puck */}
+              {/* Draggable Precision Puck */}
               <div
                 style={{
                   left: `${((arousal + 1) / 2) * 100}%`,
                   top: `${((1 - valence) / 2) * 100}%`,
                 }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFFFFF] border-4 border-[#090909] shadow-[0_0_24px_rgba(255, 255, 255,0.65)] transition-transform"
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#C4F135] border-4 border-[#0B0F0C] ring-2 ring-[#C4F135]/50 transition-transform"
               />
             </div>
 
             <div className="flex items-center justify-between px-1 text-xs">
-              <span className="font-bold text-[#FFFFFF]">{quadrantText}</span>
-              <span className="font-mono text-white/50">
+              <span className="font-bold text-[#C4F135]">{quadrantText}</span>
+              <span className="font-mono tabular-nums text-[#8E9690]">
                 Energi {Math.round(((arousal + 1) / 2) * 100)}% · Cerah {Math.round(((valence + 1) / 2) * 100)}%
               </span>
             </div>
@@ -223,8 +225,8 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                <p className="text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
                   <span>Racikan Cocok ({matchedTracks.length} lagu)</span>
                 </p>
                 <button
@@ -237,7 +239,7 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
                     );
                     onClose();
                   }}
-                  className="h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  className="h-8 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Play className="w-3 h-3 fill-current" />
                   <span>Putar Semua</span>
@@ -253,13 +255,13 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
                       onPlayQueue([track, ...matchedTracks.map((m) => m.track).filter((x) => x.id !== track.id)]);
                       onClose();
                     }}
-                    className="w-full rounded-xl bg-[#141414] hover:bg-[#1D1D1D] border border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    className="w-full rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#FFFFFF] truncate">{track.title}</p>
-                      <p className="text-[11px] text-white/55 truncate">{track.artist}</p>
+                      <p className="text-xs font-semibold text-[#F4F7F4] truncate">{track.title}</p>
+                      <p className="text-[11px] text-[#8E9690] truncate">{track.artist}</p>
                     </div>
-                    <span className="font-mono text-[10px] text-[#FFFFFF] shrink-0">
+                    <span className="font-mono tabular-nums text-[10px] text-[#C4F135] shrink-0">
                       {bpm} BPM
                     </span>
                   </button>
@@ -268,34 +270,34 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
             </div>
 
             {/* Flow Sessions (Warm-up -> Peak -> Cool-down) */}
-            <div className="rounded-2xl bg-[#141414] border border-white/[0.08] p-3.5 space-y-2.5">
-              <p className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
-                <Timer className="w-3.5 h-3.5 text-[#FFFFFF]" />
+            <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 space-y-2.5">
+              <p className="text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-1.5">
+                <Timer className="w-3.5 h-3.5 text-[#C4F135]" />
                 <span>Mulai Flow Session (Kurva Energi Otomatis)</span>
               </p>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => handleStartFlow('focus-25', 'Flow Fokus 25 Menit')}
-                  className="rounded-xl bg-[#090909] hover:bg-[#FFFFFF] hover:text-[#090909] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#FFFFFF] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#0B0F0C] hover:bg-[#C4F135] hover:text-[#0B0F0C] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#F4F7F4] transition-colors cursor-pointer group"
                 >
-                  <Zap className="w-4 h-4 mx-auto text-[#FFFFFF]" />
+                  <Zap className="w-4 h-4 mx-auto text-[#C4F135] group-hover:text-[#0B0F0C]" />
                   <p className="text-[11px] font-bold">25 mnt Fokus</p>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartFlow('workout-45', 'Flow Olahraga 45 Menit')}
-                  className="rounded-xl bg-[#090909] hover:bg-[#FFFFFF] hover:text-[#090909] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#FFFFFF] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#0B0F0C] hover:bg-[#C4F135] hover:text-[#0B0F0C] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#F4F7F4] transition-colors cursor-pointer group"
                 >
-                  <Flame className="w-4 h-4 mx-auto text-[#FFFFFF]" />
+                  <Flame className="w-4 h-4 mx-auto text-[#C4F135] group-hover:text-[#0B0F0C]" />
                   <p className="text-[11px] font-bold">45 mnt Olahraga</p>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartFlow('sleep-30', 'Flow Tidur 30 Menit')}
-                  className="rounded-xl bg-[#090909] hover:bg-[#FFFFFF] hover:text-[#090909] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#FFFFFF] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#0B0F0C] hover:bg-[#C4F135] hover:text-[#0B0F0C] border border-white/[0.08] p-2.5 text-center space-y-1 text-[#F4F7F4] transition-colors cursor-pointer group"
                 >
-                  <Moon className="w-4 h-4 mx-auto text-[#FFFFFF]" />
+                  <Moon className="w-4 h-4 mx-auto text-[#C4F135] group-hover:text-[#0B0F0C]" />
                   <p className="text-[11px] font-bold">30 mnt Tidur</p>
                 </button>
               </div>

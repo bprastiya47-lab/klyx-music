@@ -157,9 +157,9 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
       {showBlend && (
         <section
           aria-label="ReFourX Blend"
-          className="rounded-2xl bg-[#151B16] border border-white/10 p-5 space-y-4"
+          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-4">
             <div className="space-y-1 min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4F135]">
                 ReFourX BLEND · TASTE MATCH
@@ -167,17 +167,24 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
               <h3 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4] truncate">
                 {blend.blendTitle}
               </h3>
-              <p className="text-xs text-white/60">{blend.blendSubtitle}</p>
+              <p className="text-xs text-[#8E9690]">{blend.blendSubtitle}</p>
             </div>
 
             <div className="text-right shrink-0">
               <p className="font-display text-4xl font-black tracking-tighter tabular-nums text-[#C4F135] leading-none">
                 {blend.tasteMatchPct}%
               </p>
-              <p className="font-mono text-[10px] uppercase tracking-wider text-white/55 mt-1">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#8E9690] mt-1">
                 {blend.compatibilityLabel}
               </p>
             </div>
+          </div>
+
+          <div className="h-1.5 w-full rounded-full bg-[#0B0F0C] overflow-hidden border border-white/[0.06]">
+            <div
+              className="h-full rounded-full bg-[#C4F135]"
+              style={{ width: `${Math.min(100, Math.max(8, blend.tasteMatchPct))}%` }}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -223,7 +230,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
       {showConnect && (
         <section
           aria-label="ReFourX Connect QR & Remote"
-          className="rounded-2xl bg-[#151B16] border border-white/10 p-5 space-y-5"
+          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
             <div className="space-y-0.5">

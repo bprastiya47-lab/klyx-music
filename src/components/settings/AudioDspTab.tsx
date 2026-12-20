@@ -68,28 +68,28 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
       <h3 className="px-1 text-sm font-semibold text-white/90">
         Mesin Audio &amp; Kualitas
       </h3>
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] divide-y divide-white/[0.06]">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
         {/* Kualitas Audio */}
         <div className="px-5 py-4 space-y-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Volume2 className="w-4 h-4 text-white/70 shrink-0" />
+            <Volume2 className="w-4 h-4 text-[#C4F135] shrink-0" />
             <div>
-              <p className="text-sm font-medium text-white">Kualitas Audio</p>
-              <p className="text-xs text-white/50">
+              <p className="text-sm font-medium text-[#F4F7F4]">Kualitas Audio</p>
+              <p className="text-xs text-[#8E9690]">
                 Sesuaikan kejernihan streaming dengan kecepatan internet
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#121212]">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.06]">
             {QUALITY_OPTIONS.map((q) => (
               <button
                 key={q.id}
                 type="button"
                 onClick={() => onUpdatePreferences({ audioQuality: q.id })}
-                className={`min-h-[36px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   preferences.audioQuality === q.id
-                    ? 'bg-[#2A2A2A] text-white shadow-xs'
-                    : 'text-white/55 hover:text-white'
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 {q.label}
@@ -183,7 +183,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                   onUpdatePreferences({ crossfadeSec: Number(e.target.value) })
                 }
                 aria-label="Durasi Crossfade"
-                className="flex-1 accent-[#1DB954]"
+                className="flex-1 accent-[#C4F135]"
               />
               <span className="font-mono tabular-nums text-xs text-white/65 w-11 text-right">
                 {preferences.crossfadeSec} dtk
@@ -203,16 +203,16 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#121212]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.06]">
             {VIDEO_MODE_OPTIONS.map((vm) => (
               <button
                 key={vm.id}
                 type="button"
                 onClick={() => onUpdatePreferences({ videoMode: vm.id })}
-                className={`min-h-[36px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   preferences.videoMode === vm.id
-                    ? 'bg-[#2A2A2A] text-white shadow-xs'
-                    : 'text-white/55 hover:text-white'
+                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    : 'text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 {vm.label}

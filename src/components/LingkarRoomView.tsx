@@ -347,16 +347,16 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
   if (!roomCode) {
     return (
       <div className="max-w-2xl mx-auto space-y-5">
-        <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 sm:p-6 space-y-4">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/35 flex items-center justify-center text-[#FFFFFF]">
+            <div className="w-11 h-11 rounded-xl bg-[#0F1410] border border-[#C4F135]/35 flex items-center justify-center text-[#C4F135]">
               <Radio className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-bold text-[#FFFFFF]">
+              <h3 className="font-display text-lg font-bold text-[#F4F7F4]">
                 Buat Ruang Dengar Bersama
               </h3>
-              <p className="text-xs text-white/55">
+              <p className="text-xs text-[#8E9690]">
                 Putar musik sinkron real-time lengkap dengan antrean bersama &amp; obrolan suara
               </p>
             </div>
@@ -369,7 +369,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               onChange={(e) => setRoomTitle(e.target.value)}
               maxLength={60}
               placeholder="Nama ruang (mis. Begadang Santai)..."
-              className="w-full h-11 px-4 rounded-2xl bg-[#090909] border border-white/[0.10] text-sm text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+              className="w-full h-11 px-4 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-sm text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
             />
 
             <div className="grid grid-cols-3 gap-2">
@@ -384,10 +384,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                   key={v}
                   type="button"
                   onClick={() => setVisibility(v)}
-                  className={`h-9 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`h-9 rounded-xl text-xs font-bold cursor-pointer transition-colors border ${
                     visibility === v
-                      ? 'bg-[#FFFFFF] text-[#090909]'
-                      : 'bg-white/[0.06] text-white/75 hover:text-[#FFFFFF]'
+                      ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                      : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
                   {label}
@@ -398,7 +398,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
             <button
               type="button"
               onClick={() => void handleCreateRoom()}
-              className="w-full h-11 rounded-full bg-[#FFFFFF] hover:bg-[#E4E4E7] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <Headphones className="w-4 h-4" />
               <span>Buka Ruang Lingkar Sekarang</span>
@@ -408,20 +408,20 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
 
         <form
           onSubmit={handleJoinRoom}
-          className="rounded-3xl bg-[#141414] border border-white/[0.08] p-5 space-y-3"
+          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-3"
         >
-          <p className="text-xs font-bold text-[#FFFFFF]">Gabung dengan Kode Undangan</p>
+          <p className="text-xs font-bold text-[#F4F7F4]">Gabung dengan Kode Undangan</p>
           <div className="flex gap-2">
             <input
               type="text"
               value={joinInput}
               onChange={(e) => setJoinInput(e.target.value)}
               placeholder="Tempel kode ruang dari teman..."
-              className="flex-1 h-10 px-4 rounded-full bg-[#090909] border border-white/[0.10] text-xs font-mono text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+              className="flex-1 h-10 px-4 rounded-full bg-[#0B0F0C] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
             />
             <button
               type="submit"
-              className="h-10 px-5 rounded-full bg-white/[0.10] hover:bg-[#FFFFFF] hover:text-[#090909] text-xs font-bold text-[#FFFFFF] transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#0F1410] border border-white/[0.12] hover:bg-[#C4F135] hover:text-[#0B0F0C] hover:border-[#C4F135] text-xs font-bold text-[#F4F7F4] transition-colors cursor-pointer"
             >
               Gabung
             </button>
@@ -446,31 +446,31 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               animate={{ opacity: 1, y: -64, scale: 1.2 }}
               exit={{ opacity: 0, y: -120, scale: 0.9 }}
               transition={{ duration: 1.6, ease: 'easeOut' }}
-              className="px-3 py-1 rounded-full bg-black/70 border border-[#FFFFFF]/40 text-lg shadow-xl flex items-center gap-1.5"
+              className="px-3 py-1 rounded-full bg-[#0F1410]/90 border border-[#C4F135]/40 text-lg flex items-center gap-1.5"
             >
               <span>{rx.emoji}</span>
-              <span className="text-[10px] font-semibold text-[#FFFFFF]">{rx.senderName}</span>
+              <span className="text-[10px] font-semibold text-[#F4F7F4]">{rx.senderName}</span>
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
 
       {/* Room Stage Header */}
-      <div className="rounded-3xl bg-[#141414] border border-[#FFFFFF]/25 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2">
             <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                connStatus === 'connected' ? 'bg-[#FFFFFF] animate-pulse' : 'bg-amber-400'
+              className={`w-2 h-2 rounded-full ${
+                connStatus === 'connected' ? 'bg-[#C4F135]' : 'bg-[#F59E0B]'
               }`}
             />
-            <h3 className="font-display text-lg font-bold text-[#FFFFFF] truncate">{roomTitle}</h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1">
+            <h3 className="font-display text-lg font-bold text-[#F4F7F4] truncate">{roomTitle}</h3>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 font-mono text-[10.5px] font-bold tabular-nums text-[#C4F135] inline-flex items-center gap-1">
               <Users className="w-3 h-3" />
-              {members.length}
+              {members.length} LIVE
             </span>
           </div>
-          <p className="text-xs text-white/55 truncate">
+          <p className="text-xs text-[#8E9690] truncate">
             {player.currentTrack
               ? `Sedang diputar: ${player.currentTrack.title} — ${player.currentTrack.artist}`
               : 'Pilih lagu untuk mulai mendengarkan bersama'}
@@ -485,9 +485,9 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               setCopiedCode(true);
               window.setTimeout(() => setCopiedCode(false), 1800);
             }}
-            className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-semibold text-[#FFFFFF] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {copiedCode ? <Check className="w-3.5 h-3.5 text-[#FFFFFF]" /> : <Copy className="w-3.5 h-3.5 text-[#FFFFFF]" />}
+            {copiedCode ? <Check className="w-3.5 h-3.5 text-[#C4F135]" /> : <Copy className="w-3.5 h-3.5 text-[#8E9690]" />}
             <span>{copiedCode ? 'Kode Disalin' : 'Salin Kode'}</span>
           </button>
 
@@ -495,7 +495,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
             <button
               type="button"
               onClick={() => onInviteFromDm(roomCode, roomTitle)}
-              className="h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Undang dari DM</span>
@@ -508,7 +508,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               void toggleMic(false);
               setRoomCode(null);
             }}
-            className="h-9 px-3.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 inline-flex items-center gap-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span>Keluar</span>
@@ -517,14 +517,14 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
       </div>
 
       {/* Discord-Style Voice & Listening Stage Avatar Grid + Rich Presence */}
-      <div className="rounded-3xl bg-[#131615] border border-white/[0.08] p-5 space-y-4">
+      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/60">
+            <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
               Voice &amp; Listening Stage
             </span>
             {player.currentTrack && (
-              <p className="text-xs font-semibold text-[#B8F21D] truncate mt-0.5">
+              <p className="text-xs font-mono font-semibold text-[#C4F135] truncate mt-0.5">
                 {formatRichPresenceLabel(
                   player.currentTrack.title,
                   player.currentTime,
@@ -534,7 +534,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
             )}
           </div>
           {duckedRef.current && (
-            <span className="text-[11px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1">
+            <span className="text-[11px] font-mono font-semibold text-[#C4F135] inline-flex items-center gap-1">
               <Volume2 className="w-3.5 h-3.5" />
               Volume musik diturunkan otomatis saat berbicara
             </span>
@@ -545,32 +545,32 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
           {members.map((m) => (
             <div
               key={m.userId}
-              className={`rounded-2xl p-3.5 flex flex-col items-center text-center gap-2 border transition-all ${
+              className={`rounded-2xl p-3.5 flex flex-col items-center text-center gap-2 border transition-colors ${
                 m.speaking
-                  ? 'bg-[#1D1D1D] border-[#FFFFFF] shadow-[0_0_24px_rgba(255, 255, 255,0.22)]'
-                  : 'bg-[#141414] border-white/[0.06]'
+                  ? 'bg-[#171D19] border-[#C4F135]'
+                  : 'bg-[#0F1410] border-white/[0.08]'
               }`}
             >
               <div
-                className={`relative w-14 h-14 rounded-full flex items-center justify-center font-display text-lg font-bold transition-all ${
+                className={`relative w-14 h-14 rounded-full flex items-center justify-center font-display text-lg font-bold transition-colors ${
                   m.speaking
-                    ? 'ring-3 ring-[#FFFFFF] bg-[#FFFFFF]/20 text-[#FFFFFF]'
-                    : 'ring-2 ring-white/15 bg-white/[0.06] text-[#FFFFFF]'
+                    ? 'ring-2 ring-[#C4F135] bg-[#C4F135]/15 text-[#C4F135]'
+                    : 'ring-1 ring-white/[0.12] bg-[#121713] text-[#F4F7F4]'
                 }`}
               >
                 {m.displayName.slice(0, 2).toUpperCase()}
                 {m.role === 'host' && (
                   <span
                     title="Host / DJ"
-                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center"
+                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center"
                   >
                     <Crown className="w-3 h-3" />
                   </span>
                 )}
               </div>
               <div className="min-w-0 w-full">
-                <p className="text-xs font-bold text-[#FFFFFF] truncate">{m.displayName}</p>
-                <p className="text-[10px] text-white/50 truncate">
+                <p className="text-xs font-bold text-[#F4F7F4] truncate">{m.displayName}</p>
+                <p className="text-[10px] font-mono text-[#8E9690] truncate">
                   {m.role === 'host' ? 'Host · DJ' : m.speaking ? 'Sedang berbicara' : 'Mendengarkan'}
                 </p>
               </div>
@@ -579,7 +579,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
         </div>
 
         {/* Stage Transport, Voice Mic / Push-to-Talk & Emoji Reactions */}
-        <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+        <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {pushToTalkMode ? (
               <button
@@ -589,10 +589,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                 onPointerLeave={() => {
                   if (micActive) void toggleMic(false);
                 }}
-                className={`h-10 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 select-none cursor-pointer transition-colors ${
+                className={`h-10 px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 select-none cursor-pointer transition-colors border ${
                   micActive
-                    ? 'bg-[#FFFFFF] text-[#090909]'
-                    : 'bg-white/[0.08] text-[#FFFFFF] hover:bg-white/[0.14]'
+                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                    : 'bg-[#0F1410] border-white/[0.10] text-[#F4F7F4] hover:bg-[#171D19]'
                 }`}
               >
                 {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -602,10 +602,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               <button
                 type="button"
                 onClick={() => void toggleMic()}
-                className={`h-10 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`h-10 px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors border ${
                   micActive
-                    ? 'bg-[#FFFFFF] text-[#090909]'
-                    : 'bg-white/[0.08] text-[#FFFFFF] hover:bg-white/[0.14]'
+                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                    : 'bg-[#0F1410] border-white/[0.10] text-[#F4F7F4] hover:bg-[#171D19]'
                 }`}
               >
                 {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -616,7 +616,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
             <button
               type="button"
               onClick={() => setPushToTalkMode((v) => !v)}
-              className="h-9 px-3 rounded-full bg-white/[0.06] text-[11px] text-white/70 hover:text-[#FFFFFF] cursor-pointer"
+              className="h-9 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] text-[11px] text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
             >
               {pushToTalkMode ? 'Mode: Tahan Bicara' : 'Mode: Bebas'}
             </button>
@@ -625,7 +625,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               <button
                 type="button"
                 onClick={() => void player.togglePlayPause()}
-                className="h-10 w-10 rounded-full bg-[#FFFFFF] text-[#090909] flex items-center justify-center cursor-pointer"
+                className="h-10 w-10 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] flex items-center justify-center cursor-pointer"
                 aria-label={player.isPlaying ? 'Jeda untuk semua' : 'Putar untuk semua'}
               >
                 {player.isPlaying ? (
@@ -647,7 +647,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                   triggerHaptic(5);
                   clientRef.current?.sendReaction(em, selfDisplayName);
                 }}
-                className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.15] text-base flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-base flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                 aria-label={`Kirim reaksi ${em}`}
               >
                 {em}
@@ -661,10 +661,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
       {/* Bottom Grid: Shared Queue + Voting & Live Room Chat */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Shared Queue with Upvote */}
-        <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-4 space-y-3">
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
-              <ListMusic className="w-4 h-4 text-[#FFFFFF]" />
+            <span className="text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-1.5">
+              <ListMusic className="w-4 h-4 text-[#C4F135]" />
               Antrean Bersama ({sharedQueue.length})
             </span>
             <div className="flex items-center gap-1.5">
@@ -686,10 +686,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                       setVoteSkipState(null);
                     }
                   }}
-                  className={`h-7 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  className={`h-7 px-2.5 rounded-full font-mono text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors border ${
                     voteSkipState?.voterIds.includes(selfUserId)
-                      ? 'bg-[#B8F21D] text-[#060606]'
-                      : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
+                      ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                      : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
                   <SkipForward className="w-3 h-3" />
@@ -702,7 +702,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePlayNextFromQueue}
-                  className="h-7 px-3 rounded-full bg-[#FFFFFF] text-[#090909] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <SkipForward className="w-3 h-3" />
                   <span>Putar Teratas</span>
@@ -713,7 +713,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
 
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
             {sharedQueue.length === 0 ? (
-              <p className="text-xs text-white/50 py-4 text-center">
+              <p className="text-xs text-[#8E9690] py-4 text-center">
                 Belum ada lagu di antrean ruang. Tambahkan dari riwayat di bawah.
               </p>
             ) : (
@@ -722,13 +722,13 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl bg-[#090909] border border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2"
+                    className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#FFFFFF] truncate">
+                      <p className="text-xs font-semibold text-[#F4F7F4] truncate">
                         {item.track.title}
                       </p>
-                      <p className="text-[10.5px] text-white/50 truncate">
+                      <p className="text-[10.5px] text-[#8E9690] truncate">
                         {item.track.artist} · oleh {item.addedBy}
                       </p>
                     </div>
@@ -736,10 +736,10 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpvote(item.id)}
-                        className={`h-8 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                        className={`h-8 px-2.5 rounded-full font-mono text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer border ${
                           voted
-                            ? 'bg-[#FFFFFF] text-[#090909]'
-                            : 'bg-white/[0.08] text-white/75 hover:text-[#FFFFFF]'
+                            ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                            : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                         }`}
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -757,7 +757,7 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
                             });
                           }}
                           aria-label={`Hapus ${item.track.title} dari antrean`}
-                          className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-rose-500/25 text-white/60 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                          className="w-7 h-7 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-rose-500/20 text-[#8E9690] hover:text-rose-300 flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -770,17 +770,17 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
           </div>
 
           {recentTracks.length > 0 && (
-            <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-              <p className="text-[11px] text-white/50">Tambah cepat ke antrean:</p>
+            <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
+              <p className="text-[11px] text-[#8E9690]">Tambah cepat ke antrean:</p>
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {recentTracks.slice(0, 6).map((tr) => (
                   <button
                     key={tr.id}
                     type="button"
                     onClick={() => handleAddTrackToRoomQueue(tr)}
-                    className="shrink-0 h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-[11px] text-[#FFFFFF] inline-flex items-center gap-1 cursor-pointer"
+                    className="shrink-0 h-8 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] hover:border-[#C4F135]/40 text-[11px] text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Plus className="w-3 h-3 text-[#FFFFFF]" />
+                    <Plus className="w-3 h-3 text-[#C4F135]" />
                     <span className="max-w-[130px] truncate">{tr.title}</span>
                   </button>
                 ))}
@@ -790,22 +790,22 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
         </div>
 
         {/* Live Room Chat */}
-        <div className="rounded-3xl bg-[#141414] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
-          <span className="text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-1.5">
-            <MessageCircle className="w-4 h-4 text-[#FFFFFF]" />
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+          <span className="text-xs font-bold text-[#F4F7F4] inline-flex items-center gap-1.5">
+            <MessageCircle className="w-4 h-4 text-[#C4F135]" />
             Obrolan Ruang Langsung
           </span>
 
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1 flex-1">
             {chatMessages.length === 0 ? (
-              <p className="text-xs text-white/45 py-6 text-center">
+              <p className="text-xs text-[#636C66] py-6 text-center">
                 Sapa teman-teman di ruang ini atau kirim reaksi emoji!
               </p>
             ) : (
               chatMessages.map((msg) => (
                 <div key={msg.id} className="text-xs leading-relaxed">
-                  <span className="font-bold text-[#FFFFFF] mr-1.5">{msg.senderName}:</span>
-                  <span className="text-[#FFFFFF]">{msg.text}</span>
+                  <span className="font-bold text-[#C4F135] mr-1.5">{msg.senderName}:</span>
+                  <span className="text-[#F4F7F4]">{msg.text}</span>
                 </div>
               ))
             )}
@@ -819,12 +819,12 @@ export const LingkarRoomView: React.FC<LingkarRoomViewProps> = ({
               value={chatDraft}
               onChange={(e) => setChatDraft(e.target.value)}
               placeholder="Tulis pesan di ruang..."
-              className="flex-1 h-9 px-3.5 rounded-full bg-[#090909] border border-white/[0.10] text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+              className="flex-1 h-9 px-3.5 rounded-full bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
             />
             <button
               type="submit"
               aria-label="Kirim pesan ruang"
-              className="h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#090909] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
             </button>

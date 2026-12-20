@@ -67,7 +67,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
 
   return (
     <div
-      className={`rounded-xl bg-[#111512] border border-white/10 ${
+      className={`rounded-xl bg-[#121713] border border-white/[0.08] ${
         compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'
       }`}
     >

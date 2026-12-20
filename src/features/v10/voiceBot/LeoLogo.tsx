@@ -8,9 +8,9 @@ interface LeoLogoProps {
 }
 
 /**
- * Custom ReFourX "Leo" Copilot Emblem (Anti-Slop Precision Geometric SVG):
- * Sculpted obsidian squircle framing a stylized geometric "L" acoustic wave crest
- * paired with a sharp #C4F135 electric-lime voice spark.
+ * Custom ReFourX "Leo" Copilot Emblem (Dark Editorial Industrial — Titanium Orb-Drone):
+ * Brushed-titanium circular drone shell framing an obsidian optical visor
+ * with crisp #C4F135 electric-lime acoustic eyes and status spark.
  */
 export const LeoLogo: React.FC<LeoLogoProps> = ({
   size = 36,
@@ -19,13 +19,11 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const gradBg = `leo-bg-${uid}`;
-  const gradWave = `leo-wave-${uid}`;
+  const gradShell = `leo-shell-${uid}`;
+  const gradVisor = `leo-visor-${uid}`;
 
-  const bgStart = inverted ? '#0B0F0C' : '#181E1A';
-  const bgEnd = inverted ? '#070A08' : '#0B0F0C';
-  const strokeMain = inverted ? '#C4F135' : '#F4F7F4';
   const accentColor = '#C4F135';
+  const shellStroke = active ? accentColor : inverted ? '#0B0F0C' : 'rgba(255,255,255,0.22)';
 
   return (
     <svg
@@ -38,62 +36,53 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
       className={`shrink-0 ${className}`}
     >
       <defs>
-        <linearGradient id={gradBg} x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={bgStart} />
-          <stop offset="100%" stopColor={bgEnd} />
+        <linearGradient id={gradShell} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={inverted ? '#202822' : '#E8EEEA'} />
+          <stop offset="52%" stopColor={inverted ? '#121713' : '#AEB8B1'} />
+          <stop offset="100%" stopColor={inverted ? '#0B0F0C' : '#4E5852'} />
         </linearGradient>
-        <linearGradient id={gradWave} x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F4F7F4" />
-          <stop offset="100%" stopColor="#B8C2BC" />
+        <linearGradient id={gradVisor} x1="16" y1="22" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#141A16" />
+          <stop offset="100%" stopColor="#080B09" />
         </linearGradient>
       </defs>
 
-      {/* Matte Obsidian Squircle Tile */}
-      <rect
-        x="2"
-        y="2"
-        width="60"
-        height="60"
-        rx="18"
-        fill={`url(#${gradBg})`}
-        stroke={active ? accentColor : 'rgba(255,255,255,0.14)'}
+      {/* Top Precision Antenna Spark */}
+      <path d="M32 6V12" stroke={inverted ? '#0B0F0C' : '#C8D0CA'} strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="32" cy="5.5" r="2.6" fill={accentColor} />
+
+      {/* Side Acoustic Ear Pods */}
+      <rect x="4" y="27" width="4.5" height="12" rx="2.2" fill={inverted ? '#0B0F0C' : '#8E9690'} />
+      <rect x="55.5" y="27" width="4.5" height="12" rx="2.2" fill={inverted ? '#0B0F0C' : '#8E9690'} />
+
+      {/* Brushed-Titanium Orb-Drone Shell */}
+      <circle
+        cx="32"
+        cy="34"
+        r="22"
+        fill={`url(#${gradShell})`}
+        stroke={shellStroke}
         strokeWidth={active ? '2.2' : '1.4'}
       />
 
-      {/* Subtle Inner Acoustic Ring */}
-      <circle
-        cx="32"
-        cy="32"
-        r="21"
-        stroke={active ? 'rgba(196,241,53,0.28)' : 'rgba(255,255,255,0.06)'}
+      {/* Matte Obsidian Faceplate Visor */}
+      <rect
+        x="15"
+        y="24"
+        width="34"
+        height="19"
+        rx="9.5"
+        fill={`url(#${gradVisor})`}
+        stroke="rgba(255,255,255,0.12)"
         strokeWidth="1.2"
       />
 
-      {/* Sculpted Geometric "L" Spine + Harmonized Voice Bars */}
-      <path
-        d="M 21 19 L 21 41 C 21 43.2 22.8 45 25 45 L 41 45"
-        stroke={inverted ? strokeMain : `url(#${gradWave})`}
-        strokeWidth="4.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {/* Sharp Electric-Lime Optical Eyes */}
+      <rect x="21.5" y="30.2" width="7.5" height="6.6" rx="3.3" fill={accentColor} />
+      <rect x="35" y="30.2" width="7.5" height="6.6" rx="3.3" fill={accentColor} />
 
-      {/* Paired Acoustic Equalizer Harmonics */}
-      <path
-        d="M 31 24 L 31 37"
-        stroke={accentColor}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 40 28.5 L 40 37"
-        stroke={inverted ? '#F4F7F4' : '#C8D0CA'}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-
-      {/* Precision Electric-Lime Voice Spark */}
-      <circle cx="40" cy="20.5" r="3" fill={accentColor} />
+      {/* Precision Voice Bar Chin */}
+      <path d="M26 48.5H38" stroke={active ? accentColor : 'rgba(11,15,12,0.55)'} strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 };

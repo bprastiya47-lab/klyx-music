@@ -20,7 +20,7 @@ export const CamFilterPicker: React.FC<CamFilterPickerProps> = ({
   onSelectFilmFilter,
 }) => {
   return (
-    <div className="rounded-2xl bg-[#0D110E]/90 border border-white/10 p-3 space-y-2">
+    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-bold text-white/85 inline-flex items-center gap-1.5">
           <Film className="w-3.5 h-3.5 text-[#C4F135]" />

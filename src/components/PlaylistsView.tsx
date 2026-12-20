@@ -378,10 +378,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           {/* Header */}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--takt-accent)]">
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#C4F135]">
                 KOLEKSI PRIBADI
               </p>
-              <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#FFFFFF] leading-tight mt-0.5">
+              <h1 className="font-display text-[26px] md:text-[32px] font-bold tracking-[-0.025em] text-[#F4F7F4] leading-tight mt-0.5">
                 Playlist Saya
               </h1>
             </div>
@@ -394,19 +394,19 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   setShowImportHub(true);
                 }}
                 title="Hub Impor Playlist (CSV, JSON, M3U, Teks, Tautan, Spotify)"
-                className="h-10 px-3.5 rounded-full bg-[#141414] border border-[var(--takt-accent)]/45 hover:border-[var(--takt-accent)]/80 text-[12px] text-[var(--takt-accent)] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-3.5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-[#C4F135]/45 text-[12px] text-[#C4F135] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Impor Playlist</span>
+                <span>ReFourX Hub · Impor</span>
               </button>
               {onImportPlaylistsJson && (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="Impor Cadangan JSON ReFourX"
-                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[12px] text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <FileUp className="w-3.5 h-3.5" />
+                  <FileUp className="w-3.5 h-3.5 text-[#8E9690]" />
                   <span className="hidden sm:inline">Cadangan JSON</span>
                 </button>
               )}
@@ -415,9 +415,9 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   type="button"
                   onClick={onExportPlaylists}
                   title="Ekspor JSON Playlist"
-                  className="h-10 px-3.5 rounded-full bg-[#141414] border border-white/[0.08] hover:border-white/20 text-[12px] text-white/80 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[12px] text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <FileDown className="w-3.5 h-3.5" />
+                  <FileDown className="w-3.5 h-3.5 text-[#8E9690]" />
                   <span className="hidden sm:inline">Ekspor</span>
                 </button>
               )}
@@ -427,7 +427,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   triggerHaptic(8);
                   onSetShowCreateModal(true);
                 }}
-                className="h-10 px-4 rounded-full bg-[var(--takt-accent)] text-[#090909] font-semibold text-[12.5px] inline-flex items-center gap-1.5  cursor-pointer"
+                className="h-10 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] font-bold text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Playlist Baru</span>
@@ -439,7 +439,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           {pinNotice && (
             <p
               role="status"
-              className="rounded-xl bg-[#141414] border border-[var(--takt-accent)]/30 px-3.5 py-2 text-[12px] text-white/85"
+              className="rounded-xl bg-[#121713] border border-[#C4F135]/35 px-3.5 py-2 text-[12px] text-[#F4F7F4]"
             >
               {pinNotice}
             </p>
@@ -448,8 +448,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             <section aria-label="Item disematkan di pustaka" className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5">
-                  <Pin className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
-                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white/75">
+                  <Pin className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8E9690] tabular-nums">
                     Disematkan ({pinnedItems.length}/{MAX_LIBRARY_PINS})
                   </h3>
                 </div>
@@ -467,11 +467,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                           onSelectPlaylist(linkedPlaylist.id);
                         }
                       }}
-                      className={`rounded-2xl bg-[#141414] border border-[var(--takt-accent)]/25 px-3.5 py-2.5 flex items-center gap-3 transition-colors ${
-                        linkedPlaylist ? 'hover:border-[var(--takt-accent)]/55 cursor-pointer' : ''
+                      className={`rounded-2xl bg-[#121713] border border-white/[0.08] px-3.5 py-2.5 flex items-center gap-3 transition-colors ${
+                        linkedPlaylist ? 'hover:bg-[#171D19] hover:border-[#C4F135]/45 cursor-pointer' : ''
                       }`}
                     >
-                      <div className="w-10 h-10 rounded-xl bg-[#0D120F] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                      <div className="w-10 h-10 rounded-xl bg-[#0B0F0C] border border-white/[0.08] flex items-center justify-center shrink-0 overflow-hidden">
                         {pin.artworkUrl ? (
                           <img
                             src={pin.artworkUrl}
@@ -481,12 +481,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                             className="w-full h-full object-cover aspect-square"
                           />
                         ) : (
-                          <Pin className="w-4 h-4 text-[var(--takt-accent)]" />
+                          <Pin className="w-4 h-4 text-[#C4F135]" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-semibold text-white truncate">{pin.title}</p>
-                        <p className="text-[11px] text-white/55 truncate">
+                        <p className="text-[13px] font-semibold text-[#F4F7F4] truncate">{pin.title}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-[#8E9690] truncate">
                           {pin.kind === 'playlist'
                             ? linkedPlaylist
                               ? `Playlist · ${linkedPlaylist.tracks.length} lagu`
@@ -504,7 +504,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                           triggerHaptic(5);
                           setPinnedItems(removeLibraryPin(pin.kind, pin.id));
                         }}
-                        className="w-9 h-9 rounded-full text-white/45 hover:text-white hover:bg-white/[0.08] flex items-center justify-center shrink-0 cursor-pointer"
+                        className="w-9 h-9 rounded-full text-[#636C66] hover:text-[#F4F7F4] hover:bg-white/[0.06] flex items-center justify-center shrink-0 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -528,7 +528,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     triggerHaptic(6);
                     onSelectPlaylist(pl.id);
                   }}
-                  className="group relative rounded-[24px] bg-[#141414] border border-white/[0.07] hover:border-[var(--takt-accent)]/35 p-4 flex items-center gap-4 transition-all cursor-pointer"
+                  className="group relative rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/40 p-4 flex items-center gap-4 transition-colors cursor-pointer"
                 >
                   <PlaylistCollage
                     playlistId={pl.id}
@@ -536,28 +536,28 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     tracks={pl.tracks}
                     extraDataSaver={extraDataSaver}
                     offlineIds={offlineIds}
-                    className="w-20 h-20 rounded-2xl shrink-0"
+                    className="w-20 h-20 rounded-xl shrink-0"
                   />
                   <div className="min-w-0 flex-1 pr-7">
                     <div className="flex items-center gap-1.5">
                       {pl.isSystemLiked && (
-                        <Heart className="w-4 h-4 text-[var(--takt-accent)] fill-current shrink-0" />
+                        <Heart className="w-4 h-4 text-[#C4F135] fill-current shrink-0" />
                       )}
-                      <h3 className="font-display text-[17px] font-semibold text-[#FFFFFF] truncate group-hover:text-[var(--takt-accent)] transition-colors">
+                      <h3 className="font-display text-[17px] font-semibold text-[#F4F7F4] truncate group-hover:text-[#C4F135] transition-colors">
                         {pl.name}
                       </h3>
                     </div>
-                    <p className="text-[12px] text-[#A1A1AA] line-clamp-1 mt-0.5">
+                    <p className="text-[12px] text-[#8E9690] line-clamp-1 mt-0.5">
                       {pl.description || 'Koleksi kustom ReFourX'}
                     </p>
-                    <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-white/55">
+                    <div className="mt-2 flex items-center gap-2 font-mono tabular-nums text-[10.5px] text-[#636C66]">
                       <span>{pl.tracks.length} lagu</span>
                       <span>·</span>
                       <span>{formatDuration(totalDur)}</span>
                       {offlineCount > 0 && (
                         <>
                           <span>·</span>
-                          <span className="text-[var(--takt-accent)]">{offlineCount} offline</span>
+                          <span className="text-[#C4F135]">{offlineCount} offline</span>
                         </>
                       )}
                     </div>
@@ -572,8 +572,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     }}
                     className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                       pinned
-                        ? 'text-[var(--takt-accent)] bg-[var(--takt-accent)]/12'
-                        : 'text-white/35 hover:text-white hover:bg-white/[0.08]'
+                        ? 'text-[#C4F135] bg-[#C4F135]/12'
+                        : 'text-[#636C66] hover:text-[#F4F7F4] hover:bg-white/[0.06]'
                     }`}
                   >
                     <Pin className="w-3.5 h-3.5" />

@@ -363,7 +363,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
         </div>
 
         {/* Album Editorial Header */}
-        <section className="rounded-3xl bg-gradient-to-b from-[#1A221D] via-[#131915] to-[#0E1310] border border-white/[0.06] p-5 sm:p-8">
+        <section className="rounded-3xl bg-[#121713] border border-white/[0.08] p-5 sm:p-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6">
             <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden bg-[#0B0F0C] border border-white/[0.08] shadow-2xl shrink-0">
               <ResilientArtwork
@@ -626,7 +626,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       className="w-full space-y-8 pb-10"
     >
       {/* Editorial Hero Header: Ambient Blurred Backdrop + Uncropped Artist Portrait Avatar */}
-      <section className="relative w-full overflow-hidden rounded-3xl bg-[#121714] border border-white/[0.06] px-5 pt-16 pb-6 sm:px-8 sm:pt-20 sm:pb-8">
+      <section className="relative w-full overflow-hidden rounded-3xl bg-[#121713] border border-white/[0.08] px-5 pt-16 pb-6 sm:px-8 sm:pt-20 sm:pb-8">
         {data?.bannerUrl && !bannerFailed ? (
           <img
             src={data.bannerUrl}
@@ -639,14 +639,14 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
         ) : (
           <div
             aria-hidden="true"
-            className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#1C281E] via-[#111713] to-[#0B0F0C]"
+            className="absolute inset-0 w-full h-full bg-[#0F1410]"
           />
         )}
 
         {/* Smooth obsidian gradient overlay into #0B0F0C ensuring >= 4.5:1 text contrast */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#0B0F0C] via-[#0B0F0C]/75 to-black/30"
+          className="absolute inset-0 bg-gradient-to-t from-[#0B0F0C] via-[#0B0F0C]/80 to-[#0B0F0C]/35"
         />
 
         {/* Back button */}
@@ -657,13 +657,13 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
             onClose();
           }}
           aria-label="Kembali"
-          className="absolute top-4 left-4 z-10 h-10 px-3.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 backdrop-blur-md transition-colors cursor-pointer"
+          className="absolute top-4 left-4 z-10 h-10 px-3.5 rounded-full bg-[#0F1410]/90 hover:bg-[#171D19] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 backdrop-blur-md transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 text-[#C4F135]" />
           <span>Kembali</span>
         </button>
 
-        {/* Foreground: Sharp Circular Avatar (object-top, never crops face) + Artist Metadata */}
+        {/* Foreground: Sharp Circular Avatar (object-top, never crops face) with #C4F135 Precision Ring */}
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-end gap-5 sm:gap-7">
           {data?.bannerUrl && !bannerFailed ? (
             <img
@@ -671,27 +671,27 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               alt={displayName}
               referrerPolicy="no-referrer"
               onError={() => setBannerFailed(true)}
-              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover object-top border-2 border-white/15 shadow-2xl shrink-0 bg-[#0B0F0C]"
+              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover object-top border-2 border-[#C4F135]/75 ring-4 ring-[#0B0F0C] shadow-2xl shrink-0 bg-[#0B0F0C]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full border-2 border-white/15 shadow-2xl shrink-0 bg-gradient-to-br from-[#1C281E] to-[#0E130F] flex items-center justify-center select-none"
+              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full border-2 border-[#C4F135]/75 ring-4 ring-[#0B0F0C] shadow-2xl shrink-0 bg-[#121713] flex items-center justify-center select-none"
             >
-              <span className="font-display text-3xl sm:text-4xl font-extrabold text-[#C4F135]/80">
+              <span className="font-display text-3xl sm:text-4xl font-extrabold text-[#C4F135]">
                 {getArtistInitials(displayName)}
               </span>
             </div>
           )}
 
           <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#E8F5B3]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#C4F135]">
               <BadgeCheck className="w-4 h-4 text-[#C4F135] shrink-0" />
               <span>{data?.verified ? 'Artis Terverifikasi' : 'Profil Katalog'}</span>
               {data?.genre && (
                 <>
-                  <span aria-hidden="true" className="text-white/35">·</span>
-                  <span className="text-white/75">{data.genre}</span>
+                  <span aria-hidden="true" className="text-[#636C66]">·</span>
+                  <span className="text-[#8E9690]">{data.genre}</span>
                 </>
               )}
             </div>
@@ -700,7 +700,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               {displayName}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-white/75">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-[#8E9690]">
               {fansLabel && <span className="font-mono tabular-nums">{fansLabel}</span>}
               {fansLabel && data && data.albums.length > 0 && <span aria-hidden="true">·</span>}
               {data && data.albums.length > 0 && (
@@ -709,7 +709,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
             </div>
 
             {data?.bio && (
-              <p className="text-xs sm:text-sm text-white/70 max-w-2xl line-clamp-2">{data.bio}</p>
+              <p className="text-xs sm:text-sm text-[#8E9690] max-w-2xl line-clamp-2">{data.bio}</p>
             )}
           </div>
         </div>
