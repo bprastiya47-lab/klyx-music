@@ -42,8 +42,8 @@ describe('ReFourX v13 Sprint 6A & Patch 1 — Sculptural Folded-Ribbon X Brand S
 
     for (const rel of svgTargets) {
       const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      expect(content, `${rel} should use sculptural-folded-ribbon-x`).toContain(
-        'data-brand-concept="sculptural-folded-ribbon-x"'
+      expect(content, `${rel} should use folded-ribbon-rx`).toContain(
+        'data-brand-concept="folded-ribbon-rx"'
       );
       expect(content).not.toMatch(/feGaussianBlur|drop-shadow/i);
     }
@@ -60,14 +60,13 @@ describe('ReFourX v13 Sprint 6A & Patch 1 — Sculptural Folded-Ribbon X Brand S
     expect(markSvg).toContain('data-ribbon-part="left-wing"');
     expect(markSvg).toContain('data-ribbon-part="right-wing"');
     expect(markSvg).toContain('data-ribbon-part="center-knot"');
-    // Exact canonical chevron outer anchor coordinates & central diamond aperture
-    expect(markSvg).toContain('34,34');
-    expect(markSvg).toContain('84,120');
-    expect(markSvg).toContain('34,206');
-    expect(markSvg).toContain('206,34');
-    expect(markSvg).toContain('156,120');
-    expect(markSvg).toContain('206,206');
-    expect(markSvg).toContain('120,108 129,120 120,132 111,120');
+    expect(markSvg).toContain('data-ribbon-part="core-diamond"');
+    // Canonical Folded Ribbon RX anchor coordinates & central lime diamond cavity
+    expect(markSvg).toContain('28,60');
+    expect(markSvg).toContain('58,30');
+    expect(markSvg).toContain('212,30');
+    expect(markSvg).toContain('212,206');
+    expect(markSvg).toContain('116,86 142,122 116,158 90,122');
 
     // logo.svg and public/icon.svg stay byte-for-byte synced with mark.svg
     expect(fs.readFileSync(path.join(ROOT, 'public/brand/logo.svg'), 'utf8')).toBe(markSvg);

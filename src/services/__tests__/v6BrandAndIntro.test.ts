@@ -201,13 +201,13 @@ describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
   it('keeps the full Web & Android v13 Sculptural Folded-Ribbon X splash chain synced without legacy flash', async () => {
     const root = path.resolve(__dirname, '../../..');
 
-    // 1. Pre-hydration HTML boot splash matches Frame 0 (132x132, viewBox 0 0 240 240, Folded-Ribbon X)
+    // 1. Pre-hydration HTML boot splash matches Frame 0 (132x132, viewBox 0 0 240 240, Folded Ribbon RX)
     const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     expect(indexHtml).toContain('id="refourx-boot-splash"');
     expect(indexHtml).toContain('width="132"');
     expect(indexHtml).toContain('height="132"');
     expect(indexHtml).toContain('viewBox="0 0 240 240"');
-    expect(indexHtml).toContain('data-brand-concept="sculptural-folded-ribbon-x"');
+    expect(indexHtml).toContain('data-brand-concept="folded-ribbon-rx"');
     expect(indexHtml).toContain('#C4F135');
     expect(indexHtml).toContain('#0B0F0C');
     expect(indexHtml).not.toContain('viewBox="0 0 46 48"');

@@ -24,6 +24,7 @@ interface SplashIntroProps {
 }
 
 const NATIVE_SHORT_INTRO_MS = 1250;
+const DESKTOP_CINEMATIC_INTRO_MS = 1600;
 
 function notifyNativeIntroComplete(): void {
   try {
@@ -64,7 +65,13 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
 
   const isNative = Capacitor.isNativePlatform();
   const totalMs =
-    mode === 'short' && isNative ? NATIVE_SHORT_INTRO_MS : INTRO_DURATION_MS[mode];
+    mode === 'reduced' || mode === 'off'
+      ? INTRO_DURATION_MS[mode]
+      : isNative && mode === 'short'
+        ? NATIVE_SHORT_INTRO_MS
+        : mode === 'short'
+          ? INTRO_DURATION_MS.short
+          : DESKTOP_CINEMATIC_INTRO_MS;
 
   useEffect(() => {
     if (!visible) return;
@@ -112,8 +119,8 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       mode === 'reduced'
         ? null
         : window.setTimeout(() => {
-            if (!completedRef.current) triggerHaptic(7);
-          }, Math.round(totalMs * 0.36));
+            if (!completedRef.current) triggerHaptic(12);
+          }, Math.round(totalMs * 0.28));
 
     const completeTimer = window.setTimeout(finish, totalMs);
     const safetyTimer = window.setTimeout(finish, totalMs + INTRO_FAILSAFE_BUFFER_MS);
@@ -178,8 +185,9 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
       data-testid="refourx-splash-intro"
       data-intro-layout="vertical-cinematic"
       data-intro-engine="css-gpu-60fps"
+      data-intro-sequence="mecha-interlock-rx"
       data-app-version={APP_VERSION}
-      data-brand-concept="sculptural-folded-ribbon-x"
+      data-brand-concept="folded-ribbon-rx"
       onClick={handleSkip}
       role="presentation"
       aria-label={BRAND.name}
@@ -188,29 +196,45 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
         isReduced ? 'rfx-intro-shell--reduced' : 'rfx-intro-shell'
       }`}
     >
+      {/* Subtle 45° technical engineering crosshair backdrop */}
+      {!isReduced && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rfx-intro-crosshair"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px)',
+            backgroundSize: '64px 64px',
+            maskImage: 'radial-gradient(circle at 50% 48%, rgba(0,0,0,0.85) 0%, transparent 58%)',
+            WebkitMaskImage:
+              'radial-gradient(circle at 50% 48%, rgba(0,0,0,0.85) 0%, transparent 58%)',
+          }}
+        />
+      )}
+
       {/* Ultra-subtle radial obsidian ambient spotlight behind the emblem */}
       <div
         aria-hidden="true"
         style={{
           background:
-            'radial-gradient(circle at 50% 44%, rgba(196, 241, 53, 0.05) 0%, rgba(42, 50, 45, 0.18) 24%, rgba(11, 15, 12, 0) 62%)',
+            'radial-gradient(circle at 50% 46%, rgba(196, 241, 53, 0.06) 0%, rgba(42, 50, 45, 0.16) 24%, rgba(11, 15, 12, 0) 60%)',
         }}
         className={`pointer-events-none absolute inset-0 ${
           isReduced ? 'opacity-55' : 'rfx-intro-spotlight'
         }`}
       />
 
-      {/* Vertical Cinematic Composition matching reference video & index.html #refourx-boot-splash */}
+      {/* Vertical Mecha Interlock RX Composition matching index.html #refourx-boot-splash (0px jump) */}
       <div className="relative z-10 flex flex-col items-center justify-center">
         <div className="relative flex items-center justify-center w-[132px] h-[132px]">
-          {/* Subtle concentric orbital radar rings from reference intro */}
+          {/* Subtle concentric precision rings */}
           {!isReduced && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center rfx-intro-rings"
             >
-              <span className="absolute w-[204px] h-[204px] rounded-full border border-white/[0.08]" />
-              <span className="absolute w-[144px] h-[144px] rounded-full border border-white/[0.11]" />
+              <span className="absolute w-[204px] h-[204px] rounded-full border border-white/[0.06]" />
+              <span className="absolute w-[148px] h-[148px] rounded-full border border-white/[0.09]" />
             </div>
           )}
 
@@ -230,7 +254,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
                   className="absolute inset-y-0 -left-1/2 w-[55%] rfx-intro-gleam"
                   style={{
                     background:
-                      'linear-gradient(90deg, rgba(196,241,53,0) 0%, rgba(196,241,53,0.4) 50%, rgba(244,247,244,0) 100%)',
+                      'linear-gradient(90deg, rgba(196,241,53,0) 0%, rgba(196,241,53,0.42) 50%, rgba(244,247,244,0) 100%)',
                   }}
                 />
               </div>
@@ -242,32 +266,32 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({
         <div
           data-testid="refourx-intro-wordmark"
           style={{ letterSpacing: '-0.03em' }}
-          className={`mt-[28px] h-[38px] leading-[38px] font-display font-bold text-[36px] text-[#F4F7F4] whitespace-nowrap ${
+          className={`mt-[24px] h-[38px] leading-[38px] font-display font-bold text-[36px] text-[#F4F7F4] whitespace-nowrap ${
             isReduced ? '' : 'rfx-intro-wordmark'
           }`}
         >
           {BRAND.name}
         </div>
 
-        {/* Signature tagline matching reference intro */}
-        <p
-          data-testid="refourx-intro-tagline"
-          className={`mt-2 h-[20px] leading-[20px] text-[13px] font-medium tracking-[0.01em] text-[#A1A8A3] whitespace-nowrap ${
-            isReduced ? '' : 'rfx-intro-tagline'
-          }`}
-        >
-          Musik tanpa batas. Bebas iklan.
-        </p>
-
-        {/* Ultra-thin electric lime accent hairline */}
+        {/* Razor-sharp 48px electric lime hairline */}
         <div
           data-testid="refourx-intro-accent-line"
           aria-hidden="true"
           style={{ backgroundColor: REFOURX_ACCENT_HEX }}
-          className={`mt-[12px] h-[1.5px] w-[72px] origin-center rounded-full ${
+          className={`mt-[10px] h-[2px] w-[48px] origin-center rounded-full ${
             isReduced ? '' : 'rfx-intro-accent-line'
           }`}
         />
+
+        {/* Monospace industrial subtitle */}
+        <p
+          data-testid="refourx-intro-tagline"
+          className={`mt-[10px] h-[16px] leading-[16px] font-mono text-[10.5px] font-semibold uppercase tracking-[0.22em] text-[#8E9690] whitespace-nowrap ${
+            isReduced ? '' : 'rfx-intro-tagline'
+          }`}
+        >
+          LOCAL-FIRST AUDIO · v{APP_VERSION}
+        </p>
       </div>
 
       {/* Subtle non-intrusive audio unlock control when browser autoplay policy blocks sound */}

@@ -92,14 +92,16 @@ describe('ReFourX v13.2 Patch 11–12 — Expandable Search, Explore Anti-Slop, 
     expect(glass).toContain('listenLiftY');
   });
 
-  it('matches reference concentric-ring & folded-ribbon assembly intro and protects Front-Door login gate', () => {
+  it('matches reference concentric-ring & Mecha Interlock RX assembly intro and protects Front-Door login gate', () => {
     const splash = fs.readFileSync(path.join(ROOT, 'src/components/SplashIntro.tsx'), 'utf8');
     expect(splash).toContain('rfx-intro-rings');
-    expect(splash).toContain('Musik tanpa batas. Bebas iklan.');
+    expect(splash).toContain('data-intro-sequence="mecha-interlock-rx"');
+    expect(splash).toContain('LOCAL-FIRST AUDIO');
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     expect(css).toContain('@keyframes rfx-intro-wing-left');
     expect(css).toContain('@keyframes rfx-intro-wing-right');
     expect(css).toContain('@keyframes rfx-intro-knot');
+    expect(css).toContain('@keyframes rfx-intro-core-ignite');
 
     const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
     expect(app).toContain("{!showSplash && entryView === 'app' && onboardingOpen && (");

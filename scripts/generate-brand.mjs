@@ -142,75 +142,49 @@ function sdRoundedBox(px, py, cx, cy, halfW, halfH, radius) {
 }
 
 /**
- * Canonical 240x240 "Sculptural Folded-Ribbon X" Geometry (strictly convex clockwise facets for SDF & SVG).
- * Left chevron outer spine:  (34,34) -> (84,120) -> (34,206)
- * Right chevron outer spine: (206,34) -> (156,120) -> (206,206)
+ * Canonical 240x240 "01 // Folded Ribbon RX" Geometry (strictly convex clockwise facets for SDF & SVG).
+ * Interlocking 1:1 optical weight R + X beveled brushed-titanium plates along 45° chamfered rails.
  */
 export const RIBBON_FACETS_240 = [
-  // Left wing — upper beveled titanium planes
-  { pts: [[34, 34], [55, 47], [95, 95], [84, 120]], grad: 'highlight', androidFill: '#F4F7F4' },
-  { pts: [[84, 120], [95, 95], [106, 102], [98, 114]], grad: 'highlight', androidFill: '#C8D0CA' },
-  { pts: [[34, 34], [90, 34], [84, 47], [55, 47]], grad: 'topCap', androidFill: '#F4F7F4' },
-  { pts: [[90, 34], [120, 82], [95, 95], [84, 47]], grad: 'midBrush', androidFill: '#C8D0CA' },
-  { pts: [[120, 82], [106, 102], [95, 95]], grad: 'midBrush', androidFill: '#8A948E' },
-  // Left wing — lower beveled titanium planes
-  { pts: [[84, 120], [95, 145], [55, 193], [34, 206]], grad: 'midBrush', androidFill: '#C8D0CA' },
-  { pts: [[84, 120], [98, 126], [106, 138], [95, 145]], grad: 'midBrush', androidFill: '#8A948E' },
-  { pts: [[34, 206], [55, 193], [84, 193], [90, 206]], grad: 'shadowFold', androidFill: '#6D7771' },
-  { pts: [[84, 193], [95, 145], [120, 158], [90, 206]], grad: 'shadowFold', androidFill: '#6D7771' },
-  { pts: [[95, 145], [106, 138], [120, 158]], grad: 'shadowFold', androidFill: '#2A322D' },
-  // Left elbow crease
-  { pts: [[84, 120], [98, 114], [111, 120]], grad: 'lightFlat', androidFill: '#C8D0CA' },
-  { pts: [[84, 120], [111, 120], [98, 126]], grad: 'foldFlat', androidFill: '#2A322D' },
+  // Left wing — chamfered 45° R pillar, horizontal crown, and inner fold
+  { pts: [[28, 60], [58, 30], [58, 60]], grad: 'topCap', androidFill: '#F4F7F4' },
+  { pts: [[28, 60], [43, 60], [43, 206], [28, 206]], grad: 'highlight', androidFill: '#F4F7F4' },
+  { pts: [[43, 60], [58, 60], [58, 206], [43, 206]], grad: 'midBrush', androidFill: '#C8D0CA' },
+  { pts: [[58, 30], [118, 30], [104, 58], [58, 58]], grad: 'topCap', androidFill: '#F4F7F4' },
+  { pts: [[104, 58], [122, 82], [96, 124], [70, 124]], grad: 'midBrush', androidFill: '#C8D0CA' },
+  { pts: [[70, 124], [96, 124], [128, 174], [116, 206]], grad: 'shadowFold', androidFill: '#6D7771' },
 
-  // Right wing — upper beveled titanium planes
-  { pts: [[206, 34], [156, 120], [145, 95], [185, 47]], grad: 'midBrush', androidFill: '#C8D0CA' },
-  { pts: [[156, 120], [142, 114], [134, 102], [145, 95]], grad: 'midBrush', androidFill: '#8A948E' },
-  { pts: [[206, 34], [185, 47], [156, 47], [150, 34]], grad: 'topCap', androidFill: '#F4F7F4' },
-  { pts: [[150, 34], [156, 47], [145, 95], [120, 82]], grad: 'highlight', androidFill: '#F4F7F4' },
-  { pts: [[120, 82], [145, 95], [134, 102]], grad: 'highlight', androidFill: '#C8D0CA' },
-  // Right wing — lower beveled titanium planes
-  { pts: [[156, 120], [206, 206], [185, 193], [145, 145]], grad: 'shadowFold', androidFill: '#6D7771' },
-  { pts: [[156, 120], [145, 145], [134, 138], [142, 126]], grad: 'shadowFold', androidFill: '#46504A' },
-  { pts: [[206, 206], [150, 206], [156, 193], [185, 193]], grad: 'shadowFold', androidFill: '#2A322D' },
-  { pts: [[150, 206], [120, 158], [145, 145], [156, 193]], grad: 'midBrush', androidFill: '#6D7771' },
-  { pts: [[120, 158], [134, 138], [145, 145]], grad: 'midBrush', androidFill: '#46504A' },
-  // Right elbow crease
-  { pts: [[156, 120], [129, 120], [142, 114]], grad: 'lightFlat', androidFill: '#C8D0CA' },
-  { pts: [[156, 120], [142, 126], [129, 120]], grad: 'foldFlat', androidFill: '#2A322D' },
+  // Right wing — interlocking 45° X chevron wings
+  { pts: [[184, 30], [212, 30], [170, 120], [142, 120]], grad: 'highlight', androidFill: '#F4F7F4' },
+  { pts: [[142, 120], [170, 120], [212, 206], [184, 206]], grad: 'midBrush', androidFill: '#C8D0CA' },
+  { pts: [[142, 120], [166, 120], [140, 206], [116, 206]], grad: 'shadowFold', androidFill: '#46504A' },
 
-  // Interlocking central ribbon knot at (120,120)
-  // Under-tucked diagonals
-  { pts: [[134, 102], [142, 114], [129, 120], [120, 108]], grad: 'shadowFold', androidFill: '#2A322D' },
-  { pts: [[106, 138], [98, 126], [111, 120], [120, 132]], grad: 'shadowFold', androidFill: '#2A322D' },
-  // Over-weaving vertical interlocking straps
-  { pts: [[98, 114], [120, 82], [120, 108], [111, 120]], grad: 'knotTop', androidFill: '#F4F7F4' },
-  { pts: [[120, 82], [134, 102], [120, 108]], grad: 'knotTop', androidFill: '#C8D0CA' },
-  { pts: [[142, 126], [120, 158], [120, 132], [129, 120]], grad: 'knotBot', androidFill: '#C8D0CA' },
-  { pts: [[120, 158], [106, 138], [120, 132]], grad: 'knotBot', androidFill: '#6D7771' },
+  // Center knot — over-weaving diagonal bridge flowing from R crown through center into X
+  { pts: [[118, 30], [170, 120], [146, 120], [104, 58]], grad: 'knotTop', androidFill: '#C8D0CA' },
 ];
 
-// Four inner triangular/V cavities (clockwise in Y-down) framed in electric lime (#C4F135)
+// Central electric lime (#C4F135) beveled diamond cavity inside interlocking R+X pocket (clockwise Y-down)
 export const RIBBON_CAVITIES_240 = [
-  [[55, 47], [84, 47], [95, 95]],
-  [[55, 193], [95, 145], [84, 193]],
-  [[185, 47], [145, 95], [156, 47]],
-  [[185, 193], [156, 193], [145, 145]],
+  [[116, 86], [142, 122], [116, 158], [90, 122]],
 ];
 
-// Small dark central diamond aperture at (120,120)
+// Inner obsidian aperture (same diamond core for clean SDF punch-out)
 export const CENTER_DIAMOND_240 = [
-  [120, 108],
-  [129, 120],
-  [120, 132],
-  [111, 120],
+  [116, 92],
+  [137, 122],
+  [116, 152],
+  [95, 122],
 ];
 
-// Interlock obsidian seam lines separating over/under central straps
+// Interlock obsidian fold seam lines separating over/under ribbons
 const INTERLOCK_SEAMS_240 = [
-  [[120, 108], [134, 102]],
-  [[120, 132], [106, 138]],
+  [[146, 120], [170, 120]],
+  [[104, 58], [118, 30]],
 ];
+
+// 02 // Negative Play RX flat crisp silhouette (micro-scale, monochrome, favicon 16px, Android mono)
+const NEGATIVE_PLAY_RX_PATH_240 =
+  'M 28 60 L 58 30 L 118 30 L 156 94 L 184 30 L 212 30 L 170 120 L 212 206 L 184 206 L 154 148 L 138 206 L 116 206 L 70 124 L 104 58 L 58 58 L 58 206 L 28 206 Z M 116 88 L 140 122 L 116 156 L 92 122 Z';
 
 function scalePoly(poly, scale, pad) {
   return poly.map(([x, y]) => [pad + x * scale, pad + y * scale]);
@@ -218,119 +192,93 @@ function scalePoly(poly, scale, pad) {
 
 function buildSculpturalInnerMarkup(prefix, bgHex, accentHex, fgHex) {
   return `  <defs>
-    <linearGradient id="${prefix}hi" x1="34" y1="34" x2="106" y2="120" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${prefix}hi" x1="28" y1="30" x2="96" y2="206" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${fgHex}" />
-      <stop offset="58%" stop-color="${TITANIUM_LIGHT_HEX}" />
+      <stop offset="56%" stop-color="${TITANIUM_LIGHT_HEX}" />
       <stop offset="100%" stop-color="#8E9992" />
     </linearGradient>
-    <linearGradient id="${prefix}cap" x1="34" y1="34" x2="206" y2="50" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${prefix}cap" x1="28" y1="30" x2="140" y2="58" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${fgHex}" />
-      <stop offset="50%" stop-color="#D6DDD8" />
+      <stop offset="55%" stop-color="#D6DDD8" />
       <stop offset="100%" stop-color="#B8C2BC" />
     </linearGradient>
-    <linearGradient id="${prefix}mid" x1="84" y1="34" x2="186" y2="196" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${prefix}mid" x1="70" y1="58" x2="212" y2="206" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${TITANIUM_LIGHT_HEX}" />
-      <stop offset="52%" stop-color="#8A948E" />
+      <stop offset="54%" stop-color="#8A948E" />
       <stop offset="100%" stop-color="${TITANIUM_MID_HEX}" />
     </linearGradient>
-    <linearGradient id="${prefix}shd" x1="84" y1="120" x2="206" y2="206" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${prefix}shd" x1="116" y1="120" x2="212" y2="206" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${TITANIUM_MID_HEX}" />
-      <stop offset="56%" stop-color="#46504A" />
+      <stop offset="55%" stop-color="#46504A" />
       <stop offset="100%" stop-color="${TITANIUM_FOLD_HEX}" />
     </linearGradient>
-    <linearGradient id="${prefix}kt" x1="98" y1="82" x2="134" y2="120" gradientUnits="userSpaceOnUse">
+    <linearGradient id="${prefix}kt" x1="104" y1="30" x2="170" y2="124" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="${fgHex}" />
-      <stop offset="65%" stop-color="${TITANIUM_LIGHT_HEX}" />
-      <stop offset="100%" stop-color="#86908A" />
-    </linearGradient>
-    <linearGradient id="${prefix}kb" x1="106" y1="120" x2="142" y2="158" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="${TITANIUM_LIGHT_HEX}" />
-      <stop offset="55%" stop-color="${TITANIUM_MID_HEX}" />
-      <stop offset="100%" stop-color="${TITANIUM_FOLD_HEX}" />
+      <stop offset="58%" stop-color="${TITANIUM_LIGHT_HEX}" />
+      <stop offset="100%" stop-color="${TITANIUM_MID_HEX}" />
     </linearGradient>
   </defs>
-  <!-- Left Chevron Wing: (34,34) -> (84,120) -> (34,206) -->
+  <!-- Left Wing: Chamfered 45° Titanium R Pillar + Inner Fold -->
   <g data-ribbon-part="left-wing">
-    <polygon points="34,34 55,47 95,95 106,102 98,114 84,120" fill="url(#${prefix}hi)" />
-    <polygon points="34,34 90,34 84,47 55,47" fill="url(#${prefix}cap)" />
-    <polygon points="90,34 120,82 106,102 95,95 84,47" fill="url(#${prefix}mid)" />
-    <polygon points="84,120 98,126 106,138 95,145 55,193 34,206" fill="url(#${prefix}mid)" />
-    <polygon points="34,206 55,193 84,193 90,206" fill="url(#${prefix}shd)" />
-    <polygon points="84,193 95,145 106,138 120,158 90,206" fill="url(#${prefix}shd)" />
-    <polygon points="84,120 98,114 111,120" fill="${TITANIUM_LIGHT_HEX}" />
-    <polygon points="84,120 111,120 98,126" fill="${TITANIUM_FOLD_HEX}" />
-    <polygon points="55,47 84,47 95,95" fill="${bgHex}" />
-    <path d="M 55 47 L 95 95 L 84 47 Z" stroke="${accentHex}" stroke-width="3.2" stroke-linejoin="miter" />
-    <polygon points="55,193 95,145 84,193" fill="${bgHex}" />
-    <path d="M 55 193 L 95 145 L 84 193 Z" stroke="${accentHex}" stroke-width="3.2" stroke-linejoin="miter" />
-    <path d="M 34 34 L 90 34 M 34 34 L 84 120" stroke="${fgHex}" stroke-width="1.2" opacity="0.65" />
+    <polygon points="28,60 58,30 58,60" fill="url(#${prefix}cap)" />
+    <polygon points="28,60 43,60 43,206 28,206" fill="url(#${prefix}hi)" />
+    <polygon points="43,60 58,60 58,206 43,206" fill="url(#${prefix}mid)" />
+    <polygon points="58,30 118,30 104,58 58,58" fill="url(#${prefix}cap)" />
+    <polygon points="104,58 122,82 96,124 70,124" fill="url(#${prefix}mid)" />
+    <polygon points="70,124 96,124 128,174 116,206" fill="url(#${prefix}shd)" />
+    <path d="M 28 60 L 58 30 L 118 30 M 28 60 L 28 206" stroke="${fgHex}" stroke-width="1.2" opacity="0.65" />
   </g>
-  <!-- Right Chevron Wing: (206,34) -> (156,120) -> (206,206) -->
+  <!-- Right Wing: Interlocking 45° Titanium X Chevron -->
   <g data-ribbon-part="right-wing">
-    <polygon points="206,34 156,120 142,114 134,102 145,95 185,47" fill="url(#${prefix}mid)" />
-    <polygon points="206,34 185,47 156,47 150,34" fill="url(#${prefix}cap)" />
-    <polygon points="150,34 156,47 145,95 134,102 120,82" fill="url(#${prefix}hi)" />
-    <polygon points="156,120 206,206 185,193 145,145 134,138 142,126" fill="url(#${prefix}shd)" />
-    <polygon points="206,206 150,206 156,193 185,193" fill="url(#${prefix}shd)" />
-    <polygon points="150,206 120,158 134,138 145,145 156,193" fill="url(#${prefix}mid)" />
-    <polygon points="156,120 129,120 142,114" fill="${TITANIUM_LIGHT_HEX}" />
-    <polygon points="156,120 142,126 129,120" fill="${TITANIUM_FOLD_HEX}" />
-    <polygon points="185,47 145,95 156,47" fill="${bgHex}" />
-    <path d="M 185 47 L 145 95 L 156 47 Z" stroke="${accentHex}" stroke-width="3.2" stroke-linejoin="miter" />
-    <polygon points="185,193 156,193 145,145" fill="${bgHex}" />
-    <path d="M 185 193 L 145 145 L 156 193 Z" stroke="${accentHex}" stroke-width="3.2" stroke-linejoin="miter" />
-    <path d="M 150 34 L 206 34 M 150 34 L 120 82" stroke="${fgHex}" stroke-width="1.2" opacity="0.55" />
+    <polygon points="184,30 212,30 170,120 142,120" fill="url(#${prefix}hi)" />
+    <polygon points="142,120 170,120 212,206 184,206" fill="url(#${prefix}mid)" />
+    <polygon points="142,120 166,120 140,206 116,206" fill="url(#${prefix}shd)" />
+    <path d="M 184 30 L 212 30 L 170 120" stroke="${fgHex}" stroke-width="1.2" opacity="0.55" />
   </g>
-  <!-- Interlocking Central Ribbon Knot at (120,120) -->
+  <!-- Center Knot + Electric Lime Core Cavity -->
   <g data-ribbon-part="center-knot">
-    <polygon points="134,102 142,114 129,120 120,108" fill="url(#${prefix}shd)" />
-    <polygon points="106,138 98,126 111,120 120,132" fill="url(#${prefix}shd)" />
-    <polygon points="98,114 106,102 120,82 134,102 120,108 111,120" fill="url(#${prefix}kt)" />
-    <polygon points="142,126 134,138 120,158 106,138 120,132 129,120" fill="url(#${prefix}kb)" />
-    <path d="M 120 108 L 134 102 M 120 132 L 106 138" stroke="${bgHex}" stroke-width="2.4" />
-    <polygon points="120,108 129,120 120,132 111,120" fill="${bgHex}" stroke="${TITANIUM_FOLD_HEX}" stroke-width="1.2" />
+    <polygon points="118,30 170,120 146,120 104,58" fill="url(#${prefix}kt)" />
+    <path d="M 146 120 L 170 120 M 104 58 L 118 30" stroke="${bgHex}" stroke-width="2.2" />
+    <g data-ribbon-part="core-diamond">
+      <polygon points="116,86 142,122 116,158 90,122" fill="${bgHex}" stroke="${accentHex}" stroke-width="4.6" stroke-linejoin="miter" />
+    </g>
   </g>`;
 }
 
 export function buildBrandSvgSuite(bgHex, accentHex, fgHex) {
   const innerMark = buildSculpturalInnerMarkup('rfx-', bgHex, accentHex, fgHex);
 
-  // 1. Canonical 240x240 Sculptural Folded-Ribbon X App Mark
-  const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
+  // 1. Canonical 240x240 "01 // Folded Ribbon RX" App Mark
+  const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
   <rect width="240" height="240" rx="56" fill="${bgHex}" />
   <rect x="3" y="3" width="234" height="234" rx="53" stroke="${HAIRLINE_HEX}" stroke-width="2.5" />
 ${innerMark}
 </svg>
 `;
 
-  // 2. Monochrome hollow folded-ribbon X silhouette (viewBox="0 0 240 240")
-  const markMonoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M 34 34 L 90 34 L 120 82 L 150 34 L 206 34 L 156 120 L 206 206 L 150 206 L 120 158 L 90 206 L 34 206 L 84 120 Z M 55 47 L 84 47 L 95 95 Z M 185 47 L 145 95 L 156 47 Z M 55 193 L 95 145 L 84 193 Z M 185 193 L 156 193 L 145 145 Z M 120 108 L 129 120 L 120 132 L 111 120 Z" fill="currentColor" />
+  // 2. Monochrome "02 // Negative Play RX" silhouette (viewBox="0 0 240 240")
+  const markMonoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
+  <path fill-rule="evenodd" clip-rule="evenodd" d="${NEGATIVE_PLAY_RX_PATH_240}" fill="currentColor" />
 </svg>
 `;
 
-  // 3. 16x16 Micro-Favicon Mark — simplified crisp hollow folded-ribbon X with bolder lime inner bevels
-  const mark16Svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="16" height="16" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
+  // 3. 16x16 Micro-Favicon Mark — crisp "02 // Negative Play RX" with electric lime core
+  const mark16Svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="16" height="16" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
   <rect width="240" height="240" rx="56" fill="${bgHex}" />
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M 34 34 L 90 34 L 120 82 L 150 34 L 206 34 L 156 120 L 206 206 L 150 206 L 120 158 L 90 206 L 34 206 L 84 120 Z M 55 48 L 83 48 L 95 96 Z M 185 48 L 145 96 L 157 48 Z M 55 192 L 95 144 L 83 192 Z M 185 192 L 157 192 L 145 144 Z M 120 107 L 130 120 L 120 133 L 110 120 Z" fill="${fgHex}" />
-  <g stroke="${accentHex}" stroke-width="7" stroke-linejoin="miter" fill="none">
-    <path d="M 55 48 L 95 96 L 83 48" />
-    <path d="M 185 48 L 145 96 L 157 48" />
-    <path d="M 55 192 L 95 144 L 83 192" />
-    <path d="M 185 192 L 145 144 L 157 192" />
-  </g>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="${NEGATIVE_PLAY_RX_PATH_240}" fill="${fgHex}" />
+  <polygon points="116,88 140,122 116,156 92,122" fill="${bgHex}" stroke="${accentHex}" stroke-width="8" stroke-linejoin="miter" />
 </svg>
 `;
 
   // 4. Unified Geometric Grotesque Wordmark: intact "ReFourX" (-0.03em tracking, #F4F7F4)
-  const wordmarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 48" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
+  const wordmarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 48" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
   <text x="4" y="36" fill="${fgHex}" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.03em">ReFourX</text>
 </svg>
 `;
 
-  // 5. Horizontal Brand Lockup: Sculptural Folded-Ribbon X emblem (left) + intact "ReFourX" wordmark (right)
+  // 5. Horizontal Brand Lockup: Folded Ribbon RX emblem (left) + intact "ReFourX" wordmark (right)
   const innerLockup = buildSculpturalInnerMarkup('rfxl-', bgHex, accentHex, fgHex);
-  const lockupSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" fill="none" role="img" aria-label="ReFourX" data-brand-concept="sculptural-folded-ribbon-x">
+  const lockupSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
   <g transform="translate(6, 6) scale(0.216667)">
     <rect width="240" height="240" rx="56" fill="${bgHex}" />
     <rect x="3" y="3" width="234" height="234" rx="53" stroke="${HAIRLINE_HEX}" stroke-width="2.5" />
@@ -432,8 +380,8 @@ function compositeFoldedRibbonPixel(vx, vy, opts) {
     b += (bg[2] - b) * covDiamond;
   }
 
-  // 4. Four hollow obsidian V-cavities framed by crisp electric lime (#C4F135) inner bevels
-  const bevelHalfW = Math.max(1.55 * scale, aa * 0.65);
+  // 4. Central hollow obsidian diamond framed by crisp electric lime (#C4F135) inner bevel
+  const bevelHalfW = Math.max(2.3 * scale, aa * 0.72);
   for (let i = 0; i < opts.cavities.length; i++) {
     const cav = opts.cavities[i];
     const dCav = sdConvexPolygon(vx, vy, cav);
@@ -600,7 +548,7 @@ ${monoPaths}
       `    <path android:fillColor="${f.androidFill}" android:pathData="${polyToPathData(f.pts, s, o)}" />`
   ).join('\n');
 
-  const limeStrokeW = (3.2 * s).toFixed(2);
+  const limeStrokeW = (4.6 * s).toFixed(2);
   const cavityPaths = RIBBON_CAVITIES_240.map(
     (c) =>
       `    <path android:fillColor="${bgHex}" android:strokeColor="${accentHex}" android:strokeWidth="${limeStrokeW}" android:strokeLineJoin="miter" android:pathData="${polyToPathData(c, s, o)}" />`
@@ -614,6 +562,7 @@ ${monoPaths}
     android:viewportWidth="${vp}"
     android:viewportHeight="${vp}">
 ${facetPaths}
+    <path android:fillColor="#2A322D" android:pathData="M${(o + 116 * s).toFixed(2)},${(o + 158 * s).toFixed(2)} L${(o + 128 * s).toFixed(2)},${(o + 174 * s).toFixed(2)} L${(o + 116 * s).toFixed(2)},${(o + 206 * s).toFixed(2)} Z" />
 ${cavityPaths}
     <path android:fillColor="${bgHex}" android:pathData="${diamondPath}" />
 </vector>
@@ -748,7 +697,7 @@ function main() {
   }
 
   console.log(
-    `[generate-brand] Generated & verified ${REQUIRED_ASSETS.length} ReFourX Sculptural Folded-Ribbon X (240x240) brand assets.`
+    `[generate-brand] Generated & verified ${REQUIRED_ASSETS.length} ReFourX Folded Ribbon RX (240x240) brand assets.`
   );
 }
 

@@ -4,36 +4,43 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #060807;
   --color-obsidian: #0B0F0C;
-  --color-obsidian-soft: #111612;
-  --color-surface: #151B16;
-  --color-surface-elevated: #1E2620;
-  --color-well: #060907;
+  --color-obsidian-soft: #0F1410;
+  --color-surface: #121713;
+  --color-surface-elevated: #171D19;
+  --color-well: #060807;
   --color-lime-accent: #C4F135;
   --color-lime-hover: #D4FA5E;
-  --color-ash: #A1A8A3;
-  --color-ash-muted: #717A74;
+  --color-amber-warn: #F59E0B;
+  --color-titanium: #C8D0CA;
+  --color-ash: #8E9690;
+  --color-ash-muted: #636C66;
   --color-ivory: #F4F7F4;
 }
 
 :root {
-  /* ReFourX v13 Editorial Tonal Surface Tokens (Overridden dynamically by festivalThemes.ts) */
+  /* ReFourX v14 Dark Editorial Industrial Surface Tokens (Overridden dynamically by festivalThemes.ts) */
   --klyx-bg-base: #0B0F0C;
-  --klyx-bg-elevated: #121714;
-  --klyx-surface-card: #161C18;
-  --klyx-border-subtle: rgba(244, 247, 244, 0.06);
+  --klyx-bg-panel: #0F1410;
+  --klyx-bg-elevated: #171D19;
+  --klyx-surface-card: #121713;
+  --klyx-surface-hover: #171D19;
+  --klyx-border-subtle: rgba(255, 255, 255, 0.08);
+  --klyx-border-hover: rgba(255, 255, 255, 0.14);
   --klyx-accent-primary: #C4F135;
-  --klyx-accent-secondary: #E8F5B3;
+  --klyx-accent-secondary: #D4FA5E;
+  --klyx-warn-amber: #F59E0B;
   --klyx-glow: none;
   --klyx-pattern-opacity: 0;
 
-  /* KLYX v6 Warm Obsidian-Green & Muted Lime Hi-Fi */
+  /* Dark Editorial Industrial Semantic Aliases */
   --ink: var(--klyx-bg-base);
   --panel: var(--klyx-surface-card);
   --panel-elevated: var(--klyx-bg-elevated);
   --bone: #F4F7F4;
   --lime: var(--klyx-accent-primary);
-  --amber: var(--klyx-accent-secondary);
+  --amber: #F59E0B;
   --danger: #EF4444;
   --ok: var(--klyx-accent-primary);
   --line: var(--klyx-border-subtle);
@@ -42,36 +49,44 @@
   --takt-bg-grad: var(--klyx-bg-base);
   --takt-surface: var(--klyx-surface-card);
   --takt-surface-elevated: var(--klyx-bg-elevated);
-  --takt-well: #060907;
+  --takt-well: #060807;
   --takt-border: var(--klyx-border-subtle);
   --takt-accent: var(--klyx-accent-primary);
   --takt-accent-hover: #D4FA5E;
   --takt-accent-fg: #0B0F0C;
-  --takt-accent-glow: var(--klyx-glow);
+  --takt-accent-glow: none;
   --takt-accent-rgb: 196, 241, 53;
   --takt-text: #F4F7F4;
-  --takt-text-muted: #A1A8A3;
-  --takt-text-dim: #717A74;
+  --takt-text-muted: #8E9690;
+  --takt-text-dim: #636C66;
 }
 
 :root[data-theme="amoled"] {
+  --klyx-bg-base: #000000;
+  --klyx-bg-panel: #060807;
+  --klyx-surface-card: #0C100D;
+  --klyx-bg-elevated: #121713;
   --ink: #000000;
-  --panel: #0D0D0D;
-  --panel-elevated: #171717;
+  --panel: #0C100D;
+  --panel-elevated: #121713;
   --takt-bg: #000000;
   --takt-bg-grad: #000000;
   --takt-well: #000000;
 }
 
 :root[data-theme="high-contrast"] {
+  --klyx-bg-base: #000000;
+  --klyx-bg-panel: #0A0D0B;
+  --klyx-surface-card: #121713;
+  --klyx-border-subtle: rgba(255, 255, 255, 0.32);
   --ink: #000000;
-  --panel: #111111;
+  --panel: #121713;
   --bone: #FFFFFF;
-  --lime: #FFFFFF;
-  --line: rgba(255, 255, 255, 0.30);
+  --lime: #C4F135;
+  --line: rgba(255, 255, 255, 0.32);
   --takt-text: #FFFFFF;
   --takt-text-muted: #D4D4D8;
-  --takt-border: rgba(255, 255, 255, 0.30);
+  --takt-border: rgba(255, 255, 255, 0.32);
 }
 
 /* ReFourX v13 Light Editorial Matte — Warm Alabaster (#F6F5F2), Stone Surface (#ECEAE4), Charcoal Ink (#18181B) */
@@ -397,6 +412,48 @@
   .rfx-liquid-pill {
     transition: none !important;
   }
+}
+
+/* Dark Editorial Industrial Surface & Liquid Glass Utilities */
+.rfx-panel {
+  background-color: var(--klyx-bg-panel, #0F1410);
+  border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.rfx-card {
+  background-color: var(--klyx-surface-card, #121713);
+  border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.08));
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.rfx-card:hover {
+  background-color: var(--klyx-surface-hover, #171D19);
+  border-color: var(--klyx-border-hover, rgba(255, 255, 255, 0.14));
+}
+
+.rfx-liquid-glass-surface {
+  background: rgba(15, 20, 16, 0.82);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="light"] .rfx-liquid-glass-surface,
+:root[data-theme="light-editorial"] .rfx-liquid-glass-surface {
+  background: rgba(236, 234, 228, 0.88);
+  border-color: rgba(24, 24, 27, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 12px 28px rgba(24, 24, 27, 0.1);
+}
+
+.rfx-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rfx-touch-target {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Editorial Tonal Surface Layering (replaces heavy borders & neon glows) */
@@ -958,13 +1015,19 @@ button:active:not(:disabled) {
   }
 }
 
-/* ReFourX v13.2 — 60fps Pure CSS GPU-Composited Splash Intro (transform & opacity only) */
+/* ReFourX v14 — 60fps Pure CSS GPU-Composited Mecha Interlock RX Intro (translate3d, opacity, clip-path) */
 @keyframes rfx-intro-shell-fade {
-  0%, 84% {
+  0%, 80% {
     opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  92% {
+    opacity: 0.92;
+    clip-path: inset(0 0 0 0);
   }
   100% {
     opacity: 0;
+    clip-path: inset(4% 0 4% 0);
   }
 }
 
@@ -979,13 +1042,28 @@ button:active:not(:disabled) {
 
 @keyframes rfx-intro-spotlight {
   0% {
-    opacity: 0.24;
+    opacity: 0.18;
   }
-  42%, 84% {
-    opacity: 0.65;
+  30% {
+    opacity: 0.55;
+  }
+  52%, 82% {
+    opacity: 0.42;
   }
   100% {
-    opacity: 0.24;
+    opacity: 0.15;
+  }
+}
+
+@keyframes rfx-intro-crosshair {
+  0% {
+    opacity: 0;
+  }
+  16%, 68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
@@ -994,81 +1072,105 @@ button:active:not(:disabled) {
     opacity: 1;
     transform: scale3d(0.96, 0.96, 1);
   }
-  38%, 100% {
+  26% {
+    opacity: 1;
+    transform: scale3d(1.025, 1.025, 1);
+  }
+  36%, 82% {
     opacity: 1;
     transform: scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale3d(1.03, 1.03, 1);
   }
 }
 
 @keyframes rfx-intro-rings {
   0% {
     opacity: 0;
-    transform: scale3d(0.84, 0.84, 1);
+    transform: scale3d(0.86, 0.86, 1);
   }
-  24% {
-    opacity: 0.9;
+  26% {
+    opacity: 0.85;
     transform: scale3d(1, 1, 1);
   }
-  68% {
-    opacity: 0.35;
-    transform: scale3d(1.05, 1.05, 1);
+  70% {
+    opacity: 0.28;
+    transform: scale3d(1.04, 1.04, 1);
   }
   100% {
     opacity: 0;
-    transform: scale3d(1.09, 1.09, 1);
+    transform: scale3d(1.08, 1.08, 1);
   }
 }
 
 @keyframes rfx-intro-wing-left {
   0% {
-    opacity: 0.15;
-    transform: translateX(-24px);
+    opacity: 0.2;
+    transform: translate3d(-24px, -24px, 0);
   }
-  22% {
+  24% {
     opacity: 1;
-    transform: translateX(-8px);
+    transform: translate3d(2px, 2px, 0);
   }
-  42%, 100% {
+  34%, 100% {
     opacity: 1;
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes rfx-intro-wing-right {
-  0%, 6% {
-    opacity: 0.15;
-    transform: translateX(24px);
+  0%, 4% {
+    opacity: 0.2;
+    transform: translate3d(24px, 24px, 0);
   }
-  28% {
+  26% {
     opacity: 1;
-    transform: translateX(8px);
+    transform: translate3d(-2px, -2px, 0);
   }
-  44%, 100% {
+  36%, 100% {
     opacity: 1;
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes rfx-intro-knot {
-  0%, 24% {
+  0%, 16% {
     opacity: 0;
-    transform: scale(0.84);
+    transform: translate3d(0, -14px, 0) scale3d(0.88, 0.88, 1);
   }
-  48%, 100% {
+  30% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 1px, 0) scale3d(1.03, 1.03, 1);
+  }
+  42%, 100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes rfx-intro-core-ignite {
+  0%, 24% {
+    opacity: 0.12;
+  }
+  34% {
+    opacity: 1;
+  }
+  52%, 100% {
+    opacity: 0.96;
   }
 }
 
 @keyframes rfx-intro-gleam {
-  0%, 38% {
+  0%, 34% {
     opacity: 0;
     transform: translate3d(-140%, 0, 0) skewX(-22deg);
   }
-  52% {
-    opacity: 0.72;
+  48% {
+    opacity: 0.65;
   }
-  70% {
+  66% {
     opacity: 0;
     transform: translate3d(150%, 0, 0) skewX(-22deg);
   }
@@ -1079,41 +1181,41 @@ button:active:not(:disabled) {
 }
 
 @keyframes rfx-intro-wordmark {
-  0%, 38% {
+  0%, 48% {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 10px, 0);
   }
-  64%, 100% {
+  70%, 100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes rfx-intro-tagline {
-  0%, 48% {
+  0%, 56% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 6px, 0);
   }
-  72%, 100% {
+  78%, 100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes rfx-intro-accent-line {
-  0%, 46% {
+  0%, 52% {
     opacity: 0;
     transform: scaleX(0);
   }
   74%, 100% {
-    opacity: 0.7;
+    opacity: 1;
     transform: scaleX(1);
   }
 }
 
 .rfx-intro-shell {
-  animation: rfx-intro-shell-fade var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: opacity;
+  animation: rfx-intro-shell-fade var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, clip-path;
 }
 
 .rfx-intro-shell--reduced {
@@ -1122,52 +1224,61 @@ button:active:not(:disabled) {
 }
 
 .rfx-intro-spotlight {
-  animation: rfx-intro-spotlight var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-spotlight var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
+.rfx-intro-crosshair {
+  animation: rfx-intro-crosshair var(--rfx-intro-dur, 1600ms) ease-out forwards;
   will-change: opacity;
 }
 
 .rfx-intro-rings {
-  animation: rfx-intro-rings var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-rings var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .rfx-intro-emblem {
-  animation: rfx-intro-emblem var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-emblem var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .rfx-intro-emblem [data-ribbon-part="left-wing"] {
   transform-origin: 120px 120px;
-  animation: rfx-intro-wing-left var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-wing-left var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .rfx-intro-emblem [data-ribbon-part="right-wing"] {
   transform-origin: 120px 120px;
-  animation: rfx-intro-wing-right var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-wing-right var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .rfx-intro-emblem [data-ribbon-part="center-knot"] {
   transform-origin: 120px 120px;
-  animation: rfx-intro-knot var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-knot var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-intro-emblem [data-ribbon-part="core-diamond"] {
+  animation: rfx-intro-core-ignite var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .rfx-intro-gleam {
-  animation: rfx-intro-gleam var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-gleam var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .rfx-intro-wordmark {
-  animation: rfx-intro-wordmark var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-wordmark var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .rfx-intro-tagline {
-  animation: rfx-intro-tagline var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-tagline var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .rfx-intro-accent-line {
-  animation: rfx-intro-accent-line var(--rfx-intro-dur, 1800ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: rfx-intro-accent-line var(--rfx-intro-dur, 1600ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
