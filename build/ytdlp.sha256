@@ -1,0 +1,7 @@
+# ReFourX Desktop — Bundled yt-dlp SHA-256 Checksum Manifest
+# Format: <64-hex-sha256>  <filename>
+# CI release pipeline fills exact hashes when bundling official yt-dlp release binaries.
+# Any mismatched or missing checksum blocks execution fail-closed in electron/modules/ytdlpManager.cjs
+# and server/ytdlpResolver.ts.
+0000000000000000000000000000000000000000000000000000000000000000  yt-dlp.exe
+0000000000000000000000000000000000000000000000000000000000000000  yt-dlp
