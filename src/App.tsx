@@ -4,6 +4,7 @@ import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
+import { ambienceSynth } from './audio/ambienceSynth';
 import { DynamicIslandPlayer } from './components/DynamicIslandPlayer';
 import {
   DesktopRightDock,
@@ -204,6 +205,10 @@ import {
   loadLeoMemory,
   recordFavoriteArtist,
   recordFavoriteGenre,
+  recordLeoAudioPreference,
+  recordLeoPlaybackPattern,
+  recordLeoTrackRepeat,
+  recordLeoTrackSkip,
   recordLeoTurn,
   resetLeoMemory,
   resolvePronounReferences,
@@ -215,12 +220,15 @@ import {
   type LeoPersonaStyle,
 } from './features/v10/voiceBot/leoMemory';
 import {
+  answerChorusTimestampQuestion,
   answerListeningStats,
+  buildSimilarVibeQuery,
   explainCurrentSong,
   queryArtistKnowledge,
 } from './features/v10/voiceBot/leoCatalogRag';
 import {
   answerMiniKnowledgeQuestion,
+  cancelOnDeviceSlmGeneration,
   evaluateLyricQuizGuess,
   loadLeoBrainMode,
   routeLeoMiddleBrain,
@@ -3002,10 +3010,15 @@ export default function App() {
       }
       if (voiceTtsEnabledRef.current && text.trim()) {
         setVoiceStatus('speaking');
-        await speakVoiceFeedback(text, intent.language, {
-          onStart: () => player.setVoiceAudioDucking(true),
-          onEnd: () => player.setVoiceAudioDucking(false),
-        });
+        voiceControllerRef.current?.notifyTtsSpeaking(true);
+        try {
+          await speakVoiceFeedback(text, intent.language, {
+            onStart: () => player.setVoiceAudioDucking(true),
+            onEnd: () => player.setVoiceAudioDucking(false),
+          });
+        } finally {
+          voiceControllerRef.current?.notifyTtsSpeaking(false);
+        }
       } else {
         player.setVoiceAudioDucking(false);
       }
@@ -3096,6 +3109,9 @@ export default function App() {
           return msg;
         }
         case 'next': {
+          const skipMem = recordLeoTrackSkip(player.currentTrack?.artist);
+          leoMemoryRef.current = skipMem;
+          setLeoMemory(skipMem);
           await player.nextTrack();
           return replyAndMaybeSpeak(buildVoiceConfirmationText('next', subIntent.language));
         }
@@ -3104,6 +3120,12 @@ export default function App() {
           return replyAndMaybeSpeak(buildVoiceConfirmationText('prev', subIntent.language));
         }
         case 'repeat_track': {
+          const repMem = recordLeoTrackRepeat(
+            player.currentTrack?.artist,
+            leoMemoryRef.current.activeEntities.lastMood
+          );
+          leoMemoryRef.current = repMem;
+          setLeoMemory(repMem);
           player.seekTo(0);
           if (!player.isPlaying && player.currentTrack) {
             await player.togglePlayPause();
@@ -3224,8 +3246,14 @@ export default function App() {
           } else if (action === 'bass_boost_on') {
             player.setEqEnabled(true);
             player.applyEqPreset('bass-boost');
+            const prefMem = recordLeoAudioPreference({ eqPreset: 'Bass Boost' });
+            leoMemoryRef.current = prefMem;
+            setLeoMemory(prefMem);
           } else if (action === 'bass_boost_off') {
             player.applyEqPreset('flat');
+            const prefMem = recordLeoAudioPreference({ eqPreset: 'Flat' });
+            leoMemoryRef.current = prefMem;
+            setLeoMemory(prefMem);
           } else if (action === 'preset') {
             const rawPreset = (subIntent.eqPresetName || 'flat').toLowerCase();
             const mappedPreset: 'flat' | 'bass-boost' | 'vocal-clarity' | 'late-night' =
@@ -3233,11 +3261,14 @@ export default function App() {
                 ? 'bass-boost'
                 : rawPreset.includes('vocal') || rawPreset.includes('vokal')
                   ? 'vocal-clarity'
-                  : rawPreset.includes('night') || rawPreset.includes('malam')
+                  : rawPreset.includes('night') || rawPreset.includes('malam') || rawPreset.includes('acoustic')
                     ? 'late-night'
                     : 'flat';
             player.setEqEnabled(true);
             player.applyEqPreset(mappedPreset);
+            const prefMem = recordLeoAudioPreference({ eqPreset: subIntent.eqPresetName || mappedPreset });
+            leoMemoryRef.current = prefMem;
+            setLeoMemory(prefMem);
           }
           return replyAndMaybeSpeak(
             buildVoiceConfirmationText('eq_control', subIntent.language, {
@@ -3422,11 +3453,23 @@ export default function App() {
         }
         case 'play_similar': {
           const curr = player.currentTrack;
-          const q = curr ? `${curr.artist} ${curr.title} similar songs mix` : 'chill indie pop mix';
+          const q = curr
+            ? buildSimilarVibeQuery(curr, subIntent.vibeShift)
+            : subIntent.vibeShift === 'calmer'
+              ? 'acoustic calm mellow chill soft'
+              : subIntent.vibeShift === 'energetic'
+                ? 'upbeat energetic pop dance hits'
+                : 'chill indie pop mix';
           const candidates = await searchDeduplicatedTracks(q, 10);
           const safe = curr ? candidates.filter((t) => t.id !== curr.id) : candidates;
           if (safe.length > 0) {
             await player.playTrack(safe[0], safe.slice(0, 8));
+            const patMem = recordLeoPlaybackPattern(
+              safe[0].artist,
+              subIntent.vibeShift === 'calmer' ? 'santai' : subIntent.vibeShift === 'energetic' ? 'semangat' : undefined
+            );
+            leoMemoryRef.current = patMem;
+            setLeoMemory(patMem);
           }
           return replyAndMaybeSpeak(
             buildVoiceConfirmationText('play_similar', subIntent.language, {
@@ -3469,6 +3512,9 @@ export default function App() {
           if (safe.length > 0) {
             player.setVoiceAudioDucking(false);
             void player.playTrack(safe[0], safe);
+            const patMem = recordLeoPlaybackPattern(safe[0].artist, subIntent.moodKey);
+            leoMemoryRef.current = patMem;
+            setLeoMemory(patMem);
           }
           return replyAndMaybeSpeak(
             buildVoiceConfirmationText('play_mood', subIntent.language, {
@@ -3715,6 +3761,72 @@ export default function App() {
               explanationText: explanation.summary,
             }),
             { moodLabel: explanation.moodTags[0] ? `Bedah Lagu · ${explanation.moodTags[0]}` : 'Bedah Lagu' }
+          );
+        }
+        case 'ambience_control': {
+          const ambId = subIntent.ambienceId ?? 'rain';
+          const ambAction = subIntent.ambienceAction ?? 'on';
+          const labelMap: Record<string, string> = {
+            rain: subIntent.language === 'en-US' ? 'rain' : 'hujan',
+            cafe: subIntent.language === 'en-US' ? 'cafe' : 'kafe',
+            fireplace: subIntent.language === 'en-US' ? 'fireplace' : 'api unggun',
+            ocean: subIntent.language === 'en-US' ? 'ocean waves' : 'ombak laut',
+            'brown-noise': 'brown noise',
+            'pink-noise': 'pink noise',
+          };
+          if (ambAction === 'off') {
+            if (ambId === 'all') {
+              ambienceSynth.stopAll();
+            } else {
+              ambienceSynth.setChannelVolume(ambId, 0);
+            }
+            const prefMem = recordLeoAudioPreference({ ambience: null });
+            leoMemoryRef.current = prefMem;
+            setLeoMemory(prefMem);
+          } else {
+            const targetId = ambId === 'all' ? 'rain' : ambId;
+            ambienceSynth.setChannelVolume(targetId, 45);
+            const prefMem = recordLeoAudioPreference({ ambience: targetId });
+            leoMemoryRef.current = prefMem;
+            setLeoMemory(prefMem);
+          }
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('ambience_control', subIntent.language, {
+              ambienceAction: ambAction,
+              ambienceLabel: ambId === 'all' ? undefined : labelMap[ambId],
+            })
+          );
+        }
+        case 'chorus_timestamp': {
+          const ans = answerChorusTimestampQuestion({
+            track: player.currentTrack,
+            lyricLines: player.lyrics?.synced,
+            plainLyrics: player.lyrics?.plain,
+            lang: subIntent.language,
+          });
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('chorus_timestamp', subIntent.language, {
+              chorusAnswer: ans.replyText,
+            }),
+            { moodLabel: 'Deteksi Reff' }
+          );
+        }
+        case 'open_studio_clip': {
+          const ans = answerChorusTimestampQuestion({
+            track: player.currentTrack,
+            lyricLines: player.lyrics?.synced,
+            plainLyrics: player.lyrics?.plain,
+            lang: subIntent.language,
+          });
+          if (player.currentTrack && ans.startSec > 0) {
+            player.seekTo(ans.startSec);
+          }
+          setStudioOpen(true);
+          return replyAndMaybeSpeak(
+            buildVoiceConfirmationText('open_studio_clip', subIntent.language, {
+              chorusAnswer: player.currentTrack ? ans.replyText : undefined,
+            }),
+            { moodLabel: 'ReFourX Studio' }
           );
         }
         case 'artist_knowledge': {
@@ -4244,12 +4356,17 @@ export default function App() {
   }, []);
 
   const handleActivateVoiceX = useCallback(() => {
+    cancelOnDeviceSlmGeneration();
+    stopVoiceFeedback();
+    voiceControllerRef.current?.notifyTtsSpeaking(false);
     void startVoiceListeningForSource('orb_tap');
   }, [startVoiceListeningForSource]);
 
   const handleCancelVoiceX = useCallback(() => {
     cancelAutoListenCountdown();
+    cancelOnDeviceSlmGeneration();
     stopVoiceFeedback();
+    voiceControllerRef.current?.notifyTtsSpeaking(false);
     voiceControllerRef.current?.cancelListening();
     if (isAndroidScreenOffVoiceSupported()) {
       void cancelNativeVoiceListening();
@@ -5904,11 +6021,14 @@ export default function App() {
         likedIds={likedIds}
         brainMode={leoBrainMode}
         personaStyle={leoMemory.personaStyle}
+        leoMemory={leoMemory}
+        hasSyncedLyrics={Boolean(player.lyrics?.synced?.length || player.lyrics?.plain)}
         activeQuizActive={Boolean(leoMemory.activeGame)}
         batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
         extraDataSaver={Boolean(extraDataSaver)}
         onChangePersonaStyle={handleChangeLeoPersonaStyle}
         onResetMemory={handleResetLeoMemory}
+        onStopGenerating={handleCancelVoiceX}
         onOpenDrawer={() => setVoiceDrawerOpen(true)}
         onCloseDrawer={() => setVoiceDrawerOpen(false)}
         onActivateListening={handleActivateVoiceX}

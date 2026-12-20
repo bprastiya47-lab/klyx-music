@@ -28,6 +28,7 @@ export type LeoLocalSlmRequest =
       lang?: 'id-ID' | 'en-US';
       timeoutMs?: number;
     }
+  | { type: 'abort'; requestId: string }
   | { type: 'unload'; requestId: string };
 
 export type LeoLocalSlmResponse =
@@ -47,6 +48,10 @@ export type LeoLocalSlmResponse =
       requestId: string;
       text: string;
       device: 'webgpu' | 'wasm';
+    }
+  | {
+      type: 'aborted';
+      requestId: string;
     }
   | {
       type: 'unloaded';
@@ -76,6 +81,7 @@ interface DisposablePipeline {
 let cachedPipeline: (TextGenCallable & DisposablePipeline) | null = null;
 let cachedDevice: 'webgpu' | 'wasm' = 'wasm';
 let loadPromise: Promise<TextGenCallable & DisposablePipeline> | null = null;
+const abortedRequestIds = new Set<string>();
 
 async function hasWebGpuSupport(): Promise<boolean> {
   try {
@@ -93,14 +99,14 @@ async function hasWebGpuSupport(): Promise<boolean> {
 function buildSystemPrompt(req: Extract<LeoLocalSlmRequest, { type: 'generate' }>): string {
   const styleRule =
     req.personaStyle === 'ringkas'
-      ? 'Jawab singkat maksimal 2 kalimat, padat dan langsung ke inti.'
+      ? 'Jawab sangat singkat maksimal 1-2 kalimat padat, tanpa basa-basi, langsung ke inti.'
       : req.personaStyle === 'hangat'
-        ? 'Jawab hangat, empatik, lembut, dan suportif dalam 2–3 kalimat.'
-        : 'Jawab akrab, santai, ramah, dan natural seperti teman ngobrol dalam 2–3 kalimat.';
+        ? 'Jawab hangat, empatik, lembut, dan suportif dalam 2-3 kalimat natural.'
+        : 'Jawab akrab, santai, cerdas, dan natural seperti teman ngobrol dalam 2-3 kalimat.';
   const langRule =
     req.lang === 'en-US'
-      ? 'Reply in concise natural English.'
-      : 'Jawab dalam Bahasa Indonesia yang natural.';
+      ? 'Reply in crisp natural spoken English without markdown or bullet lists.'
+      : 'Jawab dalam Bahasa Indonesia lisan yang natural tanpa markdown, tanpa tanda bintang, dan tanpa daftar poin.';
   const trackInfo = req.activeTrackTitle
     ? `Lagu aktif: "${req.activeTrackTitle}"${req.activeTrackArtist ? ` oleh ${req.activeTrackArtist}` : ''}.`
     : 'Belum ada lagu aktif.';
@@ -111,10 +117,24 @@ function buildSystemPrompt(req: Extract<LeoLocalSlmRequest, { type: 'generate' }
     langRule,
     trackInfo,
     userNick,
-    'Jangan mengarang fakta berbahaya dan jaga jawaban tetap ringkas.',
+    'Jangan tulis awalan "Leo:" atau "Assistant:". Jangan mengarang fakta berbahaya.',
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+function cleanWorkerReply(raw: string, personaStyle: 'akrab' | 'ringkas' | 'hangat'): string {
+  const stripped = raw
+    .replace(/^(?:\s*(?:leo|assistant|ai|bot|system|user)\s*:\s*)+/i, '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[`*_~#>]+/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const maxSentences = personaStyle === 'ringkas' ? 2 : 3;
+  const sentences = stripped.match(/[^.!?]+[.!?]?/g)?.map((s) => s.trim()).filter(Boolean) ?? [stripped];
+  return sentences.slice(0, maxSentences).join(' ').trim().slice(0, personaStyle === 'ringkas' ? 200 : 340);
 }
 
 function extractGeneratedReply(output: unknown, fallbackPrompt: string): string {
@@ -194,6 +214,19 @@ self.onmessage = async (event: MessageEvent<LeoLocalSlmRequest>) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
 
+  if (msg.type === 'abort') {
+    abortedRequestIds.add(msg.requestId);
+    if (abortedRequestIds.size > 32) {
+      const oldest = abortedRequestIds.values().next().value;
+      if (oldest) abortedRequestIds.delete(oldest);
+    }
+    self.postMessage({
+      type: 'aborted',
+      requestId: msg.requestId,
+    } satisfies LeoLocalSlmResponse);
+    return;
+  }
+
   if (msg.type === 'unload') {
     try {
       await cachedPipeline?.dispose?.();
@@ -255,14 +288,19 @@ self.onmessage = async (event: MessageEvent<LeoLocalSlmRequest>) => {
       const rawOutput = await Promise.race([genPromise, timeoutPromise]);
       if (timer) clearTimeout(timer);
 
-      const reply = extractGeneratedReply(rawOutput, msg.prompt);
+      if (abortedRequestIds.has(msg.requestId)) {
+        abortedRequestIds.delete(msg.requestId);
+        return;
+      }
+
+      const reply = cleanWorkerReply(extractGeneratedReply(rawOutput, msg.prompt), msg.personaStyle);
       if (!reply) {
         throw new Error('LEO_SLM_EMPTY');
       }
       self.postMessage({
         type: 'result',
         requestId: msg.requestId,
-        text: reply.slice(0, 380),
+        text: reply,
         device: cachedDevice,
       } satisfies LeoLocalSlmResponse);
     } catch (err) {

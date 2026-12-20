@@ -16,6 +16,8 @@ const LOCAL_MODEL_FLAG_KEY = 'refourx_v13_leo_slm_downloaded_v1';
 
 let slmWorker: Worker | null = null;
 let requestCounter = 0;
+let activeGenerateRequestId: string | null = null;
+let activeGenerateAbort: (() => void) | null = null;
 let localModelState: LeoLocalModelStatus = {
   downloaded: readSafeStorage(LOCAL_MODEL_FLAG_KEY) === '1',
   loading: false,
@@ -55,14 +57,80 @@ function ensureSlmWorker(): Worker {
   return slmWorker;
 }
 
+/**
+ * Cleans and formats on-device SLM output so replies stay sharp, zero-markdown,
+ * free of leaked role prefixes, and matched to the active Leo persona style.
+ */
+export function postProcessSlmReply(
+  raw: string,
+  personaStyle: 'akrab' | 'ringkas' | 'hangat' = 'akrab'
+): string {
+  let clean = (raw || '')
+    .replace(/^(?:\s*(?:leo|assistant|ai|bot|system|user)\s*:\s*)+/i, '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[`*_~#>]+/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!clean) return '';
+
+  const maxSentences = personaStyle === 'ringkas' ? 2 : 3;
+  const maxChars = personaStyle === 'ringkas' ? 190 : 320;
+  const sentences = clean.match(/[^.!?]+[.!?]?/g)?.map((s) => s.trim()).filter(Boolean) ?? [clean];
+  clean = sentences.slice(0, maxSentences).join(' ').trim();
+
+  if (clean.length > maxChars) {
+    clean = `${clean.slice(0, maxChars - 1).replace(/\s+\S*$/, '').trim()}.`;
+  }
+  return clean;
+}
+
+/**
+ * Instant barge-in / Stop Generating hook: immediately aborts any in-flight SLM request
+ * so the user can interrupt Leo without waiting for model decoding to finish.
+ */
+export function cancelOnDeviceSlmGeneration(): boolean {
+  const reqId = activeGenerateRequestId;
+  const abortFn = activeGenerateAbort;
+  activeGenerateRequestId = null;
+  activeGenerateAbort = null;
+  if (reqId && slmWorker) {
+    try {
+      slmWorker.postMessage({ type: 'abort', requestId: reqId } satisfies LeoLocalSlmRequest);
+    } catch {
+      // Ignore postMessage errors if worker already terminated
+    }
+  }
+  if (abortFn) {
+    abortFn();
+    return true;
+  }
+  return false;
+}
+
 function sendWorkerRequest(
   payload: LeoLocalSlmRequest,
   timeoutMs = 180_000
 ): Promise<LeoLocalSlmResponse> {
   return new Promise((resolve, reject) => {
     const worker = ensureSlmWorker();
-    const timer = setTimeout(() => {
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
       worker.removeEventListener('message', onMessage);
+      if (activeGenerateRequestId === payload.requestId) {
+        activeGenerateRequestId = null;
+        activeGenerateAbort = null;
+      }
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       reject(new Error('LEO_WORKER_TIMEOUT'));
     }, timeoutMs);
 
@@ -73,11 +141,24 @@ function sendWorkerRequest(
         emitLocalModelState({ loading: true, progress: msg.percent, stage: msg.stage, error: null });
         return;
       }
-      clearTimeout(timer);
-      worker.removeEventListener('message', onMessage);
+      if (settled) return;
+      settled = true;
+      cleanup();
       if (msg.type === 'error') reject(new Error(msg.message));
+      else if (msg.type === 'aborted') reject(new Error('LEO_SLM_ABORTED'));
       else resolve(msg);
     };
+
+    if (payload.type === 'generate') {
+      cancelOnDeviceSlmGeneration();
+      activeGenerateRequestId = payload.requestId;
+      activeGenerateAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('LEO_SLM_ABORTED'));
+      };
+    }
 
     worker.addEventListener('message', onMessage);
     worker.postMessage(payload);
@@ -166,6 +247,9 @@ export async function runOnDeviceSlm(
     },
     16_000
   );
-  if (res.type === 'result' && res.text.trim()) return res.text.trim();
+  if (res.type === 'result' && res.text.trim()) {
+    const cleaned = postProcessSlmReply(res.text, memory.personaStyle);
+    if (cleaned) return cleaned;
+  }
   throw new Error('LEO_SLM_EMPTY');
 }

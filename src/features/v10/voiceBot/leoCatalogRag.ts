@@ -4,6 +4,7 @@ import { computeWrappedSummary, loadWrappedEvents } from '../../../services/wrap
 import type { SyncedLyricLine, Track } from '../../../types/music';
 import type { VoiceCommandLanguage } from './intentParser';
 import type { LeoPersonaStyle } from './leoMemory';
+import { suggestLeoStudioClip, type LeoStudioClipSuggestion } from './leoStudioHelper';
 
 export type LeoStatsScope = 'top_artist' | 'top_track' | 'total_tracks' | 'summary';
 export type ArtistKnowledgeIntentKind = 'popular_songs' | 'similar_artists' | 'overview';
@@ -398,4 +399,84 @@ export function answerListeningStats(
   if (topArtistName) parts.push(`artis favoritmu ${topArtistName}`);
   if (topTrackTitle) parts.push(`dan lagu teratas "${topTrackTitle}"`);
   return `${parts.join(', ')}.`;
+}
+
+export interface ChorusTimestampAnswer {
+  replyText: string;
+  startSec: number;
+  endSec: number;
+  suggestion: LeoStudioClipSuggestion | null;
+}
+
+function formatSecClock(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * Pinpoints the chorus/climax timestamp & visual Studio preset for the active track using
+ * synced/plain lyrics and duration (100% local, zero external API).
+ */
+export function answerChorusTimestampQuestion(options: {
+  track: Track | null;
+  lyricLines?: readonly SyncedLyricLine[];
+  plainLyrics?: string | null;
+  lang?: VoiceCommandLanguage;
+}): ChorusTimestampAnswer {
+  const isEn = options.lang === 'en-US';
+  const track = options.track;
+  if (!track) {
+    return {
+      replyText: isEn
+        ? 'Play a song first so Leo can pinpoint its chorus timestamp.'
+        : 'Putar lagu dulu ya biar Leo bisa cek detik mulai bagian reff-nya.',
+      startSec: 0,
+      endSec: 0,
+      suggestion: null,
+    };
+  }
+
+  const suggestion = suggestLeoStudioClip({
+    trackTitle: track.title,
+    artist: track.artist,
+    genre: track.genre,
+    durationSec: track.duration || 180,
+    syncedLyrics: options.lyricLines?.map((l) => ({ time: l.time, text: l.text })),
+    plainLyrics: options.plainLyrics || undefined,
+  });
+
+  const startClock = formatSecClock(suggestion.startSec);
+  const endClock = formatSecClock(suggestion.endSec);
+  const quote = suggestion.highlightLyric ? ` ("${suggestion.highlightLyric}")` : '';
+  const replyText = isEn
+    ? `The chorus peak of "${track.title}" starts around ${suggestion.startSec}s (${startClock}–${endClock})${quote}. Recommended Studio preset: ${suggestion.recommendedPresetLabel}.`
+    : `Bagian reff "${track.title}" mulai sekitar detik ke-${suggestion.startSec} (${startClock}–${endClock})${quote}. Cocok banget pakai preset ${suggestion.recommendedPresetLabel} di Studio!`;
+
+  return {
+    replyText,
+    startSec: suggestion.startSec,
+    endSec: suggestion.endSec,
+    suggestion,
+  };
+}
+
+/**
+ * Builds a tailored search query for "vibes mirip ini tapi lebih tenang/ngebeat".
+ */
+export function buildSimilarVibeQuery(
+  track: Pick<Track, 'title' | 'artist' | 'genre'>,
+  vibeShift?: 'calmer' | 'energetic'
+): string {
+  const base =
+    `${track.artist || ''} ${track.genre && !/^musik|populer|all$/i.test(track.genre) ? track.genre : ''}`.trim() ||
+    track.title;
+  if (vibeShift === 'calmer') {
+    return `${base} acoustic calm mellow chill soft`.trim();
+  }
+  if (vibeShift === 'energetic') {
+    return `${base} upbeat energetic dance pop hits`.trim();
+  }
+  return `${base} similar vibe`.trim();
 }

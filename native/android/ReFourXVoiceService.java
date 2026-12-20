@@ -480,7 +480,7 @@ public class ReFourXVoiceService extends Service implements RecognitionListener,
         } catch (Throwable ignored) {}
     }
 
-    private static String prepareNativeNaturalTtsText(String rawText, String lang) {
+    public static String prepareNativeNaturalTtsText(String rawText, String lang) {
         if (rawText == null) return "";
         boolean isEn = "en-US".equalsIgnoreCase(lang);
         String cleaned = rawText

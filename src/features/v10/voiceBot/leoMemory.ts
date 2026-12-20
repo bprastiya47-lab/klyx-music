@@ -3,6 +3,13 @@ import { readSafeJson, removeSafeStorage, writeSafeJson } from '../../../utils/s
 export const LEO_MEMORY_STORAGE_KEY = 'refourx_v13_leo_memory_v1';
 
 export type LeoPersonaStyle = 'akrab' | 'ringkas' | 'hangat';
+export type LeoTimeSlot = 'pagi' | 'siang' | 'sore' | 'malam' | 'larut';
+
+export interface LeoTimeSlotPattern {
+  topMoods: string[];
+  topArtists: string[];
+  plays: number;
+}
 
 export interface LeoConversationTurn {
   role: 'user' | 'leo';
@@ -35,6 +42,12 @@ export interface LeoMemoryState {
   activeEntities: LeoActiveEntities;
   activeGame: LeoActiveGame | null;
   recentTurns: LeoConversationTurn[];
+  timeSlotPatterns: Record<LeoTimeSlot, LeoTimeSlotPattern>;
+  skippedArtists: Record<string, number>;
+  repeatedArtists: Record<string, number>;
+  consecutiveSkipCount: number;
+  preferredEqPreset: string | null;
+  preferredAmbience: string | null;
   updatedAt: number;
 }
 
@@ -58,6 +71,54 @@ export interface LeoConversationContext {
 
 const MAX_FAVORITES = 10;
 const MAX_TURNS = 12;
+const MAX_TRACKED_ARTIST_COUNTS = 20;
+const LEO_TIME_SLOTS: readonly LeoTimeSlot[] = ['pagi', 'siang', 'sore', 'malam', 'larut'];
+
+export function resolveLeoTimeSlot(now: Date = new Date()): LeoTimeSlot {
+  const hour = now.getHours();
+  if (hour >= 5 && hour < 11) return 'pagi';
+  if (hour >= 11 && hour < 15) return 'siang';
+  if (hour >= 15 && hour < 19) return 'sore';
+  if (hour >= 19 && hour < 23) return 'malam';
+  return 'larut';
+}
+
+function createEmptyTimeSlotPatterns(): Record<LeoTimeSlot, LeoTimeSlotPattern> {
+  return {
+    pagi: { topMoods: [], topArtists: [], plays: 0 },
+    siang: { topMoods: [], topArtists: [], plays: 0 },
+    sore: { topMoods: [], topArtists: [], plays: 0 },
+    malam: { topMoods: [], topArtists: [], plays: 0 },
+    larut: { topMoods: [], topArtists: [], plays: 0 },
+  };
+}
+
+function sanitizeCountMap(input: unknown): Record<string, number> {
+  if (!input || typeof input !== 'object') return {};
+  const entries = Object.entries(input as Record<string, unknown>)
+    .map(([k, v]) => [k.trim().slice(0, 80), typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(9999, Math.floor(v))) : 0] as const)
+    .filter(([k, v]) => k.length > 0 && v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_TRACKED_ARTIST_COUNTS);
+  return Object.fromEntries(entries);
+}
+
+function sanitizeTimeSlotPatterns(input: unknown): Record<LeoTimeSlot, LeoTimeSlotPattern> {
+  const base = createEmptyTimeSlotPatterns();
+  if (!input || typeof input !== 'object') return base;
+  const raw = input as Record<string, unknown>;
+  for (const slot of LEO_TIME_SLOTS) {
+    const slotObj = raw[slot];
+    if (!slotObj || typeof slotObj !== 'object') continue;
+    const obj = slotObj as Record<string, unknown>;
+    base[slot] = {
+      topMoods: sanitizeStringList(obj.topMoods, 6),
+      topArtists: sanitizeStringList(obj.topArtists, 6),
+      plays: typeof obj.plays === 'number' && Number.isFinite(obj.plays) ? Math.max(0, Math.floor(obj.plays)) : 0,
+    };
+  }
+  return base;
+}
 
 export function createDefaultLeoMemory(): LeoMemoryState {
   return {
@@ -69,6 +130,12 @@ export function createDefaultLeoMemory(): LeoMemoryState {
     activeEntities: {},
     activeGame: null,
     recentTurns: [],
+    timeSlotPatterns: createEmptyTimeSlotPatterns(),
+    skippedArtists: {},
+    repeatedArtists: {},
+    consecutiveSkipCount: 0,
+    preferredEqPreset: null,
+    preferredAmbience: null,
     updatedAt: Date.now(),
   };
 }
@@ -161,6 +228,15 @@ export function loadLeoMemory(): LeoMemoryState {
     activeEntities,
     activeGame: sanitizeActiveGame(raw.activeGame),
     recentTurns: sanitizeTurns(raw.recentTurns),
+    timeSlotPatterns: sanitizeTimeSlotPatterns(raw.timeSlotPatterns),
+    skippedArtists: sanitizeCountMap(raw.skippedArtists),
+    repeatedArtists: sanitizeCountMap(raw.repeatedArtists),
+    consecutiveSkipCount:
+      typeof raw.consecutiveSkipCount === 'number' && Number.isFinite(raw.consecutiveSkipCount)
+        ? Math.max(0, Math.min(50, Math.floor(raw.consecutiveSkipCount)))
+        : 0,
+    preferredEqPreset: str(raw.preferredEqPreset, 40) ?? null,
+    preferredAmbience: str(raw.preferredAmbience, 32) ?? null,
     updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
   };
 }
@@ -175,6 +251,12 @@ export function saveLeoMemory(state: LeoMemoryState): LeoMemoryState {
     activeEntities: { ...state.activeEntities },
     activeGame: sanitizeActiveGame(state.activeGame),
     recentTurns: state.recentTurns.slice(-MAX_TURNS),
+    timeSlotPatterns: sanitizeTimeSlotPatterns(state.timeSlotPatterns),
+    skippedArtists: sanitizeCountMap(state.skippedArtists),
+    repeatedArtists: sanitizeCountMap(state.repeatedArtists),
+    consecutiveSkipCount: Math.max(0, Math.min(50, Math.floor(state.consecutiveSkipCount || 0))),
+    preferredEqPreset: state.preferredEqPreset ? state.preferredEqPreset.trim().slice(0, 40) : null,
+    preferredAmbience: state.preferredAmbience ? state.preferredAmbience.trim().slice(0, 32) : null,
     updatedAt: Date.now(),
   };
   writeSafeJson(LEO_MEMORY_STORAGE_KEY, next);
@@ -229,6 +311,104 @@ export function recordFavoriteGenre(genre: string): LeoMemoryState {
     ...state,
     favoriteGenres: [cleaned, ...filtered].slice(0, MAX_FAVORITES),
   });
+}
+
+export function recordLeoTrackSkip(artist?: string | null): LeoMemoryState {
+  const state = loadLeoMemory();
+  const skippedArtists = { ...state.skippedArtists };
+  const cleanArtist = artist?.trim().slice(0, 80);
+  if (cleanArtist) {
+    skippedArtists[cleanArtist] = (skippedArtists[cleanArtist] || 0) + 1;
+  }
+  return saveLeoMemory({
+    ...state,
+    skippedArtists,
+    consecutiveSkipCount: Math.min(50, (state.consecutiveSkipCount || 0) + 1),
+  });
+}
+
+export function recordLeoTrackRepeat(
+  artist?: string | null,
+  mood?: string | null,
+  now: Date = new Date()
+): LeoMemoryState {
+  const state = loadLeoMemory();
+  const repeatedArtists = { ...state.repeatedArtists };
+  const cleanArtist = artist?.trim().slice(0, 80);
+  if (cleanArtist) {
+    repeatedArtists[cleanArtist] = (repeatedArtists[cleanArtist] || 0) + 1;
+  }
+  const slot = resolveLeoTimeSlot(now);
+  const prevSlot = state.timeSlotPatterns[slot];
+  const nextMoods = mood?.trim()
+    ? [mood.trim(), ...prevSlot.topMoods.filter((m) => m.toLowerCase() !== mood.trim().toLowerCase())].slice(0, 6)
+    : prevSlot.topMoods;
+  const nextArtists = cleanArtist
+    ? [cleanArtist, ...prevSlot.topArtists.filter((a) => a.toLowerCase() !== cleanArtist.toLowerCase())].slice(0, 6)
+    : prevSlot.topArtists;
+  return saveLeoMemory({
+    ...state,
+    repeatedArtists,
+    consecutiveSkipCount: 0,
+    timeSlotPatterns: {
+      ...state.timeSlotPatterns,
+      [slot]: {
+        topMoods: nextMoods,
+        topArtists: nextArtists,
+        plays: prevSlot.plays + 1,
+      },
+    },
+  });
+}
+
+export function recordLeoPlaybackPattern(
+  artist?: string | null,
+  mood?: string | null,
+  now: Date = new Date()
+): LeoMemoryState {
+  const state = loadLeoMemory();
+  const slot = resolveLeoTimeSlot(now);
+  const prevSlot = state.timeSlotPatterns[slot];
+  const cleanArtist = artist?.trim().slice(0, 80);
+  const cleanMood = mood?.trim().slice(0, 40);
+  const nextMoods = cleanMood
+    ? [cleanMood, ...prevSlot.topMoods.filter((m) => m.toLowerCase() !== cleanMood.toLowerCase())].slice(0, 6)
+    : prevSlot.topMoods;
+  const nextArtists = cleanArtist
+    ? [cleanArtist, ...prevSlot.topArtists.filter((a) => a.toLowerCase() !== cleanArtist.toLowerCase())].slice(0, 6)
+    : prevSlot.topArtists;
+  return saveLeoMemory({
+    ...state,
+    consecutiveSkipCount: 0,
+    timeSlotPatterns: {
+      ...state.timeSlotPatterns,
+      [slot]: {
+        topMoods: nextMoods,
+        topArtists: nextArtists,
+        plays: prevSlot.plays + 1,
+      },
+    },
+  });
+}
+
+export function recordLeoAudioPreference(prefs: {
+  eqPreset?: string | null;
+  ambience?: string | null;
+}): LeoMemoryState {
+  const state = loadLeoMemory();
+  return saveLeoMemory({
+    ...state,
+    preferredEqPreset: prefs.eqPreset !== undefined ? (prefs.eqPreset ? prefs.eqPreset.trim().slice(0, 40) : null) : state.preferredEqPreset,
+    preferredAmbience: prefs.ambience !== undefined ? (prefs.ambience ? prefs.ambience.trim().slice(0, 32) : null) : state.preferredAmbience,
+  });
+}
+
+export function getTimeSlotFavoriteMood(
+  memory: LeoMemoryState,
+  now: Date = new Date()
+): string | null {
+  const slot = resolveLeoTimeSlot(now);
+  return memory.timeSlotPatterns[slot]?.topMoods[0] ?? null;
 }
 
 export function updateLeoEntities(partial: Partial<LeoActiveEntities>): LeoMemoryState {

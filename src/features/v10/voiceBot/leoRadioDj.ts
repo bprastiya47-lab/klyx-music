@@ -24,6 +24,7 @@ export interface LeoRadioDjTurnInput {
   now?: Date;
   listenerName?: string;
   language?: VoiceCommandLanguage;
+  favoriteMoodHint?: string | null;
 }
 
 export interface LeoRadioDjTurnResult {
@@ -121,9 +122,12 @@ export function evaluateLeoRadioDjTurn(input: LeoRadioDjTurnInput): LeoRadioDjTu
     };
   }
 
+  const moodHint = input.favoriteMoodHint?.trim();
   const script = isMoodShift
     ? `Biar suasana ${timeOfDay} makin dapet${nameSuffix}, lanjut ke ${title}${artist ? ` dari ${artist}` : ''}.`
-    : `Nemenin ${timeOfDay}${nameSuffix}, berikutnya ada ${title}${artist ? ` oleh ${artist}` : ''}.`;
+    : moodHint
+      ? `Nemenin suasana ${moodHint} ${timeOfDay}${nameSuffix}, berikutnya ada ${title}${artist ? ` oleh ${artist}` : ''}.`
+      : `Nemenin ${timeOfDay}${nameSuffix}, berikutnya ada ${title}${artist ? ` oleh ${artist}` : ''}.`;
 
   return {
     shouldSpeak: true,

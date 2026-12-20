@@ -63,6 +63,9 @@ export interface VoiceFeedbackContext {
   radioStationName?: string;
   trackCount?: number;
   focusMinutes?: number;
+  ambienceLabel?: string;
+  ambienceAction?: 'on' | 'off';
+  chorusAnswer?: string;
   knowledgeAnswer?: string;
   statsAnswer?: string;
   explanationText?: string;
@@ -508,6 +511,31 @@ export function buildVoiceConfirmationText(
       break;
     case 'lyric_quiz':
       full = ctx.quizText || (isEn ? 'Starting Lyric Quiz!' : 'Yuk main Tebak Lirik bareng Leo!');
+      break;
+    case 'ambience_control':
+      if (ctx.ambienceAction === 'off') {
+        full = ctx.ambienceLabel
+          ? isEn
+            ? `Turned off ${ctx.ambienceLabel} ambience.`
+            : `Suara ambience ${ctx.ambienceLabel} dimatikan.`
+          : isEn
+            ? 'All ambience sounds turned off.'
+            : 'Semua suara ambience dimatikan.';
+      } else {
+        full = isEn
+          ? `${ctx.ambienceLabel || 'Rain'} ambience turned on.`
+          : `Ambience ${ctx.ambienceLabel || 'hujan'} dinyalakan.`;
+      }
+      break;
+    case 'open_studio_clip':
+      full = ctx.chorusAnswer
+        ? ctx.chorusAnswer
+        : isEn
+          ? 'Opening ReFourX Studio and lining up the best chorus clip for you.'
+          : 'Membuka ReFourX Studio dan langsung menyiapkan potongan bagian reff terbaik buatmu.';
+      break;
+    case 'chorus_timestamp':
+      full = ctx.chorusAnswer || (isEn ? 'Checking the chorus timestamp for this track.' : 'Leo cek titik reff lagu ini ya.');
       break;
     case 'curhat':
       full = isEn

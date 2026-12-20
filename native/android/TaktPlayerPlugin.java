@@ -1978,7 +1978,10 @@ public class TaktPlayerPlugin extends Plugin {
         final String effectiveGender = (requestedGender != null && !requestedGender.trim().isEmpty())
             ? ReFourXVoiceService.normalizeVoiceGender(requestedGender)
             : ReFourXVoiceService.getVoiceGenderPreference(getContext());
-        final String cleanText = rawText != null ? rawText.trim() : "";
+        final String cleanText = ReFourXVoiceService.prepareNativeNaturalTtsText(
+            rawText != null ? rawText.trim() : "",
+            language != null ? language : "id-ID"
+        );
         if (cleanText.isEmpty()) {
             JSObject out = new JSObject();
             out.put("spoken", false);

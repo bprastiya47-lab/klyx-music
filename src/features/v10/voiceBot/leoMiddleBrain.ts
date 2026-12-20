@@ -16,6 +16,7 @@ import {
 } from './leoMemory';
 import { extractQuizSnippetFromLyrics } from './leoCatalogRag';
 import {
+  cancelOnDeviceSlmGeneration,
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
   getLeoLocalModelState,
@@ -34,6 +35,7 @@ export {
   type MiniKnowledgeAnswer,
 } from './leoMiniKnowledge';
 export {
+  cancelOnDeviceSlmGeneration,
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
   getLeoLocalModelState,
@@ -147,7 +149,7 @@ const STRONG_SEQ_SPLIT_RE =
   /\s*(?:;\s*|(?:,\s*)?(?:lalu|terus|trus|kemudian|habis\s+itu|abis\s+itu|abis\s+gitu|setelah\s+itu|sekalian|dan\s+juga|and\s+then|after\s+that|then)\s+)\s*/i;
 
 const ACTION_CLAUSE_START_RE =
-  /^(?:tolong\s+|coba\s+)?(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|play|pause|jeda|berhenti|stop|next|lanjut|skip|lewati|prev|sebelumnya|ulang|volume|suara|naik(?:in|kan)?|turun(?:in|kan)?|kecil(?:in|kan)?|besar(?:in|kan)?|gede(?:in|kan)?|pelan(?:in|kan)?|kenceng(?:in|kan)?|mute|unmute|bisukan|suka(?:i|in)?|favorit(?:kan|in)?|like|love|blokir|block|nyala(?:in|kan)|aktif(?:in|kan)|mati(?:in|kan)|buka|tutup|lihat|cek|open|close|turn|set|atur|sleep|timer|fokus|pomodoro|bass|eq|equalizer|booster|boost|mode|shuffle|acak|repeat|loop|cari(?:kan|in)?|search|tambah(?:in|kan)?|masukin|masukkan|taruh|taro|simpan|simpen|unduh|download|save|maju(?:kan)?|mundur(?:kan)?|rewind|forward|ganti|switch|buat(?:kan|in)?|bikin(?:kan|in)?|create|make|radio|gas(?:in)?|main)\b/i;
+  /^(?:tolong\s+|coba\s+)?(?:putar(?:kan|in)?|puter(?:kan|in)?|setel(?:kan|in)?|stel(?:kan|in)?|play|pause|jeda|berhenti|stop|next|lanjut|skip|lewati|prev|sebelumnya|ulang|volume|suara|naik(?:in|kan)?|turun(?:in|kan)?|kecil(?:in|kan)?|besar(?:in|kan)?|gede(?:in|kan)?|pelan(?:in|kan)?|kenceng(?:in|kan)?|kencang(?:in|kan)?|mute|unmute|bisukan|suka(?:i|in)?|favorit(?:kan|in)?|like|love|blokir(?:in)?|block|nyala(?:in|kan)|aktif(?:in|kan)|mati(?:in|kan)|pasang(?:in|kan)?|potong(?:in|kan)?|buka|tutup|lihat|cek|open|close|turn|set|atur|sleep|timer|fokus|pomodoro|bass|eq|equalizer|booster|boost|ambience|mode|shuffle|acak|repeat|loop|cari(?:kan|in)?|search|tambah(?:in|kan)?|masukin|masukkan|taruh|taro|simpan|simpen|unduh|download|save|maju(?:kan)?|mundur(?:kan)?|rewind|forward|ganti|switch|buat(?:kan|in)?|bikin(?:kan|in)?|create|make|radio|gas(?:in)?|main)\b/i;
 
 /**
  * Splits a casual multi-intent sentence into ordered clauses, including comma-separated

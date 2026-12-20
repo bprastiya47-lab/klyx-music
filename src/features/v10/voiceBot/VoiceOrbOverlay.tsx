@@ -15,6 +15,7 @@ import {
   Send,
   SkipForward,
   Sparkles,
+  Square,
   Volume2,
   VolumeX,
   X,
@@ -24,7 +25,8 @@ import { TrackArtwork } from '../../../components/TrackArtwork';
 import type { CurhatReply, CurhatTurn } from './curhatEngine';
 import type { VoiceAudioRouteInfo, VoiceEngineStatus } from './voiceEngine';
 import { getLeoBrainBadgeLabel, type LeoBrainMode } from './leoMiddleBrain';
-import type { LeoPersonaStyle } from './leoMemory';
+import type { LeoMemoryState, LeoPersonaStyle } from './leoMemory';
+import { buildProactiveLeoChips } from './leoProactiveChips';
 import { LeoLogo } from './LeoLogo';
 
 export interface CurhatCompanionState {
@@ -56,11 +58,14 @@ interface VoiceOrbOverlayProps {
   likedIds?: Set<string>;
   brainMode?: LeoBrainMode;
   personaStyle?: LeoPersonaStyle;
+  leoMemory?: LeoMemoryState | null;
+  hasSyncedLyrics?: boolean;
   activeQuizActive?: boolean;
   batterySaver?: boolean;
   extraDataSaver?: boolean;
   onChangePersonaStyle?: (style: LeoPersonaStyle) => void;
   onResetMemory?: () => void;
+  onStopGenerating?: () => void;
   onOpenDrawer?: () => void;
   onCloseDrawer?: () => void;
   onActivateListening: () => void;
@@ -78,26 +83,7 @@ interface VoiceOrbOverlayProps {
 }
 
 const WAVE_BAR_HEIGHTS = [0.42, 0.85, 1.0, 0.68, 0.92, 0.54, 0.78];
-
-const TRACK_CONTEXT_CHIPS = [
-  'Lagu ini tentang apa?',
-  'Profil artis ini',
-  'Bikin playlist mirip',
-  'Main tebak lirik',
-];
-
-const IDLE_QUICK_CHIPS = [
-  'Putar lagu santai',
-  'Statistikku',
-  'Bikin playlist mirip',
-  'Main tebak lirik',
-];
-
-const QUIZ_QUICK_CHIPS = [
-  'Kasih petunjuk',
-  'Nyerah, kasih tau jawabannya',
-  'Main tebak lirik',
-];
+const TRACK_CONTEXT_CHIPS = ['Lagu ini tentang apa?', 'Profil artis ini', 'Bikin playlist mirip', 'Main tebak lirik'];
 
 const PERSONA_OPTIONS: Array<{ id: LeoPersonaStyle; label: string }> = [
   { id: 'akrab', label: 'Akrab' },
@@ -129,11 +115,14 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   likedIds,
   brainMode = 'smart-local',
   personaStyle = 'akrab',
+  leoMemory = null,
+  hasSyncedLyrics = false,
   activeQuizActive = false,
   batterySaver = false,
   extraDataSaver = false,
   onChangePersonaStyle,
   onResetMemory,
+  onStopGenerating,
   onOpenDrawer,
   onCloseDrawer,
   onActivateListening,
@@ -153,17 +142,9 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   const [typedValue, setTypedValue] = useState('');
   const [fullscreenMobile, setFullscreenMobile] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
-
   const hasCompanionCard = Boolean(curhatCompanion?.active && curhatCompanion.reply);
-
   const isOverlayExpanded =
-    drawerOpen ||
-    status === 'listening' ||
-    status === 'processing' ||
-    status === 'speaking' ||
-    status === 'error' ||
-    typedOpen ||
-    hasCompanionCard;
+    drawerOpen || status === 'listening' || status === 'processing' || status === 'speaking' || status === 'error' || typedOpen || hasCompanionCard;
 
   useEffect(() => {
     if (!isOverlayExpanded || !chatScrollRef.current) return;
@@ -195,27 +176,23 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
     onCloseDrawer?.();
     onCancelListening();
   };
-
-  // Show the currently playing track if it belongs to therapyTracks, otherwise lead therapy track, or currentTrack
   const therapyTracks = curhatCompanion?.therapyTracks ?? [];
   const activeCardTrack =
     (currentTrack && therapyTracks.some((t) => t.id === currentTrack.id)
       ? currentTrack
       : therapyTracks[0]) ?? currentTrack;
-
   const isActiveCardPlaying = Boolean(
     activeCardTrack && currentTrack && currentTrack.id === activeCardTrack.id && isPlaying
   );
   const isCardTrackLiked = Boolean(activeCardTrack && likedIds?.has(activeCardTrack.id));
-
-  const quickChips = activeQuizActive
-    ? QUIZ_QUICK_CHIPS
-    : curhatCompanion?.reply?.quickChips && curhatCompanion.reply.quickChips.length > 0
-      ? curhatCompanion.reply.quickChips.slice(0, 4)
-      : currentTrack
-        ? TRACK_CONTEXT_CHIPS
-        : IDLE_QUICK_CHIPS;
-
+  const quickChips = buildProactiveLeoChips({
+    memory: leoMemory,
+    currentTrack,
+    hasSyncedLyrics,
+    activeQuizActive,
+    curhatQuickChips: curhatCompanion?.reply?.quickChips,
+    defaultTrackChips: TRACK_CONTEXT_CHIPS,
+  });
   const liquidPillSurface =
     batterySaver || extraDataSaver ? 'takt-glass' : 'rfx-liquid-glass';
 
@@ -563,10 +540,27 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   ) : status === 'listening' ? (
                     <p className="text-[#A1A8A3]">Silakan bicara — Leo sedang mendengarkan...</p>
                   ) : null}
-                  {status === 'processing' && (
-                    <div className="flex items-center gap-2 text-[#C4F135]">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      <span>Leo sedang menyiapkan balasan &amp; lagu yang pas...</span>
+                  {(status === 'processing' || status === 'speaking') && (
+                    <div className="flex items-center justify-between gap-2 text-[#C4F135]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span className="truncate">
+                          {status === 'speaking'
+                            ? 'Leo sedang berbicara...'
+                            : 'Leo sedang menyiapkan balasan & lagu yang pas...'}
+                        </span>
+                      </div>
+                      {onStopGenerating && (
+                        <button
+                          type="button"
+                          onClick={onStopGenerating}
+                          aria-label="Hentikan respons Leo"
+                          className="shrink-0 h-6 px-2.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Square className="w-2.5 h-2.5 fill-current" />
+                          <span>Stop</span>
+                        </button>
+                      )}
                     </div>
                   )}
                   {feedbackText && turns.length === 0 && (

@@ -14,11 +14,20 @@ export interface StudioLyricLineLike {
 export interface LeoStudioClipInput {
   trackTitle: string;
   artist: string;
+  genre?: string;
   durationSec: number;
   preferredLengthSec?: 15 | 30;
   syncedLyrics?: readonly StudioLyricLineLike[];
   plainLyrics?: string;
 }
+
+export type LeoStudioEditorialPresetId = 'film-35mm' | 'swiss-minimal' | 'aesthetic-user-video';
+export type LeoStudioTemplatePresetId =
+  | 'poster-3d'
+  | 'lockscreen-lyrics'
+  | 'vinyl-turntable'
+  | 'neon-cyber-wave'
+  | 'editorial-magazine';
 
 export interface LeoStudioClipSuggestion {
   startSec: number;
@@ -27,10 +36,61 @@ export interface LeoStudioClipSuggestion {
   highlightLyric: string;
   reason: string;
   captions: [string, string, string];
+  recommendedPresetId: LeoStudioEditorialPresetId;
+  recommendedTemplateId: LeoStudioTemplatePresetId;
+  recommendedPresetLabel: string;
+  recommendedPresetReason: string;
 }
 
 const EMOTIONAL_HOOK_RE =
   /\b(cinta|rindu|hati|malam|pulang|sendiri|kenangan|langit|senja|bintang|bahagia|luka|janji|selamanya|kamu|kita|love|heart|night|dream|forever|remember|home|alone|feel|stay|miss|baby|never)\b/i;
+
+const NOSTALGIC_VIBE_RE =
+  /\b(hujan|senja|malam|kenangan|rindu|pulang|acoustic|akustik|indie|folk|lofi|lo-fi|jazz|vintage|rain|night|memory|warm)\b/i;
+
+const ENERGETIC_VIBE_RE =
+  /\b(dance|party|pesta|club|edm|electronic|rock|hip\s*hop|rap|trap|workout|beat|fire|electric|energy|semangat|lari|terbang|neon)\b/i;
+
+const MINIMAL_BALLAD_RE =
+  /\b(piano|ballad|galau|sedih|luka|sendiri|sepi|tenang|damai|doa|refleksi|sad|cry|tears|alone|quiet|calm|soul)\b/i;
+
+function pickRecommendedVisualPreset(corpus: string, hasSyncedLyrics: boolean): {
+  recommendedPresetId: LeoStudioEditorialPresetId;
+  recommendedTemplateId: LeoStudioTemplatePresetId;
+  recommendedPresetLabel: string;
+  recommendedPresetReason: string;
+} {
+  if (ENERGETIC_VIBE_RE.test(corpus)) {
+    return {
+      recommendedPresetId: 'swiss-minimal',
+      recommendedTemplateId: 'neon-cyber-wave',
+      recommendedPresetLabel: 'Cyber Wave · Beat Spectrum',
+      recommendedPresetReason: 'Beat ritmis cocok dengan spektrum energi dinamis.',
+    };
+  }
+  if (NOSTALGIC_VIBE_RE.test(corpus)) {
+    return {
+      recommendedPresetId: 'film-35mm',
+      recommendedTemplateId: 'vinyl-turntable',
+      recommendedPresetLabel: 'Film 35mm · Vinyl 3D',
+      recommendedPresetReason: 'Nuansa hangat & nostalgia pas dengan piringan Vinyl 3D.',
+    };
+  }
+  if (MINIMAL_BALLAD_RE.test(corpus) || hasSyncedLyrics) {
+    return {
+      recommendedPresetId: 'swiss-minimal',
+      recommendedTemplateId: 'lockscreen-lyrics',
+      recommendedPresetLabel: 'Swiss Minimal · Lirik Fokus',
+      recommendedPresetReason: 'Lirik emosional tampil paling tajam di tata letak minimalis.',
+    };
+  }
+  return {
+    recommendedPresetId: 'film-35mm',
+    recommendedTemplateId: 'editorial-magazine',
+    recommendedPresetLabel: 'Editorial Magazine · ReFourX',
+    recommendedPresetReason: 'Gaya sampul editorial bersih untuk rilisan pop & indie.',
+  };
+}
 
 function cleanStudioText(raw: string): string {
   return (raw || '')
@@ -137,9 +197,14 @@ export function suggestLeoStudioClip(input: LeoStudioClipInput): LeoStudioClipSu
     `POV: lagi butuh jeda sebentar sambil dengerin ${title} — ${artist}.`,
   ];
 
+  const visualCorpus = `${title} ${artist} ${input.genre || ''} ${highlightLyric} ${
+    validLyrics.slice(0, 12).map((l) => l.text).join(' ')
+  }`;
+  const presetRec = pickRecommendedVisualPreset(visualCorpus, usedSyncedLyrics);
+
   const reason = usedSyncedLyrics
-    ? `Leo mendeteksi puncak chorus & lirik terpadat di ${bestStart}–${endSec} dtk.`
-    : `Leo memilih zona chorus optimal (34% durasi) di ${bestStart}–${endSec} dtk.`;
+    ? `Leo mendeteksi puncak chorus & lirik terpadat di ${bestStart}–${endSec} dtk · Preset disarankan: ${presetRec.recommendedPresetLabel}.`
+    : `Leo memilih zona chorus optimal (34% durasi) di ${bestStart}–${endSec} dtk · Preset disarankan: ${presetRec.recommendedPresetLabel}.`;
 
   return {
     startSec: bestStart,
@@ -148,5 +213,6 @@ export function suggestLeoStudioClip(input: LeoStudioClipInput): LeoStudioClipSu
     highlightLyric,
     reason,
     captions,
+    ...presetRec,
   };
 }

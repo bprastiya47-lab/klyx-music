@@ -61,6 +61,48 @@ export function parseLeoExtendedIntent(
     return { ...base, type: 'lyric_quiz', isOfflineCapable: true };
   }
 
+  // 0a-2. Chorus / peak timestamp question ("bagian reff-nya mulai detik berapa?", "klimaks lagu ini kapan?")
+  if (
+    /\b(?:(?:bagian\s+)?(?:reff|ref|chorus|klimaks|puncak)(?:-?nya)?\s+(?:mulai\s+)?(?:di\s+)?(?:detik|menit|kapan|berapa|starts?\s+at|when)|(?:kapan|detik\s+berapa|menit\s+berapa)\s+(?:bagian\s+)?(?:reff|ref|chorus|klimaks)|when\s+does\s+(?:the\s+)?chorus\s+start)\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'chorus_timestamp', isOfflineCapable: true };
+  }
+
+  // 0a-3. Open ReFourX Studio & auto-clip chorus ("potong bagian reff buat studio", "buka di studio", "bikin klip reff")
+  if (
+    /\b(?:(?:potong|ambil|clip|cut)\s+(?:bagian\s+)?(?:reff|ref|chorus|lagu(?:\s+ini)?)\s*(?:buat|untuk|ke|for|in)?\s*(?:studio|reels?|klip)?|(?:buka|masuk|open)\s+(?:lagu\s+ini\s+)?(?:di\s+|ke\s+)?(?:refourx\s+)?studio|(?:buat|bikin|create)\s+(?:klip|reels?|video)\s+(?:reff|lagu(?:\s+ini)?|studio))\b/i.test(
+      lower
+    )
+  ) {
+    return { ...base, type: 'open_studio_clip', isOfflineCapable: true };
+  }
+
+  // 0a-4. Procedural Ambience Synthesizer control ("nyalain ambience hujan", "matikan suara hujan", "nyalain suara kafe")
+  if (
+    /\b(?:ambience|ambient\s+sound|suara\s+(?:hujan|kafe|cafe|api\s*unggun|ombak|laut|pantai)|(?:nyala(?:in|kan)|aktif(?:in|kan)|mati(?:in|kan)|putar|setel|turn\s+(?:on|off))\s+(?:suara\s+)?(?:ambience|hujan|kafe|cafe|api\s*unggun|ombak|brown\s*noise|pink\s*noise))\b/i.test(
+      lower
+    )
+  ) {
+    const isOff = /\b(?:matikan|matiin|nonaktifkan|stop|berhenti|off|disable|tutup)\b/i.test(lower);
+    let ambienceId: 'rain' | 'cafe' | 'fireplace' | 'ocean' | 'brown-noise' | 'pink-noise' | 'all' =
+      isOff ? 'all' : 'rain';
+    if (/\b(?:hujan|rain)\b/i.test(lower)) ambienceId = 'rain';
+    else if (/\b(?:kafe|cafe|kopi|coffee)\b/i.test(lower)) ambienceId = 'cafe';
+    else if (/\b(?:api\s*unggun|fireplace|perapian)\b/i.test(lower)) ambienceId = 'fireplace';
+    else if (/\b(?:ombak|laut|pantai|ocean|waves?)\b/i.test(lower)) ambienceId = 'ocean';
+    else if (/\b(?:brown\s*noise)\b/i.test(lower)) ambienceId = 'brown-noise';
+    else if (/\b(?:pink\s*noise)\b/i.test(lower)) ambienceId = 'pink-noise';
+    return {
+      ...base,
+      type: 'ambience_control',
+      ambienceId,
+      ambienceAction: isOff ? 'off' : 'on',
+      isOfflineCapable: true,
+    };
+  }
+
   // 0b. Explain active song & lyrics ("lagu ini tentang apa?", "arti lirik ini apa?", "ceritain lagu ini")
   if (
     /\b(?:lagu\s+ini\s+(?:tentang|bahas|menceritakan)\s+apa|tentang\s+apa\s+lagu\s+ini|arti\s+(?:lirik|lagu)(?:\s+ini)?|makna\s+(?:lirik|lagu)(?:\s+ini)?|cerita(?:in|kan)\s+(?:tentang\s+)?lagu\s+ini|bedah\s+(?:lagu|lirik)(?:\s+ini)?|what\s+is\s+this\s+song\s+about|meaning\s+of\s+this\s+(?:song|lyric|lyrics)|explain\s+this\s+song)\b/i.test(
@@ -94,9 +136,10 @@ export function parseLeoExtendedIntent(
   );
   if (
     similarArtistMatch?.[1] &&
-    !/^(?:ini|lagu\s+ini|track\s+ini|sama\s+ini|this|this\s+song|this\s+track)$/i.test(
+    !/^(?:ini|lagu\s+ini|track\s+ini|sama\s+ini|this|this\s+song|this\s+track)(?:\s+(?:tapi|namun|yang|but|with)\b.*)?$/i.test(
       cleanPhrase(similarArtistMatch[1])
     ) &&
+    !/\bvibes?\s+mirip\s+(?:ini|lagu\s+ini)\b/i.test(lower) &&
     !/^(?:buat|bikin|create|make)\s+playlist/i.test(lower)
   ) {
     const artistQuery = cleanPhrase(similarArtistMatch[1]);

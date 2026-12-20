@@ -3342,6 +3342,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   const suggestion = suggestLeoStudioClip({
                     trackTitle,
                     artist: currentTrack?.artist || '',
+                    genre: currentTrack?.genre,
                     durationSec: songDuration,
                     preferredLengthSec: clipLength === 30 ? 30 : 15,
                     syncedLyrics,
@@ -3373,6 +3374,28 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     className="text-[10px] text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
                   >
                     Tutup
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-md bg-[#121713] border border-white/[0.06] px-2 py-1.5">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold text-[#F4F7F4] truncate">
+                      Preset Visual: {leoSuggestion.recommendedPresetLabel}
+                    </p>
+                    <p className="text-[9.5px] text-[#8E9690] truncate">
+                      {leoSuggestion.recommendedPresetReason}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      handleSelectEditorialPreset(leoSuggestion.recommendedPresetId);
+                      setReelsTemplate(leoSuggestion.recommendedTemplateId);
+                      setStatusMessage(`Preset ${leoSuggestion.recommendedPresetLabel} diterapkan oleh Leo.`);
+                    }}
+                    className="shrink-0 h-6 px-2 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[9.5px] font-bold hover:bg-[#D4FA5E] transition-colors cursor-pointer"
+                  >
+                    Terapkan
                   </button>
                 </div>
                 <div className="space-y-1">

@@ -185,6 +185,7 @@ export interface VoiceXController {
   stopStandby: () => void;
   triggerActiveListening: (preferredLang?: VoiceCommandLanguage) => void;
   cancelListening: () => void;
+  notifyTtsSpeaking: (speaking: boolean) => void;
   submitTextCommand: (text: string) => Promise<void>;
   dispose: () => void;
 }
@@ -207,6 +208,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
   let activeStartedAtMs = 0;
   let activeNoSpeechRetried = false;
   let activeHadTranscript = false;
+  let echoGuardUntilMs = 0;
 
   const clearTimers = () => {
     if (restartTimer !== null) {
@@ -334,6 +336,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (candidates.length === 0) return;
 
       if (mode === 'standby') {
+        // Echo-guard: ignore loudspeaker TTS self-echo while Leo is speaking (+450ms tail)
+        if (Date.now() < echoGuardUntilMs) return;
         const best = selectBestVoiceAlternative(candidates, 'standby');
         if (!best) return;
         const { transcript: clean, intent: parsed } = best;
@@ -554,6 +558,10 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       } else if (!disposed) {
         callbacks.onStatusChange('idle');
       }
+    },
+
+    notifyTtsSpeaking(speaking: boolean) {
+      echoGuardUntilMs = speaking ? Number.MAX_SAFE_INTEGER : Date.now() + 450;
     },
 
     async submitTextCommand(text: string) {
