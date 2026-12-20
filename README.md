@@ -1,8 +1,8 @@
-# ReFourX v13.0.0 — Musik Apa Pun, Gratis, di Semua Perangkat
+# ReFourX v15.0.0 — Musik Apa Pun, Gratis, di Semua Perangkat
 
 **ReFourX** *(identitas internal tetap `id.my.ohternyatapedia.takt` agar pembaruan pengguna lama mulus tanpa kehilangan data)* adalah pemutar musik lokal-pertama lintas platform (**Web/PWA**, **Android APK**, **Windows Desktop**, **Linux AppImage/DEB/RPM**, dan **iOS**) dengan **Mode Tamu** penuh tanpa wajib akun, bebas iklan, dan kontrol audio kelas studio.
 
-## Fitur Utama ReFourX v13
+## Fitur Utama ReFourX v15
 - **Identitas Editorial & Performa 60fps**: Logo **Sculptural Folded-Ribbon X**, tema **Light Editorial Matte**, **Obsidian**, **AMOLED**, dan **Kontras Tinggi** dengan penjaga kontras WCAG AA, animasi pembuka satu kali, virtualisasi 5.000+ lagu (`VirtualTrackList`), serta sampul anti-loncatan (CLS=0).
 - **Pemutar Lintas Platform & Native**: WebAudio DSP 10-band + AutoEQ + Volume Booster 400% berpengaman, **Android Media3 ExoPlayer** + floating overlay & layanan suara, **Linux First-Class** (Wayland/X11, MPRIS2 D-Bus, Waybar JSON, System Tray), **Windows SMTC** + auto-updater, dan **iOS Swift + WidgetKit**.
 - **Asisten Suara Mini-AI "Leo" ("Halo Leo") & Curhat Engine**: Perintah suara berantai bahasa Indonesia sehari-hari, memori lokal & anaphora, kalkulator & kamus audio offline, otak AI 3 lapis (Instan / SmolLM2 On-Device / BYOK Gemini), dukungan layar mati Android, dan pemblokir lagu cerdas.
@@ -14,8 +14,8 @@
 ## Cara Mengunduh & Memasang (Gratis)
 Buka halaman [**GitHub Releases**](../../releases) (lengkap dengan `SHA256SUMS.txt` dan atestasi build):
 - **Web / PWA / iPhone**: Buka `https://refourx.vercel.app` (atau coba instan via `https://refourx.vercel.app/?demo=1`) → tambahkan ke Layar Utama.
-- **Android**: Unduh `ReFourX-v13.0.x.apk` (`id.my.ohternyatapedia.takt` menimpa instalasi lama dengan aman).
-- **Windows**: Unduh `ReFourX-Setup-13.0.x.exe` atau berkas `.zip` portabel.
+- **Android**: Unduh `ReFourX-v15.0.x.apk` (`id.my.ohternyatapedia.takt` menimpa instalasi lama dengan aman).
+- **Windows**: Unduh `ReFourX-Setup-15.0.x.exe` atau berkas `.zip` portabel.
 - **Linux**: Unduh `.AppImage`, `.deb`, atau `.rpm` (lihat [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)).
 
 ## Ikuti & Subscribe

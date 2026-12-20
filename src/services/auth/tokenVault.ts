@@ -62,6 +62,7 @@ interface NativeAndroidVaultPlugin {
 
 const ALL_PROVIDERS: TokenProvider[] = [
   'google',
+  'discord',
   'spotify',
   'youtube_music',
   'supabase',

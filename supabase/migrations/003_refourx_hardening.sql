@@ -46,6 +46,23 @@ create table if not exists public.user_blocks (
 create index if not exists idx_user_blocks_blocked
   on public.user_blocks (blocked_id, blocker_id);
 
+-- Upgrade legacy v8 lingkar_queue_votes (room_id/queue_item_id/user_id from 002)
+-- to v13 schema (room_code/item_id/voter_id) idempotently before creating indexes/policies.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'lingkar_queue_votes'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'lingkar_queue_votes'
+      and column_name = 'room_code'
+  ) then
+    drop table public.lingkar_queue_votes cascade;
+  end if;
+end $$;
+
 create table if not exists public.lingkar_queue_votes (
   room_code text not null references public.lingkar_rooms(room_code) on delete cascade,
   item_id text not null,
@@ -182,16 +199,52 @@ create policy "user_blocks_manage_own"
 
 -- 5c. Tighten DM thread creation & membership so users cannot hijack arbitrary threads
 --     or send messages into threads where the peer has blocked them.
+create or replace function public.is_dm_thread_empty(p_thread_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select not exists (
+    select 1 from public.dm_members m
+    where m.thread_id = p_thread_id
+  );
+$$;
+
+create or replace function public.is_sole_dm_thread_member(p_thread_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.dm_members m
+    where m.thread_id = p_thread_id
+      and m.user_id = auth.uid()
+  )
+  and (
+    select count(*) from public.dm_members c
+    where c.thread_id = p_thread_id
+  ) = 1;
+$$;
+
 drop policy if exists "dm_members_insert_auth" on public.dm_members;
 drop policy if exists "dm_members_insert_self_or_peer" on public.dm_members;
-create policy "dm_members_insert_self_or_peer"
+drop policy if exists "dm_members_insert_strict_two_party" on public.dm_members;
+create policy "dm_members_insert_strict_two_party"
   on public.dm_members for insert to authenticated
   with check (
-    user_id = auth.uid()
-    or exists (
-      select 1 from public.dm_members existing
-      where existing.thread_id = dm_members.thread_id
-        and existing.user_id = auth.uid()
+    (
+      user_id = auth.uid()
+      and public.is_dm_thread_empty(dm_members.thread_id)
+    )
+    or
+    (
+      user_id <> auth.uid()
+      and not public.is_blocked_between(auth.uid(), user_id)
+      and public.is_sole_dm_thread_member(dm_members.thread_id)
     )
   );
 
@@ -235,6 +288,7 @@ create policy "notes_read_scoped"
   );
 
 -- 5e. Lingkar queue votes: authenticated members can read votes and insert/delete ONLY their own vote
+drop policy if exists "lingkar_votes_select_discoverable" on public.lingkar_queue_votes;
 drop policy if exists "lingkar_votes_read" on public.lingkar_queue_votes;
 create policy "lingkar_votes_read"
   on public.lingkar_queue_votes for select to authenticated

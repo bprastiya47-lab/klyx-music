@@ -110,7 +110,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       aria-label={`Story dari ${activeStory.authorName}`}
       className="fixed inset-0 z-[97] bg-black/92 backdrop-blur-2xl flex items-center justify-center p-2 sm:p-4 select-none"
     >
-      <div className="relative w-full max-w-[420px] h-[92vh] max-h-[820px] rounded-[32px] overflow-hidden bg-[#090B0A] border border-white/15 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-full max-w-[420px] h-[92vh] max-h-[820px] rounded-[32px] overflow-hidden bg-[#0B0F0C] border border-white/15 shadow-2xl flex flex-col justify-between">
         {/* Background Cover / Photo */}
         {(activeStory.backgroundImageUrl || activeStory.track.artworkUrl) && (
           <img
@@ -125,7 +125,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/35 to-[#060606]/95 pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/35 to-[#0B0F0C]/95 pointer-events-none"
         />
 
         {/* Top Segmented Progress & Author Header */}
@@ -134,7 +134,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             {stories.map((st, idx) => (
               <div key={st.id} className="flex-1 h-1 rounded-full bg-white/25 overflow-hidden">
                 <div
-                  className="h-full bg-[#B8F21D] transition-[width] duration-75"
+                  className="h-full bg-[#C4F135] transition-[width] duration-75"
                   style={{
                     width: idx < index ? '100%' : idx === index ? `${Math.min(100, progress)}%` : '0%',
                   }}
@@ -145,7 +145,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#18221A] border border-[#B8F21D]/60 overflow-hidden flex items-center justify-center text-xs font-black text-[#B8F21D] shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#18221A] border border-[#C4F135]/60 overflow-hidden flex items-center justify-center text-xs font-black text-[#C4F135] shrink-0">
                 {activeStory.authorAvatarUrl ? (
                   <img
                     src={activeStory.authorAvatarUrl}
@@ -159,7 +159,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate">{activeStory.authorName}</p>
-                <p className="text-[10px] font-mono text-[#B8F21D] truncate">
+                <p className="text-[10px] font-mono text-[#C4F135] truncate">
                   ♪ {activeStory.track.title} · {formatDuration(activeStory.clipStartSec)}
                 </p>
               </div>
@@ -198,18 +198,18 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 <p className="text-xs text-white/60 truncate">{activeStory.track.artist}</p>
               </div>
               <div className="flex items-end gap-0.5 h-4 shrink-0">
-                <span className="w-1 bg-[#B8F21D] h-3 animate-pulse rounded-full" />
-                <span className="w-1 bg-[#B8F21D] h-4 animate-pulse rounded-full" />
-                <span className="w-1 bg-[#B8F21D] h-2 animate-pulse rounded-full" />
+                <span className="w-1 bg-[#C4F135] h-3 animate-pulse rounded-full" />
+                <span className="w-1 bg-[#C4F135] h-4 animate-pulse rounded-full" />
+                <span className="w-1 bg-[#C4F135] h-2 animate-pulse rounded-full" />
               </div>
             </div>
           ) : activeStory.template === 'vinyl-turntable' ? (
             <div className="flex flex-col items-center gap-4">
               <div
-                className="w-52 h-52 rounded-full bg-[#090909] border-2 border-white/15 shadow-2xl flex items-center justify-center animate-spin"
+                className="w-52 h-52 rounded-full bg-[#0B0F0C] border-2 border-white/15 shadow-2xl flex items-center justify-center animate-spin"
                 style={{ animationDuration: paused ? '99999s' : '10s' }}
               >
-                <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-[#B8F21D]/70">
+                <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-[#C4F135]/70">
                   <TrackArtwork track={activeStory.track} extraDataSaver={false} size="md" className="w-full h-full object-cover" />
                 </div>
               </div>
@@ -221,7 +221,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           ) : (
             <div className="w-full rounded-3xl bg-black/60 backdrop-blur-xl border border-white/15 p-4 space-y-3 shadow-2xl">
               {activeStory.wrappedSummaryBadge && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#B8F21D] text-[#060606] font-mono text-[10px] font-black uppercase">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#C4F135] text-[#0B0F0C] font-mono text-[10px] font-black uppercase">
                   {activeStory.wrappedSummaryBadge}
                 </span>
               )}
@@ -235,7 +235,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   </p>
                   <p className="text-xs text-white/65 truncate mt-0.5">{activeStory.track.artist}</p>
                 </div>
-                <Disc3 className="w-5 h-5 text-[#B8F21D] animate-spin shrink-0" />
+                <Disc3 className="w-5 h-5 text-[#C4F135] animate-spin shrink-0" />
               </div>
             </div>
           )}
@@ -264,7 +264,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               onPlayFullTrack(activeStory.track);
               onClose();
             }}
-            className="h-9 px-4 rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] text-[#060606] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
+            className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
           >
             <Music2 className="w-3.5 h-3.5" />
             <span>Putar Lagu Penuh</span>
@@ -306,7 +306,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
                 >
                   <span>{em}</span>
-                  {count > 0 && <span className="font-mono text-[10px] text-[#B8F21D]">{count}</span>}
+                  {count > 0 && <span className="font-mono text-[10px] text-[#C4F135]">{count}</span>}
                 </button>
               );
             })}
@@ -330,19 +330,19 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               onBlur={() => setPaused(false)}
               onChange={(e) => setReplyText(e.target.value)}
               placeholder={`Balas Story ${activeStory.authorName}...`}
-              className="flex-1 h-10 px-4 rounded-full bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-[#B8F21D]"
+              className="flex-1 h-10 px-4 rounded-full bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-[#C4F135]"
             />
             <button
               type="submit"
               disabled={!replyText.trim()}
               aria-label="Kirim balasan Story"
-              className="w-10 h-10 rounded-full bg-[#B8F21D] disabled:opacity-40 text-[#060606] flex items-center justify-center cursor-pointer shrink-0"
+              className="w-10 h-10 rounded-full bg-[#C4F135] disabled:opacity-40 text-[#0B0F0C] flex items-center justify-center cursor-pointer shrink-0"
             >
               <Send className="w-4 h-4" />
             </button>
           </form>
           {replyFeedback && (
-            <p className="text-center text-[11px] font-semibold text-[#B8F21D]">{replyFeedback}</p>
+            <p className="text-center text-[11px] font-semibold text-[#C4F135]">{replyFeedback}</p>
           )}
         </div>
       </div>

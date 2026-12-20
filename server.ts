@@ -17,6 +17,39 @@ async function createServer() {
   registerApiRoutes(app);
 
   if (!IS_PROD) {
+    // Dev-mode self-destructing Service Worker: if the user's browser still has a stale
+    // `dev-sw.js` or `sw.js` from older VitePWA builds, returning a real JS self-unregistering
+    // script forces Chrome/Edge to replace and remove it immediately on reload.
+    app.get(['/dev-sw.js', '/sw.js', '/registerSW.js'], (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.send(
+        [
+          "self.addEventListener('install', () => { self.skipWaiting(); });",
+          "self.addEventListener('activate', (event) => {",
+          '  event.waitUntil((async () => {',
+          '    try {',
+          '      const keys = await caches.keys();',
+          '      await Promise.all(keys.map((k) => caches.delete(k)));',
+          '    } catch {}',
+          '    try { await self.registration.unregister(); } catch {}',
+          '    try {',
+          '      const clients = await self.clients.matchAll({ type: "window" });',
+          '      clients.forEach((c) => { try { c.navigate(c.url); } catch {} });',
+          '    } catch {}',
+          '  })());',
+          '});',
+        ].join('\n')
+      );
+    });
+
+    app.use((req: Request, res: Response, next) => {
+      if (req.method === 'GET' && (req.path === '/' || req.path.endsWith('.html'))) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      }
+      next();
+    });
+
     // Lazy-import Vite only in development so production boot stays lightweight
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

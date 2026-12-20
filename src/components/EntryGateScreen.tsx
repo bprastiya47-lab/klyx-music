@@ -22,9 +22,9 @@ interface EntryGateScreenProps {
 
 /**
  * KLYX Transparent Video Entry Gate:
- * - Fullscreen ambient monochrome/#B8F21D frequency wave <canvas> fallback behind a
+ * - Fullscreen ambient monochrome/#C4F135 frequency wave <canvas> fallback behind a
  *   muted, autoplaying, looping <video> background layer with subtle bg-black/45 vignette.
- * - Studio-grade translucent dark glass card (bg-[#0A0A0A]/40 backdrop-blur-2xl border-white/10 rounded-3xl).
+ * - Studio-grade translucent dark glass card (bg-[#0B0F0C]/40 backdrop-blur-2xl border-white/10 rounded-3xl).
  * - Responsive across mobile portrait (safe-area insets) and desktop widescreen without scrollbars.
  */
 export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
@@ -44,7 +44,7 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
 
   const activeVideoSrc = !videoFailed ? videoSources[videoIdx] ?? null : null;
 
-  // Lightweight monochrome + #B8F21D ambient frequency wave canvas behind <video>
+  // Lightweight monochrome + #C4F135 ambient frequency wave canvas behind <video>
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -77,7 +77,7 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
       ctx.fillStyle = KLYX_PITCH_BG_HEX;
       ctx.fillRect(0, 0, width, height);
 
-      // Draw 3 subtle monochrome & #B8F21D frequency waves (zero purple/cyan gradients)
+      // Draw 3 subtle monochrome & #C4F135 frequency waves (zero purple/cyan gradients)
       const waves = [
         { amp: Math.min(54, height * 0.07), freq: 0.0042, speed: 1.0, yRatio: 0.44, color: 'rgba(184, 242, 29, 0.22)', lineWidth: 1.6 },
         { amp: Math.min(40, height * 0.052), freq: 0.0058, speed: -0.75, yRatio: 0.52, color: 'rgba(255, 255, 255, 0.14)', lineWidth: 1.2 },
@@ -161,7 +161,7 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
       style={{ backgroundColor: KLYX_PITCH_BG_HEX }}
       className="relative h-[100dvh] min-h-[100dvh] w-full text-white flex flex-col items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 overflow-hidden"
     >
-      {/* Layer 1: Ambient Monochrome / #B8F21D Frequency Wave Fallback Canvas */}
+      {/* Layer 1: Ambient Monochrome / #C4F135 Frequency Wave Fallback Canvas */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
@@ -194,7 +194,7 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
       />
 
       {/* Layer 4: Studio-Grade Transparent Glass Card */}
-      <section className="relative z-10 w-full max-w-[400px] mx-auto bg-[#0A0A0A]/40 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-7 flex flex-col items-center text-center space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+      <section className="relative z-10 w-full max-w-[400px] mx-auto bg-[#0B0F0C]/40 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-7 flex flex-col items-center text-center space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
         {/* Compact KLYX Lockup */}
         <div className="flex flex-col items-center space-y-2.5">
           <KlyxLogo size="md" />

@@ -52,21 +52,29 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Mode Ultra Hemat Baterai (1-Klik) */}
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
+    <section className="space-y-5">
+      <div className="space-y-1">
+        <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
           Mode Ultra Hemat Baterai &amp; Performa
         </h3>
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-start gap-3 min-w-0">
+        <p className="text-xs text-[#8E9690]">
+          Penghematan daya 1-klik, visualizer adaptif, penghemat data, dan panduan optimasi OEM Android
+        </p>
+      </div>
+
+      {/* 2-Column Wide Studio Grid matching Audio & DSP */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* LEFT COLUMN: Power & Performance Controls */}
+        <div className="space-y-4">
+          {/* Mode Ultra Hemat Baterai (1-Klik) */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
               <Zap className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-1">
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold text-[#F4F7F4]">
                   Mode Ultra Hemat Baterai
                 </p>
-                <p className="text-xs text-white/55 leading-relaxed">
+                <p className="text-xs text-[#8E9690] leading-relaxed">
                   Matikan visualizer spektrum, animasi tema hidup, pra-muat latar belakang, dan
                   wake-word always-on dalam 1 klik. Saat dimatikan kembali, setelan sebelumnya
                   dipulihkan otomatis.
@@ -81,12 +89,12 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Toggle Visualizer manual */}
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Activity className="w-4 h-4 text-white/70 shrink-0" />
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Activity className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Visualizer Spektrum Audio</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Visualizer Spektrum Audio</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Otomatis dijeda saat tab tidak aktif atau layar Android mati untuk menghemat baterai
                 </p>
               </div>
@@ -103,12 +111,12 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Hemat Baterai & Jaringan Pintar */}
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <BatteryCharging className="w-4 h-4 text-white/70 shrink-0" />
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Hemat Baterai &amp; Jaringan Pintar</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Hemat Baterai &amp; Jaringan Pintar</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Otomatis turunkan bitrate streaming &amp; matikan partikel saat baterai &lt;20% atau sinyal lambat
                 </p>
               </div>
@@ -125,14 +133,14 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Penghemat Data */}
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <EyeOff className="w-4 h-4 text-white/70 shrink-0" />
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <EyeOff className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Penghemat Data Ekstra</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Penghemat Data Ekstra</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Kurangi pemakaian kuota sampul &amp; audio ·{' '}
-                  <span className="font-mono tabular-nums">{formatBytes(sessionBytes)}</span>{' '}
+                  <span className="font-mono tabular-nums text-[#C4F135]">{formatBytes(sessionBytes)}</span>{' '}
                   sesi ini
                 </p>
               </div>
@@ -144,39 +152,34 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
             />
           </div>
         </div>
-      </section>
 
-      {/* Panduan Optimasi Baterai OEM Android */}
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
-          Panduan Optimasi Baterai OEM (Android)
-        </h3>
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
+        {/* RIGHT COLUMN: Android OEM Battery Optimization Guides */}
+        <div className="space-y-4">
           {isNativeAndroid && !ignoringBatteryOpt ? (
             <button
               type="button"
               onClick={() => void requestAndroidBatteryOptimizationExemption()}
-              className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+              className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-[#C4F135]/35 px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-white">
+                  <p className="text-sm font-semibold text-[#F4F7F4]">
                     Izinkan Pemutaran Latar Belakang
                   </p>
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-[#8E9690] mt-0.5">
                     Kecualikan ReFourX dari penghemat baterai agar audio tidak berhenti saat layar mati
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
             </button>
           ) : (
-            <div className="px-5 py-4 flex items-start gap-3">
-              <BatteryCharging className="w-4 h-4 text-white/65 shrink-0 mt-0.5" />
+            <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-start gap-3.5">
+              <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Status Optimasi Baterai</p>
-                <p className="text-xs text-white/50 leading-relaxed mt-0.5">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Status Optimasi Baterai (Android OEM)</p>
+                <p className="text-xs text-[#8E9690] leading-relaxed mt-0.5">
                   {isNativeAndroid
                     ? 'Optimasi baterai Android sudah dinonaktifkan untuk ReFourX — pemutaran latar belakang siap.'
                     : 'Ikuti panduan khusus merek HP di bawah agar pemutaran layar mati di APK Android selalu lancar.'}
@@ -185,37 +188,42 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
             </div>
           )}
 
-          {OEM_BATTERY_GUIDES.map((guide) => {
-            const isOpen = expandedOemId === guide.id;
-            return (
-              <div key={guide.id}>
-                <button
-                  type="button"
-                  onClick={() => setExpandedOemId(isOpen ? null : guide.id)}
-                  className="w-full min-h-[44px] px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+          <div className="space-y-3">
+            {OEM_BATTERY_GUIDES.map((guide) => {
+              const isOpen = expandedOemId === guide.id;
+              return (
+                <div
+                  key={guide.id}
+                  className="rounded-2xl bg-[#121613] border border-white/[0.08] overflow-hidden"
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-white">{guide.osName}</p>
-                    <p className="text-xs text-white/50">{guide.brand}</p>
-                  </div>
-                  <ChevronDown
-                    className={`w-4 h-4 text-white/45 shrink-0 transition-transform duration-150 ${
-                      isOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {isOpen && (
-                  <ol className="px-5 pb-4 pt-1 space-y-1.5 list-decimal list-inside text-xs text-[#8E9690] leading-relaxed bg-[#0F1410]">
-                    {guide.steps.map((step, idx) => (
-                      <li key={idx}>{step}</li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedOemId(isOpen ? null : guide.id)}
+                    className="w-full min-h-[48px] px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#F4F7F4]">{guide.osName}</p>
+                      <p className="text-xs text-[#8E9690]">{guide.brand}</p>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#636C66] shrink-0 transition-transform duration-150 ${
+                        isOpen ? 'rotate-180 text-[#C4F135]' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <ol className="px-5 pb-4 pt-2 space-y-1.5 list-decimal list-inside text-xs text-[#A1A8A3] leading-relaxed border-t border-white/[0.06] bg-[#0F1310]">
+                      {guide.steps.map((step, idx) => (
+                        <li key={idx}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 };

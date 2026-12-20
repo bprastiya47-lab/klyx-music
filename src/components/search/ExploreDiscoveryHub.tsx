@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AudioLines,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   CloudRain,
   Coffee,
@@ -11,12 +13,14 @@ import {
   Headphones,
   Moon,
   Play,
+  Radio,
   Shuffle,
   Sparkles,
   Sun,
   Zap,
 } from 'lucide-react';
-import type { SearchFilterMode } from '../../types/music';
+import type { SearchFilterMode, Track } from '../../types/music';
+import { CURATED_RADIO_STATIONS } from '../../services/sources/providers/radioAndPodcast';
 import { triggerHaptic, type AppLanguage } from '../../utils/appPreferences';
 import { apiUrl, mediaProxyUrl } from '../../lib/api';
 import { readSafeJson, writeSafeJson } from '../../utils/safeStorage';
@@ -223,20 +227,43 @@ interface ExploreDiscoveryHubProps {
   onQuickExploreMood: (query: string, mode: SearchFilterMode) => void;
   onOpenArtist?: (artistName: string) => void;
   onOpenListen?: () => void;
+  onPlayTrack?: (track: Track, contextList?: Track[]) => void;
+  onOpenRadioTab?: () => void;
 }
+
+const SPEED_DIAL_PRESETS: ReadonlyArray<{
+  code: string;
+  label: string;
+  query: string;
+  mode: SearchFilterMode;
+}> = [
+  { code: '01', label: 'Indie ID', query: 'indie pop indonesia terbaru', mode: 'official' },
+  { code: '02', label: 'Pop Global', query: 'global pop hits 2026', mode: 'official' },
+  { code: '03', label: 'Lo-Fi Fokus', query: 'lofi instrumental study focus', mode: 'instrumental' },
+  { code: '04', label: 'Akustik', query: 'acoustic unplugged live session', mode: 'acoustic' },
+  { code: '05', label: 'R&B Malam', query: 'late night rnb chill smooth', mode: 'official' },
+  { code: '06', label: 'Live Stage', query: 'live concert performance session', mode: 'live' },
+  { code: '07', label: 'J-Pop / Anime', query: 'jpop anime opening hits', mode: 'official' },
+  { code: '08', label: 'Remix Club', query: 'electronic remix phonk workout', mode: 'remix' },
+  { code: '09', label: 'Balada', query: 'lagu galau balada akustik indonesia', mode: 'acoustic' },
+];
 
 export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
   language = 'id',
   onQuickExploreMood,
   onOpenArtist,
   onOpenListen,
+  onPlayTrack,
+  onOpenRadioTab,
 }) => {
   const vibe = useMemo(() => resolveExploreTimeVibe(new Date().getHours(), language), [language]);
   const [showAllArtists, setShowAllArtists] = useState(false);
+  const [tunerIdx, setTunerIdx] = useState(0);
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() =>
     loadCachedArtistPhotos()
   );
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const activeStation = CURATED_RADIO_STATIONS[tunerIdx % CURATED_RADIO_STATIONS.length];
 
   // Progressively hydrate real artist portraits via /api/artist/:name with 48h local cache
   useEffect(() => {
@@ -311,114 +338,294 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* 1. Anti-Slop Matte Obsidian Time-of-Day Spotlight Banner (Zero blurred neon blobs) */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#121513] p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-1.5 max-w-xl">
-            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono font-semibold uppercase tracking-[0.16em] text-[#C4F135]">
-              <Compass className="w-3.5 h-3.5" />
-              <span>{vibe.badge}</span>
-            </span>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F4F6F4] tracking-tight leading-snug">
-              {vibe.headline}
+      {/* 0. Hardware Discovery Deck: Speed Dial 3x3 · Radio Live Tuner · ReFourX Listen Radar */}
+      <section
+        aria-label="Speed Dial, Radio Live Tuner, dan ReFourX Listen"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-3.5"
+      >
+        {/* Card 1: Speed Dial 3x3 */}
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight">
+              Speed Dial 3×3
             </h2>
-            <p className="text-xs sm:text-[13px] text-[#8E9590] leading-relaxed">{vibe.subtitle}</p>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#636C66]">
+              9 Jalur Cepat
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                onQuickExploreMood(vibe.quickQuery, vibe.quickMode);
-              }}
-              className="h-10 px-4 rounded-full bg-[#C4F135] hover:bg-[#d3fa52] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{language === 'en' ? 'Explore Vibe' : 'Jelajahi Vibe Ini'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSurpriseExplore}
-              className="h-10 px-4 rounded-full bg-[#1B1F1C] hover:bg-[#242925] border border-white/[0.1] text-[#F4F6F4] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Shuffle className="w-3.5 h-3.5 text-[#A1A8A3]" />
-              <span>{language === 'en' ? 'Surprise Me' : 'Kejutan Acak'}</span>
-            </button>
-            {onOpenListen && (
+          <div className="grid grid-cols-3 gap-1.5">
+            {SPEED_DIAL_PRESETS.map((item) => (
               <button
-                type="button"
-                onClick={onOpenListen}
-                className="h-10 px-3.5 rounded-full bg-[#161917] hover:bg-[#202421] border border-white/[0.09] text-[#D8DFDA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <AudioLines className="w-3.5 h-3.5 text-[#C4F135]" />
-                <span>Listen</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Quick Mood & Activity Chips (Anti-Slop Monochrome Obsidian + Subtle Lime Hover) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display text-base font-bold text-[#F4F6F4] tracking-tight">
-            {language === 'en' ? 'Mood & Activities' : 'Suasana & Aktivitas Cepat'}
-          </h3>
-          <span className="font-mono text-[11px] text-[#7D857F]">8 Vibe</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {EXPLORE_MOOD_ACTIVITIES.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.label}
+                key={item.code}
                 type="button"
                 onClick={() => {
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className="group h-11 px-3.5 rounded-xl bg-[#131614] hover:bg-[#1B1F1C] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-semibold text-[#E2E6E3] hover:text-white inline-flex items-center gap-2.5 transition-all active:scale-[0.98] cursor-pointer"
+                className="group rounded-xl bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/45 px-2.5 py-2 text-left transition-colors cursor-pointer"
               >
-                <Icon className="w-4 h-4 shrink-0 text-[#8E9590] group-hover:text-[#C4F135] transition-colors" />
-                <span className="truncate">{item.label}</span>
+                <span className="block font-mono text-[9.5px] tabular-nums text-[#636C66] group-hover:text-[#C4F135]">
+                  {item.code}
+                </span>
+                <span className="block text-[11px] font-semibold text-[#F4F7F4] truncate mt-0.5">
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Card 2: Radio Live Tuner */}
+        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Radio className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight truncate">
+                Radio Live Tuner
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C4F135]/12 border border-[#C4F135]/35 font-mono text-[9.5px] font-bold uppercase tracking-wider text-[#C4F135] shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" aria-hidden="true" />
+              LIVE
+            </span>
+          </div>
+
+          {/* Hardware Frequency Scale Dial */}
+          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5 space-y-2">
+            <div className="relative h-8 flex items-center justify-between px-0.5 overflow-hidden">
+              {Array.from({ length: 29 }).map((_, idx) => {
+                const needleIdx = Math.round(
+                  ((tunerIdx % CURATED_RADIO_STATIONS.length) /
+                    Math.max(1, CURATED_RADIO_STATIONS.length - 1)) *
+                    28
+                );
+                const isNeedle = idx === needleIdx;
+                const isMajor = idx % 4 === 0;
+                return (
+                  <span
+                    key={`dial-${idx}`}
+                    aria-hidden="true"
+                    className={`w-[2px] rounded-full transition-colors ${
+                      isNeedle
+                        ? 'h-7 bg-[#C4F135]'
+                        : isMajor
+                          ? 'h-4 bg-white/30'
+                          : 'h-2.5 bg-white/12'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] min-w-0">
+              <p className="font-semibold text-[#F4F7F4] truncate">{activeStation.name}</p>
+              <span className="font-mono text-[10px] tabular-nums text-[#8E9690] shrink-0">
+                {activeStation.country} · {activeStation.bitrateKbps} kbps
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setTunerIdx(
+                    (prev) =>
+                      (prev - 1 + CURATED_RADIO_STATIONS.length) % CURATED_RADIO_STATIONS.length
+                  );
+                }}
+                aria-label="Stasiun radio sebelumnya"
+                className="w-8 h-8 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setTunerIdx((prev) => (prev + 1) % CURATED_RADIO_STATIONS.length);
+                }}
+                aria-label="Stasiun radio berikutnya"
+                className="w-8 h-8 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              {onOpenRadioTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(5);
+                    onOpenRadioTab();
+                  }}
+                  className="h-8 px-2.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-medium text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
+                >
+                  Semua Stasiun
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                if (onPlayTrack) {
+                  onPlayTrack({
+                    id: activeStation.id,
+                    title: activeStation.name,
+                    artist: `Radio ${activeStation.country} · ${activeStation.bitrateKbps} kbps`,
+                    genre: activeStation.tags[0] || 'Radio Live',
+                    duration: 3600,
+                    artworkUrl: null,
+                    streamUrl: activeStation.streamUrl,
+                    source: 'radio',
+                  });
+                } else {
+                  onOpenRadioTab?.();
+                }
+              }}
+              aria-label={`Putar ${activeStation.name}`}
+              className="h-8 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Dengar</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Card 3: ReFourX Listen Concentric Radar */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(8);
+            onOpenListen?.();
+          }}
+          className="group relative overflow-hidden rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/45 p-4 text-left flex flex-col justify-between min-h-[178px] transition-colors cursor-pointer"
+        >
+          <svg
+            viewBox="0 0 220 140"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-75"
+          >
+            <g stroke="rgba(244,247,244,0.08)" fill="none" strokeWidth="1">
+              <circle cx="136" cy="78" r="22" />
+              <circle cx="136" cy="78" r="44" />
+              <circle cx="136" cy="78" r="66" />
+              <circle cx="136" cy="78" r="88" />
+              <line x1="48" y1="78" x2="220" y2="78" />
+              <line x1="136" y1="0" x2="136" y2="140" />
+            </g>
+            <path
+              d="M136,78 L190,26 A76,76 0 0,1 210,78 Z"
+              fill="rgba(196,241,53,0.12)"
+            />
+            <line x1="136" y1="78" x2="190" y2="26" stroke="#C4F135" strokeWidth="1.4" opacity="0.85" />
+            <circle cx="136" cy="78" r="4.5" fill="#C4F135" />
+          </svg>
+
+          <div className="relative z-10 space-y-1">
+            <div className="flex items-center gap-1.5">
+              <AudioLines className="w-4 h-4 text-[#C4F135]" />
+              <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight">
+                ReFourX Listen
+              </h2>
+            </div>
+            <p className="text-[11px] text-[#8E9690] max-w-[180px]">
+              Radar akustik aktif · Deteksi judul lagu dari suara sekitar
+            </p>
+          </div>
+
+          <div className="relative z-10 flex items-center justify-between pt-4">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4F135]">
+              Ketuk untuk pindai
+            </span>
+            <span className="w-8 h-8 rounded-full bg-[#0F1410] group-hover:bg-[#C4F135] border border-white/[0.1] text-[#C4F135] group-hover:text-[#0B0F0C] flex items-center justify-center transition-colors">
+              <AudioLines className="w-4 h-4" />
+            </span>
+          </div>
+        </button>
+      </section>
+
+      {/* 1. Monochrome Genre & Mood Photo Grid (Matches 02-eksplorasi-listen.jpg & 03-mobile/02-eksplorasi-genre.jpg) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg font-bold tracking-tight text-[#F4F7F4]">
+            {language === 'en' ? 'Genres' : 'Genre'}
+          </h2>
+          <button
+            type="button"
+            onClick={handleSurpriseExplore}
+            className="text-xs font-medium text-[#8E9690] hover:text-[#C4F135] inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <span>{language === 'en' ? 'Surprise' : 'Lihat Semua'}</span>
+            <Shuffle className="w-3 h-3" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {EXPLORE_CURATED_COLLECTIONS.map((item, idx) => {
+            const artistSeed = EXPLORE_SPOTLIGHT_ARTISTS[idx % EXPLORE_SPOTLIGHT_ARTISTS.length];
+            const photoUrl = artistSeed ? artistPhotos[artistSeed.name] : null;
+            const showPhoto = Boolean(photoUrl && artistSeed && !failedImages[artistSeed.name]);
+            return (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  onQuickExploreMood(item.query, item.mode);
+                }}
+                className="group relative aspect-[16/10] overflow-hidden rounded-2xl bg-[#121713] border border-white/[0.08] hover:border-[#C4F135]/45 text-left transition-all cursor-pointer"
+              >
+                {showPhoto ? (
+                  <img
+                    src={photoUrl!}
+                    alt={item.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 w-full h-full object-cover grayscale contrast-125 opacity-55 group-hover:opacity-75 group-hover:scale-105 transition-all duration-300"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-[#171D19] opacity-80"
+                    style={{
+                      backgroundImage: 'radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px)',
+                      backgroundSize: '14px 14px',
+                    }}
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F0C]/90 via-[#0B0F0C]/40 to-transparent" />
+                <div className="relative z-10 h-full p-3.5 flex flex-col justify-between">
+                  <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#C4F135]/90">
+                    {item.tag}
+                  </span>
+                  <p className="font-display text-base sm:text-lg font-bold text-[#F4F7F4] tracking-tight leading-tight line-clamp-1 group-hover:text-[#C4F135] transition-colors">
+                    {item.title}
+                  </p>
+                </div>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* 3. Spotlight Artists Grid with REAL Artist Portrait Photos (20 Artists!) */}
-      <section className="space-y-3.5">
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <h3 className="font-display text-base font-bold text-[#F4F6F4] tracking-tight">
-              {language === 'en' ? 'Spotlight Artists' : 'Artis Sorotan & Viral'}
-            </h3>
-            <p className="text-[11.5px] text-[#8E9590]">
-              {language === 'en'
-                ? 'Tap any artist to open their profile & top tracks'
-                : 'Ketuk artis untuk langsung buka profil & lagu terpopulernya'}
-            </p>
-          </div>
+      {/* 2. Compact Spotlight Artists Horizontal Row */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-[#F4F7F4] tracking-tight">
+            {language === 'en' ? 'Spotlight Artists' : 'Artis Sorotan'}
+          </h3>
           <button
             type="button"
             onClick={() => setShowAllArtists((v) => !v)}
-            className="h-8 px-3 rounded-full bg-[#151816] hover:bg-[#1E221F] border border-white/[0.08] text-[11px] font-semibold text-[#C8D0CA] hover:text-white inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+            className="text-xs font-medium text-[#8E9690] hover:text-[#C4F135] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
           >
-            <span>
-              {showAllArtists
-                ? 'Ringkas'
-                : `Lihat Semua (${EXPLORE_SPOTLIGHT_ARTISTS.length})`}
-            </span>
-            {showAllArtists ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
+            <span>{showAllArtists ? 'Ringkas' : `Semua (${EXPLORE_SPOTLIGHT_ARTISTS.length})`}</span>
+            {showAllArtists ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 sm:gap-3">
+        <div className={showAllArtists ? 'grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-3' : 'flex items-start gap-4 overflow-x-auto pb-1 no-scrollbar'}>
           {visibleArtists.map((artist) => {
             const photoUrl = artistPhotos[artist.name];
             const showPhoto = Boolean(photoUrl && !failedImages[artist.name]);
@@ -440,9 +647,9 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                     onQuickExploreMood(artist.name, 'official');
                   }
                 }}
-                className="group rounded-2xl bg-[#121513] hover:bg-[#191D1A] border border-white/[0.07] hover:border-white/[0.18] p-3 flex flex-col items-center text-center gap-2.5 transition-all cursor-pointer"
+                className="group flex flex-col items-center text-center gap-1.5 w-[74px] shrink-0 cursor-pointer"
               >
-                <div className="relative w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full overflow-hidden bg-[#1B1F1C] border border-white/[0.1] group-hover:border-[#C4F135]/55 transition-colors shrink-0">
+                <div className="relative w-16 h-16 rounded-full overflow-hidden bg-[#121713] ring-1 ring-white/[0.1] group-hover:ring-[#C4F135]/65 transition-all shrink-0">
                   {showPhoto ? (
                     <img
                       src={photoUrl}
@@ -452,101 +659,43 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                       onError={() =>
                         setFailedImages((prev) => ({ ...prev, [artist.name]: true }))
                       }
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <span className="w-full h-full flex items-center justify-center font-display text-sm font-bold text-[#9BA39D]">
+                    <span className="w-full h-full flex items-center justify-center font-display text-xs font-bold text-[#9BA39D]">
                       {initials}
                     </span>
                   )}
                 </div>
-                <div className="w-full min-w-0">
-                  <p className="text-xs font-semibold text-[#F4F6F4] truncate group-hover:text-[#C4F135] transition-colors">
-                    {artist.name}
-                  </p>
-                  <p className="text-[10.5px] text-[#7D857F] truncate mt-0.5">{artist.genre}</p>
-                </div>
+                <p className="text-[11px] font-medium text-[#8E9690] truncate w-full group-hover:text-[#F4F7F4] transition-colors">
+                  {artist.name}
+                </p>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* 4. Anti-Slop Monochrome Editorial Curated Moods & Genres */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between border-b border-white/[0.08] pb-2.5">
-          <div>
-            <span className="text-xs text-[#8E9590] block">Indeks Editorial ReFourX</span>
-            <h2 className="font-display text-xl font-semibold tracking-tight text-[#F4F7F4] mt-0.5 [text-wrap:balance]">
-              {language === 'en' ? 'Curated Moods & Genres' : 'Kurasi Mood & Genre'}
-            </h2>
-          </div>
-          <span className="font-mono text-xs text-[#8E9590] tabular-nums">
-            0{EXPLORE_CURATED_COLLECTIONS.length} Koleksi
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
-          {EXPLORE_CURATED_COLLECTIONS.map((item, idx) => {
-            const spanClass =
-              idx === 0
-                ? 'md:col-span-7 bg-[#151816]'
-                : idx === 1
-                  ? 'md:col-span-5 bg-[#111412]'
-                  : 'md:col-span-4 bg-[#141715]';
+      {/* 3. Compact Mood, Era & Scene Strip */}
+      <section className="space-y-2.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {EXPLORE_MOOD_ACTIVITIES.map((item) => {
+            const Icon = item.icon;
             return (
               <button
-                key={item.title}
+                key={item.label}
                 type="button"
                 onClick={() => {
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className={`group relative overflow-hidden text-left rounded-2xl ${spanClass} hover:bg-[#1B1F1C] border border-white/[0.08] hover:border-[#C4F135]/40 p-5 flex flex-col justify-between min-h-[148px] transition-all cursor-pointer`}
+                className="group h-8 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-medium text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -right-1 -bottom-3 font-display text-[68px] font-black leading-none text-white/[0.03] group-hover:text-white/[0.05] transition-colors select-none"
-                >
-                  0{idx + 1}
-                </span>
-
-                <div className="relative flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono font-semibold tracking-[0.12em] uppercase text-[#C4F135]">
-                    {item.tag}
-                  </span>
-                  <span className="w-8 h-8 rounded-full bg-white/[0.07] group-hover:bg-[#C4F135] text-white/70 group-hover:text-[#0B0F0C] flex items-center justify-center transition-colors">
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  </span>
-                </div>
-
-                <div className="relative pt-4 pr-6">
-                  <p
-                    className={`font-display font-semibold text-[#F4F7F4] leading-snug tracking-tight ${
-                      idx === 0 ? 'text-xl sm:text-2xl' : 'text-base'
-                    }`}
-                  >
-                    {item.title}
-                  </p>
-                  <p className="text-xs text-[#8E9590] mt-1.5 leading-relaxed line-clamp-2">
-                    {item.subtitle}
-                  </p>
-                </div>
+                <Icon className="w-3.5 h-3.5 shrink-0 text-[#8E9690] group-hover:text-[#C4F135]" />
+                <span>{item.label}</span>
               </button>
             );
           })}
-        </div>
-      </section>
-
-      {/* 5. Explore by Era, Region & Scene */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Disc3 className="w-4 h-4 text-[#C4F135]" />
-          <h3 className="font-display text-base font-bold text-[#F4F6F4] tracking-tight">
-            {language === 'en' ? 'Explore by Era & Scene' : 'Jelajah Era, Wilayah & Skena'}
-          </h3>
-        </div>
-        <div className="flex flex-wrap gap-2">
           {EXPLORE_ERA_SCENES.map((scene) => (
             <button
               key={scene.label}
@@ -555,7 +704,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                 triggerHaptic(5);
                 onQuickExploreMood(scene.query, scene.mode);
               }}
-              className="h-9 px-3.5 rounded-full bg-[#131614] hover:bg-[#1B1F1C] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-semibold text-[#D5DCD7] hover:text-white transition-colors cursor-pointer"
+              className="h-8 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-medium text-[#8E9690] hover:text-[#F4F7F4] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               {scene.label}
             </button>

@@ -215,18 +215,22 @@ export function applyFullAppFestivalTheme(
     const root = document.documentElement;
     const isLight = options?.surfaceTheme === 'light';
 
-    if (themeId === 'none' || isLight) {
-      root.removeAttribute('data-festival-theme');
-      root.style.setProperty('--klyx-bg-base', isLight ? '#FFFFFF' : DEFAULT_KLYX_THEME_TOKENS.bgBase);
-      root.style.setProperty('--klyx-bg-elevated', isLight ? '#F4F4F5' : DEFAULT_KLYX_THEME_TOKENS.bgElevated);
-      root.style.setProperty('--klyx-surface-card', isLight ? '#F4F4F5' : DEFAULT_KLYX_THEME_TOKENS.surfaceCard);
-      root.style.setProperty('--klyx-border-subtle', isLight ? 'rgba(9,9,9,0.10)' : DEFAULT_KLYX_THEME_TOKENS.borderSubtle);
-      root.style.setProperty('--klyx-accent-primary', isLight ? '#090909' : DEFAULT_KLYX_THEME_TOKENS.accentPrimary);
-      root.style.setProperty('--klyx-accent-secondary', isLight ? '#52525B' : DEFAULT_KLYX_THEME_TOKENS.accentSecondary);
-      root.style.setProperty('--klyx-glow', isLight ? 'none' : DEFAULT_KLYX_THEME_TOKENS.glow);
-      root.style.setProperty('--klyx-pattern-opacity', '0');
+    // Always clear inline core palette overrides so `:root` & `:root[data-theme="..."]`
+    // in `src/index.css` remain the single source of truth (live CSS edits apply immediately).
+    const clearCoreInlineTokens = () => {
+      root.style.removeProperty('--klyx-bg-base');
+      root.style.removeProperty('--klyx-bg-panel');
+      root.style.removeProperty('--klyx-bg-elevated');
+      root.style.removeProperty('--klyx-surface-card');
+      root.style.removeProperty('--klyx-surface-hover');
+      root.style.removeProperty('--klyx-border-subtle');
+      root.style.removeProperty('--klyx-accent-primary');
+      root.style.removeProperty('--klyx-accent-secondary');
+      root.style.removeProperty('--klyx-glow');
+      root.style.removeProperty('--klyx-pattern-opacity');
+      root.style.removeProperty('--klyx-festival-accent');
+      root.style.removeProperty('--klyx-festival-secondary');
 
-      // Remove festival overrides so default CSS theme rules apply cleanly
       root.style.removeProperty('--takt-bg');
       root.style.removeProperty('--takt-bg-grad');
       root.style.removeProperty('--takt-surface');
@@ -236,39 +240,28 @@ export function applyFullAppFestivalTheme(
       root.style.removeProperty('--takt-accent-fg');
       root.style.removeProperty('--takt-accent-rgb');
       root.style.removeProperty('--takt-accent-glow');
+      root.style.removeProperty('--takt-text');
+    };
 
+    clearCoreInlineTokens();
+
+    if (themeId === 'none' || isLight) {
+      root.removeAttribute('data-festival-theme');
       void syncNativeStatusBarTheme(
-        isLight ? '#FFFFFF' : DEFAULT_KLYX_THEME_TOKENS.bgBase,
+        isLight ? '#F6F5F2' : DEFAULT_KLYX_THEME_TOKENS.bgBase,
         isLight ? 'LIGHT' : 'DARK'
       );
       return tokens;
     }
 
+    // Preserve Dark Editorial Industrial core palette from `src/index.css` so seasonal themes
+    // decorate badges & subtle ornaments without overriding `--klyx-*` or `--takt-*` base tokens.
     root.setAttribute('data-festival-theme', themeId);
-    root.style.setProperty('--klyx-bg-base', tokens.bgBase);
-    root.style.setProperty('--klyx-bg-elevated', tokens.bgElevated);
-    root.style.setProperty('--klyx-surface-card', tokens.surfaceCard);
-    root.style.setProperty('--klyx-border-subtle', tokens.borderSubtle);
-    root.style.setProperty('--klyx-accent-primary', tokens.accentPrimary);
-    root.style.setProperty('--klyx-accent-secondary', tokens.accentSecondary);
-    root.style.setProperty('--klyx-glow', tokens.glow);
-    root.style.setProperty('--klyx-pattern-opacity', options?.nightDimmed ? '0.03' : tokens.patternOpacity);
+    root.style.setProperty('--klyx-festival-accent', tokens.accentPrimary);
+    root.style.setProperty('--klyx-festival-secondary', tokens.accentSecondary);
+    root.style.setProperty('--klyx-pattern-opacity', options?.nightDimmed ? '0.02' : '0.03');
 
-    // Harmonize existing `--takt-*` tokens across the entire app automatically
-    root.style.setProperty('--takt-bg', tokens.bgBase);
-    root.style.setProperty('--takt-bg-grad', tokens.bgBase);
-    root.style.setProperty('--takt-surface', tokens.surfaceCard);
-    root.style.setProperty('--takt-surface-elevated', tokens.bgElevated);
-    root.style.setProperty('--takt-border', tokens.borderSubtle);
-    root.style.setProperty('--takt-accent', tokens.accentPrimary);
-    root.style.setProperty('--takt-accent-fg', tokens.textOnAccent);
-    root.style.setProperty('--takt-accent-glow', tokens.glow);
-    const rgb = parseHexRgb(tokens.accentPrimary);
-    if (rgb) {
-      root.style.setProperty('--takt-accent-rgb', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
-    }
-
-    void syncNativeStatusBarTheme(tokens.bgBase, tokens.statusBarStyle);
+    void syncNativeStatusBarTheme(DEFAULT_KLYX_THEME_TOKENS.bgBase, 'DARK');
   }
 
   return tokens;

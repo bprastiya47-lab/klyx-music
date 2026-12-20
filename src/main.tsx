@@ -18,7 +18,22 @@ const isStandaloneMiniWidget =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('mode') === 'mini-widget';
 
-if (isNativeCapacitor || isElectronDesktop) {
+if (import.meta.env.DEV) {
+  // Always unregister any stale Service Worker & clear Cache Storage in dev
+  // so HMR and `:root` CSS edits take effect immediately without stale PWA bundles.
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+  }
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    window.caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+      .catch(() => {});
+  }
+} else if (isNativeCapacitor || isElectronDesktop) {
   // CRITICAL APK FIX: Never run a PWA Service Worker inside Capacitor/Electron native shells.
   // Proactively unregister any stale SW & purge Workbox caches from older APK installs so updates never black-screen.
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {

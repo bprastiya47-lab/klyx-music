@@ -232,9 +232,9 @@ describe('ReFourX v13 — Now Playing z-index layering & Liquid Glass', () => {
       const topBarSrc = readWorkspaceFile('src/components/FloatingTopBar.tsx');
       expect(topBarSrc).toContain('px-3 pt-safe');
       expect(topBarSrc).toContain('gap-1.5 min-w-0 overflow-x-clip');
-      expect(topBarSrc).toContain('w-8 h-8 shrink-0');
-      expect(topBarSrc).toContain('max-w-[116px] sm:max-w-[148px] shrink');
-      expect(topBarSrc).toContain('hidden min-[380px]:inline');
+      expect(topBarSrc).toContain('w-9 h-9 shrink-0 rounded-full');
+      expect(topBarSrc).toContain('ReFourX Listen — Deteksi Lagu dengan Mikrofon');
+      expect(topBarSrc).toContain('Buka Profil & Akun');
 
       const offlineSrc = readWorkspaceFile('src/components/OfflineDeckView.tsx');
       expect(offlineSrc).toContain('space-y-6 pb-44 md:pb-24');

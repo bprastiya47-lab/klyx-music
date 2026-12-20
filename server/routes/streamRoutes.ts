@@ -191,27 +191,44 @@ export function registerStreamRoutes(app: Express, ctx: ServerRouteContext): voi
         : payload;
     };
 
-    const cacheKey = `fullstream_v3:${quality}:${videoId || `${title}:${artist}`.toLowerCase()}`;
-    const cached = getCache<unknown>(cacheKey);
-    if (cached) {
-      res.json(cached);
+    type UnsignedFullStreamCacheEntry = {
+      mode: string;
+      streamUrl: string;
+      duration?: number;
+      providerLabel: string;
+      vid: string;
+    };
+
+    // Cache ONLY unsigned resolved stream metadata — NEVER cache caller-specific signedProxyUrl (`sid`)
+    const cacheKey = `fullstream_v4_unsigned:${quality}:${videoId || `${title}:${artist}`.toLowerCase()}`;
+    const cachedUnsigned = getCache<UnsignedFullStreamCacheEntry>(cacheKey);
+    if (cachedUnsigned) {
+      res.json(
+        attachSignedProxy(
+          {
+            mode: cachedUnsigned.mode,
+            streamUrl: cachedUnsigned.streamUrl,
+            duration: cachedUnsigned.duration,
+            providerLabel: cachedUnsigned.providerLabel,
+          },
+          cachedUnsigned.vid
+        )
+      );
       return;
     }
 
     if (videoId) {
       const direct = await resolveDirectAudioForVideo(videoId, quality);
       if (direct) {
-        const result = attachSignedProxy(
-          {
-            mode: 'direct-audio',
-            streamUrl: direct.streamUrl,
-            duration: direct.duration,
-            providerLabel: direct.providerLabel,
-          },
-          videoId
-        );
-        setCache(cacheKey, result, 15 * 60 * 1000, 15 * 60 * 1000);
-        res.json(result);
+        const unsignedEntry: UnsignedFullStreamCacheEntry = {
+          mode: 'direct-audio',
+          streamUrl: direct.streamUrl,
+          duration: direct.duration,
+          providerLabel: direct.providerLabel,
+          vid: videoId,
+        };
+        setCache(cacheKey, unsignedEntry, 15 * 60 * 1000, 15 * 60 * 1000);
+        res.json(attachSignedProxy(unsignedEntry, videoId));
         return;
       }
     }
@@ -227,17 +244,15 @@ export function registerStreamRoutes(app: Express, ctx: ServerRouteContext): voi
         return cand && norm && (cand.includes(norm.slice(0, 10)) || norm.includes(cand.slice(0, 10)));
       });
       if (exactAudius?.streamUrl) {
-        const result = attachSignedProxy(
-          {
-            mode: 'direct-audio',
-            streamUrl: exactAudius.streamUrl,
-            duration: exactAudius.duration,
-            providerLabel: 'Audius Full MP3',
-          },
-          exactAudius.id
-        );
-        setCache(cacheKey, result, 20 * 60 * 1000, 20 * 60 * 1000);
-        res.json(result);
+        const unsignedEntry: UnsignedFullStreamCacheEntry = {
+          mode: 'direct-audio',
+          streamUrl: exactAudius.streamUrl,
+          duration: exactAudius.duration,
+          providerLabel: 'Audius Full MP3',
+          vid: exactAudius.id,
+        };
+        setCache(cacheKey, unsignedEntry, 20 * 60 * 1000, 20 * 60 * 1000);
+        res.json(attachSignedProxy(unsignedEntry, exactAudius.id));
         return;
       }
 
@@ -246,17 +261,15 @@ export function registerStreamRoutes(app: Express, ctx: ServerRouteContext): voi
         return cand && norm && (cand.includes(norm.slice(0, 10)) || norm.includes(cand.slice(0, 10)));
       });
       if (exactJamendo?.streamUrl) {
-        const result = attachSignedProxy(
-          {
-            mode: 'direct-audio',
-            streamUrl: exactJamendo.streamUrl,
-            duration: exactJamendo.duration,
-            providerLabel: 'Jamendo Full MP3',
-          },
-          exactJamendo.id
-        );
-        setCache(cacheKey, result, 20 * 60 * 1000, 20 * 60 * 1000);
-        res.json(result);
+        const unsignedEntry: UnsignedFullStreamCacheEntry = {
+          mode: 'direct-audio',
+          streamUrl: exactJamendo.streamUrl,
+          duration: exactJamendo.duration,
+          providerLabel: 'Jamendo Full MP3',
+          vid: exactJamendo.id,
+        };
+        setCache(cacheKey, unsignedEntry, 20 * 60 * 1000, 20 * 60 * 1000);
+        res.json(attachSignedProxy(unsignedEntry, exactJamendo.id));
         return;
       }
     }

@@ -23,6 +23,7 @@ export interface SpeedDialAndRadioTunerProps {
   onSelectSmartFilter: (filterId: string) => void;
   onPlayTrack: (track: Track, contextList?: Track[]) => void;
   onTogglePlayPause: () => void;
+  hideSmartFilterBar?: boolean;
 }
 
 export const SpeedDialAndRadioTuner: React.FC<SpeedDialAndRadioTunerProps> = ({
@@ -35,6 +36,7 @@ export const SpeedDialAndRadioTuner: React.FC<SpeedDialAndRadioTunerProps> = ({
   onSelectSmartFilter,
   onPlayTrack,
   onTogglePlayPause,
+  hideSmartFilterBar = false,
 }) => {
   const [tunerOpen, setTunerOpen] = useState(false);
   const [familiarityRatio, setFamiliarityRatio] = useState(60);
@@ -80,34 +82,35 @@ export const SpeedDialAndRadioTuner: React.FC<SpeedDialAndRadioTunerProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* SMART FILTERS QUICK CHIP BAR */}
+      {/* SMART FILTERS QUICK CHIP BAR (hidden on HomeView to prevent duplicate mood pills) */}
       <div
-        role="tablist"
-        aria-label="Smart Filters Beranda"
+        role={hideSmartFilterBar ? undefined : 'tablist'}
+        aria-label={hideSmartFilterBar ? undefined : 'Smart Filters Beranda'}
         className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
       >
-        {HOME_SMART_FILTERS.map((chip) => {
-          const active = activeSmartFilter === chip.id;
-          return (
-            <button
-              key={chip.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                triggerHaptic(6);
-                onSelectSmartFilter(chip.id);
-              }}
-              className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
-                active
-                  ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent font-bold'
-                  : 'bg-[#121713] text-[#8E9690] border-white/[0.08] hover:bg-[#171D19] hover:text-[#F4F7F4]'
-              }`}
-            >
-              {chip.label}
-            </button>
-          );
-        })}
+        {!hideSmartFilterBar &&
+          HOME_SMART_FILTERS.map((chip) => {
+            const active = activeSmartFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  triggerHaptic(6);
+                  onSelectSmartFilter(chip.id);
+                }}
+                className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
+                  active
+                    ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent font-bold'
+                    : 'bg-[#121713] text-[#8E9690] border-white/[0.08] hover:bg-[#171D19] hover:text-[#F4F7F4]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
 
         <button
           type="button"
@@ -116,7 +119,9 @@ export const SpeedDialAndRadioTuner: React.FC<SpeedDialAndRadioTunerProps> = ({
             setTunerOpen((prev) => !prev);
           }}
           aria-expanded={tunerOpen}
-          className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ml-auto ${
+          className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
+            hideSmartFilterBar ? '' : 'ml-auto'
+          } ${
             tunerOpen
               ? 'bg-[#C4F135]/12 text-[#C4F135] border-[#C4F135]/45'
               : 'bg-[#121713] text-[#F4F7F4] border-white/[0.08] hover:border-[#C4F135]/40 hover:bg-[#171D19]'

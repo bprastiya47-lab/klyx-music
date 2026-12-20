@@ -135,7 +135,7 @@ describe('ReFourX v13.2 Super Polish, Performance & Ecosystem Update', () => {
 
     it('keeps package.json >= 13.2.0, syncs dynamic BASE_VER in build-installers.yml, and refreshes WHATS_NEW_V13_HIGHLIGHTS', () => {
       const pkg = JSON.parse(readRepoFile('package.json')) as { version: string };
-      expect(pkg.version).toMatch(/^13\.(?:[2-9]|[1-9]\d+)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:13\.(?:[2-9]|[1-9]\d+)|(?:1[4-9]|[2-9]\d)\.\d+)\.\d+$/);
 
       const ci = readRepoFile('.github/workflows/build-installers.yml');
       expect(ci).toContain('BASE_VER=$(node -p "require(\'./package.json\').version")');

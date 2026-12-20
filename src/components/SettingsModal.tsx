@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BatteryCharging,
@@ -6,6 +6,7 @@ import {
   Info,
   Palette,
   Sliders,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -158,6 +159,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const authState = useAuthState();
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>('audio');
+  const tabBtnRefs = useRef<Partial<Record<SettingsTabId, HTMLButtonElement | null>>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    const btn = tabBtnRefs.current[activeSettingsTab];
+    if (btn && typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [open, activeSettingsTab]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagItems, setDiagItems] = useState<SourceDiagnosticItem[]>([]);
@@ -166,6 +176,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [authDiagCopied, setAuthDiagCopied] = useState(false);
   const [ignoringBatteryOpt, setIgnoringBatteryOpt] = useState<boolean>(true);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backupPromptOpen, setBackupPromptOpen] = useState(false);
+  const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [backupPassError, setBackupPassError] = useState<string | null>(null);
   const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [storageEstimate, setStorageEstimate] = useState<StorageUsageEstimate | null>(null);
@@ -278,6 +291,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleQuickEncryptedBackup = async () => {
+    setBackupPassphrase('');
+    setBackupPassError(null);
+    setBackupPromptOpen(true);
+  };
+
+  const handleConfirmEncryptedBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPass = backupPassphrase.trim();
+    if (cleanPass.length < 10) {
+      setBackupPassError('Gunakan kata sandi pribadi minimal 10 karakter agar cadangan aman.');
+      return;
+    }
     try {
       await checkAndRequestPersistentStorage();
       const merged = mergeCloudSnapshots(
@@ -291,18 +316,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           playlists: merged.playlists as unknown as Record<string, unknown>[],
           wrappedEvents: loadWrappedEvents() as unknown as Record<string, unknown>[],
         },
-        'takt-local-backup-pass'
+        cleanPass
       );
       const blob = new Blob([JSON.stringify(enc, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.download = `klyx-cadangan-${Date.now()}.takt.json`;
+      a.download = `refourx-cadangan-${Date.now()}.takt.json`;
       a.href = url;
       a.click();
       URL.revokeObjectURL(url);
-      setBackupStatus('Cadangan terenkripsi berhasil diunduh.');
+      setBackupPassphrase('');
+      setBackupPassError(null);
+      setBackupPromptOpen(false);
+      setBackupStatus('Cadangan terenkripsi dengan sandi pribadimu berhasil diunduh.');
     } catch {
-      setBackupStatus('Gagal membuat cadangan.');
+      setBackupPassError('Gagal membuat cadangan terenkripsi.');
     }
   };
 
@@ -312,8 +340,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const prev = loadKidsModeConfig();
     writeSafeStorage('takt_kids_mode_v1', JSON.stringify({ ...prev, enabled: next }));
   };
-
-  const activeTabMeta = SETTINGS_TABS.find((t) => t.id === activeSettingsTab) ?? SETTINGS_TABS[0];
 
   return (
     <AnimatePresence>
@@ -329,77 +355,82 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           aria-modal="true"
           aria-label="Pengaturan Aplikasi & Audio ReFourX"
         >
-          {/* Sticky Header */}
+          {/* Sticky Header — Full-Width Edge-to-Edge Canvas */}
           <header
-            className="shrink-0 px-5 pb-0 border-b border-white/[0.08] bg-[#0F1410]/95 backdrop-blur-xl space-y-3"
+            className="shrink-0 border-b border-white/[0.08] bg-[#0B0F0C]/95 backdrop-blur-xl"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Tutup Pengaturan"
-                  className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-                <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
-                  {t('settings.title')}
-                </h2>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {onOpenProfile && (
+            <div className="w-full px-4 sm:px-6 lg:px-8 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenProfile();
-                    }}
-                    className="h-9 px-3.5 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
+                    onClick={onClose}
+                    aria-label="Tutup Pengaturan"
+                    className="w-9 h-9 rounded-full hover:bg-white/[0.08] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
                   >
-                    Profil &amp; Akun
+                    <X className="w-5 h-5" />
                   </button>
-                )}
-                <PWAInstallButton />
+                  <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
+                    {t('settings.title')}
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {onOpenProfile && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenProfile();
+                      }}
+                      className="h-9 px-4 rounded-full bg-[#121713] border border-white/[0.12] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+                    >
+                      <User className="w-3.5 h-3.5 text-[#A1A8A3]" />
+                      <span>Profil &amp; Akun</span>
+                    </button>
+                  )}
+                  <PWAInstallButton />
+                </div>
               </div>
+
+              {/* 5-Tab Strip with Precision 2px #C4F135 Bottom Underline */}
+              <nav
+                aria-label="Kategori Pengaturan"
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar"
+              >
+                {SETTINGS_TABS.map((tab) => {
+                  const isSelected = activeSettingsTab === tab.id;
+                  const TabIcon = tab.Icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        tabBtnRefs.current[tab.id] = el;
+                      }}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        setActiveSettingsTab(tab.id);
+                      }}
+                      className={`relative min-h-[44px] px-3.5 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer border-b-2 ${
+                        isSelected
+                          ? 'border-[#C4F135] text-[#F4F7F4]'
+                          : 'border-transparent text-[#8E9690] hover:text-[#F4F7F4]'
+                      }`}
+                    >
+                      <TabIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#C4F135]' : ''}`} />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
-
-            {/* 5-Tab Strip with Precision 2px #C4F135 Bottom Underline */}
-            <nav
-              aria-label="Kategori Pengaturan"
-              className="flex items-center gap-1 overflow-x-auto no-scrollbar"
-            >
-              {SETTINGS_TABS.map((tab) => {
-                const isSelected = activeSettingsTab === tab.id;
-                const TabIcon = tab.Icon;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(5);
-                      setActiveSettingsTab(tab.id);
-                    }}
-                    className={`relative min-h-[44px] px-3.5 text-xs font-bold whitespace-nowrap inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer border-b-2 ${
-                      isSelected
-                        ? 'border-[#C4F135] text-[#F4F7F4]'
-                        : 'border-transparent text-[#8E9690] hover:text-[#F4F7F4]'
-                    }`}
-                  >
-                    <TabIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#C4F135]' : ''}`} />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
           </header>
 
-          {/* Main Scrollable Active Category */}
-          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-5 pb-20">
-            <div className="max-w-2xl mx-auto space-y-6">
-              <p className="px-1 font-mono text-[11px] text-[#8E9690]">{activeTabMeta.summary}</p>
+          {/* Main Scrollable Active Category — Full-Width Edge-to-Edge */}
+          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 py-6 pb-20">
+            <div className="w-full space-y-6">
 
               {activeSettingsTab === 'audio' && (
                 <AudioDspTab
@@ -506,6 +537,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* Secure User-Passphrase Dialog for Encrypted Local Backup (Zero Hardcoded Secret) */}
+          {backupPromptOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sandi Enkripsi Cadangan Pustaka"
+              className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+              onClick={() => {
+                setBackupPromptOpen(false);
+                setBackupPassphrase('');
+                setBackupPassError(null);
+              }}
+            >
+              <form
+                onSubmit={(e) => void handleConfirmEncryptedBackup(e)}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-[#121613] border border-white/[0.12] p-5 space-y-4 shadow-2xl"
+              >
+                <div className="space-y-1">
+                  <h3 className="font-display text-base font-bold text-[#F4F7F4]">
+                    Buat Sandi Cadangan Terenkripsi
+                  </h3>
+                  <p className="text-xs text-[#8E9690] leading-relaxed">
+                    Cadangan dienkripsi AES-256-GCM (PBKDF2 310.000 iterasi) menggunakan sandi pribadimu sendiri. Simpan sandi ini baik-baik untuk memulihkan cadangan.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="rfx-backup-passphrase" className="text-xs font-semibold text-[#C8D0CA] block">
+                    Kata Sandi Pribadi (min. 10 karakter)
+                  </label>
+                  <input
+                    id="rfx-backup-passphrase"
+                    type="password"
+                    autoFocus
+                    autoComplete="new-password"
+                    value={backupPassphrase}
+                    onChange={(e) => {
+                      setBackupPassphrase(e.target.value);
+                      if (backupPassError) setBackupPassError(null);
+                    }}
+                    placeholder="Masukkan sandi kuat minimal 10 karakter..."
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#0B0F0C] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+                  />
+                  {backupPassError && (
+                    <p className="text-[11px] font-medium text-[#F59E0B]">{backupPassError}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBackupPromptOpen(false);
+                      setBackupPassphrase('');
+                      setBackupPassError(null);
+                    }}
+                    className="h-9 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-[#C8D0CA] cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
+                  >
+                    Enkripsi &amp; Unduh
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

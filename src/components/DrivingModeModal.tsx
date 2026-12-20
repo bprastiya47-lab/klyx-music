@@ -123,30 +123,30 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Mode Berkendara ReFourX"
-      className="fixed inset-0 z-[95] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col justify-between p-6 sm:p-10 select-none"
+      className="fixed inset-0 z-[95] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col justify-between p-4 sm:p-10 select-none overflow-x-hidden"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#121713] border border-white/[0.08]">
-          <span className="w-2 h-2 rounded-full bg-[#C4F135]" />
-          <Car className="w-5 h-5 text-[#C4F135]" />
-          <span className="font-mono text-xs font-bold tracking-[0.14em] uppercase text-[#F4F7F4]">
-            MODE BERKENDARA
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-[#121713] border border-white/[0.08] min-w-0 shrink">
+          <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" />
+          <Car className="w-4 h-4 sm:w-5 sm:h-5 text-[#C4F135] shrink-0" />
+          <span className="font-mono text-[10.5px] sm:text-xs font-bold tracking-[0.12em] uppercase text-[#F4F7F4] truncate">
+            BERKENDARA
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {onToggleHandsFreeX && (
             <button
               type="button"
               onClick={onToggleHandsFreeX}
               aria-pressed={handsFreeXEnabled}
               aria-label={handsFreeXEnabled ? 'Matikan siaga Halo Leo' : 'Aktifkan siaga Halo Leo'}
-              className={`h-14 sm:h-16 px-4 rounded-full font-semibold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
+              className={`h-11 sm:h-16 px-3 sm:px-4 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 handsFreeXEnabled
                   ? 'bg-[#C4F135]/15 text-[#C4F135] border-[#C4F135]/50'
                   : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#8E9690]'
               }`}
             >
-              <span className="font-display font-extrabold">Leo</span>
+              <span className="font-display text-xs sm:text-base font-extrabold">Leo</span>
               <span className="hidden md:inline text-sm">
                 {handsFreeXEnabled ? 'Siaga Aktif' : 'Siaga Halo Leo'}
               </span>
@@ -161,13 +161,13 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
                 ? 'Asisten Suara Leo aktif'
                 : 'Aktifkan perintah suara Asisten Leo'
             }
-            className={`h-14 sm:h-16 px-5 rounded-full font-extrabold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
+            className={`h-11 sm:h-16 px-3 sm:px-5 rounded-full font-extrabold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
               effectiveVoiceActive
                 ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
                 : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#F4F7F4]'
             }`}
           >
-            {effectiveVoiceActive ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
+            {effectiveVoiceActive ? <Mic className="w-5 h-5 sm:w-6 sm:h-6" /> : <MicOff className="w-5 h-5 sm:w-6 sm:h-6" />}
             <span className="hidden sm:inline">
               {onTriggerVoiceX
                 ? voiceXActive
@@ -182,10 +182,10 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Keluar dari Mode Berkendara"
-            className="h-14 sm:h-16 px-5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] font-semibold inline-flex items-center gap-2 cursor-pointer"
+            className="h-11 sm:h-16 px-3 sm:px-5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <X className="w-6 h-6" />
-            <span>Tutup</span>
+            <X className="w-5 h-5 sm:w-6 sm:h-6" />
+            <span className="hidden sm:inline">Tutup</span>
           </button>
         </div>
       </div>
@@ -196,7 +196,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
         </div>
       )}
 
-      <div className="my-auto rounded-3xl bg-[#121713] border border-white/[0.08] p-6 sm:p-10 text-center space-y-4 max-w-2xl mx-auto w-full">
+      <div className="my-auto rounded-3xl bg-[#121713] border border-white/[0.08] p-6 sm:p-10 text-center space-y-4 w-full">
         <h2 className="font-display text-3xl sm:text-5xl font-bold leading-tight line-clamp-2 text-[#F4F7F4]">
           {track?.title || 'Belum ada lagu diputar'}
         </h2>

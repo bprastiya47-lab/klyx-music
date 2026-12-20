@@ -41,6 +41,7 @@ interface KlyxBlendAndConnectPanelProps {
   onRemotePlaybackAction?: (action: KlyxConnectRemoteCommand['action']) => void;
   showBlend?: boolean;
   showConnect?: boolean;
+  compactRail?: boolean;
 }
 
 /**
@@ -59,6 +60,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
   onRemotePlaybackAction,
   showBlend = true,
   showConnect = true,
+  compactRail = false,
 }) => {
   const [qrSession, setQrSession] = useState<QrLoginSession>(() => createQrLoginSession());
   const [secondsLeft, setSecondsLeft] = useState(180);
@@ -66,6 +68,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
   const [connectStatus, setConnectStatus] = useState<string | null>(null);
   const [devices, setDevices] = useState<ConnectedDeviceEntry[]>(() => loadConnectedDevices());
   const [lastRemoteCmd, setLastRemoteCmd] = useState<string | null>(null);
+  const [qrExpanded, setQrExpanded] = useState(false);
   const bridgeRef = useRef<KlyxConnectBridge | null>(null);
 
   // KLYX Blend computation
@@ -153,59 +156,88 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
 
   return (
     <div className="space-y-6">
-      {/* KLYX BLEND — EDITORIAL TASTE MATCH */}
+      {/* KLYX BLEND — EDITORIAL TASTE MATCH WITH CIRCULAR VINYL RING */}
       {showBlend && (
         <section
           aria-label="ReFourX Blend"
-          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4"
+          className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-4">
-            <div className="space-y-1 min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4F135]">
-                ReFourX BLEND · TASTE MATCH
-              </p>
-              <h3 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4] truncate">
-                {blend.blendTitle}
-              </h3>
-              <p className="text-xs text-[#8E9690]">{blend.blendSubtitle}</p>
-            </div>
+          <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#8E9690]">
+            REFOURX BLEND · TASTE MATCH
+          </p>
 
-            <div className="text-right shrink-0">
-              <p className="font-display text-4xl font-black tracking-tighter tabular-nums text-[#C4F135] leading-none">
+          <div
+            className={`rounded-2xl bg-[#151A16] border border-white/[0.06] p-4 flex items-center justify-between gap-4 ${
+              compactRail ? '' : 'sm:p-5'
+            }`}
+          >
+            <div className="space-y-1 min-w-0">
+              <p className="font-display text-4xl sm:text-[42px] font-black tracking-tighter tabular-nums text-[#C4F135] leading-none">
                 {blend.tasteMatchPct}%
               </p>
-              <p className="font-mono text-[10px] uppercase tracking-wider text-[#8E9690] mt-1">
-                {blend.compatibilityLabel}
+              <p className="font-mono text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#C4F135]">
+                MATCH
               </p>
+              <p className="text-xs text-[#A1A8A3] leading-snug pt-1">
+                Cocok dengan Musik Favoritmu · {blend.blendTitle}
+              </p>
+            </div>
+
+            {/* Circular Lime Waveform + Vinyl Ring Meter */}
+            <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="42"
+                  fill="#0B0F0C"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="42"
+                  fill="none"
+                  stroke="#C4F135"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${Math.round((Math.min(100, Math.max(12, blend.tasteMatchPct)) / 100) * 264)} 264`}
+                />
+              </svg>
+              <svg
+                viewBox="0 0 80 32"
+                className="pointer-events-none absolute w-16 h-8 opacity-85"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2,18 Q12,6 22,18 T42,16 T62,18 T78,12"
+                  fill="none"
+                  stroke="#C4F135"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="relative z-10 w-9 h-9 rounded-full bg-[#1C221E] border border-white/15 flex items-center justify-center shadow-lg">
+                <div className="w-2.5 h-2.5 rounded-full bg-[#0B0F0C] border border-[#C4F135]/70" />
+              </div>
             </div>
           </div>
 
-          <div className="h-1.5 w-full rounded-full bg-[#0B0F0C] overflow-hidden border border-white/[0.06]">
-            <div
-              className="h-full rounded-full bg-[#C4F135]"
-              style={{ width: `${Math.min(100, Math.max(8, blend.tasteMatchPct))}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-white/70 space-y-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="text-[11px] text-[#8E9690] space-y-0.5 min-w-0">
               {blend.sharedArtists.length > 0 && (
-                <p>
-                  <span className="text-white/45 font-mono uppercase text-[10px] mr-2">
-                    Artis Selaras
+                <p className="truncate">
+                  <span className="font-mono uppercase text-[9.5px] text-white/45 mr-1.5">
+                    Selaras
                   </span>
                   <span className="text-[#F4F7F4] font-semibold">
-                    {blend.sharedArtists.slice(0, 3).join(' · ')}
+                    {blend.sharedArtists.slice(0, 2).join(' · ')}
                   </span>
                 </p>
               )}
               {blend.sharedGenres.length > 0 && (
-                <p>
-                  <span className="text-white/45 font-mono uppercase text-[10px] mr-2">
-                    Warna Suara
-                  </span>
-                  <span className="text-white/80">{blend.sharedGenres.join(' · ')}</span>
-                </p>
+                <p className="truncate text-[#8E9690]">{blend.sharedGenres.slice(0, 3).join(' · ')}</p>
               )}
             </div>
 
@@ -216,46 +248,63 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   triggerHaptic(8);
                   onPlayTrack(blend.tracks[0]);
                 }}
-                className="min-h-[44px] px-5 rounded-full bg-[#C4F135] hover:bg-[#D2FA52] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D2FA52] text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Putar Blend ({blend.tracks.length} Lagu)</span>
+                <span>Putar Blend ({blend.tracks.length})</span>
               </button>
             )}
           </div>
         </section>
       )}
 
-      {/* KLYX CONNECT QR INSTANT LOGIN & CROSS-DEVICE REMOTE CONTROL */}
+      {/* KLYX CONNECT QR INSTANT LOGIN & CROSS-DEVICE REMOTE CONTROL (Compact collapsible row by default) */}
       {showConnect && (
         <section
           aria-label="ReFourX Connect QR & Remote"
-          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-5"
+          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 sm:p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
-            <div className="space-y-0.5">
+          <div className={`flex flex-wrap items-center justify-between gap-3 ${qrExpanded ? 'border-b border-white/10 pb-3.5' : ''}`}>
+            <div className="space-y-0.5 min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4F135] inline-flex items-center gap-1.5">
                 <QrCode className="w-3.5 h-3.5" />
                 <span>ReFourX CONNECT · QR LOGIN &amp; REMOTE</span>
               </p>
-              <h3 className="font-display text-lg font-bold text-[#F4F7F4]">
+              <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
                 Masuk Instan Desktop &amp; Kendali Lintas Perangkat
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                setQrSession(createQrLoginSession());
-                setConnectStatus(null);
-              }}
-              className="min-h-[40px] px-3.5 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>QR Baru ({formatTimer(secondsLeft)})</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {qrExpanded && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setQrSession(createQrLoginSession());
+                    setConnectStatus(null);
+                  }}
+                  className="min-h-[36px] px-3 rounded-full border border-white/15 hover:bg-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>QR Baru ({formatTimer(secondsLeft)})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setQrExpanded((v) => !v);
+                }}
+                aria-expanded={qrExpanded}
+                className="min-h-[36px] px-3.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer"
+              >
+                {qrExpanded ? 'Tutup QR' : 'Tampilkan QR'}
+              </button>
+            </div>
           </div>
 
+          {qrExpanded && (
+            <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-[156px_1fr] gap-5 items-center">
             {/* On-device 21x21 Vector QR Matrix */}
             <div className="mx-auto sm:mx-0 p-2.5 rounded-2xl bg-[#F4F7F4] w-[148px] h-[148px] flex items-center justify-center">
@@ -397,6 +446,8 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
               </div>
             ))}
           </div>
+          </div>
+          )}
         </section>
       )}
     </div>

@@ -21,14 +21,12 @@ function hashSeed(str: string): number {
 }
 
 const COVER_PALETTES: readonly [string, string, string][] = [
-  ['#1E1B4B', '#312E81', '#6366F1'], // Deep Indigo
-  ['#3B0764', '#581C87', '#A855F7'], // Royal Violet
-  ['#4C0519', '#881337', '#F43F5E'], // Crimson Rose
-  ['#172554', '#1E3A8A', '#3B82F6'], // Midnight Cobalt
-  ['#042F2E', '#115E59', '#14B8A6'], // Deep Teal
-  ['#451A03', '#78350F', '#F59E0B'], // Warm Amber
-  ['#18181B', '#27272A', '#71717A'], // Obsidian Slate
-  ['#064E3B', '#065F46', '#10B981'], // Forest Emerald
+  ['#0B0F0C', '#121713', '#C4F135'], // Obsidian Lime
+  ['#0B0F0C', '#141A16', '#8E9690'], // Matte Titanium
+  ['#0F1410', '#171D19', '#C4F135'], // Deep Graphite Lime
+  ['#0B0F0C', '#151B17', '#C8D0CA'], // Editorial Ash
+  ['#0E130F', '#181F1A', '#A3C82C'], // Brushed Industrial
+  ['#0B0F0C', '#161C18', '#636C66'], // Carbon Matte
 ];
 
 function extractInitials(label?: string, artist?: string): string {
@@ -83,8 +81,8 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
       <div
         className={`relative z-10 rounded-full flex items-center justify-center backdrop-blur-sm border ${
           isActive
-            ? 'bg-white/20 border-white/40 text-white'
-            : 'bg-black/25 border-white/15 text-white/85'
+            ? 'bg-[#C4F135]/20 border-[#C4F135]/60 text-[#C4F135]'
+            : 'bg-[#0B0F0C]/75 border-white/12 text-[#F4F7F4]'
         } ${
           size === 'lg'
             ? 'w-16 h-16'

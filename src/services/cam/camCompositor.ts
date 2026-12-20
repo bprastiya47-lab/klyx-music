@@ -310,7 +310,7 @@ export const CAM_COLOR_PRESETS: readonly CamColorPreset[] = [
   },
   {
     id: 'emerald-glow',
-    label: 'KLYX Lime',
+    label: 'ReFourX Lime',
     category: 'signature',
     tint: 'rgba(184, 242, 29, 0.08)',
     vignetteAlpha: 0.28,

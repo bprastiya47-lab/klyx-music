@@ -44,8 +44,12 @@ export function registerStorageRoutes(app: Express, ctx: ServerRouteContext): vo
 
     const auth = validateBearerJwt(req.headers.authorization);
     if (!auth.valid || !auth.userId) {
-      res.status(401).json({
-        error: 'Autentikasi diperlukan untuk membuat tautan unggah R2.',
+      const status = auth.reason === 'JWT_SECRET_NOT_CONFIGURED' ? 503 : 401;
+      res.status(status).json({
+        error:
+          status === 503
+            ? 'Verifikasi autentikasi server belum dikonfigurasi (SUPABASE_JWT_SECRET).'
+            : 'Autentikasi diperlukan untuk membuat tautan unggah R2.',
         code: auth.reason || 'UNAUTHORIZED',
       });
       return;
@@ -88,8 +92,12 @@ export function registerStorageRoutes(app: Express, ctx: ServerRouteContext): vo
 
     const auth = validateBearerJwt(req.headers.authorization);
     if (!auth.valid || !auth.userId) {
-      res.status(401).json({
-        error: 'Autentikasi diperlukan untuk membaca objek R2.',
+      const status = auth.reason === 'JWT_SECRET_NOT_CONFIGURED' ? 503 : 401;
+      res.status(status).json({
+        error:
+          status === 503
+            ? 'Verifikasi autentikasi server belum dikonfigurasi (SUPABASE_JWT_SECRET).'
+            : 'Autentikasi diperlukan untuk membaca objek R2.',
         code: auth.reason || 'UNAUTHORIZED',
       });
       return;

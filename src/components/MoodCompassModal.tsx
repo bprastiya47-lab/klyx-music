@@ -134,11 +134,11 @@ export const MoodCompassModal: React.FC<MoodCompassModalProps> = ({
       aria-modal="true"
       aria-label="ReFourX Mood Compass"
       onClick={onClose}
-      className="fixed inset-0 z-[92] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[92] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 lg:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0F1410] border border-white/[0.08] p-5 sm:p-6 space-y-5 shadow-2xl"
+        className="w-full max-w-none max-h-[94vh] overflow-y-auto rounded-3xl bg-[#0F1410] border border-white/[0.08] p-5 sm:p-6 lg:p-8 space-y-5 shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3">

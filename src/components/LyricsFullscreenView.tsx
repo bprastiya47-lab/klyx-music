@@ -10,7 +10,10 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Repeat,
+  Repeat1,
   Search,
+  Shuffle,
   SkipBack,
   SkipForward,
   Sparkles,
@@ -448,7 +451,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Lirik layar penuh: ${displayTitle}`}
-      className="fixed inset-0 z-[65] flex flex-col overflow-hidden bg-[#050706] text-white"
+      className="fixed inset-0 z-[65] flex flex-col overflow-hidden bg-[#0B0F0C] text-white"
     >
       {/* 1. Adaptive Atmospheric Backdrop + Film Grain (pauses on batterySaver / reduced motion / AMOLED) */}
       <AdaptiveAmbientBackdrop
@@ -469,7 +472,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             <div
               className={`shrink-0 overflow-hidden transition-all duration-300 ${
                 coverMode === 'vinyl'
-                  ? `w-12 h-12 rounded-full p-1.5 bg-[repeating-radial-gradient(circle_at_center,#1b211d_0px,#1b211d_2px,#090909_3px,#090909_5px)] border border-white/15 ${
+                  ? `w-12 h-12 rounded-full p-1.5 bg-[repeating-radial-gradient(circle_at_center,#171D19_0px,#171D19_2px,#0B0F0C_3px,#0B0F0C_5px)] border border-white/15 ${
                       player.isPlaying && !batterySaver ? 'animate-[spin_14s_linear_infinite]' : ''
                     }`
                   : coverMode === 'edge'
@@ -650,7 +653,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               type="button"
               disabled={selectedCardIndices.size === 0}
               onClick={handleConfirmCardSelection}
-              className="h-8 px-3.5 rounded-xl bg-[#C4F135] text-[#080B09] text-xs font-bold disabled:opacity-40 cursor-pointer"
+              className="h-8 px-3.5 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold disabled:opacity-40 cursor-pointer"
             >
               Buat Kartu
             </button>
@@ -658,47 +661,17 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         </div>
       )}
 
-      {/* 4. Borderless Editorial Lyrics Canvas */}
-      {player.lyricsLoading ? (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
-          <Sparkles className="w-7 h-7 text-[#C4F135] animate-pulse" />
-          <p className="text-sm text-white/75">Mencari lirik sinkron untuk {displayTitle}…</p>
-        </div>
-      ) : karaokeLines.length === 0 ? (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center max-w-md mx-auto">
-          <p className="font-display text-xl font-bold text-white/90">
-            {player.lyrics?.instrumental
-              ? 'Trek Instrumental'
-              : 'Lirik belum ditemukan untuk lagu ini'}
-          </p>
-          <p className="text-xs text-white/60 leading-relaxed">
-            {player.lyrics?.instrumental
-              ? 'Nikmati komposisi instrumental ini, atau buka Studio Lirik untuk menambahkan catatan sendiri.'
-              : 'Cari versi lirik secara manual atau tempel lirik di Studio Lirik (mendukung Tap-to-Sync & transkripsi lokal).'}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setVersionSheetOpen(true)}
-              className="h-9 px-4 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Cari Manual</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioEditorOpen(true)}
-              className="h-9 px-4 rounded-xl bg-[#C4F135] text-[#080B09] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Buka Studio Lirik</span>
-            </button>
-          </div>
-        </div>
-      ) : (
+      {/* 4. Borderless Editorial Lyrics Canvas — Always 2-Column Split on Desktop (lg+) */}
+      {(() => {
+        const srHz = player.getAnalyserNode?.()?.context?.sampleRate;
+        const srLabel =
+          typeof srHz === 'number' && Number.isFinite(srHz) && srHz > 0
+            ? `${(srHz / 1000).toFixed(srHz % 1000 === 0 ? 0 : 1)}kHz`
+            : '48kHz';
+        return (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12">
           {/* Desktop Left Column: Dark Editorial Cover, Real Audio Telemetry & #C4F135 Transport */}
-          <aside className="hidden lg:flex lg:col-span-5 flex-col items-center justify-center px-10 py-8 border-r border-white/[0.08] bg-[#0B0F0C]/70 backdrop-blur-md">
+          <aside className="hidden lg:flex lg:col-span-5 flex-col items-center justify-center px-10 py-8 border-r border-white/[0.08] bg-[#0B0F0C]/65 backdrop-blur-md">
             <div className="w-full max-w-[340px] space-y-6">
               <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#121713] border border-white/[0.10] shadow-2xl">
                 <TrackArtwork
@@ -718,7 +691,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 <p className="text-sm text-[#8E9690] truncate">{track.artist}</p>
                 <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#636C66] tabular-nums pt-0.5">
                   {keyBpmInfo ? `${keyBpmInfo.rootKey} · ~${keyBpmInfo.bpm} BPM · ` : ''}
-                  48KHZ · GAPLESS
+                  {srLabel} · GAPLESS
                 </p>
               </div>
 
@@ -748,8 +721,23 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 </div>
               </div>
 
-              {/* Desktop Transport Controls */}
-              <div className="flex items-center justify-center gap-6">
+              {/* Desktop 5-Icon Transport Controls (Shuffle · Prev · #C4F135 Play · Next · Repeat) */}
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    player.toggleShuffle();
+                  }}
+                  aria-label="Mode acak"
+                  aria-pressed={player.shuffle}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                    player.shuffle ? 'text-[#C4F135]' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+                  }`}
+                >
+                  <Shuffle className="w-4 h-4" />
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -789,12 +777,67 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 >
                   <SkipForward className="w-5 h-5 fill-current" />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    player.cycleRepeat();
+                  }}
+                  aria-label={`Ulang: ${player.repeat}`}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                    player.repeat !== 'off' ? 'text-[#C4F135]' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+                  }`}
+                >
+                  {player.repeat === 'one' ? (
+                    <Repeat1 className="w-4 h-4" />
+                  ) : (
+                    <Repeat className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
           </aside>
 
           {/* Right Column (Desktop) / Main Stage (Mobile): Borderless Synced Lyrics & Chords */}
           <div className="lg:col-span-7 flex-1 min-h-0 flex flex-col">
+            {player.lyricsLoading ? (
+              <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
+                <Sparkles className="w-7 h-7 text-[#C4F135] animate-pulse" />
+                <p className="text-sm text-white/75">Mencari lirik sinkron untuk {displayTitle}…</p>
+              </div>
+            ) : karaokeLines.length === 0 ? (
+              <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center max-w-md mx-auto">
+                <p className="font-display text-xl font-bold text-white/90">
+                  {player.lyrics?.instrumental
+                    ? 'Trek Instrumental'
+                    : 'Lirik belum ditemukan untuk lagu ini'}
+                </p>
+                <p className="text-xs text-white/60 leading-relaxed">
+                  {player.lyrics?.instrumental
+                    ? 'Nikmati komposisi instrumental ini, atau buka Studio Lirik untuk menambahkan catatan sendiri.'
+                    : 'Cari versi lirik secara manual atau tempel lirik di Studio Lirik (mendukung Tap-to-Sync & transkripsi lokal).'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVersionSheetOpen(true)}
+                    className="h-9 px-4 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>Cari Manual</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudioEditorOpen(true)}
+                    className="h-9 px-4 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Buka Studio Lirik</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div className="relative z-10 flex-1 min-h-0 flex flex-col">
               <BorderlessLyricScroller
                 lines={karaokeLines}
@@ -829,16 +872,18 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
                 onToggleCardLine={handleToggleCardLine}
               />
             </div>
+            )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 5. Mobile Dark Editorial Transport Footer (Desktop uses left split panel) */}
       <footer
         className="relative z-20 lg:hidden shrink-0 px-5 sm:px-8 pt-3 pb-5 bg-[#0F1410]/95 backdrop-blur-xl border-t border-white/[0.08]"
         style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 18px))' }}
       >
-        <div className="max-w-2xl mx-auto space-y-3">
+        <div className="w-full space-y-3">
           {/* Compact Active Lyric + Chord Peek Card */}
           {karaokeLines.length > 0 && karaokeLines[activeLineIdx] && (
             <div className="rounded-xl bg-[#121713] border border-white/[0.08] px-3.5 py-2 flex items-center justify-between gap-2">
@@ -875,7 +920,14 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             </div>
             <div className="flex items-center justify-between font-mono text-[10.5px] text-[#8E9690] tabular-nums">
               <span>{formatDuration(liveTimeSec)}</span>
-              <span className="text-[10px] text-[#636C66]">48KHZ · GAPLESS</span>
+              <span className="text-[10px] uppercase text-[#636C66]">
+                {(() => {
+                  const srHz = player.getAnalyserNode?.()?.context?.sampleRate;
+                  return typeof srHz === 'number' && Number.isFinite(srHz) && srHz > 0
+                    ? `${(srHz / 1000).toFixed(srHz % 1000 === 0 ? 0 : 1)}kHz · GAPLESS`
+                    : '48kHz · GAPLESS';
+                })()}
+              </span>
               <span>{formatDuration(player.duration)}</span>
             </div>
           </div>
@@ -941,7 +993,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            className="fixed inset-x-4 bottom-24 z-[74] max-w-sm mx-auto rounded-2xl bg-[#101412]/96 border border-white/15 p-4 backdrop-blur-xl shadow-2xl"
+            className="fixed inset-x-4 bottom-24 z-[74] max-w-sm mx-auto rounded-2xl bg-[#0F1410]/96 border border-white/15 p-4 backdrop-blur-xl shadow-2xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -964,7 +1016,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               <button
                 type="button"
                 onClick={handleSaveWordToDeck}
-                className="h-8 px-3 rounded-xl bg-[#C4F135] text-[#080B09] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Bookmark className="w-3.5 h-3.5" />
                 <span>Simpan ke Kartu Kosakata</span>
@@ -982,7 +1034,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[75vh] flex flex-col rounded-3xl bg-[#101412] border border-white/14 p-5"
+            className="w-full max-w-md max-h-[75vh] flex flex-col rounded-3xl bg-[#0F1410] border border-white/14 p-5"
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-base font-bold">
@@ -1032,7 +1084,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#101412] border border-white/14 p-5 space-y-4"
+            className="w-full max-w-md rounded-3xl bg-[#0F1410] border border-white/14 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1059,7 +1111,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
               <button
                 type="submit"
                 disabled={manualSearching}
-                className="h-9 px-3.5 rounded-xl bg-[#C4F135] text-[#080B09] text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="h-9 px-3.5 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {manualSearching ? 'Mencari…' : 'Cari'}
               </button>
@@ -1097,7 +1149,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#101412] border border-white/14 p-5 space-y-3.5"
+            className="w-full max-w-md rounded-3xl bg-[#0F1410] border border-white/14 p-5 space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold">
@@ -1121,7 +1173,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
             <button
               type="button"
               onClick={handleSaveMoment}
-              className="w-full h-9 rounded-xl bg-[#C4F135] text-[#080B09] text-xs font-bold cursor-pointer"
+              className="w-full h-9 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
             >
               Simpan Pin Momen
             </button>

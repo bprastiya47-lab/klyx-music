@@ -546,9 +546,9 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
           if (dist < zoneRadius) {
             const proximity = 1 - dist / zoneRadius;
             const eased = proximity * proximity * (3 - 2 * proximity);
-            listenBoostScaleX = 1 + eased * 0.24;
-            listenBoostScaleY = 1 + eased * 0.34;
-            listenLiftY = -eased * 5;
+            listenBoostScaleX = 1;
+            listenBoostScaleY = 1;
+            listenLiftY = 0;
           }
         }
       }

@@ -14,6 +14,7 @@ const { getVerifiedYtdlpStatus } = require('./ytdlpManager.cjs');
 
 const VAULT_PROVIDERS = new Set([
   'google',
+  'discord',
   'spotify',
   'youtube_music',
   'supabase',

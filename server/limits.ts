@@ -149,9 +149,10 @@ function decodeBase64UrlJson<T>(segment: string): T | null {
 }
 
 /**
- * Strict JWT validator:
- * - Rejects malformed tokens, `alg: "none"`, expired `exp`, future `nbf`, or missing `sub`.
- * - Verifies HMAC-SHA256 signature with `timingSafeEqual` whenever `secret` / `SUPABASE_JWT_SECRET` is present.
+ * Strict fail-closed JWT validator:
+ * - Rejects malformed tokens, `alg: "none"`, unsupported algorithms, expired `exp`, future `nbf`, or missing `sub`.
+ * - ALWAYS requires a configured signing secret (`options.secret` or `SUPABASE_JWT_SECRET`) and verifies
+ *   the HS256 HMAC-SHA256 signature using `crypto.timingSafeEqual` (fail-closed — never accepts unsigned/unverified JWTs).
  */
 export function validateBearerJwt(
   authHeader: string | undefined | null,
@@ -174,6 +175,9 @@ export function validateBearerJwt(
   if (header.alg.toLowerCase() === 'none') {
     return { valid: false, reason: 'DISALLOWED_ALG_NONE' };
   }
+  if (header.alg !== 'HS256') {
+    return { valid: false, reason: 'UNSUPPORTED_JWT_ALG' };
+  }
   const nowSec = options?.nowSec ?? Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
     return { valid: false, reason: 'MISSING_EXP' };
@@ -188,18 +192,20 @@ export function validateBearerJwt(
     return { valid: false, reason: 'MISSING_SUBJECT' };
   }
 
-  const secret = options?.secret ?? process.env.SUPABASE_JWT_SECRET?.trim();
-  if (secret && header.alg === 'HS256') {
-    const expected = crypto
-      .createHmac('sha256', secret)
-      .update(`${headerB64}.${payloadB64}`)
-      .digest();
-    const normSig = sigB64.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = normSig.length % 4 === 0 ? '' : '='.repeat(4 - (normSig.length % 4));
-    const provided = Buffer.from(`${normSig}${pad}`, 'base64');
-    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
-      return { valid: false, reason: 'INVALID_SIGNATURE' };
-    }
+  const secret = (options?.secret ?? process.env.SUPABASE_JWT_SECRET ?? '').trim();
+  if (!secret) {
+    return { valid: false, reason: 'JWT_SECRET_NOT_CONFIGURED' };
+  }
+
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest();
+  const normSig = sigB64.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = normSig.length % 4 === 0 ? '' : '='.repeat(4 - (normSig.length % 4));
+  const provided = Buffer.from(`${normSig}${pad}`, 'base64');
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
+    return { valid: false, reason: 'INVALID_SIGNATURE' };
   }
 
   return {

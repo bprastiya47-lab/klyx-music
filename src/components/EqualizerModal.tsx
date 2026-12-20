@@ -200,14 +200,14 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[72] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4"
+      className="fixed inset-0 z-[72] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4 lg:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Equalizer & Audio Pro"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[100vw] sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
+        className="w-full max-w-none max-h-[94vh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
@@ -284,16 +284,16 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
             </div>
           </div>
 
-          {/* 4 Clean Tabs */}
-          <div className="grid grid-cols-4 gap-1.5 bg-[#0B0F0C] p-1 rounded-2xl border border-white/[0.08]">
+          {/* 4 Clean Tabs (scrollable on narrow mobile, 4-col grid on sm+) */}
+          <div className="flex sm:grid sm:grid-cols-4 gap-1.5 bg-[#0B0F0C] p-1 rounded-2xl border border-white/[0.08] overflow-x-auto no-scrollbar">
             {(
               [
-                ['eq', 'Equalizer 10-Band', Sliders],
-                ['fx', 'FX & Karaoke', Sparkles],
-                ['ambience', 'Ambience Mixer', Waves],
-                ['timer', 'A-B Loop & Timer', Clock],
+                ['eq', 'Equalizer 10-Band', 'EQ 10-Band', Sliders],
+                ['fx', 'FX & Karaoke', 'FX & Karaoke', Sparkles],
+                ['ambience', 'Ambience Mixer', 'Ambience', Waves],
+                ['timer', 'A-B Loop & Timer', 'Timer & A-B', Clock],
               ] as const
-            ).map(([id, label, Icon]) => {
+            ).map(([id, label, shortLabel, Icon]) => {
               const isActive = activeTab === id;
               return (
                 <button
@@ -303,14 +303,15 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     triggerHaptic(5);
                     setActiveTab(id);
                   }}
-                  className={`h-9 px-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-9 px-3 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-[#C4F135] text-[#0B0F0C]'
                       : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span className="sm:hidden">{shortLabel}</span>
+                  <span className="hidden sm:inline truncate">{label}</span>
                 </button>
               );
             })}
@@ -323,87 +324,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               TAB 1: EQUALIZER 10-BAND & AUTOEQ HEADPHONE PRESETS
              =============================================================== */}
           {activeTab === 'eq' && (
-            <div className="space-y-5">
-              {/* Per-Device Output Auto-EQ + Smart LUFS & Night Comfort Bar */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-xs font-bold text-[#F4F7F4] truncate">
-                      Output: {player.activeAudioDeviceLabel}
-                    </p>
-                    <span className="px-2 py-0.5 rounded-md bg-[#0B0F0C] border border-white/[0.08] text-[10px] font-mono text-[#C4F135]">
-                      {AUDIO_OUTPUT_CATEGORY_LABELS[player.activeAudioDeviceCategory]}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#8E9690] mt-0.5">
-                    {btSavedNotice || 'Profil EQ otomatis menyesuaikan Speaker, Headphone Kabel, atau Bluetooth TWS'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      player.setAutoDeviceEqEnabled(!player.autoDeviceEqEnabled);
-                    }}
-                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                      player.autoDeviceEqEnabled
-                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
-                    }`}
-                  >
-                    Auto-EQ: {player.autoDeviceEqEnabled ? 'Aktif' : 'Mati'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      player.setSmartLevelingEnabled(!player.smartLevelingEnabled);
-                    }}
-                    className={`h-8 px-3 rounded-full font-mono text-[11px] font-semibold border cursor-pointer ${
-                      player.smartLevelingEnabled
-                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
-                    }`}
-                  >
-                    Smart Loudness -14 LUFS: {player.smartLevelingEnabled ? 'ON' : 'OFF'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      player.setNightComfortActive(!player.nightComfortActive);
-                    }}
-                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                      player.nightComfortActive
-                        ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#F59E0B]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
-                    }`}
-                  >
-                    Night Comfort: {player.nightComfortActive ? 'Aktif' : 'Mati'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      const saved = player.saveCurrentDeviceEqProfile();
-                      setBtSavedNotice(`Profil "${saved.deviceLabel}" disimpan!`);
-                      if (btNoticeTimerRef.current !== null) {
-                        window.clearTimeout(btNoticeTimerRef.current);
-                      }
-                      btNoticeTimerRef.current = window.setTimeout(() => {
-                        btNoticeTimerRef.current = null;
-                        setBtSavedNotice(null);
-                      }, 3500);
-                    }}
-                    className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold cursor-pointer"
-                  >
-                    Simpan Profil Output
-                  </button>
-                </div>
-              </div>
-
-              {/* 10-Band Graphic vs Parametric EQ Mode Switch */}
+            <div className="space-y-4">
+              {/* 10-Band Graphic vs Parametric EQ Mode Switch + Curve FIRST (matches mockup) */}
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-1 gap-1">
                   <button
@@ -450,68 +372,180 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 )}
               </div>
 
-              {/* AutoEQ Headphone Presets */}
-              <div className="space-y-2">
-                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#8E9690] inline-flex items-center gap-1.5">
-                  <Headphones className="w-3.5 h-3.5 text-[#C4F135]" />
-                  <span>Profil Headphone &amp; Earphone</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {AUTO_EQ_HEADPHONE_PRESETS.map((hp) => {
-                    const selected = activeHeadphone === hp.id;
-                    return (
-                      <button
-                        key={hp.id}
-                        type="button"
-                        onClick={() => handleSelectHeadphone(hp.id)}
-                        className={`h-8 px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
-                          selected
-                            ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
-                            : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
-                        }`}
-                      >
-                        {hp.brand === 'Flat' ? 'Flat' : `${hp.brand} ${hp.model}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 10-Point Responsive Frequency Curve SVG (#C4F135 precision trace) */}
-              <div className="rounded-2xl bg-[#0B0F0C] border border-white/[0.08] p-3">
-                <svg viewBox="0 0 560 104" className="w-full h-24 block">
-                  <line x1="0" y1="26" x2="560" y2="26" stroke="rgba(255,255,255,0.06)" />
+              {/* 10-Point Responsive Frequency Curve & Vertical Stem Visualizer (#C4F135 — matches 07-equalizer mockup 1:1) */}
+              <div className="rounded-2xl bg-[#0B0F0C] border border-white/[0.08] p-3.5 space-y-1.5">
+                <svg viewBox="0 0 560 128" className="w-full h-32 sm:h-36 block">
+                  <defs>
+                    <linearGradient id="rfx-eq-stem" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={player.eqEnabled ? '#C4F135' : '#636C66'} stopOpacity="0.95" />
+                      <stop offset="100%" stopColor={player.eqEnabled ? '#C4F135' : '#636C66'} stopOpacity="0.18" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="26" x2="560" y2="26" stroke="rgba(255,255,255,0.05)" />
                   <line
                     x1="0"
                     y1="52"
                     x2="560"
                     y2="52"
-                    stroke="rgba(255,255,255,0.14)"
+                    stroke="rgba(255,255,255,0.12)"
                     strokeDasharray="3 3"
                   />
-                  <line x1="0" y1="78" x2="560" y2="78" stroke="rgba(255,255,255,0.06)" />
+                  <line x1="0" y1="78" x2="560" y2="78" stroke="rgba(255,255,255,0.05)" />
+                  {gains10.map((g, i) => {
+                    const cx = 28 + i * ((560 - 56) / 9);
+                    const cy = 52 - ((player.eqEnabled ? g : 0) / 12) * 38;
+                    return (
+                      <g key={`stem-${EQ_10_BAND_LABELS[i]}`}>
+                        <line x1={cx} y1="10" x2={cx} y2="106" stroke="rgba(255,255,255,0.07)" strokeWidth="2" />
+                        <line x1={cx} y1={cy} x2={cx} y2="106" stroke="url(#rfx-eq-stem)" strokeWidth="4" strokeLinecap="round" />
+                      </g>
+                    );
+                  })}
                   <path
                     d={curvePath}
                     fill="none"
                     stroke={player.eqEnabled ? '#C4F135' : '#636C66'}
-                    strokeWidth="2.5"
+                    strokeWidth="2.6"
                   />
                   {gains10.map((g, i) => {
                     const cx = 28 + i * ((560 - 56) / 9);
                     const cy = 52 - ((player.eqEnabled ? g : 0) / 12) * 38;
                     return (
-                      <circle
-                        key={`pt-${EQ_10_BAND_LABELS[i]}`}
-                        cx={cx}
-                        cy={cy}
-                        r="4.2"
-                        fill="#0B0F0C"
-                        stroke={player.eqEnabled ? '#C4F135' : '#636C66'}
-                        strokeWidth="2.2"
-                      />
+                      <g key={`pt-${EQ_10_BAND_LABELS[i]}`}>
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r="5"
+                          fill={player.eqEnabled ? '#C4F135' : '#636C66'}
+                          stroke="#0B0F0C"
+                          strokeWidth="1.8"
+                        />
+                        <text
+                          x={cx}
+                          y="123"
+                          textAnchor="middle"
+                          fill="#8E9690"
+                          fontSize="10"
+                          fontFamily="ui-monospace, SFMono-Regular, monospace"
+                        >
+                          {EQ_10_BAND_LABELS[i]}
+                        </text>
+                      </g>
                     );
                   })}
                 </svg>
+              </div>
+
+              {/* Mockup 2-Column Hardware Dashboard Cards: Smart Loudness (-14 LUFS) + Volume Booster Dial */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="font-display text-sm font-bold text-[#F4F7F4]">Smart Loudness</p>
+                    <p className="font-mono text-lg sm:text-xl font-extrabold text-[#C4F135] tabular-nums mt-0.5">
+                      -14 LUFS
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={player.smartLevelingEnabled}
+                    aria-label="Toggle Smart Loudness -14 LUFS"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setSmartLevelingEnabled(!player.smartLevelingEnabled);
+                    }}
+                    className={`w-14 h-8 rounded-full p-1 transition-colors flex items-center cursor-pointer ${
+                      player.smartLevelingEnabled ? 'bg-[#C4F135] justify-end' : 'bg-[#0B0F0C] border border-white/[0.12] justify-start'
+                    }`}
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-full shadow transition-colors ${
+                        player.smartLevelingEnabled ? 'bg-[#0B0F0C]' : 'bg-[#8E9690]'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    const steps = [100, 150, 200, 300];
+                    const next = steps.find((s) => s > (player.boostPercent ?? 100)) ?? 100;
+                    player.setBoostPercent(next);
+                  }}
+                  aria-label="Atur Volume Booster"
+                  className="rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-2 text-center cursor-pointer transition-colors"
+                >
+                  <p className="font-display text-sm font-bold text-[#F4F7F4] self-start">Volume Booster</p>
+                  <div className="relative w-16 h-14 flex items-center justify-center">
+                    <svg viewBox="0 0 64 56" className="w-full h-full">
+                      <path
+                        d="M 12 46 A 24 24 0 1 1 52 46"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.12)"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M 12 46 A 24 24 0 1 1 52 46"
+                        fill="none"
+                        stroke={(player.boostPercent ?? 100) > 200 ? '#F59E0B' : '#C4F135'}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeDasharray="113"
+                        strokeDashoffset={Math.max(
+                          0,
+                          113 - Math.min(1, ((player.boostPercent ?? 100) - 100) / 300) * 113
+                        )}
+                      />
+                      <circle cx="32" cy="30" r="14" fill="#171D19" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+                      <line x1="32" y1="30" x2="38" y2="21" stroke="#F4F7F4" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                  </div>
+                  <p className="font-mono text-xs font-bold tabular-nums text-[#F59E0B]">
+                    {player.boostPercent ?? 100}% {(player.boostPercent ?? 100) > 200 ? '· >200% MAX' : '· Ketuk +'}
+                  </p>
+                </button>
+              </div>
+
+              {/* Compact Ambience Sounds Inline Row (Matches 07-equalizer mockup 1:1) */}
+              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="font-display text-sm font-bold text-[#F4F7F4]">Ambience Sounds</p>
+                  {activeAmbienceCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleStopAllAmbience}
+                      className="text-[11px] font-mono text-[#C4F135] hover:underline cursor-pointer"
+                    >
+                      Matikan ({activeAmbienceCount})
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {AMBIENCE_CHANNELS.slice(0, 4).map((ch) => {
+                    const vol = ambienceVolumes[ch.id] ?? 0;
+                    const active = vol > 0;
+                    return (
+                      <button
+                        key={`quick-amb-${ch.id}`}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(5);
+                          handleAmbienceChange(ch.id, active ? 0 : 0.45);
+                        }}
+                        className={`h-9 px-2 rounded-full text-xs font-semibold border truncate transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#C4F135]/15 border-[#C4F135] text-[#C4F135]'
+                            : 'bg-[#0B0F0C] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                        }`}
+                      >
+                        {ch.label === 'Ombak Laut' ? 'Pantai' : ch.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Parametric EQ Controls OR 10-Band Vertical Sliders */}
@@ -666,6 +700,112 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   })}
                 </div>
               )}
+
+              {/* Compact AutoEQ Headphone Presets Strip (1 scrollable row instead of 3-row wall) */}
+              <div className="space-y-2">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#8E9690] inline-flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <span>Profil Headphone &amp; Earphone</span>
+                </p>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {AUTO_EQ_HEADPHONE_PRESETS.map((hp) => {
+                    const selected = activeHeadphone === hp.id;
+                    return (
+                      <button
+                        key={hp.id}
+                        type="button"
+                        onClick={() => handleSelectHeadphone(hp.id)}
+                        className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                          selected
+                            ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
+                            : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                        }`}
+                      >
+                        {hp.brand === 'Flat' ? 'Flat' : `${hp.brand} ${hp.model}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Per-Device Output Auto-EQ + Smart LUFS & Night Comfort Bar */}
+              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs font-bold text-[#F4F7F4] truncate">
+                      Output: {player.activeAudioDeviceLabel}
+                    </p>
+                    <span className="px-2 py-0.5 rounded-md bg-[#0B0F0C] border border-white/[0.08] text-[10px] font-mono text-[#C4F135]">
+                      {AUDIO_OUTPUT_CATEGORY_LABELS[player.activeAudioDeviceCategory]}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#8E9690] mt-0.5">
+                    {btSavedNotice || 'Profil EQ otomatis menyesuaikan Speaker, Headphone Kabel, atau Bluetooth TWS'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setAutoDeviceEqEnabled(!player.autoDeviceEqEnabled);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      player.autoDeviceEqEnabled
+                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                    }`}
+                  >
+                    Auto-EQ: {player.autoDeviceEqEnabled ? 'Aktif' : 'Mati'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setSmartLevelingEnabled(!player.smartLevelingEnabled);
+                    }}
+                    className={`h-8 px-3 rounded-full font-mono text-[11px] font-semibold border cursor-pointer ${
+                      player.smartLevelingEnabled
+                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                    }`}
+                  >
+                    Smart Loudness -14 LUFS: {player.smartLevelingEnabled ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      player.setNightComfortActive(!player.nightComfortActive);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      player.nightComfortActive
+                        ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#F59E0B]'
+                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                    }`}
+                  >
+                    Night Comfort: {player.nightComfortActive ? 'Aktif' : 'Mati'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      const saved = player.saveCurrentDeviceEqProfile();
+                      setBtSavedNotice(`Profil "${saved.deviceLabel}" disimpan!`);
+                      if (btNoticeTimerRef.current !== null) {
+                        window.clearTimeout(btNoticeTimerRef.current);
+                      }
+                      btNoticeTimerRef.current = window.setTimeout(() => {
+                        btNoticeTimerRef.current = null;
+                        setBtSavedNotice(null);
+                      }, 3500);
+                    }}
+                    className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold cursor-pointer"
+                  >
+                    Simpan Profil Output
+                  </button>
+                </div>
+              </div>
 
               {/* Compact Monospace Signal Path Chain */}
               <button

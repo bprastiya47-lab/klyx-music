@@ -93,16 +93,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       {/* Smooth Bottom Edge Fade Scrim (cross-WebView safe gradient) so scrolling content dissolves beneath floating nav */}
       <div
         aria-hidden="true"
-        className="md:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[116px] z-[35]"
+        className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[116px] z-[35]"
         style={{
           background:
-            'linear-gradient(to top, #0B0F0C 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
+            'linear-gradient(to top, var(--klyx-bg-base, #0B0F0C) 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
         }}
       />
 
       <nav
         aria-label="Navigasi utama mobile"
-        className="md:hidden fixed left-3 right-3 z-40 pointer-events-none"
+        className="lg:hidden fixed left-3 right-[112px] z-40 pointer-events-none"
         style={{ bottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
       >
         <LiquidGlassSurface
@@ -119,12 +119,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('home')}
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <Home className="w-[20px] h-[20px]" strokeWidth={activeTab === 'home' ? 2.4 : 1.9} />
-            <span className="text-[10px] font-medium leading-none">{t.navHome}</span>
+            {activeTab === 'home' && (
+              <span className="text-[9.5px] font-semibold leading-none">{t.navHome}</span>
+            )}
           </button>
 
           {/* Slot 2: Eksplorasi */}
@@ -133,15 +135,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('search')}
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <Compass className="w-[20px] h-[20px]" strokeWidth={activeTab === 'search' ? 2.4 : 1.9} />
-            <span className="text-[10px] font-medium leading-none">Eksplorasi</span>
+            {activeTab === 'search' && (
+              <span className="text-[9.5px] font-semibold leading-none">Cari</span>
+            )}
           </button>
 
-          {/* Slot 3: Center Elevated Listen Hero Action (Full-App Celebration Theme aware) */}
+          {/* Slot 3: Integrated Liquid Glass Listen Action (Flush inside Capsule — zero protruding balloon) */}
           <div className="relative z-20 flex flex-col items-center justify-center">
             <button
               type="button"
@@ -152,13 +156,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onOpenListen();
               }}
               aria-label="ReFourX Listen — Deteksi Lagu"
-              style={{
-                backgroundColor: 'var(--klyx-accent-primary, #C4F135)',
-                color: 'var(--takt-accent-fg, #0B0F0C)',
-              }}
-              className="relative -mt-5 w-14 h-14 rounded-full ring-4 ring-[var(--klyx-bg-base,#0B0F0C)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer touch-manipulation select-none shadow-[0_8px_22px_rgba(0,0,0,0.65)]"
+              className="relative min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#8E9690] hover:text-[#C4F135] active:scale-95 transition-colors cursor-pointer touch-manipulation select-none"
             >
-              <AudioLines className="w-6 h-6 relative z-10" strokeWidth={2.5} />
+              <AudioLines className="w-[20px] h-[20px]" strokeWidth={2.1} />
             </button>
           </div>
 
@@ -168,7 +168,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('playlists')}
             aria-label={t.navPlaylists}
             aria-current={activeTab === 'playlists' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'playlists' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
@@ -176,7 +176,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               className="w-[20px] h-[20px]"
               strokeWidth={activeTab === 'playlists' ? 2.4 : 1.9}
             />
-            <span className="text-[10px] font-medium leading-none">{t.navPlaylists}</span>
+            {activeTab === 'playlists' && (
+              <span className="text-[9.5px] font-semibold leading-none">{t.navPlaylists}</span>
+            )}
           </button>
 
           {/* Slot 5: Fitur (Bottom Sheet) */}
@@ -188,7 +190,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }}
             aria-label="Buka menu Fitur"
             aria-expanded={featuresOpen}
-            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               featuresOpen || isFeatureTabActive ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
@@ -203,7 +205,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-medium leading-none">Fitur</span>
+            {(featuresOpen || isFeatureTabActive) && (
+              <span className="text-[9.5px] font-semibold leading-none">Fitur</span>
+            )}
           </button>
         </LiquidGlassSurface>
       </nav>
@@ -214,7 +218,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Menu Fitur ReFourX"
-          className="md:hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end"
+          className="lg:hidden fixed inset-0 z-[72] bg-black/75 backdrop-blur-sm flex items-end"
           onClick={() => setFeaturesOpen(false)}
         >
           <div

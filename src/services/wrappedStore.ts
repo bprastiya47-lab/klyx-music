@@ -117,6 +117,13 @@ export interface WrappedSummary {
 }
 
 const STORAGE_KEY = 'takt_wrapped_events_v1';
+export const WRAPPED_UPDATED_EVENT = 'rfx-wrapped-updated';
+
+function emitWrappedUpdated(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(WRAPPED_UPDATED_EVENT));
+  }
+}
 
 export function isQualifyingPlay(playedMs: number, durationMs: number): boolean {
   if (!Number.isFinite(playedMs) || playedMs <= 0) return false;
@@ -156,11 +163,13 @@ export function recordWrappedEvent(event: Omit<ListenEvent, 'id'>): boolean {
     STORAGE_KEY,
     JSON.stringify({ schemaVersion: WRAPPED_SCHEMA_VERSION, events: trimmed })
   );
+  emitWrappedUpdated();
   return true;
 }
 
 export function clearWrappedEvents(): void {
   removeSafeStorage(STORAGE_KEY);
+  emitWrappedUpdated();
 }
 
 export function computeWrappedSummary(

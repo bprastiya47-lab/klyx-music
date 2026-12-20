@@ -1,5 +1,17 @@
 # Changelog
 
+## [15.0.0] — ReFourX v15: Dark Editorial Industrial Wide UI, Wrapped 2026 Kinetic (4 Visual Models), Leo AI Acoustic Core & Full OWASP Security Hardening
+
+### Desain & Pengalaman Lintas Perangkat
+- **Dark Editorial Industrial Full-Width Edge-to-Edge**: Penyelarasan 1:1 seluruh layar (Beranda, Eksplorasi, Now Playing, Pustaka, Sosial, Studio/Cam, EQ/Booster/Berkendara, Profil, dan 5 Tab Pengaturan) dengan palet `#0B0F0C` / `#121613` / `#C4F135` serta layout desktop lebar penuh tanpa pembatas sempit.
+- **ReFourX Wrapped 2026 Kinetic + 4 Model Visual & Auto-Sync Real-Time**: 5 slide kinetic motion graphics dengan sinkronisasi langsung dari riwayat putar (`WRAPPED_UPDATED_EVENT` + `recentTracks`), 4 model visual yang dapat diganti (`Swiss Kinetic`, `Neon Vinyl Club`, `Majalah Analog / Zine`, `Sonic Aura 3D`), serta ekspor poster PNG 9:16.
+- **Leo AI Acoustic Core**: Rombakan drawer asisten suara Leo dengan inti akustik beranimasi, kartu aksi cepat 2×2, gelembung percakapan kontras tinggi, dan bilah komposer terpadu.
+
+### Keamanan, Database & Stabilitas CI
+- **Fail-Closed Bearer JWT & Storage Hardening (`server/limits.ts`, `storageRoutes.ts`, `streamRoutes.ts`)**: Wajib `SUPABASE_JWT_SECRET` dengan allowlist ketat `HS256`, pemisahan cache stream tak bertanda tangan per sesi (`fullstream_v4_unsigned`), dan dialog passphrase backup pribadi minimal 10 karakter tanpa sandi statis.
+- **Supabase RLS Self-Contained (`003_refourx_hardening.sql`, `004_refourx_rls_security_fix.sql`)**: Proteksi strict 2-pihak DM bebas rekursi, RPC atomik `create_direct_thread`, kualifikasi ketat `dm_messages.thread_id`, trigger kolom imutabel DM, serta upgrade otomatis tabel `lingkar_queue_votes`.
+- **Isolasi Desktop & CI Security Gates (`server/desktop.ts`, `ipcHandlers.cjs`, `tokenVault.ts`, `.github/workflows/*`)**: Penghapusan wildcard `wss:` di CSP Electron, proteksi `/api/storage` dengan token desktop, cakupan `'discord'` di TokenVault/DPAPI, serta perluasan scan Gitleaks, CodeQL, dan `npm audit`.
+
 ## [13.0.0] — ReFourX v13: Sculptural Folded-Ribbon X, Linux First-Class, Asisten "Hai X", Lirik & Studio Generasi Baru, Virtualisasi 5.000+ Lagu & Audit Rilis Final
 
 ### Identitas Visual, Tema Editorial & Intro Baru (Sprint 6A)

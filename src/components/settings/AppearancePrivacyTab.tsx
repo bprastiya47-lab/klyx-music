@@ -1,6 +1,8 @@
 import React from 'react';
-import { Check, Eye, Globe, Lock, Music2, Palette, Play, Shield } from 'lucide-react';
+import { Check, Eye, Globe, Lock, Music2, Palette, Play, RotateCcw, Shield } from 'lucide-react';
 import {
+  APPEARANCE_DEFAULT_RESET_PATCH,
+  clearLegacyAppearanceStorageKeys,
   triggerHaptic,
   type AccentTheme,
   type AppPreferences,
@@ -65,21 +67,46 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
     );
   };
 
+  const handleResetAppearance = () => {
+    triggerHaptic(8);
+    clearLegacyAppearanceStorageKeys();
+    onUpdatePreferences({ ...APPEARANCE_DEFAULT_RESET_PATCH });
+    onNotify('Tampilan dikembalikan ke default (Standar Obsidian · ReFourX Lime).');
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Tampilan, Aksesibilitas & Mode Anak */}
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
-          Tampilan, Aksesibilitas &amp; Mode Anak
-        </h3>
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-          <div className="px-5 py-4 space-y-4">
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
+            Tampilan, Aksesibilitas &amp; Privasi
+          </h3>
+          <p className="text-xs text-[#8E9690]">
+            Permukaan obsidian, aksen, tema perayaan hidup, bahasa, mode anak, layar kunci &amp; keamanan
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleResetAppearance}
+          className="min-h-[36px] px-3.5 rounded-full bg-[#121613] hover:bg-[#171C18] border border-white/[0.10] hover:border-[#C4F135]/45 text-xs font-semibold text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-[#C4F135]" aria-hidden="true" />
+          <span>Reset tampilan ke default</span>
+        </button>
+      </div>
+
+      {/* 2-Column Wide Studio Grid matching Audio & DSP */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* LEFT COLUMN: Surface, Language, Intro & Accessibility Toggles */}
+        <div className="space-y-4">
+          {/* Permukaan & Aksen */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <Palette className="w-4 h-4 text-[#C4F135] shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white tracking-tight">Permukaan &amp; Aksen</p>
-                  <p className="text-xs text-white/50">Dasar gelap obsidian dan sorotan kontrol aktif</p>
+                  <p className="text-sm font-semibold text-[#F4F7F4] tracking-tight">Permukaan &amp; Aksen</p>
+                  <p className="text-xs text-[#8E9690] mt-0.5">Dasar gelap obsidian dan sorotan kontrol aktif</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -94,7 +121,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     aria-label={`Aksen ${ac.label}`}
                     className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
                       preferences.accentTheme === ac.id
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141715] scale-105'
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#121613] scale-105'
                         : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: ac.dot }}
@@ -124,8 +151,8 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     }}
                     className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-[#171C19] border-[#C4F135]/70 text-white'
-                        : 'bg-[#0F1210] border-white/[0.07] text-white/65 hover:text-white hover:border-white/20'
+                        ? 'bg-[#171C19] border-[#C4F135]/70 text-[#F4F7F4]'
+                        : 'bg-[#0B0F0C] border-white/[0.07] text-[#A1A8A3] hover:text-[#F4F7F4] hover:border-white/20'
                     }`}
                   >
                     <span
@@ -139,116 +166,158 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                 );
               })}
             </div>
+          </div>
 
-            {/* Bahasa Aplikasi (Indonesia / English) */}
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/[0.06]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Globe className="w-4 h-4 text-[#C4F135] shrink-0" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white">{t('settings.language')}</p>
-                  <p className="text-[11px] text-white/50">{t('settings.languageDesc')}</p>
-                </div>
-              </div>
-              <div
-                className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.08] shrink-0"
-                role="radiogroup"
-                aria-label={t('settings.language')}
-              >
-                {(
-                  [
-                    { id: 'id' as AppLocale, label: 'Indonesia' },
-                    { id: 'en' as AppLocale, label: 'English' },
-                  ] as const
-                ).map((opt) => {
-                  const active = locale === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => handleLocaleChange(opt.id)}
-                      className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#C4F135] text-[#0B0F0C]'
-                          : 'text-white/65 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+          {/* Bahasa Aplikasi (Indonesia / English) */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Globe className="w-4 h-4 text-[#C4F135] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F4F7F4]">{t('settings.language')}</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">{t('settings.languageDesc')}</p>
               </div>
             </div>
-
-            <div className="pt-3 space-y-3 border-t border-white/[0.06]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white">Animasi Pembuka ReFourX</p>
-                  <p className="text-[11px] text-white/50">
-                    Tampil saat membuka aplikasi (mendukung skip 1-ketuk &amp; mode hemat gerak)
-                  </p>
-                </div>
-                {onReplayIntro && (
+            <div
+              className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07] shrink-0"
+              role="radiogroup"
+              aria-label={t('settings.language')}
+            >
+              {(
+                [
+                  { id: 'id' as AppLocale, label: 'Indonesia' },
+                  { id: 'en' as AppLocale, label: 'English' },
+                ] as const
+              ).map((opt) => {
+                const active = locale === opt.id;
+                return (
                   <button
+                    key={opt.id}
                     type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      onClose();
-                      onReplayIntro();
-                    }}
-                    className="shrink-0 min-h-[36px] px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleLocaleChange(opt.id)}
+                    className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
+                    }`}
                   >
-                    <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
-                    <span>Putar Ulang Intro</span>
+                    {opt.label}
                   </button>
-                )}
-              </div>
-
-              <div
-                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0C0F0D] border border-white/[0.08]"
-                role="radiogroup"
-                aria-label="Mode Animasi Pembuka ReFourX"
-              >
-                {(
-                  [
-                    { id: 'full' as IntroMode, label: 'Penuh 2.4d' },
-                    { id: 'short' as IntroMode, label: 'Cepat 1.35d' },
-                    { id: 'off' as IntroMode, label: 'Mati' },
-                  ] as const
-                ).map((opt) => {
-                  const active = (preferences.introMode || 'full') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => {
-                        triggerHaptic(5);
-                        onUpdatePreferences({ introMode: opt.id });
-                        onNotify(
-                          opt.id === 'off'
-                            ? 'Animasi pembuka dinonaktifkan.'
-                            : `Animasi pembuka diatur ke ${opt.label}.`
-                        );
-                      }}
-                      className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#C4F135] text-[#0B0F0C]'
-                          : 'text-white/65 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+                );
+              })}
             </div>
           </div>
 
+          {/* Animasi Pembuka ReFourX */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Animasi Pembuka ReFourX</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
+                  Tampil saat membuka aplikasi (mendukung skip 1-ketuk &amp; mode hemat gerak)
+                </p>
+              </div>
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onClose();
+                    onReplayIntro();
+                  }}
+                  className="shrink-0 min-h-[36px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+                >
+                  <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
+                  <span>Putar Ulang Intro</span>
+                </button>
+              )}
+            </div>
+
+            <div
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07]"
+              role="radiogroup"
+              aria-label="Mode Animasi Pembuka ReFourX"
+            >
+              {(
+                [
+                  { id: 'full' as IntroMode, label: 'Penuh 2.4d' },
+                  { id: 'short' as IntroMode, label: 'Cepat 1.35d' },
+                  { id: 'off' as IntroMode, label: 'Mati' },
+                ] as const
+              ).map((opt) => {
+                const active = (preferences.introMode || 'full') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      triggerHaptic(5);
+                      onUpdatePreferences({ introMode: opt.id });
+                      onNotify(
+                        opt.id === 'off'
+                          ? 'Animasi pembuka dinonaktifkan.'
+                          : `Animasi pembuka diatur ke ${opt.label}.`
+                      );
+                    }}
+                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Kurangi Silau */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Eye className="w-4 h-4 text-[#A1A8A3] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Kurangi Silau &amp; Jaga Kontras</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
+                  Redam cahaya latar dan pertahankan keterbacaan teks di ruang redup
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={preferences.reduceGlare}
+              onChange={() => onUpdatePreferences({ reduceGlare: !preferences.reduceGlare })}
+              label="Kurangi Silau"
+            />
+          </div>
+
+          {/* Mode Anak */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Shield className="w-4 h-4 text-[#A1A8A3] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F4F7F4]">
+                  Mode Anak &amp; Filter Konten Eksplisit
+                </p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
+                  Saring lagu eksplisit untuk pengalaman dengar ramah keluarga
+                </p>
+              </div>
+            </div>
+            <SettingsToggleSwitch
+              checked={kidsEnabled}
+              onChange={onToggleKidsMode}
+              label="Mode Anak dan Filter Konten Eksplisit"
+            />
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Festival Live Themes + Lockscreen Controls */}
+        <div className="space-y-4">
           {/* Studio Tema Perayaan & Figuran Hidup */}
-          <div className="px-5 py-4 space-y-4">
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-white tracking-tight">
@@ -534,48 +603,13 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             </div>
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Eye className="w-4 h-4 text-white/70 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Kurangi Silau &amp; Jaga Kontras</p>
-                <p className="text-xs text-white/50">
-                  Redam cahaya latar dan pertahankan keterbacaan teks di ruang redup
-                </p>
-              </div>
-            </div>
-            <SettingsToggleSwitch
-              checked={preferences.reduceGlare}
-              onChange={() => onUpdatePreferences({ reduceGlare: !preferences.reduceGlare })}
-              label="Kurangi Silau"
-            />
-          </div>
-
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Shield className="w-4 h-4 text-white/70 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-white">
-                  Mode Anak &amp; Filter Konten Eksplisit
-                </p>
-                <p className="text-xs text-white/50">
-                  Saring lagu eksplisit untuk pengalaman dengar ramah keluarga
-                </p>
-              </div>
-            </div>
-            <SettingsToggleSwitch
-              checked={kidsEnabled}
-              onChange={onToggleKidsMode}
-              label="Mode Anak dan Filter Konten Eksplisit"
-            />
-          </div>
-
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          {/* Lirik & Pemutar Media di Semua Layar Kunci */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
               <Music2 className="w-4 h-4 text-[#C4F135] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Lirik &amp; Pemutar Media di Semua Layar Kunci</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Lirik &amp; Pemutar Media di Semua Layar Kunci</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Tampilkan baris lirik sinkron &amp; kontrol lengkap (Prev, Play/Pause, Next, Seek) di layar kunci Android, iOS, Windows, macOS, Linux &amp; Web/PWA
                 </p>
               </div>
@@ -591,14 +625,15 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             />
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Lock className="w-4 h-4 text-white/70 shrink-0" />
+          {/* Layar Kunci Penuh Android */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Lock className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">
-                  Layar Kunci Penuh (Lirik + Media Player) <span className="text-[10px] font-mono uppercase text-white/45 ml-1">Android</span>
+                <p className="text-sm font-semibold text-[#F4F7F4]">
+                  Layar Kunci Penuh (Lirik + Media Player) <span className="text-[10px] font-mono uppercase text-[#8E9690] ml-1">Android</span>
                 </p>
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Opsional: buka pemutar layar kunci penuh dengan 3 baris lirik sinkron, SeekBar interaktif, -10d/+10d &amp; kontrol musik saat layar dinyalakan
                 </p>
               </div>
@@ -614,22 +649,26 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             />
           </div>
         </div>
-      </section>
+      </div>
 
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
-          Keamanan Privasi, Sesi Perangkat &amp; Cadangan .klyx
-        </h3>
-        <SecurityAndBackupSection />
-      </section>
+      {/* Lower 2-Column Ecosystem & Security Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start pt-1">
+        <div className="space-y-4 min-w-0">
+          <div className="space-y-2.5">
+            <h4 className="px-1 text-sm font-semibold text-[#F4F7F4]">
+              Keamanan Privasi, Sesi Perangkat &amp; Cadangan .klyx
+            </h4>
+            <SecurityAndBackupSection />
+          </div>
+          <BlockedTracksSettingsSection onNotify={onNotify} />
+        </div>
 
-      <section className="space-y-3">
-        <BlockedTracksSettingsSection onNotify={onNotify} />
-      </section>
-
-      <KlyxConnectSettingsSection />
-      <VoiceScreenOffSettingsSection onNotify={onNotify} />
-      <WidgetEcosystemSettingsSection isDesktop={isDesktop} />
-    </div>
+        <div className="space-y-4 min-w-0">
+          <KlyxConnectSettingsSection />
+          <VoiceScreenOffSettingsSection onNotify={onNotify} />
+          <WidgetEcosystemSettingsSection isDesktop={isDesktop} />
+        </div>
+      </div>
+    </section>
   );
 };

@@ -159,7 +159,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               ? 'bg-white/[0.08] border-[var(--takt-accent)]/40'
               : failedInfo
                 ? 'bg-white/[0.04] border-white/20'
-                : 'bg-[#141414] border-white/[0.05] hover:bg-[#1A1A1A] hover:border-white/[0.12]'
+                : 'bg-[#121713] border-white/[0.05] hover:bg-[#171D19] hover:border-white/[0.12]'
         }`}
       >
         {!isCurrent && (
@@ -208,7 +208,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             >
               {track.title}
             </p>
-            <p className="text-[11px] text-[#A1A1AA] truncate">
+            <p className="text-[11px] text-[#8E9690] truncate">
               {track.artist}
               {track.source === 'local' ? ' · Lokal' : isSaved ? ' · Offline' : ''}
             </p>
@@ -220,7 +220,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
           </div>
         </button>
 
-        <span className="font-mono text-[11px] tabular-nums text-[#A1A1AA] shrink-0 hidden sm:inline">
+        <span className="font-mono text-[11px] tabular-nums text-[#8E9690] shrink-0 hidden sm:inline">
           {formatDuration(track.duration)}
         </span>
 
@@ -293,7 +293,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-[#FFFFFF]">Antrean</h2>
-              <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
+              <p className="text-[11px] text-[#8E9690] truncate mt-0.5">
                 {player.isPlaylistContext
                   ? `Mode Playlist · ${player.queue.length} lagu`
                   : activeVibeLabel
@@ -321,8 +321,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     key={slot.id}
                     className={`inline-flex items-center rounded-xl border shrink-0 transition-colors ${
                       isActiveSlot
-                        ? 'bg-[var(--takt-accent)] text-[#090909] border-transparent font-bold'
-                        : 'bg-[#141414] border-white/[0.08] text-white/75 hover:text-white'
+                        ? 'bg-[var(--takt-accent)] text-[#0B0F0C] border-transparent font-bold'
+                        : 'bg-[#121713] border-white/[0.08] text-white/75 hover:text-white'
                     }`}
                   >
                     <button
@@ -338,7 +338,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       <span className="truncate max-w-[110px]">{slot.name}</span>
                       <span
                         className={`font-mono text-[10px] tabular-nums ${
-                          isActiveSlot ? 'text-[#090909]/75' : 'text-white/45'
+                          isActiveSlot ? 'text-[#0B0F0C]/75' : 'text-white/45'
                         }`}
                       >
                         {slot.items.length}
@@ -353,7 +353,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                         }}
                         aria-label={`Hapus slot antrean ${slot.name}`}
                         className={`pr-2 pl-0.5 h-8 inline-flex items-center cursor-pointer ${
-                          isActiveSlot ? 'text-[#090909]/70 hover:text-[#090909]' : 'text-white/40 hover:text-rose-300'
+                          isActiveSlot ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]' : 'text-white/40 hover:text-rose-300'
                         }`}
                       >
                         <X className="w-3 h-3" />
@@ -367,7 +367,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   type="button"
                   onClick={() => setCreatingSlot((v) => !v)}
                   aria-label="Buat slot antrean baru"
-                  className="h-8 px-2.5 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-dashed border-white/20 text-[11px] text-white/75 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="h-8 px-2.5 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-dashed border-white/20 text-[11px] text-white/75 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Slot</span>
@@ -394,11 +394,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   value={newSlotName}
                   onChange={(e) => setNewSlotName(e.target.value)}
                   placeholder="Nama antrean (mis. Gym, Malam)..."
-                  className="flex-1 h-8 px-2.5 rounded-lg bg-[#141414] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none"
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-[#121713] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="h-8 px-3 rounded-lg bg-[#FFFFFF] text-[#090909] text-[11px] font-bold cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-[#FFFFFF] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
                 >
                   Buat
                 </button>
@@ -412,7 +412,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
               <div
                 role="radiogroup"
                 aria-label="Mode antrean otomatis"
-                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#141414] border border-white/[0.08]"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#121713] border border-white/[0.08]"
               >
                 {SMART_QUEUE_MODES.map((m) => {
                   const active = smartQueueMode === m.id;
@@ -430,8 +430,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       }}
                       className={`min-h-[40px] px-1.5 rounded-lg text-[11px] whitespace-nowrap transition-colors cursor-pointer disabled:opacity-60 ${
                         active
-                          ? 'bg-[#FFFFFF] text-[#090909] font-bold shadow-sm'
-                          : 'text-[#A1A1AA] hover:text-white hover:bg-white/[0.06] font-medium'
+                          ? 'bg-[#FFFFFF] text-[#0B0F0C] font-bold shadow-sm'
+                          : 'text-[#8E9690] hover:text-white hover:bg-white/[0.06] font-medium'
                       }`}
                     >
                       {m.label}
@@ -455,7 +455,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                   triggerHaptic(8);
                   onRefreshSmartQueue();
                 }}
-                className="h-9 px-3.5 rounded-xl bg-[#FFFFFF] hover:bg-[#E4E4E7] disabled:opacity-60 text-[#090909] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-9 px-3.5 rounded-xl bg-[#FFFFFF] hover:bg-[#C8D0CA] disabled:opacity-60 text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {refreshingSmartQueue ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -471,7 +471,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleDeduplicate}
-                  className="h-9 px-3 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-white/[0.10] text-[11px] font-semibold text-white/85 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="h-9 px-3 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.10] text-[11px] font-semibold text-white/85 inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3 h-3" />
                   <span>Hapus Duplikat</span>
@@ -489,7 +489,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       onToast?.('Antrean dibersihkan.');
                     }
                   }}
-                  className="h-9 px-3 rounded-xl bg-[#141414] hover:bg-[#1E1E1E] border border-white/[0.08] text-[11px] font-semibold text-[#A1A1AA] hover:text-white cursor-pointer transition-colors"
+                  className="h-9 px-3 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[11px] font-semibold text-[#8E9690] hover:text-white cursor-pointer transition-colors"
                 >
                   Bersihkan
                 </button>
@@ -520,7 +520,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
           className="flex-1 overflow-y-auto px-3.5 sm:px-4 py-3 space-y-4 pb-8"
         >
           {player.queue.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#A1A1AA]">
+            <div className="p-10 text-center text-xs text-[#8E9690]">
               Antrean masih kosong. Putar lagu untuk membangun Radio Lagu otomatis yang selaras.
             </div>
           ) : (
@@ -556,7 +556,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                 </div>
 
                 {upcomingEntries.length === 0 ? (
-                  <div className="rounded-[14px] bg-[#141414] border border-white/[0.05] px-3.5 py-4 text-center text-xs text-[#A1A1AA]">
+                  <div className="rounded-[14px] bg-[#121713] border border-white/[0.05] px-3.5 py-4 text-center text-xs text-[#8E9690]">
                     {player.isPlaylistContext
                       ? 'Ini lagu terakhir dalam playlist.'
                       : 'Menyiapkan lagu berikutnya yang selaras dengan suasana lagu ini...'}

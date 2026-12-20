@@ -2,9 +2,9 @@ name: CodeQL Security Analysis
 
 on:
   push:
-    branches: [ main, feat/takt-v4-secure ]
+    branches: [ main, master, redesign-v14, feat/takt-v4-secure ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master, redesign-v14 ]
   schedule:
     - cron: '0 3 * * 1'
 

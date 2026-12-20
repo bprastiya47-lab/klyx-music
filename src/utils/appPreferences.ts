@@ -244,6 +244,28 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   androidLockscreenOverlayEnabled: false,
 };
 
+export const APPEARANCE_DEFAULT_RESET_PATCH: Partial<AppPreferences> = {
+  surfaceTheme: 'warm',
+  accentTheme: 'lime',
+  autoFestivalTheme: false,
+  festivalThemePreview: 'none',
+  festivalLiveAnimationsEnabled: true,
+  reduceGlare: false,
+  autoNightWarmth: false,
+  nightComfortMode: 'auto',
+};
+
+export function clearLegacyAppearanceStorageKeys(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem('surfaceTheme');
+    localStorage.removeItem('accentTheme');
+    localStorage.removeItem('festivalThemePreview');
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export function isSafeModeSessionActive(): boolean {
   try {
     if (typeof sessionStorage !== 'undefined') {

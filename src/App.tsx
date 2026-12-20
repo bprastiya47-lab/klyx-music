@@ -536,11 +536,17 @@ export default function App() {
   // Pillar 1 & 3: Inject Full-App Celebration Theme tokens + Night Comfort Mode + Native StatusBar
   useEffect(() => {
     const nightDimmed = applyNightComfortAttribute(preferences.nightComfortMode ?? 'auto');
+    if (preferences.festivalThemePreview === 'album-dynamic') return;
     applyFullAppFestivalTheme(activeFestival, {
       surfaceTheme: preferences.surfaceTheme,
       nightDimmed,
     });
-  }, [activeFestival, preferences.nightComfortMode, preferences.surfaceTheme]);
+  }, [
+    activeFestival,
+    preferences.festivalThemePreview,
+    preferences.nightComfortMode,
+    preferences.surfaceTheme,
+  ]);
 
   // Monitor battery & cellular network state for Smart Battery & Network Saver (v9 Feature 3)
   const [networkSnapshot, setNetworkSnapshot] = useState<{
@@ -4959,8 +4965,8 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <div
-        className={`relative z-10 md:pt-14 flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
-          sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-[228px]'
+        className={`relative z-10 lg:pt-14 flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
+          sidebarCollapsed ? 'lg:pl-[68px]' : 'lg:pl-[230px]'
         } ${desktopRightDockOpen && hasCurrentTrack ? 'lg:pr-[344px]' : ''}`}
       >
         {/* Offline Banner */}
@@ -5098,10 +5104,10 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Canvas: relative z-10 above FestivalLiveBackdrop, zero AnimatePresence deadlock on tab switches */}
+        {/* Main Canvas: full-width edge-to-edge on all devices, relative z-10 above FestivalLiveBackdrop */}
         <main
-          className={`relative z-10 flex-1 w-full max-w-none lg:max-w-[1440px] mx-auto px-4 md:px-8 pt-3 md:pt-6 ${
-            hasCurrentTrack ? 'pb-[212px] md:pb-[108px]' : 'pb-[132px] md:pb-12'
+          className={`relative z-10 flex-1 w-full max-w-none px-4 sm:px-6 lg:px-8 pt-3 lg:pt-6 ${
+            hasCurrentTrack ? 'pb-[212px] lg:pb-[108px]' : 'pb-[132px] lg:pb-12'
           }`}
         >
           {selectedArtistName && (
@@ -5630,7 +5636,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-[88] max-w-[92vw] rounded-2xl bg-[#121713]/95 backdrop-blur-xl border border-[#C4F135]/40 px-3.5 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 text-xs text-white"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-[88] max-w-[92vw] rounded-2xl bg-[#121713]/95 backdrop-blur-xl border border-[#C4F135]/40 px-3.5 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 text-xs text-white"
         >
           <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" aria-hidden="true" />
           <span className="truncate font-medium">
@@ -6009,6 +6015,7 @@ export default function App() {
         <VoiceOrbOverlay
           status={voiceStatus}
           drawerOpen={voiceDrawerOpen}
+          hideFloatingTrigger={islandExpanded || dockLyricsFullscreenOpen}
           handsFreeEnabled={handsFreeVoice}
           screenOffStandbyActive={screenOffVoiceActive}
           ttsEnabled={voiceTtsEnabled}

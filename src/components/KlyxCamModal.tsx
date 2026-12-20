@@ -1322,10 +1322,12 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         </div>
       </div>
 
+      {/* Main Workspace: 2-Column Split on Desktop (lg+), Guaranteed Viewfinder + Scrollable Controls on Mobile */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-hidden">
       {/* Center Stage: Live Multi-Aspect Unified Canvas OR Recorded Preview Video */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center px-3">
+      <div className="relative flex-1 min-h-[38dvh] lg:min-h-0 lg:col-span-7 flex items-center justify-center p-3 sm:p-4 overflow-hidden">
         <div
-          className={`relative rounded-3xl overflow-hidden bg-[#060907] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
+          className={`relative w-full max-w-[360px] sm:max-w-[440px] lg:max-w-[520px] max-h-full rounded-3xl overflow-hidden bg-[#0B0F0C] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
         >
           {livePhotoPreview ? (
             <div className="relative w-full h-full">
@@ -1663,15 +1665,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         </div>
       </div>
 
+      {/* Right Inspector (Desktop) / Scrollable Bottom Dock (Mobile) */}
+      <div className="relative z-20 lg:col-span-5 block max-h-[46dvh] lg:max-h-none lg:h-full bg-[#0F1410] border-t lg:border-t-0 lg:border-l border-white/[0.08] overflow-y-auto overflow-x-hidden px-4 pt-3 pb-4 pb-safe space-y-2.5">
       {/* Warning / Status strip */}
       {(statusBanner || perfWarning) && (
-        <div className="px-4 py-1.5 text-center text-[11px] text-amber-200 bg-amber-500/10 border-t border-amber-400/20">
+        <div className="rounded-xl px-3 py-1.5 text-center text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/20">
           {statusBanner || perfWarning}
         </div>
       )}
-
-      {/* Bottom Dock: LUTs + AR Placement + 12 Filters + Lip-Sync / Live Photo Controls */}
-      <div className="relative z-20 bg-[#0F1410] border-t border-white/[0.08] px-4 pt-3 pb-4 pb-safe space-y-2.5">
         {livePhotoPreview ? (
           <div className="flex flex-wrap items-center justify-center gap-2 max-w-lg mx-auto">
             <button
@@ -2209,7 +2210,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 aria-label="Ambil Foto PNG"
                 className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Camera className="w-3.5 h-3.5 text-[#B8F21D]" />
+                <Camera className="w-3.5 h-3.5 text-[#C4F135]" />
                 <span>Foto</span>
               </button>
 
@@ -2225,7 +2226,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       : 'bg-amber-400 hover:bg-amber-300 border-white/95'
                   }`}
                 >
-                  <span className="font-mono text-[11px] font-black text-[#060606]">LIVE</span>
+                  <span className="font-mono text-[11px] font-black text-[#0B0F0C]">LIVE</span>
                 </button>
               ) : recordState === 'recording' ? (
                 <button
@@ -2248,7 +2249,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       cy="36"
                       r="32"
                       fill="none"
-                      stroke="#B8F21D"
+                      stroke="#C4F135"
                       strokeWidth="4"
                       strokeLinecap="round"
                       strokeDasharray={2 * Math.PI * 32}
@@ -2278,9 +2279,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   disabled={recordState !== 'ready' || Boolean(cameraError)}
                   onClick={() => handleStartCountdown()}
                   aria-label="Mulai rekam ReFourX Cam"
-                  className="w-[72px] h-[72px] rounded-full bg-[#B8F21D] hover:bg-[#CAFA45] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
+                  className="w-[72px] h-[72px] rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#060606]" />
+                  <span className="w-6 h-6 rounded-full bg-[#0B0F0C]" />
                 </button>
               )}
 
@@ -2293,7 +2294,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   setClipSec(durs[(durs.indexOf(clipSec) + 1) % durs.length]);
                 }}
                 aria-label="Ubah durasi klip"
-                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 font-mono text-xs font-bold text-[#B8F21D] cursor-pointer"
+                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 font-mono text-xs font-bold text-[#C4F135] cursor-pointer"
               >
                 {clipSec}d
               </button>
@@ -2301,11 +2302,12 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           </>
         )}
       </div>
+      </div>
 
       {/* Strategy C Explicit Audio Failure Modal (NEVER silent fallback!) */}
       {audioFailureModal && (
         <div className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#151B16] border border-amber-400/35 p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#121713] border border-amber-400/35 p-5 space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
               <div>

@@ -139,19 +139,27 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
     SELF_HOSTED_PROVIDERS.find((p) => p.id === bridgeCfg.provider) || SELF_HOSTED_PROVIDERS[0];
 
   return (
-    <div className="space-y-6">
-      {/* Sumber Streaming & Prioritas Fallback */}
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
-          Sumber Streaming &amp; Prioritas Fallback
+    <section className="space-y-5">
+      <div className="space-y-1">
+        <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
+          Sumber Streaming &amp; Penyimpanan Offline
         </h3>
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <Globe className="w-4 h-4 text-white/70 shrink-0" />
+        <p className="text-xs text-[#8E9690]">
+          Wilayah katalog, ekstraktor lokal, Self-Hosted Bridge, kuota offline, model Whisper &amp; cache
+        </p>
+      </div>
+
+      {/* 2-Column Wide Studio Grid matching Audio & DSP */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* LEFT COLUMN: Sources, Bridge & APK Standalone */}
+        <div className="space-y-4">
+          {/* Wilayah & Bahasa */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Globe className="w-4 h-4 text-[#C4F135] shrink-0" />
               <div>
-                <p className="text-sm font-medium text-white">Wilayah &amp; Bahasa</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Wilayah &amp; Bahasa</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Preferensi tangga lagu lokal, katalog, dan bahasa aplikasi
                 </p>
               </div>
@@ -165,7 +173,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                   applyDocumentLanguage(nextLang);
                   onUpdatePreferences({ language: nextLang });
                 }}
-                className="h-9 px-3 rounded-lg bg-[#121212] border border-white/12 text-xs text-white"
+                className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {APP_LANGUAGE_OPTIONS.map((langOpt) => (
                   <option key={langOpt.code} value={langOpt.code}>
@@ -179,7 +187,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 onChange={(e) =>
                   onUpdatePreferences({ regionCode: e.target.value as RegionCode })
                 }
-                className="h-9 px-3 rounded-lg bg-[#121212] border border-white/12 text-xs text-white"
+                className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {REGION_OPTIONS.map((r) => (
                   <option key={r.code} value={r.code}>
@@ -190,12 +198,13 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             </div>
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Cpu className="w-4 h-4 text-white/70 shrink-0" />
+          {/* Ekstraktor di Perangkat */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Cpu className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Ekstraktor di Perangkat</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Ekstraktor di Perangkat</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Prioritaskan resolusi stream langsung sebelum fallback server
                 </p>
               </div>
@@ -212,15 +221,15 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Multi-Cloud & Self-Hosted Bridge (Navidrome / Subsonic / Jellyfin / WebDAV) */}
-          <div className="px-5 py-4 space-y-3">
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3">
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <Server className="w-4 h-4 text-white/70 shrink-0" />
+              <div className="flex items-center gap-3.5 min-w-0">
+                <Server className="w-4 h-4 text-[#A1A8A3] shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white">
+                  <p className="text-sm font-semibold text-[#F4F7F4]">
                     Self-Hosted Bridge (Navidrome · Jellyfin · WebDAV)
                   </p>
-                  <p className="text-xs text-white/50 truncate">
+                  <p className="text-xs text-[#8E9690] truncate mt-0.5">
                     {bridgeCfg.baseUrl || privateSrc.baseUrl
                       ? `${activeProviderMeta.label} · ${bridgeCfg.baseUrl || privateSrc.baseUrl}`
                       : 'Sambungkan server musik pribadimu via HTTPS aman'}
@@ -238,7 +247,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setBridgeExpanded((v) => !v)}
-                  className="h-8 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-white cursor-pointer"
+                  className="h-8 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] cursor-pointer"
                 >
                   {bridgeExpanded ? 'Tutup' : 'Konfigurasi'}
                 </button>
@@ -246,7 +255,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             </div>
 
             {bridgeExpanded && (
-              <div className="rounded-xl bg-[#121212] border border-white/[0.08] p-3.5 space-y-3">
+              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-white/80">
                     Aktifkan Server Musik Pribadi
@@ -272,7 +281,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                           provider: e.target.value as SelfHostedProviderType,
                         }))
                       }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#181818] border border-white/12 text-xs text-white"
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#141915] border border-white/12 text-xs text-white"
                     >
                       {SELF_HOSTED_PROVIDERS.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -290,7 +299,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                         setBridgeCfg((prev) => ({ ...prev, baseUrl: e.target.value }))
                       }
                       placeholder={activeProviderMeta.hint}
-                      className="w-full h-9 px-3 rounded-lg bg-[#181818] border border-white/12 text-xs text-white placeholder:text-white/30"
+                      className="w-full h-9 px-3 rounded-lg bg-[#141915] border border-white/12 text-xs text-white placeholder:text-white/30"
                     />
                   </label>
                   <label className="space-y-1">
@@ -312,7 +321,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                         )
                       }
                       placeholder={bridgeCfg.provider === 'jellyfin' ? 'ID Pengguna Jellyfin' : 'username'}
-                      className="w-full h-9 px-3 rounded-lg bg-[#181818] border border-white/12 text-xs text-white placeholder:text-white/30"
+                      className="w-full h-9 px-3 rounded-lg bg-[#141915] border border-white/12 text-xs text-white placeholder:text-white/30"
                     />
                   </label>
                   <label className="space-y-1">
@@ -328,7 +337,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                         setBridgeCfg((prev) => ({ ...prev, token: e.target.value }))
                       }
                       placeholder="••••••••"
-                      className="w-full h-9 px-3 rounded-lg bg-[#181818] border border-white/12 text-xs text-white placeholder:text-white/30"
+                      className="w-full h-9 px-3 rounded-lg bg-[#141915] border border-white/12 text-xs text-white placeholder:text-white/30"
                     />
                   </label>
                 </div>
@@ -375,27 +384,61 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               </div>
             )}
           </div>
-        </div>
-      </section>
 
-      {/* Penyimpanan Offline & Cache */}
-      <section className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold text-white/90">
-          Penyimpanan Offline &amp; Cache
-        </h3>
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-          <div className="px-5 py-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <HardDrive className="w-4 h-4 text-white/70 shrink-0" />
-                <span className="text-sm font-medium text-white">Unduhan Offline</span>
+          {/* Mode Mandiri APK (On-Device) */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <Cpu className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold text-[#F4F7F4]">
+                    Mode Mandiri APK (On-Device)
+                  </p>
+                  <p className="text-xs text-[#8E9690] leading-relaxed">
+                    Pencarian katalog (NewPipeExtractor + Piped), pemutaran audio (ExoPlayer/Media3),
+                    lirik tersinkron (LRCLIB langsung), sampul album HTTPS, dan cek pembaruan bekerja
+                    langsung di HP tanpa bergantung pada server web.
+                  </p>
+                </div>
               </div>
-              <span className="font-mono tabular-nums text-xs text-white/65">
+              <span
+                className={`font-mono text-[10.5px] font-bold shrink-0 px-2.5 py-1 rounded-full border ${
+                  isStandaloneNativeApk() || isNativeAndroid
+                    ? 'bg-[#172213] border-[#C4F135]/35 text-[#C4F135]'
+                    : 'bg-white/[0.04] border-white/[0.08] text-[#8E9690]'
+                }`}
+              >
+                {isStandaloneNativeApk() || isNativeAndroid ? 'Aktif' : 'Siap APK'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 text-[11px] text-[#8E9690]">
+              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] px-3.5 py-2.5">
+                <span className="block font-semibold text-[#F4F7F4]">Pencarian &amp; Stream</span>
+                <span>NewPipe + Piped On-Device</span>
+              </div>
+              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] px-3.5 py-2.5">
+                <span className="block font-semibold text-[#F4F7F4]">Lirik &amp; Update</span>
+                <span>LRCLIB Native · GitHub Releases</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Offline Storage, Whisper & Cache */}
+        <div className="space-y-4">
+          {/* Unduhan Offline Quota */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <HardDrive className="w-4 h-4 text-[#C4F135] shrink-0" />
+                <span className="text-sm font-semibold text-[#F4F7F4]">Unduhan Offline</span>
+              </div>
+              <span className="font-mono tabular-nums text-xs font-bold text-[#F4F7F4]">
                 {formatBytes(offlineUsedBytes)} /{' '}
                 {preferences.offlineLimitMb <= 0 ? 'Tak Terbatas' : `${preferences.offlineLimitMb} MB`}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
+            <div className="h-2 rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#C4F135] transition-[width] duration-200"
                 style={{
@@ -403,13 +446,13 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 }}
               />
             </div>
-            <div className="flex items-center justify-between text-xs text-white/50">
+            <div className="flex items-center justify-between gap-3 text-xs text-[#8E9690]">
               <span>Batas cache dinamis (LRU 60 hari)</span>
               <select
                 aria-label="Batas kuota offline"
                 value={preferences.offlineLimitMb}
                 onChange={(e) => handleCacheLimitSelect(Number(e.target.value))}
-                className="h-8 px-2.5 rounded-lg bg-[#121212] border border-white/12 text-xs text-white"
+                className="h-8 px-2.5 rounded-lg bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {![
                   DYNAMIC_CACHE_LIMIT_MB['1gb'],
@@ -429,12 +472,13 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             </div>
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Wifi className="w-4 h-4 text-white/70 shrink-0" />
+          {/* Auto Online/Offline Switch */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Wifi className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Auto Online/Offline Switch</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Auto Online/Offline Switch</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Otomatis prioritaskan lagu tersimpan saat sinyal lemah atau seluler
                 </p>
               </div>
@@ -452,12 +496,13 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             />
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Download className="w-4 h-4 text-white/70 shrink-0" />
+          {/* Hanya Unduh via Wi-Fi */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Download className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Hanya Unduh via Wi-Fi</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Hanya Unduh via Wi-Fi</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Tahan unduhan lagu baru saat memakai jaringan seluler
                 </p>
               </div>
@@ -475,10 +520,11 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             />
           </div>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
+          {/* Model Transkripsi Whisper */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-white">Model Transkripsi Whisper</p>
-              <p className="text-xs text-white/50">
+              <p className="text-sm font-semibold text-[#F4F7F4]">Model Transkripsi Whisper</p>
+              <p className="text-xs text-[#8E9690] mt-0.5">
                 {whisperNotice ||
                   `Model pilihan: ${savedWhisperModel.toUpperCase()} · ${
                     whisperDownloaded ? 'Tersimpan di cache perangkat' : 'Belum diunduh'
@@ -496,130 +542,82 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                   );
                 });
               }}
-              className="min-h-[36px] px-3.5 rounded-xl border border-white/15 hover:bg-white/[0.08] text-xs font-medium text-white shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.10] text-xs font-semibold text-[#F4F7F4] shrink-0 cursor-pointer transition-colors"
             >
               Hapus Model
             </button>
           </div>
 
+          {/* Cadangkan Pustaka Lokal */}
           <button
             type="button"
             onClick={() => void onQuickEncryptedBackup()}
-            className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <Download className="w-4 h-4 text-white/70 shrink-0" />
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Download className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Cadangkan Pustaka Lokal</p>
-                <p className="text-xs text-white/50 truncate">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Cadangkan Pustaka Lokal</p>
+                <p className="text-xs text-[#8E9690] truncate mt-0.5">
                   {backupStatus ||
                     `Ekspor berkas terenkripsi (${wrappedTotalMinutes} mnt diputar)`}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
           </button>
 
-          {/* Kartu Ringkas Penyimpanan & Cache Aman */}
-          <div className="px-5 py-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                <Trash2 className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-medium text-white">Penyimpanan &amp; Cache</p>
-                  <p className="text-xs text-white/55">
-                    {storageEstimate?.supported ? (
-                      <>
-                        Terpakai{' '}
-                        <span className="font-mono tabular-nums text-white/85">
-                          {formatBytes(storageEstimate.totalUsageBytes)}
-                        </span>
-                        {storageEstimate.quotaBytes > 0 && (
-                          <>
-                            {' '}
-                            / <span className="font-mono tabular-nums">{formatBytes(storageEstimate.quotaBytes)}</span>
-                          </>
-                        )}
-                        <span aria-hidden="true"> · </span>
-                        Cache sementara ~{' '}
-                        <span className="font-mono tabular-nums text-white/85">
-                          {formatBytes(Math.max(0, storageEstimate.totalUsageBytes - offlineUsedBytes))}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        Lagu offline terlindungi:{' '}
-                        <span className="font-mono tabular-nums text-white/85">
-                          {formatBytes(offlineUsedBytes)}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                  <p className="text-[11px] text-white/45">
-                    {cacheNotice || 'Aman — tidak menyentuh lagu offline, playlist, atau akun.'}
-                  </p>
-                </div>
+          {/* Penyimpanan & Cache Aman */}
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <Trash2 className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Penyimpanan &amp; Cache</p>
+                <p className="text-xs text-[#8E9690]">
+                  {storageEstimate?.supported ? (
+                    <>
+                      Terpakai{' '}
+                      <span className="font-mono tabular-nums text-[#F4F7F4]">
+                        {formatBytes(storageEstimate.totalUsageBytes)}
+                      </span>
+                      {storageEstimate.quotaBytes > 0 && (
+                        <>
+                          {' '}
+                          / <span className="font-mono tabular-nums">{formatBytes(storageEstimate.quotaBytes)}</span>
+                        </>
+                      )}
+                      <span aria-hidden="true"> · </span>
+                      Cache sementara ~{' '}
+                      <span className="font-mono tabular-nums text-[#F4F7F4]">
+                        {formatBytes(Math.max(0, storageEstimate.totalUsageBytes - offlineUsedBytes))}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Lagu offline terlindungi:{' '}
+                      <span className="font-mono tabular-nums text-[#F4F7F4]">
+                        {formatBytes(offlineUsedBytes)}
+                      </span>
+                    </>
+                  )}
+                </p>
+                <p className="text-[11px] text-[#636C66]">
+                  {cacheNotice || 'Aman — tidak menyentuh lagu offline, playlist, atau akun.'}
+                </p>
               </div>
-              <button
-                type="button"
-                disabled={clearingCache}
-                onClick={() => void onClearTempCacheNow()}
-                className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-xs font-semibold text-white whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{clearingCache ? 'Membersihkan...' : 'Bersihkan Cache Sementara'}</span>
-              </button>
             </div>
+            <button
+              type="button"
+              disabled={clearingCache}
+              onClick={() => void onClearTempCacheNow()}
+              className="min-h-[40px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.10] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-[#C4F135]" />
+              <span>{clearingCache ? 'Membersihkan...' : 'Bersihkan Cache'}</span>
+            </button>
           </div>
         </div>
-      </section>
-
-      {/* Mode Mandiri APK (On-Device) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-semibold text-white/90">
-            Mode Mandiri APK (On-Device)
-          </h3>
-          <span
-            className={`font-mono text-[11px] font-semibold ${
-              isStandaloneNativeApk() || isNativeAndroid
-                ? 'text-[#C4F135]'
-                : 'text-white/50'
-            }`}
-          >
-            {isStandaloneNativeApk() || isNativeAndroid
-              ? 'Aktif · Independen'
-              : 'Siap di APK Android'}
-          </span>
-        </div>
-        <div className="rounded-xl bg-[#181818] border border-white/[0.06] px-5 py-4 space-y-2.5">
-          <div className="flex items-start gap-3">
-            <Cpu className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium text-white">
-                {isStandaloneNativeApk() || isNativeAndroid
-                  ? 'APK berjalan mandiri langsung dari perangkat'
-                  : 'Arsitektur Decoupled On-Device untuk APK Android'}
-              </p>
-              <p className="text-xs text-white/55 leading-relaxed">
-                Pencarian katalog (NewPipeExtractor + Piped), pemutaran audio (ExoPlayer/Media3),
-                lirik tersinkron (LRCLIB langsung), sampul album HTTPS, dan cek pembaruan
-                (GitHub Releases) bekerja langsung di HP tanpa bergantung pada server web.
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-white/65">
-            <div className="rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
-              <span className="block font-semibold text-white/90">Pencarian &amp; Stream</span>
-              <span>NewPipe + Piped On-Device</span>
-            </div>
-            <div className="rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
-              <span className="block font-semibold text-white/90">Lirik &amp; Update</span>
-              <span>LRCLIB Native · GitHub Releases</span>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 };

@@ -58,5 +58,8 @@ jobs:
       - name: Security smoke checks
         run: npm run security:smoke
 
+      - name: Production dependency CVE audit (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Production Vite + PWA build
         run: npm run build

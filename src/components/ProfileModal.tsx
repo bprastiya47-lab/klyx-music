@@ -5,6 +5,7 @@ import {
   Cake,
   Camera,
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Cloud,
@@ -333,57 +334,60 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           aria-modal="true"
           aria-label="Profil & Akun ReFourX"
         >
-          {/* Sticky Header */}
+          {/* Sticky Header — Full-Width Edge-to-Edge Canvas */}
           <header
-            className="shrink-0 px-5 pb-4 border-b border-white/[0.08] bg-[#0F1410]/95 backdrop-blur-xl flex items-center justify-between gap-3"
+            className="shrink-0 border-b border-white/[0.08] bg-[#0B0F0C]/95 backdrop-blur-xl"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Tutup Profil"
-                className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-              <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
-                Profil &amp; Akun
-              </h2>
-            </div>
+            <div className="w-full px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Tutup Profil"
+                  className="w-9 h-9 rounded-full hover:bg-white/[0.08] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
+                  Profil &amp; Akun
+                </h2>
+              </div>
 
-            {onOpenSettings && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSettings();
-                }}
-                className="h-9 px-3.5 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
-              >
-                Pengaturan Aplikasi
-              </button>
-            )}
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettings();
+                  }}
+                  className="h-9 px-4 rounded-full bg-[#121713] border border-white/[0.12] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Pengaturan Aplikasi
+                </button>
+              )}
+            </div>
           </header>
 
-          {/* Main Scrollable Content */}
-          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-6 pb-20">
-            <div className="max-w-2xl mx-auto space-y-8">
-              {/* 1. USER IDENTITY HERO CARD */}
-              <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 sm:p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
+          {/* Main Scrollable Content — Full-Width Edge-to-Edge 2-Column Grid */}
+          <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 lg:px-8 py-6 pb-20">
+            <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT SIDEBAR COLUMN (4 cols): Identity + Quick Privacy + Session Auth */}
+              <div className="lg:col-span-4 space-y-4 min-w-0">
+                {/* 1. USER IDENTITY HERO CARD */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
                     {/* SonicAuraAvatar + Photo Upload */}
                     <label
                       title="Ubah foto profil dari galeri"
-                      className="relative w-[78px] h-[78px] flex items-center justify-center shrink-0 cursor-pointer group"
+                      className="relative w-[82px] h-[82px] flex items-center justify-center shrink-0 cursor-pointer group"
                     >
-                      <SonicAuraAvatar aura={activeAura} initials={initials} size={78} />
+                      <SonicAuraAvatar aura={activeAura} initials={initials} size={82} />
                       {displayAvatar && (
                         <img
                           src={displayAvatar}
                           alt={displayName}
-                          className="absolute w-[52px] h-[52px] rounded-full object-cover object-top border-2 border-[#C4F135]/70"
+                          className="absolute w-[56px] h-[56px] rounded-full object-cover object-top border-2 border-[#C4F135]/70"
                           referrerPolicy="no-referrer"
                         />
                       )}
@@ -398,488 +402,221 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       />
                     </label>
 
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display text-lg sm:text-xl font-bold text-[#F4F7F4] truncate">
-                          {displayName}
-                        </h3>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] text-[11px] font-mono font-semibold text-[#F4F7F4]">
-                          <Globe2 className="w-3 h-3 text-[#C4F135]" />
-                          <span>{activeRegion.code}</span>
-                        </span>
-                      </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setEditOpen((v) => !v);
+                      }}
+                      className="h-9 px-3.5 rounded-full bg-[#151A16] border border-white/[0.12] hover:bg-[#1B221D] text-xs font-semibold text-[#F4F7F4] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-[#A1A8A3]" />
+                      <span>{editOpen ? 'Tutup Edit' : 'Edit Profil'}</span>
+                    </button>
+                  </div>
 
-                      <p className="text-xs text-[#8E9690] leading-relaxed">
-                        {preferences.listenerBio ||
-                          (authState.status === 'signedIn'
-                            ? displayEmail || 'Pendengar aktif ReFourX'
-                            : 'Mode Tamu — tambahkan bio singkat di Edit Profil')}
-                      </p>
+                  <div className="min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-xl font-bold text-[#F4F7F4] truncate">
+                        {displayName}
+                      </h3>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#162213] border border-[#C4F135]/30 text-[11px] font-mono font-bold text-[#C4F135]">
+                        <Globe2 className="w-3 h-3 text-[#C4F135]" />
+                        <span>{activeRegion.code}</span>
+                      </span>
+                    </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] text-[11px] text-[#F4F7F4]">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: activeAura.primaryHex }}
+                    <p className="text-xs text-[#8E9690] leading-relaxed">
+                      {preferences.listenerBio ||
+                        (authState.status === 'signedIn'
+                          ? displayEmail || 'Pendengar aktif ReFourX'
+                          : 'Mode Tamu — tambahkan bio singkat di Edit Profil')}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#161B17] border border-white/[0.08] text-[11px] text-[#F4F7F4]">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: activeAura.primaryHex }}
+                        />
+                        <span>{activeAura.label}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#161B17] border border-white/[0.08] text-[11px] text-[#A1A8A3]">
+                        {visibilityInfo.icon}
+                        <span>{visibilityInfo.label}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {profileSavedMsg && (
+                    <p className="text-xs text-[#C4F135] font-medium">{profileSavedMsg}</p>
+                  )}
+
+                  {/* Quick Edit Profile Form */}
+                  {editOpen && (
+                    <form
+                      onSubmit={handleSaveQuickProfile}
+                      className="pt-4 border-t border-white/[0.08] space-y-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="klyx-profile-name"
+                            className="text-xs font-medium text-[#8E9690] block"
+                          >
+                            Nama Tampilan
+                          </label>
+                          <input
+                            id="klyx-profile-name"
+                            type="text"
+                            value={draftName}
+                            onChange={(e) => setDraftName(e.target.value.slice(0, 32))}
+                            placeholder="Nama pendengar..."
+                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
                           />
-                          <span>{activeAura.label}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0F1410] border border-white/[0.08] text-[11px] text-[#8E9690]">
-                          {visibilityInfo.icon}
-                          <span>{visibilityInfo.label}</span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                        </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      setEditOpen((v) => !v);
-                    }}
-                    className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-[#C4F135]" />
-                    <span>{editOpen ? 'Tutup Edit' : 'Edit Profil'}</span>
-                  </button>
-                </div>
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="klyx-profile-bio"
+                            className="text-xs font-medium text-[#8E9690] block"
+                          >
+                            Bio / Status Singkat
+                          </label>
+                          <input
+                            id="klyx-profile-bio"
+                            type="text"
+                            value={draftBio}
+                            onChange={(e) => setDraftBio(e.target.value.slice(0, 120))}
+                            placeholder="Lagi suka dengerin indie malam..."
+                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                          />
+                        </div>
 
-                {profileSavedMsg && (
-                  <p className="text-xs text-[#C4F135] font-medium">{profileSavedMsg}</p>
-                )}
-
-                {/* Quick Edit Profile Form */}
-                {editOpen && (
-                  <form
-                    onSubmit={handleSaveQuickProfile}
-                    className="pt-4 border-t border-white/[0.08] space-y-4"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="klyx-profile-name"
-                          className="text-xs font-medium text-[#8E9690] block"
-                        >
-                          Nama Tampilan
-                        </label>
-                        <input
-                          id="klyx-profile-name"
-                          type="text"
-                          value={draftName}
-                          onChange={(e) => setDraftName(e.target.value.slice(0, 32))}
-                          placeholder="Nama pendengar..."
-                          className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="klyx-profile-bio"
-                          className="text-xs font-medium text-[#8E9690] block"
-                        >
-                          Bio / Status Singkat
-                        </label>
-                        <input
-                          id="klyx-profile-bio"
-                          type="text"
-                          value={draftBio}
-                          onChange={(e) => setDraftBio(e.target.value.slice(0, 120))}
-                          placeholder="Lagi suka dengerin indie malam..."
-                          className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <label
-                          htmlFor="klyx-profile-birthdate"
-                          className="text-xs font-medium text-[#8E9690] flex items-center justify-between"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Cake className="w-3.5 h-3.5 text-[#C4F135]" />
-                            <span>Tanggal Lahir (Opsional · DD/MM/YYYY)</span>
-                          </span>
-                          {onSimulateBirthday && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(8);
-                                onClose();
-                                onSimulateBirthday();
-                              }}
-                              className="text-[11px] font-semibold text-[#C4F135] hover:underline cursor-pointer"
-                            >
-                              Simulasikan Ulang Tahun Hari Ini
-                            </button>
-                          )}
-                        </label>
-                        <input
-                          id="klyx-profile-birthdate"
-                          type="date"
-                          value={draftBirthDate}
-                          onChange={(e) => setDraftBirthDate(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Avatar Aura Selector */}
-                    <div className="space-y-2">
-                      <span className="text-xs font-medium text-[#8E9690] block">
-                        Warna Sonic Aura Avatar
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {AURA_PRESET_OPTIONS.map((opt) => {
-                          const active = draftAura === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setDraftAura(opt.id)}
-                              className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer border ${
-                                active
-                                  ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
-                                  : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
-                              }`}
-                            >
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{
-                                  background: `linear-gradient(135deg, ${opt.primaryHex}, ${opt.secondaryHex})`,
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="klyx-profile-birthdate"
+                            className="text-xs font-medium text-[#8E9690] flex flex-wrap items-center justify-between gap-1"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Cake className="w-3.5 h-3.5 text-[#C4F135]" />
+                              <span>Tanggal Lahir (Opsional)</span>
+                            </span>
+                            {onSimulateBirthday && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(8);
+                                  onClose();
+                                  onSimulateBirthday();
                                 }}
-                              />
-                              <span>{opt.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Privacy Visibility Selector */}
-                    <div className="space-y-2">
-                      <span className="text-xs font-medium text-[#8E9690] block">
-                        Visibilitas Profil &amp; Aktivitas
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {VISIBILITY_OPTIONS.map((opt) => {
-                          const active = draftVisibility === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setDraftVisibility(opt.id)}
-                              className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                                active
-                                  ? 'bg-[#171D19] border-[#C4F135] text-[#F4F7F4]'
-                                  : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:border-white/[0.16]'
-                              }`}
-                            >
-                              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                {opt.icon}
-                                <span>{opt.label}</span>
-                              </div>
-                              <p className="text-[11px] text-[#636C66] mt-1 leading-snug">
-                                {opt.desc}
-                              </p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setEditOpen(false)}
-                        className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-xs font-medium text-[#8E9690] cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                      <button
-                        type="submit"
-                        className="h-9 px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
-                      >
-                        Simpan Profil
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </section>
-
-              {/* 2. PERSONAL LISTENING STATS SUMMARY */}
-              <section className="space-y-3">
-                <h3 className="px-1 font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
-                  Statistik Dengar Pribadi
-                </h3>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-xl bg-[#121713] border border-white/[0.08] p-4 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#8E9690]">
-                      <Flame className="w-3.5 h-3.5 text-[#C4F135]" />
-                      <span>Streak</span>
-                    </div>
-                    <p className="font-mono text-lg font-bold text-[#F4F7F4] tabular-nums">
-                      {streakDays} hari
-                    </p>
-                    <p className="text-[11px] text-[#636C66] truncate">{streakTierBadge}</p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#121713] border border-white/[0.08] p-4 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-[#8E9690]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#C4F135]" />
-                        <span>Waktu Dengar</span>
-                      </span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" title="Real-time" />
-                    </div>
-                    <p className="font-mono text-lg font-bold text-[#F4F7F4] tabular-nums">
-                      {wrappedSummary.totalMinutes + liveSessionMins} mnt
-                    </p>
-                    <p className="text-[11px] font-mono tabular-nums text-[#636C66] truncate">
-                      {wrappedSummary.totalPlays} lagu diputar · live
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#121713] border border-white/[0.08] p-4 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#8E9690]">
-                      <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
-                      <span>Mood Utama</span>
-                    </div>
-                    <p className="font-display text-base font-bold text-[#F4F7F4] truncate">
-                      {activeAura.dominantMood}
-                    </p>
-                    <p className="text-[11px] text-[#C4F135] font-mono tabular-nums">
-                      ~{activeAura.avgBpm} BPM
-                    </p>
-                  </div>
-                </div>
-
-                {/* Lencana Pencapaian (Achievement Badges) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {achievementBadges.map((b) => (
-                    <div
-                      key={b.id}
-                      className={`rounded-xl border p-3 space-y-1 transition-colors ${
-                        b.unlocked
-                          ? 'bg-[#121713] border-[#C4F135]/35'
-                          : 'bg-[#0F1410] border-white/[0.06] opacity-55'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <Award
-                          className={`w-4 h-4 ${b.unlocked ? 'text-[#C4F135]' : 'text-[#636C66]'}`}
-                        />
-                        <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#8E9690]">
-                          {b.unlocked ? 'Aktif' : 'Terkunci'}
-                        </span>
-                      </div>
-                      <p className="text-xs font-bold text-[#F4F7F4] truncate">{b.label}</p>
-                      <p className="text-[10.5px] font-mono text-[#8E9690] truncate">{b.detail}</p>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Triggers to Wrapped Story & Time Capsule */}
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-                  {onOpenWrappedStory && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        onClose();
-                        onOpenWrappedStory();
-                      }}
-                      className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#171D19] text-left transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#C4F135]/15 border border-[#C4F135]/30 text-[#C4F135] flex items-center justify-center shrink-0">
-                          <Sparkles className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#F4F7F4]">
-                            {BRAND.name} Wrapped Story
-                          </p>
-                          <p className="text-xs text-[#8E9690] truncate">
-                            Lihat 5 slide kilas balik musik, lagu #1, dan kartu Sonic Aura
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
-                    </button>
-                  )}
-
-                  {onOpenTimeCapsule && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        onClose();
-                        onOpenTimeCapsule();
-                      }}
-                      className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#171D19] text-left transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center shrink-0">
-                          <Clock className="w-4 h-4 text-[#C4F135]" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#F4F7F4]">
-                            {BRAND.name} Time Capsule
-                          </p>
-                          <p className="text-xs text-[#8E9690] truncate">
-                            Kunci lagu dan catatan kenangan hingga tanggal spesial di masa depan
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
-                    </button>
-                  )}
-                </div>
-              </section>
-
-              {/* 2b. KLYX CONNECT — PERANGKAT TERHUBUNG & PRIVASI CEPAT */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-sm font-semibold text-white/90">
-                    ReFourX Connect · Perangkat Terhubung
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      setConnectQrSession((prev) => (prev ? null : createQrLoginSession()));
-                    }}
-                    className="h-7 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] font-semibold text-white cursor-pointer"
-                  >
-                    {connectQrSession ? 'Tutup Kode' : 'Tautkan Perangkat'}
-                  </button>
-                </div>
-
-                <div className="rounded-xl bg-[#131413] border border-white/[0.07] divide-y divide-white/[0.06]">
-                  {connectQrSession && (
-                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/[0.02]">
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {(() => {
-                          const matrix = buildQrVisualMatrix(connectQrSession.deepLinkUrl, 21);
-                          return (
-                            <div className="p-1.5 rounded-xl bg-[#F4F7F4] w-20 h-20 shrink-0">
-                              <svg
-                                viewBox={`0 0 ${matrix.length} ${matrix.length}`}
-                                className="w-full h-full"
-                                role="img"
-                                aria-label={`QR ReFourX Connect ${connectQrSession.pairingCode}`}
+                                className="text-[11px] font-semibold text-[#C4F135] hover:underline cursor-pointer"
                               >
-                                <rect width={matrix.length} height={matrix.length} fill="#F4F7F4" />
-                                {matrix.map((row, r) =>
-                                  row.map((on, c) =>
-                                    on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0B0F0C" /> : null
-                                  )
-                                )}
-                              </svg>
-                            </div>
-                          );
-                        })()}
-                        <div className="space-y-1 min-w-0">
-                          <p className="text-xs font-semibold text-white">
-                            QR Login Instan ReFourX Connect (3 menit)
-                          </p>
-                          <p className="text-[11px] text-white/55">
-                            Pindai QR atau masukkan kode di Desktop/HP untuk masuk tanpa sandi.
-                          </p>
-                          <div className="flex items-center gap-2 pt-1">
-                            <input
-                              type="text"
-                              value={connectPairingCodeInput}
-                              onChange={(e) => setConnectPairingCodeInput(e.target.value)}
-                              placeholder="Kode 6 digit..."
-                              className="h-8 w-32 px-2.5 rounded-lg bg-[#0B0C0B] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-[#C4F135]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(8);
-                                const res = validateAndApproveQrPairing({
-                                  rawInput: connectPairingCodeInput,
-                                  approverName: displayName,
-                                  expectedSession: connectQrSession,
-                                });
-                                if (!res.ok) {
-                                  setConnectPairingStatus(res.error || 'Kode tidak valid.');
-                                  return;
-                                }
-                                setConnectPairingCodeInput('');
-                                setConnectedDevices(loadConnectedDevices());
-                                setConnectPairingStatus('Perangkat berhasil ditautkan instan!');
-                              }}
-                              className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0C0B] text-[11px] font-bold cursor-pointer"
-                            >
-                              Setujui
-                            </button>
-                          </div>
-                          {connectPairingStatus && (
-                            <p className="text-[11px] text-[#C4F135] font-medium">{connectPairingStatus}</p>
-                          )}
-                        </div>
-                      </div>
-                      <span className="px-3.5 py-1.5 rounded-xl bg-[#0B0C0B] border border-[#C4F135]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#C4F135] shrink-0 text-center">
-                        {connectQrSession.pairingCode}
-                      </span>
-                    </div>
-                  )}
-
-                  {connectedDevices.map((dev) => (
-                    <div
-                      key={dev.deviceId}
-                      className="px-4 py-3 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-white/[0.06] text-white/80 flex items-center justify-center shrink-0">
-                          {dev.platform === 'desktop' || dev.platform === 'web' ? (
-                            <Laptop className="w-4 h-4" />
-                          ) : (
-                            <Smartphone className="w-4 h-4" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white truncate">
-                            {dev.deviceName}{' '}
-                            {dev.isCurrent && (
-                              <span className="ml-1 font-mono text-[10px] text-[#C4F135]">
-                                · Perangkat ini
-                              </span>
+                                Simulasikan Ulang Tahun
+                              </button>
                             )}
-                          </p>
-                          <p className="text-[10.5px] text-white/45 uppercase font-mono">
-                            {dev.platform}
-                          </p>
+                          </label>
+                          <input
+                            id="klyx-profile-birthdate"
+                            type="date"
+                            value={draftBirthDate}
+                            onChange={(e) => setDraftBirthDate(e.target.value)}
+                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                          />
                         </div>
                       </div>
-                      {!dev.isCurrent && (
+
+                      {/* Avatar Aura Selector */}
+                      <div className="space-y-2">
+                        <span className="text-xs font-medium text-[#8E9690] block">
+                          Warna Sonic Aura Avatar
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {AURA_PRESET_OPTIONS.map((opt) => {
+                            const active = draftAura === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setDraftAura(opt.id)}
+                                className={`h-8 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                                  active
+                                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
+                                    : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                                }`}
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{
+                                    background: `linear-gradient(135deg, ${opt.primaryHex}, ${opt.secondaryHex})`,
+                                  }}
+                                />
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Privacy Visibility Selector */}
+                      <div className="space-y-2">
+                        <span className="text-xs font-medium text-[#8E9690] block">
+                          Visibilitas Profil &amp; Aktivitas
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {VISIBILITY_OPTIONS.map((opt) => {
+                            const active = draftVisibility === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setDraftVisibility(opt.id)}
+                                className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[#171D19] border-[#C4F135] text-[#F4F7F4]'
+                                    : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:border-white/[0.16]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-center gap-1 text-xs font-semibold">
+                                  {opt.icon}
+                                  <span>{opt.label}</span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            triggerHaptic(6);
-                            setConnectedDevices(revokeConnectedDevice(dev.deviceId));
-                          }}
-                          aria-label={`Putuskan ${dev.deviceName}`}
-                          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-[11px] text-white/70 hover:text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+                          onClick={() => setEditOpen(false)}
+                          className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-xs font-medium text-[#8E9690] cursor-pointer"
                         >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Putuskan</span>
+                          Batal
                         </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                        <button
+                          type="submit"
+                          className="h-9 px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
+                        >
+                          Simpan Profil
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </section>
 
-                {/* Direct 1-Tap Account Privacy Switcher */}
-                <div className="rounded-xl bg-[#131413] border border-white/[0.07] p-4 space-y-2.5">
+                {/* 1b. DIRECT 1-TAP ACCOUNT PRIVACY SWITCHER */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-white">Privasi Akun &amp; Aktivitas</span>
-                    <span className="font-mono text-[10px] text-white/45 uppercase">
+                    <span className="text-xs font-semibold text-[#F4F7F4]">
+                      Privasi Akun &amp; Aktivitas
+                    </span>
+                    <span className="font-mono text-[10px] text-[#8E9690] uppercase tracking-wider">
                       {visibilityInfo.label}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.06]">
                     {VISIBILITY_OPTIONS.map((opt) => {
                       const active = (preferences.profileVisibility || 'friends') === opt.id;
                       return (
@@ -890,10 +627,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             triggerHaptic(5);
                             onUpdatePreferences({ profileVisibility: opt.id });
                           }}
-                          className={`h-9 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`h-9 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             active
-                              ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0C0B]'
-                              : 'bg-[#0B0C0B] border-white/[0.08] text-white/70 hover:text-white'
+                              ? 'bg-[#C4F135] text-[#0B0F0C]'
+                              : 'text-[#8E9690] hover:text-[#F4F7F4]'
                           }`}
                         >
                           {opt.icon}
@@ -902,29 +639,27 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       );
                     })}
                   </div>
-                </div>
-              </section>
+                </section>
 
-              {/* 3. AUTHENTICATION & SESSION STATUS */}
-              <section className="space-y-3">
-                <h3 className="px-1 font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
-                  Sesi &amp; Autentikasi Akun
-                </h3>
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-4">
+                {/* 1c. SESI & AUTENTIKASI AKUN */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                  <h3 className="font-mono text-[10.5px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
+                    Sesi &amp; Autentikasi Akun
+                  </h3>
                   {authState.status === 'restoring' ? (
                     <div
-                      className="flex items-center gap-3.5 animate-pulse"
+                      className="flex items-center gap-3 animate-pulse"
                       aria-busy="true"
                       aria-label="Memulihkan sesi akun"
                     >
-                      <div className="w-11 h-11 rounded-full bg-white/10 shrink-0" />
+                      <div className="w-10 h-10 rounded-full bg-white/10 shrink-0" />
                       <div className="space-y-2 flex-1">
-                        <div className="h-4 w-32 rounded bg-white/10" />
-                        <div className="h-3 w-44 rounded bg-white/[0.06]" />
+                        <div className="h-3.5 w-28 rounded bg-white/10" />
+                        <div className="h-3 w-40 rounded bg-white/[0.06]" />
                       </div>
                     </div>
                   ) : authState.status === 'signedIn' ? (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-3.5">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 text-[#C4F135] flex items-center justify-center shrink-0">
                           <ShieldCheck className="w-5 h-5" />
@@ -932,7 +667,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-[#F4F7F4] truncate">
                             Sesi Aktif{' '}
-                            {authState.supabaseConfigured ? '· Supabase' : '· Lokal Terverifikasi'}
+                            {authState.supabaseConfigured ? '· Supabase' : '· Lokal'}
                           </p>
                           <p className="text-xs text-[#8E9690] truncate">
                             {[displayEmail, linkedLabels.join(' · ')].filter(Boolean).join(' · ') ||
@@ -940,13 +675,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           </p>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={handleSyncNow}
                           disabled={syncing}
-                          className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                          className="flex-1 h-9 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                           <span>{syncing ? 'Menyinkronkan' : 'Sinkronkan'}</span>
@@ -954,7 +688,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleSignOut()}
-                          className="h-9 px-3.5 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-[#F4F7F4] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                          className="h-9 px-3.5 rounded-full bg-[#151A16] border border-white/[0.10] hover:bg-[#1B221D] text-[#F4F7F4] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <LogOut className="w-3.5 h-3.5" />
                           <span>Keluar</span>
@@ -965,14 +699,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-[#0F1410] border border-white/[0.08] flex items-center justify-center text-[#F4F7F4] shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-[#161B17] border border-white/[0.08] flex items-center justify-center text-[#A1A8A3] shrink-0">
                             <User className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-[#F4F7F4] truncate">
                               {isGuestMode ? 'Mode Tamu' : `Masuk ke ${BRAND.name}`}
                             </p>
-                            <p className="text-xs text-[#8E9690]">
+                            <p className="text-[11px] text-[#8E9690] leading-snug">
                               Sinkronkan playlist, profil, dan riwayat dengar lintas perangkat
                             </p>
                           </div>
@@ -984,7 +718,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               onClose();
                               onOpenFrontDoor();
                             }}
-                            className="h-9 px-3.5 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
+                            className="h-8 px-3.5 rounded-full bg-[#151A16] border border-white/[0.12] hover:bg-[#1B221D] text-[11px] font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Pintu Depan
                           </button>
@@ -1012,107 +746,395 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       {authNotice || authState.reason}
                     </p>
                   )}
-                </div>
-              </section>
+                </section>
+              </div>
 
-              {/* 4. ACCOUNT LINKING (DISCORD & GOOGLE DRIVE) */}
-              <section className="space-y-3">
-                <h3 className="px-1 font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
-                  Tautan Akun &amp; Layanan
-                </h3>
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-                  {/* Discord Account Linking */}
-                  <div className="px-5 py-4 flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center shrink-0 mt-0.5">
-                        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"
-                          />
-                        </svg>
+              {/* RIGHT MAIN COLUMN (8 cols): Stats & Badges + Wrapped/Capsule + Connect + Account Links */}
+              <div className="lg:col-span-8 space-y-4 min-w-0">
+                {/* 2. PERSONAL LISTENING STATS & ACHIEVEMENT BADGES FRAME */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                  <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
+                    Statistik Dengar Pribadi
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-2xl bg-[#151A16] border border-white/[0.07] p-4 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-[#8E9690] min-w-0">
+                        <Flame className="w-3.5 h-3.5 text-[#A1A8A3] shrink-0" />
+                        <span className="truncate">Streak</span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-[#F4F7F4]">Discord</p>
-                          {hasDiscord && (
-                            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-[#C4F135]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
-                              <span>Terhubung</span>
+                      <p className="font-mono text-2xl font-bold text-[#F4F7F4] tabular-nums">
+                        {streakDays} hari
+                      </p>
+                      <p className="text-xs text-[#8E9690] truncate">{streakTierBadge}</p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#151A16] border border-white/[0.07] p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1 text-xs text-[#8E9690] min-w-0">
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Clock className="w-3.5 h-3.5 text-[#A1A8A3] shrink-0" />
+                          <span className="truncate">Waktu Dengar</span>
+                        </span>
+                        <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" title="Real-time" />
+                      </div>
+                      <p className="font-mono text-2xl font-bold text-[#F4F7F4] tabular-nums">
+                        {wrappedSummary.totalMinutes + liveSessionMins} mnt
+                      </p>
+                      <p className="text-xs font-mono tabular-nums text-[#8E9690] truncate">
+                        {wrappedSummary.totalPlays} lagu diputar · live
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#151A16] border border-white/[0.07] p-4 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-[#8E9690] min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#A1A8A3] shrink-0" />
+                        <span className="truncate">Mood Utama</span>
+                      </div>
+                      <p className="font-display text-xl font-bold text-[#F4F7F4] truncate">
+                        {activeAura.dominantMood}
+                      </p>
+                      <p className="text-xs text-[#C4F135] font-mono tabular-nums">
+                        ~{activeAura.avgBpm} BPM
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Lencana Pencapaian (4-Column Achievement Badges) */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    {achievementBadges.map((b) => (
+                      <div
+                        key={b.id}
+                        className={`rounded-2xl border p-3.5 space-y-2 transition-colors ${
+                          b.unlocked
+                            ? 'bg-[#172114] border-[#C4F135]/50'
+                            : 'bg-[#141815] border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          {b.unlocked ? (
+                            <Award className="w-4 h-4 text-[#C4F135] shrink-0" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-[#636C66] shrink-0" />
+                          )}
+                          <span
+                            className={`font-mono text-[9.5px] font-bold uppercase tracking-wider ${
+                              b.unlocked ? 'text-[#C4F135]' : 'text-[#636C66]'
+                            }`}
+                          >
+                            {b.unlocked ? 'AKTIF' : 'TERKUNCI'}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5">
+                          <p
+                            className={`text-xs font-bold truncate ${
+                              b.unlocked ? 'text-[#F4F7F4]' : 'text-[#A1A8A3]'
+                            }`}
+                          >
+                            {b.label}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#8E9690] truncate">{b.detail}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 2b. 2-COLUMN FEATURE CARDS: WRAPPED STORY & TIME CAPSULE */}
+                {(onOpenWrappedStory || onOpenTimeCapsule) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {onOpenWrappedStory && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          onClose();
+                          onOpenWrappedStory();
+                        }}
+                        className="rounded-2xl bg-[#111512] hover:bg-[#171C18] border border-white/[0.08] hover:border-[#C4F135]/35 p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#1C2617] border border-[#C4F135]/35 text-[#C4F135] flex items-center justify-center shrink-0">
+                            <Sparkles className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#F4F7F4]">
+                              {BRAND.name} Wrapped Story
+                            </p>
+                            <p className="text-xs text-[#8E9690] line-clamp-2 mt-0.5 leading-snug">
+                              Lihat 5 slide kilas balik musik, lagu #1, dan kartu Sonic Aura
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
+                      </button>
+                    )}
+
+                    {onOpenTimeCapsule && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          onClose();
+                          onOpenTimeCapsule();
+                        }}
+                        className="rounded-2xl bg-[#111512] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.15] p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#171C18] border border-white/[0.08] text-[#A1A8A3] flex items-center justify-center shrink-0">
+                            <Clock className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#F4F7F4]">
+                              {BRAND.name} Time Capsule
+                            </p>
+                            <p className="text-xs text-[#8E9690] line-clamp-2 mt-0.5 leading-snug">
+                              Kunci lagu dan catatan kenangan hingga tanggal spesial di masa depan
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* 2c. REFOURX CONNECT — PERANGKAT TERHUBUNG */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-bold text-[#F4F7F4]">
+                      ReFourX Connect · Perangkat Terhubung
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setConnectQrSession((prev) => (prev ? null : createQrLoginSession()));
+                      }}
+                      className="h-8 px-3.5 rounded-full bg-[#161B17] hover:bg-[#1D231E] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer transition-colors"
+                    >
+                      {connectQrSession ? 'Tutup Kode' : 'Tautkan Perangkat'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl bg-[#151A16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                    {connectQrSession && (
+                      <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/[0.02]">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {(() => {
+                            const matrix = buildQrVisualMatrix(connectQrSession.deepLinkUrl, 21);
+                            return (
+                              <div className="p-1.5 rounded-xl bg-[#F4F7F4] w-20 h-20 shrink-0">
+                                <svg
+                                  viewBox={`0 0 ${matrix.length} ${matrix.length}`}
+                                  className="w-full h-full"
+                                  role="img"
+                                  aria-label={`QR ReFourX Connect ${connectQrSession.pairingCode}`}
+                                >
+                                  <rect width={matrix.length} height={matrix.length} fill="#F4F7F4" />
+                                  {matrix.map((row, r) =>
+                                    row.map((on, c) =>
+                                      on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0B0F0C" /> : null
+                                    )
+                                  )}
+                                </svg>
+                              </div>
+                            );
+                          })()}
+                          <div className="space-y-1 min-w-0">
+                            <p className="text-xs font-semibold text-white">
+                              QR Login Instan ReFourX Connect (3 menit)
+                            </p>
+                            <p className="text-[11px] text-white/55">
+                              Pindai QR atau masukkan kode di Desktop/HP untuk masuk tanpa sandi.
+                            </p>
+                            <div className="flex items-center gap-2 pt-1">
+                              <input
+                                type="text"
+                                value={connectPairingCodeInput}
+                                onChange={(e) => setConnectPairingCodeInput(e.target.value)}
+                                placeholder="Kode 6 digit..."
+                                className="h-8 w-32 px-2.5 rounded-lg bg-[#0B0F0C] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-[#C4F135]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(8);
+                                  const res = validateAndApproveQrPairing({
+                                    rawInput: connectPairingCodeInput,
+                                    approverName: displayName,
+                                    expectedSession: connectQrSession,
+                                  });
+                                  if (!res.ok) {
+                                    setConnectPairingStatus(res.error || 'Kode tidak valid.');
+                                    return;
+                                  }
+                                  setConnectPairingCodeInput('');
+                                  setConnectedDevices(loadConnectedDevices());
+                                  setConnectPairingStatus('Perangkat berhasil ditautkan instan!');
+                                }}
+                                className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+                              >
+                                Setujui
+                              </button>
+                            </div>
+                            {connectPairingStatus && (
+                              <p className="text-[11px] text-[#C4F135] font-medium">{connectPairingStatus}</p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="px-3.5 py-1.5 rounded-xl bg-[#0B0F0C] border border-[#C4F135]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#C4F135] shrink-0 text-center">
+                          {connectQrSession.pairingCode}
+                        </span>
+                      </div>
+                    )}
+
+                    {connectedDevices.map((dev) => (
+                      <div
+                        key={dev.deviceId}
+                        className="px-4 py-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-[#1C211E] border border-white/[0.08] text-[#A1A8A3] flex items-center justify-center shrink-0">
+                            {dev.platform === 'desktop' || dev.platform === 'web' ? (
+                              <Laptop className="w-4 h-4" />
+                            ) : (
+                              <Smartphone className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="text-xs font-bold text-[#F4F7F4] truncate">
+                                {dev.deviceName}
+                              </p>
+                              {dev.isCurrent && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#1C2617] border border-[#C4F135]/30 font-mono text-[10px] font-bold text-[#C4F135] shrink-0">
+                                  Perangkat ini
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10.5px] text-[#8E9690] uppercase font-mono mt-0.5">
+                              {dev.platform}
+                            </p>
+                          </div>
+                        </div>
+                        {!dev.isCurrent && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              setConnectedDevices(revokeConnectedDevice(dev.deviceId));
+                            }}
+                            aria-label={`Putuskan ${dev.deviceName}`}
+                            className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-[11px] text-white/70 hover:text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Putuskan</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 3. ACCOUNT LINKING (DISCORD & GOOGLE DRIVE) */}
+                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-3">
+                  <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
+                    Tautan Akun &amp; Layanan
+                  </h3>
+                  <div className="rounded-xl bg-[#151A16] border border-white/[0.06] divide-y divide-white/[0.06]">
+                    {/* Discord Account Linking */}
+                    <div className="px-4 py-4 flex items-center justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center shrink-0 mt-0.5">
+                          <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"
+                            />
+                          </svg>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-[#F4F7F4]">Discord</p>
+                            {hasDiscord && (
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-[#C4F135]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                                <span>Terhubung</span>
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#8E9690] mt-0.5 leading-relaxed">
+                            {hasDiscord
+                              ? 'Akun Discord Anda terhubung untuk masuk cepat & identitas ReFourX Sosial.'
+                              : 'Hubungkan akun Discord Anda untuk masuk cepat & sinkronisasi profil ReFourX.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                void navigator.clipboard?.writeText(spotifyRedirectUri);
+                                setCopiedRedirectUri(true);
+                                window.setTimeout(() => setCopiedRedirectUri(false), 1800);
+                              } catch {
+                                // ignore clipboard restriction
+                              }
+                            }}
+                            title="Salin OAuth Callback URL"
+                            className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0B0F0C] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-mono text-[#8E9690] hover:text-[#F4F7F4] transition-colors cursor-pointer max-w-full"
+                          >
+                            <span className="truncate">
+                              Redirect URI: {spotifyRedirectUri}
                             </span>
-                          )}
+                            <span className="text-[#C4F135] font-sans font-semibold shrink-0">
+                              {copiedRedirectUri ? 'Disalin!' : 'Salin'}
+                            </span>
+                          </button>
                         </div>
-                        <p className="text-xs text-[#8E9690] mt-0.5 leading-relaxed">
-                          {hasDiscord
-                            ? 'Akun Discord Anda terhubung untuk masuk cepat & identitas ReFourX Sosial.'
-                            : 'Hubungkan akun Discord Anda untuk masuk cepat & sinkronisasi profil ReFourX.'}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            try {
-                              void navigator.clipboard?.writeText(spotifyRedirectUri);
-                              setCopiedRedirectUri(true);
-                              window.setTimeout(() => setCopiedRedirectUri(false), 1800);
-                            } catch {
-                              // ignore clipboard restriction
-                            }
-                          }}
-                          title="Salin OAuth Callback URL"
-                          className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0B0F0C] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-mono text-[#8E9690] hover:text-[#F4F7F4] transition-colors cursor-pointer max-w-full"
-                        >
-                          <span className="truncate">
-                            Redirect URI: {spotifyRedirectUri}
-                          </span>
-                          <span className="text-[#C4F135] font-sans font-semibold shrink-0">
-                            {copiedRedirectUri ? 'Disalin!' : 'Salin'}
-                          </span>
-                        </button>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => void startLinkProvider('discord')}
+                        className={`h-9 px-4 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                          hasDiscord
+                            ? 'bg-[#0F1410] border-[#C4F135]/40 text-[#C4F135] hover:bg-[#171D19]'
+                            : 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] hover:bg-[#D4FA5E]'
+                        }`}
+                      >
+                        {hasDiscord ? 'Terhubung' : 'Hubungkan'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void startLinkProvider('discord')}
-                      className={`h-9 px-4 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
-                        hasDiscord
-                          ? 'bg-[#0F1410] border-[#C4F135]/40 text-[#C4F135] hover:bg-[#171D19]'
-                          : 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] hover:bg-[#D4FA5E]'
-                      }`}
-                    >
-                      {hasDiscord ? 'Terhubung' : 'Hubungkan'}
-                    </button>
-                  </div>
 
-                  {/* Google Drive / Cloud Locker */}
-                  <div className="px-5 py-4 flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#C4F135] flex items-center justify-center shrink-0 mt-0.5">
-                        <Cloud className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-[#F4F7F4]">Google Drive Cloud Locker</p>
-                          {hasGoogle && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
-                          )}
+                    {/* Google Drive / Cloud Locker */}
+                    <div className="px-4 py-4 flex items-center justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#C4F135] flex items-center justify-center shrink-0 mt-0.5">
+                          <Cloud className="w-4 h-4" />
                         </div>
-                        <p className="text-xs text-[#8E9690] mt-0.5">
-                          {hasGoogle
-                            ? 'Terhubung untuk cadangan pustaka dan Cloud Locker'
-                            : 'Tautkan Google Drive untuk menyinkronkan pustaka audio pribadi'}
-                        </p>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-[#F4F7F4]">Google Drive Cloud Locker</p>
+                            {hasGoogle && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                            )}
+                          </div>
+                          <p className="text-xs text-[#8E9690] mt-0.5">
+                            {hasGoogle
+                              ? 'Terhubung untuk cadangan pustaka dan Cloud Locker'
+                              : 'Tautkan Google Drive untuk menyinkronkan pustaka audio pribadi'}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => void startLinkProvider('google', { googleExtraScope: 'locker' })}
+                        className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {hasGoogle ? 'Kelola' : 'Tautkan'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void startLinkProvider('google', { googleExtraScope: 'locker' })}
-                      className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {hasGoogle ? 'Kelola' : 'Tautkan'}
-                    </button>
                   </div>
-                </div>
-              </section>
+                </section>
+              </div>
             </div>
           </div>
         </motion.div>

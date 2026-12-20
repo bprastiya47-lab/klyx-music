@@ -119,7 +119,7 @@ export async function startDesktopServer(
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: blob: https:",
         "media-src 'self' blob: data: https:",
-        "connect-src 'self' http://127.0.0.1:* https://*.googlevideo.com https://*.supabase.co wss://*.supabase.co https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com https://accounts.spotify.com https://api.spotify.com https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://api.invidious.io https://yewtu.be https://itunes.apple.com https://api.jamendo.com https://ws.audioscrobbler.com https://api.listenbrainz.org https://refourx.vercel.app https://lrclib.net https://api.lyrics.ovh https://archive.org https://de1.api.radio-browser.info https://*.radio-browser.info https://api.github.com https://huggingface.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co wss:",
+        "connect-src 'self' http://127.0.0.1:* https://*.googlevideo.com https://*.supabase.co wss://*.supabase.co https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com https://accounts.spotify.com https://api.spotify.com https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://api.invidious.io https://yewtu.be https://itunes.apple.com https://api.jamendo.com https://ws.audioscrobbler.com https://api.listenbrainz.org https://refourx.vercel.app https://lrclib.net https://api.lyrics.ovh https://archive.org https://de1.api.radio-browser.info https://*.radio-browser.info https://api.github.com https://huggingface.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co",
         "worker-src 'self' blob:",
         "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
         "font-src 'self' https://fonts.gstatic.com data:",
@@ -144,6 +144,7 @@ export async function startDesktopServer(
   app.use('/api/desktop', requireDesktopToken);
   app.use('/api/media-proxy', requireDesktopToken);
   app.use('/api/recognize', requireDesktopToken);
+  app.use('/api/storage', requireDesktopToken);
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, runtime: 'desktop', host, ytdlpEnabled: enableYtdlp });

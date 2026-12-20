@@ -195,10 +195,21 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
   };
 
   return (
-    <section className="space-y-3">
-      <h3 className="px-1 text-sm font-semibold text-white/90">Tentang &amp; Pembaruan</h3>
-      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
-        <div className="px-5 py-4 space-y-3">
+    <section className="space-y-5">
+      <div className="space-y-1">
+        <h3 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
+          Tentang, Pembaruan &amp; Diagnostik
+        </h3>
+        <p className="text-xs text-[#8E9690]">
+          Versi aplikasi, cek pembaruan otomatis, diagnostik lintas platform, scrobbling &amp; ekosistem OHTERNYATA
+        </p>
+      </div>
+
+      {/* Top 2-Column Wide Studio Grid matching Audio & DSP */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* LEFT COLUMN: Version + Updates + Advanced/Scrobbling */}
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Info className="w-4 h-4 text-white/60 shrink-0" />
@@ -340,128 +351,25 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
           </div>
         </div>
 
-        {/* One-Screen Cross-Platform Diagnostics Panel */}
-        <div className="px-5 py-4 space-y-3" data-testid="cross-platform-diagnostics">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-sm font-medium text-white">Diagnostik Lintas Platform</p>
-              <p className="text-xs text-white/50">
-                Status langsung WebAudio, Bridge Native/Desktop, Service Worker, Storage &amp; Jaringan
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void refreshCrossPlatformDiag()}
-              className="h-8 px-3 rounded-lg border border-white/12 bg-white/[0.05] hover:bg-white/[0.1] text-[11px] font-medium text-white/85 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>Segarkan</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-              <Radio className="w-4 h-4 text-[var(--takt-accent)] shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[11px] text-white/50">WebAudio DSP</p>
-                <p className="text-xs font-semibold text-white">
-                  {webAudioSupported ? 'Siap (Aktif)' : 'Tidak Didukung'}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-              <Cpu className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[11px] text-white/50">Bridge Native / Desktop</p>
-                <p className="text-xs font-semibold text-white truncate">
-                  {isDesktop
-                    ? `Electron (${desktopDiag?.platform || window.taktDesktop?.platform || 'desktop'}${
-                        desktopDiag?.wayland ? ' · Wayland' : ''
-                      })`
-                    : isNativeAndroid
-                      ? 'Capacitor Android ExoPlayer'
-                      : 'Web / PWA Sandbox'}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[11px] text-white/50">Service Worker</p>
-                <p className="text-xs font-semibold text-white">
-                  {swStatus === 'active'
-                    ? 'Aktif (Offline Siap)'
-                    : swStatus === 'registered'
-                      ? 'Terdaftar'
-                      : swStatus === 'unsupported'
-                        ? 'Mode Native'
-                        : 'Siaga'}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-              <HardDrive className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[11px] text-white/50">Penyimpanan &amp; Kuota</p>
-                <p className="text-xs font-semibold text-white truncate">
-                  {storageDiag?.supported
-                    ? `${storageDiag.persisted ? 'Persisten' : 'Sementara'} · ${storageDiag.usageMb} / ${storageDiag.quotaMb} MB`
-                    : 'Tidak tersedia'}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-              <Wifi className="w-4 h-4 text-[var(--takt-accent)] shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-[11px] text-white/50">Jaringan &amp; Health-Ping</p>
-                <p className="text-xs font-semibold text-white">
-                  {netHealthy === null
-                    ? 'Memeriksa...'
-                    : netHealthy
-                      ? 'Online Terverifikasi'
-                      : 'Offline / Terbatas'}
-                </p>
-              </div>
-            </div>
-
-            {desktopDiag && (
-              <div className="rounded-xl bg-[#0F1410] border border-white/[0.08] p-3 flex items-start gap-2.5">
-                <Activity className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <p className="text-[11px] text-white/50">Integrasi Desktop</p>
-                  <p className="text-xs font-semibold text-white truncate">
-                    Tray {desktopDiag.trayActive ? 'OK' : 'Off'} ·{' '}
-                    {desktopDiag.mpris?.dbusActive ? 'MPRIS2' : 'Waybar JSON'}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Lanjutan & Diagnostik */}
-        <div>
+        {/* Lanjutan & Diagnostik Card */}
+        <div className="rounded-2xl bg-[#121613] border border-white/[0.08] overflow-hidden">
           <button
             type="button"
             onClick={onToggleAdvancedOpen}
             className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
           >
-            <div className="flex items-center gap-3">
-              <Activity className="w-4 h-4 text-white/60 shrink-0" />
+            <div className="flex items-center gap-3.5">
+              <Activity className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div>
-                <p className="text-sm font-medium text-white">Lanjutan, Scrobbling &amp; Sumber</p>
-                <p className="text-xs text-white/50">
+                <p className="text-sm font-semibold text-[#F4F7F4]">Lanjutan, Scrobbling &amp; Sumber</p>
+                <p className="text-xs text-[#8E9690] mt-0.5">
                   Intro, Discord Desktop, Last.fm / ListenBrainz, penyedia lirik &amp; log sumber
                 </p>
               </div>
             </div>
             <ChevronDown
-              className={`w-4 h-4 text-white/45 transition-transform duration-150 ${
-                advancedOpen ? 'rotate-180' : ''
+              className={`w-4 h-4 text-[#636C66] transition-transform duration-150 ${
+                advancedOpen ? 'rotate-180 text-[#C4F135]' : ''
               }`}
             />
           </button>
@@ -729,10 +637,119 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
             </div>
           )}
         </div>
+        </div>
+
+        {/* RIGHT COLUMN: One-Screen Cross-Platform Diagnostics Panel */}
+        <div
+          className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4"
+          data-testid="cross-platform-diagnostics"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-[#F4F7F4]">Diagnostik Lintas Platform</p>
+              <p className="text-xs text-[#8E9690] mt-0.5">
+                Status langsung WebAudio, Bridge Native/Desktop, Service Worker, Storage &amp; Jaringan
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshCrossPlatformDiag()}
+              className="h-8 px-3 rounded-xl border border-white/[0.10] bg-white/[0.05] hover:bg-white/[0.10] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <RefreshCw className="w-3 h-3 text-[#C4F135]" />
+              <span>Segarkan</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <Radio className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#8E9690]">WebAudio DSP</p>
+                <p className="text-xs font-semibold text-[#F4F7F4] mt-0.5">
+                  {webAudioSupported ? 'Siap (Aktif)' : 'Tidak Didukung'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <Cpu className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#8E9690]">Bridge Native / Desktop</p>
+                <p className="text-xs font-semibold text-[#F4F7F4] truncate mt-0.5">
+                  {isDesktop
+                    ? `Electron (${desktopDiag?.platform || window.taktDesktop?.platform || 'desktop'}${
+                        desktopDiag?.wayland ? ' · Wayland' : ''
+                      })`
+                    : isNativeAndroid
+                      ? 'Capacitor Android ExoPlayer'
+                      : 'Web / PWA Sandbox'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#8E9690]">Service Worker</p>
+                <p className="text-xs font-semibold text-[#F4F7F4] mt-0.5">
+                  {swStatus === 'active'
+                    ? 'Aktif (Offline Siap)'
+                    : swStatus === 'registered'
+                      ? 'Terdaftar'
+                      : swStatus === 'unsupported'
+                        ? 'Mode Native'
+                        : 'Siaga'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <HardDrive className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#8E9690]">Penyimpanan &amp; Kuota</p>
+                <p className="text-xs font-semibold text-[#F4F7F4] truncate mt-0.5">
+                  {storageDiag?.supported
+                    ? `${storageDiag.persisted ? 'Persisten' : 'Sementara'} · ${storageDiag.usageMb} / ${storageDiag.quotaMb} MB`
+                    : 'Tidak tersedia'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <Wifi className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#8E9690]">Jaringan &amp; Health-Ping</p>
+                <p className="text-xs font-semibold text-[#F4F7F4] mt-0.5">
+                  {netHealthy === null
+                    ? 'Memeriksa...'
+                    : netHealthy
+                      ? 'Online Terverifikasi'
+                      : 'Offline / Terbatas'}
+                </p>
+              </div>
+            </div>
+
+            {desktopDiag && (
+              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+                <Activity className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#8E9690]">Integrasi Desktop</p>
+                  <p className="text-xs font-semibold text-[#F4F7F4] truncate mt-0.5">
+                    Tray {desktopDiag.trayActive ? 'OK' : 'Off'} ·{' '}
+                    {desktopDiag.mpris?.dbusActive ? 'MPRIS2' : 'Waybar JSON'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
+      {/* Bottom 2-Column Community & Ecosystem Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       {/* Ikuti & Subscribe (Non-Intrusif, 0 Iklan, Tanpa Pop-up) */}
-      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
           <Heart className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">
@@ -774,7 +791,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       </div>
 
       {/* OHTERNYATA Ecosystem */}
-      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
           <Layers className="w-4 h-4 text-white/75 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">
@@ -813,6 +830,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
             </a>
           ))}
         </div>
+      </div>
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Disc3, Sparkles, UserCheck } from 'lucide-react';
+import { Disc3, Plus, Sparkles } from 'lucide-react';
 import {
   fetchFollowedArtistsFeed,
   loadCachedFollowedArtistsFeed,
@@ -7,15 +7,24 @@ import {
 } from '../../services/followedArtistsFeed';
 import { getFollowedArtists } from '../../services/metadataEnricher';
 
+export interface SuggestedArtistSeed {
+  name: string;
+  avatarUrl: string | null;
+}
+
 interface FollowedArtistsSectionProps {
   isOnline: boolean;
   extraDataSaver: boolean;
+  suggestedArtists?: SuggestedArtistSeed[];
+  onGoExplore?: () => void;
   onOpenArtist?: (artistName: string, albumId?: string | null) => void;
 }
 
 export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
   isOnline,
   extraDataSaver,
+  suggestedArtists = [],
+  onGoExplore,
   onOpenArtist,
 }) => {
   const [followedNames, setFollowedNames] = useState<string[]>(() => getFollowedArtists());
@@ -55,13 +64,16 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
     };
   }, [extraDataSaver, followedNames, isOnline]);
 
-  if (followedNames.length === 0) return null;
+  const hasFollowed = followedNames.length > 0;
+  const fallbackSuggested = !hasFollowed ? suggestedArtists.slice(0, 8) : [];
+  if (!hasFollowed && fallbackSuggested.length === 0) return null;
 
-  const artists =
-    snapshot && snapshot.artists.length > 0
+  const artists = hasFollowed
+    ? snapshot && snapshot.artists.length > 0
       ? snapshot.artists
-      : followedNames.slice(0, 6).map((name) => ({ name, avatarUrl: null }));
-  const releases = snapshot?.releases ?? [];
+      : followedNames.slice(0, 8).map((name) => ({ name, avatarUrl: null }))
+    : fallbackSuggested;
+  const releases = hasFollowed ? (snapshot?.releases ?? []) : [];
 
   return (
     <section
@@ -69,21 +81,20 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
       aria-label="Artis yang Kamu Ikuti dan Radar Rilis"
       data-testid="followed-artists-section"
     >
-      {/* Horizontal row: Artis yang Kamu Ikuti */}
-      <div className="space-y-3">
+      {/* Horizontal row: Artis yang Kamu Ikuti (Large Clean Circular Portraits) */}
+      <div className="space-y-3.5">
         <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-[#C4F135]" />
-            <h2 className="font-display text-base sm:text-lg font-bold text-[#F4F7F4]">
-              Artis yang Kamu Ikuti
-            </h2>
-          </div>
-          <span className="text-[11px] font-mono tabular-nums text-[#8E9690]">
-            {followedNames.length} artis
-          </span>
+          <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F4F7F4]">
+            Artis yang Kamu Ikuti
+          </h2>
+          {hasFollowed && (
+            <span className="text-[11px] font-mono tabular-nums text-[#8E9690]">
+              {followedNames.length} artis
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-3.5 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-1 no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0">
           {artists.map((artist) => {
             const initials = artist.name
               .split(/\s+/)
@@ -95,9 +106,9 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                 key={artist.name}
                 type="button"
                 onClick={() => onOpenArtist?.(artist.name)}
-                className="group flex flex-col items-center gap-2 w-[82px] shrink-0 cursor-pointer text-center"
+                className="group flex flex-col items-center gap-2 w-[78px] sm:w-[92px] shrink-0 cursor-pointer text-center"
               >
-                <div className="relative w-16 h-16 rounded-full overflow-hidden bg-[#121713] border border-white/[0.08] group-hover:border-[#C4F135]/65 transition-colors flex items-center justify-center">
+                <div className="relative w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full overflow-hidden bg-[#121713] ring-1 ring-white/[0.10] group-hover:ring-[#C4F135]/70 transition-all flex items-center justify-center">
                   {artist.avatarUrl ? (
                     <img
                       src={artist.avatarUrl}
@@ -106,7 +117,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                       className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <span className="font-display text-sm font-bold text-[#C4F135]">
+                    <span className="font-display text-base font-bold text-[#C4F135]">
                       {initials || '♪'}
                     </span>
                   )}
@@ -117,6 +128,21 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
               </button>
             );
           })}
+          {onGoExplore && (
+            <button
+              type="button"
+              onClick={onGoExplore}
+              aria-label="Jelajahi dan ikuti artis lainnya"
+              className="group flex flex-col items-center gap-2 w-[78px] sm:w-[92px] shrink-0 cursor-pointer text-center"
+            >
+              <div className="w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full bg-[#121713] hover:bg-[#171D19] ring-1 ring-white/[0.10] group-hover:ring-[#C4F135]/50 text-[#8E9690] group-hover:text-[#C4F135] flex items-center justify-center transition-all">
+                <Plus className="w-7 h-7 stroke-[1.5]" />
+              </div>
+              <span className="text-[11.5px] font-medium text-[#8E9690] group-hover:text-[#F4F7F4] line-clamp-1 w-full transition-colors">
+                Jelajahi
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
