@@ -832,6 +832,35 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
   const exportAbortRef = useRef<AbortController | null>(null);
   const activeRecorderRef = useRef<MediaRecorder | null>(null);
   const exportCancelledRef = useRef(false);
+  const exportRafIdRef = useRef<number | null>(null);
+  const exportResetTimerRef = useRef<number | null>(null);
+
+  // Clean up any in-flight export rAF, progress timer, or recorder on close/unmount
+  useEffect(() => {
+    if (open) return;
+    if (exportRafIdRef.current !== null) {
+      window.cancelAnimationFrame(exportRafIdRef.current);
+      exportRafIdRef.current = null;
+    }
+    if (exportResetTimerRef.current !== null) {
+      window.clearTimeout(exportResetTimerRef.current);
+      exportResetTimerRef.current = null;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      exportAbortRef.current?.abort();
+      if (exportRafIdRef.current !== null) {
+        window.cancelAnimationFrame(exportRafIdRef.current);
+        exportRafIdRef.current = null;
+      }
+      if (exportResetTimerRef.current !== null) {
+        window.clearTimeout(exportResetTimerRef.current);
+        exportResetTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -2644,9 +2673,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             paintProOverlays(canvas, elapsed, true, false, reelsExportConfig.analyserNode ?? null);
           });
         }
-        window.requestAnimationFrame(animateFrame);
+        exportRafIdRef.current = window.requestAnimationFrame(animateFrame);
       };
-      window.requestAnimationFrame(animateFrame);
+      exportRafIdRef.current = window.requestAnimationFrame(animateFrame);
       await done;
 
       if (stalledError) {
@@ -2683,7 +2712,17 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       }
       setRecordingVideo(false);
       setRecordingSeconds(0);
-      window.setTimeout(() => setExportProgress(0), 2500);
+      if (exportRafIdRef.current !== null) {
+        window.cancelAnimationFrame(exportRafIdRef.current);
+        exportRafIdRef.current = null;
+      }
+      if (exportResetTimerRef.current !== null) {
+        window.clearTimeout(exportResetTimerRef.current);
+      }
+      exportResetTimerRef.current = window.setTimeout(() => {
+        exportResetTimerRef.current = null;
+        setExportProgress(0);
+      }, 2500);
     }
   };
 
@@ -2699,7 +2738,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="ReFourX Studio Pro Max"
-        className="fixed inset-0 z-[92] w-full h-[100dvh] min-h-[100dvh] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col pt-safe overflow-hidden select-none"
+        className="fixed inset-0 z-[92] w-full max-w-[100vw] h-[100dvh] min-h-[100dvh] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col pt-safe overflow-hidden overflow-x-hidden select-none"
       >
       {/* Hidden looping video source for Video Story backgrounds */}
       {videoUrl && (

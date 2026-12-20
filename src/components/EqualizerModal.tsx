@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bookmark,
@@ -129,10 +129,27 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
   );
   const [signalInspectorOpen, setSignalInspectorOpen] = useState(false);
   const [btSavedNotice, setBtSavedNotice] = useState<string | null>(null);
+  const btNoticeTimerRef = useRef<number | null>(null);
   const [chapterLabelDraft, setChapterLabelDraft] = useState('');
   const [chapterBookmarks, setChapterBookmarks] = useState<LongTrackChapterBookmark[]>(() =>
     player.currentTrack ? getLongTrackBookmarks(player.currentTrack.id) : []
   );
+
+  // Clean up transient notice timer & Escape key listener on close/unmount
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (btNoticeTimerRef.current !== null) {
+        window.clearTimeout(btNoticeTimerRef.current);
+        btNoticeTimerRef.current = null;
+      }
+    };
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -190,7 +207,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
+        className="w-full max-w-[100vw] sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
@@ -198,18 +215,18 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
         </div>
 
         {/* Sticky Header */}
-        <div className="sticky top-0 z-10 px-5 sm:px-6 pt-4 pb-3 bg-[#0F1410]/95 backdrop-blur-xl border-b border-white/[0.08] space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F4F7F4]">
+        <div className="sticky top-0 z-10 px-4 sm:px-6 pt-4 pb-3 bg-[#0F1410]/95 backdrop-blur-xl border-b border-white/[0.08] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#F4F7F4] truncate">
                 Studio Suara ReFourX
               </h2>
-              <p className="text-xs text-[#8E9690] mt-0.5">
+              <p className="text-[11px] sm:text-xs text-[#8E9690] mt-0.5 truncate">
                 Equalizer 10-Band, Smart Loudness -14 LUFS, Ambience &amp; Timer Tidur
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -371,6 +388,13 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       triggerHaptic(8);
                       const saved = player.saveCurrentDeviceEqProfile();
                       setBtSavedNotice(`Profil "${saved.deviceLabel}" disimpan!`);
+                      if (btNoticeTimerRef.current !== null) {
+                        window.clearTimeout(btNoticeTimerRef.current);
+                      }
+                      btNoticeTimerRef.current = window.setTimeout(() => {
+                        btNoticeTimerRef.current = null;
+                        setBtSavedNotice(null);
+                      }, 3500);
                     }}
                     className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold cursor-pointer"
                   >

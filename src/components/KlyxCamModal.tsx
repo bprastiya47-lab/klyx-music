@@ -284,6 +284,23 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
   const livePhotoRecorderRef = useRef<MediaRecorder | null>(null);
   const livePhotoStreamRef = useRef<MediaStream | null>(null);
   const livePhotoPostTimerRef = useRef<number | null>(null);
+  const transientTimersRef = useRef<Set<number>>(new Set());
+
+  const scheduleTransientTimer = useCallback((fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(() => {
+      transientTimersRef.current.delete(id);
+      fn();
+    }, delayMs);
+    transientTimersRef.current.add(id);
+    return id;
+  }, []);
+
+  const clearAllTransientTimers = useCallback(() => {
+    for (const id of transientTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    transientTimersRef.current.clear();
+  }, []);
 
   const enhancedLines = useMemo(() => toEnhancedLines(lyricLines), [lyricLines]);
   const filterAvailability = useMemo(
@@ -301,8 +318,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       setPoseLineOffset((v) => v + 1);
       setPoseFeedback('Pose Menunjuk: Lanjut baris lirik berikutnya');
     }
-    window.setTimeout(() => setPoseFeedback(null), 2200);
-  }, []);
+    scheduleTransientTimer(() => setPoseFeedback(null), 2200);
+  }, [scheduleTransientTimer]);
 
   const handleCamSongSearch = useCallback(async (q: string) => {
     setSongSearchQuery(q);
@@ -573,12 +590,13 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      clearAllTransientTimers();
       stopAllCameraTracks(streamRef.current);
       stopAllCameraTracks(micStreamRef.current);
       stopCamera();
       camUrlRegistryRef.current?.revokeAll();
     };
-  }, [open, facingMode, prefer60Fps, startCamera, stopCamera]);
+  }, [open, facingMode, prefer60Fps, startCamera, stopCamera, clearAllTransientTimers]);
 
   // Real-time Microphone VU meter when "Suara saya" mic toggle is enabled
   useEffect(() => {
@@ -589,6 +607,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     let cancelled = false;
     let vuStream: MediaStream | null = null;
     let vuCtx: AudioContext | null = null;
+    let vuSourceNode: MediaStreamAudioSourceNode | null = null;
+    let vuAnalyserNode: AnalyserNode | null = null;
     let vuRaf = 0;
 
     void navigator.mediaDevices
@@ -608,6 +628,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
         analyser.fftSize = 256;
         const src = vuCtx.createMediaStreamSource(stream);
         src.connect(analyser);
+        vuSourceNode = src;
+        vuAnalyserNode = analyser;
         const buf = new Uint8Array(analyser.fftSize);
         const tick = () => {
           if (cancelled) return;
@@ -624,6 +646,12 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     return () => {
       cancelled = true;
       if (vuRaf) window.cancelAnimationFrame(vuRaf);
+      try {
+        vuSourceNode?.disconnect();
+        vuAnalyserNode?.disconnect();
+      } catch {
+        // Ignore AudioNode disconnect errors
+      }
       stopAllCameraTracks(vuStream);
       if (vuCtx) {
         void vuCtx.close().catch(() => {});
@@ -1034,7 +1062,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     if (!canvas || livePhotoCapturing) return;
     triggerHaptic(12);
     setPhotoFlash(true);
-    window.setTimeout(() => setPhotoFlash(false), 180);
+    scheduleTransientTimer(() => setPhotoFlash(false), 180);
 
     let stillDataUrl = '';
     try {
@@ -1076,16 +1104,16 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       }
       setLivePhotoCapturing(false);
       setStatusBanner('Live Photo HD siap disimpan (Foto PNG + Loop 3d)!');
-      window.setTimeout(() => setStatusBanner(null), 2400);
+      scheduleTransientTimer(() => setStatusBanner(null), 2400);
     }, LIVE_PHOTO_POST_MS);
-  }, [livePhotoCapturing]);
+  }, [livePhotoCapturing, scheduleTransientTimer]);
 
   const handleCapturePhoto = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     triggerHaptic(10);
     setPhotoFlash(true);
-    window.setTimeout(() => setPhotoFlash(false), 180);
+    scheduleTransientTimer(() => setPhotoFlash(false), 180);
     try {
       const dataUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
@@ -1095,11 +1123,11 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       a.click();
       a.remove();
       setStatusBanner('Foto tersimpan (PNG HD)!');
-      window.setTimeout(() => setStatusBanner(null), 2000);
+      scheduleTransientTimer(() => setStatusBanner(null), 2000);
     } catch {
       setStatusBanner('Gagal mengambil foto dari kanvas.');
     }
-  }, []);
+  }, [scheduleTransientTimer]);
 
   const handleStartCountdown = (modeOverride?: StudioAudioExportMode) => {
     if (recordState !== 'ready') return;
@@ -1157,7 +1185,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     if (!canvas) return;
     triggerHaptic(10);
     setPhotoFlash(true);
-    window.setTimeout(() => setPhotoFlash(false), 180);
+    scheduleTransientTimer(() => setPhotoFlash(false), 180);
     const blob = await captureCamPhotoWithLyricBlob(canvas);
     if (!blob) {
       setStatusBanner('Gagal mengambil foto + lirik dari kanvas.');
@@ -1170,7 +1198,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
     const url = registry ? registry.create(blob) : URL.createObjectURL(blob);
     setCapturedPhoto({ blob, url });
     setStatusBanner('Foto + Overlay Lirik siap dibagikan atau diunduh.');
-  }, [capturedPhoto?.url]);
+  }, [capturedPhoto?.url, scheduleTransientTimer]);
 
   const handleDownloadRecorded = () => {
     if (!recordedBlobUrl) return;
@@ -1200,7 +1228,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ReFourX Cam — Kamera Lirik Mengambang"
-      className="fixed inset-0 z-[90] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[90] w-full max-w-[100vw] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-hidden overflow-x-hidden"
     >
       {/* Always-mounted raw camera video source fed into unified renderCamFrame compositor */}
       <video

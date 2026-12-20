@@ -6000,58 +6000,65 @@ export default function App() {
       )}
 
       {/* ReFourX v13: Global Hands-Free Mini-AI Voice Assistant "Leo" & Interactive Companion Drawer */}
-      <VoiceOrbOverlay
-        status={voiceStatus}
-        drawerOpen={voiceDrawerOpen}
-        handsFreeEnabled={handsFreeVoice}
-        screenOffStandbyActive={screenOffVoiceActive}
-        ttsEnabled={voiceTtsEnabled}
-        autoListenEnabled={autoListenFollowUp}
-        autoListenCountdownSec={autoListenCountdownSec}
-        transcript={voiceTranscript}
-        feedbackText={voiceFeedbackText}
-        errorText={voiceErrorText}
-        audioRoute={voiceAudioRoute}
-        duckingActive={player.voiceDuckingActive}
-        recognitionSupported={voiceRecognitionSupported}
-        curhatCompanion={curhatCompanion}
-        turns={voiceChatTurns}
-        currentTrack={player.currentTrack}
-        isPlaying={player.isPlaying}
-        likedIds={likedIds}
-        brainMode={leoBrainMode}
-        personaStyle={leoMemory.personaStyle}
-        leoMemory={leoMemory}
-        hasSyncedLyrics={Boolean(player.lyrics?.synced?.length || player.lyrics?.plain)}
-        activeQuizActive={Boolean(leoMemory.activeGame)}
-        batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
-        extraDataSaver={Boolean(extraDataSaver)}
-        onChangePersonaStyle={handleChangeLeoPersonaStyle}
-        onResetMemory={handleResetLeoMemory}
-        onStopGenerating={handleCancelVoiceX}
-        onOpenDrawer={() => setVoiceDrawerOpen(true)}
-        onCloseDrawer={() => setVoiceDrawerOpen(false)}
-        onActivateListening={handleActivateVoiceX}
-        onCancelListening={handleCancelVoiceX}
-        onToggleHandsFree={handleToggleHandsFreeVoiceX}
-        onToggleTts={handleToggleVoiceTts}
-        onToggleAutoListen={handleToggleAutoListenFollowUp}
-        onCancelAutoListen={cancelAutoListenCountdown}
-        onSubmitTypedCommand={handleSubmitTypedVoiceCommand}
-        onDismissCompanion={() => setCurhatCompanion(null)}
-        onPlayTherapyTrack={(track, queue) => {
-          void player.playTrack(track, queue);
-        }}
-        onSkipTherapyTrack={() => {
-          void player.nextTrack();
-        }}
-        onToggleLikeTrack={(track) => {
-          handleToggleLike(track);
-        }}
-        onTogglePlayPause={() => {
-          void player.togglePlayPause();
-        }}
-      />
+      <ErrorBoundary
+        variant="modal"
+        featureName="Asisten AI Leo"
+        onClose={() => setVoiceDrawerOpen(false)}
+        onRecover={() => setVoiceDrawerOpen(false)}
+      >
+        <VoiceOrbOverlay
+          status={voiceStatus}
+          drawerOpen={voiceDrawerOpen}
+          handsFreeEnabled={handsFreeVoice}
+          screenOffStandbyActive={screenOffVoiceActive}
+          ttsEnabled={voiceTtsEnabled}
+          autoListenEnabled={autoListenFollowUp}
+          autoListenCountdownSec={autoListenCountdownSec}
+          transcript={voiceTranscript}
+          feedbackText={voiceFeedbackText}
+          errorText={voiceErrorText}
+          audioRoute={voiceAudioRoute}
+          duckingActive={player.voiceDuckingActive}
+          recognitionSupported={voiceRecognitionSupported}
+          curhatCompanion={curhatCompanion}
+          turns={voiceChatTurns}
+          currentTrack={player.currentTrack}
+          isPlaying={player.isPlaying}
+          likedIds={likedIds}
+          brainMode={leoBrainMode}
+          personaStyle={leoMemory.personaStyle}
+          leoMemory={leoMemory}
+          hasSyncedLyrics={Boolean(player.lyrics?.synced?.length || player.lyrics?.plain)}
+          activeQuizActive={Boolean(leoMemory.activeGame)}
+          batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
+          extraDataSaver={Boolean(extraDataSaver)}
+          onChangePersonaStyle={handleChangeLeoPersonaStyle}
+          onResetMemory={handleResetLeoMemory}
+          onStopGenerating={handleCancelVoiceX}
+          onOpenDrawer={() => setVoiceDrawerOpen(true)}
+          onCloseDrawer={() => setVoiceDrawerOpen(false)}
+          onActivateListening={handleActivateVoiceX}
+          onCancelListening={handleCancelVoiceX}
+          onToggleHandsFree={handleToggleHandsFreeVoiceX}
+          onToggleTts={handleToggleVoiceTts}
+          onToggleAutoListen={handleToggleAutoListenFollowUp}
+          onCancelAutoListen={cancelAutoListenCountdown}
+          onSubmitTypedCommand={handleSubmitTypedVoiceCommand}
+          onDismissCompanion={() => setCurhatCompanion(null)}
+          onPlayTherapyTrack={(track, queue) => {
+            void player.playTrack(track, queue);
+          }}
+          onSkipTherapyTrack={() => {
+            void player.nextTrack();
+          }}
+          onToggleLikeTrack={(track) => {
+            handleToggleLike(track);
+          }}
+          onTogglePlayPause={() => {
+            void player.togglePlayPause();
+          }}
+        />
+      </ErrorBoundary>
 
       {/* Floating Glass Toast Notification */}
       {toast && (

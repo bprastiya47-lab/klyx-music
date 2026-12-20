@@ -152,6 +152,13 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
     el.scrollTop = el.scrollHeight;
   }, [isOverlayExpanded, turns.length, status, transcript, feedbackText]);
 
+  useEffect(() => {
+    if (!isOverlayExpanded) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { onCloseDrawer?.(); onCancelListening(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOverlayExpanded, onCloseDrawer, onCancelListening]);
+
   const RouteIcon =
     audioRoute.kind === 'bluetooth_tws'
       ? Bluetooth
@@ -271,7 +278,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
           role="dialog"
           aria-live="polite"
           aria-label="Asisten Suara & Mini-AI ReFourX Leo"
-          className={`fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:left-auto sm:bottom-24 z-[88] sm:w-[440px] transition-all duration-200 ${
+          className={`fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:left-auto sm:bottom-24 z-[88] w-full max-w-[100vw] sm:w-[440px] overflow-x-hidden transition-all duration-200 ${
             fullscreenMobile ? 'sm:max-h-[86vh]' : ''
           }`}
         >

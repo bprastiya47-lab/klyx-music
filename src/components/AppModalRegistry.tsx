@@ -433,129 +433,141 @@ export function AppModalRegistry(props: AppModalRegistryProps) {
       )}
 
       {birthdayOpen && (
-        <Suspense fallback={null}>
-          <BirthdayCelebrationModal
-            open={birthdayOpen}
-            listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
-            birthDate={preferences.birthDate}
-            recentTracks={recentlyPlayed}
-            onClose={onCloseBirthday}
-            onPlayTrack={(t) => {
-              void player.playTrack(t);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Perayaan Ulang Tahun" onClose={onCloseBirthday}>
+          <Suspense fallback={null}>
+            <BirthdayCelebrationModal
+              open={birthdayOpen}
+              listenerName={userProfile?.name || preferences.listenerName || `Pendengar ${BRAND.name}`}
+              birthDate={preferences.birthDate}
+              recentTracks={recentlyPlayed}
+              onClose={onCloseBirthday}
+              onPlayTrack={(t) => {
+                void player.playTrack(t);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {moodCompassOpen && (
-        <Suspense fallback={null}>
-          <MoodCompassModal
-            open={moodCompassOpen}
-            catalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
-            onClose={onCloseMoodCompass}
-            onPlayQueue={(tracks, flowLabel) => {
-              if (tracks.length > 0) {
-                void player.playTrack(tracks[0], tracks);
-                if (flowLabel) onShowToast(`${flowLabel} dimulai (${tracks.length} lagu).`);
-              }
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Mood Compass" onClose={onCloseMoodCompass}>
+          <Suspense fallback={null}>
+            <MoodCompassModal
+              open={moodCompassOpen}
+              catalog={[...recentlyPlayed, ...playlists.flatMap((pl) => pl.tracks)]}
+              onClose={onCloseMoodCompass}
+              onPlayQueue={(tracks, flowLabel) => {
+                if (tracks.length > 0) {
+                  void player.playTrack(tracks[0], tracks);
+                  if (flowLabel) onShowToast(`${flowLabel} dimulai (${tracks.length} lagu).`);
+                }
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {timeCapsuleOpen && (
-        <Suspense fallback={null}>
-          <TimeCapsuleModal
-            open={timeCapsuleOpen}
-            currentTrack={player.currentTrack}
-            onClose={onCloseTimeCapsule}
-            onPlayTrack={(t) => void player.playTrack(t)}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Time Capsule" onClose={onCloseTimeCapsule}>
+          <Suspense fallback={null}>
+            <TimeCapsuleModal
+              open={timeCapsuleOpen}
+              currentTrack={player.currentTrack}
+              onClose={onCloseTimeCapsule}
+              onPlayTrack={(t) => void player.playTrack(t)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {soundcheckOpen && (
-        <Suspense fallback={null}>
-          <SoundcheckModal
-            open={soundcheckOpen}
-            safeListeningEnabled={preferences.safeListeningEnabled !== false}
-            onToggleSafeListening={() =>
-              onUpdatePreferences({
-                safeListeningEnabled: preferences.safeListeningEnabled === false,
-              })
-            }
-            listeningMinutesToday={Math.round(
-              recentlyPlayed.reduce((acc, t) => acc + (t.duration || 180), 0) / 60
-            )}
-            onClose={onCloseSoundcheck}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Soundcheck" onClose={onCloseSoundcheck}>
+          <Suspense fallback={null}>
+            <SoundcheckModal
+              open={soundcheckOpen}
+              safeListeningEnabled={preferences.safeListeningEnabled !== false}
+              onToggleSafeListening={() =>
+                onUpdatePreferences({
+                  safeListeningEnabled: preferences.safeListeningEnabled === false,
+                })
+              }
+              listeningMinutesToday={Math.round(
+                recentlyPlayed.reduce((acc, t) => acc + (t.duration || 180), 0) / 60
+              )}
+              onClose={onCloseSoundcheck}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {commandPaletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            open={commandPaletteOpen}
-            onClose={onCloseCommandPalette}
-            actions={commandActions}
-            searchableTracks={[
-              ...recentlyPlayed,
-              ...playlists.flatMap((pl) => pl.tracks),
-              ...shelves.flatMap((s) => s.tracks),
-            ]}
-            searchablePlaylists={playlists.map((pl) => ({
-              id: pl.id,
-              name: pl.name,
-              trackCount: pl.tracks.length,
-            }))}
-            eqPresets={EQ_PRESETS.map((preset) => ({
-              id: preset.id,
-              label: preset.name,
-              subtitle: preset.description,
-            }))}
-            onPlayTrack={(t) => void player.playTrack(t)}
-            onSelectPlaylist={(playlistId) => {
-              const target = playlists.find((pl) => pl.id === playlistId);
-              onSelectTab('playlists');
-              if (target && target.tracks.length > 0) {
-                void player.playTrack(target.tracks[0], target.tracks);
-                onShowToast(`Memutar playlist "${target.name}"`);
-              }
-            }}
-            onApplyEqPreset={(presetId) => {
-              player.setEqEnabled(true);
-              player.applyEqPreset(presetId as Exclude<EqPresetId, 'custom'>);
-              const found = EQ_PRESETS.find((p) => p.id === presetId);
-              onShowToast(`Preset EQ "${found?.name || presetId}" diaktifkan.`);
-            }}
-            onSearchCatalog={onSearchCatalog}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Command Palette" onClose={onCloseCommandPalette}>
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={commandPaletteOpen}
+              onClose={onCloseCommandPalette}
+              actions={commandActions}
+              searchableTracks={[
+                ...recentlyPlayed,
+                ...playlists.flatMap((pl) => pl.tracks),
+                ...shelves.flatMap((s) => s.tracks),
+              ]}
+              searchablePlaylists={playlists.map((pl) => ({
+                id: pl.id,
+                name: pl.name,
+                trackCount: pl.tracks.length,
+              }))}
+              eqPresets={EQ_PRESETS.map((preset) => ({
+                id: preset.id,
+                label: preset.name,
+                subtitle: preset.description,
+              }))}
+              onPlayTrack={(t) => void player.playTrack(t)}
+              onSelectPlaylist={(playlistId) => {
+                const target = playlists.find((pl) => pl.id === playlistId);
+                onSelectTab('playlists');
+                if (target && target.tracks.length > 0) {
+                  void player.playTrack(target.tracks[0], target.tracks);
+                  onShowToast(`Memutar playlist "${target.name}"`);
+                }
+              }}
+              onApplyEqPreset={(presetId) => {
+                player.setEqEnabled(true);
+                player.applyEqPreset(presetId as Exclude<EqPresetId, 'custom'>);
+                const found = EQ_PRESETS.find((p) => p.id === presetId);
+                onShowToast(`Preset EQ "${found?.name || presetId}" diaktifkan.`);
+              }}
+              onSearchCatalog={onSearchCatalog}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {drivingOpen && (
-        <Suspense fallback={null}>
-          <DrivingModeModal
-            open={drivingOpen}
-            track={player.currentTrack}
-            isPlaying={player.isPlaying}
-            currentTime={player.currentTime}
-            duration={player.duration}
-            isLiked={Boolean(player.currentTrack && likedIds.has(player.currentTrack.id))}
-            onClose={onCloseDriving}
-            onTogglePlay={player.togglePlayPause}
-            onNext={player.nextTrack}
-            onPrev={player.prevTrack}
-            onToggleLike={player.currentTrack ? () => onToggleLike(player.currentTrack!) : undefined}
-            voiceXActive={
-              voiceStatus === 'listening' || voiceStatus === 'processing' || voiceStatus === 'speaking'
-            }
-            handsFreeXEnabled={handsFreeVoice}
-            voiceXFeedback={voiceFeedbackText || voiceTranscript || voiceErrorText}
-            onTriggerVoiceX={onTriggerVoiceX}
-            onToggleHandsFreeX={onToggleHandsFreeX}
-          />
-        </Suspense>
+        <ErrorBoundary variant="modal" featureName="Mode Berkendara" onClose={onCloseDriving}>
+          <Suspense fallback={null}>
+            <DrivingModeModal
+              open={drivingOpen}
+              track={player.currentTrack}
+              isPlaying={player.isPlaying}
+              currentTime={player.currentTime}
+              duration={player.duration}
+              isLiked={Boolean(player.currentTrack && likedIds.has(player.currentTrack.id))}
+              onClose={onCloseDriving}
+              onTogglePlay={player.togglePlayPause}
+              onNext={player.nextTrack}
+              onPrev={player.prevTrack}
+              onToggleLike={player.currentTrack ? () => onToggleLike(player.currentTrack!) : undefined}
+              voiceXActive={
+                voiceStatus === 'listening' || voiceStatus === 'processing' || voiceStatus === 'speaking'
+              }
+              handsFreeXEnabled={handsFreeVoice}
+              voiceXFeedback={voiceFeedbackText || voiceTranscript || voiceErrorText}
+              onTriggerVoiceX={onTriggerVoiceX}
+              onToggleHandsFreeX={onToggleHandsFreeX}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {studioOpen && (() => {

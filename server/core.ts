@@ -10,6 +10,7 @@ import {
 } from './limits';
 import { registerCatalogRoutes } from './routes/catalogRoutes';
 import { registerLyricsRoutes } from './routes/lyricsRoutes';
+import { registerStorageRoutes } from './routes/storageRoutes';
 import {
   resolveAllowedCorsOrigin,
   serverQuotaGuard,
@@ -263,4 +264,5 @@ export function registerApiRoutes(app: Express): void {
   registerCatalogRoutes(app, ctx);
   registerStreamRoutes(app, ctx);
   registerLyricsRoutes(app, ctx);
+  registerStorageRoutes(app, ctx);
 }
