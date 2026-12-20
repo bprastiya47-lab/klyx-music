@@ -176,7 +176,10 @@ describe('Tahap 2 Desktop & Electron Security Regression Tests (S4, S6, S12)', (
     expect(wmSrc).toContain("requestHeaders['x-takt-desktop-token'] = token");
 
     expect(pkg.build?.win?.requestedExecutionLevel).toBe('asInvoker');
-    expect(pkg.build?.win?.publisherName).toBe('OHTERNYATAPEDIA');
+    expect(pkg.build?.win?.publisherName).toBeUndefined();
+    expect(
+      (pkg.build?.win?.signtoolOptions as { publisherName?: string[] } | undefined)?.publisherName
+    ).toEqual(['OHTERNYATAPEDIA']);
     expect(pkg.build?.nsis?.allowElevation).toBe(false);
     expect(pkg.build?.nsis?.deleteAppDataOnUninstall).toBe(false);
     expect(pkg.build?.nsis?.shortcutName).toBe('ReFourX');
