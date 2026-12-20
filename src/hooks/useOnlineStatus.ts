@@ -3,10 +3,22 @@ import { apiUrl } from '../lib/api';
 
 export const ONLINE_RECHECK_EVENT = 'refourx:recheck-online';
 
+export function isDesktopElectronRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as { taktDesktop?: unknown };
+  if (win.taktDesktop) return true;
+  if (typeof navigator !== 'undefined' && /\bElectron\b/i.test(navigator.userAgent || '')) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Lightweight connectivity health-ping to guard against captive portals / "fake online" states.
  * Uses separate AbortControllers for `/api/health` (6000ms) and `./version.json` fallback (4000ms)
  * so an API timeout never aborts the static origin fallback.
+ * On Electron Desktop (`127.0.0.1`), verifies local `/api/health` plus a proxy-tolerant remote check
+ * so normal Windows desktop sessions never stall falsely on "Tidak ada jaringan".
  */
 export async function checkNetworkHealthPing(
   fetchFn: typeof fetch = fetch,
@@ -20,7 +32,10 @@ export async function checkNetworkHealthPing(
     return true;
   }
 
+  const isElectron = isDesktopElectronRuntime();
+
   // Primary ping: /api/health with dedicated AbortController (6000ms)
+  let localHealthOk = false;
   const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const apiTimer = apiController
     ? window.setTimeout(() => apiController.abort(), timeoutMs)
@@ -32,11 +47,36 @@ export async function checkNetworkHealthPing(
       cache: 'no-store',
       signal: apiController?.signal,
     });
-    if (res.ok) return true;
+    if (res.ok) {
+      localHealthOk = true;
+      if (!isElectron) return true;
+    }
   } catch {
-    // Fall through to static origin fallback check
+    // Fall through to static origin / desktop internet probe
   } finally {
     if (apiTimer !== null) window.clearTimeout(apiTimer);
+  }
+
+  // Electron Desktop: local loopback server is alive; run a lightweight, proxy-tolerant internet probe
+  if (isElectron && localHealthOk) {
+    const netController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const netTimer = netController
+      ? window.setTimeout(() => netController.abort(), Math.min(timeoutMs, 5000))
+      : null;
+    try {
+      const probeRes = await fetchFn(`https://refourx.vercel.app/version.json?t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: netController?.signal,
+      });
+      if (probeRes.ok || probeRes.status < 500) return true;
+    } catch {
+      // Behind strict corporate/school proxies or slow DNS, do not falsely force offline when local server & OS say online
+      return typeof navigator === 'undefined' || navigator.onLine !== false;
+    } finally {
+      if (netTimer !== null) window.clearTimeout(netTimer);
+    }
+    return true;
   }
 
   // Fallback ping: ./version.json with its own AbortController (4000ms); healthy when status < 500

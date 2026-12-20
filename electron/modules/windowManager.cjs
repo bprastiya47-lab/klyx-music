@@ -19,6 +19,7 @@ function createWindowManager({
   preloadPath,
   resolveIconPath,
   getServerOrigin,
+  getDesktopToken,
   startInProcessServer,
   getPrefs,
   updatePrefs,
@@ -30,6 +31,28 @@ function createWindowManager({
   let mainWindow = null;
   let miniWidgetWindow = null;
   let lastWidgetSnapshot = null;
+  let apiTokenHookInstalled = false;
+
+  function installSameOriginDesktopTokenHook() {
+    if (apiTokenHookInstalled) return;
+    apiTokenHookInstalled = true;
+    session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+      const requestHeaders = { ...details.requestHeaders };
+      try {
+        const origin = getServerOrigin();
+        const token = getDesktopToken?.();
+        if (origin && token && isSameOrigin(details.url, origin)) {
+          const parsed = new URL(details.url);
+          if (parsed.pathname.startsWith('/api/')) {
+            requestHeaders['x-takt-desktop-token'] = token;
+          }
+        }
+      } catch {
+        // Never leak token on malformed URLs
+      }
+      callback({ requestHeaders });
+    });
+  }
 
   function getMainWindow() {
     return mainWindow;
@@ -256,6 +279,8 @@ function createWindowManager({
       }
     });
 
+    installSameOriginDesktopTokenHook();
+
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
       const url = webContents.getURL();
       callback(isAllowedMediaPermission(permission, url, getServerOrigin()));
@@ -298,6 +323,13 @@ function createWindowManager({
       if (!isOwn && !isYtEmbed && details && typeof details.preventDefault === 'function') {
         details.preventDefault();
       }
+    });
+
+    mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+      writeLog?.(
+        'ERROR',
+        `Renderer network/load failure [code=${errorCode}] (${errorDescription}) url=${validatedURL || 'unknown'}`
+      );
     });
 
     onSetupThumbar?.(mainWindow);

@@ -1,0 +1,12 @@
+# ReFourX v13.5 — Log Progres Redesign & Hardening (`redesign-v14`)
+
+> Ringkasan status pengerjaan bertahap pada branch `redesign-v14`. Arsip progres historis tersimpan di `docs/archive/PROGRESS.md`.
+
+| Fase | Ringkasan Pencapaian | Status |
+|---|---|---|
+| **Fase 0 & 1** | Fondasi token **Dark Editorial Industrial** (`#0B0F0C` / `#0F1410` / `#121713` / `#C4F135` hemat, dukungan `amoled` & `light`), monogram baru **Folded Ribbon RX** + generator ikon/favicon/Android Adaptive, animasi intro **Mecha Interlock RX** 60fps Pure CSS GPU, serta penundaan dialog izin Android di `MainActivity.java`. | Selesai (`0c49aed`) |
+| **Fase 2** | Perombakan total JSX Shell Desktop & Mobile (`FloatingTopBar`, `MobileBottomNav` transparent refractive bubble + ornamen musiman `Beranda`, `DynamicIslandPlayer`), Beranda editorial 4/2 kolom, Eksplorasi + Speed Dial + Radio Live Tuner, dan Now Playing Fullscreen Lirik & Akor. | Selesai (`6fdc757`) |
+| **Fase 3** | Perombakan total Library/Playlist/Profil Artis/Offline Deck Pro, Sosial/Lingkar/DM, ReFourX Studio & Cam, Equalizer 10-Band/Booster 400%/Mode Berkendara, Drawer Asisten Leo AI, Profil & Pengaturan 5 Tab. | Selesai (`4190de3`) |
+| **Fase 4** | Upgrade Leo AI 100% lokal-pertama: multi-intent chaining & bahasa gaul/campuran, `ambience_control`/`chorus_timestamp`/`open_studio_clip`, rekomendasi preset visual Studio, memori jangka panjang per slot waktu & skip/repeat, Proactive Smart Chips, SLM post-processing + Stop/Barge-In instan, echo-guard, dan kalibrasi suara TTS natural Web & Android. | Selesai (`92e37e3`) |
+| **Fase 5** | Adapter opsional **Cloudflare R2** (`server/services/r2Storage.ts` & `storageRoutes.ts`, AWS SigV4 murni `node:crypto`, validasi MIME/ukuran/anti-traversal), `.env.example`, panduan stack gratis Rp0 (`docs/FREE_STACK_UPGRADE.md` untuk R2 & Resend Custom SMTP), serta hardening cleanup timer/AudioNode, `ErrorBoundary` seluruh modal berat, dan proteksi overflow `360px`. | Selesai (`c69d5f7`) |
+| **Fase 6** | Perbaikan total Desktop Electron `.exe` (`startDesktopServer({ staticDir, dataDir })` + fallback aman, auto-injection header `x-takt-desktop-token` same-origin `/api/*`, explicit CSP whitelist, proxy sistem Windows, `useOnlineStatus` ramah Electron), polish installer Windows NSIS (`asInvoker`, `publisherName`, `allowElevation: false`, `deleteAppDataOnUninstall: false`), pembaruan `docs/INSTALL-WINDOWS.md`, serta Full Verification Gate 100% hijau. | Selesai |

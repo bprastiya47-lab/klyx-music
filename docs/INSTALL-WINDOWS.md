@@ -1,20 +1,22 @@
-# Panduan Instalasi TAKT di Windows
+# Panduan Instalasi ReFourX di Windows
 
 ## 1. Memverifikasi Keaslian Berkas (SHA-256)
 
-Setiap rilis TAKT menyertakan berkas `SHA256SUMS.txt` di halaman GitHub Releases. Sebelum menjalankan installer, cocokkan hash berkas yang kamu unduh lewat PowerShell:
+Setiap rilis **ReFourX** menyertakan berkas `SHA256SUMS.txt` di halaman GitHub Releases. Sebelum menjalankan installer `ReFourX-Setup-*.exe`, cocokkan hash berkas yang kamu unduh lewat PowerShell:
 
 ```powershell
-Get-FileHash .\TAKT-Setup-1.0.0.exe -Algorithm SHA256
+Get-FileHash .\ReFourX-Setup-*.exe -Algorithm SHA256
 ```
 
-Pastikan nilai hash cocok persis dengan baris pada `SHA256SUMS.txt`.
+Pastikan nilai hash cocok persis dengan baris berkas yang sesuai pada `SHA256SUMS.txt`.
 
-## 2. Jika Muncul Peringatan Windows SmartScreen
+> **Catatan keamanan:** Installer ReFourX dikonfigurasi dengan `requestedExecutionLevel: "asInvoker"` dan `perMachine: false`, sehingga berjalan di ruang pengguna biasa tanpa meminta hak Administrator (UAC) yang tidak perlu, serta mempertahankan data musik lokal saat uninstall (`deleteAppDataOnUninstall: false`).
 
-Pada rilis yang belum memiliki sertifikat tanda tangan kode komersial (atau sertifikat baru yang belum membangun reputasi unduhan), Windows SmartScreen dapat menampilkan **"Windows protected your PC"**.
+## 2. Mengapa Muncul Peringatan Windows SmartScreen?
 
-Langkah jika hash SHA-256 sudah terverifikasi cocok:
+Pada build open-source gratis yang belum ditandatangani dengan sertifikat kode komersial berbayar (OV/EV), Windows SmartScreen secara bawaan menampilkan **"Windows protected your PC"** untuk semua file `.exe` baru yang belum punya reputasi unduhan panjang. Peringatan ini **bukan** berarti berkas mengandung virus — melainkan penanda bahwa build diterbitkan tanpa sertifikat komersial berbayar.
+
+Langkah aman jika hash SHA-256 sudah terverifikasi cocok:
 
 1. Klik **More info** (*Info lainnya*).
 2. Klik **Run anyway** (*Tetap jalankan*).
@@ -22,35 +24,38 @@ Langkah jika hash SHA-256 sudah terverifikasi cocok:
 Atau hapus tanda *Mark of the Web* lewat PowerShell:
 
 ```powershell
-Unblock-File -Path .\TAKT-Setup-1.0.0.exe
+Unblock-File -Path .\ReFourX-Setup-*.exe
 ```
 
-## 3. Jika Windows 11 Smart App Control Memblokir Total
+## 3. Opsi Bebas SmartScreen: Install PWA & Windows 11 Smart App Control
 
-Pada Windows 11 dengan **Smart App Control** aktif dalam mode *Enforced*, sistem memblokir aplikasi yang tidak ditandatangani dengan sertifikat tepercaya **tanpa** tombol "Run anyway".
+Jika kamu ingin pengalaman aplikasi desktop instan dengan **0 peringatan SmartScreen** — atau jika Windows 11 **Smart App Control** aktif dalam mode *Enforced*:
 
-- **Solusi jangka panjang (untuk pengembang):** menandatangani binary rilis menggunakan sertifikat tepercaya (lihat bagian 5).
-- **Alternatif langsung untuk pengguna:** gunakan versi **PWA Web** (`https://takt-music.vercel.app`) lalu klik ikon *Install* di bilah alamat Edge/Chrome, atau gunakan arsip portabel `TAKT-Portable-*.zip` jika kebijakan perangkat mengizinkan.
+- **Install PWA (Direkomendasikan, 0 SmartScreen):** Buka **`https://refourx.vercel.app`** di Microsoft Edge atau Google Chrome, lalu klik ikon **Install** di bilah alamat untuk memasang ReFourX sebagai aplikasi desktop mandiri lengkap dengan dukungan offline dan pembaruan otomatis.
+- **Arsip Portabel:** Kamu juga dapat menggunakan arsip portabel `ReFourX.Music-*-win.zip` dari GitHub Releases jika kebijakan perangkat mengizinkan.
 
-## 4. Lokasi Log & Pemecahan Masalah
+## 4. Lokasi Log & Pemecahan Masalah Jaringan Desktop
 
-Jika TAKT gagal memulai server lokalnya, jendela aplikasi menampilkan tombol **Buka folder log**. Lokasi log berada di:
+ReFourX Desktop secara otomatis mengikuti konfigurasi proxy jaringan sistem Windows dan menjalankan server lokal aman hanya di `127.0.0.1` dengan token sesi otomatis. Jika terjadi kendala jaringan atau boot server lokal, jendela aplikasi menyediakan tombol **Buka folder log**. Lokasi log berada di:
 
 ```
-%APPDATA%\TAKT\logs\main.log
+%APPDATA%\TAKT\logs\desktop.log
 ```
 
-## 5. Opsi Penandatanganan Kode (Untuk Maintainer)
+*(Direktori internal `%APPDATA%\TAKT` dipertahankan agar migrasi playlist, pengaturan, dan brankas terenkripsi pengguna lama tetap aman.)*
+
+## 5. Opsi Penandatanganan Kode & Distribusi Microsoft Store (MSIX)
 
 Workflow CI `.github/workflows/build-installers.yml` mendukung penandatanganan otomatis melalui GitHub Secrets `WIN_CSC_LINK` (base64 PFX) dan `WIN_CSC_KEY_PASSWORD`. Jika secret kosong, CI tetap membangun installer dengan peringatan `BUILD TIDAK DITANDATANGANI`.
 
-Pilihan penyedia sertifikat yang terverifikasi:
+Pilihan distribusi & penandatanganan tepercaya untuk rilis produksi:
 
-| Penyedia | Biaya & Skema | Syarat Utama | Catatan SmartScreen |
+| Jalur / Penyedia | Biaya & Skema | Syarat Utama | Catatan SmartScreen |
 |---|---|---|---|
-| **Azure Artifact Signing** (dulu *Azure Trusted Signing*) | Basic **$9.99/bulan** (5.000 tanda tangan/bln); Premium **$99.99/bulan** | Akun individual dibatasi wilayah **AS & Kanada**; di luar wilayah tersebut memerlukan badan usaha terdaftar + verifikasi Microsoft Entra Verified ID. | Membangun reputasi secara bertahap (tidak instan bebas SmartScreen pada rilis pertama). |
-| **SignPath Foundation** | **Gratis** untuk proyek Open Source yang memenuhi syarat | Lisensi OSI-approved tanpa *dual-licensing* komersial, tanpa kode proprietary, proyek aktif & sudah rilis, integrasi CI/CD langsung. | Sertifikat diterbitkan atas nama SignPath Foundation; wajib mematuhi Code of Conduct. |
-| **Sertifikat OV / EV dari CA** (DigiCert, Sectigo, SSL.com, GlobalSign) | Berbayar tahunan (memerlukan HSM / USB token / cloud signing) | Validasi identitas organisasi (OV/EV). | OV membangun reputasi bertahap; EV umumnya lebih cepat dipercaya SmartScreen. |
+| **Microsoft Store (MSIX)** | Biaya registrasi developer satu kali (atau gratis via program tertentu) | Kemas build Desktop sebagai paket `.msix` dan ajukan ke Microsoft Partner Center. | **Ditandatangani otomatis oleh Microsoft** — bebas SmartScreen & lolos Windows 11 Smart App Control secara native. |
+| **SignPath Foundation** | **Gratis** untuk proyek Open Source yang memenuhi syarat | Lisensi OSI-approved (GPL-3.0) tanpa kode proprietary, proyek aktif & sudah rilis, integrasi CI/CD langsung. | Sertifikat diterbitkan atas nama SignPath Foundation; wajib mematuhi Code of Conduct. |
+| **Azure Artifact Signing** | Basic **\$9.99/bulan** (5.000 tanda tangan/bln); Premium **\$99.99/bulan** | Memerlukan verifikasi identitas organisasi/developer yang didukung Microsoft Entra Verified ID. | Membangun reputasi SmartScreen secara bertahap. |
+| **Sertifikat OV / EV dari CA** (DigiCert, Sectigo, SSL.com, GlobalSign) | Berbayar tahunan (HSM / USB token / cloud signing) | Validasi identitas organisasi (OV/EV). | OV membangun reputasi bertahap; EV umumnya lebih cepat dipercaya SmartScreen. |
 
 ### Pengajuan Analisis False-Positive Microsoft (Hanya Setelah Ditandatangani)
 

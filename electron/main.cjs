@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, session } = require('electron');
 const {
   isAllowedMediaCommand,
   isAllowedWidgetAction,
@@ -63,6 +63,7 @@ const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 
 let serverHandle = null;
 let serverOrigin = '';
+let desktopToken = '';
 let isQuitting = false;
 let pendingAuthCallbackUrl = null;
 let rendererAuthReady = false;
@@ -145,13 +146,19 @@ async function startInProcessServer() {
     throw new Error('Bundle server lokal (electron/server.cjs) tidak ditemukan.');
   }
   const { startDesktopServer } = require(serverBundlePath);
+  const staticDir = path.join(__dirname, '..', 'dist');
+  const dataDir = app.getPath('userData');
   const timeoutPromise = new Promise((_, reject) => {
     setTimeout(() => reject(new Error('Server lokal melebihi batas waktu 8 detik.')), 8000);
   });
-  const handle = await Promise.race([startDesktopServer(), timeoutPromise]);
+  const handle = await Promise.race([
+    startDesktopServer({ staticDir, dataDir }),
+    timeoutPromise,
+  ]);
   serverHandle = handle;
   serverOrigin = handle.url;
-  writeLog('INFO', `Local server listening at ${handle.url}`);
+  desktopToken = handle.desktopToken || '';
+  writeLog('INFO', `Local server listening at ${handle.url} (staticDir=${staticDir})`);
   return handle;
 }
 
@@ -303,6 +310,12 @@ if (!gotSingleInstanceLock) {
     loadPrefs();
     registerProtocolSchemes();
 
+    // Respect Windows / OS system network proxy settings cleanly
+    session.defaultSession
+      .setProxy({ mode: 'system' })
+      .then(() => writeLog('INFO', 'Session network proxy aligned with OS system settings.'))
+      .catch((err) => writeLog('WARN', `System proxy configuration notice: ${err?.message || err}`));
+
     const ytdlpStatus = getVerifiedYtdlpStatus();
     writeLog('INFO', `yt-dlp preflight check: verified=${ytdlpStatus.verified} (${ytdlpStatus.reason})`);
 
@@ -334,6 +347,7 @@ if (!gotSingleInstanceLock) {
       preloadPath: PRELOAD_PATH,
       resolveIconPath,
       getServerOrigin: () => serverOrigin,
+      getDesktopToken: () => desktopToken,
       startInProcessServer,
       getPrefs: () => prefs,
       updatePrefs,

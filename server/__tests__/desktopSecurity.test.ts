@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { startDesktopServer, type DesktopServerHandle } from '../desktop';
@@ -124,5 +125,60 @@ describe('Tahap 2 Desktop & Electron Security Regression Tests (S4, S6, S12)', (
     // Media command allowlist
     expect(sec.isAllowedMediaCommand('toggle')).toBe(true);
     expect(sec.isAllowedMediaCommand('eval(1)')).toBe(false);
+  });
+
+  it('Fase 6: startDesktopServer() with no arguments boots safely without TypeError and exposes explicit CSP hosts', async () => {
+    const noArgHandle = await startDesktopServer();
+    try {
+      expect(noArgHandle.host).toBe('127.0.0.1');
+      expect(noArgHandle.port).toBeGreaterThan(0);
+      expect(noArgHandle.desktopToken.length).toBeGreaterThanOrEqual(32);
+
+      const res = await rawHttpRequest(noArgHandle.port, '/api/health', {
+        Host: `127.0.0.1:${noArgHandle.port}`,
+      });
+      expect(res.status).toBe(200);
+      const csp = String(res.headers['content-security-policy'] || '');
+      expect(csp).toContain('https://itunes.apple.com');
+      expect(csp).toContain('https://refourx.vercel.app');
+      expect(csp).toContain('https://*.radio-browser.info');
+      expect(csp).toContain('https://api.github.com');
+      expect(csp).toContain('https://api.jamendo.com');
+      expect(csp).toContain("img-src 'self' data: blob: https:");
+      expect(csp).toContain("media-src 'self' blob: data: https:");
+      expect(csp).not.toContain("connect-src 'self' https:");
+      expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    } finally {
+      await noArgHandle.close();
+    }
+  });
+
+  it('Fase 6: Electron main passes staticDir/dataDir, auto-injects same-origin x-takt-desktop-token, and uses asInvoker NSIS config', () => {
+    const mainSrc = fs.readFileSync(path.resolve(process.cwd(), 'electron', 'main.cjs'), 'utf8');
+    const wmSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'electron', 'modules', 'windowManager.cjs'),
+      'utf8'
+    );
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')
+    ) as {
+      build?: {
+        win?: Record<string, unknown>;
+        nsis?: Record<string, unknown>;
+      };
+    };
+
+    expect(mainSrc).toContain('startDesktopServer({ staticDir, dataDir })');
+    expect(mainSrc).toContain("setProxy({ mode: 'system' })");
+    expect(wmSrc).toContain('onBeforeSendHeaders');
+    expect(wmSrc).toContain('isSameOrigin(details.url, origin)');
+    expect(wmSrc).toContain("parsed.pathname.startsWith('/api/')");
+    expect(wmSrc).toContain("requestHeaders['x-takt-desktop-token'] = token");
+
+    expect(pkg.build?.win?.requestedExecutionLevel).toBe('asInvoker');
+    expect(pkg.build?.win?.publisherName).toBe('OHTERNYATAPEDIA');
+    expect(pkg.build?.nsis?.allowElevation).toBe(false);
+    expect(pkg.build?.nsis?.deleteAppDataOnUninstall).toBe(false);
+    expect(pkg.build?.nsis?.shortcutName).toBe('ReFourX');
   });
 });

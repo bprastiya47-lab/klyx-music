@@ -68,17 +68,23 @@ async function listenWithDynamicFallback(
 }
 
 export async function startDesktopServer(
-  options: DesktopServerOptions
+  options: Partial<DesktopServerOptions> = {}
 ): Promise<DesktopServerHandle> {
   // Always enforce strict loopback binding regardless of caller options (prevents LAN exposure)
   const host = STRICT_LOOPBACK_HOST;
+  const safeOptions = options ?? {};
   const requestedPort =
-    typeof options.port === 'number' && Number.isInteger(options.port) && options.port >= 0
-      ? options.port
+    typeof safeOptions.port === 'number' && Number.isInteger(safeOptions.port) && safeOptions.port >= 0
+      ? safeOptions.port
       : 0;
-  const staticDir = path.resolve(options.staticDir);
+  const defaultStaticDir = path.resolve(__dirname, '..', 'dist');
+  const staticDir = path.resolve(
+    typeof safeOptions.staticDir === 'string' && safeOptions.staticDir.trim()
+      ? safeOptions.staticDir
+      : defaultStaticDir
+  );
   const enableYtdlp =
-    typeof options.enableYtdlp === 'boolean' ? options.enableYtdlp : process.platform === 'win32';
+    typeof safeOptions.enableYtdlp === 'boolean' ? safeOptions.enableYtdlp : process.platform === 'win32';
   const desktopToken = crypto.randomBytes(32).toString('base64url');
 
   const app = express();
@@ -111,9 +117,9 @@ export async function startDesktopServer(
         "default-src 'self'",
         "script-src 'self' https://www.youtube.com https://s.ytimg.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "img-src 'self' data: blob: https://i.scdn.co https://*.scdn.co https://i.ytimg.com https://*.ytimg.com https://img.youtube.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://*.mzstatic.com https://*.dzcdn.net https://api.audius.co https://*.audius.co https://*.audiuscontent.com https://i1.sndcdn.com https://archive.org https://*.archive.org https://*.jamendo.com",
-        "media-src 'self' blob: data: https://*.googlevideo.com https://api.audius.co https://*.audiuscontent.com https://*.jamendo.com https://archive.org https://*.archive.org",
-        "connect-src 'self' http://127.0.0.1:* https://*.googlevideo.com https://*.supabase.co wss://*.supabase.co https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com https://accounts.spotify.com https://api.spotify.com https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://lrclib.net https://api.lyrics.ovh https://archive.org https://de1.api.radio-browser.info https://huggingface.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co wss:",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' blob: data: https:",
+        "connect-src 'self' http://127.0.0.1:* https://*.googlevideo.com https://*.supabase.co wss://*.supabase.co https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com https://accounts.spotify.com https://api.spotify.com https://api.audius.co https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de https://api.invidious.io https://yewtu.be https://itunes.apple.com https://api.jamendo.com https://ws.audioscrobbler.com https://api.listenbrainz.org https://refourx.vercel.app https://lrclib.net https://api.lyrics.ovh https://archive.org https://de1.api.radio-browser.info https://*.radio-browser.info https://api.github.com https://huggingface.co https://cdn-lfs.hf.co https://cdn-lfs-us-1.hf.co wss:",
         "worker-src 'self' blob:",
         "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
         "font-src 'self' https://fonts.gstatic.com data:",
