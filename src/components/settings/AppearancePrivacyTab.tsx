@@ -516,65 +516,86 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                       />
                       <svg
                         viewBox="0 0 64 36"
-                        className="absolute right-1.5 top-1.5 w-14 h-9 opacity-90"
+                        className="absolute right-1.5 top-1.5 w-14 h-9 opacity-95"
                         aria-hidden="true"
                       >
                         {swatch.id === 'christmas' && (
                           <g>
-                            <path d="M6,26 L26,26 Q30,26 31,22" fill="none" stroke="#F5C451" strokeWidth="1.6" strokeLinecap="round" />
-                            <path d="M9,23 L12,16 L24,18 L27,23 Z" fill="#F5C451" />
-                            <circle cx="19" cy="14" r="2.2" fill="#FFF7DB" />
-                            <path d="M17,12 L20,8 L22,12 Z" fill="#EF4444" />
-                            <ellipse cx="44" cy="17" rx="5.5" ry="2.4" fill="#FFF4D6" transform="rotate(-8 44 17)" />
-                            <circle cx="51" cy="13" r="1.4" fill="#EF4444" />
-                            <circle cx="8" cy="10" r="1.1" fill="#FFF" opacity="0.7" />
-                            <circle cx="32" cy="8" r="1.2" fill="#FFF" opacity="0.5" />
+                            <path d="M2,4 Q32,12 62,4" fill="none" stroke="#15803D" strokeWidth="2.2" />
+                            <circle cx="16" cy="7" r="1.4" fill="#F5C451" />
+                            <circle cx="32" cy="8" r="1.4" fill="#EF4444" />
+                            <circle cx="48" cy="7" r="1.4" fill="#FFF7DB" />
+                            <path d="M5,27 L25,27 Q29,27 30,23" fill="none" stroke="#F5C451" strokeWidth="1.6" strokeLinecap="round" />
+                            <path d="M8,24 L11,17 L23,19 L26,24 Z" fill="#DC2626" stroke="#F5C451" strokeWidth="0.8" />
+                            <circle cx="18" cy="15" r="2.1" fill="#FFF7DB" />
+                            <path d="M16,13 L19,9 L21,13 Z" fill="#EF4444" />
+                            <ellipse cx="44" cy="18" rx="5.5" ry="2.4" fill="#FDE68A" transform="rotate(-8 44 18)" />
+                            <circle cx="51" cy="14" r="1.5" fill="#EF4444" />
+                            <circle cx="8" cy="12" r="1.1" fill="#FFF" opacity="0.85" />
+                            <circle cx="34" cy="13" r="1.2" fill="#BAE6FD" opacity="0.75" />
                           </g>
                         )}
                         {swatch.id === 'new-year' && (
                           <g stroke={swatch.accent} strokeWidth="1.4" strokeLinecap="round">
-                            <line x1="38" y1="18" x2="38" y2="7" />
-                            <line x1="38" y1="18" x2="48" y2="11" stroke={swatch.secondary} />
-                            <line x1="38" y1="18" x2="49" y2="21" />
-                            <line x1="38" y1="18" x2="38" y2="29" stroke={swatch.secondary} />
-                            <line x1="38" y1="18" x2="28" y2="24" />
-                            <line x1="38" y1="18" x2="27" y2="12" stroke={swatch.secondary} />
-                            <circle cx="38" cy="18" r="2.2" fill="#FFF7DB" stroke="none" />
+                            <line x1="38" y1="18" x2="38" y2="6" />
+                            <line x1="38" y1="18" x2="49" y2="10" stroke={swatch.secondary} />
+                            <line x1="38" y1="18" x2="50" y2="21" />
+                            <line x1="38" y1="18" x2="38" y2="30" stroke="#38BDF8" />
+                            <line x1="38" y1="18" x2="27" y2="25" />
+                            <line x1="38" y1="18" x2="26" y2="11" stroke={swatch.secondary} />
+                            <circle cx="38" cy="18" r="2.6" fill="#FFFBEB" stroke="none" />
+                            <circle cx="16" cy="12" r="1.4" fill="#F5C451" stroke="none" />
+                            <circle cx="54" cy="27" r="1.3" fill="#C4F135" stroke="none" />
                           </g>
                         )}
                         {swatch.id === 'islamic' && (
                           <g>
+                            <path d="M2,3 Q18,10 34,3 Q50,10 62,3" fill="none" stroke="rgba(245,196,81,0.55)" strokeWidth="1" />
                             <line x1="46" y1="0" x2="46" y2="9" stroke="#F5C451" strokeWidth="1.2" />
-                            <path d="M46,9 L51,14 L50,24 L46,28 L42,24 L41,14 Z" fill="rgba(245,196,81,0.28)" stroke="#F5C451" strokeWidth="1.2" />
-                            <path d="M26,8 A7,7 0 1,0 31,19 A5.5,5.5 0 1,1 26,8 Z" fill="#F5C451" />
+                            <path d="M46,9 L51,14 L50,24 L46,28 L42,24 L41,14 Z" fill="rgba(16,185,129,0.34)" stroke="#F5C451" strokeWidth="1.2" />
+                            <ellipse cx="46" cy="19" rx="1.8" ry="3.2" fill="#FFFBEB" />
+                            <path d="M24,9 A7,7 0 1,0 29,20 A5.5,5.5 0 1,1 24,9 Z" fill="#F5C451" />
+                            <polygon points="33,12 34,14 36,15 34,16 33,18 32,16 30,15 32,14" fill="#FFFBEB" />
                           </g>
                         )}
                         {swatch.id === 'imlek' && (
                           <g>
-                            <line x1="44" y1="0" x2="44" y2="7" stroke="#F5C451" strokeWidth="1.3" />
-                            <ellipse cx="44" cy="17" rx="8.5" ry="9.5" fill="rgba(220,38,38,0.75)" stroke="#F5C451" strokeWidth="1.2" />
-                            <line x1="44" y1="26.5" x2="44" y2="33" stroke="#F5C451" strokeWidth="1.4" />
+                            <line x1="44" y1="0" x2="44" y2="6" stroke="#F5C451" strokeWidth="1.3" />
+                            <rect x="39" y="6" width="10" height="2.4" rx="1" fill="#F5C451" />
+                            <ellipse cx="44" cy="17" rx="9" ry="9.5" fill="rgba(220,38,38,0.88)" stroke="#F5C451" strokeWidth="1.2" />
+                            <polygon points="44,12 48,17 44,22 40,17" fill="#F5C451" />
+                            <line x1="44" y1="26.5" x2="44" y2="33" stroke="#F5C451" strokeWidth="1.5" />
+                            <circle cx="18" cy="14" r="2.2" fill="#FDA4AF" />
+                            <circle cx="25" cy="21" r="1.8" fill="#FB7185" />
                           </g>
                         )}
                         {swatch.id === 'independence-id' && (
                           <g>
-                            <path d="M8,6 Q34,15 58,7" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" />
-                            <polygon points="14,9 24,11 19,21" fill="#EF4444" />
-                            <polygon points="28,11 38,11 33,22" fill="#F8FAFC" />
-                            <polygon points="42,10 52,8 47,20" fill="#EF4444" />
+                            <path d="M4,5 Q32,15 60,6" fill="none" stroke="rgba(245,196,81,0.65)" strokeWidth="1.2" />
+                            <polygon points="10,8 20,10 15,21" fill="#DC2626" />
+                            <polygon points="23,10 33,11 28,22" fill="#F8FAFC" />
+                            <polygon points="36,11 46,10 41,22" fill="#DC2626" />
+                            <polygon points="49,9 58,7 53,19" fill="#F8FAFC" />
+                            <rect x="16" y="25" width="4" height="2.2" rx="0.5" fill="#F5C451" />
+                            <rect x="44" y="26" width="4" height="2.2" rx="0.5" fill="#DC2626" />
                           </g>
                         )}
                         {swatch.id === 'nyepi-waisak' && (
                           <g>
-                            <path d="M42,8 Q46,16 42,25 Q38,16 42,8 Z" fill="#FBBF24" />
-                            <path d="M42,25 Q33,19 30,13 Q37,17 42,25 Z M42,25 Q51,19 54,13 Q47,17 42,25 Z" fill="#C4B5FD" opacity="0.85" />
+                            <path d="M18,12 Q22,8 26,12 L27,23 Q22,26 17,23 Z" fill="rgba(251,191,36,0.85)" stroke="#FFFBEB" strokeWidth="0.8" />
+                            <path d="M44,8 Q48,16 44,25 Q40,16 44,8 Z" fill="#FBBF24" />
+                            <path d="M44,25 Q35,19 32,13 Q39,17 44,25 Z M44,25 Q53,19 56,13 Q49,17 44,25 Z" fill="#C4B5FD" opacity="0.9" />
+                            <circle cx="34" cy="9" r="1.2" fill="#FFFBEB" />
                           </g>
                         )}
                         {swatch.id === 'birthday' && (
                           <g>
-                            <ellipse cx="36" cy="14" rx="5.5" ry="7" fill="rgba(196,241,53,0.45)" stroke="#C4F135" strokeWidth="1.1" />
-                            <ellipse cx="47" cy="17" rx="5" ry="6.5" fill="rgba(245,196,81,0.45)" stroke="#F5C451" strokeWidth="1.1" />
-                            <path d="M36,21 L35,31 M47,23.5 L48,32" stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+                            <path d="M4,5 Q32,11 60,5" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+                            <polygon points="10,6 17,7 13.5,13" fill="#F472B6" />
+                            <polygon points="20,7 27,8 23.5,14" fill="#38BDF8" />
+                            <ellipse cx="36" cy="15" rx="5.8" ry="7.4" fill="rgba(196,241,53,0.65)" stroke="#C4F135" strokeWidth="1.1" />
+                            <ellipse cx="48" cy="18" rx="5.2" ry="6.8" fill="rgba(245,196,81,0.65)" stroke="#F5C451" strokeWidth="1.1" />
+                            <path d="M36,22.5 L35,32 M48,25 L49,33" stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
                           </g>
                         )}
                         {swatch.id === 'auto' && (

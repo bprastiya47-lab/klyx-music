@@ -626,7 +626,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
   return (
     <div
       aria-label={`Profil Artis ${displayName}`}
-      className="w-full space-y-7 pb-10"
+      className="w-full min-w-0 space-y-7 pb-12 lg:pb-10"
     >
       {/* Editorial Hero Header: Full-Bleed Ambient Blurred Backdrop + Centered Mobile / Editorial Desktop Stage */}
       <section className="relative w-full overflow-hidden rounded-3xl bg-[#0F1410] px-5 pt-4 pb-7 sm:px-8 sm:pt-6 sm:pb-8">

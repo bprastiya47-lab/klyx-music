@@ -1,624 +1,416 @@
 import React, { useEffect, useState } from 'react';
+import type { FestivalThemeId } from '../utils/festivalThemes';
 import {
-  shouldEnableCelebrationParticles,
-  type FestivalThemeId,
-} from '../utils/festivalThemes';
+  BirthdayScene,
+  FestivalAuraLayer,
+  ImlekScene,
+  IndependenceScene,
+  IslamicScene,
+  NewYearScene,
+  NyepiWaisakScene,
+} from './festival/FestivalThemeScenes';
 
 export interface FestivalLiveSceneConfig {
   id: FestivalThemeId;
   label: string;
+  description: string;
   hasLiveAnimation: boolean;
-  /** Primary hero animation cycle duration in seconds (e.g., 25s Santa Sleigh arc). */
   heroCycleSec: number;
-  elements: readonly string[];
+  elements: string[];
+  figures: string[];
 }
 
 export const FESTIVAL_LIVE_SCENES: Record<FestivalThemeId, FestivalLiveSceneConfig> = {
-  none: {
-    id: 'none',
-    label: 'Standar Obsidian',
-    hasLiveAnimation: false,
-    heroCycleSec: 0,
-    elements: [],
-  },
   christmas: {
     id: 'christmas',
-    label: 'Natal · Kereta Santa & Salju',
+    label: 'Natal & Musim Salju',
+    description:
+      'Aurora musim dingin, karangan pinus & lampu hangat di atas, Sinterklas + 3 rusa dengan jejak bintang, dan kristal salju berlapis.',
     hasLiveAnimation: true,
     heroCycleSec: 25,
-    elements: ['santa-sleigh-arc', 'stardust-trail', 'parallax-snow', 'fairy-lights'],
+    elements: ['santa-sleigh-arc', 'pine-garland', 'snow-crystal-layers', 'winter-aurora'],
+    figures: ['santa-sleigh', 'pine-garland', 'snow-crystal-layers', 'winter-aurora'],
   },
   'new-year': {
     id: 'new-year',
-    label: 'Tahun Baru · Kembang Api Emas',
+    label: 'Tahun Baru',
+    description:
+      'Kembang api peoni & willow berlapis emas-lime, pita bintang gala, dan kilau sampanye naik lembut.',
     hasLiveAnimation: true,
     heroCycleSec: 9,
-    elements: ['corner-fireworks', 'champagne-sparks', 'star-shimmer'],
+    elements: ['peony-fireworks', 'gala-star-arc', 'champagne-sparks'],
+    figures: ['peony-fireworks', 'gala-star-arc', 'champagne-sparks'],
   },
   islamic: {
     id: 'islamic',
-    label: 'Ramadan & Idul Fitri · Lentera Fanoos',
+    label: 'Ramadan & Idul Fitri',
+    description:
+      'Lentera fanoos kuningan filigri bergoyang, kubah lengkung emas, bulan sabit hilal, dan bintang delapan sudut.',
     hasLiveAnimation: true,
-    heroCycleSec: 7.5,
-    elements: ['swaying-fanoos', 'crescent-moon', 'rising-starlight'],
+    heroCycleSec: 12,
+    elements: ['filigree-fanoos-lanterns', 'crescent-moon', 'rub-el-hizb-stars', 'gold-motes'],
+    figures: ['filigree-fanoos-lanterns', 'crescent-moon', 'rub-el-hizb-stars', 'gold-motes'],
   },
   imlek: {
     id: 'imlek',
-    label: 'Imlek · Lampion & Kelopak Meihua',
+    label: 'Imlek',
+    description:
+      'Lampion sutra istana merah-emas berumbai, ranting bunga meihua, dan kelopak merah muda berkilau.',
     hasLiveAnimation: true,
-    heroCycleSec: 6.8,
-    elements: ['corner-lanterns', 'meihua-petals'],
+    heroCycleSec: 12,
+    elements: ['palace-silk-lanterns', 'meihua-branches', 'meihua-petals'],
+    figures: ['palace-silk-lanterns', 'meihua-branches', 'meihua-petals'],
   },
   'independence-id': {
     id: 'independence-id',
-    label: '17 Agustus · Umbul-Umbul Merah Putih',
+    label: 'Dirgahayu RI',
+    description:
+      'Umbul-umbul bendera Merah Putih berlapis ganda, pita sutra melambai di sisi layar, dan konfeti emas-merah-putih.',
     hasLiveAnimation: true,
-    heroCycleSec: 6,
-    elements: ['merdeka-bunting', 'festive-confetti'],
+    heroCycleSec: 11,
+    elements: ['double-merah-putih-bunting', 'silk-side-ribbons', 'festive-confetti'],
+    figures: ['double-merah-putih-bunting', 'silk-side-ribbons', 'festive-confetti'],
   },
   'nyepi-waisak': {
     id: 'nyepi-waisak',
-    label: 'Nyepi & Waisak · Lentera Teratai',
+    label: 'Nyepi & Waisak',
+    description:
+      'Lampion langit Waisak naik tenang, teratai bercahaya multi-kelopak, dan taburan bintang hening.',
     hasLiveAnimation: true,
     heroCycleSec: 16,
-    elements: ['floating-lotus-lanterns', 'amber-motes'],
+    elements: ['sky-lanterns-khom-loy', 'luminous-lotus', 'sanctuary-stars'],
+    figures: ['sky-lanterns-khom-loy', 'luminous-lotus', 'sanctuary-stars'],
   },
   birthday: {
     id: 'birthday',
-    label: 'Ulang Tahun · Balon & Konfeti',
+    label: 'Ulang Tahun',
+    description:
+      'Bendera pesta lime-emas, balon metalik 3D melayang dengan pita keriting, dan konfeti warna meriah.',
     hasLiveAnimation: true,
     heroCycleSec: 14,
-    elements: ['rising-balloons', 'obsidian-gold-confetti'],
+    elements: ['party-bunting', 'metallic-balloons', 'confetti-shapes'],
+    figures: ['party-bunting', 'metallic-balloons', 'confetti-shapes'],
+  },
+  none: {
+    id: 'none',
+    label: 'Nonaktif',
+    description: 'Tidak ada ornamen tema aktif.',
+    hasLiveAnimation: false,
+    heroCycleSec: 0,
+    elements: [],
+    figures: [],
   },
 };
 
-export function getFestivalSceneConfig(themeId: FestivalThemeId | null | undefined): FestivalLiveSceneConfig {
+export function getFestivalSceneConfig(
+  themeId: FestivalThemeId | null | undefined
+): FestivalLiveSceneConfig {
   return FESTIVAL_LIVE_SCENES[themeId ?? 'none'] ?? FESTIVAL_LIVE_SCENES.none;
 }
+
+export const getFestivalLiveScene = getFestivalSceneConfig;
 
 export function shouldRenderFestivalLiveBackdrop(opts: {
   themeId: FestivalThemeId | null | undefined;
   liveAnimationsEnabled?: boolean;
-  extraDataSaver?: boolean;
   reducedMotion?: boolean;
+  extraDataSaver?: boolean;
+  ultraBatterySaver?: boolean;
   batteryLevel?: number | null;
   batteryCharging?: boolean | null;
   documentHidden?: boolean;
 }): boolean {
-  const scene = getFestivalSceneConfig(opts.themeId);
-  if (!scene.hasLiveAnimation) return false;
+  if (!opts.themeId || opts.themeId === 'none') return false;
+  if (opts.liveAnimationsEnabled === false) return false;
+  if (opts.reducedMotion) return false;
+  if (opts.extraDataSaver) return false;
+  if (opts.ultraBatterySaver) return false;
+  if (
+    typeof opts.batteryLevel === 'number' &&
+    opts.batteryLevel <= 0.2 &&
+    opts.batteryCharging === false
+  ) {
+    return false;
+  }
   if (opts.documentHidden) return false;
-  return shouldEnableCelebrationParticles({
-    hasActiveFestival: true,
-    liveAnimationsEnabled: opts.liveAnimationsEnabled,
-    extraDataSaver: opts.extraDataSaver,
-    reducedMotion: opts.reducedMotion,
-    batteryLevel: opts.batteryLevel,
-    batteryCharging: opts.batteryCharging,
-  });
+  return true;
 }
 
 export interface FestivalLiveBackdropProps {
   themeId: FestivalThemeId | null | undefined;
+  enabled?: boolean;
   liveAnimationsEnabled?: boolean;
   extraDataSaver?: boolean;
+  ultraBatterySaver?: boolean;
   batteryLevel?: number | null;
   batteryCharging?: boolean | null;
 }
 
-const SNOW_FAR = [6, 15, 24, 34, 46, 57, 68, 79, 89, 96];
-const SNOW_NEAR = [11, 28, 44, 62, 77, 92];
-const FAIRY_BULBS = [4, 12, 20, 28, 36, 44, 52, 60, 68, 76, 84, 92, 98];
-const MEIHUA_PETALS = [9, 21, 35, 49, 64, 78, 91];
-const RISING_MOTES = [10, 24, 38, 53, 69, 84, 93];
-const FIREWORK_RAYS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
-
+/**
+ * ReFourX v15 Dual-Layer Festival Engine (GPU-only CSS animations):
+ * - Layer 1 (z-[1] behind main): Atmospheric festival aurora & horizon tint that softly illuminates
+ *   the obsidian canvas behind cards and playlists.
+ * - Layer 2 (z-[32] elevated above Beranda & FloatingTopBar): Crisp vector festival ornaments
+ *   (Santa sleigh + 3 reindeer, fireworks, filigree Fanoos lanterns, palace Imlek lanterns,
+ *   Merah Putih garlands, Waisak sky lanterns & lotus, glossy Birthday balloons) that float
+ *   cleanly ABOVE Beranda without ever being covered by content, while staying strictly
+ *   pointer-events-none and below MobileBottomNav (z-[35]), DynamicIslandPlayer (z-[45]),
+ *   Leo Siaga (z-[85]+), modals (z-[70]+), and SplashIntro (z-[120]).
+ */
 export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.memo(
   ({
     themeId,
-    liveAnimationsEnabled = true,
+    enabled = true,
+    liveAnimationsEnabled,
     extraDataSaver = false,
+    ultraBatterySaver = false,
     batteryLevel = null,
     batteryCharging = null,
   }) => {
     const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
-      if (typeof window === 'undefined' || !window.matchMedia) return false;
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
       return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     });
-    const [isHidden, setIsHidden] = useState<boolean>(() =>
+    const [docHidden, setDocHidden] = useState<boolean>(() =>
       typeof document !== 'undefined' ? document.hidden : false
+    );
+    const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+      typeof window !== 'undefined' ? window.innerWidth < 640 : false
     );
 
     useEffect(() => {
-      if (typeof window === 'undefined' || !window.matchMedia) return;
-      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-      const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-      setReducedMotion(mq.matches);
-      mq.addEventListener?.('change', onChange);
-      return () => mq.removeEventListener?.('change', onChange);
-    }, []);
-
-    useEffect(() => {
-      if (typeof document === 'undefined') return;
-      const onVis = () => setIsHidden(document.hidden);
-      document.addEventListener('visibilitychange', onVis);
-      return () => document.removeEventListener('visibilitychange', onVis);
+      if (typeof window === 'undefined') return;
+      const mq =
+        typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-reduced-motion: reduce)')
+          : null;
+      const onMotionChange = () => setReducedMotion(Boolean(mq?.matches));
+      const onVisChange = () => setDocHidden(document.hidden);
+      const onResize = () => setIsCompactViewport(window.innerWidth < 640);
+      mq?.addEventListener?.('change', onMotionChange);
+      document.addEventListener('visibilitychange', onVisChange);
+      window.addEventListener('resize', onResize, { passive: true });
+      return () => {
+        mq?.removeEventListener?.('change', onMotionChange);
+        document.removeEventListener('visibilitychange', onVisChange);
+        window.removeEventListener('resize', onResize);
+      };
     }, []);
 
     const active = shouldRenderFestivalLiveBackdrop({
       themeId,
-      liveAnimationsEnabled,
-      extraDataSaver,
+      liveAnimationsEnabled: liveAnimationsEnabled ?? enabled,
       reducedMotion,
+      extraDataSaver,
+      ultraBatterySaver,
       batteryLevel,
       batteryCharging,
-      documentHidden: isHidden,
+      documentHidden: docHidden,
     });
 
     if (!active || !themeId || themeId === 'none') return null;
 
-    return (
-      <div
-        aria-hidden="true"
-        data-festival-live-backdrop={themeId}
-        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
-      >
-        {/* CHRISTMAS: Santa Sleigh + 3 Reindeer arc every 25s, parallax snow, warm-gold fairy lights */}
-        {themeId === 'christmas' && (
-          <>
-            {/* Top warm-gold fairy lights garland */}
-            <svg
-              viewBox="0 0 1200 44"
-              preserveAspectRatio="none"
-              className="absolute top-0 left-0 w-full h-11 opacity-80"
-            >
-              <path
-                d="M0,4 Q150,28 300,8 T600,10 T900,10 T1200,4"
-                fill="none"
-                stroke="rgba(245, 196, 81, 0.45)"
-                strokeWidth="1.3"
-              />
-              {FAIRY_BULBS.map((pct, i) => {
-                const x = (pct / 100) * 1200;
-                const y = 11 + Math.sin(i * 0.9) * 8;
-                const color = i % 3 === 0 ? '#F5C451' : i % 3 === 1 ? '#FFF4CC' : '#34D399';
-                return (
-                  <g key={`bulb-${i}`} className="rfx-twinkle" style={{ animationDelay: `${i * 0.35}s` }}>
-                    <circle cx={x} cy={y} r="7" fill={color} opacity="0.28" />
-                    <circle cx={x} cy={y} r="2.6" fill={color} opacity="0.96" />
-                  </g>
-                );
-              })}
-            </svg>
+    const snowCount = isCompactViewport ? 14 : 26;
 
-            {/* Santa Sleigh & 3 Reindeer silhouette gliding visibly across upper sky every 25s */}
-            <div
-              className="rfx-santa-flight absolute top-[7vh] left-0 w-[270px] sm:w-[350px] h-20 opacity-95 drop-shadow-[0_2px_12px_rgba(245,196,81,0.4)]"
-              style={{ animationDelay: '-2.2s' }}
-            >
-              <svg viewBox="0 0 360 76" className="w-full h-full overflow-visible">
+    return (
+      <>
+        {/* Layer 1: Atmospheric Zenith Aurora & Horizon Glow cleanly behind content at z-[1] */}
+        <div
+          aria-hidden="true"
+          data-festival-aura={themeId}
+          className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
+        >
+          <FestivalAuraLayer themeId={themeId} />
+        </div>
+
+        {/* Layer 2: Elevated Foreground Festival Ornaments floating ABOVE Beranda (z-[32]) */}
+        <div
+          aria-hidden="true"
+          data-festival-live={themeId}
+          className="pointer-events-none fixed inset-0 z-[32] overflow-hidden select-none"
+        >
+          {/* ======================== CHRISTMAS: Pine Garland + Santa & 3 Reindeer + Crystalline Snow ======================== */}
+          {themeId === 'christmas' && (
+            <>
+              {/* Evergreen Pine Garland & Warm Fairy Bulbs along top viewport canopy */}
+              <svg
+                viewBox="0 0 1200 54"
+                preserveAspectRatio="none"
+                className="rfx-bunting-wave absolute top-0 left-0 w-full h-11 sm:h-13 opacity-90 drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]"
+              >
+                <path
+                  d="M0,8 Q150,36 300,10 T600,12 T900,10 T1200,8"
+                  fill="none"
+                  stroke="#15803D"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  opacity="0.82"
+                />
+                <path
+                  d="M0,10 Q150,38 300,12 T600,14 T900,12 T1200,10"
+                  fill="none"
+                  stroke="#22C55E"
+                  strokeWidth="2.4"
+                  strokeDasharray="6 6"
+                  opacity="0.72"
+                />
+                {[90, 210, 340, 470, 600, 730, 860, 990, 1110].map((x, i) => {
+                  const y = i % 2 === 0 ? 22 : 16;
+                  const bulbColor = i % 3 === 0 ? '#F5C451' : i % 3 === 1 ? '#EF4444' : '#FFF7DB';
+                  return (
+                    <g key={`xmas-bulb-${x}`}>
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={i % 3 === 1 ? 4.5 : 3.6}
+                        fill={bulbColor}
+                        className="rfx-twinkle"
+                        style={{ animationDelay: `${(i * 0.42).toFixed(2)}s` }}
+                      />
+                      <circle cx={x} cy={y} r="8" fill={bulbColor} opacity="0.18" />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Santa Sleigh + 3 Galloping Reindeer + Rudolph + Comet Stardust Trail */}
+              <svg
+                viewBox="0 0 400 88"
+                className="rfx-santa-flight absolute top-[7.5vh] left-0 w-[290px] sm:w-[390px] h-22 opacity-96 drop-shadow-[0_4px_16px_rgba(245,196,81,0.48)]"
+                style={{ animationDelay: '-2.2s' }}
+              >
                 <defs>
-                  <linearGradient id="rfx-sleigh-gold" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#F5C451" stopOpacity="0.08" />
-                    <stop offset="55%" stopColor="#F5C451" stopOpacity="0.82" />
-                    <stop offset="100%" stopColor="#FFF7DB" stopOpacity="1" />
+                  <linearGradient id="santa-trail-grad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#F5C451" stopOpacity="0" />
+                    <stop offset="55%" stopColor="#FDE68A" stopOpacity="0.45" />
+                    <stop offset="100%" stopColor="#FFFBEB" stopOpacity="0.9" />
                   </linearGradient>
                 </defs>
-                {/* Stardust trail behind sleigh */}
+                {/* Luminous stardust comet trail behind sleigh */}
+                <path d="M2,58 Q36,52 68,54" fill="none" stroke="url(#santa-trail-grad)" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M12,46 Q42,42 66,46" fill="none" stroke="url(#santa-trail-grad)" strokeWidth="1.2" strokeDasharray="3 5" />
+                <circle cx="26" cy="54" r="1.8" fill="#FFFBEB" className="rfx-twinkle" />
+                <circle cx="48" cy="48" r="1.5" fill="#F5C451" className="rfx-twinkle" style={{ animationDelay: '0.6s' }} />
+
+                {/* Sleigh ornate golden runner */}
                 <path
-                  d="M0,46 Q56,39 108,44"
+                  d="M66,64 L132,64 Q146,64 150,53 Q152,47 146,46"
                   fill="none"
-                  stroke="url(#rfx-sleigh-gold)"
-                  strokeWidth="2.4"
-                  strokeDasharray="4 6"
-                  opacity="0.88"
+                  stroke="#F5C451"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
                 />
-                {[14, 34, 54, 74, 92].map((sx, idx) => (
-                  <circle
-                    key={`sd-${idx}`}
-                    cx={sx}
-                    cy={43 + (idx % 2 === 0 ? -5 : 4)}
-                    r={idx % 2 === 0 ? 2.1 : 1.4}
-                    fill={idx % 2 === 0 ? '#FFF7DB' : '#F5C451'}
-                    className="rfx-twinkle"
-                    style={{ animationDelay: `${idx * 0.25}s` }}
-                  />
-                ))}
-                {/* Sleigh + Santa silhouette */}
-                <g fill="#FFF2CC" opacity="0.96">
-                  {/* Runners */}
-                  <path
-                    d="M106,50 L164,50 Q174,50 177,42"
-                    fill="none"
-                    stroke="#F5C451"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-                  <path d="M122,49 L124,44 M152,49 L154,44" stroke="#F5C451" strokeWidth="1.8" />
-                  {/* Sleigh body */}
-                  <path d="M111,44 L116,28 Q124,36 142,36 L162,33 L169,44 Z" fill="#F5C451" />
-                  {/* Gift sack */}
-                  <circle cx="126" cy="27" r="6.5" fill="#F8E7B9" />
-                  {/* Santa body + crimson hat */}
-                  <circle cx="144" cy="25" r="4.8" fill="#FFF7DB" />
-                  <path d="M139,21 L146,13 L149,21 Z" fill="#EF4444" />
-                  <circle cx="146.5" cy="13" r="1.6" fill="#FFFFFF" />
-                  {/* Reins */}
-                  <path
-                    d="M150,29 Q198,35 236,30 M165,36 Q230,39 306,27"
-                    fill="none"
-                    stroke="rgba(245, 196, 81, 0.7)"
-                    strokeWidth="1.1"
-                  />
-                </g>
-                {/* Trio of leaping Reindeer silhouettes */}
-                {[200, 248, 296].map((rx, idx) => (
-                  <g
-                    key={`reindeer-${idx}`}
-                    transform={`translate(${rx}, ${idx === 0 ? 24 : idx === 1 ? 20 : 17})`}
-                    fill="#FFF4D6"
-                    opacity={idx === 2 ? 0.98 : 0.9}
-                  >
-                    <ellipse cx="14" cy="14" rx="10.5" ry="4.6" transform="rotate(-8 14 14)" />
-                    <path d="M21,11 L26,4 L31.5,5 L27.5,10 Z" />
+                <line x1="84" y1="56" x2="80" y2="64" stroke="#F5C451" strokeWidth="2.2" />
+                <line x1="122" y1="56" x2="124" y2="64" stroke="#F5C451" strokeWidth="2.2" />
+                {/* Crimson & gold-trimmed sleigh body */}
+                <path
+                  d="M72,56 L78,36 Q86,43 96,42 L130,42 Q137,42 140,49 L135,56 Z"
+                  fill="#DC2626"
+                  stroke="#F5C451"
+                  strokeWidth="1.8"
+                />
+                {/* Gift sack + ribbon */}
+                <circle cx="88" cy="36" r="10.5" fill="#15803D" stroke="#F5C451" strokeWidth="1.2" />
+                <rect x="83" y="29" width="7" height="7" rx="1" fill="#F5C451" transform="rotate(-12 86 32)" />
+                {/* Santa silhouette */}
+                <ellipse cx="110" cy="38" rx="9" ry="7.5" fill="#DC2626" />
+                <circle cx="112" cy="27" r="6" fill="#FFF7DB" />
+                <path d="M107,23 L113,13 L120,23 Z" fill="#EF4444" />
+                <circle cx="113" cy="12" r="2.4" fill="#FFFFFF" />
+                <path d="M109,30 Q114,36 118,31" fill="#FFFFFF" />
+                {/* Golden glowing reins */}
+                <path
+                  d="M138,44 Q188,36 226,38 T338,31"
+                  fill="none"
+                  stroke="rgba(253,230,138,0.82)"
+                  strokeWidth="1.2"
+                />
+                {/* 3 Galloping Reindeer */}
+                {[
+                  { x: 204, y: 40, rudolph: false },
+                  { x: 266, y: 35, rudolph: false },
+                  { x: 328, y: 29, rudolph: true },
+                ].map((deer, idx) => (
+                  <g key={idx} transform={`translate(${deer.x},${deer.y})`}>
+                    <ellipse cx="16" cy="14" rx="13.5" ry="5.6" fill="#FDE68A" transform="rotate(-8 16 14)" />
+                    <path d="M25,11 L32,3 L38,5 L32,14 Z" fill="#FFF4D6" />
                     {/* Antlers */}
                     <path
-                      d="M25,4 L22,-2 M25,4 L27,-2 M23,0 L20,0"
+                      d="M31,4 L29,-4 M31,1 L26,-2 M33,3 L36,-4 M34,0 L39,-2"
                       stroke="#F5C451"
-                      strokeWidth="1.3"
+                      strokeWidth="1.35"
                       strokeLinecap="round"
                     />
-                    {/* Leaping legs */}
+                    {/* Galloping legs */}
                     <path
-                      d="M7,16 L1,24 M11,17 L8,25 M19,15 L26,22 M22,14 L30,19"
-                      stroke="#FFF4D6"
-                      strokeWidth="1.7"
+                      d="M8,18 L3,26 M13,18 L11,26 M22,16 L28,24 M25,15 L33,22"
+                      stroke="#F5C451"
+                      strokeWidth="1.9"
                       strokeLinecap="round"
                     />
-                    {/* Glowing lead Rudolph nose */}
-                    {idx === 2 && (
+                    {deer.rudolph && (
                       <>
-                        <circle cx="32" cy="5.5" r="4.5" fill="#EF4444" opacity="0.35" />
-                        <circle cx="32" cy="5.5" r="2.1" fill="#F87171" />
+                        <circle cx="39" cy="5.5" r="2.6" fill="#EF4444" />
+                        <circle cx="39" cy="5.5" r="7.5" fill="rgba(239,68,68,0.38)" className="rfx-twinkle" />
                       </>
                     )}
                   </g>
                 ))}
               </svg>
-            </div>
 
-            {/* Two-depth parallax snowfall */}
-            {SNOW_FAR.map((leftPct, i) => (
-              <span
-                key={`sf-${i}`}
-                className="rfx-snow-flake absolute top-0 rounded-full bg-white/45"
-                style={{
-                  left: `${leftPct}%`,
-                  width: '3px',
-                  height: '3px',
-                  ['--rfx-dur' as string]: `${13 + (i % 4) * 2.5}s`,
-                  ['--rfx-delay' as string]: `${-(i * 1.9)}s`,
-                  ['--rfx-dx' as string]: `${i % 2 === 0 ? 18 : -16}px`,
-                }}
-              />
-            ))}
-            {SNOW_NEAR.map((leftPct, i) => (
-              <span
-                key={`sn-${i}`}
-                className="rfx-snow-flake absolute top-0 rounded-full bg-white/70"
-                style={{
-                  left: `${leftPct}%`,
-                  width: '5px',
-                  height: '5px',
-                  ['--rfx-dur' as string]: `${8.5 + (i % 3) * 1.8}s`,
-                  ['--rfx-delay' as string]: `${-(i * 1.6)}s`,
-                  ['--rfx-dx' as string]: `${i % 2 === 0 ? 28 : -24}px`,
-                }}
-              />
-            ))}
-          </>
-        )}
-
-        {/* NEW YEAR: Subtle corner champagne-gold & electric-lime fireworks */}
-        {themeId === 'new-year' && (
-          <>
-            {[
-              { pos: 'top-[8%] left-[8%]', color: '#F5C451', delay: '0s', size: 112 },
-              { pos: 'top-[12%] right-[10%]', color: '#C4F135', delay: '3.2s', size: 124 },
-              { pos: 'top-[26%] right-[22%]', color: '#FFF3C4', delay: '6.1s', size: 88 },
-            ].map((fw, idx) => (
-              <div
-                key={`fw-${idx}`}
-                className={`rfx-firework-burst absolute ${fw.pos}`}
-                style={{
-                  width: `${fw.size}px`,
-                  height: `${fw.size}px`,
-                  animationDelay: fw.delay,
-                }}
-              >
-                <svg viewBox="0 0 120 120" className="w-full h-full overflow-visible">
-                  {FIREWORK_RAYS.map((deg) => (
-                    <g key={deg} transform={`rotate(${deg} 60 60)`}>
-                      <line
-                        x1="60"
-                        y1="42"
-                        x2="60"
-                        y2="14"
-                        stroke={fw.color}
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        opacity="0.72"
-                      />
-                      <circle cx="60" cy="10" r="2" fill={fw.color} opacity="0.88" />
-                    </g>
-                  ))}
-                  <circle cx="60" cy="60" r="5" fill={fw.color} opacity="0.35" />
-                </svg>
-              </div>
-            ))}
-            {RISING_MOTES.map((leftPct, i) => (
-              <span
-                key={`ny-star-${i}`}
-                className="rfx-twinkle absolute rounded-full"
-                style={{
-                  left: `${leftPct}%`,
-                  top: `${8 + (i % 4) * 14}%`,
-                  width: i % 2 === 0 ? '3px' : '2px',
-                  height: i % 2 === 0 ? '3px' : '2px',
-                  backgroundColor: i % 2 === 0 ? '#F5C451' : '#C4F135',
-                  animationDelay: `${i * 0.6}s`,
-                }}
-              />
-            ))}
-          </>
-        )}
-
-        {/* ISLAMIC (Ramadan & Idul Fitri): Swinging gold fanoos lanterns, crescent moon, rising warm starlight */}
-        {themeId === 'islamic' && (
-          <>
-            {[
-              { left: '7%', cord: 34, scale: 1, delay: '0s' },
-              { left: '16%', cord: 56, scale: 0.78, delay: '1.2s' },
-              { right: '8%', cord: 40, scale: 0.96, delay: '0.6s' },
-            ].map((lantern, idx) => (
-                <div
-                  key={`fanoos-${idx}`}
-                  className="rfx-lantern-sway absolute top-0 origin-top opacity-85 drop-shadow-[0_4px_12px_rgba(245,196,81,0.3)]"
-                  style={{
-                    left: lantern.left,
-                    right: lantern.right,
-                    animationDelay: lantern.delay,
-                  }}
+              {/* Crystalline 6-Point Geometric Snowflakes + Soft Snow Bokeh */}
+              {Array.from({ length: Math.floor(snowCount / 3) }).map((_, i) => (
+                <svg
+                  key={`snow-crystal-${i}`}
+                  viewBox="0 0 24 24"
+                  className="rfx-snow-flake absolute top-0 text-white/85 drop-shadow-[0_0_6px_rgba(186,230,253,0.55)]"
+                  style={
+                    {
+                      left: `${(i * 13 + 5) % 94}%`,
+                      width: `${11 + (i % 3) * 3}px`,
+                      height: `${11 + (i % 3) * 3}px`,
+                      '--rfx-dur': `${11 + (i % 5) * 2.2}s`,
+                      '--rfx-delay': `${-(i * 1.4)}s`,
+                      '--rfx-dx': `${(i % 2 === 0 ? 1 : -1) * (20 + (i % 4) * 10)}px`,
+                    } as React.CSSProperties
+                  }
                 >
-                  <svg
-                    width={Math.round(44 * lantern.scale)}
-                    height={Math.round((lantern.cord + 56) * lantern.scale)}
-                    viewBox={`0 0 42 ${lantern.cord + 56}`}
-                  >
-                    <line
-                      x1="21"
-                      y1="0"
-                      x2="21"
-                      y2={lantern.cord}
-                      stroke="rgba(245, 196, 81, 0.72)"
-                      strokeWidth="1.3"
-                    />
-                    <g transform={`translate(0, ${lantern.cord})`}>
-                      <path
-                        d="M21,2 L27,10 L30,28 L24,44 L18,44 L12,28 L15,10 Z"
-                        fill="rgba(245, 196, 81, 0.24)"
-                        stroke="#F5C451"
-                        strokeWidth="1.4"
-                      />
-                      <ellipse cx="21" cy="24" rx="5.5" ry="9.5" fill="#F5C451" opacity="0.62" />
-                      <path d="M16,44 L26,44 L21,50 Z" fill="#F5C451" opacity="0.85" />
-                    </g>
-                  </svg>
-                </div>
+                  <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                    <line x1="12" y1="2" x2="12" y2="22" />
+                    <line x1="3.3" y1="7" x2="20.7" y2="17" />
+                    <line x1="20.7" y1="7" x2="3.3" y2="17" />
+                  </g>
+                  <circle cx="12" cy="12" r="2" fill="currentColor" />
+                </svg>
               ))}
-            {/* Glowing golden crescent moon top-right */}
-            <div className="rfx-twinkle absolute top-8 right-[18%] opacity-80 drop-shadow-[0_0_12px_rgba(245,196,81,0.45)]">
-              <svg width="42" height="42" viewBox="0 0 36 36">
-                <path
-                  d="M23,5 A13,13 0 1,0 31,24 A10,10 0 1,1 23,5 Z"
-                  fill="#F5C451"
+              {Array.from({ length: snowCount }).map((_, i) => (
+                <span
+                  key={`snow-soft-${i}`}
+                  className="rfx-snow-flake absolute top-0 rounded-full bg-white/75"
+                  style={
+                    {
+                      left: `${(i * 7 + 3) % 97}%`,
+                      width: `${2.5 + (i % 4)}px`,
+                      height: `${2.5 + (i % 4)}px`,
+                      boxShadow: i % 3 === 0 ? '0 0 7px rgba(186,230,253,0.65)' : undefined,
+                      '--rfx-dur': `${8.5 + (i % 6) * 2.1}s`,
+                      '--rfx-delay': `${-(i * 0.85)}s`,
+                      '--rfx-dx': `${(i % 2 === 0 ? 1 : -1) * (14 + (i % 5) * 8)}px`,
+                    } as React.CSSProperties
+                  }
                 />
-                <circle cx="27" cy="11" r="1.8" fill="#FFF7DB" />
-              </svg>
-            </div>
-            {/* Slow rising warm starlight motes */}
-            {RISING_MOTES.map((leftPct, i) => (
-              <span
-                key={`rm-${i}`}
-                className="rfx-mote-rise absolute bottom-0 rounded-full"
-                style={{
-                  left: `${leftPct}%`,
-                  width: i % 2 === 0 ? '3.5px' : '2.5px',
-                  height: i % 2 === 0 ? '3.5px' : '2.5px',
-                  backgroundColor: i % 2 === 0 ? '#F5C451' : '#34D399',
-                  ['--rfx-dur' as string]: `${13 + (i % 3) * 3}s`,
-                  ['--rfx-delay' as string]: `${-(i * 2.1)}s`,
-                }}
-              />
-            ))}
-          </>
-        )}
+              ))}
+            </>
+          )}
 
-        {/* IMLEK: Corner swaying red-gold lanterns + drifting meihua petals */}
-        {themeId === 'imlek' && (
-          <>
-            {[
-              { side: 'left-4 sm:left-8', delay: '0s' },
-              { side: 'right-4 sm:right-8', delay: '1.1s' },
-            ].map((item, idx) => (
-              <div
-                key={`imlek-l-${idx}`}
-                className={`rfx-lantern-sway absolute top-0 ${item.side} origin-top opacity-88 drop-shadow-[0_4px_14px_rgba(239,68,68,0.38)]`}
-                style={{ animationDelay: item.delay }}
-              >
-                <svg width="52" height="102" viewBox="0 0 48 96">
-                  <line x1="24" y1="0" x2="24" y2="20" stroke="#F5C451" strokeWidth="1.5" />
-                  <rect x="17" y="18" width="14" height="5" rx="1.5" fill="#F5C451" />
-                  <ellipse
-                    cx="24"
-                    cy="44"
-                    rx="18"
-                    ry="21"
-                    fill="rgba(220, 38, 38, 0.62)"
-                    stroke="#F5C451"
-                    strokeWidth="1.4"
-                  />
-                  <ellipse
-                    cx="24"
-                    cy="44"
-                    rx="9"
-                    ry="20"
-                    fill="none"
-                    stroke="rgba(245, 196, 81, 0.72)"
-                    strokeWidth="1.1"
-                  />
-                  <rect x="18" y="64" width="12" height="4" rx="1" fill="#F5C451" />
-                  <line x1="24" y1="68" x2="24" y2="90" stroke="#F5C451" strokeWidth="1.6" />
-                  <circle cx="24" cy="74" r="2.4" fill="#EF4444" />
-                </svg>
-              </div>
-            ))}
-            {MEIHUA_PETALS.map((leftPct, i) => (
-              <span
-                key={`petal-${i}`}
-                className="rfx-petal-drift absolute top-0 rounded-tl-full rounded-br-full"
-                style={{
-                  left: `${leftPct}%`,
-                  width: '8px',
-                  height: '5px',
-                  backgroundColor: i % 2 === 0 ? 'rgba(251, 182, 206, 0.52)' : 'rgba(245, 196, 81, 0.48)',
-                  ['--rfx-dur' as string]: `${12 + (i % 4) * 2.2}s`,
-                  ['--rfx-delay' as string]: `${-(i * 1.8)}s`,
-                  ['--rfx-dx' as string]: `${i % 2 === 0 ? 44 : -38}px`,
-                }}
-              />
-            ))}
-          </>
-        )}
-
-        {/* INDEPENDENCE ID (17 Agustus): Waving red-white bunting & festive confetti */}
-        {themeId === 'independence-id' && (
-          <>
-            <svg
-              viewBox="0 0 1200 54"
-              preserveAspectRatio="none"
-              className="rfx-bunting-wave absolute top-0 left-0 w-full h-12 opacity-80"
-            >
-              <path
-                d="M0,4 Q300,26 600,8 T1200,6"
-                fill="none"
-                stroke="rgba(255,255,255,0.42)"
-                strokeWidth="1.4"
-              />
-              {Array.from({ length: 14 }).map((_, i) => {
-                const x = 40 + i * 84;
-                const isRed = i % 2 === 0;
-                return (
-                  <polygon
-                    key={`pennant-${i}`}
-                    points={`${x},10 ${x + 32},12 ${x + 16},36`}
-                    fill={isRed ? 'rgba(239, 68, 68, 0.85)' : 'rgba(255, 255, 255, 0.78)'}
-                  />
-                );
-              })}
-            </svg>
-            {MEIHUA_PETALS.map((leftPct, i) => (
-              <span
-                key={`id-conf-${i}`}
-                className="rfx-petal-drift absolute top-0 rounded-[2px]"
-                style={{
-                  left: `${leftPct}%`,
-                  width: '7px',
-                  height: '4.5px',
-                  backgroundColor: i % 2 === 0 ? 'rgba(239, 68, 68, 0.78)' : 'rgba(255, 255, 255, 0.75)',
-                  ['--rfx-dur' as string]: `${11 + (i % 3) * 2.5}s`,
-                  ['--rfx-delay' as string]: `${-(i * 1.6)}s`,
-                  ['--rfx-dx' as string]: `${i % 2 === 0 ? 30 : -28}px`,
-                }}
-              />
-            ))}
-          </>
-        )}
-
-        {/* NYEPI & WAISAK: Floating soft amber glowing lotus lanterns */}
-        {themeId === 'nyepi-waisak' && (
-          <>
-            {[12, 31, 56, 78, 89].map((leftPct, i) => (
-              <div
-                key={`lotus-${i}`}
-                className="rfx-mote-rise absolute bottom-0 opacity-85 drop-shadow-[0_0_10px_rgba(251,191,36,0.4)]"
-                style={{
-                  left: `${leftPct}%`,
-                  ['--rfx-dur' as string]: `${16 + (i % 3) * 3.5}s`,
-                  ['--rfx-delay' as string]: `${-(i * 3.2)}s`,
-                }}
-              >
-                <svg width="34" height="30" viewBox="0 0 28 24">
-                  <ellipse cx="14" cy="14" rx="11" ry="6" fill="rgba(251, 191, 36, 0.25)" />
-                  <path
-                    d="M14,4 Q18,10 14,17 Q10,10 14,4 Z"
-                    fill="rgba(251, 191, 36, 0.85)"
-                  />
-                  <path
-                    d="M14,17 Q7,12 5,7 Q11,11 14,17 Z M14,17 Q21,12 23,7 Q17,11 14,17 Z"
-                    fill="rgba(196, 181, 253, 0.72)"
-                  />
-                </svg>
-              </div>
-            ))}
-          </>
-        )}
-
-        {/* BIRTHDAY: Gently rising balloons & obsidian-gold / electric-lime confetti */}
-        {themeId === 'birthday' && (
-          <>
-            {[10, 26, 74, 88].map((leftPct, i) => (
-              <div
-                key={`bday-b-${i}`}
-                className="rfx-mote-rise absolute bottom-0 opacity-75"
-                style={{
-                  left: `${leftPct}%`,
-                  ['--rfx-dur' as string]: `${14 + (i % 2) * 3.5}s`,
-                  ['--rfx-delay' as string]: `${-(i * 3.1)}s`,
-                }}
-              >
-                <svg width="28" height="50" viewBox="0 0 24 44">
-                  <ellipse
-                    cx="12"
-                    cy="14"
-                    rx="9"
-                    ry="11"
-                    fill={i % 2 === 0 ? 'rgba(196, 241, 53, 0.5)' : 'rgba(245, 196, 81, 0.52)'}
-                    stroke={i % 2 === 0 ? '#C4F135' : '#F5C451'}
-                    strokeWidth="1.2"
-                  />
-                  <path d="M12,25 Q10,33 13,42" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" />
-                </svg>
-              </div>
-            ))}
-            {MEIHUA_PETALS.map((leftPct, i) => (
-              <span
-                key={`bday-c-${i}`}
-                className="rfx-petal-drift absolute top-0 rounded-[2px]"
-                style={{
-                  left: `${leftPct}%`,
-                  width: '6px',
-                  height: '4px',
-                  backgroundColor: i % 2 === 0 ? 'rgba(196, 241, 53, 0.6)' : 'rgba(245, 196, 81, 0.6)',
-                  ['--rfx-dur' as string]: `${10.5 + (i % 3) * 2}s`,
-                  ['--rfx-delay' as string]: `${-(i * 1.5)}s`,
-                  ['--rfx-dx' as string]: `${i % 2 === 0 ? 34 : -30}px`,
-                }}
-              />
-            ))}
-          </>
-        )}
-      </div>
+          {themeId === 'new-year' && <NewYearScene compact={isCompactViewport} />}
+          {themeId === 'islamic' && <IslamicScene compact={isCompactViewport} />}
+          {themeId === 'imlek' && <ImlekScene compact={isCompactViewport} />}
+          {themeId === 'independence-id' && <IndependenceScene compact={isCompactViewport} />}
+          {themeId === 'nyepi-waisak' && <NyepiWaisakScene compact={isCompactViewport} />}
+          {themeId === 'birthday' && <BirthdayScene compact={isCompactViewport} />}
+        </div>
+      </>
     );
   }
 );

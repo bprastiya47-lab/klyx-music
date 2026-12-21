@@ -1,5 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Brain, Cpu, Download, Radio, RotateCcw, Sparkles, Trash2, Volume2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Brain,
+  Cpu,
+  Download,
+  Globe,
+  Radio,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
 import {
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
@@ -12,12 +23,26 @@ import {
   type LeoLocalModelStatus,
 } from './leoMiddleBrain';
 import {
+  LEO_LOCAL_SLM_MODELS,
+  loadLeoSlmModelTier,
+  recommendLeoSlmModelTier,
+  saveLeoSlmModelTier,
+  type LeoLocalSlmModelTier,
+} from './leoSlmClient';
+import {
+  clearLeoUserFacts,
   loadLeoMemory,
+  removeLeoUserFact,
   resetLeoMemory,
   updateLeoPersonaStyle,
   type LeoMemoryState,
   type LeoPersonaStyle,
+  type LeoUserFactCategory,
 } from './leoMemory';
+import {
+  loadLeoOnlineKnowledgeEnabled,
+  saveLeoOnlineKnowledgeEnabled,
+} from './leoKnowledgeGrounding';
 import {
   getLeoVoiceSampleText,
   loadLeoVoiceGender,
@@ -45,22 +70,43 @@ const VOICE_GENDER_OPTIONS: Array<{ id: LeoVoiceGender; label: string; hint: str
   { id: 'system', label: 'Bawaan Perangkat', hint: 'Ikuti suara asli HP/OS' },
 ];
 
+const MODEL_TIER_ORDER: LeoLocalSlmModelTier[] = ['qwen25-0.5b', 'qwen25-1.5b', 'smollm2-360m'];
+
+const FACT_CATEGORY_STYLE: Record<LeoUserFactCategory, { label: string; dotClass: string }> = {
+  identity: { label: 'Profil', dotClass: 'bg-sky-400' },
+  preference: { label: 'Suka', dotClass: 'bg-emerald-400' },
+  dislike: { label: 'Hindari', dotClass: 'bg-rose-400' },
+  life_context: { label: 'Konteks', dotClass: 'bg-amber-400' },
+};
+
 export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
   onBrainModeChange,
   onNotify,
 }) => {
   const [brainMode, setBrainMode] = useState<LeoBrainMode>(() => loadLeoBrainMode());
   const [modelState, setModelState] = useState<LeoLocalModelStatus>(() => getLeoLocalModelState());
+  const [selectedTier, setSelectedTier] = useState<LeoLocalSlmModelTier>(() => loadLeoSlmModelTier());
   const [memory, setMemory] = useState<LeoMemoryState>(() => loadLeoMemory());
   const [voiceGender, setVoiceGender] = useState<LeoVoiceGender>(() => loadLeoVoiceGender());
   const [testingVoice, setTestingVoice] = useState(false);
   const [radioDjEnabled, setRadioDjEnabled] = useState<boolean>(() => loadLeoRadioDjEnabled());
+  const [onlineKnowledgeEnabled, setOnlineKnowledgeEnabled] = useState<boolean>(() =>
+    loadLeoOnlineKnowledgeEnabled()
+  );
+
+  const deviceRecommendation = useMemo(() => recommendLeoSlmModelTier(), []);
 
   useEffect(() => {
-    return subscribeLeoLocalModelState(setModelState);
+    return subscribeLeoLocalModelState((next) => {
+      setModelState(next);
+      if (next.modelTier) {
+        setSelectedTier(next.modelTier);
+      }
+    });
   }, []);
 
   const slmEnabled = brainMode === 'on-device-slm';
+  const activeModelSpec = LEO_LOCAL_SLM_MODELS[selectedTier];
 
   const handleToggleSlm = () => {
     const nextMode: LeoBrainMode = slmEnabled ? 'smart-local' : 'on-device-slm';
@@ -69,15 +115,24 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
     onBrainModeChange?.(nextMode);
     onNotify?.(
       nextMode === 'on-device-slm'
-        ? 'Otak Generatif Lokal (Beta) diaktifkan. Unduh model on-device di bawah jika belum terpasang.'
+        ? `Otak Generatif Lokal (Beta) diaktifkan (${activeModelSpec.label}). Unduh model di bawah jika belum terpasang.`
         : 'Leo kembali ke mode Pintar Lokal (0 KB · 0ms).'
     );
+  };
+
+  const handleSelectModelTier = (tier: LeoLocalSlmModelTier) => {
+    saveLeoSlmModelTier(tier);
+    setSelectedTier(tier);
+    const spec = LEO_LOCAL_SLM_MODELS[tier];
+    onNotify?.(`Model lokal Leo dipilih: ${spec.label} (${spec.sizeLabel}).`);
   };
 
   const handleSelectPersona = (style: LeoPersonaStyle) => {
     const next = updateLeoPersonaStyle(style);
     setMemory(next);
-    onNotify?.(`Gaya bicara default Leo diatur ke "${PERSONA_OPTIONS.find((p) => p.id === style)?.label || style}".`);
+    onNotify?.(
+      `Gaya bicara default Leo diatur ke "${PERSONA_OPTIONS.find((p) => p.id === style)?.label || style}".`
+    );
   };
 
   const handleSelectVoiceGender = (gender: LeoVoiceGender) => {
@@ -111,16 +166,37 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
     );
   };
 
+  const handleToggleOnlineKnowledge = () => {
+    const next = saveLeoOnlineKnowledgeEnabled(!onlineKnowledgeEnabled);
+    setOnlineKnowledgeEnabled(next);
+    onNotify?.(
+      next
+        ? 'Pengetahuan Online Gratis (Wikipedia) aktif — otomatis nonaktif saat Offline atau Hemat Kuota.'
+        : 'Pengetahuan Online Gratis (Wikipedia) dimatikan. Leo hanya menggunakan memori & kamus lokal.'
+    );
+  };
+
+  const handleRemoveFact = (factId: string) => {
+    const next = removeLeoUserFact(factId);
+    setMemory(next);
+  };
+
+  const handleClearFacts = () => {
+    const next = clearLeoUserFacts();
+    setMemory(next);
+    onNotify?.('Semua fakta memori pengguna berhasil dihapus.');
+  };
+
   const handleResetMemory = () => {
     const fresh = resetLeoMemory(true);
     setMemory(fresh);
-    onNotify?.('Memori percakapan lokal Leo berhasil direset.');
+    onNotify?.('Memori percakapan & fakta lokal Leo berhasil direset.');
   };
 
   const handleDownloadLocal = async () => {
-    const ok = await downloadLeoLocalModel();
+    const ok = await downloadLeoLocalModel(selectedTier);
     if (ok) {
-      onNotify?.('Model on-device Leo (SmolLM2-360M q4) siap dipakai tanpa API key.');
+      onNotify?.(`Model on-device Leo (${activeModelSpec.label} q4) siap dipakai tanpa API key.`);
     }
   };
 
@@ -149,8 +225,9 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
       </div>
 
       <p className="text-[11px] text-zinc-400 leading-relaxed">
-        Seluruh kecerdasan Leo berjalan mandiri tanpa API key eksternal: NLU multi-perintah, bedah lagu &amp; lirik,
-        info artis katalog ReFourX, statistik dengar, tebak lirik, kalkulator aman, dan memori percakapan lokal.
+        Seluruh kecerdasan Leo berjalan mandiri tanpa API key eksternal: perencana aksi multi-langkah,
+        bedah lagu &amp; lirik aktif, pengetahuan gratis Wikipedia, konversi satuan &amp; kalkulator aman,
+        serta otak generatif lokal Qwen2.5 di perangkatmu.
       </p>
 
       {/* Default Persona Style Selector */}
@@ -225,6 +302,38 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         </div>
       </div>
 
+      {/* Pengetahuan Online Gratis (Wikipedia) Switch */}
+      <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5">
+            <Globe className="w-3.5 h-3.5 text-[var(--takt-accent)]" />
+            <span>Pengetahuan Online Gratis (Wikipedia)</span>
+          </p>
+          <p className="text-[10.5px] text-zinc-400 leading-relaxed">
+            Jawab pertanyaan faktual (&ldquo;siapa itu...&rdquo;, &ldquo;apa itu...&rdquo;, &ldquo;sejarah...&rdquo;)
+            langsung dari Wikipedia ID/EN tanpa API key. Otomatis dilewati saat Offline atau Hemat Kuota aktif.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={onlineKnowledgeEnabled}
+          aria-label="Aktifkan Pengetahuan Online Gratis Wikipedia"
+          onClick={handleToggleOnlineKnowledge}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+            onlineKnowledgeEnabled
+              ? 'bg-[var(--takt-accent)] border-[var(--takt-accent)]'
+              : 'bg-white/10 border-white/15'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+              onlineKnowledgeEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+            }`}
+          />
+        </button>
+      </div>
+
       {/* Mode Radio DJ Leo (Opt-in, Default OFF) */}
       <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
@@ -256,29 +365,72 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         </button>
       </div>
 
-      {/* Local Memory Status */}
-      <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="min-w-0 space-y-0.5">
-          <p className="text-[11.5px] font-semibold text-white">Status Memori Lokal</p>
-          <p className="text-[10.5px] text-zinc-400 leading-relaxed">
-            {memory.recentTurns.length} giliran percakapan · {memory.favoriteArtists.length} artis dipelajari
-            {memory.nickname ? ` · Panggilan: ${memory.nickname}` : ''}
-            {memory.favoriteArtists.length > 0
-              ? ` (${memory.favoriteArtists.slice(0, 3).join(', ')})`
-              : ''}
-          </p>
+      {/* Memori Fakta Leo (Long-Term Episodic Memory) */}
+      <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-[11.5px] font-semibold text-white">Memori Fakta Leo</p>
+            <p className="text-[10.5px] text-zinc-400 leading-relaxed">
+              {memory.recentTurns.length} giliran · {memory.favoriteArtists.length} artis ·{' '}
+              {(memory.userFacts || []).length} fakta diingat
+              {memory.nickname ? ` · Panggilan: ${memory.nickname}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(memory.userFacts || []).length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearFacts}
+                className="h-7 px-2 rounded-lg text-[10.5px] font-semibold bg-white/5 text-zinc-300 hover:bg-white/10 cursor-pointer"
+              >
+                Hapus Fakta
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleResetMemory}
+              className="h-7 px-2.5 rounded-lg text-[10.5px] font-semibold bg-white/10 text-zinc-200 hover:bg-white/15 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Memori</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={handleResetMemory}
-          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold bg-white/10 text-zinc-200 hover:bg-white/15 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Memori</span>
-        </button>
+
+        {(memory.userFacts || []).length > 0 ? (
+          <div className="flex flex-wrap gap-1.5" aria-label="Daftar fakta yang diingat Leo">
+            {memory.userFacts.map((fact) => {
+              const style = FACT_CATEGORY_STYLE[fact.category] || FACT_CATEGORY_STYLE.preference;
+              return (
+                <span
+                  key={fact.id}
+                  className="inline-flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-[10.5px] text-zinc-200"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dotClass}`} />
+                  <span className="max-w-[200px] truncate" title={`${style.label}: ${fact.text}`}>
+                    {fact.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFact(fact.id)}
+                    aria-label={`Hapus fakta ${fact.text}`}
+                    className="w-4 h-4 rounded-md hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-[10px] text-zinc-500">
+            Belum ada fakta tersimpan. Ceritakan selera musikmu (mis. &ldquo;aku suka indie pop&rdquo; atau
+            &ldquo;aku gak suka heavy metal&rdquo;) agar kurasi Leo makin personal.
+          </p>
+        )}
       </div>
 
-      {/* Opt-in On-Device Generative SLM Toggle (Zero API Key) */}
+      {/* Opt-in On-Device Generative SLM Toggle + Multi-Tier Qwen2.5 Selector (Zero API Key) */}
       <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
@@ -287,8 +439,8 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
               <span>Otak Generatif Lokal (Beta)</span>
             </p>
             <p className="text-[10.5px] text-zinc-400 leading-relaxed">
-              Model on-device <span className="font-mono text-zinc-300">SmolLM2-360M q4</span> via WebGPU/WASM tanpa API key.
-              Otomatis nonaktif saat offline belum terunduh, Hemat Baterai, Hemat Kuota, atau RAM &lt; 4 GB.
+              Pilih model ONNX lokal (<span className="font-mono text-zinc-300">Qwen2.5</span> /{' '}
+              <span className="font-mono text-zinc-300">SmolLM2</span>) via WebGPU/WASM dengan live token streaming tanpa API key.
             </p>
           </div>
           <button
@@ -311,11 +463,49 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
           </button>
         </div>
 
+        {/* Auto Device Hardware Recommendation */}
+        <div className="rounded-lg bg-white/[0.03] border border-white/[0.07] px-2.5 py-1.5 text-[10px] text-zinc-300 flex items-center justify-between gap-2">
+          <span className="truncate">{deviceRecommendation.reason}</span>
+          <span className="shrink-0 font-mono text-[9.5px] px-1.5 py-0.5 rounded bg-white/10 text-[var(--takt-accent)]">
+            {deviceRecommendation.hasWebGpu ? 'WebGPU' : 'WASM'}
+          </span>
+        </div>
+
+        {/* 3-Tier Local AI Model Selector */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5" role="group" aria-label="Pilihan model AI lokal Leo">
+          {MODEL_TIER_ORDER.map((tier) => {
+            const spec = LEO_LOCAL_SLM_MODELS[tier];
+            const active = selectedTier === tier;
+            const isAutoRec = deviceRecommendation.recommendedTier === tier;
+            return (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => handleSelectModelTier(tier)}
+                className={`rounded-lg p-2 text-left border transition-colors cursor-pointer space-y-1 ${
+                  active
+                    ? 'border-[var(--takt-accent)] bg-[var(--takt-accent)]/15 text-white'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold truncate">{spec.label}</span>
+                  <span className="text-[9px] font-mono text-zinc-400 shrink-0">{spec.sizeLabel}</span>
+                </div>
+                <p className="text-[9.5px] font-semibold text-[var(--takt-accent)]">
+                  {isAutoRec ? `${spec.badge} · Cocok Perangkatmu` : spec.badge}
+                </p>
+                <p className="text-[9.5px] text-zinc-400 leading-snug line-clamp-2">{spec.description}</p>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
           <p className="text-[10.5px] text-zinc-400">
             {modelState.downloaded
-              ? `Cache siap${modelState.device ? ` (${modelState.device.toUpperCase()})` : ''}`
-              : 'Belum diunduh · 100% opsional'}
+              ? `${activeModelSpec.label} siap${modelState.device ? ` (${modelState.device.toUpperCase()})` : ''}`
+              : `${activeModelSpec.label} belum diunduh · 100% opsional`}
           </p>
           <div className="flex items-center gap-1.5">
             <button
@@ -328,8 +518,8 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
               {modelState.loading
                 ? `${modelState.progress}%`
                 : modelState.downloaded
-                  ? 'Muat Ulang'
-                  : 'Unduh Model'}
+                  ? 'Muat Model'
+                  : `Unduh ${activeModelSpec.label}`}
             </button>
             {modelState.downloaded && (
               <button

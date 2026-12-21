@@ -9,6 +9,7 @@ import {
   validateBearerJwt,
 } from './limits';
 import { registerCatalogRoutes } from './routes/catalogRoutes';
+import { registerLeoKnowledgeRoutes } from './routes/leoKnowledgeRoutes';
 import { registerLyricsRoutes } from './routes/lyricsRoutes';
 import { registerStorageRoutes } from './routes/storageRoutes';
 import {
@@ -265,4 +266,5 @@ export function registerApiRoutes(app: Express): void {
   registerStreamRoutes(app, ctx);
   registerLyricsRoutes(app, ctx);
   registerStorageRoutes(app, ctx);
+  registerLeoKnowledgeRoutes(app, ctx);
 }

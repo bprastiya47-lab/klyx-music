@@ -15,15 +15,18 @@ import {
   type LeoTrackHint,
 } from './leoMemory';
 import { extractQuizSnippetFromLyrics } from './leoCatalogRag';
+import { extractSlmActionPlan, type PlannedLeoAction } from './leoAgentPlanner';
 import {
   cancelOnDeviceSlmGeneration,
   clearLeoLocalModelCache,
   downloadLeoLocalModel,
   getLeoLocalModelState,
+  loadLeoSlmModelTier,
   runOnDeviceSlm,
   subscribeLeoLocalModelState,
   unloadLeoLocalModel,
   type LeoLocalModelStatus,
+  type LeoLocalSlmModelTier,
 } from './leoSlmClient';
 import type { SyncedLyricLine, Track } from '../../../types/music';
 
@@ -32,6 +35,7 @@ export {
   answerMiniKnowledgeQuestion,
   answerTimeOrDateQuery,
   evaluateSafeMathExpression,
+  evaluateUnitConversion,
   type MiniKnowledgeAnswer,
 } from './leoMiniKnowledge';
 export {
@@ -57,6 +61,9 @@ export interface LeoRoutingEnvironment {
 export interface LeoMiddleBrainRouteResult {
   reply: CurhatReply;
   source: LeoBrainMode;
+  sourceLabel?: string;
+  modelTier?: LeoLocalSlmModelTier;
+  extractedAction?: PlannedLeoAction | null;
   fallbackReason?: string;
 }
 
@@ -319,7 +326,7 @@ export function evaluateLyricQuizGuess(
 }
 
 /**
- * Unified 100% API-Free Conversation Router (Smart Local NLU <-> Opt-in On-Device SLM).
+ * Unified 100% API-Free Conversation Router (Smart Local NLU <-> Opt-in On-Device Qwen2.5/SmolLM2 SLM).
  */
 export async function routeLeoMiddleBrain(options: {
   text: string;
@@ -330,6 +337,10 @@ export async function routeLeoMiddleBrain(options: {
   listenerName?: string | null;
   requestedMode?: LeoBrainMode;
   env?: LeoRoutingEnvironment;
+  activeLyricSnippet?: string | null;
+  topArtists?: string[];
+  knowledgeContext?: string | null;
+  onToken?: (chunk: string, accumulated: string) => void;
 }): Promise<LeoMiddleBrainRouteResult> {
   const lang = options.lang ?? 'id-ID';
   const memory = options.memory ?? loadLeoMemory();
@@ -344,21 +355,61 @@ export async function routeLeoMiddleBrain(options: {
     leoContext
   );
   if (localReply.isSevereDistress || localReply.category === 'severe_distress') {
-    return { reply: localReply, source: 'smart-local', fallbackReason: 'severe_distress_safety_guard' };
+    return {
+      reply: localReply,
+      source: 'smart-local',
+      sourceLabel: 'Pintar Lokal',
+      fallbackReason: 'severe_distress_safety_guard',
+    };
   }
 
   const routing = resolveEffectiveLeoBrainMode(requestedMode, options.text, options.env);
   if (routing.effectiveMode === 'on-device-slm' && typeof Worker !== 'undefined') {
     try {
-      const slmText = await runOnDeviceSlm(options.text, memory, options.currentTrack, lang);
+      const modelTier = loadLeoSlmModelTier();
+      const hour = new Date().getHours();
+      const daypart =
+        hour >= 5 && hour < 11
+          ? 'pagi'
+          : hour >= 11 && hour < 15
+            ? 'siang'
+            : hour >= 15 && hour < 19
+              ? 'sore'
+              : 'malam';
+      const rawSlmText = await runOnDeviceSlm(options.text, memory, options.currentTrack, lang, {
+        modelTier,
+        activeLyricSnippet: options.activeLyricSnippet,
+        topArtists: options.topArtists,
+        userFacts: (memory.userFacts || []).map((f) => f.text),
+        daypart,
+        knowledgeContext: options.knowledgeContext,
+        onToken: options.onToken,
+        preserveActionTag: true,
+      });
+      const extracted = extractSlmActionPlan(rawSlmText);
+      const finalText = extracted.cleanText || localReply.replyText;
+      const slmSourceLabel = modelTier.startsWith('qwen25') ? 'Qwen2.5 Lokal' : 'SmolLM2 Lokal';
       return {
-        reply: { ...localReply, replyText: slmText, ttsText: toNaturalTtsText(slmText) },
+        reply: { ...localReply, replyText: finalText, ttsText: toNaturalTtsText(finalText) },
         source: 'on-device-slm',
+        sourceLabel: slmSourceLabel,
+        modelTier,
+        extractedAction: extracted.action,
       };
     } catch {
-      return { reply: localReply, source: 'smart-local', fallbackReason: 'slm_runtime_error' };
+      return {
+        reply: localReply,
+        source: 'smart-local',
+        sourceLabel: 'Pintar Lokal',
+        fallbackReason: 'slm_runtime_error',
+      };
     }
   }
 
-  return { reply: localReply, source: 'smart-local', fallbackReason: routing.fallbackReason };
+  return {
+    reply: localReply,
+    source: 'smart-local',
+    sourceLabel: 'Pintar Lokal',
+    fallbackReason: routing.fallbackReason,
+  };
 }

@@ -364,7 +364,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-36 md:pb-24">
+    <div className="w-full min-w-0 space-y-6 pb-12 lg:pb-10">
       <input
         ref={fileInputRef}
         type="file"

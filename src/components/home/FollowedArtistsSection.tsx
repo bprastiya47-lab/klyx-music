@@ -94,7 +94,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
           )}
         </div>
 
-        <div className="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-1 no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0">
+      <div className="flex items-start gap-4 sm:gap-5 overflow-x-auto py-1.5 no-scrollbar -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 scroll-px-4 sm:scroll-px-6 lg:scroll-px-8">
           {artists.map((artist) => {
             const initials = artist.name
               .split(/\s+/)

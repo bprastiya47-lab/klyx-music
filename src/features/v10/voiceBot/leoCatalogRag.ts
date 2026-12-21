@@ -480,3 +480,151 @@ export function buildSimilarVibeQuery(
   }
   return `${base} similar vibe`.trim();
 }
+
+/**
+ * Extracts a concise 2-3 line lyric window surrounding the current playback timestamp
+ * so Leo can reason about the exact stanza being sung right now.
+ */
+export function extractLyricContextAroundTime(
+  lyricLines?: readonly SyncedLyricLine[],
+  currentTimeSec = 0,
+  windowLines = 2
+): string | null {
+  if (!Array.isArray(lyricLines) || lyricLines.length === 0) return null;
+  const valid = lyricLines
+    .filter((l) => typeof l.text === 'string' && l.text.trim().length >= 3)
+    .map((l) => ({
+      time: typeof l.time === 'number' && Number.isFinite(l.time) ? l.time : 0,
+      text: l.text.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]/g, '').replace(/[♪♫]+/g, '').trim(),
+    }))
+    .filter((l) => l.text.length >= 3);
+  if (valid.length === 0) return null;
+
+  let activeIdx = 0;
+  for (let i = 0; i < valid.length; i += 1) {
+    if (valid[i].time <= currentTimeSec + 1.5) {
+      activeIdx = i;
+    } else {
+      break;
+    }
+  }
+  const start = Math.max(0, activeIdx - Math.max(0, windowLines - 1));
+  const end = Math.min(valid.length, activeIdx + windowLines);
+  const snippet = valid
+    .slice(start, end)
+    .map((l) => l.text)
+    .join(' / ');
+  return snippet.slice(0, 220) || null;
+}
+
+const EMOTIONAL_LINE_WORDS =
+  /\b(?:rindu|kangen|pergi|tinggal|luka|tangis|air\s*mata|cinta|sayang|hati|jiwa|peluk|sendiri|sepi|kenangan|mimpi|harapan|hilang|bertahan|ikhlas|selamanya|pulang|patah|heart|tears|love|miss|broken|alone|forever|goodbye|soul|memories|dream|hold)\b/gi;
+
+export interface DeepLyricQuestionResult {
+  answer: string;
+  sourceLabel: 'Lirik Aktif';
+  quotedSnippet: string | null;
+}
+
+/**
+ * Answers deep contextual lyric questions ("apa arti bait yang lagi dinyanyiin?",
+ * "baris mana yang paling emosional?") using the currently active track's synced/plain lyrics.
+ */
+export function answerDeepLyricQuestion(options: {
+  question: string;
+  track: Track | null;
+  lyricLines?: readonly SyncedLyricLine[];
+  plainLyrics?: string | null;
+  currentTimeSec?: number;
+  lang?: VoiceCommandLanguage;
+}): DeepLyricQuestionResult | null {
+  const q = (options.question || '').trim().toLowerCase();
+  if (!q) return null;
+
+  const isEmotionalLineQ =
+    /\b(?:baris\s+(?:(?:mana|apa)(?:\s+yang)?|yang)\s+paling\s+(?:emosional|sedih|ngena|menyentuh|dalem|dalam|bagus)|lirik\s+paling\s+(?:emosional|ngena|menyentuh|sedih|dalem|dalam)|most\s+emotional\s+line|deepest\s+lyric)\b/i.test(
+      q
+    );
+  const isCurrentStanzaQ =
+    /\b(?:arti|makna|maksud)\s+(?:bait|bagian|lirik|baris)\s+(?:yang\s+)?(?:lagi\s+dinyanyiin|lagi\s+dinyanyikan|sekarang|ini|barusan)\b/i.test(
+      q
+    ) ||
+    /\b(?:meaning\s+of\s+this\s+(?:verse|stanza|line|part)|what\s+does\s+this\s+(?:line|part)\s+mean)\b/i.test(q);
+
+  if (!isEmotionalLineQ && !isCurrentStanzaQ) return null;
+
+  const isEn = options.lang === 'en-US';
+  const track = options.track;
+  if (!track) {
+    return {
+      answer: isEn
+        ? 'Play a track first so Leo can inspect its active lyrics for you.'
+        : 'Putar lagu dulu ya biar Leo bisa bedah lirik aktif yang lagi dinyanyiin.',
+      sourceLabel: 'Lirik Aktif',
+      quotedSnippet: null,
+    };
+  }
+
+  const cleanedLines = cleanLyricLines(options.lyricLines, options.plainLyrics);
+  if (cleanedLines.length === 0) {
+    return {
+      answer: isEn
+        ? `Lyrics for "${track.title}" aren't loaded yet, so Leo can't analyze that specific line right now.`
+        : `Lirik untuk "${track.title}" belum termuat nih, jadi Leo belum bisa membedah baris spesifiknya sekarang.`,
+      sourceLabel: 'Lirik Aktif',
+      quotedSnippet: null,
+    };
+  }
+
+  if (isEmotionalLineQ) {
+    let bestLine = cleanedLines[0];
+    let bestScore = -1;
+    for (const line of cleanedLines) {
+      const matches = line.match(EMOTIONAL_LINE_WORDS);
+      const lengthBonus = line.length >= 24 && line.length <= 92 ? 1.5 : 0;
+      const score = (matches ? matches.length * 3 : 0) + lengthBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestLine = line;
+      }
+    }
+    const matchedTheme = SONG_THEME_DESCRIPTORS.find((d) => d.keywords.test(bestLine));
+    const themeDesc = matchedTheme
+      ? isEn
+        ? matchedTheme.descEn
+        : matchedTheme.descId
+      : isEn
+        ? 'deep personal feeling and honest storytelling'
+        : 'perasaan jujur dan emosi personal yang kuat';
+
+    return {
+      answer: isEn
+        ? `One of the most emotional lines in "${track.title}" is "${bestLine}". It really captures ${themeDesc}.`
+        : `Menurut Leo, baris paling ngena di "${track.title}" itu: "${bestLine}". Penggalan ini kerasa banget nuansa ${themeDesc}.`,
+      sourceLabel: 'Lirik Aktif',
+      quotedSnippet: bestLine,
+    };
+  }
+
+  // Current stanza meaning around currentTimeSec
+  const stanza =
+    extractLyricContextAroundTime(options.lyricLines, options.currentTimeSec ?? 0, 2) ||
+    cleanedLines.slice(0, 2).join(' / ');
+  const matchedTheme = SONG_THEME_DESCRIPTORS.find((d) => d.keywords.test(stanza));
+  const themeDesc = matchedTheme
+    ? isEn
+      ? matchedTheme.descEn
+      : matchedTheme.descId
+    : isEn
+      ? 'an intimate moment in the story of the song'
+      : 'momen emosional penting dalam alur cerita lagunya';
+
+  return {
+    answer: isEn
+      ? `At this moment in "${track.title}", the stanza "${stanza}" expresses ${themeDesc}.`
+      : `Di bagian "${track.title}" yang lagi jalan sekarang ("${stanza}"), liriknya menggambarkan ${themeDesc}.`,
+    sourceLabel: 'Lirik Aktif',
+    quotedSnippet: stanza,
+  };
+}
+

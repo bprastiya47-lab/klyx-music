@@ -461,7 +461,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   }, [query, suggestions]);
 
   return (
-    <div className="space-y-6 pb-36 md:pb-24">
+    <div className="w-full min-w-0 space-y-6 pb-12 lg:pb-10">
       {/* Header + Mobile-only Search Input & Category Tabs (Desktop unified in FloatingTopBar) */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">
@@ -495,7 +495,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
 
         {/* Multi-Source Universal Tabs (Dark Editorial underline strip on Mobile) */}
-        <div className="md:hidden flex gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-white/[0.08]">
+        <div className="md:hidden flex gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-white/[0.08] -mx-4 px-4 sm:-mx-6 sm:px-6">
           {(
             [
               ['all', 'Semua'],

@@ -577,7 +577,7 @@ const ShelfRow: React.FC<{
 
       <div
         ref={scrollRef}
-        className="flex gap-3.5 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0"
+        className="flex gap-3.5 overflow-x-auto py-1.5 no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 scroll-px-4 sm:scroll-px-6 lg:scroll-px-8"
       >
         {tracks.map((track) => (
           <ShelfTrackCard
@@ -885,7 +885,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [cleanRecent, editorialGridTracks, extraDataSaver, onlineShelves]);
 
   return (
-    <div className="relative w-full bg-[var(--klyx-bg-base,#0B0F0C)] pt-2 sm:pt-3 pb-36 lg:pb-28 space-y-7">
+    <div className="relative w-full min-w-0 pt-2 sm:pt-3 pb-12 lg:pb-10 space-y-7">
       {/* 1. BARIS SAPAAN + POMODORO + 1 BARIS PIL MOOD (Layar Pertama Bersih Editorial) */}
       {homeFilter !== 'radio' && (
         <header className="space-y-3.5" aria-label="Sapaan Beranda ReFourX">
@@ -910,7 +910,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div
               role="tablist"
               aria-label="Filter suasana cepat"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-4 px-4 lg:mx-0 lg:px-0"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 scroll-px-4 sm:scroll-px-6 lg:scroll-px-8"
             >
               <button
                 type="button"
@@ -988,7 +988,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           {editorialGridTracks.length === 0 ? (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5" aria-busy="true">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-5" aria-busy="true">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={`editorial-skeleton-${idx}`}
@@ -1001,7 +1001,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               ))}
             </div>
           ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-5">
             {editorialGridTracks.slice(0, 4).map((track) => {
               const active = currentTrack?.id === track.id;
               return (
@@ -1190,12 +1190,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
 
-        {/* STRIP MUSIMAN MINIMALIS (Matte Obsidian di bawah Grid Editorial — tidak menimpa layar pertama) */}
+        {/* STRIP MUSIMAN MINIMALIS (Glass Obsidian beraksen tema aktif, full-width di bawah Grid Editorial) */}
         {activeFestival && dismissedFestivalId !== activeFestival.id && (
-          <div className="rounded-xl bg-[#121713] border border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2.5">
+          <div
+            className="w-full rounded-2xl bg-[#121713]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+            style={{
+              borderColor: `${activeFestival.accentHex}44`,
+              boxShadow: `0 0 24px ${activeFestival.accentHex}14`,
+            }}
+          >
             <div className="flex items-center gap-2 min-w-0">
-              <Sparkles className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#C4F135] shrink-0">
+              <Sparkles
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: activeFestival.accentHex }}
+              />
+              <span
+                className="font-mono text-[10px] font-bold uppercase tracking-wider shrink-0"
+                style={{ color: activeFestival.accentHex }}
+              >
                 {activeFestival.badgeLabel}
               </span>
               <span className="text-white/25 text-[10px]" aria-hidden="true">·</span>

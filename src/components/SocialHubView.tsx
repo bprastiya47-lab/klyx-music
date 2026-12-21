@@ -781,7 +781,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   const highestStreak = streaks.reduce((max, s) => Math.max(max, s.current_count), 0);
 
   return (
-    <section className="w-full px-0 sm:px-2 lg:px-2 pt-4 pb-36 space-y-5">
+    <section className="w-full min-w-0 pt-2 pb-12 lg:pb-10 space-y-5">
       {/* Top Full-Screen Social Header + Inline Desktop Navigation Pills (matching Desktop Mockup) */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
         <div className="flex items-center justify-between gap-3">

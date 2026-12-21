@@ -67,6 +67,10 @@ interface VoiceOrbOverlayProps {
   batterySaver?: boolean;
   extraDataSaver?: boolean;
   hideFloatingTrigger?: boolean;
+  streamingText?: string;
+  streamingSourceLabel?: string;
+  canUndoLastAction?: boolean;
+  onUndoLastAction?: () => void;
   onChangePersonaStyle?: (style: LeoPersonaStyle) => void;
   onResetMemory?: () => void;
   onStopGenerating?: () => void;
@@ -152,6 +156,10 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
   batterySaver = false,
   extraDataSaver = false,
   hideFloatingTrigger = false,
+  streamingText = '',
+  streamingSourceLabel = 'Qwen2.5 Lokal',
+  canUndoLastAction = false,
+  onUndoLastAction,
   onChangePersonaStyle,
   onResetMemory,
   onStopGenerating,
@@ -182,7 +190,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
     if (!isOverlayExpanded || !chatScrollRef.current) return;
     const el = chatScrollRef.current;
     el.scrollTop = el.scrollHeight;
-  }, [isOverlayExpanded, turns.length, status, transcript, feedbackText]);
+  }, [isOverlayExpanded, turns.length, status, transcript, feedbackText, streamingText]);
 
   useEffect(() => {
     if (!isOverlayExpanded) return;
@@ -259,10 +267,10 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     ? 'Ketuk untuk bicara atau ngobrol dengan Leo'
                     : 'Buka Chat Interaktif Leo'
             }
-            className={`relative h-[62px] lg:h-[44px] min-w-[92px] lg:min-w-[44px] pl-3 pr-4 lg:pl-2.5 lg:pr-4 rounded-full border transition-transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-[0_14px_40px_rgba(0,0,0,0.65)] ${
+            className={`relative w-[56px] h-[56px] lg:w-[50px] lg:h-[50px] p-0 rounded-full border transition-transform hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer shadow-[0_14px_40px_rgba(0,0,0,0.72)] ${
               handsFreeEnabled || screenOffStandbyActive
-                ? 'bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] border-[#C4F135] font-bold'
-                : 'bg-[#121713]/92 lg:bg-[#C4F135] lg:hover:bg-[#D4FA5E] backdrop-blur-2xl text-[#F4F7F4] lg:text-[#0B0F0C] border-white/[0.12] lg:border-[#C4F135] hover:border-[#C4F135]/55'
+                ? 'bg-[#0B0F0C] border-[#C4F135] ring-2 ring-[#C4F135]/35'
+                : 'bg-[#0B0F0C]/95 backdrop-blur-2xl border-white/[0.14] hover:border-[#C4F135]/65'
             }`}
           >
             {(handsFreeEnabled || screenOffStandbyActive) && (
@@ -272,16 +280,11 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               />
             )}
             <LeoLogo
-              size={28}
+              size={46}
+              variant="video"
               active={handsFreeEnabled || screenOffStandbyActive}
-              inverted={handsFreeEnabled || screenOffStandbyActive}
+              className="w-full h-full"
             />
-            <span className="font-display text-sm font-extrabold tracking-tight leading-none whitespace-nowrap">
-              <span className="lg:hidden">Leo</span>
-              <span className="hidden lg:inline">
-                {screenOffStandbyActive ? 'Leo Layar Mati' : 'Leo Siaga'}
-              </span>
-            </span>
           </button>
         </div>
       )}
@@ -334,16 +337,17 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       else onActivateListening();
                     }}
                     aria-label={status === 'listening' ? 'Hentikan mendengar' : 'Mulai mendengar'}
-                    className="relative w-10 h-10 rounded-2xl bg-[#161D18] border border-[#C4F135]/30 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(196,241,53,0.12)]"
+                    className="relative w-10 h-10 rounded-full bg-[#121518] border border-[#C4F135]/35 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(196,241,53,0.14)] overflow-hidden"
                   >
                     <LeoLogo
-                      size={30}
+                      size={40}
+                      variant="video"
                       active={status === 'listening' || status === 'speaking'}
                     />
                     {(status === 'listening' || status === 'speaking') && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -inset-1 rounded-[18px] border-2 border-[#C4F135]/55 motion-safe:animate-pulse"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#C4F135]/55 motion-safe:animate-pulse"
                       />
                     )}
                   </button>
@@ -507,14 +511,14 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                 <div className="space-y-4">
                   {/* Centered Leo Acoustic Core Card */}
                   <div className="relative rounded-2xl bg-gradient-to-b from-[#141C16] to-[#101512] border border-white/[0.08] p-5 text-center space-y-3 overflow-hidden">
-                    <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
+                    <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
                       <span
                         aria-hidden="true"
                         className="absolute inset-0 rounded-full border border-[#C4F135]/20"
                       />
                       <span
                         aria-hidden="true"
-                        className="absolute inset-2 rounded-full border border-[#C4F135]/35"
+                        className="absolute inset-1.5 rounded-full border border-[#E5A93C]/35"
                       />
                       <button
                         type="button"
@@ -523,9 +527,9 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           if (recognitionSupported) onActivateListening();
                         }}
                         aria-label="Ketuk Orb Leo untuk bicara"
-                        className="relative z-10 w-14 h-14 rounded-full bg-[#152014] border border-[#C4F135]/55 flex items-center justify-center shadow-[0_0_28px_rgba(196,241,53,0.22)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                        className="relative z-10 w-[76px] h-[76px] rounded-full bg-[#121518] border border-[#C4F135]/45 flex items-center justify-center shadow-[0_0_28px_rgba(196,241,53,0.18)] hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
                       >
-                        <LeoLogo size={36} active />
+                        <LeoLogo size={76} variant="video" active />
                       </button>
                     </div>
 
@@ -583,19 +587,21 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                 </div>
               )}
 
-              {/* Multi-turn Chat History — High-Contrast User vs Leo Bubbles */}
-              {turns.length > 0 && (
+              {/* Multi-turn Chat History — High-Contrast User vs Leo Bubbles with Source & Agent Trace Pills */}
+              {(turns.length > 0 || Boolean(streamingText)) && (
                 <div className="space-y-3">
                   {turns.map((turn, idx) => {
                     const isUser = turn.role === 'user';
+                    const isLatestAssistant =
+                      !isUser && idx === turns.length - 1;
                     return (
                       <div
                         key={`${turn.timestamp}-${idx}`}
                         className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}
                       >
                         {!isUser && (
-                          <div className="w-7 h-7 rounded-full bg-[#151D17] border border-[#C4F135]/30 flex items-center justify-center shrink-0 mb-0.5">
-                            <LeoLogo size={20} />
+                          <div className="w-7 h-7 rounded-full bg-[#121518] border border-[#E5A93C]/35 flex items-center justify-center shrink-0 mb-0.5 overflow-hidden">
+                            <LeoLogo size={26} variant="mark" />
                           </div>
                         )}
                         <div
@@ -605,17 +611,84 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                               : 'bg-[#141A16] border border-white/[0.09] border-l-2 border-l-[#C4F135]/70 text-[#F4F7F4] rounded-bl-sm'
                           }`}
                         >
-                          {!isUser && turn.moodLabel && (
-                            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4F135]">
-                              <Sparkles className="w-3 h-3" />
-                              <span>{turn.moodLabel}</span>
+                          {!isUser && (turn.moodLabel || turn.sourceLabel) && (
+                            <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                              {turn.moodLabel ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4F135]">
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>{turn.moodLabel}</span>
+                                </span>
+                              ) : (
+                                <span />
+                              )}
+                              {turn.sourceLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/[0.08] text-[9.5px] font-mono font-semibold text-[#B6BEB8]">
+                                  {turn.sourceLabel}
+                                </span>
+                              )}
                             </div>
                           )}
                           <p>{turn.text}</p>
+                          {!isUser && turn.actionTraces && turn.actionTraces.length > 0 && (
+                            <div className="mt-2 pt-2 border-t border-white/[0.07] flex flex-wrap items-center gap-1.5">
+                              {turn.actionTraces.map((trace) => (
+                                <span
+                                  key={trace}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#C4F135]/12 border border-[#C4F135]/25 text-[10px] font-semibold text-[#DDF984]"
+                                >
+                                  <span>✓</span>
+                                  <span>{trace}</span>
+                                </span>
+                              ))}
+                              {isLatestAssistant && turn.canUndo && canUndoLastAction && onUndoLastAction && (
+                                <button
+                                  type="button"
+                                  onClick={onUndoLastAction}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/15 border border-white/15 text-[10px] font-bold text-[#F4F7F4] cursor-pointer transition-colors"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>Urungkan</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
                   })}
+
+                  {/* Real-Time On-Device Token Streaming Bubble */}
+                  {streamingText && (
+                    <div className="flex items-end gap-2 justify-start" aria-live="polite">
+                      <div className="w-7 h-7 rounded-full bg-[#121518] border border-[#E5A93C]/35 flex items-center justify-center shrink-0 mb-0.5 overflow-hidden">
+                        <LeoLogo size={26} variant="mark" />
+                      </div>
+                      <div className="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed bg-[#141A16] border border-[#C4F135]/35 border-l-2 border-l-[#C4F135] text-[#F4F7F4] rounded-bl-sm space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-1.5 py-0.5 rounded bg-[#C4F135]/12 border border-[#C4F135]/25 text-[9.5px] font-mono font-semibold text-[#C4F135]">
+                            {streamingSourceLabel}
+                          </span>
+                          {onStopGenerating && (
+                            <button
+                              type="button"
+                              onClick={onStopGenerating}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-[10px] font-bold text-rose-200 cursor-pointer"
+                            >
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                              <span>Hentikan</span>
+                            </button>
+                          )}
+                        </div>
+                        <p>
+                          {streamingText}
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[#C4F135] animate-pulse"
+                          />
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

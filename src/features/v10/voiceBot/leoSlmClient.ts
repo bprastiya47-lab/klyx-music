@@ -1,7 +1,21 @@
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 import type { VoiceCommandLanguage } from './intentParser';
 import type { LeoMemoryState, LeoTrackHint } from './leoMemory';
-import type { LeoLocalSlmRequest, LeoLocalSlmResponse } from '../../../workers/leoLocalSlm.worker';
+import {
+  DEFAULT_LEO_SLM_MODEL_TIER,
+  LEO_LOCAL_SLM_MODELS,
+  type LeoLocalSlmModelSpec,
+  type LeoLocalSlmModelTier,
+  type LeoLocalSlmRequest,
+  type LeoLocalSlmResponse,
+} from '../../../workers/leoLocalSlm.worker';
+
+export {
+  DEFAULT_LEO_SLM_MODEL_TIER,
+  LEO_LOCAL_SLM_MODELS,
+  type LeoLocalSlmModelSpec,
+  type LeoLocalSlmModelTier,
+};
 
 export interface LeoLocalModelStatus {
   downloaded: boolean;
@@ -10,9 +24,90 @@ export interface LeoLocalModelStatus {
   stage: string;
   device: 'webgpu' | 'wasm' | null;
   error: string | null;
+  modelTier: LeoLocalSlmModelTier;
+}
+
+export interface LeoOnDeviceSlmRunOptions {
+  modelTier?: LeoLocalSlmModelTier;
+  activeLyricSnippet?: string | null;
+  topArtists?: string[];
+  userFacts?: string[];
+  daypart?: string | null;
+  knowledgeContext?: string | null;
+  onToken?: (chunk: string, accumulated: string) => void;
+  /** When true, preserves trailing [[ACTION: {...}]] tag so agent parser can validate it. */
+  preserveActionTag?: boolean;
+}
+
+export interface LeoSlmDeviceRecommendation {
+  recommendedTier: LeoLocalSlmModelTier;
+  deviceMemoryGb: number | null;
+  hasWebGpu: boolean;
+  reason: string;
 }
 
 const LOCAL_MODEL_FLAG_KEY = 'refourx_v13_leo_slm_downloaded_v1';
+const LOCAL_MODEL_TIER_KEY = 'refourx_v155_leo_slm_tier_v1';
+
+export function loadLeoSlmModelTier(): LeoLocalSlmModelTier {
+  const raw = readSafeStorage(LOCAL_MODEL_TIER_KEY);
+  if (raw === 'qwen25-0.5b' || raw === 'qwen25-1.5b' || raw === 'smollm2-360m') {
+    return raw;
+  }
+  return DEFAULT_LEO_SLM_MODEL_TIER;
+}
+
+export function saveLeoSlmModelTier(tier: LeoLocalSlmModelTier): LeoLocalSlmModelTier {
+  writeSafeStorage(LOCAL_MODEL_TIER_KEY, tier);
+  emitLocalModelState({ modelTier: tier });
+  return tier;
+}
+
+export function detectWebGpuAvailable(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { gpu?: unknown };
+  return Boolean(nav.gpu);
+}
+
+export function detectDeviceMemoryGb(): number | null {
+  if (typeof navigator === 'undefined') return null;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return typeof nav.deviceMemory === 'number' && Number.isFinite(nav.deviceMemory)
+    ? nav.deviceMemory
+    : null;
+}
+
+export function recommendLeoSlmModelTier(opts?: {
+  deviceMemoryGb?: number | null;
+  hasWebGpu?: boolean;
+}): LeoSlmDeviceRecommendation {
+  const deviceMemoryGb =
+    opts && 'deviceMemoryGb' in opts ? (opts.deviceMemoryGb ?? null) : detectDeviceMemoryGb();
+  const hasWebGpu = opts?.hasWebGpu ?? detectWebGpuAvailable();
+
+  if (deviceMemoryGb !== null && deviceMemoryGb < 4) {
+    return {
+      recommendedTier: 'smollm2-360m',
+      deviceMemoryGb,
+      hasWebGpu,
+      reason: `RAM ${deviceMemoryGb} GB terdeteksi — SmolLM2 360M paling stabil & hemat memori (${hasWebGpu ? 'WebGPU' : 'WASM'}).`,
+    };
+  }
+  if ((deviceMemoryGb !== null && deviceMemoryGb >= 6 && hasWebGpu) || (deviceMemoryGb !== null && deviceMemoryGb >= 8)) {
+    return {
+      recommendedTier: 'qwen25-1.5b',
+      deviceMemoryGb,
+      hasWebGpu,
+      reason: `Perangkat kuat (RAM ${deviceMemoryGb} GB · ${hasWebGpu ? 'WebGPU aktif' : 'WASM'}) — mampu menjalankan Qwen2.5 1.5B Super Cerdas.`,
+    };
+  }
+  return {
+    recommendedTier: 'qwen25-0.5b',
+    deviceMemoryGb,
+    hasWebGpu,
+    reason: `Keseimbangan terbaik untuk Bahasa Indonesia & kecepatan (${hasWebGpu ? 'akselerasi WebGPU' : 'mode WASM'}).`,
+  };
+}
 
 let slmWorker: Worker | null = null;
 let requestCounter = 0;
@@ -25,6 +120,7 @@ let localModelState: LeoLocalModelStatus = {
   stage: '',
   device: null,
   error: null,
+  modelTier: loadLeoSlmModelTier(),
 };
 
 const modelListeners = new Set<(state: LeoLocalModelStatus) => void>();
@@ -32,7 +128,11 @@ const modelListeners = new Set<(state: LeoLocalModelStatus) => void>();
 function emitLocalModelState(patch: Partial<LeoLocalModelStatus>): void {
   localModelState = { ...localModelState, ...patch };
   for (const listener of modelListeners) {
-    try { listener(localModelState); } catch { /* ignore */ }
+    try {
+      listener(localModelState);
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -45,7 +145,9 @@ export function subscribeLeoLocalModelState(
 ): () => void {
   modelListeners.add(listener);
   listener(localModelState);
-  return () => { modelListeners.delete(listener); };
+  return () => {
+    modelListeners.delete(listener);
+  };
 }
 
 function ensureSlmWorker(): Worker {
@@ -59,13 +161,15 @@ function ensureSlmWorker(): Worker {
 
 /**
  * Cleans and formats on-device SLM output so replies stay sharp, zero-markdown,
- * free of leaked role prefixes, and matched to the active Leo persona style.
+ * free of leaked role prefixes or action tags, and matched to the active Leo persona style.
+ * Conversational modes (`akrab` / `hangat`) allow up to 4 complete sentences; `ringkas` stays at 2.
  */
 export function postProcessSlmReply(
   raw: string,
   personaStyle: 'akrab' | 'ringkas' | 'hangat' = 'akrab'
 ): string {
   let clean = (raw || '')
+    .replace(/\[\[ACTION:\s*\{[\s\S]*?\}\s*\]\]/gi, ' ')
     .replace(/^(?:\s*(?:leo|assistant|ai|bot|system|user)\s*:\s*)+/i, '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[`*_~#>]+/g, '')
@@ -76,8 +180,8 @@ export function postProcessSlmReply(
 
   if (!clean) return '';
 
-  const maxSentences = personaStyle === 'ringkas' ? 2 : 3;
-  const maxChars = personaStyle === 'ringkas' ? 190 : 320;
+  const maxSentences = personaStyle === 'ringkas' ? 2 : 4;
+  const maxChars = personaStyle === 'ringkas' ? 190 : 520;
   const sentences = clean.match(/[^.!?]+[.!?]?/g)?.map((s) => s.trim()).filter(Boolean) ?? [clean];
   clean = sentences.slice(0, maxSentences).join(' ').trim();
 
@@ -112,7 +216,8 @@ export function cancelOnDeviceSlmGeneration(): boolean {
 
 function sendWorkerRequest(
   payload: LeoLocalSlmRequest,
-  timeoutMs = 180_000
+  timeoutMs = 180_000,
+  onToken?: (chunk: string, accumulated: string) => void
 ): Promise<LeoLocalSlmResponse> {
   return new Promise((resolve, reject) => {
     const worker = ensureSlmWorker();
@@ -138,7 +243,23 @@ function sendWorkerRequest(
       const msg = ev.data;
       if (!msg || msg.requestId !== payload.requestId) return;
       if (msg.type === 'progress') {
-        emitLocalModelState({ loading: true, progress: msg.percent, stage: msg.stage, error: null });
+        emitLocalModelState({
+          loading: true,
+          progress: msg.percent,
+          stage: msg.stage,
+          error: null,
+          ...(msg.modelTier ? { modelTier: msg.modelTier } : {}),
+        });
+        return;
+      }
+      if (msg.type === 'token') {
+        if (!settled && onToken) {
+          try {
+            onToken(msg.chunk, msg.accumulated);
+          } catch {
+            // Ignore UI streaming callback errors
+          }
+        }
         return;
       }
       if (settled) return;
@@ -165,24 +286,34 @@ function sendWorkerRequest(
   });
 }
 
-export async function downloadLeoLocalModel(): Promise<boolean> {
+export async function downloadLeoLocalModel(tier?: LeoLocalSlmModelTier): Promise<boolean> {
   if (typeof Worker === 'undefined') {
     emitLocalModelState({ error: 'Web Worker tidak tersedia di perangkat ini.' });
     return false;
   }
+  const targetTier = tier ?? loadLeoSlmModelTier();
+  saveLeoSlmModelTier(targetTier);
+  const spec = LEO_LOCAL_SLM_MODELS[targetTier];
   const requestId = `leo-slm-load-${++requestCounter}`;
-  emitLocalModelState({ loading: true, progress: 2, stage: 'Menyiapkan otak generatif lokal Leo...', error: null });
+  emitLocalModelState({
+    loading: true,
+    progress: 2,
+    stage: `Menyiapkan ${spec.label} (${spec.sizeLabel})...`,
+    error: null,
+    modelTier: targetTier,
+  });
   try {
-    const res = await sendWorkerRequest({ type: 'load', requestId }, 300_000);
+    const res = await sendWorkerRequest({ type: 'load', requestId, modelTier: targetTier }, 360_000);
     if (res.type === 'ready') {
       writeSafeStorage(LOCAL_MODEL_FLAG_KEY, '1');
       emitLocalModelState({
         downloaded: true,
         loading: false,
         progress: 100,
-        stage: `Siap (${res.device.toUpperCase()})`,
+        stage: `${spec.label} siap (${res.device.toUpperCase()})`,
         device: res.device,
         error: null,
+        modelTier: res.modelTier,
       });
       return true;
     }
@@ -200,7 +331,9 @@ export async function unloadLeoLocalModel(): Promise<void> {
   if (!slmWorker) return;
   try {
     await sendWorkerRequest({ type: 'unload', requestId: `leo-slm-unload-${++requestCounter}` }, 5_000);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   slmWorker.terminate();
   slmWorker = null;
 }
@@ -214,7 +347,9 @@ export async function clearLeoLocalModelCache(): Promise<void> {
       await Promise.all(
         names.filter((n) => /transformers|huggingface|onnx/i.test(n)).map((n) => caches.delete(n))
       );
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
   emitLocalModelState({
     downloaded: false,
@@ -230,24 +365,40 @@ export async function runOnDeviceSlm(
   prompt: string,
   memory: LeoMemoryState,
   currentTrack: LeoTrackHint | null | undefined,
-  lang: VoiceCommandLanguage
+  lang: VoiceCommandLanguage,
+  options?: LeoOnDeviceSlmRunOptions
 ): Promise<string> {
+  const modelTier = options?.modelTier ?? loadLeoSlmModelTier();
+  const topArtists =
+    options?.topArtists && options.topArtists.length > 0
+      ? options.topArtists.slice(0, 3)
+      : memory.favoriteArtists.slice(0, 3);
   const res = await sendWorkerRequest(
     {
       type: 'generate',
       requestId: `leo-slm-gen-${++requestCounter}`,
+      modelTier,
       prompt,
       personaStyle: memory.personaStyle,
       nickname: memory.nickname,
       activeTrackTitle: currentTrack?.title ?? memory.activeEntities.lastTrackTitle ?? null,
       activeTrackArtist: currentTrack?.artist ?? memory.activeEntities.lastArtist ?? null,
-      recentTurns: memory.recentTurns.slice(-4).map((t) => ({ role: t.role, text: t.text })),
+      activeLyricSnippet: options?.activeLyricSnippet ?? null,
+      topArtists,
+      userFacts: options?.userFacts ?? [],
+      daypart: options?.daypart ?? null,
+      knowledgeContext: options?.knowledgeContext ?? null,
+      recentTurns: memory.recentTurns.slice(-6).map((t) => ({ role: t.role, text: t.text })),
       lang,
-      timeoutMs: 12_000,
+      timeoutMs: modelTier === 'qwen25-1.5b' ? 22_000 : 16_000,
     },
-    16_000
+    26_000,
+    options?.onToken
   );
   if (res.type === 'result' && res.text.trim()) {
+    if (options?.preserveActionTag) {
+      return res.text.trim();
+    }
     const cleaned = postProcessSlmReply(res.text, memory.personaStyle);
     if (cleaned) return cleaned;
   }

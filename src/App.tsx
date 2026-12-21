@@ -4,7 +4,7 @@ import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence } from 'motion/react';
 import { Radio, RefreshCw, WifiOff, X } from 'lucide-react';
 import { BUILTIN_STUDIO_TRACKS, synthesizeStudioTrackBlob } from './audio/builtinCatalog';
-import { ambienceSynth } from './audio/ambienceSynth';
+import { ambienceSynth, startSmartStudySession } from './audio/ambienceSynth';
 import { DynamicIslandPlayer } from './components/DynamicIslandPlayer';
 import {
   DesktopRightDock,
@@ -202,6 +202,9 @@ import {
 import {
   clearLeoActiveGame,
   extractNicknameFromText,
+  addLeoUserFacts,
+  extractUserFactsFromMessage,
+  getLeoDislikedTerms,
   loadLeoMemory,
   recordFavoriteArtist,
   recordFavoriteGenre,
@@ -211,6 +214,7 @@ import {
   recordLeoTrackSkip,
   recordLeoTurn,
   resetLeoMemory,
+  resolveLeoSelectionReference,
   resolvePronounReferences,
   setLeoActiveGame,
   updateLeoEntities,
@@ -224,10 +228,10 @@ import {
   answerListeningStats,
   buildSimilarVibeQuery,
   explainCurrentSong,
+  extractLyricContextAroundTime,
   queryArtistKnowledge,
 } from './features/v10/voiceBot/leoCatalogRag';
 import {
-  answerMiniKnowledgeQuestion,
   cancelOnDeviceSlmGeneration,
   evaluateLyricQuizGuess,
   loadLeoBrainMode,
@@ -237,6 +241,17 @@ import {
   type LeoBrainMode,
   type LyricQuizCandidate,
 } from './features/v10/voiceBot/leoMiddleBrain';
+import {
+  filterAgentCuratedTracks,
+  isLeoUndoCommand,
+  peekLeoUndoSnapshot,
+  planLeoAgentActions,
+  popLeoUndoSnapshot,
+  pushLeoUndoSnapshot,
+  type PlannedLeoAction,
+} from './features/v10/voiceBot/leoAgentPlanner';
+import { resolveLeoKnowledgeAnswer } from './features/v10/voiceBot/leoKnowledgeGrounding';
+import { loadLeoSlmModelTier } from './features/v10/voiceBot/leoSlmClient';
 import {
   cleanColloquialMusicQuery,
   findMatchingLocalLibraryTracks,
@@ -2809,6 +2824,10 @@ export default function App() {
   const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
   const [curhatCompanion, setCurhatCompanion] = useState<CurhatCompanionState | null>(null);
   const [voiceChatTurns, setVoiceChatTurns] = useState<CurhatTurn[]>([]);
+  const [voiceStreamingText, setVoiceStreamingText] = useState<string>('');
+  const [voiceStreamingSourceLabel, setVoiceStreamingSourceLabel] = useState<string>('Qwen2.5 Lokal');
+  const [leoCanUndo, setLeoCanUndo] = useState<boolean>(false);
+  const lastLeoRecommendedTracksRef = useRef<Track[]>([]);
   const [leoBrainMode, setLeoBrainMode] = useState<LeoBrainMode>(() => loadLeoBrainMode());
   const [leoMemory, setLeoMemory] = useState<LeoMemoryState>(() => loadLeoMemory());
   const leoMemoryRef = useRef<LeoMemoryState>(leoMemory);
@@ -2949,6 +2968,12 @@ export default function App() {
       leoMemoryRef.current = updatedNick;
       setLeoMemory(updatedNick);
     }
+    const extractedFacts = extractUserFactsFromMessage(rawUtterance);
+    if (extractedFacts.length > 0) {
+      const updatedFactsMem = addLeoUserFacts(extractedFacts);
+      leoMemoryRef.current = updatedFactsMem;
+      setLeoMemory(updatedFactsMem);
+    }
 
     let intent = rawIntent;
     if (
@@ -2969,10 +2994,17 @@ export default function App() {
       }
     }
 
-    const recordAssistantReply = (
-      text: string,
-      opts?: { moodLabel?: string; category?: CurhatTurn['category'] }
-    ) => {
+    type ReplyMetaOpts = {
+      skipChatLog?: boolean;
+      moodLabel?: string;
+      category?: CurhatTurn['category'];
+      sourceLabel?: string;
+      sourceUrl?: string;
+      actionTraces?: string[];
+      canUndo?: boolean;
+    };
+
+    const recordAssistantReply = (text: string, opts?: ReplyMetaOpts) => {
       if (!text.trim()) return;
       const nextMem = recordLeoTurn('leo', text, intent.type);
       leoMemoryRef.current = nextMem;
@@ -2984,6 +3016,10 @@ export default function App() {
           timestamp: Date.now(),
           moodLabel: opts?.moodLabel,
           category: opts?.category,
+          sourceLabel: opts?.sourceLabel,
+          sourceUrl: opts?.sourceUrl,
+          actionTraces: opts?.actionTraces,
+          canUndo: opts?.canUndo,
         });
         voiceChatTurnsRef.current = next;
         return next;
@@ -3006,13 +3042,11 @@ export default function App() {
       });
     }
 
-    const speakAndRestore = async (
-      text: string,
-      opts?: { skipChatLog?: boolean; moodLabel?: string; category?: CurhatTurn['category'] }
-    ) => {
+    const speakAndRestore = async (text: string, opts?: ReplyMetaOpts) => {
+      setVoiceStreamingText('');
       setVoiceFeedbackText(text);
       if (!opts?.skipChatLog) {
-        recordAssistantReply(text, { moodLabel: opts?.moodLabel, category: opts?.category });
+        recordAssistantReply(text, opts);
       }
       if (voiceTtsEnabledRef.current && text.trim()) {
         setVoiceStatus('speaking');
@@ -3030,6 +3064,55 @@ export default function App() {
       }
       setVoiceStatus((prev) => (prev === 'speaking' || prev === 'processing' ? 'idle' : prev));
     };
+
+    // 1-Step Undo execution ("eh gajadi", "balikin kayak tadi", "undo Leo")
+    if (userDisplayText && isLeoUndoCommand(userDisplayText)) {
+      const snap = popLeoUndoSnapshot();
+      setLeoCanUndo(Boolean(peekLeoUndoSnapshot()));
+      if (!snap) {
+        await speakAndRestore(
+          intent.language === 'en-US'
+            ? 'Nothing recent to undo yet, everything is as it was.'
+            : 'Belum ada aksi Leo terbaru yang perlu dibatalkan kok.',
+          { sourceLabel: 'Pintar Lokal' }
+        );
+        return;
+      }
+      player.setVolume(snap.volume);
+      if (snap.eqEnabled === false) {
+        player.setEqEnabled(false);
+      } else if (snap.eqPresetName) {
+        const eqKey = snap.eqPresetName.toLowerCase();
+        const presetId: 'flat' | 'bass-boost' | 'vocal-clarity' | 'late-night' =
+          eqKey.includes('bass')
+            ? 'bass-boost'
+            : eqKey.includes('vocal')
+              ? 'vocal-clarity'
+              : eqKey.includes('night') || eqKey.includes('acoustic')
+                ? 'late-night'
+                : 'flat';
+        player.applyEqPreset(presetId);
+      }
+      ambienceSynth.stopAll();
+      for (const id of snap.activeAmbienceIds) {
+        ambienceSynth.setChannelVolume(id as Parameters<typeof ambienceSynth.setChannelVolume>[0], 45);
+      }
+      player.setSleepTimer(
+        snap.sleepTimerMinutes
+          ? (snap.sleepTimerMinutes <= 22 ? 15 : snap.sleepTimerMinutes <= 37 ? 30 : snap.sleepTimerMinutes <= 52 ? 45 : 60)
+          : null
+      );
+      if (snap.drivingModeOpen !== undefined) {
+        setDrivingOpen(snap.drivingModeOpen);
+      }
+      await speakAndRestore(
+        intent.language === 'en-US'
+          ? 'Done! Reverted Leo’s last settings back to how they were.'
+          : 'Oke, beres! Pengaturan audio & suasana sudah Leo kembalikan seperti sebelumnya.',
+        { sourceLabel: 'Pintar Lokal', actionTraces: ['Urungkan Aksi Terakhir'] }
+      );
+      return;
+    }
 
     // Intercept active "Tebak Lirik" mini-game answers unless user issued an explicit playback control or new quiz
     const activeQuiz = leoMemoryRef.current.activeGame;
@@ -3090,13 +3173,204 @@ export default function App() {
       return findMatchingLocalLibraryTracks(effectiveQuery, localPool, maxResults);
     };
 
+    const executePlannedLeoActions = async (
+      actions: PlannedLeoAction[],
+      summary: string
+    ): Promise<void> => {
+      const activeAmbienceIds = Object.entries(ambienceSynth.getVolumes())
+        .filter(([, vol]) => vol > 0)
+        .map(([id]) => id);
+      pushLeoUndoSnapshot({
+        summary,
+        volume: player.volume,
+        eqPresetName: leoMemoryRef.current.preferredEqPreset,
+        eqEnabled: true,
+        activeAmbienceIds,
+        sleepTimerMinutes: null,
+        drivingModeOpen: drivingOpen,
+      });
+      setLeoCanUndo(true);
+
+      const dislikedTerms = getLeoDislikedTerms(leoMemoryRef.current);
+      const moodQueryMap: Record<string, string> = {
+        fokus: 'lofi focus study instrumental chill beats',
+        energi: 'upbeat workout running high energy pop dance',
+        santai: 'acoustic chill slow relaxing calm indie',
+        semangat: 'upbeat driving feel good energetic pop hits',
+        galau: 'acoustic mellow ballad emotional indie',
+        tidur: 'ambient soft piano sleep calm instrumental',
+      };
+
+      for (const action of actions) {
+        if (action.type === 'play_mood') {
+          const q = moodQueryMap[action.mood] || `${action.mood} music`;
+          const found = filterAgentCuratedTracks(await searchDeduplicatedTracks(q, 10), {
+            isBlocked: (t) => isTrackBlocked(t, { recordDuplicateHit: false }),
+            dislikedTerms,
+          });
+          if (found.length > 0) {
+            lastLeoRecommendedTracksRef.current = found;
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(found[0], found);
+          }
+          const nextMem = updateLeoEntities({ lastMood: action.mood });
+          leoMemoryRef.current = nextMem;
+          setLeoMemory(nextMem);
+        } else if (action.type === 'play_song') {
+          const found = filterAgentCuratedTracks(await searchDeduplicatedTracks(action.query, 8), {
+            isBlocked: (t) => isTrackBlocked(t, { recordDuplicateHit: false }),
+            dislikedTerms,
+          });
+          if (found.length > 0) {
+            lastLeoRecommendedTracksRef.current = found;
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(found[0], found);
+          }
+        } else if (action.type === 'ambience_control') {
+          if (!action.enabled) {
+            if (action.sound === 'all') {
+              ambienceSynth.stopAll();
+            } else {
+              ambienceSynth.setChannelVolume(action.sound, 0);
+            }
+          } else {
+            const soundId = action.sound === 'all' ? 'rain' : action.sound;
+            ambienceSynth.setChannelVolume(soundId, 45);
+          }
+        } else if (action.type === 'pomodoro_control') {
+          const focusChoice: 25 | 50 = action.minutes >= 40 ? 50 : 25;
+          startSmartStudySession(focusChoice, 'silent');
+          const snappedSleep: 15 | 30 | 45 | 60 =
+            action.minutes <= 22 ? 15 : action.minutes <= 37 ? 30 : action.minutes <= 52 ? 45 : 60;
+          player.setSleepTimer(snappedSleep);
+        } else if (action.type === 'eq_control') {
+          const rawPreset = action.preset.toLowerCase();
+          const mappedPreset: 'flat' | 'bass-boost' | 'vocal-clarity' | 'late-night' =
+            rawPreset.includes('bass')
+              ? 'bass-boost'
+              : rawPreset.includes('vocal') || rawPreset.includes('vokal')
+                ? 'vocal-clarity'
+                : rawPreset.includes('night') || rawPreset.includes('acoustic')
+                  ? 'late-night'
+                  : 'flat';
+          player.setEqEnabled(true);
+          player.applyEqPreset(mappedPreset);
+          const prefMem = recordLeoAudioPreference({ eqPreset: action.preset });
+          leoMemoryRef.current = prefMem;
+          setLeoMemory(prefMem);
+        } else if (action.type === 'volume_set') {
+          player.setVolume(Math.max(0.05, Math.min(1, action.percent / 100)));
+        } else if (action.type === 'sleep_timer') {
+          const snapped: 15 | 30 | 45 | 60 =
+            action.minutes <= 22 ? 15 : action.minutes <= 37 ? 30 : action.minutes <= 52 ? 45 : 60;
+          player.setSleepTimer(snapped);
+        } else if (action.type === 'open_driving_mode') {
+          setDrivingOpen(true);
+        } else if (action.type === 'smart_curate') {
+          const rawTracks = await searchDeduplicatedTracks(action.query, action.count + 4);
+          const filtered = filterAgentCuratedTracks(rawTracks, {
+            isBlocked: (t) => isTrackBlocked(t, { recordDuplicateHit: false }),
+            dislikedTerms: [...dislikedTerms, ...action.excludeTerms],
+          }).slice(0, action.count);
+          if (filtered.length > 0) {
+            lastLeoRecommendedTracksRef.current = filtered;
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(filtered[0], filtered);
+          }
+        }
+      }
+    };
+
+    // Selection & list co-reference ("yang nomor 2 aja", "masukin semua ke antrean", "yang versi akustik")
+    if (userDisplayText && intent.type !== 'wake_only') {
+      const selRef = resolveLeoSelectionReference(userDisplayText, player.currentTrack);
+      if (selRef) {
+        const candidatePool =
+          lastLeoRecommendedTracksRef.current.length > 0
+            ? lastLeoRecommendedTracksRef.current
+            : (curhatCompanion?.therapyTracks ?? player.queue);
+        if (selRef.kind === 'pick_index' && candidatePool[selRef.index]) {
+          const chosen = candidatePool[selRef.index];
+          player.setVoiceAudioDucking(false);
+          void player.playTrack(chosen, candidatePool);
+          await speakAndRestore(
+            intent.language === 'en-US'
+              ? `Playing #${selRef.index + 1}: "${chosen.title}" by ${chosen.artist}.`
+              : `Siap, memutar urutan ke-${selRef.index + 1}: "${chosen.title}" dari ${chosen.artist}.`,
+            { sourceLabel: 'Pintar Lokal' }
+          );
+          return;
+        }
+        if (selRef.kind === 'queue_all' && candidatePool.length > 0) {
+          for (const tr of candidatePool.slice(0, 8)) {
+            player.playNextInQueue(tr);
+          }
+          await speakAndRestore(
+            intent.language === 'en-US'
+              ? `Queued all ${Math.min(8, candidatePool.length)} tracks for you!`
+              : `Beres! ${Math.min(8, candidatePool.length)} lagu tadi sudah Leo masukin ke antrean.`,
+            { sourceLabel: 'Pintar Lokal' }
+          );
+          return;
+        }
+        if (selRef.kind === 'acoustic_variant') {
+          const found = await searchDeduplicatedTracks(selRef.query, 6);
+          if (found.length > 0) {
+            lastLeoRecommendedTracksRef.current = found;
+            player.setVoiceAudioDucking(false);
+            void player.playTrack(found[0], found);
+            await speakAndRestore(
+              intent.language === 'en-US'
+                ? `Found it! Playing "${found[0].title}".`
+                : `Ketemu! Leo putarin "${found[0].title}" buat kamu.`,
+              { sourceLabel: 'Pintar Lokal' }
+            );
+            return;
+          }
+        }
+      }
+    }
+
+    // Deterministic Multi-Step Agentic Local Planner for natural scenario prompts
+    const agentEligibleIntents = new Set<ParsedVoiceIntent['type']>([
+      'curhat',
+      'unknown',
+      'mini_knowledge',
+      'play_mood',
+      'start_focus_timer',
+      'play_similar',
+    ]);
+    if (
+      userDisplayText &&
+      agentEligibleIntents.has(intent.type) &&
+      userDisplayText.split(/\s+/).length >= 3
+    ) {
+      const agentPlan = planLeoAgentActions(userDisplayText, {
+        lang: intent.language,
+        currentTrack: player.currentTrack,
+        dislikedTerms: getLeoDislikedTerms(leoMemoryRef.current),
+        favoriteArtists: leoMemoryRef.current.favoriteArtists,
+        nickname: leoMemoryRef.current.nickname || userProfile?.name || preferences.listenerName,
+      });
+      if (agentPlan) {
+        await executePlannedLeoActions(agentPlan.actions, agentPlan.scenario);
+        await speakAndRestore(agentPlan.replyText, {
+          moodLabel: 'Rencana Aksi',
+          sourceLabel: agentPlan.sourceLabel,
+          actionTraces: agentPlan.traceLabels,
+          canUndo: agentPlan.canUndo,
+        });
+        return;
+      }
+    }
+
     const runSingleVoiceIntent = async (
       subIntent: ParsedVoiceIntent,
       suppressSpeak: boolean
     ): Promise<string> => {
       const replyAndMaybeSpeak = async (
         text: string,
-        opts?: { skipChatLog?: boolean; moodLabel?: string; category?: CurhatTurn['category'] }
+        opts?: ReplyMetaOpts
       ): Promise<string> => {
         if (!suppressSpeak) {
           await speakAndRestore(text, opts);
@@ -3965,14 +4239,25 @@ export default function App() {
         }
         case 'mini_knowledge': {
           const question = subIntent.rawQuestion || subIntent.cleanedCommand || '';
-          const knowledge = answerMiniKnowledgeQuestion(question, subIntent.language);
-          if (knowledge) {
-            return replyAndMaybeSpeak(
-              buildVoiceConfirmationText('mini_knowledge', subIntent.language, {
-                knowledgeAnswer: knowledge.answer,
-              })
-            );
+          const grounded = await resolveLeoKnowledgeAnswer({
+            question,
+            lang: subIntent.language,
+            personaStyle: leoMemoryRef.current.personaStyle,
+            currentTrack: player.currentTrack,
+            lyricLines: player.lyrics?.synced,
+            plainLyrics: player.lyrics?.plain,
+            currentTimeSec: player.currentTime,
+            isOnline,
+            extraDataSaver: Boolean(extraDataSaver),
+          });
+          if (grounded) {
+            return replyAndMaybeSpeak(grounded.answer, {
+              sourceLabel: grounded.sourceLabel,
+              sourceUrl: grounded.sourceUrl,
+            });
           }
+          const activeTier = loadLeoSlmModelTier();
+          setVoiceStreamingSourceLabel(activeTier.startsWith('qwen25') ? 'Qwen2.5 Lokal' : 'SmolLM2 Lokal');
           const routedFallback = await routeLeoMiddleBrain({
             text: question,
             lang: subIntent.language,
@@ -3981,19 +4266,48 @@ export default function App() {
             memory: leoMemoryRef.current,
             listenerName: userProfile?.name || preferences.listenerName,
             requestedMode: leoBrainMode,
+            activeLyricSnippet: extractLyricContextAroundTime(player.lyrics?.synced, player.currentTime),
+            topArtists: leoMemoryRef.current.favoriteArtists.slice(0, 3),
+            onToken: (_chunk, accumulated) => setVoiceStreamingText(accumulated),
             env: {
               isOnline,
               batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
               extraDataSaver: Boolean(extraDataSaver),
             },
           });
+          setVoiceStreamingText('');
+          if (routedFallback.extractedAction) {
+            await executePlannedLeoActions([routedFallback.extractedAction], 'slm_action');
+          }
           return replyAndMaybeSpeak(routedFallback.reply.ttsText, {
             moodLabel: routedFallback.reply.moodLabel,
             category: routedFallback.reply.category,
+            sourceLabel: routedFallback.sourceLabel,
+            actionTraces: routedFallback.extractedAction ? [routedFallback.extractedAction.label] : undefined,
+            canUndo: Boolean(routedFallback.extractedAction),
           });
         }
         case 'curhat': {
           const userMsg = subIntent.cleanedCommand || subIntent.rawTranscript;
+          const knowledgeHit = await resolveLeoKnowledgeAnswer({
+            question: userMsg,
+            lang: subIntent.language,
+            personaStyle: leoMemoryRef.current.personaStyle,
+            currentTrack: player.currentTrack,
+            lyricLines: player.lyrics?.synced,
+            plainLyrics: player.lyrics?.plain,
+            currentTimeSec: player.currentTime,
+            isOnline,
+            extraDataSaver: Boolean(extraDataSaver),
+          });
+          if (knowledgeHit) {
+            return replyAndMaybeSpeak(knowledgeHit.answer, {
+              sourceLabel: knowledgeHit.sourceLabel,
+              sourceUrl: knowledgeHit.sourceUrl,
+            });
+          }
+          const activeTier = loadLeoSlmModelTier();
+          setVoiceStreamingSourceLabel(activeTier.startsWith('qwen25') ? 'Qwen2.5 Lokal' : 'SmolLM2 Lokal');
           const routed = await routeLeoMiddleBrain({
             text: userMsg,
             lang: subIntent.language,
@@ -4002,12 +4316,19 @@ export default function App() {
             memory: leoMemoryRef.current,
             listenerName: userProfile?.name || preferences.listenerName,
             requestedMode: leoBrainMode,
+            activeLyricSnippet: extractLyricContextAroundTime(player.lyrics?.synced, player.currentTime),
+            topArtists: leoMemoryRef.current.favoriteArtists.slice(0, 3),
+            onToken: (_chunk, accumulated) => setVoiceStreamingText(accumulated),
             env: {
               isOnline,
               batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
               extraDataSaver: Boolean(extraDataSaver),
             },
           });
+          setVoiceStreamingText('');
+          if (routed.extractedAction) {
+            await executePlannedLeoActions([routed.extractedAction], 'slm_action');
+          }
           const reply = routed.reply;
           const isEmotionalCurhat =
             reply.category === 'severe_distress' ||
@@ -4040,6 +4361,9 @@ export default function App() {
           const ttsPromise = replyAndMaybeSpeak(reply.ttsText, {
             moodLabel: reply.moodLabel,
             category: reply.category,
+            sourceLabel: routed.sourceLabel,
+            actionTraces: routed.extractedAction ? [routed.extractedAction.label] : undefined,
+            canUndo: Boolean(routed.extractedAction),
           });
 
           let therapyQueue: Track[] = [...catalogMatches];
@@ -4154,6 +4478,25 @@ export default function App() {
             );
           }
           if (recovered.kind === 'chat_fallback') {
+            const knowledgeHit = await resolveLeoKnowledgeAnswer({
+              question: recovered.text,
+              lang: recovered.language,
+              personaStyle: leoMemoryRef.current.personaStyle,
+              currentTrack: player.currentTrack,
+              lyricLines: player.lyrics?.synced,
+              plainLyrics: player.lyrics?.plain,
+              currentTimeSec: player.currentTime,
+              isOnline,
+              extraDataSaver: Boolean(extraDataSaver),
+            });
+            if (knowledgeHit) {
+              return replyAndMaybeSpeak(knowledgeHit.answer, {
+                sourceLabel: knowledgeHit.sourceLabel,
+                sourceUrl: knowledgeHit.sourceUrl,
+              });
+            }
+            const activeTier = loadLeoSlmModelTier();
+            setVoiceStreamingSourceLabel(activeTier.startsWith('qwen25') ? 'Qwen2.5 Lokal' : 'SmolLM2 Lokal');
             const routed = await routeLeoMiddleBrain({
               text: recovered.text,
               lang: recovered.language,
@@ -4162,15 +4505,25 @@ export default function App() {
               memory: leoMemoryRef.current,
               listenerName: userProfile?.name || preferences.listenerName,
               requestedMode: leoBrainMode,
+              activeLyricSnippet: extractLyricContextAroundTime(player.lyrics?.synced, player.currentTime),
+              topArtists: leoMemoryRef.current.favoriteArtists.slice(0, 3),
+              onToken: (_chunk, accumulated) => setVoiceStreamingText(accumulated),
               env: {
                 isOnline,
                 batterySaver: Boolean(preferences.ultraBatterySaver || safeModeActive),
                 extraDataSaver: Boolean(extraDataSaver),
               },
             });
+            setVoiceStreamingText('');
+            if (routed.extractedAction) {
+              await executePlannedLeoActions([routed.extractedAction], 'slm_action');
+            }
             return replyAndMaybeSpeak(routed.reply.ttsText, {
               moodLabel: routed.reply.moodLabel,
               category: routed.reply.category,
+              sourceLabel: routed.sourceLabel,
+              actionTraces: routed.extractedAction ? [routed.extractedAction.label] : undefined,
+              canUndo: Boolean(routed.extractedAction),
             });
           }
           return replyAndMaybeSpeak(buildVoiceConfirmationText('unknown', subIntent.language));
@@ -4363,6 +4716,7 @@ export default function App() {
 
   const handleActivateVoiceX = useCallback(() => {
     cancelOnDeviceSlmGeneration();
+    setVoiceStreamingText('');
     stopVoiceFeedback();
     voiceControllerRef.current?.notifyTtsSpeaking(false);
     void startVoiceListeningForSource('orb_tap');
@@ -4371,6 +4725,7 @@ export default function App() {
   const handleCancelVoiceX = useCallback(() => {
     cancelAutoListenCountdown();
     cancelOnDeviceSlmGeneration();
+    setVoiceStreamingText('');
     stopVoiceFeedback();
     voiceControllerRef.current?.notifyTtsSpeaking(false);
     voiceControllerRef.current?.cancelListening();
@@ -4884,7 +5239,7 @@ export default function App() {
           />
         </div>
       ) : (
-        <div className="relative min-h-screen max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-hidden">
+        <div className="relative min-h-[100dvh] w-full max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-clip">
           {/* Subtle Ambient Dark-Green Radial Atmosphere */}
           <div
             aria-hidden="true"
@@ -5104,10 +5459,10 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Canvas: full-width edge-to-edge on all devices, relative z-10 above FestivalLiveBackdrop */}
+        {/* Main Canvas: full-width edge-to-edge on all devices, relative z-10 above FestivalLiveBackdrop aura */}
         <main
           className={`relative z-10 flex-1 w-full max-w-none px-4 sm:px-6 lg:px-8 pt-3 lg:pt-6 ${
-            hasCurrentTrack ? 'pb-[212px] lg:pb-[108px]' : 'pb-[132px] lg:pb-12'
+            hasCurrentTrack ? 'pb-[220px] lg:pb-[124px]' : 'pb-[136px] lg:pb-16'
           }`}
         >
           {selectedArtistName && (
@@ -6039,6 +6394,14 @@ export default function App() {
           activeQuizActive={Boolean(leoMemory.activeGame)}
           batterySaver={Boolean(preferences.ultraBatterySaver || safeModeActive)}
           extraDataSaver={Boolean(extraDataSaver)}
+          streamingText={voiceStreamingText}
+          streamingSourceLabel={voiceStreamingSourceLabel}
+          canUndoLastAction={leoCanUndo}
+          onUndoLastAction={() => {
+            void executeVoiceIntentRef.current(
+              parseVoiceIntent(preferences.language === 'en' ? 'undo leo' : 'urungkan')
+            );
+          }}
           onChangePersonaStyle={handleChangeLeoPersonaStyle}
           onResetMemory={handleResetLeoMemory}
           onStopGenerating={handleCancelVoiceX}

@@ -33,6 +33,15 @@ export interface LeoActiveGame {
   score: number;
 }
 
+export type LeoUserFactCategory = 'identity' | 'preference' | 'dislike' | 'life_context';
+
+export interface LeoUserFact {
+  id: string;
+  category: LeoUserFactCategory;
+  text: string;
+  updatedAt: number;
+}
+
 export interface LeoMemoryState {
   version: 1;
   personaStyle: LeoPersonaStyle;
@@ -42,6 +51,7 @@ export interface LeoMemoryState {
   activeEntities: LeoActiveEntities;
   activeGame: LeoActiveGame | null;
   recentTurns: LeoConversationTurn[];
+  userFacts: LeoUserFact[];
   timeSlotPatterns: Record<LeoTimeSlot, LeoTimeSlotPattern>;
   skippedArtists: Record<string, number>;
   repeatedArtists: Record<string, number>;
@@ -67,10 +77,12 @@ export interface LeoConversationContext {
   localHour: number;
   recentLeoReplies: string[];
   recentUserTurns: string[];
+  userFacts?: LeoUserFact[];
 }
 
 const MAX_FAVORITES = 10;
 const MAX_TURNS = 12;
+const MAX_USER_FACTS = 20;
 const MAX_TRACKED_ARTIST_COUNTS = 20;
 const LEO_TIME_SLOTS: readonly LeoTimeSlot[] = ['pagi', 'siang', 'sore', 'malam', 'larut'];
 
@@ -130,6 +142,7 @@ export function createDefaultLeoMemory(): LeoMemoryState {
     activeEntities: {},
     activeGame: null,
     recentTurns: [],
+    userFacts: [],
     timeSlotPatterns: createEmptyTimeSlotPatterns(),
     skippedArtists: {},
     repeatedArtists: {},
@@ -200,6 +213,33 @@ function sanitizeTurns(input: unknown): LeoConversationTurn[] {
   return out.slice(-MAX_TURNS);
 }
 
+function sanitizeUserFacts(input: unknown): LeoUserFact[] {
+  if (!Array.isArray(input)) return [];
+  const validCategories = new Set<LeoUserFactCategory>(['identity', 'preference', 'dislike', 'life_context']);
+  const seen = new Set<string>();
+  const out: LeoUserFact[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    const cat = typeof obj.category === 'string' && validCategories.has(obj.category as LeoUserFactCategory)
+      ? (obj.category as LeoUserFactCategory)
+      : null;
+    const text = typeof obj.text === 'string' ? obj.text.trim().slice(0, 120) : '';
+    if (!cat || !text) continue;
+    const dedupeKey = `${cat}:${text.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim().slice(0, 64)
+        : `fact-${cat}-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}`;
+    const updatedAt =
+      typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : Date.now();
+    out.push({ id, category: cat, text, updatedAt });
+  }
+  return out.slice(-MAX_USER_FACTS);
+}
+
 export function loadLeoMemory(): LeoMemoryState {
   const raw = readSafeJson<Partial<LeoMemoryState> | null>(LEO_MEMORY_STORAGE_KEY, null);
   if (!raw || typeof raw !== 'object') return createDefaultLeoMemory();
@@ -228,6 +268,7 @@ export function loadLeoMemory(): LeoMemoryState {
     activeEntities,
     activeGame: sanitizeActiveGame(raw.activeGame),
     recentTurns: sanitizeTurns(raw.recentTurns),
+    userFacts: sanitizeUserFacts(raw.userFacts),
     timeSlotPatterns: sanitizeTimeSlotPatterns(raw.timeSlotPatterns),
     skippedArtists: sanitizeCountMap(raw.skippedArtists),
     repeatedArtists: sanitizeCountMap(raw.repeatedArtists),
@@ -251,6 +292,7 @@ export function saveLeoMemory(state: LeoMemoryState): LeoMemoryState {
     activeEntities: { ...state.activeEntities },
     activeGame: sanitizeActiveGame(state.activeGame),
     recentTurns: state.recentTurns.slice(-MAX_TURNS),
+    userFacts: sanitizeUserFacts(state.userFacts),
     timeSlotPatterns: sanitizeTimeSlotPatterns(state.timeSlotPatterns),
     skippedArtists: sanitizeCountMap(state.skippedArtists),
     repeatedArtists: sanitizeCountMap(state.repeatedArtists),
@@ -474,6 +516,128 @@ function resolveEffectiveNickname(memoryNickname: string | null, listenerName?: 
   return fallback.slice(0, 40);
 }
 
+export function extractUserFactsFromMessage(
+  text: string
+): Array<{ category: LeoUserFactCategory; text: string }> {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length < 6) return [];
+  const extracted: Array<{ category: LeoUserFactCategory; text: string }> = [];
+  const pushUnique = (category: LeoUserFactCategory, factText: string) => {
+    const trimmed = factText.replace(/[.!?,;:\s]+$/, '').trim().slice(0, 100);
+    if (trimmed.length < 3) return;
+    if (extracted.some((f) => f.category === category && f.text.toLowerCase() === trimmed.toLowerCase())) {
+      return;
+    }
+    extracted.push({ category, text: trimmed });
+  };
+
+  // Dislikes (high priority so recommendation filters respect them)
+  const dislikePatterns = [
+    /\b(?:aku|gue|gw|saya)\s+(?:gak|ga|nggak|tidak|kurang)\s+suka\s+(?:musik|lagu|genre|artis)?\s*([^.!?,;\n]{2,50})/i,
+    /\b(?:aku|gue|gw|saya)\s+benci\s+(?:musik|lagu|genre)?\s*([^.!?,;\n]{2,50})/i,
+    /\bi\s+(?:don'?t\s+like|hate|dislike)\s+([^.!?,;\n]{2,50})/i,
+  ];
+  for (const re of dislikePatterns) {
+    const m = clean.match(re);
+    if (m?.[1]) {
+      const target = m[1].replace(/\b(?:banget|sekali|sih|deh|dong|ya|itu|ini)\b/gi, '').trim();
+      if (target.length >= 2 && !/^(kamu|leo|itu|ini|dia)$/i.test(target)) {
+        pushUnique('dislike', `Kurang suka ${target}`);
+      }
+    }
+  }
+
+  // Preferences (check only when NOT preceded by negation)
+  const prefPatterns = [
+    /(?<!\b(?:gak|ga|nggak|tidak|kurang|don'?t)\s)\b(?:aku|gue|gw|saya)\s+(?:suka(?:\s+banget)?|seneng|gemar|doyan)\s+(?:dengerin\s+|musik\s+|lagu\s+)?([^.!?,;\n]{2,55})/i,
+    /\b(?:favoritku|lagu\s+favoritku|genre\s+favoritku|my\s+favorite\s+(?:genre|music|artist)\s+is)\s+([^.!?,;\n]{2,55})/i,
+  ];
+  for (const re of prefPatterns) {
+    const m = clean.match(re);
+    if (m?.[1]) {
+      const target = m[1].replace(/\b(?:banget|sekali|sih|deh|dong|ya|aja)\b/gi, '').trim();
+      if (target.length >= 2 && !/^(kamu|leo|itu|ini|dia|tidur|makan)$/i.test(target)) {
+        pushUnique('preference', `Suka ${target}`);
+      }
+    }
+  }
+
+  // Life context (upcoming exams, thesis, coding, deadlines, interviews)
+  const lifePatterns = [
+    /\b((?:besok|minggu\s+depan|nanti|hari\s+ini)\s+(?:(?:aku|gue|gw|saya)\s+)?(?:ada\s+)?(?:ujian|presentasi|sidang|wawancara|interview|meeting|deadline)[^.!?,;\n]{0,45})/i,
+    /\b(lagi\s+(?:ngerjain|nulis|kejar|garap)\s+(?:skripsi|tugas\s+akhir|proyek|project|deadline|tesis)[^.!?,;\n]{0,40})/i,
+  ];
+  for (const re of lifePatterns) {
+    const m = clean.match(re);
+    if (m?.[1]) {
+      pushUnique('life_context', m[1].trim());
+    }
+  }
+
+  // Identity (profession / role)
+  const identityMatch = clean.match(
+    /\b(?:aku|gue|gw|saya)\s+(?:seorang\s+)?(mahasiswa|pelajar|anak\s+kuliah|programmer|developer|engineer|desainer|designer|musisi|dokter|guru|freelancer)[^.!?,;\n]{0,25}/i
+  );
+  if (identityMatch?.[0]) {
+    pushUnique('identity', identityMatch[0].replace(/^(?:aku|gue|gw|saya)\s+/i, '').trim());
+  }
+
+  return extracted;
+}
+
+export function addLeoUserFacts(
+  facts: Array<{ category: LeoUserFactCategory; text: string }>
+): LeoMemoryState {
+  if (!facts || facts.length === 0) return loadLeoMemory();
+  const state = loadLeoMemory();
+  const merged = [...state.userFacts];
+  const now = Date.now();
+  for (const f of facts) {
+    const text = f.text.trim().slice(0, 120);
+    if (!text) continue;
+    const existingIdx = merged.findIndex(
+      (item) => item.category === f.category && item.text.toLowerCase() === text.toLowerCase()
+    );
+    if (existingIdx >= 0) {
+      merged[existingIdx] = { ...merged[existingIdx], updatedAt: now };
+    } else {
+      merged.push({
+        id: `fact-${f.category}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        category: f.category,
+        text,
+        updatedAt: now,
+      });
+    }
+  }
+  return saveLeoMemory({ ...state, userFacts: merged.slice(-MAX_USER_FACTS) });
+}
+
+export function removeLeoUserFact(id: string): LeoMemoryState {
+  const state = loadLeoMemory();
+  return saveLeoMemory({
+    ...state,
+    userFacts: state.userFacts.filter((f) => f.id !== id),
+  });
+}
+
+export function clearLeoUserFacts(): LeoMemoryState {
+  const state = loadLeoMemory();
+  return saveLeoMemory({ ...state, userFacts: [] });
+}
+
+export function getLeoDislikedTerms(memory?: LeoMemoryState | null): string[] {
+  const state = memory ?? loadLeoMemory();
+  const terms: string[] = [];
+  for (const fact of state.userFacts || []) {
+    if (fact.category !== 'dislike') continue;
+    const cleaned = fact.text
+      .replace(/^(?:kurang\s+suka|tidak\s+suka|gak\s+suka|ga\s+suka|benci|dislike)\s+/i, '')
+      .trim();
+    if (cleaned.length >= 2) terms.push(cleaned);
+  }
+  return terms;
+}
+
 export function buildLeoConversationContext(
   memory: LeoMemoryState,
   currentTrack?: LeoTrackHint | null,
@@ -502,6 +666,7 @@ export function buildLeoConversationContext(
     localHour: now.getHours(),
     recentLeoReplies,
     recentUserTurns,
+    userFacts: memory.userFacts ?? [],
   };
 }
 
@@ -592,7 +757,82 @@ export function resolvePronounReferences(
       /\b(mirip|seperti|kayak|similar\s+to|like)\s+(?:lagu\s+ini|track\s+ini|ini|this\s+song|this\s+track)\b/gi,
       `$1 ${trackLabel}`
     );
+    // "yang versi akustik" / "versi akustiknya" -> explicit acoustic search for current track
+    if (/^\s*(?:putar(?:kan|in)?\s+)?(?:yang\s+)?versi\s+(?:akustik|acoustic|live|slowed)(?:nya)?\s*$/i.test(resolved)) {
+      const variantMatch = resolved.match(/(akustik|acoustic|live|slowed)/i);
+      const variant = variantMatch ? variantMatch[1] : 'akustik';
+      resolved = `putar lagu ${trackLabel} ${variant}`;
+    }
   }
 
   return resolved.replace(/\s+/g, ' ').trim();
+}
+
+export type LeoSelectionReference =
+  | { kind: 'pick_index'; index: number }
+  | { kind: 'queue_all' }
+  | { kind: 'acoustic_variant'; query: string };
+
+/**
+ * Resolves follow-up list & variant references like:
+ * - "yang nomor 2 aja" / "putar yang pertama" / "pilih nomor 3"
+ * - "masukin semua ke antrean" / "antrekan semua"
+ * - "yang versi akustik"
+ */
+export function resolveLeoSelectionReference(
+  text: string,
+  currentTrack?: LeoTrackHint | null
+): LeoSelectionReference | null {
+  const clean = (text || '').trim().toLowerCase();
+  if (!clean) return null;
+
+  if (/\b(?:masukin|masukkan|tambah(?:in|kan)?|antrekan|taruh)\s+semua(?:\s+(?:lagu|itu|tadi))?\s*(?:ke\s+antrean|ke\s+queue)?\b/i.test(clean) || /\bqueue\s+all\b/i.test(clean)) {
+    return { kind: 'queue_all' };
+  }
+
+  const ordinalMap: Record<string, number> = {
+    pertama: 0,
+    kesatu: 0,
+    satu: 0,
+    first: 0,
+    kedua: 1,
+    dua: 1,
+    second: 1,
+    ketiga: 2,
+    tiga: 2,
+    third: 2,
+    keempat: 3,
+    empat: 3,
+    fourth: 3,
+    kelima: 4,
+    lima: 4,
+    fifth: 4,
+  };
+
+  const numMatch = clean.match(
+    /^(?:putar(?:kan|in)?\s+|setel(?:kan|in)?\s+|pilih\s+|play\s+)?(?:lagu\s+)?(?:yang\s+)?(?:nomor|no\.?|urutan|#)\s*(\d{1,2})(?:\s+(?:aja|saja|dong|ya))?$/i
+  );
+  if (numMatch?.[1]) {
+    const idx = Number.parseInt(numMatch[1], 10) - 1;
+    if (idx >= 0 && idx < 20) return { kind: 'pick_index', index: idx };
+  }
+
+  const ordMatch = clean.match(
+    /^(?:putar(?:kan|in)?\s+|setel(?:kan|in)?\s+|pilih\s+|play\s+)?(?:lagu\s+)?(?:yang\s+)?(pertama|kesatu|kedua|ketiga|keempat|kelima|first|second|third|fourth|fifth)(?:\s+(?:aja|saja|dong|ya))?$/i
+  );
+  if (ordMatch?.[1] && ordMatch[1] in ordinalMap) {
+    return { kind: 'pick_index', index: ordinalMap[ordMatch[1]] };
+  }
+
+  const acousticMatch = clean.match(
+    /^(?:putar(?:kan|in)?\s+|cari(?:in|kan)?\s+|ganti\s+(?:ke\s+)?)?(?:yang\s+)?versi\s+(akustik|acoustic|live|slowed|sped\s+up)(?:nya)?(?:\s+(?:aja|saja|dong|ya))?$/i
+  );
+  if (acousticMatch?.[1] && currentTrack?.title) {
+    const base = currentTrack.artist
+      ? `${currentTrack.title} ${currentTrack.artist}`
+      : currentTrack.title;
+    return { kind: 'acoustic_variant', query: `${base} ${acousticMatch[1]}` };
+  }
+
+  return null;
 }

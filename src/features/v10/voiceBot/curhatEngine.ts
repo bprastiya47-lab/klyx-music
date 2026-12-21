@@ -174,6 +174,10 @@ export interface CurhatTurn {
   category?: CurhatCategory;
   moodLabel?: string;
   accentHex?: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  actionTraces?: string[];
+  canUndo?: boolean;
   track?: {
     id: string;
     title: string;
@@ -195,6 +199,10 @@ export function appendCurhatTurn(
     category: turn.category,
     moodLabel: turn.moodLabel,
     accentHex: turn.accentHex,
+    sourceLabel: turn.sourceLabel,
+    sourceUrl: turn.sourceUrl,
+    actionTraces: turn.actionTraces,
+    canUndo: turn.canUndo,
     track: turn.track,
   };
   return [...history, nextTurn].slice(-MAX_CURHAT_HISTORY_TURNS);
@@ -287,20 +295,74 @@ function getLocalDaypartLabel(hour: number, isEn: boolean): string {
   return isEn ? 'evening' : 'malam';
 }
 
+const ANTI_REPEAT_RING_MAX = 12;
+const recentReplyRingBuffer: string[] = [];
+
+export function clearCurhatRepetitionBuffer(): void {
+  recentReplyRingBuffer.length = 0;
+}
+
+function hashReplyFingerprint(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 96);
+}
+
+function recordReplyFingerprint(text: string): void {
+  const fp = hashReplyFingerprint(text);
+  if (!fp) return;
+  recentReplyRingBuffer.push(fp);
+  while (recentReplyRingBuffer.length > ANTI_REPEAT_RING_MAX) {
+    recentReplyRingBuffer.shift();
+  }
+}
+
+function pickNonRepeatingFromPool(pool: readonly string[], startIdx: number): string {
+  for (let offset = 0; offset < pool.length; offset += 1) {
+    const candidate = pool[(startIdx + offset) % pool.length];
+    if (candidate && !recentReplyRingBuffer.includes(hashReplyFingerprint(candidate))) {
+      return candidate;
+    }
+  }
+  return pool[startIdx % pool.length] || pool[0];
+}
+
+const REFLECTABLE_TOPIC_RE =
+  /\b(skripsi|ujian|tugas|kerjaan|kantor|deadline|hujan|kopi|macet|kuliah|dosen|bos|presentasi|pacar|mantan|sahabat|keluarga|musik|konser|gitar|piano)\b/i;
+
 function applyLeoContextToReply(
   reply: CurhatReply,
-  leoContext?: LeoConversationContext
+  leoContext?: LeoConversationContext,
+  userUtterance?: string
 ): CurhatReply {
   if (!leoContext || reply.isSevereDistress) return reply;
   const isEn = reply.language === 'en-US';
   let text = reply.replyText;
 
-  // Anti-repetition: if identical to one of Leo's last replies, vary phrasing gently
-  if (leoContext.recentLeoReplies.includes(text)) {
+  // Anti-repetition across both Leo memory & 12-turn ring buffer
+  const fp = hashReplyFingerprint(text);
+  if (leoContext.recentLeoReplies.includes(text) || recentReplyRingBuffer.includes(fp)) {
     const daypart = getLocalDaypartLabel(leoContext.localHour, isEn);
-    text = isEn
-      ? `Still here with you this ${daypart}. ${text}`
-      : `Leo masih nyimak di ${daypart} ini kok. ${text}`;
+    const topicMatch = userUtterance?.match(REFLECTABLE_TOPIC_RE)?.[1];
+    if (topicMatch && !text.toLowerCase().includes(topicMatch.toLowerCase())) {
+      text = isEn
+        ? `About ${topicMatch} this ${daypart} — ${text}`
+        : `Soal ${topicMatch} di ${daypart} ini, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+    } else {
+      text = isEn
+        ? `Still right here with you this ${daypart}. ${text}`
+        : `Leo masih nyimak di ${daypart} ini kok. ${text}`;
+    }
+  } else if (
+    userUtterance &&
+    reply.category !== 'jokes' &&
+    reply.category !== 'greeting' &&
+    leoContext.personaStyle !== 'ringkas'
+  ) {
+    const topicMatch = userUtterance.match(REFLECTABLE_TOPIC_RE)?.[1];
+    if (topicMatch && !text.toLowerCase().includes(topicMatch.toLowerCase())) {
+      text = isEn
+        ? `Hearing you about ${topicMatch}. ${text}`
+        : `Leo paham banget soal ${topicMatch} itu. ${text}`;
+    }
   }
 
   // Persona style shaping
@@ -344,6 +406,8 @@ function applyLeoContextToReply(
       : `${text} Lagi asik dengerin ${trackRef} nih?`;
   }
 
+  recordReplyFingerprint(text);
+
   return {
     ...reply,
     replyText: text,
@@ -373,7 +437,7 @@ export function generateCurhatReply(
   const nextIdx = (prevIdx + 1) % pool.length;
   lastVariantIndex[category] = nextIdx;
 
-  let replyText = pool[nextIdx] || pool[0];
+  let replyText = isSevereDistress ? (pool[nextIdx] || pool[0]) : pickNonRepeatingFromPool(pool, nextIdx);
 
   if (!isSevereDistress) {
     if (
@@ -540,8 +604,10 @@ export function generateContextualCurhatReply(
   const resolvedCategory =
     forcedCategory ||
     (detected.confidence > 0 ? detected.category : priorCategory || 'casual_chat');
-  return applyLeoContextToReply(
-    generateCurhatReply(userText, language, resolvedCategory),
-    leoContext
-  );
+  const generated = generateCurhatReply(userText, language, resolvedCategory);
+  if (!leoContext) {
+    recordReplyFingerprint(generated.replyText);
+    return generated;
+  }
+  return applyLeoContextToReply(generated, leoContext, userText);
 }

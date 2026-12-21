@@ -5,7 +5,7 @@ export type { LeoStatsScope };
 export { answerListeningStats as answerListeningStatsQuery };
 
 export interface MiniKnowledgeAnswer {
-  category: 'calculator' | 'time' | 'dictionary' | 'stats';
+  category: 'calculator' | 'unit' | 'time' | 'dictionary' | 'stats';
   answer: string;
 }
 
@@ -296,6 +296,138 @@ export function answerAudioDictionaryQuery(
 }
 
 // ---------------------------------------------------------------------------
+// 3b. Safe Unit Conversions & Playlist Duration Estimator (0ms, zero eval)
+// ---------------------------------------------------------------------------
+
+function formatUnitNumber(value: number, lang: VoiceLanguage): string {
+  const rounded = Math.round(value * 100) / 100;
+  try {
+    return new Intl.NumberFormat(lang === 'en-US' ? 'en-US' : 'id-ID', {
+      maximumFractionDigits: 2,
+    }).format(rounded);
+  } catch {
+    return String(rounded);
+  }
+}
+
+export function evaluateUnitConversion(
+  raw: string,
+  lang: VoiceLanguage = 'id-ID'
+): string | null {
+  const clean = (raw || '').trim().toLowerCase().replace(/,/g, '.');
+  if (!clean) return null;
+  const isEn = lang === 'en-US';
+
+  // Playlist duration estimator: e.g. "12 lagu x 3.5 menit", "durasi playlist 15 lagu rata-rata 4 menit"
+  const playlistMatch = clean.match(
+    /\b(\d{1,3})\s*(?:lagu|tracks?|songs?)\s*(?:x|×|kali|masing-masing|rata-rata|@|per\s+lagu|times)?\s*(\d+(?:\.\d+)?)\s*(?:menit|mnt|min|minutes?)\b/i
+  );
+  if (playlistMatch) {
+    const count = Number.parseInt(playlistMatch[1], 10);
+    const avgMin = Number.parseFloat(playlistMatch[2]);
+    if (Number.isFinite(count) && Number.isFinite(avgMin) && count > 0 && avgMin > 0) {
+      const totalMinutes = Math.round(count * avgMin);
+      const hours = Math.floor(totalMinutes / 60);
+      const remMins = totalMinutes % 60;
+      const durationStr =
+        hours > 0
+          ? isEn
+            ? `${hours} hour${hours > 1 ? 's' : ''}${remMins > 0 ? ` ${remMins} minutes` : ''}`
+            : `${hours} jam${remMins > 0 ? ` ${remMins} menit` : ''}`
+          : isEn
+            ? `${totalMinutes} minutes`
+            : `${totalMinutes} menit`;
+      return isEn
+        ? `A playlist of ${count} tracks averaging ${formatUnitNumber(avgMin, lang)} minutes is roughly ${durationStr} (${totalMinutes} minutes total).`
+        : `Playlist berisi ${count} lagu dengan rata-rata ${formatUnitNumber(avgMin, lang)} menit totalnya sekitar ${durationStr} (${totalMinutes} menit).`;
+    }
+  }
+
+  // Generic unit conversion: "<num> <fromUnit> (ke|to|berapa|dalam|in) <toUnit>"
+  const convMatch = clean.match(
+    /(-?\d+(?:\.\d+)?)\s*(°?\s*c|celcius|celsius|°?\s*f|fahrenheit|k|kelvin|km|kilometer|m|meter|cm|centimeter|sentimeter|mil|miles?|mi|kg|kilogram|kilo|g|gr|gram|lb|lbs|pon|pound|jam|hours?|hrs?|menit|mnt|min|minutes?|detik|dtk|sec|seconds?)\s+(?:ke|to|dalam|in|jadi|berapa|sama\s+dengan)\s+(°?\s*c|celcius|celsius|°?\s*f|fahrenheit|k|kelvin|km|kilometer|m|meter|cm|centimeter|sentimeter|mil|miles?|mi|kg|kilogram|kilo|g|gr|gram|lb|lbs|pon|pound|jam|hours?|hrs?|menit|mnt|min|minutes?|detik|dtk|sec|seconds?)\b/i
+  );
+  if (!convMatch) return null;
+
+  const val = Number.parseFloat(convMatch[1]);
+  if (!Number.isFinite(val)) return null;
+
+  const normalizeUnit = (u: string): string => {
+    const s = u.replace(/[°\s]/g, '').toLowerCase();
+    if (s === 'c' || s === 'celcius' || s === 'celsius') return 'c';
+    if (s === 'f' || s === 'fahrenheit') return 'f';
+    if (s === 'k' || s === 'kelvin') return 'k';
+    if (s === 'km' || s === 'kilometer') return 'km';
+    if (s === 'm' || s === 'meter') return 'm';
+    if (s === 'cm' || s === 'centimeter' || s === 'sentimeter') return 'cm';
+    if (s === 'mil' || s === 'mile' || s === 'miles' || s === 'mi') return 'mi';
+    if (s === 'kg' || s === 'kilogram' || s === 'kilo') return 'kg';
+    if (s === 'g' || s === 'gr' || s === 'gram') return 'g';
+    if (s === 'lb' || s === 'lbs' || s === 'pon' || s === 'pound') return 'lb';
+    if (s === 'jam' || s === 'hour' || s === 'hours' || s === 'hr' || s === 'hrs') return 'jam';
+    if (s === 'menit' || s === 'mnt' || s === 'min' || s === 'minute' || s === 'minutes') return 'menit';
+    if (s === 'detik' || s === 'dtk' || s === 'sec' || s === 'second' || s === 'seconds') return 'detik';
+    return s;
+  };
+
+  const from = normalizeUnit(convMatch[2]);
+  const to = normalizeUnit(convMatch[3]);
+  if (from === to) return null;
+
+  const unitLabel = (u: string): string => {
+    const labels: Record<string, { id: string; en: string }> = {
+      c: { id: '°C', en: '°C' },
+      f: { id: '°F', en: '°F' },
+      k: { id: 'K', en: 'K' },
+      km: { id: 'km', en: 'km' },
+      m: { id: 'meter', en: 'meters' },
+      cm: { id: 'cm', en: 'cm' },
+      mi: { id: 'mil', en: 'miles' },
+      kg: { id: 'kg', en: 'kg' },
+      g: { id: 'gram', en: 'grams' },
+      lb: { id: 'pon (lb)', en: 'lb' },
+      jam: { id: 'jam', en: 'hours' },
+      menit: { id: 'menit', en: 'minutes' },
+      detik: { id: 'detik', en: 'seconds' },
+    };
+    return (isEn ? labels[u]?.en : labels[u]?.id) || u;
+  };
+
+  let result: number | null = null;
+
+  // Temperature
+  if (['c', 'f', 'k'].includes(from) && ['c', 'f', 'k'].includes(to)) {
+    const celsius = from === 'c' ? val : from === 'f' ? ((val - 32) * 5) / 9 : val - 273.15;
+    result = to === 'c' ? celsius : to === 'f' ? (celsius * 9) / 5 + 32 : celsius + 273.15;
+  }
+
+  // Distance (base: meters)
+  const distToM: Record<string, number> = { km: 1000, m: 1, cm: 0.01, mi: 1609.344 };
+  if (from in distToM && to in distToM) {
+    result = (val * distToM[from]) / distToM[to];
+  }
+
+  // Weight (base: grams)
+  const weightToG: Record<string, number> = { kg: 1000, g: 1, lb: 453.59237 };
+  if (from in weightToG && to in weightToG) {
+    result = (val * weightToG[from]) / weightToG[to];
+  }
+
+  // Time (base: seconds)
+  const timeToSec: Record<string, number> = { jam: 3600, menit: 60, detik: 1 };
+  if (from in timeToSec && to in timeToSec) {
+    result = (val * timeToSec[from]) / timeToSec[to];
+  }
+
+  if (result === null || !Number.isFinite(result)) return null;
+  const fromFmt = formatUnitNumber(val, lang);
+  const toFmt = formatUnitNumber(result, lang);
+  return isEn
+    ? `${fromFmt} ${unitLabel(from)} equals ${toFmt} ${unitLabel(to)}.`
+    : `${fromFmt} ${unitLabel(from)} sama dengan ${toFmt} ${unitLabel(to)}.`;
+}
+
+// ---------------------------------------------------------------------------
 // 4. Unified Layer-1 Mini-Knowledge Entrypoint (stats live in leoCatalogRag.ts)
 // ---------------------------------------------------------------------------
 
@@ -306,6 +438,11 @@ export function answerMiniKnowledgeQuestion(
 ): MiniKnowledgeAnswer | null {
   const trimmed = rawQuestion.trim();
   if (!trimmed) return null;
+
+  const unitAnswer = evaluateUnitConversion(trimmed, lang);
+  if (unitAnswer) {
+    return { category: 'unit', answer: unitAnswer };
+  }
 
   const math = evaluateSafeMathExpression(trimmed);
   if (math) {
