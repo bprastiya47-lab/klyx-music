@@ -9,8 +9,10 @@ import {
 const ROOT = path.resolve(__dirname, '../../..');
 
 describe('ReFourX v15 — Smooth ReFourX + Leo AI Front Intro & Video Leo Siaga', () => {
-  it('bundles the dark Leo AI reveal video asset in public/assets/aistudio', () => {
+  it('bundles the dark Leo AI reveal video asset in tracked public/brand (never gitignored assets/aistudio)', () => {
     const rel = LEO_REVEAL_VIDEO_PATH.replace(/^\/+/, '');
+    expect(rel.startsWith('brand/')).toBe(true);
+    expect(rel).not.toContain('assets/aistudio');
     const full = path.join(ROOT, 'public', rel);
     expect(fs.existsSync(full)).toBe(true);
     expect(fs.statSync(full).size).toBeGreaterThan(100_000);

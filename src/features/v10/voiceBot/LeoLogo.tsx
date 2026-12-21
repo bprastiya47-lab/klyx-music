@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 
-export const LEO_REVEAL_VIDEO_PATH =
-  '/assets/aistudio/Logo_reveal_animation_on_dark_918dbdf4_961cb3e0.mp4';
+export const LEO_REVEAL_VIDEO_PATH = '/brand/leo-reveal.mp4';
 
 /**
  * Resolves the bundled Leo AI reveal video path across Web/PWA (http/https)
