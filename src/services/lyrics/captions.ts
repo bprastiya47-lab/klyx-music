@@ -5,7 +5,7 @@
  * Strictly strips HTML tags/markup (never uses innerHTML) and caps payload size <= 512 KB.
  */
 
-import type { LyricLine } from './types';
+import type { LyricLine } from './types.js';
 
 export const MAX_CAPTION_BYTES = 512 * 1024;
 

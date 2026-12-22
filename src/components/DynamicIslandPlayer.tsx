@@ -828,7 +828,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
             onTouchEnd={onMiniTouchEnd}
             onTouchCancel={resetMiniSwipe}
             style={{
-              bottom: 'calc(max(10px, env(safe-area-inset-bottom, 10px)) + 86px - 18px)',
+              bottom: 'calc(max(6px, env(safe-area-inset-bottom, 6px)) + 86px - 20px)',
               borderColor:
                 Math.abs(miniSwipeX) >= 44
                   ? 'rgba(196, 241, 53, 0.48)'
@@ -869,7 +869,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                   ? 'none'
                   : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
-              className="relative z-10 h-[66px] pl-2 pr-2.5 flex items-center justify-between gap-2 will-change-transform"
+              className="relative z-10 h-[60px] pl-2 pr-2.5 flex items-center justify-between gap-2 will-change-transform"
             >
               {/* 56x56px mini video pill attached to left of mobile mini player when YouTube Mode Video is active */}
               {player.youtubeVideoActive && videoMode === 'auto' && !miniPopoutOpen ? (

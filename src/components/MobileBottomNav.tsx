@@ -93,7 +93,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       {/* Smooth Bottom Edge Fade Scrim (cross-WebView safe gradient) so scrolling content dissolves beneath floating nav */}
       <div
         aria-hidden="true"
-        className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[116px] z-[35]"
+        className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[96px] z-[35]"
         style={{
           background:
             'linear-gradient(to top, var(--klyx-bg-base, #0B0F0C) 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
@@ -103,7 +103,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <nav
         aria-label="Navigasi utama mobile"
         className="lg:hidden fixed left-3 right-[112px] z-40 pointer-events-none"
-        style={{ bottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
+        style={{
+          bottom: 'max(6px, env(safe-area-inset-bottom, 6px))',
+          right: '78px',
+        }}
       >
         <LiquidGlassSurface
           batterySaver={batterySaver}

@@ -1,19 +1,19 @@
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import { isValidVideoId } from '../../src/lib/proxySecurity';
+import { isValidVideoId } from '../../src/lib/proxySecurity.js';
 import {
   cleanTitleVariants,
   isLikelyInstrumentalTrack,
   pickBestLrclibCandidate,
   type LrclibCandidateLike,
-} from '../../src/services/lyrics/match';
+} from '../../src/services/lyrics/match.js';
 import {
   detectAndParseCaptionPayload,
   MAX_CAPTION_BYTES,
   selectBestCaptionTrack,
   type CaptionTrackInfo,
-} from '../../src/services/lyrics/captions';
-import { getTrustedClientIp } from '../limits';
+} from '../../src/services/lyrics/captions.js';
+import { getTrustedClientIp } from '../limits.js';
 import {
   fetchCappedText,
   getCache,
@@ -21,7 +21,7 @@ import {
   PIPED_INSTANCES,
   setCache,
   type ServerRouteContext,
-} from './shared';
+} from './shared.js';
 
 const LyricsQuerySchema = z.object({
   title: z.string().trim().min(1).max(160),

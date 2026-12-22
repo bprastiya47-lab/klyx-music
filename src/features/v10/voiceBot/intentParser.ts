@@ -101,8 +101,9 @@ export interface ParsedVoiceIntent {
 
 const WAKE_FILLER_PREFIX = '(?:(?:eh|uh|nah|bang|bro|tolong|coba|yo)\\s+){0,2}';
 const WAKE_GREETING_WORD = '(?:halo|hallo|helo|hello|hey|hei|hai|hi|ok|oke|okay|elo|alo|bang|bro|yo)';
-const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow)';
-const WAKE_GREETED_LEO_FUZZY = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow|cleo|rio|riyo|neo|theo|deo)';
+const WAKE_PHONETIC_LEO = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow|leon|lion)';
+const WAKE_BARE_ANYWHERE_LEO = '(?:leo|lio|lewo|leyo|liyo|lelo|leow)';
+const WAKE_GREETED_LEO_FUZZY = '(?:leo|lio|lewo|leyo|liyo|liu|lelo|leow|cleo|rio|riyo|neo|theo|deo|leon|lion)';
 const WAKE_PHONETIC_X = '(?:(?:x|eks)|ex|exs|ek|iks|ix|axe|ax|es|10)';
 const WAKE_MERGED_GLITCH =
   '(?:haloleo|haileo|heyleo|heylo|hileo|okleo|okeleo|helloleo|heloleo|halolio|hellolio|helolio|heylio|halolo|halorio|hellorio|haloneo|helloneo|hayek|haiek|haiex|halox|hellox|heyx|heix|okx|okex)';
@@ -110,7 +111,7 @@ const WAKE_DIRECT_CMD_LOOKAHEAD =
   '(?=(?:next|lanjut|berikutnya|lewati|skip|prev|previous|sebelumnya|lagu|lagunya|musik|ulang|pause|berhenti|jeda|stop|play|putar|putarkan|putarin|puter|puterin|setel|setelin|setelkan|stel|stelin|mainin|mainkan|denger|dengerin|mau|pengen|pingin|ingin|ganti|gas|gasin|volume|suara|kecil|kecilin|kecilkan|besar|besarin|besarkan|gede|gedein|pelanin|kencengin|kencangin|naik|naikin|turun|turunin|mute|bisukan|favorit|favoritin|suka|sukai|like|love|blokir|blokirin|block|ini|what|cari|carikan|cariin|search|find|kasih|atur|pasang|potong|nyalain|nyalakan|aktifin|aktifkan|matiin|matikan|buka|tutup|lihat|cek|tambah|tambahin|tambahkan|taruh|taro|simpan|simpen|unduh|download|save|maju|mundur|rewind|forward|buat|buatkan|buatin|bikin|bikinin|create|fokus|pomodoro|statistik|berapa|hitung|siapa|show|open|add|set|song|listen|tolong|coba|bisa|boleh|please|apa|gimana|cerita|ceritain|arti|makna|bedah|curhat|jokes?|bass|eq|equalizer|booster|boost|ambience|studio|reff|chorus|mode|sleep|timer|radio|main|tebak|kuis)\\b)';
 
 const WAKE_WORD_PREFIX_RE = new RegExp(
-  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
+  `^\\s*${WAKE_FILLER_PREFIX}(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b|(?:${WAKE_PHONETIC_LEO}|x|eks)\\s*[,:]\\s*|(?:${WAKE_PHONETIC_LEO})\\s+|(?:x|eks)\\s+${WAKE_DIRECT_CMD_LOOKAHEAD})`,
   'i'
 );
 
@@ -119,10 +120,18 @@ const STANDALONE_WAKE_RE = new RegExp(
   'i'
 );
 
-const WAKE_ANYWHERE_RE = new RegExp(
+const WAKE_GREETED_ANYWHERE_RE = new RegExp(
   `(?:^|\\b)(?:${WAKE_GREETING_WORD}\\s*[,:]?\\s*(?:${WAKE_GREETED_LEO_FUZZY}|${WAKE_PHONETIC_X})\\b|${WAKE_MERGED_GLITCH}\\b)`,
   'i'
 );
+
+const WAKE_BARE_ANYWHERE_RE = new RegExp(
+  `(?:^|\\b)${WAKE_BARE_ANYWHERE_LEO}\\b`,
+  'i'
+);
+
+const EXPLICIT_QUERY_PREFIX_BEFORE_BARE_LEO_RE =
+  /^\s*(?:tolong\s+|coba\s+)?(?:putar|putarkan|putarin|puter|puterin|setel|setelin|stel|stelin|play|cari|carikan|cariin|search|find|siapa|apa|cerita|ceritain|bedah|profil|biodata|tentang)\b/i;
 
 const INDONESIAN_HINT_RE =
   /\b(halo|hai|lanjut|berikutnya|lewati|sebelumnya|lagu|ulang|berhenti|jeda|putar|naik|turun|besarkan|kecilkan|bisukan|favoritkan|suka|blokir|ini|apa|cari|carikan|berjudul|santai|semangat|fokus|galau|tidur|pesta|berkendara|nyetir|nyalain|matiin|gasin|kecilin|gedein|pelanin|kencengin|lalu|terus)\b/i;
@@ -189,9 +198,7 @@ const EQ_PRESET_ALIASES: Record<string, string> = {
 const SOFT_CONJUNCTION_SPLIT_RE = /\s+(?:dan|sama|and)\s+/i;
 
 export function hasWakeWord(transcript: string): boolean {
-  const clean = (transcript || '').trim();
-  if (!clean) return false;
-  return STANDALONE_WAKE_RE.test(clean) || WAKE_WORD_PREFIX_RE.test(clean) || WAKE_ANYWHERE_RE.test(clean);
+  return stripWakeWord(transcript).hadWakeWord;
 }
 
 export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest: string } {
@@ -207,13 +214,24 @@ export function stripWakeWord(transcript: string): { hadWakeWord: boolean; rest:
       .trim();
     return { hadWakeWord: true, rest };
   }
-  const anywhereMatch = WAKE_ANYWHERE_RE.exec(clean);
-  if (anywhereMatch && typeof anywhereMatch.index === 'number') {
+  const greetedAnywhereMatch = WAKE_GREETED_ANYWHERE_RE.exec(clean);
+  if (greetedAnywhereMatch && typeof greetedAnywhereMatch.index === 'number') {
     const rest = clean
-      .slice(anywhereMatch.index + anywhereMatch[0].length)
+      .slice(greetedAnywhereMatch.index + greetedAnywhereMatch[0].length)
       .replace(/^[\s,.:;!?-]+/, '')
       .trim();
     return { hadWakeWord: true, rest };
+  }
+  const bareAnywhereMatch = WAKE_BARE_ANYWHERE_RE.exec(clean);
+  if (bareAnywhereMatch && typeof bareAnywhereMatch.index === 'number') {
+    const beforeWake = clean.slice(0, bareAnywhereMatch.index).trim();
+    if (!beforeWake || !EXPLICIT_QUERY_PREFIX_BEFORE_BARE_LEO_RE.test(beforeWake)) {
+      const rest = clean
+        .slice(bareAnywhereMatch.index + bareAnywhereMatch[0].length)
+        .replace(/^[\s,.:;!?-]+/, '')
+        .trim();
+      return { hadWakeWord: true, rest };
+    }
   }
   return { hadWakeWord: false, rest: clean };
 }

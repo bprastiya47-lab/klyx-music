@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import { getTrustedClientIp } from '../limits';
-import type { ServerRouteContext } from './shared';
+import { getTrustedClientIp } from '../limits.js';
+import type { ServerRouteContext } from './shared.js';
 
 const ALLOWED_WIKI_HOSTS = new Set(['id.wikipedia.org', 'en.wikipedia.org']);
 const WIKI_USER_AGENT = 'ReFourX-LeoAI/15.5 (https://refourx.vercel.app; local-first-music-assistant)';

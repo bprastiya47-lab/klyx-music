@@ -17,10 +17,12 @@ import android.media.audiofx.LoudnessEnhancer;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.LruCache;
 import android.view.KeyEvent;
@@ -49,9 +51,14 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionResult;
+import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.ByteArrayOutputStream;
@@ -61,8 +68,11 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,6 +81,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Media3 MediaSessionService owning ExoPlayer, SimpleCache, audio focus, wake/wifi lock,
@@ -94,8 +111,23 @@ public class TaktPlaybackService extends MediaSessionService {
     public static final String ACTION_PLAY_VOICE_SEARCH = "id.my.ohternyatapedia.takt.PLAY_VOICE_SEARCH";
     public static final String ACTION_LOCKSCREEN_LYRICS_UPDATE =
         "id.my.ohternyatapedia.takt.LOCKSCREEN_LYRICS_UPDATE";
+    public static final String CUSTOM_CMD_OPEN_LOCKSCREEN_LYRICS =
+        "id.my.ohternyatapedia.takt.OPEN_LOCKSCREEN_LYRICS";
+    private static final long NATIVE_LYRIC_TICK_MS = 350L;
+    private static final Pattern LRC_TIMESTAMP_PATTERN =
+        Pattern.compile("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]");
     private static final int LOCKSCREEN_ARTWORK_MAX_DIM = 512;
     private static final int LOCKSCREEN_ARTWORK_MAX_BYTES = 2 * 1024 * 1024;
+
+    public static final class LyricLine {
+        public final long timeMs;
+        public final String text;
+
+        public LyricLine(long timeMs, String text) {
+            this.timeMs = timeMs;
+            this.text = text;
+        }
+    }
 
     public static volatile TaktPlaybackService instance;
     private static volatile List<TaktStreamResolver.SearchCatalogItem> pendingVoiceSearchItems = null;
@@ -125,7 +157,10 @@ public class TaktPlaybackService extends MediaSessionService {
     private final ExecutorService radioExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService retryExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService lyricsExecutor = Executors.newSingleThreadExecutor();
     private final LruCache<String, byte[]> artworkBytesCache = new LruCache<>(8);
+    private final ConcurrentHashMap<String, List<LyricLine>> syncedLyricsByMediaId = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> lyricStatusByMediaId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> originalArtistByMediaId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> originalAlbumByMediaId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Integer> retryCounts = new ConcurrentHashMap<>();
@@ -188,13 +223,33 @@ public class TaktPlaybackService extends MediaSessionService {
     };
     private volatile boolean lockscreenLyricsEnabled = true;
     private volatile boolean androidLockscreenOverlayEnabled = false;
-    private volatile String currentLockscreenActiveLyric = "";
+    private volatile String currentLockscreenPrev2Lyric = "";
     private volatile String currentLockscreenPrevLyric = "";
+    private volatile String currentLockscreenActiveLyric = "";
     private volatile String currentLockscreenNextLyric = "";
+    private volatile String currentLockscreenNext2Lyric = "";
+    private volatile String currentLockscreenLyricStatus = "loading";
+    private volatile List<LyricLine> activeSyncedLyrics = Collections.emptyList();
+    private volatile String activeSyncedLyricsMediaId = "";
     private volatile String lastAppliedLockscreenLyricKey = "";
     private volatile boolean pendingLyricSyncWhileScreenOff = false;
     private int consecutiveFailures = 0;
     private String lastActiveMediaId = null;
+
+    private final Runnable nativeLyricTickerTask = new Runnable() {
+        @Override
+        public void run() {
+            if (screenOff || player == null || !player.isPlaying()) {
+                return;
+            }
+            List<LyricLine> lines = activeSyncedLyrics;
+            if (lines == null || lines.isEmpty()) {
+                return;
+            }
+            syncNativeLyricLinesForPosition(player.getCurrentPosition());
+            mainHandler.postDelayed(this, NATIVE_LYRIC_TICK_MS);
+        }
+    };
 
     private PowerManager.WakeLock playbackWakeLock;
     private WifiManager.WifiLock playbackWifiLock;
@@ -206,6 +261,7 @@ public class TaktPlaybackService extends MediaSessionService {
             if (intent == null || intent.getAction() == null) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 screenOff = true;
+                mainHandler.removeCallbacks(nativeLyricTickerTask);
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 screenOff = false;
                 boolean hadPendingSync = pendingLyricSyncWhileScreenOff;
@@ -215,8 +271,12 @@ public class TaktPlaybackService extends MediaSessionService {
                         lastAppliedLockscreenLyricKey = "";
                     }
                     mainHandler.post(() -> {
+                        if (player != null && !activeSyncedLyrics.isEmpty()) {
+                            syncNativeLyricLinesForPosition(player.getCurrentPosition());
+                        }
                         applyLockscreenLyricToActiveItem();
                         broadcastLockscreenLyricsUpdate();
+                        scheduleNativeLyricTickerIfNeeded();
                     });
                 }
                 if (androidLockscreenOverlayEnabled && player != null && player.isPlaying()) {
@@ -590,6 +650,38 @@ public class TaktPlaybackService extends MediaSessionService {
             }
             return MediaSession.Callback.super.onMediaButtonEvent(session, controllerInfo, intent);
         }
+
+        @NonNull
+        @Override
+        public MediaSession.ConnectionResult onConnect(
+            @NonNull MediaSession session,
+            @NonNull MediaSession.ControllerInfo controller
+        ) {
+            MediaSession.ConnectionResult base = MediaSession.Callback.super.onConnect(session, controller);
+            SessionCommands sessionCommands = base.availableSessionCommands
+                .buildUpon()
+                .add(new SessionCommand(CUSTOM_CMD_OPEN_LOCKSCREEN_LYRICS, Bundle.EMPTY))
+                .build();
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .setAvailablePlayerCommands(base.availablePlayerCommands)
+                .build();
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(
+            @NonNull MediaSession session,
+            @NonNull MediaSession.ControllerInfo controller,
+            @NonNull SessionCommand customCommand,
+            @NonNull Bundle args
+        ) {
+            if (CUSTOM_CMD_OPEN_LOCKSCREEN_LYRICS.equals(customCommand.customAction)) {
+                mainHandler.post(() -> openLockscreenLyricsActivitySafely());
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            }
+            return MediaSession.Callback.super.onCustomCommand(session, controller, customCommand, args);
+        }
     }
 
     private void ensurePlaybackNotificationChannel() {
@@ -780,8 +872,10 @@ public class TaktPlaybackService extends MediaSessionService {
                     }
                     mainHandler.removeCallbacks(periodicSaveTask);
                     mainHandler.postDelayed(periodicSaveTask, PERIODIC_SAVE_INTERVAL_MS);
+                    scheduleNativeLyricTickerIfNeeded();
                 } else {
                     mainHandler.removeCallbacks(periodicSaveTask);
+                    mainHandler.removeCallbacks(nativeLyricTickerTask);
                     releasePlaybackLocks();
                     mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
                     mainHandler.postDelayed(detachForegroundAfterPauseTask, PAUSE_FOREGROUND_GRACE_MS);
@@ -790,6 +884,7 @@ public class TaktPlaybackService extends MediaSessionService {
                 TaktPlaybackStore.updateWidgetPlaybackMeta(TaktPlaybackService.this, player);
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
                 syncOverlayAndTileState();
+                broadcastLockscreenLyricsUpdate();
             }
 
             @Override
@@ -829,6 +924,12 @@ public class TaktPlaybackService extends MediaSessionService {
                 __TAKT_PACKAGE__.widgets.ReFourXWidgetHelper.broadcastRefreshAll(TaktPlaybackService.this);
                 syncOverlayAndTileState();
                 lastAppliedLockscreenLyricKey = "";
+                currentLockscreenPrev2Lyric = "";
+                currentLockscreenPrevLyric = "";
+                currentLockscreenActiveLyric = "";
+                currentLockscreenNextLyric = "";
+                currentLockscreenNext2Lyric = "";
+                ensureNativeLyricsLoadedForCurrentItem(mediaItem);
                 ensureArtworkBytesLoadedForCurrentItem();
                 broadcastLockscreenLyricsUpdate();
                 schedulePrefetchForUpcoming();
@@ -875,6 +976,17 @@ public class TaktPlaybackService extends MediaSessionService {
             .setSessionActivity(sessionActivity)
             .setCallback(new TaktSessionCallback())
             .build();
+
+        try {
+            CommandButton lockscreenLyricsBtn = new CommandButton.Builder()
+                .setDisplayName("Lirik Layar Kunci")
+                .setIconResId(R.drawable.ic_stat_takt)
+                .setSessionCommand(new SessionCommand(CUSTOM_CMD_OPEN_LOCKSCREEN_LYRICS, Bundle.EMPTY))
+                .build();
+            mediaSession.setCustomLayout(ImmutableList.of(lockscreenLyricsBtn));
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed setting custom lockscreen lyrics button on MediaSession", t);
+        }
     }
 
     public void setAutoRadioEnabled(boolean enabled) {
@@ -1383,6 +1495,302 @@ public class TaktPlaybackService extends MediaSessionService {
     }
 
     /**
+     * Parses standard LRC timestamps ([mm:ss.xx]) into sorted LyricLine entries.
+     */
+    public static List<LyricLine> parseLrcContent(@Nullable String lrc) {
+        List<LyricLine> lines = new ArrayList<>();
+        if (lrc == null || lrc.trim().isEmpty()) return lines;
+        String[] rawLines = lrc.split("\\r?\\n");
+        for (String raw : rawLines) {
+            if (raw == null || raw.trim().isEmpty()) continue;
+            Matcher m = LRC_TIMESTAMP_PATTERN.matcher(raw);
+            List<Long> timestamps = new ArrayList<>();
+            int lastMatchEnd = 0;
+            while (m.find()) {
+                try {
+                    long min = Long.parseLong(m.group(1));
+                    long sec = Long.parseLong(m.group(2));
+                    String frac = m.group(3);
+                    long ms = 0L;
+                    if (frac != null && !frac.isEmpty()) {
+                        if (frac.length() == 1) ms = Long.parseLong(frac) * 100L;
+                        else if (frac.length() == 2) ms = Long.parseLong(frac) * 10L;
+                        else ms = Long.parseLong(frac.substring(0, 3));
+                    }
+                    timestamps.add((min * 60_000L) + (sec * 1_000L) + ms);
+                    lastMatchEnd = m.end();
+                } catch (Throwable ignored) {}
+            }
+            if (timestamps.isEmpty()) continue;
+            String lyricText = sanitizeSingleLyricLine(raw.substring(lastMatchEnd));
+            if (lyricText.isEmpty()) continue;
+            for (Long ts : timestamps) {
+                lines.add(new LyricLine(ts, lyricText));
+            }
+        }
+        Collections.sort(lines, Comparator.comparingLong(a -> a.timeMs));
+        return lines;
+    }
+
+    /**
+     * Receives full timestamped synced lyrics from JS bridge so native Android keeps
+     * ticking and displaying 5-line synced lyrics even when WebView sleeps in background.
+     */
+    public boolean setSyncedLyricsFromJs(@Nullable String trackId, @Nullable String lrcLinesJson) {
+        if (lrcLinesJson == null || lrcLinesJson.trim().isEmpty()) return false;
+        try {
+            JSONArray arr = new JSONArray(lrcLinesJson);
+            List<LyricLine> parsed = new ArrayList<>(arr.length());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj == null) continue;
+                String text = sanitizeSingleLyricLine(obj.optString("text", ""));
+                if (text.isEmpty()) continue;
+                long timeMs;
+                if (obj.has("timeMs")) {
+                    timeMs = Math.max(0L, obj.optLong("timeMs", 0L));
+                } else {
+                    timeMs = Math.max(0L, Math.round(obj.optDouble("time", 0.0) * 1000.0));
+                }
+                parsed.add(new LyricLine(timeMs, text));
+            }
+            Collections.sort(parsed, Comparator.comparingLong(a -> a.timeMs));
+            String resolvedId = (trackId != null && !trackId.trim().isEmpty())
+                ? trackId.trim()
+                : (lastActiveMediaId != null ? lastActiveMediaId : "");
+            if (parsed.isEmpty()) {
+                if (!resolvedId.isEmpty()) {
+                    lyricStatusByMediaId.put(resolvedId, "instrumental");
+                }
+                return false;
+            }
+            if (!resolvedId.isEmpty()) {
+                syncedLyricsByMediaId.put(resolvedId, parsed);
+                lyricStatusByMediaId.put(resolvedId, "synced");
+            }
+            mainHandler.post(() -> {
+                String currentId = (player != null && player.getCurrentMediaItem() != null)
+                    ? player.getCurrentMediaItem().mediaId
+                    : lastActiveMediaId;
+                if (resolvedId.isEmpty() || (currentId != null && currentId.equals(resolvedId))) {
+                    activeSyncedLyricsMediaId = currentId != null ? currentId : resolvedId;
+                    activeSyncedLyrics = parsed;
+                    currentLockscreenLyricStatus = "synced";
+                    if (player != null) {
+                        syncNativeLyricLinesForPosition(player.getCurrentPosition());
+                    }
+                    scheduleNativeLyricTickerIfNeeded();
+                }
+            });
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "setSyncedLyricsFromJs parse failed", t);
+            return false;
+        }
+    }
+
+    private void ensureNativeLyricsLoadedForCurrentItem(@Nullable MediaItem item) {
+        mainHandler.removeCallbacks(nativeLyricTickerTask);
+        if (item == null || item.mediaId == null) {
+            activeSyncedLyrics = Collections.emptyList();
+            activeSyncedLyricsMediaId = "";
+            currentLockscreenLyricStatus = "instrumental";
+            return;
+        }
+        final String mediaId = item.mediaId;
+        List<LyricLine> cached = syncedLyricsByMediaId.get(mediaId);
+        if (cached != null && !cached.isEmpty()) {
+            activeSyncedLyricsMediaId = mediaId;
+            activeSyncedLyrics = cached;
+            currentLockscreenLyricStatus = "synced";
+            if (player != null) {
+                syncNativeLyricLinesForPosition(player.getCurrentPosition());
+            }
+            scheduleNativeLyricTickerIfNeeded();
+            return;
+        }
+
+        activeSyncedLyricsMediaId = mediaId;
+        activeSyncedLyrics = Collections.emptyList();
+        currentLockscreenLyricStatus = "loading";
+        lyricStatusByMediaId.put(mediaId, "loading");
+
+        final String rawTitle = (item.mediaMetadata != null && item.mediaMetadata.title != null)
+            ? item.mediaMetadata.title.toString().trim()
+            : "";
+        final String rawArtist = originalArtistByMediaId.containsKey(mediaId)
+            ? originalArtistByMediaId.get(mediaId)
+            : ((item.mediaMetadata != null && item.mediaMetadata.artist != null)
+                ? item.mediaMetadata.artist.toString().trim()
+                : "");
+        if (rawTitle.isEmpty() || "ReFourX Music".equalsIgnoreCase(rawTitle)) {
+            currentLockscreenLyricStatus = "instrumental";
+            return;
+        }
+
+        final String cleanTitle = cleanTrackTitleForLrclib(rawTitle);
+        final String cleanArtist = cleanArtistForLrclib(rawArtist);
+
+        lyricsExecutor.execute(() -> {
+            List<LyricLine> fetched = fetchLrclibSyncedLyrics(cleanTitle, cleanArtist);
+            mainHandler.post(() -> {
+                if (fetched != null && !fetched.isEmpty()) {
+                    syncedLyricsByMediaId.put(mediaId, fetched);
+                    lyricStatusByMediaId.put(mediaId, "synced");
+                    if (mediaId.equals(activeSyncedLyricsMediaId)) {
+                        activeSyncedLyrics = fetched;
+                        currentLockscreenLyricStatus = "synced";
+                        if (player != null) {
+                            syncNativeLyricLinesForPosition(player.getCurrentPosition());
+                        }
+                        scheduleNativeLyricTickerIfNeeded();
+                        broadcastLockscreenLyricsUpdate();
+                    }
+                } else {
+                    // Only mark instrumental if JS hasn't pushed synced lyrics in the meantime
+                    if (!syncedLyricsByMediaId.containsKey(mediaId)) {
+                        lyricStatusByMediaId.put(mediaId, "instrumental");
+                        if (mediaId.equals(activeSyncedLyricsMediaId)) {
+                            currentLockscreenLyricStatus = "instrumental";
+                            broadcastLockscreenLyricsUpdate();
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    private static String cleanTrackTitleForLrclib(String raw) {
+        if (raw == null) return "";
+        return raw
+            .replaceAll("(?i)\\((?:official\\s*(?:music\\s*)?(?:video|audio|lyric\\s*video)|mv|hd|4k|lyrics?|lirik)[^)]*\\)", "")
+            .replaceAll("(?i)\\[(?:official\\s*(?:music\\s*)?(?:video|audio|lyric\\s*video)|mv|hd|4k|lyrics?|lirik)[^\\]]*\\]", "")
+            .replaceAll("\\s+", " ")
+            .trim();
+    }
+
+    private static String cleanArtistForLrclib(@Nullable String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim();
+        if (cleaned.startsWith("♪ ") && cleaned.contains(" • ")) {
+            cleaned = cleaned.substring(cleaned.lastIndexOf(" • ") + 3).trim();
+        }
+        cleaned = cleaned.replaceAll("(?i)\\s*-\\s*Topic$", "").trim();
+        if ("ReFourX".equalsIgnoreCase(cleaned) || "ReFourX Music".equalsIgnoreCase(cleaned)) {
+            return "";
+        }
+        return cleaned;
+    }
+
+    @Nullable
+    private static List<LyricLine> fetchLrclibSyncedLyrics(String title, String artist) {
+        try {
+            OkHttpClient client = TaktStreamResolver.getHttpClient();
+            // 1. Direct exact get endpoint
+            if (!artist.isEmpty()) {
+                String getUrl = "https://lrclib.net/api/get?track_name="
+                    + URLEncoder.encode(title, StandardCharsets.UTF_8.name())
+                    + "&artist_name="
+                    + URLEncoder.encode(artist, StandardCharsets.UTF_8.name());
+                Request req = new Request.Builder()
+                    .url(getUrl)
+                    .header("User-Agent", "ReFourX/15.6 Android")
+                    .header("Accept", "application/json")
+                    .build();
+                try (Response resp = client.newCall(req).execute()) {
+                    if (resp.isSuccessful() && resp.body() != null) {
+                        JSONObject obj = new JSONObject(resp.body().string());
+                        String synced = obj.optString("syncedLyrics", "");
+                        if (synced != null && !synced.trim().isEmpty()) {
+                            List<LyricLine> lines = parseLrcContent(synced);
+                            if (!lines.isEmpty()) return lines;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            // 2. Fallback search endpoint
+            String query = artist.isEmpty() ? title : (title + " " + artist);
+            String searchUrl = "https://lrclib.net/api/search?q="
+                + URLEncoder.encode(query, StandardCharsets.UTF_8.name());
+            Request searchReq = new Request.Builder()
+                .url(searchUrl)
+                .header("User-Agent", "ReFourX/15.6 Android")
+                .header("Accept", "application/json")
+                .build();
+            try (Response resp = client.newCall(searchReq).execute()) {
+                if (resp.isSuccessful() && resp.body() != null) {
+                    JSONArray arr = new JSONArray(resp.body().string());
+                    for (int i = 0; i < Math.min(arr.length(), 6); i++) {
+                        JSONObject cand = arr.optJSONObject(i);
+                        if (cand == null) continue;
+                        String synced = cand.optString("syncedLyrics", "");
+                        if (synced != null && !synced.trim().isEmpty()) {
+                            List<LyricLine> lines = parseLrcContent(synced);
+                            if (!lines.isEmpty()) return lines;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Native LRCLIB fetch skipped: " + t.getMessage());
+        }
+        return null;
+    }
+
+    private void scheduleNativeLyricTickerIfNeeded() {
+        mainHandler.removeCallbacks(nativeLyricTickerTask);
+        if (!screenOff && player != null && player.isPlaying() && !activeSyncedLyrics.isEmpty()) {
+            mainHandler.postDelayed(nativeLyricTickerTask, NATIVE_LYRIC_TICK_MS);
+        }
+    }
+
+    private void syncNativeLyricLinesForPosition(long positionMs) {
+        List<LyricLine> lines = activeSyncedLyrics;
+        if (lines == null || lines.isEmpty()) return;
+
+        int lo = 0;
+        int hi = lines.size() - 1;
+        int activeIdx = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (lines.get(mid).timeMs <= positionMs) {
+                activeIdx = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+
+        String p2 = (activeIdx >= 2) ? lines.get(activeIdx - 2).text : "";
+        String p1 = (activeIdx >= 1) ? lines.get(activeIdx - 1).text : "";
+        String cur = (activeIdx >= 0) ? lines.get(activeIdx).text : "";
+        String n1 = (activeIdx + 1 < lines.size()) ? lines.get(activeIdx + 1).text : "";
+        String n2 = (activeIdx + 2 < lines.size()) ? lines.get(activeIdx + 2).text : "";
+
+        boolean changed = !cur.equals(currentLockscreenActiveLyric)
+            || !p1.equals(currentLockscreenPrevLyric)
+            || !n1.equals(currentLockscreenNextLyric)
+            || !p2.equals(currentLockscreenPrev2Lyric)
+            || !n2.equals(currentLockscreenNext2Lyric);
+
+        currentLockscreenPrev2Lyric = lockscreenLyricsEnabled ? p2 : "";
+        currentLockscreenPrevLyric = lockscreenLyricsEnabled ? p1 : "";
+        currentLockscreenActiveLyric = lockscreenLyricsEnabled ? cur : "";
+        currentLockscreenNextLyric = lockscreenLyricsEnabled ? n1 : "";
+        currentLockscreenNext2Lyric = lockscreenLyricsEnabled ? n2 : "";
+
+        if (changed) {
+            if (screenOff) {
+                pendingLyricSyncWhileScreenOff = true;
+            } else {
+                applyLockscreenLyricToActiveItem();
+                broadcastLockscreenLyricsUpdate();
+            }
+        }
+    }
+
+    /**
      * Event-driven synced lyric line bridge for Android 13-16 Media3 lockscreen & optional full-screen overlay.
      * Avoids CPU wakeups when the screen is off by deferring visual metadata updates until ACTION_SCREEN_ON.
      */
@@ -1399,6 +1807,9 @@ public class TaktPlaybackService extends MediaSessionService {
         this.currentLockscreenActiveLyric = enabled ? safeActive : "";
         this.currentLockscreenPrevLyric = enabled ? safePrev : "";
         this.currentLockscreenNextLyric = enabled ? safeNext : "";
+        if (enabled && !safeActive.isEmpty()) {
+            this.currentLockscreenLyricStatus = "synced";
+        }
 
         if (screenOff) {
             pendingLyricSyncWhileScreenOff = true;
@@ -1640,10 +2051,8 @@ public class TaktPlaybackService extends MediaSessionService {
         }
     }
 
-    private void maybeLaunchLockscreenLyricsActivity() {
+    public boolean openLockscreenLyricsActivitySafely() {
         try {
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km == null || !km.isKeyguardLocked()) return;
             Intent intent = new Intent(this, ReFourXLockscreenLyricsActivity.class);
             intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -1651,6 +2060,23 @@ public class TaktPlaybackService extends MediaSessionService {
                     | Intent.FLAG_ACTIVITY_NO_USER_ACTION
             );
             startActivity(intent);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Unable to open lockscreen lyrics activity safely", t);
+            return false;
+        }
+    }
+
+    private void maybeLaunchLockscreenLyricsActivity() {
+        try {
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null || !km.isKeyguardLocked()) return;
+            // On Android 10+, avoid BAL crash; attempt direct launch if overlay permission granted or allowed
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(this)) {
+                openLockscreenLyricsActivitySafely();
+                return;
+            }
+            openLockscreenLyricsActivitySafely();
         } catch (Throwable t) {
             Log.w(TAG, "Unable to open lockscreen lyrics overlay", t);
         }
@@ -1664,6 +2090,10 @@ public class TaktPlaybackService extends MediaSessionService {
         } catch (Throwable ignored) {}
     }
 
+    public String getCurrentLockscreenPrev2Lyric() {
+        return currentLockscreenPrev2Lyric;
+    }
+
     public String getCurrentLockscreenActiveLyric() {
         return currentLockscreenActiveLyric;
     }
@@ -1674,6 +2104,34 @@ public class TaktPlaybackService extends MediaSessionService {
 
     public String getCurrentLockscreenNextLyric() {
         return currentLockscreenNextLyric;
+    }
+
+    public String getCurrentLockscreenNext2Lyric() {
+        return currentLockscreenNext2Lyric;
+    }
+
+    public String getCurrentLockscreenLyricStatus() {
+        return currentLockscreenLyricStatus;
+    }
+
+    public boolean isShuffleEnabled() {
+        return player != null && player.getShuffleModeEnabled();
+    }
+
+    public int getRepeatMode() {
+        return player != null ? player.getRepeatMode() : Player.REPEAT_MODE_OFF;
+    }
+
+    public void cycleRepeatMode() {
+        mainHandler.post(() -> {
+            if (player == null) return;
+            int cur = player.getRepeatMode();
+            int next = (cur == Player.REPEAT_MODE_OFF)
+                ? Player.REPEAT_MODE_ALL
+                : (cur == Player.REPEAT_MODE_ALL ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+            player.setRepeatMode(next);
+            broadcastLockscreenLyricsUpdate();
+        });
     }
 
     public String getCurrentTrackTitleForLockscreen() {
@@ -2083,6 +2541,7 @@ public class TaktPlaybackService extends MediaSessionService {
         mainHandler.removeCallbacks(periodicSaveTask);
         mainHandler.removeCallbacks(detachForegroundAfterPauseTask);
         mainHandler.removeCallbacks(nativeSleepTimerTickTask);
+        mainHandler.removeCallbacks(nativeLyricTickerTask);
         nativeSleepDeadlineElapsedMs = 0L;
         playbackCurrentlyActive = false;
         abandonPlaybackAudioFocus();
@@ -2105,6 +2564,7 @@ public class TaktPlaybackService extends MediaSessionService {
         radioExecutor.shutdownNow();
         retryExecutor.shutdownNow();
         artworkExecutor.shutdownNow();
+        lyricsExecutor.shutdownNow();
         if (mediaSession != null) {
             mediaSession.release();
             mediaSession = null;

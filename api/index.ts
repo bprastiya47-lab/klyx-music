@@ -1,6 +1,6 @@
 import express from 'express';
 import type { Express, Request, Response } from 'express';
-import { registerApiRoutes } from '../server/core';
+import { registerApiRoutes } from '../server/core.js';
 
 let cachedApp: Express | null = null;
 

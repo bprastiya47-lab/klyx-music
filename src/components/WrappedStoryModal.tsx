@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -10,7 +9,6 @@ import {
   Pause,
   Play,
   Share2,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -165,17 +163,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     return recentTracks[0] ?? null;
   }, [recentTracks, topTrackEntry]);
 
-  const collageTracks = useMemo<Track[]>(() => {
-    const picked: Track[] = [];
-    const seen = new Set<string>();
-    for (const t of [topTrackObject, ...recentTracks]) {
-      if (!t || seen.has(t.id)) continue;
-      seen.add(t.id);
-      picked.push(t);
-      if (picked.length >= 4) break;
-    }
-    return picked;
-  }, [recentTracks, topTrackObject]);
+  // Keep topTrackObject ready for Slide 3 preview & social sharing
 
   const goNext = useCallback(() => {
     triggerHaptic(5);
@@ -367,61 +355,35 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   if (!open) return null;
 
-  const backdropArtwork =
-    collageTracks[slide % Math.max(1, collageTracks.length)]?.artworkHdUrl ||
-    collageTracks[slide % Math.max(1, collageTracks.length)]?.artworkUrl ||
-    topTrackObject?.artworkUrl ||
-    null;
-
   const activeSlidePalette = getWrapped2026SlidePalette(slide, activeModelId, wrappedStats2026);
   const isLightStorySlide = viewMode === 'story' && activeSlidePalette.isLight;
   const activeModelMeta =
     WRAPPED_VISUAL_MODELS.find((m) => m.id === activeModelId) ?? WRAPPED_VISUAL_MODELS[0];
+
+  const chromeBtnClass = isLightStorySlide
+    ? 'bg-[#0B0F0C]/10 hover:bg-[#0B0F0C]/20 border-[#0B0F0C]/20 text-[#0B0F0C]'
+    : 'bg-black/45 hover:bg-black/65 border-white/15 text-[#F3F2EC]';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="ReFourX Wrapped 2026 Editorial Story"
-      className="fixed inset-0 z-[95] bg-[#040404]/95 backdrop-blur-2xl flex items-center justify-center p-2 sm:p-4 select-none"
+      className="fixed inset-0 z-[95] bg-[#060807]/92 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 select-none"
     >
       {/* Full-Bleed 9:16 Editorial Story Frame */}
       <div
-        className="relative w-full max-w-[430px] h-[92vh] max-h-[840px] rounded-[32px] overflow-hidden border border-white/15 shadow-[0_32px_120px_rgba(0,0,0,0.95)] flex flex-col transition-colors duration-500"
+        className="relative w-full max-w-[430px] h-[92vh] max-h-[840px] rounded-[24px] overflow-hidden border border-white/[0.12] shadow-[0_28px_96px_rgba(0,0,0,0.88)] flex flex-col transition-colors duration-300"
         style={{
           backgroundColor: viewMode === 'story' ? activeSlidePalette.bg : '#0B0F0C',
         }}
       >
-        {/* Blurred Real Album Cover Backdrop (only for Insights & Weekly tabs) */}
-        {viewMode !== 'story' && (
-          <>
-            {backdropArtwork ? (
-              <img
-                src={backdropArtwork}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-45 pointer-events-none transition-all duration-700"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-br from-[#182714] via-[#0B0F0C] to-[#050505] pointer-events-none"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[#0B0F0C]/95 pointer-events-none"
-            />
-          </>
-        )}
-
         {/* Top Controls + Mode Switcher */}
         <div
           className={
             viewMode === 'story'
               ? 'absolute inset-x-0 top-0 z-30 px-4 pt-3.5 pb-2 space-y-2.5 pointer-events-auto'
-              : 'relative z-20 px-4 pt-4 pb-2 space-y-3 shrink-0'
+              : 'relative z-20 px-4 pt-4 pb-3 border-b border-white/[0.08] space-y-3 shrink-0'
           }
         >
           {viewMode === 'story' && (
@@ -436,7 +398,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     setSlide(idx);
                     setProgress(0);
                   }}
-                  className={`h-1.5 rounded-full overflow-hidden cursor-pointer ${
+                  className={`h-[3px] overflow-hidden cursor-pointer ${
                     isLightStorySlide ? 'bg-[#0B0F0C]/20' : 'bg-white/25'
                   }`}
                 >
@@ -458,7 +420,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             <div
               role="tablist"
               aria-label="Mode Statistik dan Wrapped"
-              className="inline-flex items-center p-1 rounded-xl bg-[#0B0F0C]/80 backdrop-blur-md border border-white/15"
+              className={`inline-flex items-center p-0.5 rounded-lg border ${
+                isLightStorySlide
+                  ? 'bg-[#0B0F0C]/10 border-[#0B0F0C]/15'
+                  : 'bg-[#0B0F0C]/75 border-white/[0.14]'
+              }`}
             >
               <button
                 type="button"
@@ -468,14 +434,17 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   triggerHaptic(5);
                   setViewMode('story');
                 }}
-                className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'story'
-                    ? 'bg-[#C4F135] text-[#0B0F0C]'
-                    : 'text-white/75 hover:text-white'
+                    ? isLightStorySlide
+                      ? 'bg-[#0B0F0C] text-[#F3F2EC]'
+                      : 'bg-[#C4F135] text-[#0B0F0C]'
+                    : isLightStorySlide
+                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      : 'text-white/70 hover:text-white'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Wrapped</span>
+                Wrapped
               </button>
               <button
                 type="button"
@@ -485,14 +454,15 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   triggerHaptic(5);
                   setViewMode('insights');
                 }}
-                className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'insights'
                     ? 'bg-[#C4F135] text-[#0B0F0C]'
-                    : 'text-white/75 hover:text-white'
+                    : isLightStorySlide
+                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      : 'text-white/70 hover:text-white'
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>Statistik</span>
+                Statistik
               </button>
               <button
                 type="button"
@@ -502,18 +472,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   triggerHaptic(5);
                   setViewMode('weekly');
                 }}
-                className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'weekly'
                     ? 'bg-[#C4F135] text-[#0B0F0C]'
-                    : 'text-white/75 hover:text-white'
+                    : isLightStorySlide
+                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      : 'text-white/70 hover:text-white'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Pekan Ini</span>
+                Pekan Ini
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {viewMode === 'story' && (
                 <>
                   <button
@@ -521,16 +492,16 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     onClick={cycleVisualModel}
                     aria-label={`Ganti gaya Wrapped (saat ini ${activeModelMeta.label})`}
                     title={`Ganti Model Visual (${activeModelMeta.label})`}
-                    className="h-8 px-2.5 rounded-full bg-[#0B0F0C]/80 backdrop-blur-md border border-white/15 text-white/95 text-[10.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#C4F135]/60 transition-colors"
+                    className={`h-8 px-2.5 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${chromeBtnClass}`}
                   >
-                    <Palette className="w-3 h-3 text-[#C4F135]" />
+                    <Palette className="w-3 h-3" />
                     <span className="hidden xs:inline sm:inline">{activeModelMeta.shortLabel}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsMuted((m) => !m)}
                     aria-label={isMuted ? 'Nyalakan suara' : 'Bisukan suara'}
-                    className="w-8 h-8 rounded-full bg-[#0B0F0C]/75 backdrop-blur-md border border-white/15 text-white/90 flex items-center justify-center cursor-pointer"
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${chromeBtnClass}`}
                   >
                     {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                   </button>
@@ -538,7 +509,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
                     aria-label={isPaused ? 'Lanjutkan slide' : 'Jeda slide'}
-                    className="w-8 h-8 rounded-full bg-[#0B0F0C]/75 backdrop-blur-md border border-white/15 text-white/90 flex items-center justify-center cursor-pointer"
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${chromeBtnClass}`}
                   >
                     {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                   </button>
@@ -548,7 +519,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup ReFourX Wrapped"
-                className="w-8 h-8 rounded-full bg-[#0B0F0C]/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center cursor-pointer"
+                className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${chromeBtnClass}`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -679,9 +650,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           <div className="relative z-10 flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4 space-y-5">
               {/* Range Filter */}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-white/55">
-                  On-Device · Real-Time
+              <div className="flex items-center justify-between gap-2 pt-3">
+                <span className="text-xs text-white/55">
+                  Ringkasan lokal
                 </span>
                 <div className="inline-flex items-center gap-1 rounded-xl bg-white/[0.04] border border-white/10 p-0.5">
                   {(

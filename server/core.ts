@@ -7,18 +7,18 @@ import {
   IdempotencyKeyGuard,
   TokenBucketRateLimiter,
   validateBearerJwt,
-} from './limits';
-import { registerCatalogRoutes } from './routes/catalogRoutes';
-import { registerLeoKnowledgeRoutes } from './routes/leoKnowledgeRoutes';
-import { registerLyricsRoutes } from './routes/lyricsRoutes';
-import { registerStorageRoutes } from './routes/storageRoutes';
+} from './limits.js';
+import { registerCatalogRoutes } from './routes/catalogRoutes.js';
+import { registerLeoKnowledgeRoutes } from './routes/leoKnowledgeRoutes.js';
+import { registerLyricsRoutes } from './routes/lyricsRoutes.js';
+import { registerStorageRoutes } from './routes/storageRoutes.js';
 import {
   resolveAllowedCorsOrigin,
   serverQuotaGuard,
   type NormalizedServerTrack,
   type ServerRouteContext,
-} from './routes/shared';
-import { registerStreamRoutes } from './routes/streamRoutes';
+} from './routes/shared.js';
+import { registerStreamRoutes } from './routes/streamRoutes.js';
 
 export { serverQuotaGuard, type NormalizedServerTrack };
 

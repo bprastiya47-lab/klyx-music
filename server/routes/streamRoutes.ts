@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import {
   classifyMediaUrl,
   isSafeAudioUrl,
@@ -10,7 +10,7 @@ import {
   normalizeStreamQuality,
   selectAudioStreamByQuality,
   type StreamQuality,
-} from '../../src/lib/proxySecurity';
+} from '../../src/lib/proxySecurity.js';
 import {
   applyHttpRangeHeaders,
   applyMediaProxySecurityHeaders,
@@ -19,15 +19,15 @@ import {
   MAX_IMAGE_BYTES,
   parseHttpByteRange,
   streamWithBackpressure,
-} from '../mediaPolicy';
+} from '../mediaPolicy.js';
 import {
   buildSignedProxyPath,
   DEFAULT_PROXY_TOKEN_TTL_SEC,
   deriveSessionBinding,
   isProxySigningConfigured,
   verifyProxyToken,
-} from '../proxyToken';
-import { getTrustedClientIp } from '../limits';
+} from '../proxyToken.js';
+import { getTrustedClientIp } from '../limits.js';
 import {
   getCache,
   hedgeParallel,
@@ -38,8 +38,8 @@ import {
   setCache,
   validateSafeUpstreamUrl,
   type ServerRouteContext,
-} from './shared';
-import { searchViaAudius, searchViaJamendo } from './catalogRoutes';
+} from './shared.js';
+import { searchViaAudius, searchViaJamendo } from './catalogRoutes.js';
 
 async function fetchMediaWithSafeRedirects(
   initialUrl: URL,
@@ -471,7 +471,7 @@ export function registerStreamRoutes(app: Express, ctx: ServerRouteContext): voi
     limit: 300,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => getTrustedClientIp(req),
+    keyGenerator: (req) => ipKeyGenerator(getTrustedClientIp(req)),
     message: { error: 'Terlalu banyak permintaan media.' },
   });
 

@@ -9,7 +9,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
-import type { VoiceAudioRouteInfo } from './voiceEngine';
+import { loadLeoNoSleepEnabled, type VoiceAudioRouteInfo } from './voiceEngine';
 import { loadLeoVoiceGender, type LeoVoiceGender } from './leoVoiceProfile';
 
 const SCREEN_OFF_VOICE_KEY = 'refourx_voice_screen_off_v1';
@@ -21,6 +21,7 @@ export interface NativeScreenOffVoiceStatus {
   listening: boolean;
   hasMicPermission: boolean;
   ignoringBatteryOptimizations?: boolean;
+  noSleepEnabled?: boolean;
   audioRoute: 'bluetooth_tws' | 'wired_headset' | 'speaker';
   phase?: string;
 }
@@ -68,17 +69,26 @@ export interface NativeAndroidLyricsResult {
 }
 
 interface TaktPlayerVoicePlugin {
-  startScreenOffVoiceStandby?: (opts: { language?: string; voiceGender?: LeoVoiceGender }) => Promise<{
+  startScreenOffVoiceStandby?: (opts: {
+    language?: string;
+    voiceGender?: LeoVoiceGender;
+    noSleep?: boolean;
+  }) => Promise<{
     started?: boolean;
     permissionRequested?: boolean;
     hasMicPermission?: boolean;
     standbyRunning?: boolean;
     ignoringBatteryOptimizations?: boolean;
+    noSleepEnabled?: boolean;
     audioRoute?: string;
   }>;
   setNativeVoiceGender?: (opts: { voiceGender: LeoVoiceGender }) => Promise<{
     ok?: boolean;
     voiceGender?: string;
+  }>;
+  setNativeVoiceNoSleep?: (opts: { enabled: boolean }) => Promise<{
+    ok?: boolean;
+    noSleepEnabled?: boolean;
   }>;
   stopScreenOffVoiceStandby?: () => Promise<{ stopped?: boolean; standbyRunning?: boolean }>;
   triggerNativeVoiceListening?: (opts: {
@@ -93,10 +103,12 @@ interface TaktPlayerVoicePlugin {
     listening?: boolean;
     hasMicPermission?: boolean;
     ignoringBatteryOptimizations?: boolean;
+    noSleepEnabled?: boolean;
     audioRoute?: string;
   }>;
   isIgnoringBatteryOptimizations?: () => Promise<{ ignoring?: boolean }>;
   requestBatteryOptimizationExemption?: () => Promise<{ requested?: boolean; ignoring?: boolean }>;
+  openAppSettings?: () => Promise<void>;
   speakNativeTts?: (opts: {
     text: string;
     language?: string;
@@ -184,6 +196,8 @@ export async function getNativeScreenOffVoiceStatus(): Promise<NativeScreenOffVo
         typeof res?.ignoringBatteryOptimizations === 'boolean'
           ? res.ignoringBatteryOptimizations
           : undefined,
+      noSleepEnabled:
+        typeof res?.noSleepEnabled === 'boolean' ? res.noSleepEnabled : loadLeoNoSleepEnabled(),
       audioRoute,
     };
   } catch {
@@ -219,6 +233,17 @@ export async function requestAndroidBatteryOptimizationExemption(): Promise<{
   }
 }
 
+export async function openNativeAppSettings(): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.openAppSettings) return false;
+  try {
+    await plugin.openAppSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function startNativeScreenOffVoiceStandby(
   language: 'id-ID' | 'en-US' = 'id-ID'
 ): Promise<{
@@ -236,6 +261,7 @@ export async function startNativeScreenOffVoiceStandby(
     const res = await plugin.startScreenOffVoiceStandby({
       language,
       voiceGender: loadLeoVoiceGender(),
+      noSleep: loadLeoNoSleepEnabled(),
     });
     const started = Boolean(res?.started || res?.standbyRunning);
     if (started) saveScreenOffVoiceEnabled(true);
@@ -306,6 +332,17 @@ export async function setNativeAndroidVoiceGender(gender: LeoVoiceGender): Promi
   if (!plugin?.setNativeVoiceGender) return false;
   try {
     const res = await plugin.setNativeVoiceGender({ voiceGender: gender });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function setNativeAndroidVoiceNoSleep(enabled: boolean): Promise<boolean> {
+  const plugin = getNativeTaktPlayerPlugin();
+  if (!plugin?.setNativeVoiceNoSleep) return false;
+  try {
+    const res = await plugin.setNativeVoiceNoSleep({ enabled: Boolean(enabled) });
     return Boolean(res?.ok);
   } catch {
     return false;

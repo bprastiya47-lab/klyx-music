@@ -1,14 +1,14 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { registerApiRoutes } from './core';
-import { getTrustedClientIp } from './limits';
-import { resolveWithYtdlp } from './ytdlpResolver';
+import { registerApiRoutes } from './core.js';
+import { getTrustedClientIp } from './limits.js';
+import { resolveWithYtdlp } from './ytdlpResolver.js';
 
 export interface DesktopServerOptions {
   host?: string;
@@ -177,7 +177,7 @@ export async function startDesktopServer(
     limit: 300,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => getTrustedClientIp(req),
+    keyGenerator: (req) => ipKeyGenerator(getTrustedClientIp(req)),
   });
   app.use(express.static(staticDir));
   app.get('/{*splat}', spaRateLimit, (_req: Request, res: Response) => {

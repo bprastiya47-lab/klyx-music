@@ -1,14 +1,14 @@
 import type { Express } from 'express';
-import type { ServerRouteContext } from './shared';
-import { registerArtistRoutes } from './catalog/artistHandler';
-import { registerRadioPodcastAndImportRoutes } from './catalog/radioPodcastHandler';
+import type { ServerRouteContext } from './shared.js';
+import { registerArtistRoutes } from './catalog/artistHandler.js';
+import { registerRadioPodcastAndImportRoutes } from './catalog/radioPodcastHandler.js';
 import {
   dedupeServerTracks,
   registerCatalogSearchRoutes,
   searchCatalogCombined,
   searchViaAudius,
   searchViaJamendo,
-} from './catalog/searchHandler';
+} from './catalog/searchHandler.js';
 
 export {
   dedupeServerTracks,

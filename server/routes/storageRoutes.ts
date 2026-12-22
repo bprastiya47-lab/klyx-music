@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from 'express';
-import { getTrustedClientIp, validateBearerJwt } from '../limits';
+import { getTrustedClientIp, validateBearerJwt } from '../limits.js';
 import {
   createR2PresignedReadUrl,
   createR2PresignedUploadUrl,
@@ -7,8 +7,8 @@ import {
   R2_SCOPE_POLICIES,
   sanitizeR2ObjectKey,
   type R2AssetScope,
-} from '../services/r2Storage';
-import type { ServerRouteContext } from './shared';
+} from '../services/r2Storage.js';
+import type { ServerRouteContext } from './shared.js';
 
 /**
  * Optional Cloudflare R2 presigned upload/read routes.

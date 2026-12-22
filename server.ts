@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registerApiRoutes } from './server/core';
+import { registerApiRoutes } from './server/core.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,9 +59,9 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     // Lazy-import production static rate limiter only when serving dist/
-    const [{ rateLimit }, { getTrustedClientIp }] = await Promise.all([
+    const [{ rateLimit, ipKeyGenerator }, { getTrustedClientIp }] = await Promise.all([
       import('express-rate-limit'),
-      import('./server/limits'),
+      import('./server/limits.js'),
     ]);
     const distPath = path.resolve(__dirname, 'dist');
     const indexFile = path.join(distPath, 'index.html');
@@ -71,7 +71,7 @@ async function createServer() {
       limit: 300,
       standardHeaders: true,
       legacyHeaders: false,
-      keyGenerator: (req) => getTrustedClientIp(req),
+      keyGenerator: (req) => ipKeyGenerator(getTrustedClientIp(req)),
     });
     app.use(express.static(distPath, { maxAge: '7d', index: false }));
     app.get('/{*splat}', spaRateLimit, (_req: Request, res: Response) => {

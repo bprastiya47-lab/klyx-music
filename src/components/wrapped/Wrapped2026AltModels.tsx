@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Disc3, Download, Music2, Play, Radio, Share2, Sparkles } from 'lucide-react';
+import { Disc3, Download, Play, Share2 } from 'lucide-react';
 import {
   WRAPPED_VISUAL_MODELS,
   type WrappedStats2026,
@@ -27,13 +27,13 @@ export interface WrappedAltModelProps {
   barcodeBars: number[];
 }
 
-const EQ_BARS = [0.42, 0.78, 0.56, 0.94, 0.65, 1.0, 0.72, 0.48, 0.86, 0.6, 0.9, 0.52];
+const EASE_EDITORIAL = [0.16, 1, 0.3, 1] as const;
 
 /**
- * Renders 3 distinct alternative Wrapped 2026 visual architectures:
- *  - `cyber-vinyl`    : Neon Club · Concentric Laser Rings · Hologram Turntable · VIP Pass
- *  - `editorial-zine` : Analog Swiss Magazine · Newsprint · Polaroid · Thermal Receipt
- *  - `aurora-aura`    : Adaptive Sonic Aura 3D · Glassmorphic Collector Cards
+ * 3 curated non-slop alternative Wrapped 2026 visual architectures:
+ *  - `cyber-vinyl`    : Hi-Fi Analog Mastering Studio (Matte Graphite × Tungsten Amber × VU scale)
+ *  - `editorial-zine` : Archival Broadsheet Magazine (Warm Newsprint × Charcoal Ink × Vermilion)
+ *  - `aurora-aura`    : Gallery Darkroom Monolith (Charcoal Canvas × Restrained Tonal Wash)
  */
 export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
   slide,
@@ -57,231 +57,171 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
   const hoursTotal = Math.max(1, Math.round(stats.totalMinutes / 60));
   const heroImg = topTrack?.coverUrl || topArtist?.avatarUrl || null;
   const isZine = modelId === 'editorial-zine';
-  const isCyber = modelId === 'cyber-vinyl';
+  const isStudio = modelId === 'cyber-vinyl';
 
-  const auraBackdropStyle: React.CSSProperties =
+  const ruleBorderClass = palette.isLight ? 'border-[#141413]/20' : 'border-white/[0.14]';
+  const subtleTextClass = palette.isLight ? 'text-[#141413]/65' : 'text-white/60';
+  const accentInk = isZine ? '#F4EFE4' : '#0B0F0C';
+
+  // Restrained surface backdrop (zero glowing neon halos or floating blurry blobs)
+  const surfaceStyle: React.CSSProperties =
     modelId === 'aurora-aura'
       ? {
           backgroundColor: palette.bg,
-          backgroundImage: `radial-gradient(circle at 20% 22%, ${palette.accent}40 0%, transparent 55%), radial-gradient(circle at 82% 78%, ${palette.secondary}35 0%, transparent 58%)`,
+          backgroundImage: `linear-gradient(160deg, ${palette.accent}1A 0%, transparent 48%, ${palette.secondary}12 100%)`,
+          color: palette.fg,
         }
-      : isCyber
-        ? {
-            backgroundColor: palette.bg,
-            backgroundImage: `radial-gradient(circle at 50% 34%, ${palette.accent}26 0%, transparent 60%)`,
-          }
-        : { backgroundColor: palette.bg };
+      : {
+          backgroundColor: palette.bg,
+          color: palette.fg,
+        };
 
-  const badgeWords = stats.sonicPersona.badge.trim().split(/\s+/);
-  const pLine1 = (badgeWords[0] || 'PENJELAJAH').toUpperCase();
-  const pLine2 = (badgeWords.slice(1).join(' ') || 'LARUT').toUpperCase();
+  const editionLabel = isZine
+    ? 'Edisi Majalah · 2026'
+    : isStudio
+      ? 'Studio Mastering · 45 RPM'
+      : 'Galeri Darkroom · 2026';
 
   // =========================================================================
-  // SLIDE 1 — TITLE INTRO (3 DISTINCT ARCHITECTURES)
+  // SLIDE 1 — EDITORIAL COVER
   // =========================================================================
   if (slide === 0) {
     return (
       <div
-        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-5 pt-[88px] pb-6 select-none"
-        style={{ ...auraBackdropStyle, color: palette.fg }}
+        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none"
+        style={surfaceStyle}
       >
-        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-65" aria-hidden="true" />
+        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
 
-        {isZine ? (
-          <>
-            {/* Editorial Zine Masthead */}
-            <div className="relative z-10 border-y-2 border-[#111312] py-2 flex items-center justify-between font-mono text-[10px] font-extrabold uppercase tracking-[0.18em]">
-              <span>VOL. 2026 · EDISI ANALOG</span>
-              <span className="px-2 py-0.5 bg-[#E63946] text-[#F4EFE4]">
-                {stats.isSampleFallback ? 'PREVIEW' : 'LIVE SYNC'}
-              </span>
-            </div>
+        <div className={`relative z-10 flex items-center justify-between border-b pb-2.5 text-[11px] ${ruleBorderClass}`}>
+          <span className="font-mono">{editionLabel}</span>
+          <span className="font-mono tabular-nums font-semibold">01 / 05</span>
+        </div>
 
-            <div className="relative z-10 my-auto space-y-4">
-              <motion.div
-                initial={{ y: 24, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 250, damping: 20 }}
-                className="space-y-1"
+        <div className="relative z-10 my-auto space-y-6">
+          <motion.div
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
+            className="space-y-2"
+          >
+            <p className="text-xs font-medium" style={{ color: palette.accent }}>
+              Arsip Dengar Pribadi
+            </p>
+            <h2 className="font-display text-[48px] sm:text-[56px] font-black leading-[0.88] tracking-[-0.045em]">
+              ReFourX
+              <br />
+              Wrapped
+            </h2>
+          </motion.div>
+
+          <div className={`border-t pt-5 flex items-end justify-between gap-4 ${ruleBorderClass}`}>
+            <div className="space-y-1">
+              <p
+                className="font-display text-[68px] font-black leading-[0.84] tracking-[-0.05em] tabular-nums"
+                style={{ color: palette.accent }}
               >
-                <p className="font-mono text-xs font-bold uppercase tracking-[0.22em] text-[#E63946]">
-                  ARSIP SUARA PRIBADI
-                </p>
-                <h2 className="font-display text-[56px] font-black leading-[0.86] tracking-[-0.05em] uppercase text-[#111312]">
-                  REFOURX
-                  <br />
-                  WRAPPED
-                </h2>
-              </motion.div>
-
-              <div className="flex items-center justify-between gap-4 border-t-2 border-[#111312] pt-4">
-                <motion.div
-                  initial={{ scale: 0.7, rotate: -10 }}
-                  animate={{ scale: 1, rotate: -3 }}
-                  transition={{ type: 'spring', stiffness: 240, damping: 16 }}
-                  className="p-3 rounded-2xl bg-[#111312] border-2 border-[#E63946] shadow-[5px_5px_0px_#E63946]"
-                >
-                  <ReFourXMark size={64} withTile={false} />
-                </motion.div>
-                <div className="text-right space-y-0.5">
-                  <p className="font-display text-5xl font-black tracking-tighter text-[#E63946] tabular-nums leading-none">
-                    2026
-                  </p>
-                  <p className="font-mono text-[10.5px] font-bold uppercase text-[#111312]/75">
-                    {stats.totalPlays} PUTARAN · {stats.totalMinutes} MNT
-                  </p>
-                </div>
-              </div>
+                2026
+              </p>
+              <p className={`font-mono text-[11px] tabular-nums ${subtleTextClass}`}>
+                {stats.totalPlays.toLocaleString('id-ID')} putaran · {stats.totalMinutes.toLocaleString('id-ID')} menit
+              </p>
             </div>
-
-            <div className="relative z-10 border-t-2 border-[#111312] pt-2.5 flex items-center justify-between font-mono text-[11px] font-bold">
-              <span className="truncate">{(listenerName || 'Pendengar').toUpperCase()}</span>
-              <span className="text-[#E63946] shrink-0">ISSUE 01 / 05 →</span>
-            </div>
-          </>
-        ) : (
-          <>
-            {/* Cyber-Vinyl / Sonic Aura 3D Concentric Rings */}
-            <svg
-              viewBox="0 0 360 360"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] opacity-40"
+            <div
+              className="w-14 h-14 border flex items-center justify-center shrink-0"
+              style={{
+                borderColor: palette.isLight ? '#141413' : 'rgba(255,255,255,0.2)',
+                backgroundColor: palette.isLight ? '#141413' : '#0B0F0C',
+              }}
             >
-              <circle cx="180" cy="180" r="158" fill="none" stroke={palette.accent} strokeWidth="1" strokeDasharray="6 8" />
-              <circle cx="180" cy="180" r="120" fill="none" stroke={palette.secondary} strokeWidth="1.5" />
-              <circle cx="180" cy="180" r="82" fill="none" stroke={palette.accent} strokeWidth="1" opacity="0.6" />
-            </svg>
-
-            <div className="relative z-10 flex items-center justify-between">
-              <span
-                className="px-3 py-1 rounded-full font-mono text-[10px] font-bold uppercase tracking-[0.18em] border"
-                style={{
-                  borderColor: `${palette.accent}66`,
-                  backgroundColor: `${palette.accent}1A`,
-                  color: palette.accent,
-                }}
-              >
-                {isCyber ? 'NEON VINYL CLUB · 2026' : 'SONIC AURA 3D · 2026'}
-              </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider opacity-70">
-                {stats.isSampleFallback ? 'PREVIEW' : 'LIVE DATA'}
-              </span>
+              <ReFourXMark size={32} withTile={false} />
             </div>
+          </div>
+        </div>
 
-            <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-5">
-              <motion.div
-                initial={{ scale: 0.4, rotate: -18, opacity: 0 }}
-                animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 220, damping: 16 }}
-                className="relative w-32 h-32 rounded-[32px] flex items-center justify-center backdrop-blur-xl border shadow-2xl"
-                style={{
-                  background: `linear-gradient(135deg, ${palette.accent}30, rgba(11,15,12,0.85), ${palette.secondary}28)`,
-                  borderColor: `${palette.accent}75`,
-                  boxShadow: `0 0 48px ${palette.accent}35`,
-                }}
-              >
-                <ReFourXMark size={78} withTile={false} />
-              </motion.div>
-
-              <div className="space-y-1">
-                <p className="font-mono text-[11px] uppercase tracking-[0.26em] opacity-75">
-                  REFOURX WRAPPED
-                </p>
-                <h2 className="font-display text-[52px] font-black leading-[0.88] tracking-[-0.04em]">
-                  <span style={{ color: palette.accent }}>2026</span>
-                </h2>
-                <p className="text-xs opacity-80 pt-1">
-                  {stats.totalPlays} lagu diputar · {stats.moodProfile.title}
-                </p>
-              </div>
-            </div>
-
-            <div className="relative z-10 rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/10 px-4 py-2.5 flex items-center justify-between font-mono text-[11px]">
-              <span className="truncate font-semibold">{listenerName || 'Pendengar'}</span>
-              <span style={{ color: palette.accent }} className="font-bold shrink-0">
-                01 / 05 →
-              </span>
-            </div>
-          </>
-        )}
+        <div className={`relative z-10 border-t pt-3 flex items-center justify-between gap-3 text-xs ${ruleBorderClass}`}>
+          <span className="font-semibold truncate">{listenerName || 'Pendengar'}</span>
+          <span className={`font-mono text-[11px] truncate ${subtleTextClass}`}>
+            {stats.moodProfile.title}
+          </span>
+        </div>
       </div>
     );
   }
 
   // =========================================================================
-  // SLIDE 2 — LISTENING TIME & SPECTRUM / LEDGER / RADIAL RING
+  // SLIDE 2 — TOTAL LISTENING LEDGER
   // =========================================================================
   if (slide === 1) {
+    const scaleMarks = Array.from({ length: 20 }, (_, i) => i);
+    const activeMarks = Math.max(3, Math.min(20, Math.round((stats.streakDays / 50) * 20)));
+
     return (
       <div
-        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-5 pt-[88px] pb-6 select-none"
-        style={{ ...auraBackdropStyle, color: palette.fg }}
+        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none"
+        style={surfaceStyle}
       >
-        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
-        <div className="relative z-10 flex items-center justify-between">
-          <span
-            className="px-3 py-1 rounded-full font-mono text-[10px] font-bold uppercase tracking-widest border"
-            style={{
-              borderColor: `${palette.accent}60`,
-              backgroundColor: `${palette.accent}1C`,
-              color: palette.accent,
-            }}
-          >
-            TOTAL WAKTU DENGAR
-          </span>
-          <span className="font-mono text-xs font-bold tabular-nums opacity-80">
-            {stats.totalPlays} PUTARAN
-          </span>
+        <div className={`relative z-10 flex items-center justify-between border-b pb-2.5 text-[11px] ${ruleBorderClass}`}>
+          <span className={subtleTextClass}>Total Waktu Dengar</span>
+          <span className="font-mono tabular-nums font-semibold">02 / 05</span>
         </div>
 
-        <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-5">
-          {isCyber && (
-            <div className="flex items-end justify-center gap-1.5 h-16 w-full px-4" aria-hidden="true">
-              {EQ_BARS.map((h, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ scaleY: 0.15 }}
-                  animate={{ scaleY: h }}
-                  transition={{ delay: i * 0.04, type: 'spring', stiffness: 220, damping: 16 }}
-                  className="flex-1 h-full rounded-t-md origin-bottom"
+        <div className="relative z-10 my-auto space-y-6">
+          <motion.div
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
+            className="space-y-2"
+          >
+            <p className="font-display text-[72px] sm:text-[84px] font-black leading-[0.86] tracking-[-0.06em] tabular-nums">
+              {animatedMinutes.toLocaleString('id-ID')}
+            </p>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-display text-xl font-bold">menit sepanjang 2026</p>
+              <span className="font-mono text-xs tabular-nums" style={{ color: palette.accent }}>
+                {hoursTotal.toLocaleString('id-ID')} jam
+              </span>
+            </div>
+          </motion.div>
+
+          {/* Precision Studio VU Scale / Editorial Rule */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-[repeat(20,minmax(0,1fr))] gap-1 h-4 items-end" aria-hidden="true">
+              {scaleMarks.map((m) => (
+                <span
+                  key={m}
+                  className="block w-full transition-colors"
                   style={{
-                    background: `linear-gradient(to top, ${palette.accent}, ${palette.secondary})`,
+                    height: m % 5 === 0 ? '16px' : '9px',
+                    backgroundColor:
+                      m < activeMarks
+                        ? palette.accent
+                        : palette.isLight
+                          ? 'rgba(20,20,19,0.16)'
+                          : 'rgba(255,255,255,0.14)',
                   }}
                 />
               ))}
             </div>
-          )}
-
-          <div
-            className={`w-full rounded-3xl p-6 space-y-2 ${
-              isZine
-                ? 'border-y-2 border-dashed border-white/25 bg-white/[0.03]'
-                : 'bg-white/[0.05] backdrop-blur-xl border border-white/12'
-            }`}
-          >
-            <p className="font-display text-[68px] sm:text-[78px] font-black leading-[0.88] tracking-[-0.05em] tabular-nums">
-              {animatedMinutes.toLocaleString('id-ID')}
-            </p>
-            <p
-              className="font-mono text-xs font-extrabold uppercase tracking-[0.22em]"
-              style={{ color: palette.accent }}
-            >
-              MENIT · {hoursTotal} JAM · {stats.percentile.toUpperCase()}
-            </p>
+            <div className={`flex items-center justify-between text-xs ${subtleTextClass}`}>
+              <span>{stats.percentile}</span>
+              <span className="font-mono tabular-nums">{stats.totalPlays.toLocaleString('id-ID')} putaran</span>
+            </div>
           </div>
         </div>
 
-        <div className="relative z-10 grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
-            <p className="font-mono text-[9.5px] uppercase tracking-wider opacity-65">STREAK AKTIF</p>
-            <p className="font-display text-xl font-black tabular-nums mt-0.5" style={{ color: palette.accent }}>
-              {stats.streakDays} Hari
+        <div className={`relative z-10 grid grid-cols-2 border-t pt-3.5 ${ruleBorderClass}`}>
+          <div className="pr-3">
+            <p className={`text-[11px] ${subtleTextClass}`}>Streak aktif</p>
+            <p className="font-display text-2xl font-bold tabular-nums mt-0.5" style={{ color: palette.accent }}>
+              {stats.streakDays} hari
             </p>
           </div>
-          <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
-            <p className="font-mono text-[9.5px] uppercase tracking-wider opacity-65">JAM PUNCAK</p>
-            <p className="font-display text-sm font-black truncate mt-1">{stats.peakHour}</p>
+          <div className={`pl-3.5 border-l ${ruleBorderClass}`}>
+            <p className={`text-[11px] ${subtleTextClass}`}>Jam puncak</p>
+            <p className="font-display text-base font-bold truncate mt-1.5">{stats.peakHour}</p>
           </div>
         </div>
       </div>
@@ -289,80 +229,66 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
   }
 
   // =========================================================================
-  // SLIDE 3 — TOP TRACK & TOP ARTISTS (TURNTABLE / POLAROID / GLASS VINYL)
+  // SLIDE 3 — TOP TRACK & TOP ARTISTS PRESSING
   // =========================================================================
   if (slide === 2) {
-    const lightCard = isZine;
     return (
       <div
-        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-5 pt-[86px] pb-5 select-none"
-        style={{ ...auraBackdropStyle, color: palette.fg }}
+        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-6 pt-[90px] pb-5 select-none"
+        style={surfaceStyle}
       >
-        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-55" aria-hidden="true" />
+        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
-        <div className="relative z-10 flex flex-col items-center gap-3">
-          {/* Vinyl / Polaroid Showcase */}
-          <div className="relative flex items-center justify-center">
-            <motion.div
-              initial={{ scale: 0.75, rotate: -12, opacity: 0 }}
-              animate={{ scale: 1, rotate: isZine ? -2 : 0, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 230, damping: 18 }}
+        <div className={`relative z-10 flex items-center justify-between border-b pb-2 text-[11px] ${ruleBorderClass}`}>
+          <span className={subtleTextClass}>Lagu &amp; Artis Teratas</span>
+          <span className="font-mono tabular-nums">03 / 05</span>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-4 py-2">
+          {/* Square Contact-Sheet Sleeve or Matte Turntable Disc */}
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.4, ease: EASE_EDITORIAL }}
+            className={
+              isStudio
+                ? 'w-[126px] h-[126px] rounded-full p-1.5 border border-white/15 shrink-0 flex items-center justify-center bg-[#090B0A]'
+                : 'w-[126px] h-[126px] shrink-0 overflow-hidden border bg-[#121713] flex items-center justify-center'
+            }
+            style={
+              isStudio
+                ? undefined
+                : { borderColor: palette.isLight ? 'rgba(20,20,19,0.22)' : 'rgba(255,255,255,0.16)' }
+            }
+          >
+            <div
               className={
-                isZine
-                  ? 'w-44 h-48 bg-[#FFFFFF] p-2.5 pb-7 shadow-2xl border border-[#111312]/15'
-                  : 'relative w-44 h-44 rounded-full p-2 border-2 shadow-2xl flex items-center justify-center'
-              }
-              style={
-                isZine
-                  ? undefined
-                  : {
-                      borderColor: `${palette.accent}88`,
-                      background: `radial-gradient(circle, #181C20 0%, #090B0E 70%)`,
-                      boxShadow: `0 0 42px ${palette.accent}30`,
-                    }
+                isStudio
+                  ? 'rfx-vinyl-spin w-full h-full rounded-full overflow-hidden border-2 border-[#0B0F0C] flex items-center justify-center'
+                  : 'w-full h-full overflow-hidden flex items-center justify-center'
               }
             >
-              <div
-                className={
-                  isZine
-                    ? 'w-full h-full bg-[#121713] overflow-hidden flex items-center justify-center'
-                    : 'rfx-vinyl-spin w-full h-full rounded-full overflow-hidden border-4 border-[#0B0F0C] flex items-center justify-center'
-                }
-              >
-                {heroImg ? (
-                  <img
-                    src={heroImg}
-                    alt={topTrack?.title || 'Top Track'}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <Disc3 className="w-12 h-12" style={{ color: palette.accent }} />
-                )}
-              </div>
-              {isZine && (
-                <p className="mt-1.5 text-center font-mono text-[9px] font-bold uppercase text-[#111312] truncate">
-                  #01 · {topArtist?.name || 'REFOURX'}
-                </p>
+              {heroImg ? (
+                <img
+                  src={heroImg}
+                  alt={topTrack?.title || 'Lagu Teratas'}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Disc3 className="w-10 h-10" style={{ color: palette.accent }} />
               )}
-            </motion.div>
+            </div>
+          </motion.div>
 
-            <span
-              className="absolute -bottom-2 -right-3 px-3 py-1 rounded-full font-mono text-[10px] font-black shadow-lg"
-              style={{
-                backgroundColor: palette.accent,
-                color: isZine ? '#F4EFE4' : '#0B0F0C',
-              }}
-            >
-              #01 · {topTrack?.plays ?? 1}×
-            </span>
-          </div>
-
-          <div className="text-center space-y-0.5 max-w-full px-2">
-            <h2 className="font-display text-2xl font-black tracking-tight leading-tight line-clamp-1">
-              {topTrack?.title || 'Belum Ada Lagu'}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="font-mono text-[11px] tabular-nums font-semibold" style={{ color: palette.accent }}>
+              01 · {topTrack?.plays ?? 1}× putar
+            </p>
+            <h2 className="font-display text-xl font-bold leading-snug line-clamp-2">
+              {topTrack?.title || 'Belum ada lagu'}
             </h2>
-            <p className="text-xs opacity-70 truncate">{topTrack?.artist || '—'}</p>
+            <p className={`text-xs truncate ${subtleTextClass}`}>{topTrack?.artist || '—'}</p>
             {onPlayTopTrack && (
               <button
                 type="button"
@@ -371,260 +297,270 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
                   triggerHaptic(6);
                   onPlayTopTrack();
                 }}
-                className="mt-1.5 h-7 px-3.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                style={{
-                  backgroundColor: palette.accent,
-                  color: isZine ? '#F4EFE4' : '#0B0F0C',
-                }}
+                className="mt-1 h-8 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                style={{ backgroundColor: palette.accent, color: accentInk }}
               >
                 <Play className="w-3 h-3 fill-current" />
-                <span>Putar #01</span>
+                <span>Putar</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Interactive Top 5 Chart */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={`relative z-20 rounded-2xl p-3 space-y-2 border ${
-            lightCard
-              ? 'bg-[#FFFFFF]/85 border-[#111312]/15 text-[#111312]'
-              : 'bg-black/45 backdrop-blur-md border-white/12 text-[#F4F7F4]'
-          }`}
-        >
+        {/* Clean Hairline Top 5 List */}
+        <div onClick={(e) => e.stopPropagation()} className={`relative z-20 border-t pt-3 space-y-2.5 ${ruleBorderClass}`}>
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-full p-0.5 border border-current/15">
+            <div
+              className="inline-flex items-center gap-1 p-0.5 rounded-lg"
+              style={{ backgroundColor: palette.isLight ? 'rgba(20,20,19,0.08)' : 'rgba(255,255,255,0.07)' }}
+            >
               <button
                 type="button"
                 onClick={() => onSetSlide3Tab('tracks')}
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer"
-                style={
-                  slide3Tab === 'tracks'
-                    ? { backgroundColor: palette.accent, color: isZine ? '#F4EFE4' : '#0B0F0C' }
-                    : undefined
-                }
+                className="px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors"
+                style={slide3Tab === 'tracks' ? { backgroundColor: palette.accent, color: accentInk } : undefined}
               >
                 Top 5 Lagu
               </button>
               <button
                 type="button"
                 onClick={() => onSetSlide3Tab('artists')}
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer"
-                style={
-                  slide3Tab === 'artists'
-                    ? { backgroundColor: palette.accent, color: isZine ? '#F4EFE4' : '#0B0F0C' }
-                    : undefined
-                }
+                className="px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors"
+                style={slide3Tab === 'artists' ? { backgroundColor: palette.accent, color: accentInk } : undefined}
               >
                 Top 5 Artis
               </button>
             </div>
-            <span className="font-mono text-[9.5px] opacity-60">SYNC NYATA</span>
+            <span className={`font-mono text-[10.5px] ${subtleTextClass}`}>Rekap 2026</span>
           </div>
 
-          <div className="space-y-1">
+          <ol className={`divide-y ${palette.isLight ? 'divide-[#141413]/12' : 'divide-white/[0.08]'}`}>
             {slide3Tab === 'tracks'
               ? stats.topTracks.slice(0, 5).map((tr, i) => (
-                  <div key={`${tr.title}-${i}`} className="flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[10px] font-bold w-4 shrink-0" style={{ color: palette.accent }}>
+                  <li key={`${tr.title}-${i}`} className="py-1.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="font-mono text-[11px] tabular-nums w-5 shrink-0 font-semibold"
+                        style={{ color: i === 0 ? palette.accent : undefined, opacity: i === 0 ? 1 : 0.45 }}
+                      >
                         0{i + 1}
                       </span>
-                      <span className="font-semibold truncate">{tr.title}</span>
+                      <span className="font-medium truncate">{tr.title}</span>
                     </div>
-                    <span className="font-mono text-[10px] opacity-65 tabular-nums shrink-0">{tr.plays}×</span>
-                  </div>
+                    <span className={`font-mono text-[11px] tabular-nums shrink-0 ${subtleTextClass}`}>
+                      {tr.plays}×
+                    </span>
+                  </li>
                 ))
               : stats.topArtists.slice(0, 5).map((ar, i) => (
-                  <div key={`${ar.name}-${i}`} className="flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[10px] font-bold w-4 shrink-0" style={{ color: palette.accent }}>
+                  <li key={`${ar.name}-${i}`} className="py-2 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="font-mono text-[11px] tabular-nums w-5 shrink-0 font-semibold"
+                        style={{ color: i === 0 ? palette.accent : undefined, opacity: i === 0 ? 1 : 0.45 }}
+                      >
                         0{i + 1}
                       </span>
-                      <span className="font-semibold truncate">{ar.name}</span>
+                      <span className="font-medium truncate">{ar.name}</span>
                     </div>
-                    <span className="font-mono text-[10px] opacity-65 tabular-nums shrink-0">{ar.plays}×</span>
-                  </div>
+                    <span className={`font-mono text-[11px] tabular-nums shrink-0 ${subtleTextClass}`}>
+                      {ar.plays}×
+                    </span>
+                  </li>
                 ))}
-          </div>
+          </ol>
         </div>
       </div>
     );
   }
 
   // =========================================================================
-  // SLIDE 4 — MOOD RADAR & GENRE DNA MATRIX
+  // SLIDE 4 — MOOD & GENRE PROPORTION TABLE
   // =========================================================================
   if (slide === 3) {
     const moodItems = [
-      { label: 'FOKUS', pct: stats.moodProfile.scores.fokus },
-      { label: 'SANTAI', pct: stats.moodProfile.scores.santai },
-      { label: 'GALAU', pct: stats.moodProfile.scores.galau },
-      { label: 'ENERGI', pct: stats.moodProfile.scores.energi },
+      { label: 'Fokus', pct: stats.moodProfile.scores.fokus },
+      { label: 'Santai', pct: stats.moodProfile.scores.santai },
+      { label: 'Galau', pct: stats.moodProfile.scores.galau },
+      { label: 'Energi', pct: stats.moodProfile.scores.energi },
     ];
+    const maxPct = Math.max(...moodItems.map((m) => m.pct), 1);
+
     return (
       <div
-        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-5 pt-[86px] pb-5 select-none"
-        style={{ ...auraBackdropStyle, color: palette.fg }}
+        className="relative w-full h-full overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none"
+        style={surfaceStyle}
       >
-        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-55" aria-hidden="true" />
+        <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
-        <div className="relative z-10 text-center space-y-1">
-          <p className="font-mono text-[10px] uppercase tracking-[0.24em] opacity-75">
-            DNA SUASANA &amp; GENRE
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight">
+        <div className={`relative z-10 flex items-center justify-between border-b pb-2.5 text-[11px] ${ruleBorderClass}`}>
+          <span className={subtleTextClass}>Profil Suasana &amp; Genre</span>
+          <span className="font-mono tabular-nums font-semibold">04 / 05</span>
+        </div>
+
+        <div className="relative z-10 space-y-1.5 pt-2">
+          <h2 className="font-display text-[32px] sm:text-[38px] font-black leading-[0.95] tracking-[-0.03em]">
             {stats.moodProfile.title}
           </h2>
-        </div>
-
-        <div className="relative z-10 my-auto grid grid-cols-2 gap-2.5">
-          {moodItems.map((m, idx) => (
-            <motion.div
-              key={m.label}
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: idx * 0.08, type: 'spring', stiffness: 250, damping: 18 }}
-              className="rounded-2xl p-4 border backdrop-blur-md space-y-2"
-              style={{
-                backgroundColor: isZine ? 'rgba(17,19,18,0.88)' : 'rgba(255,255,255,0.07)',
-                borderColor: idx === 0 ? palette.accent : 'rgba(255,255,255,0.14)',
-              }}
-            >
-              <div className="flex items-center justify-between font-mono text-[10px] font-bold">
-                <span className="opacity-75">{m.label}</span>
-                <span style={{ color: isZine ? '#F4EFE4' : palette.accent }}>{m.pct}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full"
-                  style={{
-                    width: `${m.pct}%`,
-                    backgroundColor: isZine ? '#E63946' : palette.accent,
-                  }}
-                />
-              </div>
-            </motion.div>
-          ))}
-        </div>
-
-        <div className="relative z-10 rounded-2xl bg-black/50 backdrop-blur-md border border-white/12 p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-bold uppercase" style={{ color: isZine ? '#F4EFE4' : palette.accent }}>
-              <Radio className="w-3 h-3 inline mr-1" />
-              {stats.topGenre}
-            </span>
-          </div>
-          <p className="text-[11px] opacity-80 leading-snug line-clamp-2">
+          <p className={`text-xs leading-relaxed line-clamp-2 ${subtleTextClass}`}>
             {stats.moodProfile.description}
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {stats.genreDistribution.slice(0, 4).map((g) => (
-              <span
-                key={g.name}
-                className="px-2 py-0.5 rounded-md bg-white/[0.08] font-mono text-[10px] tabular-nums"
-              >
-                {g.name} <strong>{g.percent}%</strong>
-              </span>
-            ))}
-          </div>
+        </div>
+
+        <div className="relative z-10 my-auto space-y-4 py-2">
+          {moodItems.map((m, idx) => {
+            const isTop = m.pct === maxPct;
+            return (
+              <div key={m.label} className="space-y-1.5">
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className={isTop ? 'font-bold' : subtleTextClass}>{m.label}</span>
+                  <span className="font-mono font-bold tabular-nums">{m.pct}%</span>
+                </div>
+                <div
+                  className="h-2.5 w-full overflow-hidden"
+                  style={{ backgroundColor: isZine ? 'rgba(20,20,19,0.22)' : 'rgba(255,255,255,0.12)' }}
+                >
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE_EDITORIAL }}
+                    className="h-full origin-left"
+                    style={{
+                      width: `${Math.max(4, m.pct)}%`,
+                      backgroundColor: isTop
+                        ? isZine
+                          ? '#F4EFE4'
+                          : palette.accent
+                        : isZine
+                          ? '#141413'
+                          : 'rgba(255,255,255,0.45)',
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className={`relative z-10 border-t pt-3 space-y-1.5 ${ruleBorderClass}`}>
+          <p className={`text-[11px] font-semibold ${subtleTextClass}`}>
+            Genre dominan · {stats.topGenre}
+          </p>
+          <p className="font-mono text-[11px] tabular-nums leading-relaxed">
+            {stats.genreDistribution
+              .slice(0, 4)
+              .map((g) => `${g.name} ${g.percent}%`)
+              .join('  ·  ')}
+          </p>
         </div>
       </div>
     );
   }
 
   // =========================================================================
-  // SLIDE 5 — VIP BACKSTAGE PASS / THERMAL RECEIPT / HOLOGRAPHIC COLLECTOR
+  // SLIDE 5 — ARCHIVAL COLLECTOR SHEET & EXPORT
   // =========================================================================
   return (
     <div
-      className="relative w-full h-full overflow-hidden flex flex-col justify-between px-5 pt-[86px] pb-5 select-none"
-      style={{ ...auraBackdropStyle, color: palette.fg }}
+      className="relative w-full h-full overflow-hidden flex flex-col justify-between px-6 pt-[90px] pb-5 select-none"
+      style={surfaceStyle}
     >
-      <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+      <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
-      <div className="relative z-10 text-center space-y-0.5">
-        <p className="font-mono text-[10px] uppercase tracking-[0.22em] opacity-70">
-          PERSONA MUSIK 2026
-        </p>
-        <h2 className="font-display text-3xl sm:text-4xl font-black uppercase leading-[0.9] tracking-tight">
-          {pLine1}{' '}
-          <span style={{ color: palette.accent }}>{pLine2}</span>
-        </h2>
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] opacity-75 pt-0.5">
-          {stats.sonicPersona.title}
-        </p>
+      <div className={`relative z-10 flex items-center justify-between border-b pb-2 text-[11px] ${ruleBorderClass}`}>
+        <span className={subtleTextClass}>Persona Pendengar</span>
+        <span className="font-mono tabular-nums" style={{ color: palette.accent }}>
+          05 / 05
+        </span>
       </div>
 
-      {/* Model-Specific Collector Artifact */}
       <motion.div
-        initial={{ y: 20, opacity: 0 }}
+        initial={{ y: 12, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 230, damping: 18 }}
-        className={`relative z-10 my-auto rounded-2xl p-4 space-y-3 border shadow-2xl ${
-          isZine
-            ? 'bg-[#F4EFE4] text-[#111312] border-t-4 border-dashed border-[#111312] font-mono'
-            : 'bg-black/50 backdrop-blur-xl text-[#F4F7F4]'
-        }`}
-        style={isZine ? undefined : { borderColor: `${palette.accent}60` }}
+        transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
+        className="relative z-10 space-y-1 pt-2"
       >
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/15">
+        <h2
+          className="font-display text-[32px] sm:text-[38px] font-black leading-[0.94] tracking-[-0.03em]"
+          style={{ color: palette.accent }}
+        >
+          {stats.sonicPersona.badge}
+        </h2>
+        <p className={`text-xs ${subtleTextClass}`}>
+          {stats.sonicPersona.title} · {stats.percentile}
+        </p>
+      </motion.div>
+
+      {/* Editorial Specification Sheet / Archival Receipt */}
+      <motion.div
+        initial={{ y: 14, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.45, delay: 0.1, ease: EASE_EDITORIAL }}
+        className={`relative z-10 my-auto p-4 space-y-3 border ${
+          isZine
+            ? 'bg-[#F4EFE4] text-[#141413] border-[#141413]/25'
+            : 'bg-white/[0.04] text-[#F3F2EC] border-white/[0.14]'
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between gap-2 pb-2.5 border-b ${
+            isZine ? 'border-[#141413]/15' : 'border-white/[0.12]'
+          }`}
+        >
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-black uppercase tracking-widest" style={isZine ? { color: '#E63946' } : { color: palette.accent }}>
-              {isZine ? 'REFOURX SONIC RECEIPT' : isCyber ? 'VIP BACKSTAGE PASS' : 'AURA COLLECTOR CARD'}
-            </p>
-            <p className="font-display text-sm font-black truncate">
-              {listenerName || 'Pendengar'} · {stats.percentile}
-            </p>
+            <p className="font-display text-sm font-bold truncate">{listenerName || 'Pendengar'}</p>
+            <p className="font-mono text-[10.5px] opacity-60">{editionLabel}</p>
           </div>
-          <span
-            className="px-2 py-0.5 rounded font-mono text-[10px] font-black shrink-0"
-            style={{
-              backgroundColor: palette.accent,
-              color: isZine ? '#F4EFE4' : '#0B0F0C',
-            }}
-          >
+          <span className="font-mono text-xs font-bold tabular-nums" style={{ color: palette.accent }}>
             2026
           </span>
         </div>
 
-        <div className="space-y-1.5 text-[11px] font-mono">
-          <div className="flex justify-between gap-2">
-            <span className="opacity-65">TOTAL WAKTU</span>
-            <span className="font-bold tabular-nums">{stats.totalMinutes.toLocaleString('id-ID')} MNT</span>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
+          <div>
+            <dt className="opacity-55">Total waktu</dt>
+            <dd className="font-mono font-bold tabular-nums">
+              {stats.totalMinutes.toLocaleString('id-ID')} menit
+            </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <span className="opacity-65">ARTIS #01</span>
-            <span className="font-bold truncate">{topArtist?.name || '—'}</span>
+          <div>
+            <dt className="opacity-55">Streak &amp; puncak</dt>
+            <dd className="font-mono font-bold tabular-nums">
+              {stats.streakDays} hari · {stats.peakHour.slice(0, 5)}
+            </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <span className="opacity-65">LAGU #01</span>
-            <span className="font-bold truncate">{topTrack?.title || '—'}</span>
+          <div className="min-w-0">
+            <dt className="opacity-55">Artis utama</dt>
+            <dd className="font-semibold truncate">{topArtist?.name || '—'}</dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <span className="opacity-65">STREAK / PUNCAK</span>
-            <span className="font-bold tabular-nums">
-              {stats.streakDays}H · {stats.peakHour.slice(0, 5)}
-            </span>
+          <div className="min-w-0">
+            <dt className="opacity-55">Lagu utama</dt>
+            <dd className="font-semibold truncate">{topTrack?.title || '—'}</dd>
           </div>
-        </div>
+        </dl>
 
-        <div className="h-7 flex items-stretch gap-[1.5px] pt-1" aria-hidden="true">
-          {barcodeBars.map((w, idx) => (
-            <span
-              key={idx}
-              style={{ width: `${w * 1.4}px`, backgroundColor: isZine ? '#111312' : '#F4F7F4' }}
-              className="h-full block shrink-0 opacity-85"
-            />
-          ))}
+        <div
+          className={`pt-2 border-t border-dashed flex items-center justify-between gap-3 ${
+            isZine ? 'border-[#141413]/25' : 'border-white/20'
+          }`}
+        >
+          <div className="h-6 flex items-stretch gap-[1.5px] overflow-hidden" aria-hidden="true">
+            {barcodeBars.map((w, idx) => (
+              <span
+                key={idx}
+                style={{ width: `${w * 1.2}px`, backgroundColor: isZine ? '#141413' : '#F3F2EC' }}
+                className="h-full block shrink-0 opacity-80"
+              />
+            ))}
+          </div>
+          <span className="font-mono text-[9.5px] opacity-60 tabular-nums shrink-0">RFX-2026</span>
         </div>
       </motion.div>
 
-      {/* Model Switcher + Download / Share */}
+      {/* Clean Style Selector + Export Actions */}
       <div onClick={(e) => e.stopPropagation()} className="relative z-20 space-y-2.5">
         {onSelectModel && (
-          <div className="flex items-center justify-center gap-1.5">
+          <div className="grid grid-cols-4 gap-1 bg-black/35 p-1 rounded-lg border border-white/[0.12]">
             {WRAPPED_VISUAL_MODELS.map((m) => (
               <button
                 key={m.id}
@@ -633,14 +569,14 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
                   triggerHaptic(5);
                   onSelectModel(m.id);
                 }}
-                className={`h-7 px-2.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                className="h-7 px-1.5 rounded-md text-[10px] font-semibold truncate cursor-pointer transition-colors"
+                style={
                   modelId === m.id
-                    ? 'bg-white text-[#0B0F0C] border-white'
-                    : 'bg-black/45 text-white/80 border-white/15 hover:border-white/35'
-                }`}
+                    ? { backgroundColor: palette.accent, color: accentInk }
+                    : { color: 'rgba(243,242,236,0.72)' }
+                }
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.previewHex }} />
-                <span>{m.shortLabel}</span>
+                {m.shortLabel}
               </button>
             ))}
           </div>
@@ -659,11 +595,8 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
               triggerHaptic(8);
               onDownloadPoster();
             }}
-            className="h-11 px-3 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-            style={{
-              backgroundColor: palette.accent,
-              color: isZine ? '#F4EFE4' : '#0B0F0C',
-            }}
+            className="h-11 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            style={{ backgroundColor: palette.accent, color: accentInk }}
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Simpan Poster</span>
@@ -675,18 +608,12 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
               triggerHaptic(8);
               onSharePoster();
             }}
-            className="h-11 px-3 rounded-full bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="h-11 px-3 rounded-xl bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Share2 className="w-4 h-4 shrink-0" />
             <span>{sharingMedia ? 'Menyiapkan...' : 'Bagikan Story'}</span>
           </button>
         </div>
-
-        <p className="text-center font-display text-xs font-black tracking-[0.22em] opacity-80 pt-0.5 flex items-center justify-center gap-1.5">
-          <Music2 className="w-3.5 h-3.5" style={{ color: palette.accent }} />
-          <span>REFOURX 2026</span>
-          <Sparkles className="w-3 h-3 opacity-70" />
-        </p>
       </div>
     </div>
   );

@@ -24,31 +24,31 @@ export interface WrappedVisualModelMeta {
 export const WRAPPED_VISUAL_MODELS: ReadonlyArray<WrappedVisualModelMeta> = [
   {
     id: 'kinetic-swiss',
-    label: 'Swiss Kinetic',
+    label: 'Swiss Editorial',
     shortLabel: 'Swiss',
-    tagline: 'Electric Lime · Risograph · Boarding Ticket',
+    tagline: 'Electric Lime · Grid Tipografi · Arsip 2026',
     previewHex: '#C4F135',
   },
   {
     id: 'cyber-vinyl',
-    label: 'Neon Vinyl Club',
-    shortLabel: 'Neon',
-    tagline: 'Midnight Club · Hologram Turntable · VIP Pass',
-    previewHex: '#22D3EE',
+    label: 'Studio Mastering',
+    shortLabel: 'Studio',
+    tagline: 'Matte Graphite · Tungsten Amber · Skala VU',
+    previewHex: '#E8A838',
   },
   {
     id: 'editorial-zine',
     label: 'Majalah Analog',
     shortLabel: 'Zine',
-    tagline: 'Newsprint · Vermilion · Thermal Receipt',
-    previewHex: '#E63946',
+    tagline: 'Kertas Cetak · Tinta Vermilion · Katalog',
+    previewHex: '#C8322B',
   },
   {
     id: 'aurora-aura',
-    label: 'Sonic Aura 3D',
-    shortLabel: 'Aura',
-    tagline: 'Adaptif Warna Aura · Glassmorphic Collector',
-    previewHex: '#A855F7',
+    label: 'Galeri Darkroom',
+    shortLabel: 'Darkroom',
+    tagline: 'Kanvas Gelap · Aksen Tonal · Kolektor',
+    previewHex: '#8FA89B',
   },
 ];
 

@@ -1683,6 +1683,52 @@ public class TaktPlayerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void pushSyncedLyricsNative(PluginCall call) {
+        try {
+            String trackId = call.getString("trackId", "");
+            String lrcLinesJson = call.getString("lrcLinesJson", "[]");
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            boolean ok = false;
+            if (svc != null) {
+                ok = svc.setSyncedLyricsFromJs(trackId, lrcLinesJson);
+            }
+            JSObject out = new JSObject();
+            out.put("ok", ok);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "pushSyncedLyricsNative failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void openLockscreenLyrics(PluginCall call) {
+        try {
+            TaktPlaybackService svc = TaktPlaybackService.instance;
+            boolean opened = false;
+            if (svc != null) {
+                opened = svc.openLockscreenLyricsActivitySafely();
+            } else {
+                Context ctx = getContext();
+                Intent i = new Intent(ctx, ReFourXLockscreenLyricsActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                ctx.startActivity(i);
+                opened = true;
+            }
+            JSObject out = new JSObject();
+            out.put("opened", opened);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "openLockscreenLyrics failed", t);
+            JSObject out = new JSObject();
+            out.put("opened", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
     public void setSmartLoudness(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
         TaktPlaybackService svc = TaktPlaybackService.instance;
@@ -1792,9 +1838,13 @@ public class TaktPlayerPlugin extends Plugin {
         try {
             String language = call.getString("language", "id-ID");
             String voiceGender = call.getString("voiceGender");
+            Boolean noSleep = call.getBoolean("noSleep");
             Context ctx = getContext();
             if (voiceGender != null && !voiceGender.trim().isEmpty()) {
                 ReFourXVoiceService.saveVoiceGenderPreference(ctx, voiceGender);
+            }
+            if (noSleep != null) {
+                ReFourXVoiceService.setNoSleepEnabled(ctx, noSleep);
             }
             boolean hasMic = ReFourXVoiceService.hasRecordAudioPermission(ctx);
             if (!hasMic) {
@@ -1806,6 +1856,7 @@ public class TaktPlayerPlugin extends Plugin {
                 out.put("started", false);
                 out.put("permissionRequested", true);
                 out.put("hasMicPermission", false);
+                out.put("noSleepEnabled", ReFourXVoiceService.isNoSleepPreferenceEnabled(ctx));
                 out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
                 call.resolve(out);
                 return;
@@ -1817,6 +1868,7 @@ public class TaktPlayerPlugin extends Plugin {
             out.put("hasMicPermission", true);
             out.put("standbyRunning", started || ReFourXVoiceService.isStandbyRunning());
             out.put("ignoringBatteryOptimizations", ReFourXVoiceService.isIgnoringBatteryOptimizations(ctx));
+            out.put("noSleepEnabled", ReFourXVoiceService.isNoSleepPreferenceEnabled(ctx));
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
             call.resolve(out);
         } catch (Throwable t) {
@@ -1848,17 +1900,19 @@ public class TaktPlayerPlugin extends Plugin {
             if (!ReFourXVoiceService.hasRecordAudioPermission(ctx)) {
                 Activity act = getActivity();
                 if (act instanceof MainActivity) {
-                    ((MainActivity) act).requestVoiceStandbyPermission(language);
+                    ((MainActivity) act).requestVoicePermissionAndTrigger(source, language);
                 }
                 JSObject out = new JSObject();
                 out.put("triggered", false);
                 out.put("permissionRequested", true);
+                out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
                 call.resolve(out);
                 return;
             }
             boolean ok = ReFourXVoiceService.triggerActiveListening(ctx, source, language);
             JSObject out = new JSObject();
             out.put("triggered", ok);
+            out.put("permissionRequested", false);
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
             call.resolve(out);
         } catch (Throwable t) {
@@ -1896,6 +1950,7 @@ public class TaktPlayerPlugin extends Plugin {
             out.put("listening", ReFourXVoiceService.isCurrentlyListening());
             out.put("hasMicPermission", ReFourXVoiceService.hasRecordAudioPermission(ctx));
             out.put("ignoringBatteryOptimizations", ReFourXVoiceService.isIgnoringBatteryOptimizations(ctx));
+            out.put("noSleepEnabled", ReFourXVoiceService.isNoSleepPreferenceEnabled(ctx));
             out.put("audioRoute", ReFourXVoiceService.getDetectedAudioRoute(ctx));
             call.resolve(out);
         } catch (Throwable t) {
@@ -1960,6 +2015,23 @@ public class TaktPlayerPlugin extends Plugin {
             call.resolve(out);
         } catch (Throwable t) {
             Log.w(TAG, "setNativeVoiceGender failed", t);
+            JSObject out = new JSObject();
+            out.put("ok", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void setNativeVoiceNoSleep(PluginCall call) {
+        try {
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            ReFourXVoiceService.setNoSleepEnabled(getContext(), enabled);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            out.put("noSleepEnabled", enabled);
+            call.resolve(out);
+        } catch (Throwable t) {
+            Log.w(TAG, "setNativeVoiceNoSleep failed", t);
             JSObject out = new JSObject();
             out.put("ok", false);
             call.resolve(out);

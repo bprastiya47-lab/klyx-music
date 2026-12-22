@@ -26,6 +26,7 @@ import { APP_VERSION, BRAND, isAcceptedNativeScheme } from './brand/brand';
 import { startVersionAutoCheck } from './services/autoUpdater';
 import {
   applyFullAppFestivalTheme,
+  getLocalCalendarDayKey,
   hasBirthdayCelebratedThisYear,
   isBirthdayToday,
   markBirthdayCelebratedThisYear,
@@ -173,14 +174,17 @@ import {
   type BlockMode,
 } from './features/v10/songBlocker/blockerEngine';
 import {
+  LEO_NO_SLEEP_CHANGED_EVENT,
   createVoiceXController,
   detectVoiceAudioRoute,
   isVoiceRecognitionSupported,
   loadAutoListenFollowUpEnabled,
   loadHandsFreeVoiceEnabled,
+  loadLeoNoSleepEnabled,
   loadVoiceTtsEnabled,
   saveAutoListenFollowUpEnabled,
   saveHandsFreeVoiceEnabled,
+  saveLeoNoSleepEnabled,
   saveVoiceTtsEnabled,
   type VoiceAudioRouteInfo,
   type VoiceEngineStatus,
@@ -262,7 +266,9 @@ import {
   getNativeScreenOffVoiceStatus,
   isAndroidScreenOffVoiceSupported,
   mapNativeRouteToVoiceAudioRoute,
+  openNativeAppSettings,
   requestAndroidBatteryOptimizationExemption,
+  setNativeAndroidVoiceNoSleep,
   startNativeScreenOffVoiceStandby,
   stopNativeScreenOffVoiceStandby,
   subscribeNativeVoiceCommands,
@@ -292,8 +298,10 @@ import {
   cleanMediaDisplayArtist,
   cleanMediaDisplayTitle,
   updateMediaSessionLyricLine,
+  updateMediaSessionPositionState,
 } from './lib/mediaLifecycle';
 import {
+  pushSyncedLyricsNative,
   setLockscreenLyricsConfigNative,
   updateLockscreenLyricNative,
 } from './player/engine/nativeAndroid';
@@ -529,6 +537,29 @@ export default function App() {
     }, 5000);
   }, []);
 
+  // Live device calendar tracker so automatic festival themes update immediately on midnight or date change
+  const [calendarDayKey, setCalendarDayKey] = useState<string>(() =>
+    getLocalCalendarDayKey(new Date())
+  );
+
+  useEffect(() => {
+    const syncCalendarDay = () => {
+      const nextKey = getLocalCalendarDayKey(new Date());
+      setCalendarDayKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    const onVisibility = () => {
+      if (typeof document === 'undefined' || !document.hidden) syncCalendarDay();
+    };
+    window.addEventListener('focus', syncCalendarDay);
+    document.addEventListener('visibilitychange', onVisibility);
+    const intervalId = window.setInterval(syncCalendarDay, 30_000);
+    return () => {
+      window.removeEventListener('focus', syncCalendarDay);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
   const activeFestival = useMemo(
     () =>
       resolveActiveFestivalTheme({
@@ -537,8 +568,10 @@ export default function App() {
         birthDate: preferences.birthDate,
         simulateBirthday: simulateBirthdayActive,
         listenerName: userProfile?.name || preferences.listenerName || 'Pendengar',
+        now: new Date(),
       }),
     [
+      calendarDayKey,
       preferences.autoFestivalTheme,
       preferences.birthDate,
       preferences.festivalThemePreview,
@@ -2814,6 +2847,7 @@ export default function App() {
   const [voiceDrawerOpen, setVoiceDrawerOpen] = useState<boolean>(false);
   const [handsFreeVoice, setHandsFreeVoice] = useState<boolean>(() => loadHandsFreeVoiceEnabled());
   const [screenOffVoiceActive, setScreenOffVoiceActive] = useState<boolean>(false);
+  const [leoNoSleep, setLeoNoSleep] = useState<boolean>(() => loadLeoNoSleepEnabled());
   const [voiceTtsEnabled, setVoiceTtsEnabled] = useState<boolean>(() => loadVoiceTtsEnabled());
   const [autoListenFollowUp, setAutoListenFollowUp] = useState<boolean>(() =>
     loadAutoListenFollowUpEnabled()
@@ -2822,6 +2856,7 @@ export default function App() {
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
   const [voiceFeedbackText, setVoiceFeedbackText] = useState<string>('');
   const [voiceErrorText, setVoiceErrorText] = useState<string | null>(null);
+  const [voiceErrorNeedsSettings, setVoiceErrorNeedsSettings] = useState<boolean>(false);
   const [curhatCompanion, setCurhatCompanion] = useState<CurhatCompanionState | null>(null);
   const [voiceChatTurns, setVoiceChatTurns] = useState<CurhatTurn[]>([]);
   const [voiceStreamingText, setVoiceStreamingText] = useState<string>('');
@@ -2902,6 +2937,7 @@ export default function App() {
     async (source: 'orb_tap' | 'auto_listen_followup' | 'headset_button', langOverride?: 'id-ID' | 'en-US') => {
       const lang = langOverride ?? (preferences.language === 'en' ? 'en-US' : 'id-ID');
       setVoiceErrorText(null);
+      setVoiceErrorNeedsSettings(false);
       setVoiceFeedbackText('');
       cancelAutoListenCountdown();
       stopVoiceFeedback();
@@ -2915,9 +2951,10 @@ export default function App() {
         }
         if (res.permissionRequested) {
           setVoiceStatus('idle');
-          showToast('Izinkan mikrofon Android agar Asisten Leo dapat mendengar.');
+          showToast('Izinkan mikrofon Android agar Asisten Leo dapat langsung mendengar.');
         } else if (!res.triggered) {
-          setVoiceStatus('idle');
+          setVoiceStatus('error');
+          setVoiceErrorText('Gagal memulai mikrofon Android. Coba ketuk Mic lagi atau pakai Chat Ketik.');
         }
         return;
       }
@@ -4565,14 +4602,16 @@ export default function App() {
     });
     voiceControllerRef.current = controller;
 
-    if (loadHandsFreeVoiceEnabled()) {
+    if (loadHandsFreeVoiceEnabled() || loadLeoNoSleepEnabled()) {
       if (isAndroidScreenOffVoiceSupported()) {
+        void setNativeAndroidVoiceNoSleep(loadLeoNoSleepEnabled());
         void startNativeScreenOffVoiceStandby(preferences.language === 'en' ? 'en-US' : 'id-ID').then(
           (res) => {
             if (res.started) setScreenOffVoiceActive(true);
           }
         );
       } else if (isVoiceRecognitionSupported()) {
+        controller.setNoSleep(loadLeoNoSleepEnabled());
         controller.startStandby();
       }
     }
@@ -4616,8 +4655,65 @@ export default function App() {
       }
       if (ev.listening) {
         setVoiceErrorText(null);
+        setVoiceErrorNeedsSettings(false);
         setVoiceStatus('listening');
+      } else if (ev.phase === 'permission_permanently_denied') {
+        setVoiceErrorNeedsSettings(true);
+        setVoiceErrorText(
+          ev.message ||
+            'Izin mikrofon ditolak permanen. Buka Pengaturan Izin untuk mengaktifkan mikrofon Leo.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'permission_denied') {
+        setVoiceErrorNeedsSettings(true);
+        setVoiceErrorText(
+          ev.message || 'Izin mikrofon diperlukan agar Leo bisa mendengarmu.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'fgs_blocked') {
+        setVoiceErrorNeedsSettings(true);
+        setVoiceErrorText(
+          ev.message ||
+            'Sistem Android membatasi layanan mikrofon latar belakang. Buka ReFourX lalu coba Mic lagi.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'unavailable') {
+        setVoiceErrorNeedsSettings(false);
+        setVoiceErrorText(
+          ev.message ||
+            'Layanan pengenalan suara Android tidak tersedia di perangkat ini. Gunakan Chat Ketik Leo.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'network_error') {
+        setVoiceErrorNeedsSettings(false);
+        setVoiceErrorText(
+          ev.message ||
+            'Koneksi pengenalan suara terganggu. Periksa jaringan lalu coba Mic lagi, atau pakai Chat Ketik.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'audio_error') {
+        setVoiceErrorNeedsSettings(false);
+        setVoiceErrorText(
+          ev.message ||
+            'Mikrofon sedang sibuk atau dipakai aplikasi lain. Coba ketuk Mic lagi.'
+        );
+        setVoiceStatus('error');
+      } else if (ev.phase === 'battery_paused') {
+        setVoiceErrorNeedsSettings(false);
+        setVoiceErrorText(
+          ev.message ||
+            'Siaga suara dijeda sementara karena baterai lemah atau Mode Hemat Daya aktif.'
+        );
+        setVoiceStatus('idle');
+      } else if (ev.phase === 'error') {
+        setVoiceErrorNeedsSettings(false);
+        setVoiceErrorText(
+          ev.message ||
+            'Pengenalan suara sempat terganggu. Coba ketuk Mic lagi atau pakai Chat Ketik Leo.'
+        );
+        setVoiceStatus('error');
       } else if (ev.phase === 'no_match') {
+        setVoiceErrorNeedsSettings(false);
         if (ev.message) {
           setVoiceErrorText(ev.message);
         }
@@ -4632,6 +4728,7 @@ export default function App() {
     const unsubPartial = subscribeNativeVoicePartial((ev) => {
       if (!active) return;
       setVoiceErrorText(null);
+      setVoiceErrorNeedsSettings(false);
       setVoiceTranscript(ev.transcript);
     });
 
@@ -4722,6 +4819,24 @@ export default function App() {
     void startVoiceListeningForSource('orb_tap');
   }, [startVoiceListeningForSource]);
 
+  // 15s JS safety timeout: guarantees UI never gets stuck forever in 'listening' dead-state
+  useEffect(() => {
+    if (voiceStatus !== 'listening') return;
+    const timer = window.setTimeout(() => {
+      if (isAndroidScreenOffVoiceSupported()) {
+        void cancelNativeVoiceListening();
+      } else {
+        voiceControllerRef.current?.cancelListening();
+      }
+      setVoiceStatus('error');
+      setVoiceErrorNeedsSettings(false);
+      setVoiceErrorText(
+        'Mikrofon belum menangkap suara dalam 15 detik. Coba ketuk Mic lagi atau pakai Chat Ketik Leo.'
+      );
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [voiceStatus, voiceTranscript]);
+
   const handleCancelVoiceX = useCallback(() => {
     cancelAutoListenCountdown();
     cancelOnDeviceSlmGeneration();
@@ -4734,6 +4849,7 @@ export default function App() {
     }
     setVoiceStatus((prev) => (prev === 'standby' ? 'standby' : 'idle'));
     setVoiceErrorText(null);
+    setVoiceErrorNeedsSettings(false);
   }, [cancelAutoListenCountdown]);
 
   const handleToggleHandsFreeVoiceX = useCallback(() => {
@@ -4750,10 +4866,10 @@ export default function App() {
           } else if (res.started) {
             setScreenOffVoiceActive(true);
             if (res.ignoringBatteryOptimizations === false) {
-              showToast('Siaga Layar Mati aktif! Izinkan bebas optimasi baterai agar "Halo Leo" tetap responsif saat sleep.');
+              showToast('Siaga Layar Mati aktif! Izinkan bebas optimasi baterai agar "Leo" tetap responsif saat sleep.');
               void requestAndroidBatteryOptimizationExemption();
             } else {
-              showToast('Siaga Layar Mati "Halo Leo" / "Hey Leo" aktif di latar belakang Android.');
+              showToast('Siaga Layar Mati "Leo" / "Halo Leo" aktif di latar belakang Android.');
             }
           } else {
             saveHandsFreeVoiceEnabled(false);
@@ -4764,7 +4880,7 @@ export default function App() {
       } else {
         void stopNativeScreenOffVoiceStandby().then(() => {
           setScreenOffVoiceActive(false);
-          showToast('Siaga Layar Mati "Halo Leo" dimatikan.');
+          showToast('Siaga Layar Mati "Leo" dimatikan.');
         });
       }
       return;
@@ -4781,14 +4897,83 @@ export default function App() {
           return false;
         }
         voiceControllerRef.current?.startStandby();
-        showToast('Siaga Hands-Free "Halo Leo" / "Hey Leo" aktif (tetap jalan saat jendela diminimize).');
+        showToast('Siaga Hands-Free "Leo" / "Halo Leo" aktif (tetap jalan saat jendela diminimize).');
       } else {
         voiceControllerRef.current?.stopStandby();
-        showToast('Siaga Hands-Free "Halo Leo" dimatikan.');
+        showToast('Siaga Hands-Free "Leo" dimatikan.');
       }
       return next;
     });
   }, [handsFreeVoice, preferences.language, screenOffVoiceActive, showToast]);
+
+  const applyLeoNoSleepState = useCallback(
+    (next: boolean, showFeedbackToast: boolean) => {
+      setLeoNoSleep(next);
+      voiceControllerRef.current?.setNoSleep(next);
+      const lang = preferences.language === 'en' ? 'en-US' : 'id-ID';
+      if (isAndroidScreenOffVoiceSupported()) {
+        void setNativeAndroidVoiceNoSleep(next);
+        if (next && !handsFreeVoice && !screenOffVoiceActive) {
+          saveHandsFreeVoiceEnabled(true);
+          setHandsFreeVoice(true);
+          void startNativeScreenOffVoiceStandby(lang).then((res) => {
+            if (res.started) {
+              setScreenOffVoiceActive(true);
+              if (res.ignoringBatteryOptimizations === false) {
+                void requestAndroidBatteryOptimizationExemption();
+              }
+            }
+          });
+        }
+      } else if (next && !handsFreeVoice && isVoiceRecognitionSupported()) {
+        saveHandsFreeVoiceEnabled(true);
+        setHandsFreeVoice(true);
+        voiceControllerRef.current?.startStandby();
+      }
+      if (showFeedbackToast) {
+        showToast(
+          next
+            ? 'Leo No Sleep aktif — cukup panggil "Leo" kapan saja tanpa mode tidur.'
+            : 'Leo No Sleep dimatikan — mode hemat daya siaga kembali normal.'
+        );
+      }
+    },
+    [handsFreeVoice, preferences.language, screenOffVoiceActive, showToast]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onNoSleepChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      const next = typeof detail === 'boolean' ? detail : loadLeoNoSleepEnabled();
+      setLeoNoSleep((prev) => {
+        if (prev === next) return prev;
+        return next;
+      });
+      voiceControllerRef.current?.setNoSleep(next);
+      if (next && !handsFreeVoice && !screenOffVoiceActive) {
+        const lang = preferences.language === 'en' ? 'en-US' : 'id-ID';
+        if (isAndroidScreenOffVoiceSupported()) {
+          saveHandsFreeVoiceEnabled(true);
+          setHandsFreeVoice(true);
+          void startNativeScreenOffVoiceStandby(lang).then((res) => {
+            if (res.started) setScreenOffVoiceActive(true);
+          });
+        } else if (isVoiceRecognitionSupported()) {
+          saveHandsFreeVoiceEnabled(true);
+          setHandsFreeVoice(true);
+          voiceControllerRef.current?.startStandby();
+        }
+      }
+    };
+    window.addEventListener(LEO_NO_SLEEP_CHANGED_EVENT, onNoSleepChanged);
+    return () => window.removeEventListener(LEO_NO_SLEEP_CHANGED_EVENT, onNoSleepChanged);
+  }, [handsFreeVoice, preferences.language, screenOffVoiceActive]);
+
+  const handleToggleLeoNoSleep = useCallback(() => {
+    const next = saveLeoNoSleepEnabled(!leoNoSleep);
+    applyLeoNoSleepState(next, true);
+  }, [applyLeoNoSleepState, leoNoSleep]);
 
   const handleToggleUltraBatterySaver = useCallback(
     (enable: boolean) => {
@@ -4933,6 +5118,24 @@ export default function App() {
     });
   }, [lockscreenLyricsEnabled, androidLockscreenOverlayEnabled]);
 
+  // Push full timestamped synced lyrics to Android native TaktPlaybackService so lockscreen
+  // keeps ticking 5-line lyrics independently even when WebView is asleep/backgrounded.
+  useEffect(() => {
+    if (!currentTrackId || !player.lyrics?.synced?.length) return;
+    const offsetMs = player.lyricOffsetMs || 0;
+    const payload = player.lyrics.synced
+      .filter((line) => line && typeof line.text === 'string' && line.text.trim().length > 0)
+      .map((line) => ({
+        timeMs: Math.max(0, Math.round(line.time * 1000) - offsetMs),
+        text: line.text.trim(),
+      }));
+    if (payload.length === 0) return;
+    void pushSyncedLyricsNative({
+      trackId: currentTrackId,
+      lrcLinesJson: JSON.stringify(payload),
+    });
+  }, [currentTrackId, player.lyrics?.synced, player.lyricOffsetMs]);
+
   // Event-driven sync of active synced lyric line to OS lockscreens (Web/PWA/SMTC, Android Media3, iOS MPNowPlayingInfoCenter, Linux MPRIS2)
   const lastDesktopMprisSigRef = useRef<string>('');
   useEffect(() => {
@@ -4948,6 +5151,13 @@ export default function App() {
         currentTrackArtwork || null,
         { enabled: lockscreenLyricsEnabled }
       );
+      if (player.currentTrack) {
+        updateMediaSessionPositionState(
+          player.currentTime || 0,
+          player.duration || player.currentTrack.duration || 0,
+          player.isPlaying ? 1 : 0
+        );
+      }
     }
 
     void updateLockscreenLyricNative({
@@ -6373,12 +6583,14 @@ export default function App() {
           hideFloatingTrigger={islandExpanded || dockLyricsFullscreenOpen}
           handsFreeEnabled={handsFreeVoice}
           screenOffStandbyActive={screenOffVoiceActive}
+          noSleepEnabled={leoNoSleep}
           ttsEnabled={voiceTtsEnabled}
           autoListenEnabled={autoListenFollowUp}
           autoListenCountdownSec={autoListenCountdownSec}
           transcript={voiceTranscript}
           feedbackText={voiceFeedbackText}
           errorText={voiceErrorText}
+          errorNeedsPermissionSettings={voiceErrorNeedsSettings}
           audioRoute={voiceAudioRoute}
           duckingActive={player.voiceDuckingActive}
           recognitionSupported={voiceRecognitionSupported}
@@ -6409,7 +6621,11 @@ export default function App() {
           onCloseDrawer={() => setVoiceDrawerOpen(false)}
           onActivateListening={handleActivateVoiceX}
           onCancelListening={handleCancelVoiceX}
+          onOpenPermissionSettings={() => {
+            void openNativeAppSettings();
+          }}
           onToggleHandsFree={handleToggleHandsFreeVoiceX}
+          onToggleNoSleep={handleToggleLeoNoSleep}
           onToggleTts={handleToggleVoiceTts}
           onToggleAutoListen={handleToggleAutoListenFollowUp}
           onCancelAutoListen={cancelAutoListenCountdown}

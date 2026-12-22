@@ -122,6 +122,11 @@ interface TaktPlayerCapacitorPlugin {
     lockscreenLyricsEnabled: boolean;
     androidLockscreenOverlayEnabled: boolean;
   }): Promise<{ ok: boolean }>;
+  pushSyncedLyricsNative?(opts: {
+    trackId: string;
+    lrcLinesJson: string;
+  }): Promise<{ ok: boolean }>;
+  openLockscreenLyrics?(): Promise<{ opened: boolean }>;
   getSnapshot(): Promise<EngineSnapshot>;
   resolveOnly?(opts: { videoId: string; quality?: string }): Promise<{ url: string; durationMs?: number }>;
   addListener(
@@ -219,6 +224,8 @@ function createDirectBridgePlugin(cap: CapacitorNativeBridge): TaktPlayerCapacit
     enterPipMode: () => invoke('enterPipMode'),
     updateLockscreenLyric: (opts) => invoke('updateLockscreenLyric', opts),
     setLockscreenLyricsConfig: (opts) => invoke('setLockscreenLyricsConfig', opts),
+    pushSyncedLyricsNative: (opts) => invoke('pushSyncedLyricsNative', opts),
+    openLockscreenLyrics: () => invoke('openLockscreenLyrics'),
     getSnapshot: () => invoke<EngineSnapshot>('getSnapshot'),
     resolveOnly: (opts) => invoke('resolveOnly', opts),
     addListener: async (eventName, cb) => {
@@ -482,6 +489,31 @@ export async function setLockscreenLyricsConfigNative(opts: {
   try {
     const res = await plugin.setLockscreenLyricsConfig(opts);
     return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function pushSyncedLyricsNative(opts: {
+  trackId: string;
+  lrcLinesJson: string;
+}): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.pushSyncedLyricsNative) return false;
+  try {
+    const res = await plugin.pushSyncedLyricsNative(opts);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function openLockscreenLyricsNative(): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!plugin?.openLockscreenLyrics) return false;
+  try {
+    const res = await plugin.openLockscreenLyrics();
+    return Boolean(res?.opened);
   } catch {
     return false;
   }

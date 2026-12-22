@@ -208,29 +208,31 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
       documentHidden: docHidden,
     });
 
-    if (!active || !themeId || themeId === 'none') return null;
+    if (!themeId || themeId === 'none' || docHidden) return null;
 
     const snowCount = isCompactViewport ? 14 : 26;
 
     return (
       <>
-        {/* Layer 1: Atmospheric Zenith Aurora & Horizon Glow cleanly behind content at z-[1] */}
+        {/* Layer 1: Atmospheric Zenith Aurora & Horizon Glow cleanly behind content at z-[1] (always visible even in static/low-power mode) */}
         <div
           aria-hidden="true"
           data-festival-aura={themeId}
+          data-festival-motion={active ? 'live' : 'static'}
           className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
         >
           <FestivalAuraLayer themeId={themeId} />
         </div>
 
         {/* Layer 2: Elevated Foreground Festival Ornaments floating ABOVE Beranda (z-[32]) */}
-        <div
-          aria-hidden="true"
-          data-festival-live={themeId}
-          className="pointer-events-none fixed inset-0 z-[32] overflow-hidden select-none"
-        >
-          {/* ======================== CHRISTMAS: Pine Garland + Santa & 3 Reindeer + Crystalline Snow ======================== */}
-          {themeId === 'christmas' && (
+        {active && (
+          <div
+            aria-hidden="true"
+            data-festival-live={themeId}
+            className="pointer-events-none fixed inset-0 z-[32] overflow-hidden select-none"
+          >
+            {/* ======================== CHRISTMAS: Pine Garland + Santa & 3 Reindeer + Crystalline Snow ======================== */}
+            {themeId === 'christmas' && (
             <>
               {/* Evergreen Pine Garland & Warm Fairy Bulbs along top viewport canopy */}
               <svg
@@ -403,13 +405,14 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
             </>
           )}
 
-          {themeId === 'new-year' && <NewYearScene compact={isCompactViewport} />}
-          {themeId === 'islamic' && <IslamicScene compact={isCompactViewport} />}
-          {themeId === 'imlek' && <ImlekScene compact={isCompactViewport} />}
-          {themeId === 'independence-id' && <IndependenceScene compact={isCompactViewport} />}
-          {themeId === 'nyepi-waisak' && <NyepiWaisakScene compact={isCompactViewport} />}
-          {themeId === 'birthday' && <BirthdayScene compact={isCompactViewport} />}
-        </div>
+            {themeId === 'new-year' && <NewYearScene compact={isCompactViewport} />}
+            {themeId === 'islamic' && <IslamicScene compact={isCompactViewport} />}
+            {themeId === 'imlek' && <ImlekScene compact={isCompactViewport} />}
+            {themeId === 'independence-id' && <IndependenceScene compact={isCompactViewport} />}
+            {themeId === 'nyepi-waisak' && <NyepiWaisakScene compact={isCompactViewport} />}
+            {themeId === 'birthday' && <BirthdayScene compact={isCompactViewport} />}
+          </div>
+        )}
       </>
     );
   }

@@ -5,6 +5,15 @@ on:
     # Every Monday at 03:00 UTC
     - cron: '0 3 * * 1'
   workflow_dispatch:
+    inputs:
+      api_base:
+        description: 'Optional API base URL (leave blank to boot local native-ESM serverless API from this commit)'
+        required: false
+        default: ''
+      sample:
+        description: 'Stratified sample size across categories (default 25 stays within 30/min search rate limit; 0 = full 362)'
+        required: false
+        default: '25'
 
 permissions:
   contents: read
@@ -27,5 +36,24 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Validate corpus dataset integrity
+        run: npm run test:corpus -- --dry-run
+
       - name: Run playability corpus probe
-        run: npm run test:corpus
+        env:
+          INPUT_API_BASE: ${{ inputs.api_base }}
+          INPUT_SAMPLE: ${{ inputs.sample }}
+        run: |
+          SAMPLE="${INPUT_SAMPLE:-25}"
+          if [ -n "$INPUT_API_BASE" ]; then
+            REFOURX_API_BASE="$INPUT_API_BASE" npm run test:corpus -- --sample="$SAMPLE" --concurrency=2
+          else
+            npm run test:corpus -- --local --sample="$SAMPLE" --concurrency=2
+          fi
+
+      - name: Check live production API health (informational)
+        continue-on-error: true
+        run: |
+          if ! curl -fsS --max-time 10 https://refourx.vercel.app/api/health; then
+            echo "::warning::Production https://refourx.vercel.app/api/health is currently unreachable or returning non-200."
+          fi

@@ -7,8 +7,8 @@ import {
   isValidVideoId,
   normalizeStreamQuality,
   type StreamQuality,
-} from '../src/lib/proxySecurity';
-import { buildSignedProxyPath } from './proxyToken';
+} from '../src/lib/proxySecurity.js';
+import { buildSignedProxyPath } from './proxyToken.js';
 
 export interface YtdlpResolveResult {
   url: string;

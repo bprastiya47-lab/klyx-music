@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import { getTrustedClientIp } from '../../limits';
+import { getTrustedClientIp } from '../../limits.js';
 import {
   extractJsonBetweenMarkers,
   fetchJsonWithTimeout,
@@ -17,7 +17,7 @@ import {
   setCache,
   type NormalizedServerTrack,
   type ServerRouteContext,
-} from '../shared';
+} from '../shared.js';
 
 const SearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(120),

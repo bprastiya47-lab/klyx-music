@@ -10,6 +10,7 @@ import {
   Trash2,
   Volume2,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   clearLeoLocalModelCache,
@@ -50,7 +51,12 @@ import {
   type LeoVoiceGender,
 } from './leoVoiceProfile';
 import { loadLeoRadioDjEnabled, saveLeoRadioDjEnabled } from './leoRadioDj';
-import { setNativeAndroidVoiceGender } from './nativeVoiceBridge';
+import { setNativeAndroidVoiceGender, setNativeAndroidVoiceNoSleep } from './nativeVoiceBridge';
+import {
+  LEO_NO_SLEEP_CHANGED_EVENT,
+  loadLeoNoSleepEnabled,
+  saveLeoNoSleepEnabled,
+} from './voiceEngine';
 import { speakVoiceFeedback } from './voiceFeedback';
 
 interface LeoBrainSettingsCardProps {
@@ -90,6 +96,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
   const [voiceGender, setVoiceGender] = useState<LeoVoiceGender>(() => loadLeoVoiceGender());
   const [testingVoice, setTestingVoice] = useState(false);
   const [radioDjEnabled, setRadioDjEnabled] = useState<boolean>(() => loadLeoRadioDjEnabled());
+  const [noSleepEnabled, setNoSleepEnabled] = useState<boolean>(() => loadLeoNoSleepEnabled());
   const [onlineKnowledgeEnabled, setOnlineKnowledgeEnabled] = useState<boolean>(() =>
     loadLeoOnlineKnowledgeEnabled()
   );
@@ -103,6 +110,16 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         setSelectedTier(next.modelTier);
       }
     });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onNoSleepChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      setNoSleepEnabled(typeof detail === 'boolean' ? detail : loadLeoNoSleepEnabled());
+    };
+    window.addEventListener(LEO_NO_SLEEP_CHANGED_EVENT, onNoSleepChanged);
+    return () => window.removeEventListener(LEO_NO_SLEEP_CHANGED_EVENT, onNoSleepChanged);
   }, []);
 
   const slmEnabled = brainMode === 'on-device-slm';
@@ -163,6 +180,17 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
       next
         ? 'Mode Radio DJ Leo aktif — Leo akan menyapa singkat setiap 3–4 lagu atau saat suasana berubah.'
         : 'Mode Radio DJ Leo dimatikan.'
+    );
+  };
+
+  const handleToggleNoSleep = () => {
+    const next = saveLeoNoSleepEnabled(!noSleepEnabled);
+    setNoSleepEnabled(next);
+    void setNativeAndroidVoiceNoSleep(next);
+    onNotify?.(
+      next
+        ? 'Leo No Sleep aktif — cukup panggil "Leo" kapan saja tanpa masuk mode tidur.'
+        : 'Leo No Sleep dimatikan — mode hemat daya siaga kembali normal.'
     );
   };
 
@@ -300,6 +328,37 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Leo No Sleep (Siaga Tanpa Tidur) Switch */}
+      <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 text-amber-400" />
+            <span>Leo No Sleep (Siaga Tanpa Tidur)</span>
+          </p>
+          <p className="text-[10.5px] text-zinc-400 leading-relaxed">
+            Jaga Leo tetap terjaga penuh tanpa jeda tidur agar panggilan langsung &ldquo;Leo&rdquo; selalu instan di layar hidup maupun mati (menyalakan Wake Lock; konsumsi baterai sedikit lebih tinggi).
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={noSleepEnabled}
+          aria-label="Aktifkan Leo No Sleep (Siaga Tanpa Tidur)"
+          onClick={handleToggleNoSleep}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+            noSleepEnabled
+              ? 'bg-amber-400 border-amber-400'
+              : 'bg-white/10 border-white/15'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+              noSleepEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+            }`}
+          />
+        </button>
       </div>
 
       {/* Pengetahuan Online Gratis (Wikipedia) Switch */}

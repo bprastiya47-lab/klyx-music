@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { QuotaGuard } from '../limits';
+import { QuotaGuard } from '../limits.js';
 
 export interface RateLimitResult {
   allowed: boolean;

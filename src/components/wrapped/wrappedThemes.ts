@@ -11,26 +11,28 @@ export interface WrappedSlidePalette {
 
 const KINETIC_SWISS_PALETTES: ReadonlyArray<WrappedSlidePalette> = [
   { bg: '#C4F135', fg: '#0B0F0C', accent: '#0B0F0C', secondary: '#F3F2EC', isLight: true, name: 'Electric Lime' },
-  { bg: '#F3F2EC', fg: '#0B0F0C', accent: '#C4F135', secondary: '#FF4F17', isLight: true, name: 'Warm Off-White' },
+  { bg: '#F3F2EC', fg: '#0B0F0C', accent: '#0B0F0C', secondary: '#FF4F17', isLight: true, name: 'Archival Paper' },
   { bg: '#0B0F0C', fg: '#F3F2EC', accent: '#C4F135', secondary: '#FF4F17', isLight: false, name: 'Pitch Obsidian' },
-  { bg: '#FF4F17', fg: '#FFFFFF', accent: '#C4F135', secondary: '#F3F2EC', isLight: false, name: 'Signal Tangerine' },
+  { bg: '#FF4F17', fg: '#0B0F0C', accent: '#F3F2EC', secondary: '#0B0F0C', isLight: false, name: 'Signal Vermilion' },
   { bg: '#0F2418', fg: '#F3F2EC', accent: '#C4F135', secondary: '#E8E5D8', isLight: false, name: 'Deep Forest' },
 ];
 
+// Hi-Fi Analog Mastering Studio palette (Matte Graphite × Tungsten Amber × Studio Lime — zero neon cyberpunk glow)
 const CYBER_VINYL_PALETTES: ReadonlyArray<WrappedSlidePalette> = [
-  { bg: '#070A12', fg: '#F4F7F4', accent: '#22D3EE', secondary: '#C4F135', isLight: false, name: 'Midnight Club' },
-  { bg: '#0B1120', fg: '#F4F7F4', accent: '#C4F135', secondary: '#22D3EE', isLight: false, name: 'Synth Slate' },
-  { bg: '#090714', fg: '#F4F7F4', accent: '#A855F7', secondary: '#22D3EE', isLight: false, name: 'Club Velvet' },
-  { bg: '#140A24', fg: '#FFFFFF', accent: '#22D3EE', secondary: '#C4F135', isLight: false, name: 'Electric Violet' },
-  { bg: '#0A0C10', fg: '#F4F7F4', accent: '#F5C451', secondary: '#22D3EE', isLight: false, name: 'Obsidian Gold' },
+  { bg: '#101211', fg: '#F3F1EB', accent: '#E8A838', secondary: '#C4F135', isLight: false, name: 'Matte Carbon' },
+  { bg: '#151716', fg: '#F3F1EB', accent: '#C4F135', secondary: '#E8A838', isLight: false, name: 'Brushed Slate' },
+  { bg: '#0C0E0D', fg: '#F3F1EB', accent: '#E8A838', secondary: '#D6D2C7', isLight: false, name: 'Turntable Plinth' },
+  { bg: '#181A19', fg: '#F3F1EB', accent: '#C4F135', secondary: '#E8A838', isLight: false, name: 'Console Grey' },
+  { bg: '#0B0D0C', fg: '#F3F1EB', accent: '#E8A838', secondary: '#C4F135', isLight: false, name: 'Master Tape' },
 ];
 
+// Archival Broadsheet & Editorial Monograph palette
 const EDITORIAL_ZINE_PALETTES: ReadonlyArray<WrappedSlidePalette> = [
-  { bg: '#F4EFE4', fg: '#111312', accent: '#E63946', secondary: '#111312', isLight: true, name: 'Newsprint' },
-  { bg: '#111312', fg: '#F4EFE4', accent: '#E63946', secondary: '#C4F135', isLight: false, name: 'Charcoal Ink' },
-  { bg: '#EAE3D4', fg: '#111312', accent: '#E63946', secondary: '#111312', isLight: true, name: 'Analog Paper' },
-  { bg: '#E63946', fg: '#F4EFE4', accent: '#111312', secondary: '#F4EFE4', isLight: false, name: 'Vermilion Print' },
-  { bg: '#1B1613', fg: '#F4EFE4', accent: '#E63946', secondary: '#F3F0E6', isLight: false, name: 'Espresso Ink' },
+  { bg: '#F4EFE4', fg: '#141413', accent: '#C8322B', secondary: '#141413', isLight: true, name: 'Newsprint' },
+  { bg: '#141413', fg: '#F4EFE4', accent: '#C8322B', secondary: '#E8E2D4', isLight: false, name: 'Charcoal Ink' },
+  { bg: '#EAE3D4', fg: '#141413', accent: '#C8322B', secondary: '#141413', isLight: true, name: 'Cotton Rag' },
+  { bg: '#C8322B', fg: '#F4EFE4', accent: '#141413', secondary: '#F4EFE4', isLight: false, name: 'Vermilion Ink' },
+  { bg: '#191614', fg: '#F4EFE4', accent: '#C8322B', secondary: '#F4EFE4', isLight: false, name: 'Press Black' },
 ];
 
 export function getWrapped2026SlidePalette(
@@ -47,15 +49,15 @@ export function getWrapped2026SlidePalette(
   }
   if (modelId === 'aurora-aura') {
     const primary = stats?.auraPrimaryHex || '#C4F135';
-    const secondary = stats?.auraSecondaryHex || '#22D3EE';
-    const bgs = ['#090D0E', '#0B1014', '#0A0B0F', '#0E0B14', '#09100E'];
+    const secondary = stats?.auraSecondaryHex || '#D6D2C7';
+    const bgs = ['#0B0D0C', '#0E1110', '#0A0C0B', '#111312', '#0B0E0D'];
     return {
       bg: bgs[idx],
-      fg: '#F4F7F4',
+      fg: '#F3F2EC',
       accent: primary,
       secondary,
       isLight: false,
-      name: 'Sonic Aura 3D',
+      name: 'Gallery Darkroom',
     };
   }
   return KINETIC_SWISS_PALETTES[idx];

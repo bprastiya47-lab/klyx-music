@@ -1,8 +1,8 @@
 import express from 'express';
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import { isSafePlaylistImportUrl } from '../../../src/lib/proxySecurity';
-import { getTrustedClientIp, isValidAudioMagicBytes } from '../../limits';
+import { isSafePlaylistImportUrl } from '../../../src/lib/proxySecurity.js';
+import { getTrustedClientIp, isValidAudioMagicBytes } from '../../limits.js';
 import {
   extractJsonBetweenMarkers,
   fetchHtmlWithSafeRedirects,
@@ -16,8 +16,8 @@ import {
   validateSafeUpstreamUrl,
   type NormalizedServerTrack,
   type ServerRouteContext,
-} from '../shared';
-import { searchCatalogCombined } from './searchHandler';
+} from '../shared.js';
+import { searchCatalogCombined } from './searchHandler.js';
 
 const ImportPlaylistBodySchema = z.object({
   url: z.string().trim().min(8).max(512),

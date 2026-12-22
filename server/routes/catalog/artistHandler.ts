@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express';
-import { isSafeImageUrl } from '../../../src/lib/proxySecurity';
-import { getTrustedClientIp } from '../../limits';
+import { isSafeImageUrl } from '../../../src/lib/proxySecurity.js';
+import { getTrustedClientIp } from '../../limits.js';
 import {
   fetchJsonWithTimeout,
   getCache,
@@ -11,8 +11,8 @@ import {
   setCache,
   type NormalizedServerTrack,
   type ServerRouteContext,
-} from '../shared';
-import { searchArtistCatalogTracks } from './searchHandler';
+} from '../shared.js';
+import { searchArtistCatalogTracks } from './searchHandler.js';
 
 export type ArtistAlbumRecordType = 'album' | 'ep' | 'single';
 

@@ -207,10 +207,11 @@ function isSafeShortcutAccelerator(raw) {
 }
 
 /**
- * Strict media permission guard for Electron (K30): grants 'media' ONLY for exact own origin.
+ * Strict media permission guard for Electron (K30): grants 'media' and 'audioCapture'
+ * ONLY for exact own origin.
  */
 function isAllowedMediaPermission(permission, requestingUrl, serverOrigin) {
-  if (permission !== 'media') return false;
+  if (permission !== 'media' && permission !== 'audioCapture') return false;
   return isSameOrigin(requestingUrl, serverOrigin);
 }
 

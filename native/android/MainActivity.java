@@ -56,6 +56,9 @@ public class MainActivity extends BridgeActivity {
     private PermissionRequest pendingWebPermissionRequest = null;
     private String[] pendingWebResources = null;
     private String pendingVoiceStandbyLanguage = "id-ID";
+    private boolean pendingVoiceTriggerAfterGrant = false;
+    private String pendingVoiceTriggerSource = "orb_tap";
+    private boolean pendingVoiceStartStandbyAfterGrant = false;
     private boolean askedStartupNotificationPerm = false;
     private final Runnable deferredNotificationPermTask = this::requestStartupNotificationPermissionIfNeeded;
 
@@ -506,27 +509,110 @@ public class MainActivity extends BridgeActivity {
         if (requestCode == REQ_VOICE_STANDBY_AUDIO) {
             boolean hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
+            boolean shouldTriggerNow = pendingVoiceTriggerAfterGrant;
+            String triggerSrc = pendingVoiceTriggerSource != null ? pendingVoiceTriggerSource : "orb_tap";
+            boolean keepStandby = pendingVoiceStartStandbyAfterGrant
+                || ReFourXVoiceService.isStandbyPreferenceEnabled(this);
+            pendingVoiceTriggerAfterGrant = false;
+            pendingVoiceStartStandbyAfterGrant = false;
+            String route = ReFourXVoiceService.getDetectedAudioRoute(this);
+
             if (hasMic) {
-                boolean started = ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
-                TaktPlayerPlugin.dispatchNativeVoiceStatus(
-                    started,
-                    false,
-                    ReFourXVoiceService.getDetectedAudioRoute(this),
-                    started ? "standby" : "error"
-                );
+                if (shouldTriggerNow) {
+                    if (keepStandby && !ReFourXVoiceService.isStandbyRunning()) {
+                        ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
+                    }
+                    boolean triggered = ReFourXVoiceService.triggerActiveListening(
+                        this,
+                        triggerSrc,
+                        pendingVoiceStandbyLanguage
+                    );
+                    TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                        ReFourXVoiceService.isStandbyRunning() || keepStandby,
+                        triggered,
+                        route,
+                        triggered ? "listening" : "error",
+                        triggered ? "" : "Gagal memulai mikrofon Leo setelah izin diberikan."
+                    );
+                } else {
+                    boolean started = ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);
+                    TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                        started,
+                        false,
+                        route,
+                        started ? "standby" : "error",
+                        started ? "" : "Gagal mengaktifkan layanan mikrofon siaga Leo."
+                    );
+                }
             } else {
+                boolean permanentlyDenied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 TaktPlayerPlugin.dispatchNativeVoiceStatus(
                     false,
                     false,
-                    ReFourXVoiceService.getDetectedAudioRoute(this),
-                    "permission_denied"
+                    route,
+                    permanentlyDenied ? "permission_permanently_denied" : "permission_denied",
+                    permanentlyDenied
+                        ? "Izin mikrofon ditolak permanen. Buka Pengaturan Aplikasi untuk mengaktifkan mikrofon Leo."
+                        : "Izin mikrofon diperlukan agar Leo bisa mendengarmu."
                 );
             }
         }
     }
 
+    public void requestVoicePermissionAndTrigger(String source, String language) {
+        pendingVoiceStandbyLanguage = (language != null && !language.trim().isEmpty()) ? language.trim() : "id-ID";
+        pendingVoiceTriggerSource = (source != null && !source.trim().isEmpty()) ? source.trim() : "orb_tap";
+        pendingVoiceTriggerAfterGrant = true;
+        pendingVoiceStartStandbyAfterGrant = ReFourXVoiceService.isStandbyPreferenceEnabled(this);
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                pendingVoiceTriggerAfterGrant = false;
+                boolean triggered = ReFourXVoiceService.triggerActiveListening(
+                    this,
+                    pendingVoiceTriggerSource,
+                    pendingVoiceStandbyLanguage
+                );
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                    ReFourXVoiceService.isStandbyRunning() || pendingVoiceStartStandbyAfterGrant,
+                    triggered,
+                    ReFourXVoiceService.getDetectedAudioRoute(this),
+                    triggered ? "listening" : "error",
+                    triggered ? "" : "Gagal memulai mikrofon Leo."
+                );
+                return;
+            }
+            java.util.List<String> needed = new java.util.ArrayList<>();
+            needed.add(Manifest.permission.RECORD_AUDIO);
+            if (Build.VERSION.SDK_INT >= 33
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS);
+            }
+            if (Build.VERSION.SDK_INT >= 31
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.BLUETOOTH_CONNECT);
+            }
+            try {
+                ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_VOICE_STANDBY_AUDIO);
+            } catch (Throwable t) {
+                pendingVoiceTriggerAfterGrant = false;
+                Log.w(TAG, "Failed requesting voice trigger permissions", t);
+                TaktPlayerPlugin.dispatchNativeVoiceStatus(
+                    false,
+                    false,
+                    ReFourXVoiceService.getDetectedAudioRoute(this),
+                    "permission_denied",
+                    "Gagal membuka dialog izin mikrofon Android."
+                );
+            }
+        });
+    }
+
     public void requestVoiceStandbyPermission(String language) {
         pendingVoiceStandbyLanguage = (language != null && !language.trim().isEmpty()) ? language.trim() : "id-ID";
+        pendingVoiceTriggerAfterGrant = false;
+        pendingVoiceStartStandbyAfterGrant = true;
         runOnUiThread(() -> {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
                 ReFourXVoiceService.startStandby(this, pendingVoiceStandbyLanguage);

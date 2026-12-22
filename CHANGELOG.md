@@ -1,5 +1,18 @@
 # Changelog
 
+## [15.1.0] — ReFourX v15.1: Leo AI Super Cerdas (Qwen2.5 Lokal + Direct Wake "Leo" + No Sleep), Lockscreen Lirik & Player Lengkap, Editorial Wrapped & Tema Festival Kalender Otomatis
+
+### Leo AI v15.1 — Otak Lokal-Pertama, Mic Responsif & Mode No Sleep
+- **Intro Leo AI + Video Reveal (`SplashIntro.tsx`, `LeoLogo.tsx`, `public/brand/leo-reveal.mp4`)**: Perbaikan intro ReFourX anti-macet, tambahan babak *Supported Leo AI*, dan orb video reveal tanpa bingkai pada tombol mengambang & drawer Leo AI.
+- **Otak On-Device Qwen2.5 + Agentic Planner 100% Tanpa API Key (`leoLocalSlm.worker.ts`, `leoSlmClient.ts`, `leoAgentPlanner.ts`, `leoKnowledgeRoutes.ts`)**: Pemilih model ONNX 3-tier (`Qwen2.5 0.5B` default, `Qwen2.5 1.5B`, `SmolLM2 360M`) dengan live token streaming & barge-in instan, perencana aksi multi-langkah + Undo 1-langkah, grounding Wikipedia gratis, Deep Lyrics RAG, memori fakta jangka panjang, serta isolasi ketat `severe_distress`.
+- **Direct Wake `"Leo"` + `"Leo No Sleep"` & Perbaikan Mic Lintas Platform (`intentParser.ts`, `voiceEngine.ts`, `nativeVoiceBridge.ts`, `MainActivity.java`, `TaktPlayerPlugin.java`, `ReFourXVoiceService.java`, `VoiceOrbOverlay.tsx`)**: Panggil langsung `"Leo"` (dengan guard anti salah picu), mode **Leo No Sleep** (Screen Wake Lock + tanpa backoff tidur di Web, Electron, & Android), auto-trigger langsung setelah izin `RECORD_AUDIO` diberikan, penanganan seluruh phase error anti dead-state `listening`, serta perbaikan tata letak drawer Leo AI mobile.
+
+### Lockscreen Lirik Sinkron, Wrapped Editorial & Tema Festival Kalender Real-Time
+- **Lockscreen Lirik 5 Baris + Media Player Lengkap (`ReFourXLockscreenLyricsActivity.java`, `TaktPlaybackService.java`)**: Lirik sinkron 5 baris real-time + fetcher LRCLIB native, tombol Media3 *"Lirik Layar Kunci"*, SeekBar, Shuffle/Repeat, `-10d`/`+10d`, dan pemicu cepat **Mic Leo**.
+- **Wrapped 2026 Editorial & Dock Bawah Mobile Presisi (`Wrapped2026KineticDeck.tsx`, `Wrapped2026AltModels.tsx`, `MobileBottomNav.tsx`, `DynamicIslandPlayer.tsx`)**: Perombakan Wrapped bebas AI-slop dengan 4 edisi editorial Swiss/Analog/Darkroom serta perapatan celah dock bawah mobile.
+- **Palet Warna Penuh 7 Tema Festival & Kalender Otomatis Real-Time (`src/index.css`, `festivalThemes.ts`, `FestivalLiveBackdrop.tsx`, `AppearancePrivacyTab.tsx`, `SettingsModal.tsx`)**: Palet CSS-native lengkap untuk 7 tema perayaan, aura statis anti-hilang saat animasi dijeda, pelacak pergantian hari real-time (`calendarDayKey`), jendela Isra Mi'raj + fallback algoritmik Hijriah/Imlek pasca-2030, serta strip status kalender langsung di Pengaturan.
+- **Perbaikan Serverless Vercel Node 22 ESM & Weekly Stream Corpus Health (`api/index.ts`, `server/**/*.ts`, `scripts/test-corpus.mjs`, `.github/workflows/corpus-health.yml`)**: Mengatasi `HTTP 500 FUNCTION_INVOCATION_FAILED` (`ERR_MODULE_NOT_FOUND`) dengan ekstensi impor `.js` native-ESM + `ipKeyGenerator` (`express-rate-limit` v8), menyelaraskan kontrak `tracks` & fallback `youtube-iframe` pada probe korpus, serta menjalankan verifikasi native-ESM lokal terstratifikasi di GitHub Actions.
+
 ## [15.0.0] — ReFourX v15: Dark Editorial Industrial Wide UI, Wrapped 2026 Kinetic (4 Visual Models), Leo AI Acoustic Core & Full OWASP Security Hardening
 
 ### Desain & Pengalaman Lintas Perangkat

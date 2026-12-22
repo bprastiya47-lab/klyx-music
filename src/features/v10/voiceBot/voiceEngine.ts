@@ -25,6 +25,14 @@ export interface VoiceAudioRouteInfo {
 export const VOICE_HANDSFREE_STORAGE_KEY = 'refourx_v10_voice_x_handsfree_v1';
 export const VOICE_TTS_STORAGE_KEY = 'refourx_v10_voice_x_tts_v1';
 export const VOICE_AUTOLISTEN_STORAGE_KEY = 'refourx_v11_voice_x_autolisten_v1';
+export const VOICE_NO_SLEEP_STORAGE_KEY = 'refourx_v157_leo_no_sleep_v1';
+export const LEO_NO_SLEEP_CHANGED_EVENT = 'rfx-leo-no-sleep-changed';
+
+interface WakeLockSentinelLike {
+  released?: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: string, listener: () => void) => void;
+}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -99,6 +107,23 @@ export function loadAutoListenFollowUpEnabled(): boolean {
 
 export function saveAutoListenFollowUpEnabled(enabled: boolean): void {
   writeSafeStorage(VOICE_AUTOLISTEN_STORAGE_KEY, enabled ? '1' : '0');
+}
+
+export function loadLeoNoSleepEnabled(): boolean {
+  return readSafeStorage(VOICE_NO_SLEEP_STORAGE_KEY) === '1';
+}
+
+export function saveLeoNoSleepEnabled(enabled: boolean): boolean {
+  const prev = loadLeoNoSleepEnabled();
+  writeSafeStorage(VOICE_NO_SLEEP_STORAGE_KEY, enabled ? '1' : '0');
+  if (prev !== enabled && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent<boolean>(LEO_NO_SLEEP_CHANGED_EVENT, { detail: enabled }));
+    } catch {
+      // Ignore event dispatch errors in restricted environments
+    }
+  }
+  return enabled;
 }
 
 /**
@@ -183,6 +208,7 @@ export interface VoiceXControllerCallbacks {
 export interface VoiceXController {
   startStandby: () => void;
   stopStandby: () => void;
+  setNoSleep: (enabled: boolean) => void;
   triggerActiveListening: (preferredLang?: VoiceCommandLanguage) => void;
   cancelListening: () => void;
   notifyTtsSpeaking: (speaking: boolean) => void;
@@ -192,13 +218,16 @@ export interface VoiceXController {
 
 /**
  * Global Hands-Free Voice Assistant "Leo" Controller:
- * - Standby mode listens continuously for wake-word ("Halo Leo" / "Hey Leo", plus alias "Halo X") anytime globally.
+ * - Standby mode listens continuously for wake-word ("Leo", "Halo Leo", "Hey Leo", plus alias "Halo X") anytime globally.
+ * - Optional "Leo No Sleep" mode acquires a Screen Wake Lock and eliminates standby backoff delays.
  * - Active listening mode (via wake-word, TWS/wired hardware button, or Orb tap) immediately
  *   ducks music to 15% in 150ms, captures the command, runs intentParser, and restores audio cleanly.
  */
 export function createVoiceXController(callbacks: VoiceXControllerCallbacks): VoiceXController {
   let recognition: SpeechRecognitionLike | null = null;
   let standbyEnabled = false;
+  let noSleepEnabled = loadLeoNoSleepEnabled();
+  let wakeLockSentinel: WakeLockSentinelLike | null = null;
   let activeSession = false;
   let sessionGen = 0;
   let disposed = false;
@@ -207,8 +236,66 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
   let consecutiveErrors = 0;
   let activeStartedAtMs = 0;
   let activeNoSpeechRetried = false;
+  let activeTransientRetried = false;
   let activeHadTranscript = false;
   let echoGuardUntilMs = 0;
+
+  const isElectronDesktopRuntime = (): boolean =>
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { taktDesktop?: unknown }).taktDesktop);
+
+  const acquireScreenWakeLock = () => {
+    if (disposed || !noSleepEnabled || !standbyEnabled) return;
+    if (typeof navigator === 'undefined') return;
+    const wl = (
+      navigator as unknown as {
+        wakeLock?: { request?: (type: 'screen') => Promise<WakeLockSentinelLike> };
+      }
+    ).wakeLock;
+    if (!wl?.request || (wakeLockSentinel && !wakeLockSentinel.released)) return;
+    void wl
+      .request('screen')
+      .then((sentinel) => {
+        if (disposed || !noSleepEnabled || !standbyEnabled) {
+          void sentinel.release().catch(() => {});
+          return;
+        }
+        wakeLockSentinel = sentinel;
+        sentinel.addEventListener?.('release', () => {
+          if (wakeLockSentinel === sentinel) {
+            wakeLockSentinel = null;
+          }
+        });
+      })
+      .catch(() => {
+        // Wake Lock may be unavailable in background tabs or unsupported browsers
+      });
+  };
+
+  const releaseScreenWakeLock = () => {
+    const sentinel = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (!sentinel) return;
+    try {
+      void sentinel.release().catch(() => {});
+    } catch {
+      // Ignore Wake Lock release errors
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    if (disposed || typeof document === 'undefined') return;
+    if (document.visibilityState === 'visible' && noSleepEnabled && standbyEnabled) {
+      acquireScreenWakeLock();
+      if (!activeSession && !recognition) {
+        scheduleStandbyRestart();
+      }
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
 
   const clearTimers = () => {
     if (restartTimer !== null) {
@@ -243,7 +330,9 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
   const scheduleStandbyRestart = () => {
     if (disposed || !standbyEnabled || activeSession) return;
     clearTimers();
-    const delayMs = Math.min(4000, 350 * Math.pow(1.6, Math.min(consecutiveErrors, 5)));
+    const delayMs = noSleepEnabled
+      ? 180
+      : Math.min(4000, 350 * Math.pow(1.6, Math.min(consecutiveErrors, 5)));
     restartTimer = window.setTimeout(() => {
       if (!disposed && standbyEnabled && !activeSession) {
         launchRecognition('standby', 'id-ID');
@@ -257,6 +346,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     }
     activeSession = false;
     activeNoSpeechRetried = false;
+    activeTransientRetried = false;
     activeHadTranscript = false;
     clearTimers();
     if (standbyEnabled && !disposed) {
@@ -423,9 +513,56 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
         callbacks.onDuckAudio(false);
         callbacks.onStatusChange('error');
         callbacks.onError(
-          'Izin mikrofon ditolak. Aktifkan izin mikrofon browser atau ketik perintah langsung ke Leo.'
+          code === 'service-not-allowed'
+            ? 'Layanan pengenalan suara dibatasi oleh browser/sistem. Coba izinkan mikrofon atau pakai Chat Ketik Leo.'
+            : 'Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan browser lalu coba lagi, atau pakai Chat Ketik Leo.'
         );
         activeSession = false;
+        return;
+      }
+      if (code === 'audio-capture') {
+        if (mode === 'active') {
+          callbacks.onDuckAudio(false);
+          callbacks.onStatusChange('error');
+          callbacks.onError(
+            'Mikrofon tidak terdeteksi atau sedang dipakai aplikasi lain. Tutup aplikasi perekam lain lalu coba Mic lagi.'
+          );
+          activeSession = false;
+        } else {
+          consecutiveErrors += 1;
+        }
+        return;
+      }
+      if (code === 'network') {
+        consecutiveErrors += 1;
+        if (mode === 'active') {
+          if (isElectronDesktopRuntime()) {
+            callbacks.onDuckAudio(false);
+            callbacks.onStatusChange('error');
+            callbacks.onError(
+              'Mikrofon Speech API Chromium desktop sedang tidak tersedia di Electron. Gunakan Chat Ketik atau tombol cepat Leo di bawah.'
+            );
+            activeSession = false;
+            return;
+          }
+          if (!activeTransientRetried && !activeHadTranscript && activeSession && !disposed) {
+            activeTransientRetried = true;
+            const myGen = sessionGen;
+            stopRecognitionSafe();
+            restartTimer = window.setTimeout(() => {
+              if (!disposed && activeSession && myGen === sessionGen) {
+                launchRecognition('active', lang);
+              }
+            }, 220);
+            return;
+          }
+          callbacks.onDuckAudio(false);
+          callbacks.onStatusChange('error');
+          callbacks.onError(
+            'Koneksi layanan suara terganggu. Periksa internet lalu coba Mic lagi, atau pakai Chat Ketik Leo.'
+          );
+          activeSession = false;
+        }
         return;
       }
       if (code === 'no-speech' || code === 'aborted') {
@@ -449,6 +586,24 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
             }, 120);
             return;
           }
+          if (
+            code === 'aborted' &&
+            !activeTransientRetried &&
+            !activeHadTranscript &&
+            elapsedMs < 2500 &&
+            activeSession &&
+            !disposed
+          ) {
+            activeTransientRetried = true;
+            const myGen = sessionGen;
+            stopRecognitionSafe();
+            restartTimer = window.setTimeout(() => {
+              if (!disposed && activeSession && myGen === sessionGen) {
+                launchRecognition('active', lang);
+              }
+            }, 180);
+            return;
+          }
           if (code === 'no-speech' && !activeHadTranscript) {
             callbacks.onError(
               'Leo belum menangkap suaramu, coba bicara sedikit lebih dekat atau ketik di bawah'
@@ -456,6 +611,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
           }
           callbacks.onDuckAudio(false);
           finishActiveSession();
+        } else if (noSleepEnabled) {
+          consecutiveErrors = 0;
         }
         return;
       }
@@ -463,7 +620,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (mode === 'active') {
         callbacks.onDuckAudio(false);
         callbacks.onStatusChange('error');
-        callbacks.onError('Koneksi suara terganggu. Ketuk Orb Leo atau ketik perintahmu.');
+        callbacks.onError('Pengenalan suara sempat terganggu. Coba Mic lagi atau pakai Chat Ketik Leo.');
         activeSession = false;
       }
     };
@@ -501,6 +658,9 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (disposed) return;
       standbyEnabled = true;
       saveHandsFreeVoiceEnabled(true);
+      if (noSleepEnabled) {
+        acquireScreenWakeLock();
+      }
       if (!activeSession) {
         launchRecognition('standby', 'id-ID');
       }
@@ -509,10 +669,24 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     stopStandby() {
       standbyEnabled = false;
       saveHandsFreeVoiceEnabled(false);
+      releaseScreenWakeLock();
       clearTimers();
       if (!activeSession) {
         stopRecognitionSafe();
         callbacks.onStatusChange('idle');
+      }
+    },
+
+    setNoSleep(enabled: boolean) {
+      noSleepEnabled = Boolean(enabled);
+      writeSafeStorage(VOICE_NO_SLEEP_STORAGE_KEY, noSleepEnabled ? '1' : '0');
+      if (noSleepEnabled) {
+        consecutiveErrors = 0;
+        if (standbyEnabled && !disposed) {
+          acquireScreenWakeLock();
+        }
+      } else {
+        releaseScreenWakeLock();
       }
     },
 
@@ -525,23 +699,47 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       activeSession = true;
       activeStartedAtMs = Date.now();
       activeNoSpeechRetried = false;
+      activeTransientRetried = false;
       activeHadTranscript = false;
       // Immediately duck music volume to 15% in 150ms across TWS/wired/speaker
       callbacks.onDuckAudio(true);
       callbacks.onStatusChange('listening');
       callbacks.onTranscript('', false);
 
+      // Non-blocking microphone permission pre-check in Web/PWA browsers
+      if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+        void navigator.permissions
+          .query({ name: 'microphone' as PermissionName })
+          .then((permStatus) => {
+            if (disposed || !activeSession || myGen !== sessionGen) return;
+            if (permStatus.state === 'denied') {
+              stopRecognitionSafe();
+              clearTimers();
+              activeSession = false;
+              callbacks.onDuckAudio(false);
+              callbacks.onStatusChange('error');
+              callbacks.onError(
+                'Izin mikrofon browser diblokir. Aktifkan izin mikrofon di pengaturan situs lalu coba lagi, atau pakai Chat Ketik Leo.'
+              );
+            }
+          })
+          .catch(() => {
+            // Some browsers (Safari/Firefox) throw on permissions.query('microphone') — proceed normally
+          });
+      }
+
       // Start SpeechRecognition directly without opening a parallel getUserMedia stream
       // (avoids mic device contention / no-speech / aborted errors in browsers & WebView)
       launchRecognition('active', preferredLang);
 
-      // Auto-close if user stays silent for 9 seconds
+      // Auto-close if user stays silent (extended to 18s in Leo No Sleep mode vs 9s default)
+      const silenceTimeoutMs = noSleepEnabled ? 18_000 : 9_000;
       activeSilenceTimer = window.setTimeout(() => {
         if (!activeSession || disposed || myGen !== sessionGen) return;
         stopRecognitionSafe();
         callbacks.onDuckAudio(false);
         finishActiveSession(myGen);
-      }, 9000);
+      }, silenceTimeoutMs);
     },
 
     cancelListening() {
@@ -550,6 +748,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       stopRecognitionSafe();
       activeSession = false;
       activeNoSpeechRetried = false;
+      activeTransientRetried = false;
       activeHadTranscript = false;
       callbacks.onDuckAudio(false);
       if (standbyEnabled && !disposed) {
@@ -582,6 +781,10 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       disposed = true;
       standbyEnabled = false;
       activeSession = false;
+      releaseScreenWakeLock();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       clearTimers();
       stopRecognitionSafe();
       callbacks.onDuckAudio(false);

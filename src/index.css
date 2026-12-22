@@ -142,6 +142,154 @@
   filter: brightness(0.9) saturate(0.92) sepia(0.08);
 }
 
+/* ReFourX Full-App Festival Palette Tokens (CSS-native so inline :root tokens stay clean & live-editable) */
+:root[data-festival-theme="islamic"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #06130E;
+  --klyx-bg-panel: #091812;
+  --klyx-bg-elevated: #0B1D16;
+  --klyx-surface-card: #0F261D;
+  --klyx-surface-hover: #143226;
+  --klyx-border-subtle: rgba(245, 196, 81, 0.18);
+  --klyx-accent-primary: #34D399;
+  --klyx-accent-secondary: #F5C451;
+  --klyx-glow: 0 0 20px rgba(245, 196, 81, 0.22);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #6EE7B7;
+  --takt-accent-fg: #06130E;
+  --takt-accent-rgb: 52, 211, 153;
+}
+
+:root[data-festival-theme="imlek"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #140708;
+  --klyx-bg-panel: #1A090B;
+  --klyx-bg-elevated: #1F0B0D;
+  --klyx-surface-card: #281013;
+  --klyx-surface-hover: #331519;
+  --klyx-border-subtle: rgba(245, 196, 81, 0.22);
+  --klyx-accent-primary: #F5C451;
+  --klyx-accent-secondary: #F87171;
+  --klyx-glow: 0 0 20px rgba(245, 196, 81, 0.25);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #FDE68A;
+  --takt-accent-fg: #140708;
+  --takt-accent-rgb: 245, 196, 81;
+}
+
+:root[data-festival-theme="independence-id"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #120809;
+  --klyx-bg-panel: #180B0D;
+  --klyx-bg-elevated: #1B0D0F;
+  --klyx-surface-card: #241215;
+  --klyx-surface-hover: #2E171B;
+  --klyx-border-subtle: rgba(255, 255, 255, 0.16);
+  --klyx-accent-primary: #F87171;
+  --klyx-accent-secondary: #FFFFFF;
+  --klyx-glow: 0 0 18px rgba(239, 68, 68, 0.24);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #FCA5A5;
+  --takt-accent-fg: #120809;
+  --takt-accent-rgb: 248, 113, 113;
+}
+
+:root[data-festival-theme="christmas"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #07120D;
+  --klyx-bg-panel: #0A1811;
+  --klyx-bg-elevated: #0C1C14;
+  --klyx-surface-card: #12261C;
+  --klyx-surface-hover: #183225;
+  --klyx-border-subtle: rgba(245, 196, 81, 0.18);
+  --klyx-accent-primary: #34D399;
+  --klyx-accent-secondary: #F5C451;
+  --klyx-glow: 0 0 18px rgba(52, 211, 153, 0.22);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #6EE7B7;
+  --takt-accent-fg: #07120D;
+  --takt-accent-rgb: 52, 211, 153;
+}
+
+:root[data-festival-theme="new-year"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #09090D;
+  --klyx-bg-panel: #0E0E15;
+  --klyx-bg-elevated: #12121A;
+  --klyx-surface-card: #181823;
+  --klyx-surface-hover: #20202F;
+  --klyx-border-subtle: rgba(245, 196, 81, 0.22);
+  --klyx-accent-primary: #F5C451;
+  --klyx-accent-secondary: #C4F135;
+  --klyx-glow: 0 0 22px rgba(245, 196, 81, 0.28);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #FDE68A;
+  --takt-accent-fg: #09090D;
+  --takt-accent-rgb: 245, 196, 81;
+}
+
+:root[data-festival-theme="birthday"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #0B100A;
+  --klyx-bg-panel: #10170E;
+  --klyx-bg-elevated: #131C11;
+  --klyx-surface-card: #1A2518;
+  --klyx-surface-hover: #21301E;
+  --klyx-border-subtle: rgba(196, 241, 53, 0.22);
+  --klyx-accent-primary: #C4F135;
+  --klyx-accent-secondary: #F5C451;
+  --klyx-glow: 0 0 20px rgba(196, 241, 53, 0.26);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #D4FA5E;
+  --takt-accent-fg: #0B100A;
+  --takt-accent-rgb: 196, 241, 53;
+}
+
+:root[data-festival-theme="nyepi-waisak"]:not([data-theme="light"]):not([data-theme="light-editorial"]) {
+  --klyx-bg-base: #0D0B12;
+  --klyx-bg-panel: #120F1A;
+  --klyx-bg-elevated: #15121E;
+  --klyx-surface-card: #1D1929;
+  --klyx-surface-hover: #252036;
+  --klyx-border-subtle: rgba(251, 191, 36, 0.18);
+  --klyx-accent-primary: #C4B5FD;
+  --klyx-accent-secondary: #FBBF24;
+  --klyx-glow: 0 0 18px rgba(196, 181, 253, 0.20);
+  --takt-bg: var(--klyx-bg-base);
+  --takt-bg-grad: var(--klyx-bg-base);
+  --takt-surface: var(--klyx-surface-card);
+  --takt-surface-elevated: var(--klyx-bg-elevated);
+  --takt-border: var(--klyx-border-subtle);
+  --takt-accent: var(--klyx-accent-primary);
+  --takt-accent-hover: #DDD6FE;
+  --takt-accent-fg: #0D0B12;
+  --takt-accent-rgb: 196, 181, 253;
+}
+
 /* Subtle celebration geometric ornament overlays driven by --klyx-pattern-opacity */
 :root[data-festival-theme="islamic"] body::before {
   content: "";
@@ -186,7 +334,8 @@
 
 :root[data-festival-theme="christmas"] body::before,
 :root[data-festival-theme="new-year"] body::before,
-:root[data-festival-theme="birthday"] body::before {
+:root[data-festival-theme="birthday"] body::before,
+:root[data-festival-theme="nyepi-waisak"] body::before {
   content: "";
   position: fixed;
   inset: 0;

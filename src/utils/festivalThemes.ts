@@ -255,13 +255,13 @@ export function applyFullAppFestivalTheme(
     }
 
     // Preserve Dark Editorial Industrial core palette from `src/index.css` so seasonal themes
-    // decorate badges & subtle ornaments without overriding `--klyx-*` or `--takt-*` base tokens.
+    // decorate badges, CSS `:root[data-festival-theme]` palettes, & subtle ornaments without inline overrides.
     root.setAttribute('data-festival-theme', themeId);
     root.style.setProperty('--klyx-festival-accent', tokens.accentPrimary);
     root.style.setProperty('--klyx-festival-secondary', tokens.accentSecondary);
-    root.style.setProperty('--klyx-pattern-opacity', options?.nightDimmed ? '0.02' : '0.03');
+    root.style.setProperty('--klyx-pattern-opacity', options?.nightDimmed ? '0.04' : '0.07');
 
-    void syncNativeStatusBarTheme(DEFAULT_KLYX_THEME_TOKENS.bgBase, 'DARK');
+    void syncNativeStatusBarTheme(tokens.bgBase, tokens.statusBarStyle);
   }
 
   return tokens;
@@ -359,19 +359,19 @@ const IMLEK_WINDOWS: DateWindow[] = [
 ];
 
 const ISLAMIC_WINDOWS: DateWindow[] = [
-  // Ramadhan & Idul Fitri
+  // Ramadhan & Idul Fitri (H+0..H+6 Lebaran week)
   { start: '2025-03-01', end: '2025-03-29', label: 'Ramadhan' },
-  { start: '2025-03-30', end: '2025-04-04', label: 'Idul Fitri' },
+  { start: '2025-03-30', end: '2025-04-05', label: 'Idul Fitri' },
   { start: '2026-02-18', end: '2026-03-19', label: 'Ramadhan' },
-  { start: '2026-03-20', end: '2026-03-24', label: 'Idul Fitri' },
+  { start: '2026-03-20', end: '2026-03-26', label: 'Idul Fitri' },
   { start: '2027-02-08', end: '2027-03-08', label: 'Ramadhan' },
-  { start: '2027-03-09', end: '2027-03-13', label: 'Idul Fitri' },
+  { start: '2027-03-09', end: '2027-03-15', label: 'Idul Fitri' },
   { start: '2028-01-28', end: '2028-02-25', label: 'Ramadhan' },
-  { start: '2028-02-26', end: '2028-03-01', label: 'Idul Fitri' },
+  { start: '2028-02-26', end: '2028-03-03', label: 'Idul Fitri' },
   { start: '2029-01-16', end: '2029-02-13', label: 'Ramadhan' },
-  { start: '2029-02-14', end: '2029-02-18', label: 'Idul Fitri' },
+  { start: '2029-02-14', end: '2029-02-20', label: 'Idul Fitri' },
   { start: '2030-01-05', end: '2030-02-03', label: 'Ramadhan' },
-  { start: '2030-02-04', end: '2030-02-08', label: 'Idul Fitri' },
+  { start: '2030-02-04', end: '2030-02-10', label: 'Idul Fitri' },
   // Idul Adha
   { start: '2025-06-05', end: '2025-06-08', label: 'Idul Adha' },
   { start: '2026-05-26', end: '2026-05-29', label: 'Idul Adha' },
@@ -393,6 +393,13 @@ const ISLAMIC_WINDOWS: DateWindow[] = [
   { start: '2028-08-02', end: '2028-08-04', label: 'Maulid Nabi' },
   { start: '2029-07-23', end: '2029-07-25', label: 'Maulid Nabi' },
   { start: '2030-07-12', end: '2030-07-14', label: 'Maulid Nabi' },
+  // Isra Mi'raj (27 Rajab)
+  { start: '2025-01-26', end: '2025-01-28', label: "Isra Mi'raj" },
+  { start: '2026-01-15', end: '2026-01-17', label: "Isra Mi'raj" },
+  { start: '2027-01-04', end: '2027-01-06', label: "Isra Mi'raj" },
+  { start: '2028-12-13', end: '2028-12-15', label: "Isra Mi'raj" },
+  { start: '2029-12-02', end: '2029-12-04', label: "Isra Mi'raj" },
+  { start: '2030-11-22', end: '2030-11-24', label: "Isra Mi'raj" },
 ];
 
 const NYEPI_WAISAK_WINDOWS: DateWindow[] = [
@@ -419,10 +426,87 @@ function toIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Local calendar day key (YYYY-MM-DD) used for reactive midnight/date-change refreshes. */
+export function getLocalCalendarDayKey(now = new Date()): string {
+  return toIsoDate(now);
+}
+
+/** Formats a local date cleanly for calendar status banners in Indonesian (e.g. "21 Des 2026"). */
+export function formatFestivalCalendarDate(now = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(now);
+  } catch {
+    return toIsoDate(now);
+  }
+}
+
 function findWindow(iso: string, windows: DateWindow[]): DateWindow | null {
   for (const w of windows) {
     if (iso >= w.start && iso <= w.end) return w;
   }
+  return null;
+}
+
+function readCalendarMonthDay(
+  now: Date,
+  locales: string[]
+): { month: number; day: number } | null {
+  if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') return null;
+  for (const locale of locales) {
+    try {
+      const fmt = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' });
+      const parts = fmt.formatToParts(now);
+      const monthRaw = parts.find((p) => p.type === 'month')?.value ?? '';
+      const dayRaw = parts.find((p) => p.type === 'day')?.value ?? '';
+      const month = Number.parseInt(monthRaw.replace(/\D/g, ''), 10);
+      const day = Number.parseInt(dayRaw.replace(/\D/g, ''), 10);
+      if (Number.isFinite(month) && Number.isFinite(day) && month >= 1 && day >= 1) {
+        return { month, day };
+      }
+    } catch {
+      // Try next calendar locale
+    }
+  }
+  return null;
+}
+
+function detectAlgorithmicLunarOrHijriFestival(
+  now: Date,
+  listenerName?: string
+): FestivalThemeSpec | null {
+  // Algorithmic Chinese Lunar New Year (Imlek: lunar month 1, days 1..7)
+  const lunar = readCalendarMonthDay(now, ['en-u-ca-chinese']);
+  if (lunar && lunar.month === 1 && lunar.day >= 1 && lunar.day <= 7) {
+    return getFestivalSpec('imlek', { listenerName });
+  }
+
+  // Algorithmic Hijri calendar (Umm al-Qura with standard Islamic fallback)
+  const hijri = readCalendarMonthDay(now, ['en-u-ca-islamic-umalqura', 'en-u-ca-islamic']);
+  if (hijri) {
+    if (hijri.month === 9) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: 'Ramadhan' });
+    }
+    if (hijri.month === 10 && hijri.day >= 1 && hijri.day <= 6) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: 'Idul Fitri' });
+    }
+    if (hijri.month === 12 && hijri.day >= 9 && hijri.day <= 12) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: 'Idul Adha' });
+    }
+    if (hijri.month === 1 && hijri.day >= 1 && hijri.day <= 3) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: 'Tahun Baru Islam' });
+    }
+    if (hijri.month === 3 && hijri.day >= 11 && hijri.day <= 13) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: 'Maulid Nabi' });
+    }
+    if (hijri.month === 7 && hijri.day >= 26 && hijri.day <= 28) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: "Isra Mi'raj" });
+    }
+  }
+
   return null;
 }
 
@@ -565,7 +649,9 @@ export function getFestivalSpec(
                 ? `Selamat Memperingati Maulid Nabi, ${safeName}`
                 : occasion === 'Tahun Baru Islam'
                   ? `Selamat Tahun Baru Islam, ${safeName}`
-                  : `Marhaban ya Ramadhan, ${safeName}`,
+                  : occasion === "Isra Mi'raj"
+                    ? `Selamat Memperingati Isra Mi'raj, ${safeName}`
+                    : `Marhaban ya Ramadhan, ${safeName}`,
         subtitle: 'Temani momen tenang dan penuh syukur dengan alunan religi, sholawat, dan akustik syahdu.',
         accentHex: '#10B981',
         secondaryHex: '#F5C451',
@@ -674,35 +760,85 @@ export function detectFestivalForDate(
   now = new Date(),
   listenerName?: string
 ): FestivalThemeSpec | null {
+  const year = now.getFullYear();
   const month = now.getMonth() + 1;
   const day = now.getDate();
   const iso = toIsoDate(now);
 
   // Fixed Gregorian dates
-  if ((month === 12 && day >= 30) || (month === 1 && day <= 3)) {
+  if ((month === 12 && day >= 29) || (month === 1 && day <= 5)) {
     return getFestivalSpec('new-year', { listenerName });
   }
-  if (month === 12 && day >= 20 && day <= 27) {
+  if (month === 12 && day >= 15 && day <= 28) {
     return getFestivalSpec('christmas', { listenerName });
   }
-  if (month === 8 && day >= 14 && day <= 19) {
+  if (month === 8 && day >= 10 && day <= 20) {
     return getFestivalSpec('independence-id', { listenerName });
   }
 
-  // Lunar / Saka / Hijri windows (2025–2030)
-  const imlek = findWindow(iso, IMLEK_WINDOWS);
-  if (imlek) return getFestivalSpec('imlek', { listenerName });
+  // Curated Indonesian Lunar / Saka / Hijri windows (2025–2030)
+  if (year >= 2025 && year <= 2030) {
+    const imlek = findWindow(iso, IMLEK_WINDOWS);
+    if (imlek) return getFestivalSpec('imlek', { listenerName });
 
-  const nyepiWaisak = findWindow(iso, NYEPI_WAISAK_WINDOWS);
-  if (nyepiWaisak) {
-    return getFestivalSpec('nyepi-waisak', { listenerName, subLabel: nyepiWaisak.label });
+    const nyepiWaisak = findWindow(iso, NYEPI_WAISAK_WINDOWS);
+    if (nyepiWaisak) {
+      return getFestivalSpec('nyepi-waisak', { listenerName, subLabel: nyepiWaisak.label });
+    }
+
+    const islamic = findWindow(iso, ISLAMIC_WINDOWS);
+    if (islamic) {
+      return getFestivalSpec('islamic', { listenerName, subLabel: islamic.label });
+    }
+    return null;
   }
 
-  const islamic = findWindow(iso, ISLAMIC_WINDOWS);
-  if (islamic) {
-    return getFestivalSpec('islamic', { listenerName, subLabel: islamic.label });
-  }
+  // Dynamic algorithmic Hijri & Chinese Lunar fallback for years outside 2025–2030
+  return detectAlgorithmicLunarOrHijriFestival(now, listenerName);
+}
 
+export interface UpcomingFestivalInfo {
+  spec: FestivalThemeSpec;
+  dateIso: string;
+  dateLabel: string;
+  daysUntil: number;
+}
+
+/**
+ * Finds the next upcoming celebration on the user's calendar (including birthday if set).
+ * Skips the celebration currently active today so the user always sees what's coming next.
+ */
+export function getNextUpcomingFestival(
+  now = new Date(),
+  opts: { birthDate?: string | null; listenerName?: string; maxDaysAhead?: number } = {}
+): UpcomingFestivalInfo | null {
+  const maxDays = Math.min(366, Math.max(7, opts.maxDaysAhead ?? 366));
+  const todayFestival =
+    (isBirthdayToday(opts.birthDate, now)
+      ? getFestivalSpec('birthday', { listenerName: opts.listenerName })
+      : null) ?? detectFestivalForDate(now, opts.listenerName);
+  const todayKey = todayFestival ? `${todayFestival.id}:${todayFestival.name}` : null;
+
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth();
+  const baseDay = now.getDate();
+
+  for (let offset = 1; offset <= maxDays; offset += 1) {
+    const probe = new Date(baseYear, baseMonth, baseDay + offset, 12, 0, 0, 0);
+    const spec =
+      (isBirthdayToday(opts.birthDate, probe)
+        ? getFestivalSpec('birthday', { listenerName: opts.listenerName })
+        : null) ?? detectFestivalForDate(probe, opts.listenerName);
+    if (!spec) continue;
+    const probeKey = `${spec.id}:${spec.name}`;
+    if (todayKey && probeKey === todayKey) continue;
+    return {
+      spec,
+      dateIso: toIsoDate(probe),
+      dateLabel: formatFestivalCalendarDate(probe),
+      daysUntil: offset,
+    };
+  }
   return null;
 }
 

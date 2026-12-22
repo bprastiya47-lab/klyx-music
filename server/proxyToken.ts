@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { MediaKind } from './mediaPolicy';
+import type { MediaKind } from './mediaPolicy.js';
 
 export const MAX_PROXY_TOKEN_TTL_SEC = 6 * 60 * 60; // 6 hours
 export const DEFAULT_PROXY_TOKEN_TTL_SEC = 30 * 60; // 30 minutes short-lived session token

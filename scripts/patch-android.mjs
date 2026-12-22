@@ -111,6 +111,7 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.USE_FULL_SCREEN_INTENT',
 ];
 
 // Media3 1.4.1 targets compileSdk 34 (matching Capacitor 6 / AGP 8.2.1)

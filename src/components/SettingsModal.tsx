@@ -350,14 +350,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[85] bg-[#0B0F0C] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[85] bg-[var(--klyx-bg-base,#0B0F0C)] transition-colors duration-300 flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Pengaturan Aplikasi & Audio ReFourX"
         >
           {/* Sticky Header — Full-Width Edge-to-Edge Canvas */}
           <header
-            className="shrink-0 border-b border-white/[0.08] bg-[#0B0F0C]/95 backdrop-blur-xl"
+            className="shrink-0 border-b border-white/[0.08] bg-[var(--klyx-bg-base,#0B0F0C)]/95 backdrop-blur-xl transition-colors duration-300"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="w-full px-4 sm:px-6 lg:px-8 space-y-3">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Eye, Globe, Lock, Music2, Palette, Play, RotateCcw, Shield } from 'lucide-react';
+import { CalendarDays, Check, Eye, Globe, Lock, Music2, Palette, Play, RotateCcw, Shield } from 'lucide-react';
 import {
   APPEARANCE_DEFAULT_RESET_PATCH,
   clearLegacyAppearanceStorageKeys,
@@ -8,7 +8,12 @@ import {
   type AppPreferences,
   type IntroMode,
 } from '../../utils/appPreferences';
-import type { FestivalPreviewMode } from '../../utils/festivalThemes';
+import {
+  formatFestivalCalendarDate,
+  getNextUpcomingFestival,
+  resolveActiveFestivalTheme,
+  type FestivalPreviewMode,
+} from '../../utils/festivalThemes';
 import { useI18n, type AppLocale } from '../../i18n';
 import { SecurityAndBackupSection } from '../../features/v9/core/SecurityAndBackupSection';
 import { BlockedTracksSettingsSection } from '../../features/v10/songBlocker/BlockedTracksSettingsSection';
@@ -72,6 +77,50 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
     clearLegacyAppearanceStorageKeys();
     onUpdatePreferences({ ...APPEARANCE_DEFAULT_RESET_PATCH });
     onNotify('Tampilan dikembalikan ke default (Standar Obsidian · ReFourX Lime).');
+  };
+
+  const nowDate = new Date();
+  const todayCalendarLabel = formatFestivalCalendarDate(nowDate);
+  const previewMode: FestivalPreviewMode = preferences.festivalThemePreview || 'auto';
+  const isAutoCalendarMode = preferences.autoFestivalTheme !== false && previewMode === 'auto';
+  const isAlbumDynamicMode = previewMode === 'album-dynamic';
+  const isObsidianPlainMode =
+    previewMode === 'none' || (previewMode === 'auto' && preferences.autoFestivalTheme === false);
+  const autoDetectedToday = resolveActiveFestivalTheme({
+    autoEnabled: true,
+    previewMode: 'auto',
+    birthDate: preferences.birthDate,
+    listenerName: preferences.listenerName,
+    now: nowDate,
+  });
+  const effectiveFestival = resolveActiveFestivalTheme({
+    autoEnabled: preferences.autoFestivalTheme !== false,
+    previewMode,
+    birthDate: preferences.birthDate,
+    listenerName: preferences.listenerName,
+    now: nowDate,
+  });
+  const nextUpcomingFestival = getNextUpcomingFestival(nowDate, {
+    birthDate: preferences.birthDate,
+    listenerName: preferences.listenerName,
+  });
+
+  const handleEnableAutoCalendar = () => {
+    triggerHaptic(5);
+    onUpdatePreferences({
+      autoFestivalTheme: true,
+      festivalThemePreview: 'auto',
+      festivalLiveAnimationsEnabled: true,
+    });
+    if (autoDetectedToday) {
+      onNotify(`Kalender Auto aktif · Hari ini: ${autoDetectedToday.name}.`);
+    } else if (nextUpcomingFestival) {
+      onNotify(
+        `Kalender Auto aktif · Otomatis menyala saat ${nextUpcomingFestival.spec.name} (${nextUpcomingFestival.dateLabel}).`
+      );
+    } else {
+      onNotify('Tema Perayaan Otomatis mengikuti kalender perangkat.');
+    }
   };
 
   return (
@@ -346,36 +395,32 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                   {
                     id: 'auto',
                     label: 'Otomatis',
-                    active:
-                      preferences.autoFestivalTheme !== false &&
-                      (preferences.festivalThemePreview || 'auto') === 'auto',
-                    onClick: () =>
-                      onUpdatePreferences({
-                        autoFestivalTheme: true,
-                        festivalThemePreview: 'auto',
-                      }),
+                    active: isAutoCalendarMode,
+                    onClick: handleEnableAutoCalendar,
                   },
                   {
                     id: 'album',
                     label: 'Sampul Album',
-                    active: preferences.festivalThemePreview === 'album-dynamic',
-                    onClick: () =>
+                    active: isAlbumDynamicMode,
+                    onClick: () => {
                       onUpdatePreferences({
                         autoFestivalTheme: true,
                         festivalThemePreview: 'album-dynamic',
-                      }),
+                      });
+                      onNotify('Tema Dinamis Sampul Album diaktifkan.');
+                    },
                   },
                   {
                     id: 'obsidian',
                     label: 'Obsidian Polos',
-                    active:
-                      preferences.festivalThemePreview === 'none' ||
-                      preferences.autoFestivalTheme === false,
-                    onClick: () =>
+                    active: isObsidianPlainMode,
+                    onClick: () => {
                       onUpdatePreferences({
                         autoFestivalTheme: false,
                         festivalThemePreview: 'none',
-                      }),
+                      });
+                      onNotify('Tema perayaan dimatikan (Obsidian Polos).');
+                    },
                   },
                 ] as const
               ).map((mode) => (
@@ -395,6 +440,70 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                   {mode.label}
                 </button>
               ))}
+            </div>
+
+            {/* Live Device Calendar Status Strip */}
+            <div
+              data-festival-calendar-status="true"
+              className="rounded-xl bg-[#0C0F0D] border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0 flex items-start gap-2.5">
+                <CalendarDays
+                  className="w-4 h-4 mt-0.5 shrink-0 text-[var(--klyx-accent-primary,#C4F135)]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white">
+                    <span>Kalender · {todayCalendarLabel}</span>
+                    {effectiveFestival && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.06] text-[10px] font-semibold text-white/90">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: effectiveFestival.accentHex }}
+                        />
+                        {isAutoCalendarMode ? `Auto: ${effectiveFestival.name}` : `Aktif: ${effectiveFestival.name}`}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-white/55 leading-snug">
+                    {isAutoCalendarMode
+                      ? autoDetectedToday
+                        ? nextUpcomingFestival
+                          ? `Tema ${autoDetectedToday.name} aktif otomatis hari ini. Berikutnya: ${nextUpcomingFestival.spec.name} (${nextUpcomingFestival.dateLabel} · ${nextUpcomingFestival.daysUntil} hari lagi).`
+                          : `Tema ${autoDetectedToday.name} aktif otomatis mengikuti kalender hari ini.`
+                        : nextUpcomingFestival
+                          ? `Hari biasa — otomatis menyala saat ${nextUpcomingFestival.spec.name} (${nextUpcomingFestival.dateLabel} · ${nextUpcomingFestival.daysUntil} hari lagi).`
+                          : 'Mengikuti kalender perangkat secara otomatis setiap pergantian hari.'
+                      : isAlbumDynamicMode
+                        ? 'Warna latar menyesuaikan sampul lagu yang sedang diputar.'
+                        : isObsidianPlainMode
+                          ? autoDetectedToday
+                            ? `Mode polos aktif. Hari ini sebenarnya ${autoDetectedToday.name} di kalender.`
+                            : 'Mode Obsidian Polos aktif. Pilih Otomatis agar mengikuti kalender.'
+                          : `Pratinjau manual ${effectiveFestival?.name ?? previewMode} aktif di seluruh aplikasi.`}
+                  </p>
+                  {preferences.surfaceTheme === 'light' && effectiveFestival && (
+                    <p className="text-[10px] text-amber-300/85">
+                      Mode Light Editorial aktif — ganti Permukaan ke Obsidian agar palet warna perayaan tampil penuh.
+                    </p>
+                  )}
+                  {(preferences.festivalLiveAnimationsEnabled === false || preferences.ultraBatterySaver) &&
+                    effectiveFestival && (
+                      <p className="text-[10px] text-white/45">
+                        Animasi figuran dijeda; palet warna &amp; aura statis tetap aktif.
+                      </p>
+                    )}
+                </div>
+              </div>
+              {!isAutoCalendarMode && (
+                <button
+                  type="button"
+                  onClick={handleEnableAutoCalendar}
+                  className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.10] text-[11px] font-semibold text-white shrink-0 transition-colors cursor-pointer"
+                >
+                  Ikuti Kalender
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -475,19 +584,23 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                 ]
               ).map((swatch) => {
                 const isSelected =
-                  preferences.autoFestivalTheme !== false &&
-                  (preferences.festivalThemePreview || 'auto') === swatch.id;
+                  swatch.id === 'auto' ? isAutoCalendarMode : previewMode === swatch.id;
                 return (
                   <button
                     key={swatch.id}
                     type="button"
                     onClick={() => {
                       triggerHaptic(6);
+                      if (swatch.id === 'auto') {
+                        handleEnableAutoCalendar();
+                        return;
+                      }
                       onUpdatePreferences({
                         festivalThemePreview: swatch.id,
                         autoFestivalTheme: true,
                         festivalLiveAnimationsEnabled: true,
                       });
+                      onNotify(`Tema ${swatch.name} diaktifkan di seluruh layar.`);
                       if (swatch.id === 'birthday' && onSimulateBirthday) {
                         onClose();
                         onSimulateBirthday();
@@ -655,7 +768,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                   Layar Kunci Penuh (Lirik + Media Player) <span className="text-[10px] font-mono uppercase text-[#8E9690] ml-1">Android</span>
                 </p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
-                  Opsional: buka pemutar layar kunci penuh dengan 3 baris lirik sinkron, SeekBar interaktif, -10d/+10d &amp; kontrol musik saat layar dinyalakan
+                  Opsional: buka pemutar layar kunci penuh dengan 5 baris lirik sinkron, Jam &amp; Tanggal, SeekBar interaktif, Shuffle/Repeat, -10d/+10d &amp; tombol cepat Mic Leo (bisa juga dibuka 1-ketuk dari tombol Lirik di notifikasi Media3)
                 </p>
               </div>
             </div>
