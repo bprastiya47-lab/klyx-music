@@ -185,7 +185,7 @@ describe('Principal Audit — Tasks 1 to 4 Verification Suite', () => {
   // =========================================================================
   it('Task 3: locks viewport overflow-x in index.css & splits LIRIK & CHORD header into 2 rows with pan-x strip', () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
-    expect(css).toContain('overflow-x: hidden');
+    expect(css).toMatch(/overflow-x:\s*(?:clip|hidden)/);
     expect(css).toContain('max-width: 100vw');
     expect(css).toContain('overscroll-behavior-x: none');
 

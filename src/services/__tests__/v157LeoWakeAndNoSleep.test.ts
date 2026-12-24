@@ -143,7 +143,7 @@ describe('v15.7 Direct "Leo" Wake Word & Leo No Sleep Mode', () => {
     expect(voiceEngineSrc).toContain('VOICE_NO_SLEEP_STORAGE_KEY');
     expect(voiceEngineSrc).toContain('setNoSleep');
     expect(voiceEngineSrc).toContain('acquireScreenWakeLock');
-    expect(voiceEngineSrc).toContain("wl\n      .request('screen')");
+    expect(voiceEngineSrc).toMatch(/wl\r?\n\s*\.request\('screen'\)/);
 
     const androidServiceSrc = readFile('native/android/ReFourXVoiceService.java');
     expect(androidServiceSrc).toContain('KEY_NO_SLEEP_ENABLED');
