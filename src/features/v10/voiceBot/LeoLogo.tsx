@@ -55,6 +55,7 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
   const gradBg = `leo-bg-${uid}`;
   const gradAmber = `leo-amber-${uid}`;
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
   const resolvedVariant: 'video' | 'mark' =
@@ -74,7 +75,7 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
     const playPromise = video.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
-        // Autoplay restriction fallback — keep video frame or fallback cleanly
+        setVideoFailed(true);
       });
     }
   }, [playbackRate, shouldRenderVideo]);
@@ -94,6 +95,20 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
         style={{ width: size, height: size }}
         className={`relative inline-flex items-center justify-center rounded-full overflow-hidden bg-[#0B0F0C] shrink-0 select-none ${ringClass} ${className}`}
       >
+        {!videoReady && (
+          <svg
+            width={Math.round(size * 0.72)}
+            height={Math.round(size * 0.72)}
+            viewBox="0 0 64 64"
+            fill="none"
+            className="absolute inset-0 m-auto pointer-events-none"
+          >
+            <circle cx="44.8" cy="18.2" r="4.1" fill="#E5A93C" />
+            <path d="M19.8 25.5L26.2 25.5L20.4 39.2L14 39.2Z" fill="#F2EFE6" />
+            <path d="M34.2 15.6L39.6 22.8L29.5 45.2L35.4 45.2L32.8 50.4L23.2 50.4C21.5 50.4 20.6 48.7 21.3 47.1L34.2 15.6Z" fill="#F2EFE6" />
+            <path d="M38.6 26.2L45 26.2L36.2 45.2L29.8 45.2Z" fill="#F2EFE6" />
+          </svg>
+        )}
         <video
           ref={videoRef}
           src={resolveLeoRevealVideoSrc()}
@@ -102,12 +117,15 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
           muted
           playsInline
           preload="auto"
+          onPlaying={() => setVideoReady(true)}
           onError={() => setVideoFailed(true)}
           style={{
             filter: 'brightness(0.86) contrast(1.36) saturate(1.12)',
             mixBlendMode: 'screen',
           }}
-          className="w-full h-full object-cover scale-[1.24] pointer-events-none select-none"
+          className={`w-full h-full object-cover scale-[1.24] pointer-events-none select-none transition-opacity duration-200 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       </span>
     );

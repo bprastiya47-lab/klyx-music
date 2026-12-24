@@ -40,31 +40,24 @@ describe('ReFourX v15 — Smooth ReFourX + Leo AI Front Intro & Video Leo Siaga'
     expect(overlaySrc).toContain('variant="mark"');
   });
 
-  it('adds Leo AI act with Supported Leo AI underneath and removes full-screen clip-path jank from ReFourX intro', () => {
+  it('renders clean single-act Folded-Ribbon ReFourX intro without pasted-on Leo AI video act or clip-path jank', () => {
     const splashSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/SplashIntro.tsx'),
       'utf8'
     );
-    expect(splashSrc).toContain('Supported Leo AI');
-    expect(splashSrc).toContain('data-testid="refourx-intro-leo-stage"');
-    expect(splashSrc).toContain('data-testid="refourx-intro-leo-video"');
-    expect(splashSrc).toContain('data-testid="refourx-intro-supported-leo"');
-    expect(splashSrc).toContain('resolveLeoRevealVideoSrc()');
+    expect(splashSrc).toContain('data-intro-layout="single-act"');
+    expect(splashSrc).toContain('data-intro-engine="css-gpu-60fps"');
+    expect(splashSrc).toContain('data-testid="refourx-intro-leo-credit"');
+    expect(splashSrc).toContain('<LeoLogo size={18} variant="mark" frameless />');
     expect(splashSrc).toContain('startFallbackTimer');
     expect(splashSrc).toContain('beginSmoothExit');
+    expect(splashSrc).not.toContain('Supported Leo AI');
+    expect(splashSrc).not.toContain('refourx-intro-leo-stage');
 
     const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     expect(cssSrc).toContain('transform-box: view-box;');
-    expect(cssSrc).toContain('@keyframes rfx-intro-leo-stage-in');
     expect(cssSrc).toContain('.rfx-intro-shell--exiting');
     expect(cssSrc).not.toContain('will-change: opacity, clip-path');
-
-    // Leo AI act is active in full, short, and reduced modes with instant SVG base under video
-    expect(splashSrc).toContain("hasLeoAct = mode !== 'off'");
-    expect(splashSrc).toContain('leoVideoReady');
-    expect(splashSrc).toContain('onLoadedData={() => setLeoVideoReady(true)}');
-    expect(splashSrc).toContain("mixBlendMode: 'screen'");
-    expect(splashSrc).toContain('frameless');
 
     // Floating trigger renders pure circular video orb without visible "Leo Siaga" text label
     const overlaySrc = fs.readFileSync(

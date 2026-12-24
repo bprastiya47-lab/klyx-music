@@ -92,11 +92,11 @@ describe('ReFourX v13.2 Patch 11–12 — Expandable Search, Explore Anti-Slop, 
     expect(glass).toContain('listenLiftY');
   });
 
-  it('matches reference concentric-ring & Mecha Interlock RX assembly intro and protects Front-Door login gate', () => {
+  it('uses clean Folded-Ribbon assembly intro without decorative rings bloat and protects Front-Door login gate', () => {
     const splash = fs.readFileSync(path.join(ROOT, 'src/components/SplashIntro.tsx'), 'utf8');
-    expect(splash).toContain('rfx-intro-rings');
-    expect(splash).toContain('data-intro-sequence="mecha-interlock-rx"');
-    expect(splash).toContain('LOCAL-FIRST AUDIO');
+    expect(splash).toContain('data-intro-layout="single-act"');
+    expect(splash).toContain('data-intro-sequence="folded-ribbon-assemble"');
+    expect(splash).toContain('rfx-intro-emblem');
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     expect(css).toContain('@keyframes rfx-intro-wing-left');
     expect(css).toContain('@keyframes rfx-intro-wing-right');

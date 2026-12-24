@@ -401,7 +401,7 @@
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     letter-spacing: 0.005em;
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100vw;
     overscroll-behavior-x: none;
   }
@@ -1852,8 +1852,7 @@ body.rfx-mini-widget-transparent #root {
 /* ============================================================================
  * ReFourX v16.1 — Mobile Anti-Flicker GPU Compositing & Kinetic Transitions
  * ============================================================================ */
-html,
-body {
+html {
   overscroll-behavior-y: contain;
 }
 
@@ -1928,26 +1927,22 @@ body {
 @keyframes rfx-shutter-card-in {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.985);
-    clip-path: inset(0 0 12% 0 round 28px);
+    transform: translate3d(0, 12px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    clip-path: inset(0 0 0 0 round 28px);
   }
 }
 
 @keyframes rfx-shutter-mask-item {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
-    clip-path: inset(0 0 100% 0);
+    transform: translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    clip-path: inset(0 0 0 0);
   }
 }
 

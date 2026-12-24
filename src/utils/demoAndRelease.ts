@@ -21,38 +21,38 @@ export interface WhatsNewHighlight {
 export const WHATS_NEW_V13_HIGHLIGHTS: readonly WhatsNewHighlight[] = [
   {
     id: 'leo-ai-copilot',
-    tag: 'Asisten AI Leo',
-    title: 'Asisten AI Leo 100% Lokal · Radio DJ & Copilot Klip Studio',
+    tag: 'Leo',
+    title: 'Kontrol Suara Leo Lokal & Radio DJ',
     description:
-      'Kontrol suara bebas genggam ("Halo Leo"), suara pria ringan natural tanpa API key eksternal, mode Radio DJ opsional, serta saran momen chorus otomatis di ReFourX Studio.',
+      'Panggil "Halo Leo" untuk mengatur pemutaran, antrean, dan pencarian lagu langsung di perangkat tanpa API key eksternal.',
   },
   {
     id: 'liquid-glass-bubble',
-    tag: 'Desain',
-    title: 'Liquid Glass + Transparent Bubble & Intro Android 60fps GPU',
+    tag: 'Tampilan',
+    title: 'Navigasi Liquid Glass & Tata Letak Lebar',
     description:
-      'Navigasi melayang Liquid Glass super halus dengan transisi tab instan tanpa jeda dan splash intro pure CSS 60fps yang menyatu dari splash sistem Android.',
+      'Navigasi bawah lebih ringan dengan transisi cepat serta tampilan desktop dan mobile yang konsisten.',
   },
   {
     id: 'artist-radar-deeplink',
-    tag: 'Artis & Berbagi',
-    title: 'Profil Artis, Radar Rilis Lokal & Shareable Deep-Link',
+    tag: 'Artis',
+    title: 'Profil Artis, Radar Rilis & Tautan Bagikan',
     description:
-      'Ikuti artis favoritmu untuk melihat rak "Artis yang Kamu Ikuti" & "Rilis Terbaru dari Artismu" di Beranda serta bagikan tautan langsung ?artist= dan ?album=.',
+      'Ikuti artis favorit untuk memantau rilis terbaru di Beranda dan bagikan tautan langsung ?artist= atau ?album=.',
   },
   {
     id: 'true-gapless-loudness',
-    tag: 'Audio Engine',
-    title: 'True Gapless, Smart Loudness (-14 LUFS) & Native Sleep Timer',
+    tag: 'Audio',
+    title: 'Pemutaran Gapless, Smart Loudness (-14 LUFS) & Sleep Timer',
     description:
-      'Transisi antar lagu 0ms di Android Media3, normalisasi volume cerdas anti-clipping (LoudnessEnhancer & Web DSP), serta sleep timer native akurat walau layar mati.',
+      'Pindah lagu tanpa jeda, volume konsisten antar sumber, serta sleep timer yang tetap berjalan saat layar mati.',
   },
   {
     id: 'offline-deck-pro',
-    tag: 'Offline Deck Pro',
-    title: 'Offline Deck Pro: Editor Metadata Audio Lokal & Kontrol Antrean Batch',
+    tag: 'Offline',
+    title: 'Offline Deck Pro & Editor Metadata Lokal',
     description:
-      'Ubah judul, artis, dan album trek lokal langsung di IndexedDB, serta jeda, lanjutkan, atau batalkan antrean unduhan playlist kapan saja.',
+      'Edit judul, artis, dan album lagu tersimpan langsung di perangkat, serta kelola antrean unduhan playlist.',
   },
 ] as const;
 

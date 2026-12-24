@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { APP_VERSION } from '../brand/brand';
 import { useModalFocusTrap } from '../utils/a11yFocusTrap';
 import { triggerHaptic } from '../utils/appPreferences';
@@ -34,7 +34,7 @@ export const WhatsNewV13Modal: React.FC<WhatsNewV13ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="refourx-whats-new-title"
-      className="fixed inset-0 z-[94] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[94] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
@@ -42,26 +42,23 @@ export const WhatsNewV13Modal: React.FC<WhatsNewV13ModalProps> = ({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-3xl bg-[#111512] border border-white/[0.1] shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 sm:p-6 space-y-5 focus:outline-none"
+        className="w-full max-w-lg max-h-[86dvh] flex flex-col rounded-2xl bg-[#111512] border border-white/[0.1] shadow-[0_24px_72px_rgba(0,0,0,0.8)] overflow-hidden focus:outline-none"
       >
-        <div className="flex items-start justify-between gap-3">
+        {/* Fixed Header */}
+        <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-white/[0.07]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[#171E18] border border-[#C4F135]/30 flex items-center justify-center shrink-0">
-              <ReFourXMark size={26} />
+            <div className="w-9 h-9 rounded-xl bg-[#171C18] border border-white/[0.08] flex items-center justify-center shrink-0">
+              <ReFourXMark size={20} withTile={false} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#C4F135]/15 text-[#C4F135] border border-[#C4F135]/30">
-                  <Sparkles className="w-3 h-3" aria-hidden="true" />
-                  <span>Apa yang Baru</span>
-                </span>
-                <span className="font-mono text-[11px] text-white/50">v{APP_VERSION}</span>
-              </div>
+              <p className="font-mono text-[11px] text-[#8E9690] tracking-wide">
+                v{APP_VERSION}
+              </p>
               <h2
                 id="refourx-whats-new-title"
-                className="font-display text-lg font-extrabold tracking-tight text-white mt-1"
+                className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F4F7F4] leading-tight"
               >
-                Pembaruan ReFourX v13
+                Catatan Rilis ReFourX
               </h2>
             </div>
           </div>
@@ -69,39 +66,32 @@ export const WhatsNewV13Modal: React.FC<WhatsNewV13ModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Tutup Apa yang Baru"
-            className="min-w-[44px] min-h-[44px] rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/70 hover:text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            aria-label="Tutup Catatan Rilis"
+            className="w-9 h-9 rounded-full hover:bg-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <ul className="space-y-2.5">
+        {/* Scrollable Release Notes List */}
+        <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.06] px-5 sm:px-6">
           {WHATS_NEW_V13_HIGHLIGHTS.map((item) => (
-            <li
-              key={item.id}
-              className="rounded-2xl bg-[#161B17] border border-white/[0.06] p-3.5 flex items-start gap-3"
-            >
-              <span className="w-6 h-6 rounded-lg bg-[#C4F135]/14 text-[#C4F135] flex items-center justify-center shrink-0 mt-0.5">
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#C4F135]/90">
-                    {item.tag}
-                  </span>
-                  <span className="text-white/25" aria-hidden="true">·</span>
-                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug">
-                    {item.title}
-                  </h3>
-                </div>
-                <p className="text-xs text-white/60 leading-relaxed">{item.description}</p>
+            <li key={item.id} className="py-4 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-[13.5px] font-semibold text-[#F4F7F4] leading-snug">
+                  {item.title}
+                </h3>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8E9690] shrink-0">
+                  {item.tag}
+                </span>
               </div>
+              <p className="text-xs text-[#9AA39D] leading-relaxed">{item.description}</p>
             </li>
           ))}
         </ul>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+        {/* Fixed Footer */}
+        <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 px-5 sm:px-6 py-4 border-t border-white/[0.07] bg-[#0E120F]">
           {onOpenSourceStatus && (
             <button
               type="button"
@@ -110,17 +100,17 @@ export const WhatsNewV13Modal: React.FC<WhatsNewV13ModalProps> = ({
                 onClose();
                 onOpenSourceStatus();
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer transition-colors"
+              className="min-h-[42px] px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#D0D7D2] cursor-pointer transition-colors"
             >
-              Cek Status Sumber
+              Status Sumber
             </button>
           )}
           <button
             type="button"
             onClick={handleClose}
-            className="flex-1 min-h-[44px] px-5 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs sm:text-sm font-extrabold cursor-pointer transition-colors"
+            className="flex-1 min-h-[42px] px-5 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs sm:text-sm font-bold cursor-pointer transition-colors"
           >
-            Mulai Mendengarkan
+            Lanjutkan
           </button>
         </div>
       </div>

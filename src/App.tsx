@@ -113,7 +113,7 @@ import {
   toggleUltraBatterySaverPreferences,
   type AppPreferences,
 } from './utils/appPreferences';
-import { readSafeStorage, removeSafeStorage } from './utils/safeStorage';
+import { readSafeStorage, removeSafeStorage, writeSafeStorage } from './utils/safeStorage';
 import { createMultiTabPlaybackGuard } from './services/multiTabGuard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppModalRegistry } from './components/AppModalRegistry';
@@ -1812,6 +1812,8 @@ export default function App() {
   const handleLiquidOnboardingComplete = useCallback(
     (reason: LiquidOnboardingExitReason) => {
       markLiquidOnboardingDone();
+      writeSafeStorage('takt_onboarding_v5_done', '1');
+      setOnboardingOpen(false);
       setShowLiquidOnboarding(false);
       setLoginEntranceEpoch((n) => n + 1);
 

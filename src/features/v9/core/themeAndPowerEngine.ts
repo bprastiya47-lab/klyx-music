@@ -58,7 +58,7 @@ export function enforceGlobalViewportLock(): void {
   for (const el of [html, body]) {
     if (!el) continue;
     el.style.maxWidth = '100vw';
-    el.style.overflowX = 'hidden';
+    el.style.overflowX = 'clip';
     el.style.overscrollBehaviorX = 'none';
   }
 }

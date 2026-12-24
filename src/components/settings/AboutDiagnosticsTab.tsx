@@ -310,10 +310,10 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                   onClose();
                   onOpenWhatsNew();
                 }}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#C4F135]/14 hover:bg-[#C4F135]/22 border border-[#C4F135]/35 text-xs font-semibold text-[#C4F135] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Apa yang Baru (v13)</span>
+                <Info className="w-3.5 h-3.5 text-[#C4F135]" aria-hidden="true" />
+                <span>Catatan Rilis (v{installedVersion})</span>
               </button>
             )}
             {onOpenSourceStatus && (
@@ -770,13 +770,8 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               className="group rounded-xl bg-[#121513] hover:bg-[#161B17] border border-white/[0.07] hover:border-[#C4F135]/40 p-3.5 flex flex-col justify-between gap-2 transition-colors"
             >
               <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white">{ch.label}</span>
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#C4F135]/15 text-[#C4F135]">
-                    {ch.action}
-                  </span>
-                </div>
-                <p className="text-[11px] font-mono text-white/65">{ch.handle}</p>
+                <span className="text-xs font-bold text-white">{ch.label}</span>
+                <p className="text-[11px] font-mono text-white/60">{ch.handle}</p>
                 <p className="text-[11px] text-white/50 leading-snug">{ch.description}</p>
               </div>
               <span className="text-[11px] font-semibold text-[#C4F135] inline-flex items-center gap-1">
