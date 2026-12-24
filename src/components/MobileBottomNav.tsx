@@ -104,7 +104,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         aria-label="Navigasi utama mobile"
         className="lg:hidden fixed left-3 right-[112px] z-40 pointer-events-none"
         style={{
-          bottom: 'max(6px, env(safe-area-inset-bottom, 6px))',
+          bottom: 'max(8px, env(safe-area-inset-bottom, 8px))',
           right: '78px',
         }}
       >
@@ -122,7 +122,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('home')}
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
@@ -138,7 +138,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('search')}
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
@@ -159,7 +159,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onOpenListen();
               }}
               aria-label="ReFourX Listen — Deteksi Lagu"
-              className="relative min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#8E9690] hover:text-[#C4F135] active:scale-95 transition-colors cursor-pointer touch-manipulation select-none"
+              className="relative min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#8E9690] hover:text-[#C4F135] active:scale-95 transition-colors cursor-pointer touch-manipulation select-none"
             >
               <AudioLines className="w-[20px] h-[20px]" strokeWidth={2.1} />
             </button>
@@ -171,7 +171,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => handleSelect('playlists')}
             aria-label={t.navPlaylists}
             aria-current={activeTab === 'playlists' ? 'page' : undefined}
-            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               activeTab === 'playlists' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
@@ -193,7 +193,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             }}
             aria-label="Buka menu Fitur"
             aria-expanded={featuresOpen}
-            className={`relative z-10 min-h-[46px] min-w-[40px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
+            className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
               featuresOpen || isFeatureTabActive ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >

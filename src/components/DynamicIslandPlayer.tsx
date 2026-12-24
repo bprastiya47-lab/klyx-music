@@ -85,6 +85,11 @@ import {
   shouldForceVisibleYouTubeIframe,
 } from '../player/iosPlayback';
 import { TrackArtwork } from './TrackArtwork';
+import {
+  getElasticArtworkMotionProps,
+  getElasticPlayerMotionProps,
+  isReducedMotionPreferred,
+} from './transitions/RefourxPageTransition';
 import { BeatMicroAura, LiveMiniWaveform } from './BeatReactiveVisuals';
 import {
   LiquidGlassSurface,
@@ -101,6 +106,7 @@ import {
   computeNextAbLoopStep,
   formatSpeedLabel,
 } from '../player/playbackControls';
+import { usePlaybackClock } from '../player/playbackClockStore';
 
 const SpectrumVisualizer = lazy(() =>
   import('./SpectrumVisualizer').then((m) => ({ default: m.SpectrumVisualizer }))
@@ -449,30 +455,26 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   };
 
   const track = player.currentTrack;
+  const clock = usePlaybackClock();
+  const liveCurrentTime =
+    track && clock.trackId === track.id ? clock.currentTime : player.currentTime;
+  const liveDuration =
+    (track && clock.trackId === track.id && clock.duration > 0
+      ? clock.duration
+      : player.duration) ||
+    track?.duration ||
+    0;
 
   const psychProfile = useMemo(
     () => (track ? analyzeTrackPsychology(track) : null),
     [track]
   );
 
-  const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(player.currentTime);
   const [inlineLyricUserScrolling, setInlineLyricUserScrolling] = useState(false);
   const inlineScrollTimerRef = useRef<number | null>(null);
   const [inlineManualQuery, setInlineManualQuery] = useState('');
   const [inlineManualFeedback, setInlineManualFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLiveLyricTimeSec(player.getPlaybackTime());
-  }, [player, player.currentTime, player.isPlaying]);
-
-  useEffect(() => {
-    if (!expanded || !player.isPlaying) return;
-    const interval = window.setInterval(() => {
-      const t = player.getPlaybackTime();
-      if (Number.isFinite(t)) setLiveLyricTimeSec(t);
-    }, 100);
-    return () => window.clearInterval(interval);
-  }, [expanded, player, player.isPlaying]);
+  const liveLyricTimeSec = liveCurrentTime;
 
   useEffect(() => {
     return () => {
@@ -533,7 +535,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
   if (!track) return null;
 
   const progressPct =
-    player.duration > 0 ? Math.min(100, (player.currentTime / player.duration) * 100) : 0;
+    liveDuration > 0 ? Math.min(100, (liveCurrentTime / liveDuration) * 100) : 0;
 
   const actualSampleRateHz = player.getAnalyserNode?.()?.context?.sampleRate;
   const sampleRateLabel =
@@ -573,7 +575,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
 
   const handleAbLoopTap = () => {
     triggerHaptic(8);
-    const step = computeNextAbLoopStep(player.abLoop, player.currentTime, player.duration);
+    const step = computeNextAbLoopStep(player.abLoop, liveCurrentTime, liveDuration);
     if (step.action === 'clear') {
       player.clearAbLoop();
     } else if (step.action === 'set-a') {
@@ -1225,9 +1227,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                     </button>
                   </div>
                   <div className="flex items-center gap-2 font-mono text-[10px] takt-tabular tabular-nums text-white/60 mt-0.5 shrink-0">
-                    <span className="text-white">{formatDuration(player.currentTime)}</span>
+                    <span className="text-white">{formatDuration(liveCurrentTime)}</span>
                     <span aria-hidden="true">/</span>
-                    <span>{formatDuration(player.duration)}</span>
+                    <span>{formatDuration(liveDuration)}</span>
                     {connectionBadge && (
                       <span className="ml-1 inline-flex items-center gap-1 text-[var(--takt-accent)]/85">
                         <Wifi className="w-2.5 h-2.5" />
@@ -1351,15 +1353,12 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
         )}
       </AnimatePresence>
 
-      {/* 2. SPOTIFY-GRADE EXPANDED FULL-SCREEN NOW PLAYING ("Sedang Diputar") */}
+      {/* 2. SPOTIFY-GRADE EXPANDED FULL-SCREEN NOW PLAYING ("Sedang Diputar") — Elastic Spring Morph */}
       <AnimatePresence>
         {expanded && (
           <motion.div
             key="takt-now-playing-expanded"
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            {...getElasticPlayerMotionProps(isReducedMotionPreferred())}
             className="fixed inset-0 z-50 isolate bg-[#060807] opacity-100 flex flex-col overflow-hidden overflow-x-hidden max-w-[100vw] w-full overscroll-contain overscroll-x-none"
             role="dialog"
             aria-modal="true"
@@ -1448,8 +1447,9 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       extraDataSaver={extraDataSaver}
                       accentColor={player.ambientColor || 'var(--klyx-accent-primary, #C4F135)'}
                     />
-                    <div
-                      className={`relative z-10 aspect-square w-full overflow-hidden select-none transition-all duration-300 ${
+                    <motion.div
+                      {...getElasticArtworkMotionProps(isReducedMotionPreferred())}
+                      className={`relative z-10 aspect-square w-full overflow-hidden select-none transition-transform duration-300 ${
                         playerVisualMode === 'edge'
                           ? 'rounded-[28px] shadow-[0_28px_72px_rgba(0,0,0,0.72)]'
                           : 'rounded-2xl bg-[#121713] border border-white/10 shadow-2xl'
@@ -1591,7 +1591,7 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                         </span>
                       </button>
                     )}
-                  </div>
+                  </motion.div>
                   </div>
 
                   {/* 3. Title + Artist left, Heart (Like) right */}
@@ -1835,20 +1835,33 @@ export const DynamicIslandPlayer: React.FC<DynamicIslandPlayerProps> = ({
                       <input
                         type="range"
                         min={0}
-                        max={player.duration || 100}
+                        max={liveDuration || 100}
                         step={0.5}
-                        value={Math.min(player.currentTime, player.duration || 100)}
+                        value={Math.min(liveCurrentTime, liveDuration || 100)}
                         onChange={(e) => player.seekTo(parseFloat(e.target.value))}
                         aria-label="Geser posisi waktu lagu"
                         className="takt-range absolute inset-0 w-full h-full opacity-95"
                       />
                     </div>
                     <div className="flex items-center justify-between font-mono text-[11px] takt-tabular text-[#8E9690]">
-                      <span>{formatDuration(player.currentTime)}</span>
-                      <span className="text-[10px] uppercase tracking-[0.14em] text-[#636C66]">
-                        {sampleRateLabel} · GAPLESS
+                      <span>{formatDuration(liveCurrentTime)}</span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] ${
+                          player.isPreviewFallback ? 'text-amber-300 font-semibold' : 'text-[#636C66]'
+                        }`}
+                      >
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold tracking-[0.1em] ${
+                            player.isPreviewFallback
+                              ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                              : 'border-[#C4F135]/25 bg-[#C4F135]/10 text-[#C4F135]'
+                          }`}
+                        >
+                          {player.isPreviewFallback ? 'Preview 30s' : 'Full Audio'}
+                        </span>
+                        <span className="hidden sm:inline">{sampleRateLabel} · GAPLESS</span>
                       </span>
-                      <span>{formatDuration(player.duration)}</span>
+                      <span>{formatDuration(liveDuration)}</span>
                     </div>
 
                     {/* 4B. Precision Control Row: 3-Tap A-B Loop & Anchored Speed Quick-Picker Popover */}

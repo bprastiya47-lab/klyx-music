@@ -12,6 +12,7 @@ import {
   type VaultBackendKind,
 } from '../auth/tokenVault';
 import { BRAND } from '../../brand/brand';
+import { apiUrl } from '../../lib/api';
 import { createDmApi } from './modules/dmApi';
 import { createLingkarApi } from './modules/lingkarApi';
 import { createProfilesApi } from './modules/profilesApi';
@@ -1136,22 +1137,176 @@ export const supabase = {
     },
 
     /**
-     * Email 6-digit OTP login (R8 fallback for iPhone PWA & universal backup).
+     * Email & Password registration via Supabase GoTrue `/auth/v1/signup`.
      */
-    async signInWithOtp(
+    async signUp(
+      email: string,
+      password: string,
+      env?: Record<string, string | undefined>
+    ): Promise<{
+      data: { session: SupabaseAuthSession | null; needsEmailConfirmation: boolean };
+      error: string | null;
+    }> {
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        const msg =
+          'Pendaftaran Email & Sandi membutuhkan VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY. Gunakan tab Kode OTP Email atau login Discord/Google.';
+        recordAuthDiagError('signUp', 'NO_CONFIG', msg);
+        return { data: { session: null, needsEmailConfirmation: false }, error: msg };
+      }
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return {
+          data: { session: null, needsEmailConfirmation: false },
+          error: 'Masukkan alamat email yang valid.',
+        };
+      }
+      if (!password || password.length < 6) {
+        return {
+          data: { session: null, needsEmailConfirmation: false },
+          error: 'Kata sandi minimal 6 karakter.',
+        };
+      }
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/signup`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ email: cleanEmail, password }),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          const lower = text.toLowerCase();
+          const msg = lower.includes('already registered')
+            ? 'Email ini sudah terdaftar. Silakan masuk atau gunakan Lupa Sandi.'
+            : text.slice(0, 140) || `Gagal mendaftar akun (HTTP ${res.status}).`;
+          recordAuthDiagError('signUp', `HTTP_${res.status}`, msg);
+          return { data: { session: null, needsEmailConfirmation: false }, error: msg };
+        }
+        const payload = (await res.json()) as Partial<SupabaseAuthSession> & {
+          user?: SupabaseAuthSession['user'];
+        };
+        if (payload?.access_token && payload?.user?.id) {
+          const session = payload as SupabaseAuthSession;
+          if (!session.expires_at) {
+            session.expires_at = Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+          }
+          await persistSessionTokens(session);
+          clearAuthDiagError();
+          notifyAuthState('SIGNED_IN', session);
+          const meta = extractProfileMetaFromSession(session);
+          void upsertOwnProfile(meta.id, {
+            username: meta.username,
+            display_name: meta.name,
+            avatar_url: meta.avatarUrl,
+          });
+          return { data: { session, needsEmailConfirmation: false }, error: null };
+        }
+        clearAuthDiagError();
+        return { data: { session: null, needsEmailConfirmation: true }, error: null };
+      } catch {
+        const msg = 'Koneksi gagal saat mendaftar akun baru.';
+        recordAuthDiagError('signUp', 'NETWORK_ERROR', msg);
+        return { data: { session: null, needsEmailConfirmation: false }, error: msg };
+      }
+    },
+
+    /**
+     * Password recovery email via Supabase GoTrue `/auth/v1/recover`.
+     */
+    async resetPasswordForEmail(
       email: string,
       env?: Record<string, string | undefined>
     ): Promise<{ ok: boolean; error: string | null }> {
       const cfg = getSupabaseConfig(env);
       if (!cfg) {
-        const msg = 'Supabase belum dikonfigurasi.';
-        recordAuthDiagError('signInWithOtp', 'NO_CONFIG', msg);
+        const msg =
+          'Reset kata sandi membutuhkan Supabase Auth (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY). Kamu tetap bisa masuk instan memakai Kode OTP Email.';
+        recordAuthDiagError('resetPasswordForEmail', 'NO_CONFIG', msg);
         return { ok: false, error: msg };
       }
       const cleanEmail = email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return { ok: false, error: 'Masukkan alamat email yang valid.' };
       }
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/recover`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ email: cleanEmail }),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          const msg =
+            res.status === 429
+              ? 'Terlalu sering meminta reset sandi. Coba lagi beberapa menit lagi.'
+              : text.slice(0, 140) || `Gagal mengirim email reset sandi (HTTP ${res.status}).`;
+          recordAuthDiagError('resetPasswordForEmail', `HTTP_${res.status}`, msg);
+          return { ok: false, error: msg };
+        }
+        clearAuthDiagError();
+        return { ok: true, error: null };
+      } catch {
+        const msg = 'Koneksi gagal saat mengirim tautan reset kata sandi.';
+        recordAuthDiagError('resetPasswordForEmail', 'NETWORK_ERROR', msg);
+        return { ok: false, error: msg };
+      }
+    },
+
+    /**
+     * Email 6-digit OTP login (Supabase Auth primary; custom hardened Express SMTP/Resend fallback).
+     */
+    async signInWithOtp(
+      email: string,
+      env?: Record<string, string | undefined>
+    ): Promise<{ ok: boolean; error: string | null; provider?: 'supabase' | 'server' }> {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { ok: false, error: 'Masukkan alamat email yang valid.' };
+      }
+
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        // Fallback to hardened Express server route (/api/auth/otp/request -> Gmail SMTP / Resend)
+        try {
+          const res = await fetch(apiUrl('/api/auth/otp/request'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({ email: cleanEmail }),
+          });
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            error?: string;
+            code?: string;
+          } | null;
+          if (!res.ok || !data?.ok) {
+            const msg =
+              data?.error ||
+              (res.status === 503
+                ? 'Layanan email OTP belum dikonfigurasi. Atur VITE_SUPABASE_URL/ANON_KEY atau SMTP Gmail / RESEND_API_KEY di server.'
+                : `Gagal mengirim kode OTP (HTTP ${res.status}).`);
+            recordAuthDiagError('signInWithOtp', data?.code || `HTTP_${res.status}`, msg);
+            return { ok: false, error: msg };
+          }
+          clearAuthDiagError();
+          return { ok: true, error: null, provider: 'server' };
+        } catch {
+          const msg = 'Koneksi ke server OTP gagal. Periksa koneksi internet kamu.';
+          recordAuthDiagError('signInWithOtp', 'NETWORK_ERROR', msg);
+          return { ok: false, error: msg };
+        }
+      }
+
       try {
         const res = await fetch(`${cfg.url}/auth/v1/otp`, {
           method: 'POST',
@@ -1172,7 +1327,7 @@ export const supabase = {
           return { ok: false, error: msg };
         }
         clearAuthDiagError();
-        return { ok: true, error: null };
+        return { ok: true, error: null, provider: 'supabase' };
       } catch {
         const msg = 'Koneksi gagal saat mengirim kode OTP ke email.';
         recordAuthDiagError('signInWithOtp', 'NETWORK_ERROR', msg);
@@ -1185,15 +1340,47 @@ export const supabase = {
       token: string,
       env?: Record<string, string | undefined>
     ): Promise<{ data: { session: SupabaseAuthSession | null }; error: string | null }> {
-      const cfg = getSupabaseConfig(env);
-      if (!cfg) {
-        return { data: { session: null }, error: 'Supabase belum dikonfigurasi.' };
-      }
       const cleanEmail = email.trim().toLowerCase();
       const cleanToken = token.replace(/\s+/g, '');
       if (!/^\d{6,8}$/.test(cleanToken)) {
         return { data: { session: null }, error: 'Kode verifikasi harus berupa 6 digit angka.' };
       }
+
+      const cfg = getSupabaseConfig(env);
+      if (!cfg) {
+        // Fallback to hardened Express server route (/api/auth/otp/verify)
+        try {
+          const res = await fetch(apiUrl('/api/auth/otp/verify'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({ email: cleanEmail, code: cleanToken.slice(0, 6) }),
+          });
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            session?: SupabaseAuthSession;
+            error?: string;
+            code?: string;
+          } | null;
+          if (!res.ok || !data?.ok || !data?.session?.access_token) {
+            const msg = data?.error || `Kode OTP tidak valid atau kedaluwarsa (HTTP ${res.status}).`;
+            recordAuthDiagError('verifyOtp', data?.code || `HTTP_${res.status}`, msg);
+            return { data: { session: null }, error: msg };
+          }
+          const session = data.session;
+          await persistSessionTokens(session);
+          clearAuthDiagError();
+          notifyAuthState('SIGNED_IN', session);
+          return { data: { session }, error: null };
+        } catch {
+          const msg = 'Koneksi gagal saat memverifikasi kode OTP ke server.';
+          recordAuthDiagError('verifyOtp', 'NETWORK_ERROR', msg);
+          return { data: { session: null }, error: msg };
+        }
+      }
+
       try {
         const res = await fetch(`${cfg.url}/auth/v1/verify`, {
           method: 'POST',

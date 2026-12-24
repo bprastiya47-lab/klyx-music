@@ -72,6 +72,7 @@ interface SettingsModalProps {
   onClearApiCache: () => void;
   onClearSearchHistory: () => void;
   onReplayIntro: () => void;
+  onReplayOnboarding?: () => void;
   onOpenWhatsNew?: () => void;
   onOpenSourceStatus?: () => void;
   onOpenEq?: () => void;
@@ -141,6 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearApiCache,
   onClearSearchHistory,
   onReplayIntro,
+  onReplayOnboarding,
   onOpenWhatsNew,
   onOpenSourceStatus,
   onOpenEq,
@@ -488,6 +490,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClose={onClose}
                   onSimulateBirthday={onSimulateBirthday}
                   onReplayIntro={onReplayIntro}
+                  onReplayOnboarding={onReplayOnboarding}
                   isDesktop={isDesktop}
                 />
               )}

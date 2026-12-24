@@ -62,19 +62,37 @@ function openResolveDb(): Promise<IDBDatabase | null> {
   });
 }
 
+/**
+ * Synchronous in-memory LRU lookup (< 1ms) so re-clicking recently resolved or prefetched
+ * tracks starts playing immediately without waiting for IndexedDB or network resolution.
+ */
+export function getFastMemoryResolvedStream(
+  trackId: string,
+  quality: string
+): ResolvedStream | null {
+  const key = buildResolveCacheKey(trackId, quality);
+  const now = Date.now();
+  const hit = memCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= now) {
+    memCache.delete(key);
+    return null;
+  }
+  // Touch LRU order (move to newest)
+  memCache.delete(key);
+  memCache.set(key, hit);
+  return hit.stream;
+}
+
 export async function getCachedResolvedStream(
   trackId: string,
   quality: string
 ): Promise<ResolvedStream | null> {
+  const fastHit = getFastMemoryResolvedStream(trackId, quality);
+  if (fastHit) return fastHit;
+
   const key = buildResolveCacheKey(trackId, quality);
   const now = Date.now();
-
-  const hit = memCache.get(key);
-  if (hit) {
-    if (hit.expiresAt > now) return hit.stream;
-    memCache.delete(key);
-  }
-
   const db = await openResolveDb();
   if (!db) return null;
 

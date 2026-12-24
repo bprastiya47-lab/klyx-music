@@ -80,9 +80,38 @@ export function buildTrackArtworkCandidates(
     : track.artworkUrl || track.artworkHdUrl;
   const secondary = preferHd ? track.artworkUrl : track.artworkHdUrl;
 
+  const extractProxiedInnerUrl = (url: string): string | null => {
+    try {
+      const parsed = new URL(url, 'https://refourx.local');
+      if (!parsed.pathname.includes('/api/media-proxy')) return null;
+      const inner = parsed.searchParams.get('url');
+      if (inner && /^https:\/\//i.test(inner)) return inner;
+    } catch {
+      // Ignore malformed URLs
+    }
+    return null;
+  };
+
+  const upgradeArtworkResolution = (url: string): string => {
+    if (!preferHd) return url;
+    if (/mzstatic\.com/i.test(url)) {
+      return url.replace(/\b\d{2,3}x\d{2,3}bb\b/i, '600x600bb');
+    }
+    if (/dzcdn\.net/i.test(url)) {
+      return url.replace(/\b(?:56x56|120x120|250x250|500x500)\b/i, '1000x1000');
+    }
+    return url;
+  };
+
   const addRemoteWithOrder = (url?: string | null) => {
     if (!url) return;
     if (url.startsWith('/api/')) {
+      const inner = extractProxiedInnerUrl(url);
+      if (inner && isDirectSafePublicThumbnail(inner)) {
+        const hdInner = upgradeArtworkResolution(inner);
+        pushUnique(hdInner);
+        if (hdInner !== inner) pushUnique(inner);
+      }
       pushUnique(apiUrl(url));
       return;
     }
@@ -91,7 +120,9 @@ export function buildTrackArtworkCandidates(
       return;
     }
     if (isDirectSafePublicThumbnail(url)) {
-      pushUnique(url);
+      const hd = upgradeArtworkResolution(url);
+      pushUnique(hd);
+      if (hd !== url) pushUnique(url);
     } else {
       pushUnique(imageProxyUrl(url));
       pushUnique(url);

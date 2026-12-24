@@ -85,14 +85,18 @@ import {
 import {
   cachePlayedAudioInBackground,
   getCachedAudioBlobUrl,
+  getFastMemoryResolvedStream,
   invalidateCachedResolvedStream,
   markTrackResolveFailed,
+  setCachedResolvedStream,
 } from '../services/sources/resolveCache';
 import {
   MAX_MULTI_CANDIDATE_ATTEMPTS,
   type TrackDiagnosticReport,
   type TrackDiagnosticStep,
 } from '../services/sources/registry';
+import { isTrackPreviewOnly } from '../player/previewStreamGuard';
+import { publishPlaybackClock, resetPlaybackClock } from '../player/playbackClockStore';
 import {
   computeAdaptiveTimeouts,
   isInIframePreview,
@@ -218,6 +222,7 @@ export interface AudioPlayerController {
   repeat: RepeatMode;
   playbackOrigin: PlaybackOrigin;
   providerLabel: string;
+  isPreviewFallback: boolean;
   dspMode: DspMode;
   ambientColor: string;
   lyrics: LyricsData | null;
@@ -421,6 +426,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const [repeat, setRepeat] = useState<RepeatMode>('off');
   const [playbackOrigin, setPlaybackOrigin] = useState<PlaybackOrigin>(null);
   const [providerLabel, setProviderLabel] = useState<string>('');
+  const [isPreviewFallback, setIsPreviewFallback] = useState<boolean>(false);
   const [dspMode, setDspMode] = useState<DspMode>('live');
   const [ambientColor, setAmbientColor] = useState<string>('255, 255, 255');
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
@@ -502,6 +508,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const resolveAbortRef = useRef<AbortController | null>(null);
   const triedVideoIdsRef = useRef<string[]>([]);
   const lastTimingSyncRef = useRef<number>(0);
+  const lastReactTimeSyncRef = useRef<number>(0);
   const lastSessionSaveRef = useRef<number>(0);
   const resolvedDurationRef = useRef<number>(0);
   const userPausedRef = useRef<boolean>(false);
@@ -518,6 +525,19 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
   const durationRef = useRef<number>(duration);
   const shuffleRef = useRef<boolean>(shuffle);
   const repeatRef = useRef<RepeatMode>(repeat);
+
+  // Isolate high-frequency playback time updates (4Hz-10Hz) in the external playbackClockStore
+  // so seekbars & lyrics stay fluid while App.tsx / HomeView / MobileBottomNav avoid 4-10x/sec re-renders.
+  const reportLiveTime = useCallback((sec: number, forceReactSync = false) => {
+    const safeSec = Number.isFinite(sec) && sec >= 0 ? sec : 0;
+    currentTimeRef.current = safeSec;
+    publishPlaybackClock(safeSec, durationRef.current, activeTrackRef.current?.id ?? null);
+    const now = Date.now();
+    if (forceReactSync || now - lastReactTimeSyncRef.current >= 4000) {
+      lastReactTimeSyncRef.current = now;
+      setCurrentTime(safeSec);
+    }
+  }, []);
   const abLoopRef = useRef<ABLoopState>({ enabled: false, pointASec: null, pointBSec: null });
   const volumeRef = useRef<number>(volume);
   const extraDataSaverRef = useRef<boolean>(extraDataSaver);
@@ -1257,7 +1277,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       const art = t.artworkHdUrl || t.artworkUrl;
       if (art) item.artworkUrl = art;
       if (t.videoId) item.videoId = t.videoId;
-      if (t.streamUrl && /^https?:\/\//i.test(t.streamUrl)) item.streamUrl = t.streamUrl;
+      if (t.streamUrl && !isTrackPreviewOnly(t) && /^https?:\/\//i.test(t.streamUrl)) {
+        item.streamUrl = t.streamUrl;
+      }
       const localUri = localFileUriOverride || nativeFileUriCacheRef.current.get(t.id);
       if (localUri && /^(file|content):\/\//i.test(localUri)) {
         item.localFileUri = localUri;
@@ -1620,10 +1642,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
       );
       setIsPlaying(false);
       setIsLoading(true);
+      setIsPreviewFallback(false);
       setCurrentTrack(track);
       activeTrackRef.current = track;
-      setCurrentTime(0);
       const initialDuration = getBestDuration(track);
+      durationRef.current = initialDuration;
+      resetPlaybackClock(track.id, initialDuration);
+      reportLiveTime(0, true);
       setDuration(initialDuration);
       setAmbientColor(track.dominantColor || getTrackFallbackColor(track.id));
       setLyrics(null);
@@ -1925,26 +1950,52 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         }
 
         const alreadyLockedToYouTube = youtubeLockedTrackIdRef.current === track.id;
+        const trackIsPreviewOnly = isTrackPreviewOnly(track);
+        const effectiveQuality = resolveEffectiveQuality(audioQualityRef.current);
         const serverDirectInCooldown =
           Boolean(track.videoId) && Date.now() < serverDirectStreamCooldownUntilRef.current;
         let serverPlayableUrl: string | null = null;
         let serverResolvedDuration = track.duration;
-        let serverProviderLabel = 'TAKT Server';
+        let serverProviderLabel = 'ReFourX Server';
+        let resolvedFullVideoId: string | undefined = track.videoId;
+        const previewFallbackUrl =
+          trackIsPreviewOnly && track.streamUrl && /^https?:\/\//i.test(track.streamUrl)
+            ? track.streamUrl
+            : null;
 
-        if (!alreadyLockedToYouTube && !serverDirectInCooldown) {
-          // If track already has a direct non-YouTube stream URL (Audius/Jamendo/Archive/Radio), use it directly
-          if (track.streamUrl && track.source !== 'youtube' && /^https?:\/\//i.test(track.streamUrl)) {
+        // 2b. Fast synchronous in-memory LRU hit (< 1ms) for recently resolved / prefetched full tracks
+        const fastMemHit = getFastMemoryResolvedStream(track.id, effectiveQuality);
+        if (fastMemHit && !fastMemHit.isPreviewOnly) {
+          if (fastMemHit.engine === 'html-audio' && (fastMemHit.playableUrl || fastMemHit.directBrowserUrl)) {
+            const rawUrl = fastMemHit.playableUrl || fastMemHit.directBrowserUrl!;
+            serverPlayableUrl = rawUrl.startsWith('/api/') ? apiUrl(rawUrl) : rawUrl;
+            serverResolvedDuration = fastMemHit.resolvedDuration || track.duration;
+            serverProviderLabel = fastMemHit.providerLabel || 'Full Audio (Cache)';
+          } else if (fastMemHit.engine === 'youtube-iframe' && fastMemHit.videoId) {
+            resolvedFullVideoId = fastMemHit.videoId;
+          }
+        }
+
+        if (!serverPlayableUrl && !alreadyLockedToYouTube && !serverDirectInCooldown) {
+          // Only use track.streamUrl directly for TRUE full-length streams (Audius/Jamendo/Archive/Radio),
+          // NEVER for 29-30s Deezer/iTunes preview stubs from Artist Profile!
+          if (
+            track.streamUrl &&
+            track.source !== 'youtube' &&
+            !trackIsPreviewOnly &&
+            /^https?:\/\//i.test(track.streamUrl)
+          ) {
             serverPlayableUrl = track.streamUrl;
-            serverProviderLabel = track.providerId || 'Direct Stream';
-          } else if (track.videoId) {
-            setPlaybackStatusText('Menghubungkan stream server...');
+            serverProviderLabel = track.providerId || 'Full Audio';
+          } else if (resolvedFullVideoId) {
+            setPlaybackStatusText('Menghubungkan stream penuh...');
             const serverAbort = new AbortController();
             const onOuterAbort = () => serverAbort.abort();
             abortController.signal.addEventListener('abort', onOuterAbort, { once: true });
-            const serverTimer = window.setTimeout(() => serverAbort.abort(), 4500);
+            const serverTimer = window.setTimeout(() => serverAbort.abort(), 3500);
             try {
               const params = new URLSearchParams({
-                videoId: track.videoId,
+                videoId: resolvedFullVideoId,
                 quality: audioQualityRef.current === 'high' ? 'high' : audioQualityRef.current === 'low' ? 'low' : 'normal',
                 title: track.title,
                 artist: track.artist,
@@ -1971,7 +2022,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                   if (typeof json.duration === 'number' && json.duration > 0) {
                     serverResolvedDuration = json.duration;
                   }
-                  serverProviderLabel = json.providerLabel || 'TAKT Server';
+                  serverProviderLabel = json.providerLabel || 'Full Audio';
+                  void setCachedResolvedStream(track.id, effectiveQuality, {
+                    engine: 'html-audio',
+                    playableUrl: serverPlayableUrl,
+                    providerId: 'server-resolve',
+                    providerLabel: serverProviderLabel,
+                    resolvedDuration: serverResolvedDuration,
+                  });
                 } else {
                   serverDirectStreamMissCountRef.current += 1;
                   if (serverDirectStreamMissCountRef.current >= 2) {
@@ -1995,22 +2053,34 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
               abortController.signal.removeEventListener('abort', onOuterAbort);
             }
           } else {
-            // Non-YouTube track without videoId -> resolve once with 5.5s cap
+            // Artist Profile / Deezer / iTunes / Spotify track without videoId ->
+            // ALWAYS resolve full-length stream first via staggered parallel race!
+            setPlaybackStatusText('Mencari audio penuh...');
             try {
               const resolved = await resolveFullPlayback(
                 track,
                 audioQualityRef.current,
                 abortController.signal,
-                { providerMs: 5000, raceMs: 5500 }
+                { providerMs: 3200, raceMs: 5500 }
               );
-              if (resolved.engine === 'html-audio' && (resolved.playableUrl || resolved.directBrowserUrl)) {
+              if (
+                resolved.engine === 'html-audio' &&
+                !resolved.isPreviewOnly &&
+                (resolved.playableUrl || resolved.directBrowserUrl)
+              ) {
                 const rawUrl = resolved.playableUrl || resolved.directBrowserUrl!;
                 serverPlayableUrl = rawUrl.startsWith('/api/') ? apiUrl(rawUrl) : rawUrl;
                 serverResolvedDuration = resolved.resolvedDuration || track.duration;
-                serverProviderLabel = resolved.providerLabel;
+                serverProviderLabel = resolved.providerLabel || 'Full Audio';
+              } else if (resolved.engine === 'youtube-iframe' && resolved.videoId) {
+                // Full-length YouTube stream resolved cleanly for Artist Profile track!
+                resolvedFullVideoId = resolved.videoId;
+                if (resolved.resolvedDuration && resolved.resolvedDuration > 0) {
+                  serverResolvedDuration = resolved.resolvedDuration;
+                }
               }
             } catch {
-              // Fall through cleanly
+              // Continue to alternate candidates before ever falling back to 30s preview
             }
           }
         }
@@ -2021,12 +2091,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
         activeOriginRef.current = 'stream';
         if (serverResolvedDuration && serverResolvedDuration > 0) {
           resolvedDurationRef.current = serverResolvedDuration;
+          durationRef.current = serverResolvedDuration;
           setDuration(serverResolvedDuration);
           syncMediaSessionPosition(0, serverResolvedDuration);
         }
 
-        // Attempt HTML5 Audio (DSP first, then direct non-CORS fallback) when server stream succeeded
+        // Attempt HTML5 Audio (DSP first, then direct non-CORS fallback) when full stream succeeded
         if (serverPlayableUrl) {
+          setIsPreviewFallback(false);
           setProviderLabel(serverProviderLabel);
           activeStreamUrlForCacheRef.current = serverPlayableUrl;
           if (dspAudioRef.current) {
@@ -2052,14 +2124,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           void invalidateCachedResolvedStream(track.id);
         }
 
-        // Permanent Lock to Official YouTube IFrame (ytPlayerRef) until track ends
-        const ytId = track.videoId;
+        // Permanent Lock to Official YouTube IFrame (ytPlayerRef) for full-length playback
+        const ytId = resolvedFullVideoId;
         if (ytId) {
+          setIsPreviewFallback(false);
           youtubeLockedTrackIdRef.current = track.id;
           setActiveChannelBoth('youtube');
           setDspMode('direct');
-          setProviderLabel('YouTube Audio');
-          setPlaybackStatusText('Memuat YouTube...');
+          setProviderLabel('Full Audio · YouTube');
+          setPlaybackStatusText('Memuat audio penuh...');
           await ensureYouTubePlayer(ytId, reqId, timeoutBudget.ytApiMs, timeoutBudget.ytInitMs);
           return;
         }
@@ -2122,6 +2195,21 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
                 durationMs: Date.now() - altStart,
               });
             }
+          }
+        }
+
+        // Absolute last-resort fallback: ONLY play 30s catalog preview if ALL full-length sources failed!
+        if (!isAlternateAttempt && previewFallbackUrl && reqId === playRequestIdRef.current) {
+          setIsPreviewFallback(true);
+          setProviderLabel('Preview 30s');
+          setPlaybackStatusText('Memutar pratinjau 30 detik (audio penuh tidak tersedia)...');
+          if (dspAudioRef.current) {
+            const okPrev = await playHtmlAudio(dspAudioRef.current, 'dsp', previewFallbackUrl, 30);
+            if (okPrev) return;
+          }
+          if (directAudioRef.current && reqId === playRequestIdRef.current) {
+            const okPrevDirect = await playHtmlAudio(directAudioRef.current, 'direct', previewFallbackUrl, 30);
+            if (okPrevDirect) return;
           }
         }
 
@@ -2617,10 +2705,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
 
     setIsPlaying(false);
     setIsLoading(false);
-    setCurrentTime(0);
+    reportLiveTime(0, true);
     setMediaSessionPlaybackState('none');
     updateMediaSessionPositionState(0, durationRef.current || 0, 1);
-  }, [clearAutoResumeTimer, clearPausePurgeTimer, getActiveHtmlAudio, stopAndPurgeAudioElement]);
+  }, [clearAutoResumeTimer, clearPausePurgeTimer, getActiveHtmlAudio, reportLiveTime, stopAndPurgeAudioElement]);
 
   const togglePlayPause = useCallback(async () => {
     if (!activeTrackRef.current) return;
@@ -2640,7 +2728,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     (seconds: number) => {
       const totalDur = durationRef.current || seconds;
       const clamped = Math.max(0, Math.min(seconds, totalDur));
-      setCurrentTime(clamped);
+      reportLiveTime(clamped, true);
 
       if (activeChannelRef.current === 'native' && nativeEngineRef.current) {
         nativeEngineRef.current.seekTo(clamped * 1000);
@@ -3120,9 +3208,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           if (Number.isFinite(t) && t >= 0) {
             if (shouldTriggerABLoop(t, abLoopRef.current) && abLoopRef.current.pointASec !== null) {
               ytPlayerRef.current.seekTo(abLoopRef.current.pointASec, true);
-              setCurrentTime(abLoopRef.current.pointASec);
+              reportLiveTime(abLoopRef.current.pointASec, true);
             } else {
-              setCurrentTime(t);
+              reportLiveTime(t, false);
             }
           }
           if (bestDur > 0 && bestDur !== lastYtDuration) {
@@ -3184,10 +3272,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           abLoopRef.current.pointASec !== null
         ) {
           el.currentTime = abLoopRef.current.pointASec;
-          setCurrentTime(abLoopRef.current.pointASec);
+          reportLiveTime(abLoopRef.current.pointASec, true);
           return;
         }
-        setCurrentTime(el.currentTime);
+        reportLiveTime(el.currentTime, false);
         const bestDur = getBestDuration(activeTrackRef.current, {
           audioDuration: el.duration,
           resolvedDuration: resolvedDurationRef.current,
@@ -3269,7 +3357,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
           audioDuration: el.duration,
           resolvedDuration: resolvedDurationRef.current,
         });
-        setCurrentTime(el.currentTime);
+        reportLiveTime(el.currentTime, true);
         lastTimingSyncRef.current = Date.now();
         updateMediaSessionPositionState(el.currentTime, bestDur, playbackRateRef.current);
       };
@@ -3547,6 +3635,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): AudioPlayerContr
     repeat,
     playbackOrigin,
     providerLabel,
+    isPreviewFallback,
     dspMode,
     ambientColor,
     lyrics,

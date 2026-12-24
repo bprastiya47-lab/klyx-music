@@ -1651,3 +1651,784 @@ body.rfx-mini-widget-transparent #root {
     animation: none;
   }
 }
+
+/* ReFourX Dark-Glass Editorial Login Portal (GPU-only compositor animations) */
+@keyframes rfx-login-mesh-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2.5%, 2%, 0) scale(1.06);
+  }
+}
+
+@keyframes rfx-login-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes rfx-login-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.rfx-login-mesh {
+  background:
+    radial-gradient(ellipse 70% 60% at 20% 20%, rgba(12, 16, 24, 0.96), transparent 68%),
+    radial-gradient(ellipse 64% 56% at 82% 78%, rgba(10, 18, 22, 0.88), transparent 66%),
+    radial-gradient(ellipse 48% 40% at 52% 48%, rgba(88, 101, 242, 0.08), transparent 72%),
+    linear-gradient(160deg, #050608 0%, #0C1018 100%);
+  animation: rfx-login-mesh-drift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.rfx-login-card-enter {
+  animation: rfx-shutter-card-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-login-stagger {
+  animation: rfx-shutter-mask-item 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--rfx-stagger, 0) * 35ms);
+}
+
+.rfx-login-card-exit {
+  animation: rfx-sonic-card-collapse 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.rfx-login-spotlight-border,
+.rfx-login-spotlight-sheen {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rfx-login-spotlight-border {
+    background: radial-gradient(
+      240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(255, 255, 255, 0.36),
+      rgba(88, 101, 242, 0.24) 44%,
+      transparent 74%
+    );
+    opacity: var(--spot-opacity, 0);
+    transition: opacity 220ms ease;
+    padding: 1px;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  .rfx-login-spotlight-sheen {
+    background: radial-gradient(
+      280px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(255, 255, 255, 0.055),
+      transparent 70%
+    );
+    opacity: var(--spot-opacity, 0);
+    transition: opacity 220ms ease;
+  }
+}
+
+.rfx-discord-cta {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #6572f5 0%, #5865f2 55%, #4a55ca 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 26px rgba(88, 101, 242, 0.26);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rfx-discord-cta::after {
+    content: "";
+    position: absolute;
+    inset: -40% auto -40% -55%;
+    width: 46%;
+    background: linear-gradient(
+      110deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.24) 48%,
+      transparent 100%
+    );
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .rfx-discord-cta:hover:not(:disabled)::after {
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+
+  .rfx-discord-cta:hover:not(:disabled) {
+    background: linear-gradient(180deg, #7480f7 0%, #616ef4 52%, #4e59cf 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 16px 36px rgba(88, 101, 242, 0.42);
+  }
+}
+
+/* Mobile Landscape / Short Viewport Guard (<= 540px height): 2-col compact stage, zero scroll */
+@media (max-height: 540px) {
+  .rfx-onboarding-header {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-bottom: 0;
+  }
+
+  .rfx-onboarding-stage {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 1.25rem;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .rfx-onboarding-copy {
+    order: 1 !important;
+    width: 100% !important;
+    padding-bottom: 0 !important;
+  }
+
+  .rfx-onboarding-visual {
+    order: 2 !important;
+    width: 100% !important;
+  }
+
+  .rfx-onboarding-video-frame {
+    height: min(64dvh, 260px) !important;
+    width: 100% !important;
+    max-width: 380px !important;
+  }
+
+  .rfx-onboarding-title {
+    font-size: clamp(1.35rem, 3.2vw, 2rem) !important;
+  }
+
+  .rfx-onboarding-footer {
+    padding-top: 0;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .rfx-login-card {
+    padding: 1.125rem 1.375rem !important;
+  }
+
+  .rfx-login-emblem {
+    margin-bottom: 0.625rem !important;
+    width: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  .rfx-login-controls {
+    margin-top: 1rem !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rfx-login-mesh,
+  .rfx-login-card-enter,
+  .rfx-login-stagger {
+    animation: none;
+  }
+  .rfx-discord-cta::after {
+    display: none;
+  }
+}
+
+/* ============================================================================
+ * ReFourX v16.1 — Mobile Anti-Flicker GPU Compositing & Kinetic Transitions
+ * ============================================================================ */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
+/* Mobile (< 768px) Backdrop-Filter Cap: prevents stacked high-radius blur flicker on Android/iOS GPUs */
+@media (max-width: 767px) {
+  .rfx-liquid-glass,
+  .rfx-liquid-glass-surface,
+  .takt-glass {
+    -webkit-backdrop-filter: blur(12px) saturate(135%) !important;
+    backdrop-filter: blur(12px) saturate(135%) !important;
+    background-color: rgba(12, 14, 18, 0.88);
+  }
+}
+
+/* ============================================================================
+ * ReFourX Signature Kinetic Transitions (GPU-Only: transform / opacity / clip-path)
+ * Zero animated width, height, top, left, filter: blur(), or box-shadow.
+ * ============================================================================ */
+
+/* 1. Onboarding -> Login: "Optical Aperture Wipe" (460ms clip-path circle + 1.5px specular rim) */
+@keyframes rfx-aperture-iris {
+  0% {
+    clip-path: circle(0% at var(--rfx-aperture-x, 50%) var(--rfx-aperture-y, 50%));
+    opacity: 0.92;
+  }
+  100% {
+    clip-path: circle(155% at var(--rfx-aperture-x, 50%) var(--rfx-aperture-y, 50%));
+    opacity: 1;
+  }
+}
+
+@keyframes rfx-aperture-rim {
+  0% {
+    transform: translate(-50%, -50%) scale(0.06);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.4);
+    opacity: 0;
+  }
+}
+
+.rfx-aperture-iris-fill {
+  animation: rfx-aperture-iris 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-aperture-specular-rim {
+  width: 68vmax;
+  height: 68vmax;
+  animation: rfx-aperture-rim 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 1B. Login Card "Shutter Reveal" (Border Draw + Tight 35ms Vertical Mask-Reveal) */
+@keyframes rfx-shutter-border-draw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.95;
+  }
+  78% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes rfx-shutter-card-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+    clip-path: inset(0 0 12% 0 round 28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(0 0 0 0 round 28px);
+  }
+}
+
+@keyframes rfx-shutter-mask-item {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.rfx-shutter-border-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: rfx-shutter-border-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-shutter-card-enter {
+  animation: rfx-shutter-card-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-shutter-item {
+  animation: rfx-shutter-mask-item 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--rfx-stagger, 0) * 35ms);
+}
+
+/* 2. Login / Guest -> Beranda: "Sonic Horizon Split" (220ms Collapse -> 360ms Dual-Curtain Split) */
+@keyframes rfx-sonic-card-collapse {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1);
+  }
+  72% {
+    opacity: 0.92;
+    transform: translate3d(0, 0, 0) scaleY(0.035) scaleX(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scaleY(0.008) scaleX(1.1);
+  }
+}
+
+@keyframes rfx-horizon-line-pulse {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -50%, 0) scaleX(0.18);
+  }
+  34% {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0) scaleX(1);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0) scaleX(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -50%, 0) scaleX(1.08);
+  }
+}
+
+@keyframes rfx-horizon-curtain-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -102%, 0);
+  }
+}
+
+@keyframes rfx-horizon-curtain-down {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 102%, 0);
+  }
+}
+
+@keyframes rfx-horizon-workspace-land {
+  0% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.rfx-sonic-card-collapse {
+  animation: rfx-sonic-card-collapse 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.rfx-horizon-frequency-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 247, 250, 0.65) 18%,
+    rgba(196, 241, 53, 0.98) 50%,
+    rgba(245, 247, 250, 0.65) 82%,
+    transparent 100%
+  );
+  animation: rfx-horizon-line-pulse 460ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.rfx-horizon-curtain-top {
+  animation: rfx-horizon-curtain-up 360ms cubic-bezier(0.76, 0, 0.24, 1) 220ms forwards;
+}
+
+.rfx-horizon-curtain-bottom {
+  animation: rfx-horizon-curtain-down 360ms cubic-bezier(0.76, 0, 0.24, 1) 220ms forwards;
+}
+
+.rfx-horizon-workspace-land {
+  animation: rfx-horizon-workspace-land 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3. Antar Tab Utama: "Prism Deck Glide" (280ms 3D Perspective + Light-Sheen Sweep) */
+:root {
+  --rfx-prism-out-deg: 2.5deg;
+  --rfx-prism-in-deg: 2deg;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --rfx-prism-out-deg: 1.2deg;
+    --rfx-prism-in-deg: 1.2deg;
+  }
+}
+
+@keyframes rfx-prism-enter-forward {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(32px, 0, 0) rotateY(calc(var(--rfx-prism-in-deg) * -1)) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes rfx-prism-enter-backward {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(-32px, 0, 0) rotateY(var(--rfx-prism-in-deg)) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes rfx-prism-exit-forward {
+  0% {
+    opacity: 1;
+    transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(-24px, 0, 0) rotateY(var(--rfx-prism-out-deg)) scale(0.97);
+  }
+}
+
+@keyframes rfx-prism-exit-backward {
+  0% {
+    opacity: 1;
+    transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(24px, 0, 0) rotateY(calc(var(--rfx-prism-out-deg) * -1)) scale(0.97);
+  }
+}
+
+@keyframes rfx-prism-sheen-forward {
+  0% {
+    opacity: 0;
+    transform: translate3d(100vw, 0, 0);
+  }
+  25% {
+    opacity: 0.14;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-38vw, 0, 0);
+  }
+}
+
+@keyframes rfx-prism-sheen-backward {
+  0% {
+    opacity: 0;
+    transform: translate3d(-38vw, 0, 0);
+  }
+  25% {
+    opacity: 0.14;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+.rfx-prism-enter-forward,
+.rfx-glide-forward {
+  animation: rfx-prism-enter-forward 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-prism-enter-backward,
+.rfx-glide-backward {
+  animation: rfx-prism-enter-backward 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-prism-exit-forward {
+  animation: rfx-prism-exit-forward 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-prism-exit-backward {
+  animation: rfx-prism-exit-backward 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-prism-sheen-forward {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--rfx-sheen-rgb, 196, 241, 53), 0.9) 50%,
+    transparent 100%
+  );
+  animation: rfx-prism-sheen-forward 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-prism-sheen-backward {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--rfx-sheen-rgb, 196, 241, 53), 0.9) 50%,
+    transparent 100%
+  );
+  animation: rfx-prism-sheen-backward 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 4. Detail View (Profil Artis / Playlist): "Curtain Elevation + Parallax Cascade" & Depth Pull-Back */
+@keyframes rfx-elevation-push {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes rfx-artist-curtain-hero {
+  0% {
+    clip-path: inset(0 0 100% 0 round 24px);
+    opacity: 0.65;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 24px);
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rfx-artist-depth-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes rfx-stagger-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.rfx-elevation-push {
+  animation: rfx-elevation-push 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-artist-curtain-hero {
+  animation: rfx-artist-curtain-hero 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfx-artist-depth-exit {
+  animation: rfx-artist-depth-exit 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-stagger-item {
+  animation: rfx-stagger-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-i, 0) * 32ms);
+}
+
+/* Legacy portal class hooks updated to GPU-strict (zero filter: blur()) */
+@keyframes rfx-portal-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rfx-portal-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.985) translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.rfx-portal-exit {
+  animation: rfx-portal-exit 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfx-portal-enter {
+  animation: rfx-portal-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 5. Kinetic Error Feedback (3-phase spring horizontal shake + crimson pulse) */
+@keyframes rfx-error-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-8px, 0, 0);
+  }
+  36% {
+    transform: translate3d(7px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  72% {
+    transform: translate3d(3px, 0, 0);
+  }
+  88% {
+    transform: translate3d(-1.5px, 0, 0);
+  }
+}
+
+.rfx-error-shake {
+  animation: rfx-error-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* 6. ReFourX Vault Unlock (Emerald/Cyan Border Sweep + Morphing SVG Checkmark) */
+@keyframes rfx-vault-unlock-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes rfx-check-draw {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rfx-vault-unlock-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 10%,
+    rgba(125, 255, 59, 0.24) 45%,
+    rgba(56, 189, 248, 0.26) 55%,
+    transparent 90%
+  );
+  animation: rfx-vault-unlock-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.rfx-check-draw {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: rfx-check-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+}
+
+/* 7. Sonic Vault OTP Scanning Wave */
+@keyframes rfx-otp-scan {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.2;
+  }
+}
+
+.rfx-otp-scan {
+  animation: rfx-otp-scan 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Instant 120ms crossfade fallback for prefers-reduced-motion: reduce */
+@keyframes rfx-reduced-crossfade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rfx-reduced-crossfade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rfx-prism-enter-forward,
+  .rfx-prism-enter-backward,
+  .rfx-glide-forward,
+  .rfx-glide-backward,
+  .rfx-elevation-push,
+  .rfx-artist-curtain-hero,
+  .rfx-shutter-card-enter,
+  .rfx-shutter-item,
+  .rfx-portal-enter,
+  .rfx-horizon-workspace-land {
+    animation: rfx-reduced-crossfade-in 120ms ease-out both !important;
+  }
+
+  .rfx-prism-exit-forward,
+  .rfx-prism-exit-backward,
+  .rfx-artist-depth-exit,
+  .rfx-sonic-card-collapse,
+  .rfx-aperture-iris-fill,
+  .rfx-horizon-curtain-top,
+  .rfx-horizon-curtain-bottom,
+  .rfx-portal-exit {
+    animation: rfx-reduced-crossfade-out 120ms ease-out forwards !important;
+  }
+
+  .rfx-aperture-specular-rim,
+  .rfx-shutter-border-svg,
+  .rfx-horizon-frequency-line,
+  .rfx-prism-sheen-forward,
+  .rfx-prism-sheen-backward {
+    display: none !important;
+  }
+
+  .rfx-stagger-item,
+  .rfx-error-shake,
+  .rfx-otp-scan {
+    animation: none !important;
+  }
+
+  .rfx-check-draw {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
+  }
+}
+
+

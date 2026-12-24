@@ -1,11 +1,62 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { NavTab, Track } from '../types/music';
 import type { AppPreferences, VideoModePreference } from '../utils/appPreferences';
+import {
+  ARTIST_DEPTH_EXIT_MS,
+  getTabTransitionDirection,
+  isReducedMotionPreferred,
+  PRISM_DECK_DURATION_MS,
+  REDUCED_MOTION_CROSSFADE_MS,
+  type TabTransitionDirection,
+} from '../components/transitions/RefourxPageTransition';
 
 export function useAppNavigation() {
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
+  const [activeTab, setActiveTabState] = useState<NavTab>(() =>
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'home'
   );
+  const [exitingTab, setExitingTab] = useState<NavTab | null>(null);
+  const [tabDirection, setTabDirection] = useState<TabTransitionDirection>('forward');
+  const [isTabTransitioning, setIsTabTransitioning] = useState(false);
+  const [tabTransitionEpoch, setTabTransitionEpoch] = useState(0);
+  const activeTabRef = useRef<NavTab>(activeTab);
+  const tabTimerRef = useRef<number | null>(null);
+
+  const finishTabTransition = useCallback(() => {
+    if (tabTimerRef.current !== null) {
+      window.clearTimeout(tabTimerRef.current);
+      tabTimerRef.current = null;
+    }
+    setIsTabTransitioning(false);
+    setExitingTab(null);
+  }, []);
+
+  const setActiveTab = useCallback((nextOrUpdater: NavTab | ((prev: NavTab) => NavTab)) => {
+    const prev = activeTabRef.current;
+    const next =
+      typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+    if (next === prev) return;
+
+    activeTabRef.current = next;
+    setTabDirection(getTabTransitionDirection(prev, next));
+    setExitingTab(prev);
+    setIsTabTransitioning(true);
+    setTabTransitionEpoch((e) => e + 1);
+    setActiveTabState(next);
+
+    if (typeof window !== 'undefined') {
+      if (tabTimerRef.current !== null) {
+        window.clearTimeout(tabTimerRef.current);
+      }
+      const duration = isReducedMotionPreferred()
+        ? REDUCED_MOTION_CROSSFADE_MS + 25
+        : PRISM_DECK_DURATION_MS + 40;
+      tabTimerRef.current = window.setTimeout(() => {
+        tabTimerRef.current = null;
+        setIsTabTransitioning(false);
+        setExitingTab(null);
+      }, duration);
+    }
+  }, []);
 
   const [islandExpanded, setIslandExpanded] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -23,12 +74,56 @@ export function useAppNavigation() {
   const [soundcheckOpen, setSoundcheckOpen] = useState(false);
   const [wrappedStoryOpen, setWrappedStoryOpen] = useState(false);
   const [birthdayOpen, setBirthdayOpen] = useState(false);
-  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
+  const [selectedArtistName, setSelectedArtistNameState] = useState<string | null>(null);
+  const [artistExiting, setArtistExiting] = useState(false);
+  const artistExitTimerRef = useRef<number | null>(null);
   const [settingsFocusSection, setSettingsFocusSection] = useState<'diagnostics' | null>(null);
+
+  const setSelectedArtistName = useCallback((name: string | null) => {
+    if (artistExitTimerRef.current !== null) {
+      window.clearTimeout(artistExitTimerRef.current);
+      artistExitTimerRef.current = null;
+    }
+    setArtistExiting(false);
+    setSelectedArtistNameState(name);
+  }, []);
+
+  const closeArtistWithTransition = useCallback((onAfterClose?: () => void) => {
+    if (artistExitTimerRef.current !== null) {
+      window.clearTimeout(artistExitTimerRef.current);
+      artistExitTimerRef.current = null;
+    }
+    if (typeof window === 'undefined') {
+      setArtistExiting(false);
+      setSelectedArtistNameState(null);
+      onAfterClose?.();
+      return;
+    }
+    setArtistExiting(true);
+    const ms = isReducedMotionPreferred() ? REDUCED_MOTION_CROSSFADE_MS : ARTIST_DEPTH_EXIT_MS;
+    artistExitTimerRef.current = window.setTimeout(() => {
+      artistExitTimerRef.current = null;
+      setArtistExiting(false);
+      setSelectedArtistNameState(null);
+      onAfterClose?.();
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (tabTimerRef.current !== null) window.clearTimeout(tabTimerRef.current);
+      if (artistExitTimerRef.current !== null) window.clearTimeout(artistExitTimerRef.current);
+    };
+  }, []);
 
   return {
     activeTab,
     setActiveTab,
+    exitingTab,
+    tabDirection,
+    isTabTransitioning,
+    tabTransitionEpoch,
+    finishTabTransition,
     islandExpanded,
     setIslandExpanded,
     queueOpen,
@@ -63,6 +158,8 @@ export function useAppNavigation() {
     setBirthdayOpen,
     selectedArtistName,
     setSelectedArtistName,
+    artistExiting,
+    closeArtistWithTransition,
     settingsFocusSection,
     setSettingsFocusSection,
   };

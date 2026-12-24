@@ -301,11 +301,18 @@ async function fetchDeezerArtistProfile(deezerId: string): Promise<ArtistProfile
             const hd = wrapSafeMediaProxyImage(
               t.album?.cover_xl || t.album?.cover_big || t.album?.cover_medium || rawArtistImage
             );
+            const rawTrackArtist = (t.artist?.name || name).trim();
+            const albumTitle = t.album?.title?.trim() || undefined;
+            const cleanArtist =
+              !rawTrackArtist ||
+              (albumTitle && rawTrackArtist.toLowerCase() === albumTitle.toLowerCase())
+                ? name
+                : rawTrackArtist;
             return {
               id: `deezer-${t.id}`,
               title: t.title!.trim(),
-              artist: (t.artist?.name || name).trim(),
-              album: t.album?.title,
+              artist: cleanArtist,
+              album: albumTitle,
               genre: 'Populer',
               duration: t.duration || 180,
               artworkUrl: thumb,
@@ -444,11 +451,18 @@ async function fetchItunesArtistFallback(queryName: string): Promise<ArtistProfi
       if (!titleKey || seenTrackTitles.has(titleKey)) continue;
       seenTrackTitles.add(titleKey);
       const rawHd = r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : null;
+      const rawTrackArtist = (r.artistName || artistName).trim();
+      const albumTitle = r.collectionName?.trim() || undefined;
+      const cleanArtist =
+        !rawTrackArtist ||
+        (albumTitle && rawTrackArtist.toLowerCase() === albumTitle.toLowerCase())
+          ? artistName
+          : rawTrackArtist;
       topTracks.push({
         id: `itunes-${r.trackId}`,
         title: r.trackName.trim(),
-        artist: (r.artistName || artistName).trim(),
-        album: r.collectionName,
+        artist: cleanArtist,
+        album: albumTitle,
         genre: r.primaryGenreName || genre,
         duration: r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : 180,
         artworkUrl: wrapSafeMediaProxyImage(r.artworkUrl100),
@@ -792,21 +806,28 @@ async function fetchDeezerAlbumDetail(deezerAlbumId: string): Promise<AlbumDetai
 
   const tracks: AlbumTrackItem[] = rawTracks
     .filter((t) => t.id && t.title)
-    .map((t, index) => ({
-      id: `deezer-${t.id}`,
-      trackNumber: typeof t.track_position === 'number' && t.track_position > 0 ? t.track_position : index + 1,
-      title: t.title!.trim(),
-      artist: (t.artist?.name || artist).trim(),
-      album: title,
-      genre,
-      duration: typeof t.duration === 'number' && t.duration > 0 ? t.duration : 180,
-      artworkUrl: thumbUrl || artworkUrl,
-      artworkHdUrl: artworkUrl || thumbUrl,
-      streamUrl: t.preview || null,
-      source: 'deezer' as const,
-      isPreviewOnly: true,
-      providerId: 'deezer',
-    }))
+    .map((t, index) => {
+      const rawTrackArtist = (t.artist?.name || artist).trim();
+      const cleanArtist =
+        !rawTrackArtist || rawTrackArtist.toLowerCase() === title.toLowerCase()
+          ? artist
+          : rawTrackArtist;
+      return {
+        id: `deezer-${t.id}`,
+        trackNumber: typeof t.track_position === 'number' && t.track_position > 0 ? t.track_position : index + 1,
+        title: t.title!.trim(),
+        artist: cleanArtist,
+        album: title,
+        genre,
+        duration: typeof t.duration === 'number' && t.duration > 0 ? t.duration : 180,
+        artworkUrl: thumbUrl || artworkUrl,
+        artworkHdUrl: artworkUrl || thumbUrl,
+        streamUrl: t.preview || null,
+        source: 'deezer' as const,
+        isPreviewOnly: true,
+        providerId: 'deezer',
+      };
+    })
     .sort((a, b) => a.trackNumber - b.trackNumber);
 
   const totalTracks = tracks.length || album.nb_tracks || 0;
@@ -876,11 +897,16 @@ async function fetchItunesAlbumDetail(itunesAlbumId: string): Promise<AlbumDetai
         const sHd = s.artworkUrl100
           ? s.artworkUrl100.replace('100x100bb', '600x600bb')
           : rawArtHd;
+        const rawTrackArtist = (s.artistName || artist).trim();
+        const cleanArtist =
+          !rawTrackArtist || rawTrackArtist.toLowerCase() === title.toLowerCase()
+            ? artist
+            : rawTrackArtist;
         return {
           id: `itunes-${s.trackId}`,
           trackNumber: typeof s.trackNumber === 'number' && s.trackNumber > 0 ? s.trackNumber : idx + 1,
           title: s.trackName!.trim(),
-          artist: (s.artistName || artist).trim(),
+          artist: cleanArtist,
           album: title,
           genre: s.primaryGenreName || genre,
           duration: s.trackTimeMillis ? Math.max(30, Math.round(s.trackTimeMillis / 1000)) : 180,

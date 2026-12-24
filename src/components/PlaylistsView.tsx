@@ -65,6 +65,12 @@ import {
 } from '../utils/homeCuration';
 import { PlaylistCollage } from './PlaylistCollage';
 import {
+  ARTIST_DEPTH_EXIT_MS,
+  DetailCurtainContainer,
+  isReducedMotionPreferred,
+  REDUCED_MOTION_CROSSFADE_MS,
+} from './transitions/RefourxPageTransition';
+import {
   PlaylistImportHubModal,
   type PublicLinkImportFeedback,
 } from './PlaylistImportHubModal';
@@ -212,6 +218,29 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   };
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) || null;
+  const [detailExiting, setDetailExiting] = useState(false);
+  const detailExitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDetailExiting(false);
+    return () => {
+      if (detailExitTimerRef.current !== null) {
+        window.clearTimeout(detailExitTimerRef.current);
+        detailExitTimerRef.current = null;
+      }
+    };
+  }, [selectedPlaylistId]);
+
+  const handleBackFromPlaylistDetail = () => {
+    if (detailExiting) return;
+    setDetailExiting(true);
+    const ms = isReducedMotionPreferred() ? REDUCED_MOTION_CROSSFADE_MS : ARTIST_DEPTH_EXIT_MS;
+    detailExitTimerRef.current = window.setTimeout(() => {
+      detailExitTimerRef.current = null;
+      setDetailExiting(false);
+      onSelectPlaylist(null);
+    }, ms);
+  };
   const allLibraryTracks = playlists.flatMap((p) => p.tracks);
   const smartPlaylists = generateSmartPlaylists(loadWrappedEvents(), allLibraryTracks);
 
@@ -647,10 +676,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
         </>
       ) : (
         /* Selected Playlist Detail */
-        <div className="space-y-5">
+        <DetailCurtainContainer exiting={detailExiting} className="space-y-5">
           <button
             type="button"
-            onClick={() => onSelectPlaylist(null)}
+            onClick={handleBackFromPlaylistDetail}
             className="h-9 px-3.5 rounded-full bg-[#121713] border border-white/[0.08] text-[12.5px] text-white/80 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -658,7 +687,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           </button>
 
           {/* Hero Card */}
-          <div className="rounded-[28px] bg-[#121713] border border-white/[0.07] p-5 flex flex-col sm:flex-row sm:items-center gap-5">
+          <div className="rfx-artist-curtain-hero rounded-[28px] bg-[#121713] border border-white/[0.07] p-5 flex flex-col sm:flex-row sm:items-center gap-5">
             <PlaylistCollage
               playlistId={selectedPlaylist.id}
               name={selectedPlaylist.name}
@@ -1285,7 +1314,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               })()}
             </div>
           )}
-        </div>
+        </DetailCurtainContainer>
       )}
 
       {/* Smart Playlists Otomatis (Paling Sering Diputar, Tengah Malam, Baru Ditambahkan, Permata Terlupakan) */}

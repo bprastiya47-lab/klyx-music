@@ -21,6 +21,11 @@ import {
   X,
 } from 'lucide-react';
 import type { AudioPlayerController } from '../hooks/useAudioPlayer';
+import { usePlaybackClock } from '../player/playbackClockStore';
+import {
+  getElasticPlayerMotionProps,
+  isReducedMotionPreferred,
+} from './transitions/RefourxPageTransition';
 import { LyricQuoteCardModal } from './LyricQuoteCardModal';
 import { StudioLyricsEditorModal } from './StudioLyricsEditorModal';
 import { TrackArtwork } from './TrackArtwork';
@@ -165,10 +170,16 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   const [momentNote, setMomentNote] = useState('');
   const [moments, setMoments] = useState<TimedMoment[]>([]);
 
-  // Smooth RAF playback clock for 60fps word karaoke highlighting
-  const [liveTimeSec, setLiveTimeSec] = useState<number>(player.currentTime);
+  // Isolated external clock + RAF loop for 60fps word karaoke highlighting without App re-renders
+  const clockSnapshot = usePlaybackClock();
+  const [liveTimeSec, setLiveTimeSec] = useState<number>(clockSnapshot.currentTime || player.currentTime);
   const hideTimerRef = useRef<number | null>(null);
   const appliedSavedOffsetTrackRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open || player.isPlaying) return;
+    setLiveTimeSec(clockSnapshot.currentTime);
+  }, [open, player.isPlaying, clockSnapshot.currentTime]);
 
   // Sync initialTranspose changes
   useEffect(() => {
@@ -442,10 +453,7 @@ export const LyricsFullscreenView: React.FC<LyricsFullscreenViewProps> = ({
   return (
     <motion.div
       key="rfx-lyrics-fullscreen-editorial"
-      initial={{ opacity: 0, y: 28 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 24 }}
-      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      {...getElasticPlayerMotionProps(isReducedMotionPreferred())}
       onMouseMove={bumpControlsVisibility}
       onTouchStart={bumpControlsVisibility}
       role="dialog"

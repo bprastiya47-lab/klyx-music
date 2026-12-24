@@ -45,6 +45,7 @@ export interface AppearancePrivacyTabProps {
   onClose: () => void;
   onSimulateBirthday?: () => void;
   onReplayIntro?: () => void;
+  onReplayOnboarding?: () => void;
   isDesktop: boolean;
 }
 
@@ -57,6 +58,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
   onClose,
   onSimulateBirthday,
   onReplayIntro,
+  onReplayOnboarding,
   isDesktop,
 }) => {
   const { locale, setLocale, t } = useI18n();
@@ -267,19 +269,36 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                   Tampil saat membuka aplikasi (mendukung skip 1-ketuk &amp; mode hemat gerak)
                 </p>
               </div>
-              {onReplayIntro && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    onClose();
-                    onReplayIntro();
-                  }}
-                  className="shrink-0 min-h-[36px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
-                >
-                  <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
-                  <span>Putar Ulang Intro</span>
-                </button>
+              {(onReplayIntro || onReplayOnboarding) && (
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                  {onReplayIntro && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onClose();
+                        onReplayIntro();
+                      }}
+                      className="shrink-0 min-h-[36px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
+                      <span>Putar Ulang Intro</span>
+                    </button>
+                  )}
+                  {onReplayOnboarding && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onClose();
+                        onReplayOnboarding();
+                      }}
+                      className="shrink-0 min-h-[36px] px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.10] border border-white/[0.08] text-xs font-semibold text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>Lihat Onboarding</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

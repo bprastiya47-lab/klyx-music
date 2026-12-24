@@ -165,6 +165,7 @@ export interface AppModalRegistryProps {
   onResetSessionData: () => void;
   onClearSearchHistory: () => void;
   onReplayIntro: () => void;
+  onReplayOnboarding?: () => void;
   onOpenWhatsNew?: () => void;
   onOpenSourceStatus?: () => void;
   onSetPendingDmMomentText: (text: string | null) => void;
@@ -265,6 +266,7 @@ export function AppModalRegistry(props: AppModalRegistryProps) {
     onResetSessionData,
     onClearSearchHistory,
     onReplayIntro,
+    onReplayOnboarding,
     onOpenWhatsNew,
     onOpenSourceStatus,
     onSetPendingDmMomentText,
@@ -698,6 +700,7 @@ export function AppModalRegistry(props: AppModalRegistryProps) {
               onClearApiCache={onClearApiCache}
               onClearSearchHistory={onClearSearchHistory}
               onReplayIntro={onReplayIntro}
+              onReplayOnboarding={onReplayOnboarding}
               onOpenWhatsNew={onOpenWhatsNew}
               onOpenSourceStatus={onOpenSourceStatus}
               onOpenEq={onOpenEq}

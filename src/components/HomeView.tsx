@@ -886,11 +886,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="relative w-full min-w-0 pt-2 sm:pt-3 pb-12 lg:pb-10 space-y-7">
+      {/* Subtle dark editorial scrim behind top greeting so header stays razor-sharp against live festival ornaments */}
+      {activeFestival && activeFestival.id !== 'none' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none -mx-4 sm:-mx-6 lg:-mx-8 -mt-3 px-4 sm:px-6 lg:px-8 h-24 absolute inset-x-0 top-0 z-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11, 15, 12, 0.72) 0%, rgba(11, 15, 12, 0.36) 58%, transparent 100%)',
+          }}
+        />
+      )}
+
       {/* 1. BARIS SAPAAN + POMODORO + 1 BARIS PIL MOOD (Layar Pertama Bersih Editorial) */}
       {homeFilter !== 'radio' && (
-        <header className="space-y-3.5" aria-label="Sapaan Beranda ReFourX">
-          <div className="flex items-center justify-between gap-2.5">
-            <h1 className="font-display text-2xl sm:text-[32px] font-bold tracking-tight text-[#F4F7F4] leading-tight truncate">
+        <header className="relative z-10 space-y-3.5" aria-label="Sapaan Beranda ReFourX">
+          <div className="flex items-center justify-between gap-2.5 min-w-0">
+            <h1 className="font-display text-2xl sm:text-[32px] font-bold tracking-tight text-[#F4F7F4] leading-tight truncate drop-shadow-[0_1px_10px_rgba(0,0,0,0.55)]">
               {timeGreeting}
             </h1>
 

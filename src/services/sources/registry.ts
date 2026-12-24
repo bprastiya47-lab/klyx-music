@@ -29,6 +29,7 @@ import {
   markTrackResolveFailed,
   setCachedResolvedStream,
 } from './resolveCache';
+import { buildCleanFullStreamQuery, isTrackPreviewOnly } from '../../player/previewStreamGuard';
 import { fetchJsonWithTimeout, isInIframePreview, withTimeout } from './timeout';
 import type {
   ResolvedStream,
@@ -422,35 +423,94 @@ async function resolveBestStreamInternal(
     }
   }
 
-  // If track is a metadata preview (Deezer/iTunes), first try upgrading it to a full track via search!
-  if ((track.source === 'deezer' || track.source === 'itunes') && track.isPreviewOnly) {
-    const upgradeSearch = await searchAllSources(`${track.title} ${track.artist} official audio`, {
-      limit: 6,
-      expandUnofficial: false,
-      signal,
-    }).catch(() => ({ tracks: [] as Track[] }));
-    const playableUpgrades = upgradeSearch.tracks.filter(
-      (t) => !t.isPreviewOnly && (t.videoId || t.streamUrl)
+  // If track is a metadata preview (Deezer/iTunes from Artist Profile or Album view),
+  // ALWAYS resolve full-length audio first using a clean "<trackTitle> <realArtistName>" query!
+  if (isTrackPreviewOnly(track)) {
+    const cleanBaseQuery = buildCleanFullStreamQuery(track.title, track.artist, track.album);
+    const searchQuery = `${cleanBaseQuery} official audio`.trim();
+    const fullProviders: SourceProvider[] = [
+      serverCatalogProvider,
+      invidiousProvider,
+      pipedProvider,
+      audiusProvider,
+    ];
+    const searchBudgetMs = Math.min(3400, Math.max(2400, timeoutBudget?.providerMs ?? 3000));
+
+    // Staggered parallel race across full-length providers (skipping slow metadata/archive)
+    const settled = await Promise.allSettled(
+      fullProviders.map(async (prov, idx) => {
+        if (idx > 1) {
+          await new Promise((r) => setTimeout(r, idx * 140));
+        }
+        if (signal?.aborted) return { tracks: [] as Track[], providerId: prov.id };
+        return withTimeout(
+          prov.search(searchQuery, {
+            limit: 6,
+            expandUnofficial: false,
+            excludeArchive: true,
+            signal,
+          }),
+          searchBudgetMs,
+          `upgrade-${prov.id}`
+        );
+      })
     );
+
+    const candidateLists: Track[][] = [];
+    for (const s of settled) {
+      if (s.status === 'fulfilled' && s.value.tracks.length > 0) {
+        candidateLists.push(s.value.tracks);
+      }
+    }
+
+    const playableUpgrades = dedupeAndMergeTracks(candidateLists).filter(
+      (t) =>
+        !isTrackPreviewOnly(t) &&
+        t.source !== 'archive' &&
+        (Boolean(t.videoId) || Boolean(t.streamUrl))
+    );
+
+    const targetDur = track.duration > 45 ? track.duration : 200;
     playableUpgrades.sort((a, b) => {
-      const aAudio = /\b(official\s+audio|lyric\s+video|-\s*topic)\b/i.test(`${a.title} ${a.artist}`) ? 1 : 0;
-      const bAudio = /\b(official\s+audio|lyric\s+video|-\s*topic)\b/i.test(`${b.title} ${b.artist}`) ? 1 : 0;
-      if (bAudio !== aAudio) return bAudio - aAudio;
-      const aMv = /\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(a.title) ? 1 : 0;
-      const bMv = /\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(b.title) ? 1 : 0;
-      return aMv - bMv;
+      const score = (item: Track): number => {
+        const hay = `${item.title} ${item.artist} ${item.channelName || ''}`;
+        let pts = 0;
+        if (/\b(official\s+audio|audio\s+only|lyric\s+video|official\s+lyric|-\s*topic)\b/i.test(hay)) {
+          pts += 40;
+        }
+        if (/\b(official\s+(?:music\s+)?video|music\s+video|m\/v|mv)\b/i.test(hay)) {
+          pts -= 20;
+        }
+        if (/\b(shorts?|teaser|trailer|preview|snippet|30\s*sec)\b/i.test(hay)) {
+          pts -= 80;
+        }
+        if (item.duration > 0 && item.duration < 45) {
+          pts -= 90;
+        }
+        const durDiff = Math.abs((item.duration || targetDur) - targetDur);
+        return pts - Math.min(60, durDiff * 0.4);
+      };
+      return score(b) - score(a);
     });
+
     const fullMatch = playableUpgrades[0];
     if (fullMatch) {
-      return resolveBestStream(fullMatch, quality, signal);
+      const resolvedFull = await resolveBestStream(fullMatch, quality, signal, timeoutBudget);
+      // Cache resolved full-length stream under the original Deezer/iTunes track.id for <150ms replay!
+      if (!resolvedFull.isPreviewOnly) {
+        void setCachedResolvedStream(track.id, quality, resolvedFull);
+      }
+      return resolvedFull;
     }
+
+    // Absolute last-resort fallback: 30s preview ONLY when all full-length sources fail
     if (track.streamUrl) {
       return {
         engine: 'html-audio',
         playableUrl: mediaProxyUrl(track.streamUrl),
         directBrowserUrl: track.streamUrl,
         providerId: track.source,
-        providerLabel: track.source === 'deezer' ? 'Pratinjau 30 dtk (Deezer)' : 'Pratinjau 30 dtk (iTunes)',
+        providerLabel: track.source === 'deezer' ? 'Preview 30s (Deezer)' : 'Preview 30s (iTunes)',
         resolvedDuration: 30,
         isPreviewOnly: true,
       };
@@ -540,28 +600,79 @@ async function resolveBestStreamInternal(
 // --- Speculative Prefetch Queue (max 2 concurrent, abortable) ---
 
 const activePrefetches = new Map<string, AbortController>();
+const prefetchQueue: Array<{ track: Track; quality: StreamQuality }> = [];
 const MAX_CONCURRENT_PREFETCH = 2;
+
+function pumpPrefetchQueue(): void {
+  while (activePrefetches.size < MAX_CONCURRENT_PREFETCH && prefetchQueue.length > 0) {
+    const next = prefetchQueue.shift();
+    if (!next) break;
+    if (activePrefetches.has(next.track.id)) continue;
+
+    const controller = new AbortController();
+    activePrefetches.set(next.track.id, controller);
+
+    void resolveBestStream(next.track, next.quality, controller.signal, {
+      providerMs: 2800,
+      raceMs: 4500,
+    })
+      .catch(() => {
+        // Silent prefetch failure
+      })
+      .finally(() => {
+        activePrefetches.delete(next.track.id);
+        pumpPrefetchQueue();
+      });
+  }
+}
 
 export function prefetchResolve(
   track: Track,
   quality: StreamQuality = 'normal',
   extraDataSaver = false
 ): void {
-  if (!track || track.source === 'studio' || track.isPreviewOnly) return;
+  if (!track || track.source === 'studio') return;
   if (extraDataSaver) return;
   if (activePrefetches.has(track.id)) return;
-  if (activePrefetches.size >= MAX_CONCURRENT_PREFETCH) return;
+  if (prefetchQueue.some((item) => item.track.id === track.id)) return;
+
+  if (activePrefetches.size >= MAX_CONCURRENT_PREFETCH) {
+    if (prefetchQueue.length < 4) {
+      prefetchQueue.push({ track, quality });
+    }
+    return;
+  }
 
   const controller = new AbortController();
   activePrefetches.set(track.id, controller);
 
-  void resolveBestStream(track, quality, controller.signal)
+  void resolveBestStream(track, quality, controller.signal, {
+    providerMs: 2800,
+    raceMs: 4500,
+  })
     .catch(() => {
       // Silent prefetch failure
     })
     .finally(() => {
       activePrefetches.delete(track.id);
+      pumpPrefetchQueue();
     });
+}
+
+/**
+ * Prefetches the top N visible tracks (e.g. top 3 on Artist Profile or Playlist)
+ * using a strict max-2 concurrency queue so clicks feel instant without flooding bandwidth.
+ */
+export function prefetchTopTracks(
+  tracks: readonly Track[],
+  quality: StreamQuality = 'normal',
+  extraDataSaver = false,
+  maxCount = 3
+): void {
+  if (extraDataSaver || !Array.isArray(tracks) || tracks.length === 0) return;
+  for (const tr of tracks.slice(0, Math.max(1, Math.min(3, maxCount)))) {
+    prefetchResolve(tr, quality, extraDataSaver);
+  }
 }
 
 export function cancelPrefetch(trackId: string): void {
@@ -569,6 +680,10 @@ export function cancelPrefetch(trackId: string): void {
   if (ctrl) {
     ctrl.abort();
     activePrefetches.delete(trackId);
+  }
+  const idx = prefetchQueue.findIndex((item) => item.track.id === trackId);
+  if (idx >= 0) {
+    prefetchQueue.splice(idx, 1);
   }
 }
 

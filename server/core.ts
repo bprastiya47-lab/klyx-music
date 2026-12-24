@@ -8,6 +8,7 @@ import {
   TokenBucketRateLimiter,
   validateBearerJwt,
 } from './limits.js';
+import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerCatalogRoutes } from './routes/catalogRoutes.js';
 import { registerLeoKnowledgeRoutes } from './routes/leoKnowledgeRoutes.js';
 import { registerLyricsRoutes } from './routes/lyricsRoutes.js';
@@ -262,6 +263,7 @@ export function registerApiRoutes(app: Express): void {
     });
   });
 
+  registerAuthRoutes(app, ctx);
   registerCatalogRoutes(app, ctx);
   registerStreamRoutes(app, ctx);
   registerLyricsRoutes(app, ctx);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -26,6 +26,8 @@ import {
   type ArtistAlbumSummary,
   type ArtistUniverseData,
 } from '../services/metadataEnricher';
+import { prefetchResolve, prefetchTopTracks } from '../services/sources/registry';
+import { sanitizeRealArtistName } from '../player/previewStreamGuard';
 import type { DownloadState, Track } from '../types/music';
 import { triggerHaptic } from '../utils/appPreferences';
 import { formatDuration } from '../utils/dataTracker';
@@ -154,6 +156,33 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
   const [albumDetail, setAlbumDetail] = useState<AlbumDetailData | null>(null);
   const [albumLoading, setAlbumLoading] = useState(false);
 
+  // Keep latest localCatalog in a ref so clicking a track (which updates recentlyPlayed in App)
+  // NEVER re-triggers full ArtistProfileView skeleton reload!
+  const localCatalogRef = useRef<Track[]>(localCatalog);
+  localCatalogRef.current = localCatalog;
+  const hoverPrefetchTimerRef = useRef<number | null>(null);
+
+  const scheduleHoverPrefetch = (tr: Track) => {
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+    }
+    hoverPrefetchTimerRef.current = window.setTimeout(() => {
+      hoverPrefetchTimerRef.current = null;
+      prefetchResolve(tr, 'normal', false);
+    }, 150);
+  };
+
+  const cancelHoverPrefetch = () => {
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+      hoverPrefetchTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => cancelHoverPrefetch();
+  }, []);
+
   useEffect(() => {
     if (!artistName) return;
     const controller = new AbortController();
@@ -171,10 +200,19 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    void fetchArtistUniverse(artistName, localCatalog, controller.signal).then((res) => {
+    void fetchArtistUniverse(artistName, localCatalogRef.current, controller.signal).then((res) => {
       if (!cancelled) {
-        setData(res);
-        setFollowed(isArtistFollowed(res.name || artistName));
+        const canonicalName = res.name || artistName;
+        const sanitizedPopular = (res.popularTracks || []).map((tr) => ({
+          ...tr,
+          artist: sanitizeRealArtistName(tr.artist, tr.album, canonicalName),
+        }));
+        setData({ ...res, popularTracks: sanitizedPopular });
+        setFollowed(isArtistFollowed(canonicalName));
+        if (sanitizedPopular.length > 0) {
+          // Smart background prefetch for top 3 popular tracks (concurrency capped at 2)
+          prefetchTopTracks(sanitizedPopular, 'normal', false, 3);
+        }
         if (initialAlbumId) {
           const matchedAlbum = res.albums?.find((alb) => alb.id === initialAlbumId);
           setSelectedAlbumSummary(
@@ -196,7 +234,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [artistName, initialAlbumId, localCatalog]);
+  }, [artistName, initialAlbumId]);
 
   useEffect(() => {
     if (!selectedAlbumSummary) {
@@ -626,10 +664,10 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
   return (
     <div
       aria-label={`Profil Artis ${displayName}`}
-      className="w-full min-w-0 space-y-7 pb-12 lg:pb-10"
+      className="rfx-elevation-push w-full min-w-0 space-y-7 pb-12 lg:pb-10"
     >
-      {/* Editorial Hero Header: Full-Bleed Ambient Blurred Backdrop + Centered Mobile / Editorial Desktop Stage */}
-      <section className="relative w-full overflow-hidden rounded-3xl bg-[#0F1410] px-5 pt-4 pb-7 sm:px-8 sm:pt-6 sm:pb-8">
+      {/* Editorial Hero Header: Curtain Elevation Reveal (clip-path inset 300ms) + Ambient Backdrop */}
+      <section className="rfx-artist-curtain-hero relative w-full overflow-hidden rounded-3xl bg-[#0F1410] px-5 pt-4 pb-7 sm:px-8 sm:pt-6 sm:pb-8">
         {data?.bannerUrl && !bannerFailed ? (
           <img
             src={data.bannerUrl}
@@ -837,6 +875,8 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       key={tr.id}
                       role="button"
                       tabIndex={0}
+                      onMouseEnter={() => scheduleHoverPrefetch(tr)}
+                      onMouseLeave={cancelHoverPrefetch}
                       onClick={() => {
                         triggerHaptic(6);
                         if (isActive && onTogglePlayPause) {
@@ -852,7 +892,8 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                           else onPlayTrack(tr, data.popularTracks);
                         }
                       }}
-                      className={`group rounded-2xl border px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      style={idx < 6 ? ({ '--stagger-i': idx } as React.CSSProperties) : undefined}
+                      className={`${idx < 6 ? 'rfx-stagger-item ' : ''}group rounded-2xl border px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                         isActive
                           ? 'bg-[#C4F135]/[0.09] border-[#C4F135]/35'
                           : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.05]'
@@ -888,7 +929,12 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                             {tr.title}
                           </p>
                           <p className="text-xs text-[#8E9690] truncate">
-                            {tr.album || tr.artist}
+                            <span>{sanitizeRealArtistName(tr.artist, tr.album, displayName)}</span>
+                            {tr.album &&
+                              tr.album.toLowerCase() !==
+                                sanitizeRealArtistName(tr.artist, tr.album, displayName).toLowerCase() && (
+                                <span className="text-[#636C66]"> · {tr.album}</span>
+                              )}
                           </p>
                         </div>
                       </div>

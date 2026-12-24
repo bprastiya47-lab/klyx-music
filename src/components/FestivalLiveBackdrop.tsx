@@ -210,7 +210,7 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
 
     if (!themeId || themeId === 'none' || docHidden) return null;
 
-    const snowCount = isCompactViewport ? 14 : 26;
+    const snowCount = isCompactViewport ? 10 : 22;
 
     return (
       <>
@@ -219,6 +219,7 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
           aria-hidden="true"
           data-festival-aura={themeId}
           data-festival-motion={active ? 'live' : 'static'}
+          style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)' }}
           className="pointer-events-none fixed inset-0 z-[1] overflow-hidden select-none"
         >
           <FestivalAuraLayer themeId={themeId} />
@@ -229,6 +230,7 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
           <div
             aria-hidden="true"
             data-festival-live={themeId}
+            style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)' }}
             className="pointer-events-none fixed inset-0 z-[32] overflow-hidden select-none"
           >
             {/* ======================== CHRISTMAS: Pine Garland + Santa & 3 Reindeer + Crystalline Snow ======================== */}
@@ -238,7 +240,7 @@ export const FestivalLiveBackdrop: React.FC<FestivalLiveBackdropProps> = React.m
               <svg
                 viewBox="0 0 1200 54"
                 preserveAspectRatio="none"
-                className="rfx-bunting-wave absolute top-0 left-0 w-full h-11 sm:h-13 opacity-90 drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]"
+                className="rfx-bunting-wave absolute top-0 left-0 w-full h-9 sm:h-12 opacity-75 sm:opacity-90 drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
               >
                 <path
                   d="M0,8 Q150,36 300,10 T600,12 T900,10 T1200,8"

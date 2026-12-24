@@ -18,6 +18,19 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SplashIntro } from './components/SplashIntro';
 import { EntryGateScreen } from './components/EntryGateScreen';
+import {
+  DetailCurtainContainer,
+  PrismDeckPanel,
+} from './components/transitions/RefourxPageTransition';
+import {
+  LiquidOnboarding,
+  type LiquidOnboardingExitReason,
+} from './components/onboarding/LiquidOnboarding';
+import {
+  isOnboardingForceQuery,
+  markLiquidOnboardingDone,
+  shouldShowLiquidOnboarding,
+} from './components/onboarding/onboardingState';
 import { XKilatLoader } from './components/XKilatLoader';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { FestivalLiveBackdrop } from './components/FestivalLiveBackdrop';
@@ -432,8 +445,18 @@ export default function App() {
   });
   const [showSplash, setShowSplash] = useState<boolean>(() => introModeResolved !== 'off');
   const [splashKey, setSplashKey] = useState(0);
+  const [showLiquidOnboarding, setShowLiquidOnboarding] = useState<boolean>(() =>
+    shouldShowLiquidOnboarding({
+      isDemoMode: isDemoShowcaseMode(),
+      isSourceStatus: isSourceStatusRoute(),
+    })
+  );
+  const [liquidOnboardingKey, setLiquidOnboardingKey] = useState(0);
+  const [loginEntranceEpoch, setLoginEntranceEpoch] = useState(0);
+  const [horizonSplitActive, setHorizonSplitActive] = useState(false);
+  const [oauthCallbackError, setOauthCallbackError] = useState<string | null>(null);
 
-  // KLYX v6 Front Door + Guest Mode persistent state (K13-K18)
+  // ReFourX Front Door + Guest Mode persistent state (K13-K18)
   const [entryChoice, setEntryChoice] = useState<EntryChoice>(() => loadEntryChoice());
   const prevEntryChoiceRef = useRef<EntryChoice>(entryChoice);
   const [guestBackupDialogOpen, setGuestBackupDialogOpen] = useState(false);
@@ -442,6 +465,11 @@ export default function App() {
   const {
     activeTab,
     setActiveTab,
+    exitingTab,
+    tabDirection,
+    isTabTransitioning,
+    tabTransitionEpoch,
+    finishTabTransition,
     islandExpanded,
     setIslandExpanded,
     queueOpen,
@@ -476,6 +504,8 @@ export default function App() {
     setBirthdayOpen,
     selectedArtistName,
     setSelectedArtistName,
+    artistExiting,
+    closeArtistWithTransition,
     settingsFocusSection,
     setSettingsFocusSection,
   } = useAppNavigation();
@@ -789,6 +819,13 @@ export default function App() {
           }
           return;
         }
+        if (res.error) {
+          setOauthCallbackError(
+            res.message || 'Autentikasi dibatalkan atau gagal. Silakan coba lagi.'
+          );
+        } else {
+          setOauthCallbackError(null);
+        }
         if (res.profile) {
           setUserProfile(res.profile);
           if (res.profile.name) {
@@ -957,6 +994,17 @@ export default function App() {
   ]);
 
   const entryView = demoShowcaseMode ? 'app' : resolveEntryView(authState.status, entryChoice);
+
+  // Reset Sonic Horizon Split landing state cleanly when returning to Front Door or after landing settles
+  useEffect(() => {
+    if (entryView === 'front_door') {
+      setHorizonSplitActive(false);
+      return;
+    }
+    if (!horizonSplitActive) return;
+    const timer = window.setTimeout(() => setHorizonSplitActive(false), 440);
+    return () => window.clearTimeout(timer);
+  }, [entryView, horizonSplitActive]);
 
   // Android hardware Back button exits cleanly when user is on the Front Door (K18)
   useEffect(() => {
@@ -1756,6 +1804,39 @@ export default function App() {
     setShowSplash(true);
   }, []);
 
+  const handleReplayOnboarding = useCallback(() => {
+    setLiquidOnboardingKey((k) => k + 1);
+    setShowLiquidOnboarding(true);
+  }, []);
+
+  const handleLiquidOnboardingComplete = useCallback(
+    (reason: LiquidOnboardingExitReason) => {
+      markLiquidOnboardingDone();
+      setShowLiquidOnboarding(false);
+      setLoginEntranceEpoch((n) => n + 1);
+
+      // Remove ?onboarding=1 from URL bar after completion so reloads respect saved state
+      if (typeof window !== 'undefined' && isOnboardingForceQuery(window.location.search)) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('onboarding');
+          const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+          window.history.replaceState({}, '', nextUrl || '/');
+        } catch {
+          // Ignore History API restrictions
+        }
+      }
+
+      // Clicking "Lanjut ke Login" while unauthenticated always directs cleanly to EntryGateScreen
+      if (reason === 'cta' && authState.status !== 'signedIn' && entryChoice === 'guest') {
+        clearEntryChoice();
+        prevEntryChoiceRef.current = 'unset';
+        setEntryChoice('unset');
+      }
+    },
+    [authState.status, entryChoice]
+  );
+
   const handleSplashComplete = useCallback(() => {
     markIntroVersionSeen(APP_VERSION);
     setShowSplash(false);
@@ -1775,6 +1856,7 @@ export default function App() {
   // Remember & cleanly restore per-tab scroll position (never leave user stranded in blank space below shorter tabs)
   const tabScrollPositionsRef = useRef<Partial<Record<NavTab, number>>>({});
   const prevTabForScrollRef = useRef<NavTab>(activeTab);
+  const tabGlideClass = tabDirection === 'forward' ? 'rfx-glide-forward' : 'rfx-glide-backward';
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const prevTab = prevTabForScrollRef.current;
@@ -1797,7 +1879,7 @@ export default function App() {
       window.scrollTo({ top: targetY, behavior: 'auto' });
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [activeTab, selectedArtistName]);
+  }, [activeTab, selectedArtistName, hasVisitedSearch]);
 
   const handleFilterModeChange = useCallback(
     (mode: SearchFilterMode) => {
@@ -5424,23 +5506,41 @@ export default function App() {
         />
       )}
 
-      {entryView === 'splash_skeleton' ? (
-        <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
-          {!showSplash && (
-            <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
-          )}
-        </div>
-      ) : entryView === 'front_door' ? (
-        <div className="relative min-h-screen bg-[#0B0F0C] text-[#F4F7F4]">
+      {/* First-Time Liquid Swipe Onboarding: renders right after Intro completes, before Login / Front Door */}
+      {!showSplash && showLiquidOnboarding && !demoShowcaseMode && (
+        <LiquidOnboarding
+          key={liquidOnboardingKey}
+          visible
+          onComplete={handleLiquidOnboardingComplete}
+        />
+      )}
+
+      {/* Sonic Horizon Split Curtain: Login sits cleanly at z-[105] directly above pre-rendered Beranda so 0 blank frames ever appear */}
+      {entryView === 'front_door' && (
+        <div
+          data-testid="entry-gate-curtain"
+          className={`fixed inset-0 z-[105] min-h-[100dvh] text-[#F5F7FA] ${
+            horizonSplitActive
+              ? 'bg-transparent pointer-events-none overflow-hidden'
+              : 'bg-[#050608] overflow-y-auto'
+          }`}
+        >
           <EntryGateScreen
             authReason={authState.reason}
+            oauthError={oauthCallbackError}
+            onDismissOAuthError={() => setOauthCallbackError(null)}
+            onOpenOnboarding={handleReplayOnboarding}
+            entranceEpoch={loginEntranceEpoch}
+            onHorizonSplitStart={() => setHorizonSplitActive(true)}
             onContinueGuest={() => {
+              setOauthCallbackError(null);
               saveEntryChoice('guest');
               prevEntryChoiceRef.current = 'guest';
               setEntryChoice('guest');
               showToast('Masuk sebagai Tamu — semua fitur lokal siap dipakai.');
             }}
             onAuthenticated={(profile) => {
+              setOauthCallbackError(null);
               if (profile) setUserProfile(profile);
               saveEntryChoice('account');
               prevEntryChoiceRef.current = 'account';
@@ -5448,8 +5548,33 @@ export default function App() {
             }}
           />
         </div>
+      )}
+
+      {entryView === 'splash_skeleton' ? (
+        <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
+          {!showSplash && (
+            <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
+          )}
+        </div>
       ) : (
-        <div className="relative min-h-[100dvh] w-full max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-clip">
+        <div
+          aria-hidden={entryView === 'front_door' && !horizonSplitActive}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget && horizonSplitActive && entryView !== 'front_door') {
+              setHorizonSplitActive(false);
+            }
+          }}
+          style={{
+            willChange: horizonSplitActive ? 'transform' : 'auto',
+          }}
+          className={`relative min-h-[100dvh] w-full max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-clip ${
+            horizonSplitActive ? 'rfx-horizon-workspace-land' : ''
+          } ${
+            entryView === 'front_door'
+              ? 'pointer-events-none select-none overflow-hidden max-h-[100dvh]'
+              : ''
+          }`}
+        >
           {/* Subtle Ambient Dark-Green Radial Atmosphere */}
           <div
             aria-hidden="true"
@@ -5676,11 +5801,11 @@ export default function App() {
           }`}
         >
           {selectedArtistName && (
-            <div key={`artist:${selectedArtistName}`} className="rfx-tab-enter">
+            <DetailCurtainContainer key={`artist:${selectedArtistName}`} exiting={artistExiting}>
               <ErrorBoundary
                 variant="modal"
                 featureName="Profil Artis"
-                onClose={() => setSelectedArtistName(null)}
+                onClose={() => closeArtistWithTransition(() => setSelectedAlbumId(null))}
               >
                 <Suspense
                   fallback={<XKilatLoader variant="inline" label="Memuat Profil Artis..." />}
@@ -5699,8 +5824,9 @@ export default function App() {
                     offlineIds={offlineIds}
                     downloads={downloads}
                     onClose={() => {
-                      setSelectedArtistName(null);
-                      setSelectedAlbumId(null);
+                      closeArtistWithTransition(() => {
+                        setSelectedAlbumId(null);
+                      });
                     }}
                     onPlayTrack={(t, list) => {
                       void player.playTrack(t, list);
@@ -5719,251 +5845,372 @@ export default function App() {
                   />
                 </Suspense>
               </ErrorBoundary>
-            </div>
+            </DetailCurtainContainer>
           )}
 
-          {/* Keep HomeView mounted (hidden when inactive) so returning to Beranda is 0ms instant with zero blank screen */}
-          <div
-            aria-hidden={Boolean(selectedArtistName) || activeTab !== 'home'}
-            className={!selectedArtistName && activeTab === 'home' ? 'block rfx-tab-enter' : 'hidden'}
-          >
-            <HomeView
-              shelves={shelves}
-              recentlyPlayed={recentlyPlayed}
-              isLoading={homeLoading}
-              fromCache={homeFromCache}
-              updatedAt={homeUpdatedAt}
-              onlineFailed={homeOnlineFailed}
-              isOnline={isOnline}
-              extraDataSaver={extraDataSaver}
-              audioQuality={preferences.audioQuality}
-              currentTrack={player.currentTrack}
-              isPlaying={player.isPlaying}
-              offlineIds={offlineIds}
-              likedIds={likedIds}
-              downloads={downloads}
-              listenerName={userProfile?.name || preferences.listenerName}
-              userAvatarUrl={userProfile?.avatarUrl}
-              isLoggedIn={Boolean(userProfile)}
-              language={preferences.language}
-              regionCode={preferences.regionCode}
-              activeCategoryMode={searchFilterMode}
-              activeTopCategory={activeTopCategory}
-              savedSession={savedSession}
-              onResumeSavedSession={handleResumeSavedSession}
-              onDismissSavedSession={handleDismissSavedSession}
-              onRegionChange={(code) => handleUpdatePreferences({ regionCode: code })}
-              onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
-              onPlayTrack={player.playTrack}
-              onTogglePlayPause={player.togglePlayPause}
-              onToggleLike={handleToggleLike}
-              onDownloadTrack={(t) => handleDownloadTrack(t)}
-              onOpenContextMenu={setContextTrack}
-              onGoExplore={() => setActiveTab('search')}
-              onSelectCategory={handleHomeSelectCategory}
-              onSelectMoodActivity={(q, mode) => {
-                setSearchFilterMode(mode);
-                setSearchInput(q);
-                setDebouncedQuery(q);
-                setActiveTab('search');
-              }}
-              onOpenQueue={() => setQueueOpen(true)}
-              onOpenEq={() => setEqOpen(true)}
-              onOpenProfile={() => setProfileOpen(true)}
-              onOpenSettings={(focus) => {
-                setSettingsFocusSection(focus ?? null);
-                setSettingsOpen(true);
-              }}
-              activeFestival={activeFestival}
-              onOpenBirthdayCard={() => setBirthdayOpen(true)}
-              onOpenArtist={handleOpenArtist}
-            />
-          </div>
+          {/* Keep HomeView mounted (hidden when inactive) so returning to Beranda is 0ms instant with 3D Prism Deck Glide */}
+          {(() => {
+            const isHomeExiting = !selectedArtistName && isTabTransitioning && exitingTab === 'home';
+            const homeBaseClass =
+              !selectedArtistName && activeTab === 'home' ? 'block rfx-tab-enter' : 'hidden';
+            const homePhase: 'entering' | 'exiting' | 'idle' =
+              !selectedArtistName && activeTab === 'home'
+                ? isTabTransitioning
+                  ? 'entering'
+                  : 'idle'
+                : isHomeExiting
+                  ? 'exiting'
+                  : 'idle';
+            return (
+              <div
+                aria-hidden={Boolean(selectedArtistName) || activeTab !== 'home'}
+                className={
+                  isHomeExiting
+                    ? 'block pointer-events-none absolute inset-x-4 sm:inset-x-6 lg:inset-x-8 top-3 lg:top-6 z-0'
+                    : homeBaseClass
+                }
+              >
+                <PrismDeckPanel
+                  phase={homePhase}
+                  direction={tabDirection}
+                  transitionEpoch={tabTransitionEpoch}
+                  accentRgb={player.ambientColor}
+                  className={homePhase === 'entering' ? tabGlideClass : ''}
+                  onTransitionComplete={homePhase === 'entering' ? finishTabTransition : undefined}
+                >
+                  <HomeView
+                    shelves={shelves}
+                    recentlyPlayed={recentlyPlayed}
+                    isLoading={homeLoading}
+                    fromCache={homeFromCache}
+                    updatedAt={homeUpdatedAt}
+                    onlineFailed={homeOnlineFailed}
+                    isOnline={isOnline}
+                    extraDataSaver={extraDataSaver}
+                    audioQuality={preferences.audioQuality}
+                    currentTrack={player.currentTrack}
+                    isPlaying={player.isPlaying}
+                    offlineIds={offlineIds}
+                    likedIds={likedIds}
+                    downloads={downloads}
+                    listenerName={userProfile?.name || preferences.listenerName}
+                    userAvatarUrl={userProfile?.avatarUrl}
+                    isLoggedIn={Boolean(userProfile)}
+                    language={preferences.language}
+                    regionCode={preferences.regionCode}
+                    activeCategoryMode={searchFilterMode}
+                    activeTopCategory={activeTopCategory}
+                    savedSession={savedSession}
+                    onResumeSavedSession={handleResumeSavedSession}
+                    onDismissSavedSession={handleDismissSavedSession}
+                    onRegionChange={(code) => handleUpdatePreferences({ regionCode: code })}
+                    onRefresh={() => setHomeRefreshNonce((n) => n + 1)}
+                    onPlayTrack={player.playTrack}
+                    onTogglePlayPause={player.togglePlayPause}
+                    onToggleLike={handleToggleLike}
+                    onDownloadTrack={(t) => handleDownloadTrack(t)}
+                    onOpenContextMenu={setContextTrack}
+                    onGoExplore={() => setActiveTab('search')}
+                    onSelectCategory={handleHomeSelectCategory}
+                    onSelectMoodActivity={(q, mode) => {
+                      setSearchFilterMode(mode);
+                      setSearchInput(q);
+                      setDebouncedQuery(q);
+                      setActiveTab('search');
+                    }}
+                    onOpenQueue={() => setQueueOpen(true)}
+                    onOpenEq={() => setEqOpen(true)}
+                    onOpenProfile={() => setProfileOpen(true)}
+                    onOpenSettings={(focus) => {
+                      setSettingsFocusSection(focus ?? null);
+                      setSettingsOpen(true);
+                    }}
+                    activeFestival={activeFestival}
+                    onOpenBirthdayCard={() => setBirthdayOpen(true)}
+                    onOpenArtist={handleOpenArtist}
+                  />
+                </PrismDeckPanel>
+              </div>
+            );
+          })()}
 
           {/* Keep SearchView mounted after first visit (lazy-loaded on demand) so startup is fast & re-entry is 0ms */}
-          <div
-            aria-hidden={Boolean(selectedArtistName) || activeTab !== 'search'}
-            className={!selectedArtistName && activeTab === 'search' ? 'block rfx-tab-enter' : 'hidden'}
-          >
-            {(hasVisitedSearch || activeTab === 'search') && (
-              <Suspense fallback={<XKilatLoader variant="inline" label="Memuat Eksplorasi..." />}>
-                <SearchView
-                  query={searchInput}
-                  onQueryChange={setSearchInput}
-                  filterMode={searchFilterMode}
-                  onFilterModeChange={handleFilterModeChange}
-                  results={searchResults}
-                  isLoading={searchLoading}
-                  isLoadingMore={searchLoadingMore}
-                  hasMore={Boolean(searchNextPageToken)}
-                  allSourcesFailed={searchAllFailed}
-                  fromCache={searchFromCache}
-                  isOnline={isOnline}
-                  extraDataSaver={extraDataSaver}
-                  audioQuality={preferences.audioQuality}
-                  currentTrack={player.currentTrack}
-                  isPlaying={player.isPlaying}
-                  offlineIds={offlineIds}
-                  likedIds={likedIds}
-                  downloads={downloads}
-                  searchHistory={searchHistory}
-                  language={preferences.language}
-                  inputRef={searchInputRef}
-                  onSelectHistory={(term) => {
-                    setSearchInput(term);
-                    setDebouncedQuery(term);
-                  }}
-                  onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
-                  onClearHistory={handleClearSearchHistory}
-                  onLoadMore={handleLoadMoreSearch}
-                  onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
-                  onOpenDiagnostics={() => {
-                    setSettingsFocusSection('diagnostics');
-                    setSettingsOpen(true);
-                  }}
-                  onOpenListen={() => setListenOpen(true)}
-                  onPlayTrack={player.playTrack}
-                  onShufflePlay={handleShufflePlayTracks}
-                  onAddToQueue={(t) => {
-                    player.addToQueue(t);
-                    showToast(`"${t.title}" ditambahkan ke antrean.`);
-                  }}
-                  onToggleLike={handleToggleLike}
-                  onTogglePlayPause={player.togglePlayPause}
-                  onDownloadTrack={(t) => handleDownloadTrack(t)}
-                  onOpenContextMenu={setContextTrack}
-                  onQuickExploreMood={handleQuickExploreMood}
-                  onOpenArtist={handleOpenArtist}
-                  sourceTab={activeTopCategory}
-                  onSourceTabChange={setActiveTopCategory}
-                  lyricMode={searchLyricMode}
-                  onLyricModeChange={setSearchLyricMode}
-                  lyricSearchNonce={lyricSubmitNonce}
-                />
-              </Suspense>
-            )}
-          </div>
-
-          {!selectedArtistName && activeTab === 'playlists' && (
-            <div className="rfx-tab-enter">
-              <Suspense
-                fallback={<XKilatLoader variant="inline" label="Memuat Playlist..." />}
+          {(() => {
+            const isSearchExiting =
+              !selectedArtistName && isTabTransitioning && exitingTab === 'search';
+            const searchBaseClass =
+              !selectedArtistName && activeTab === 'search' ? 'block rfx-tab-enter' : 'hidden';
+            const searchPhase: 'entering' | 'exiting' | 'idle' =
+              !selectedArtistName && activeTab === 'search'
+                ? isTabTransitioning
+                  ? 'entering'
+                  : 'idle'
+                : isSearchExiting
+                  ? 'exiting'
+                  : 'idle';
+            return (
+              <div
+                aria-hidden={Boolean(selectedArtistName) || activeTab !== 'search'}
+                className={
+                  isSearchExiting
+                    ? 'block pointer-events-none absolute inset-x-4 sm:inset-x-6 lg:inset-x-8 top-3 lg:top-6 z-0'
+                    : searchBaseClass
+                }
               >
-                <PlaylistsView
-                  playlists={playlists}
-                  selectedPlaylistId={selectedPlaylistId}
-                  onSelectPlaylist={setSelectedPlaylistId}
-                  extraDataSaver={extraDataSaver}
-                  currentTrack={player.currentTrack}
-                  isPlaying={player.isPlaying}
-                  offlineIds={offlineIds}
-                  downloads={downloads}
-                  batchProgress={batchProgress}
-                  onCreatePlaylist={handleCreatePlaylist}
-                  onRenamePlaylist={handleRenamePlaylist}
-                  onDeletePlaylist={handleDeletePlaylist}
-                  onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
-                  onReorderPlaylistTrack={handleReorderPlaylistTrack}
-                  onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
-                  onUpdatePlaylistMixTransition={handleUpdatePlaylistMixTransition}
-                  onExportPlaylists={handleExportPlaylists}
-                  onImportPlaylistsJson={handleImportPlaylistsJson}
-                  onImportBundles={handleImportBundles}
-                  onImportPublicUrl={handleImportPublicUrl}
-                  onResyncPlaylist={handleResyncPlaylist}
-                  onPlayTrack={(track, contextList) => {
-                    const activePl = selectedPlaylistId
-                      ? playlists.find((p) => p.id === selectedPlaylistId)
-                      : null;
-                    player.setActivePlaylistMixTransition(activePl?.mixTransition ?? null);
-                    void player.playTrack(track, contextList);
-                  }}
-                  onTogglePlayPause={player.togglePlayPause}
-                  onDownloadTrack={(t) => handleDownloadTrack(t)}
-                  onBatchDownloadPlaylist={handleDownloadAllPlaylist}
-                  onOpenContextMenu={setContextTrack}
-                  showCreateModal={showCreatePlaylistModal}
-                  onSetShowCreateModal={setShowCreatePlaylistModal}
-                  onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
-                  onOpenArtist={handleOpenArtist}
-                />
-              </Suspense>
-            </div>
-          )}
-
-          {!selectedArtistName && activeTab === 'social' && (
-            <div className="rfx-tab-enter">
-              <ErrorBoundary
-                variant="modal"
-                featureName="ReFourX Sosial"
-                onClose={() => setActiveTab('home')}
-              >
-                <Suspense
-                  fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
+                <PrismDeckPanel
+                  phase={searchPhase}
+                  direction={tabDirection}
+                  transitionEpoch={tabTransitionEpoch}
+                  accentRgb={player.ambientColor}
+                  className={searchPhase === 'entering' ? tabGlideClass : ''}
+                  onTransitionComplete={searchPhase === 'entering' ? finishTabTransition : undefined}
                 >
-                  <SocialHubView
-                    player={player}
-                    userProfile={userProfile}
-                    onUserProfileChange={setUserProfile}
-                    recentTracks={recentlyPlayed}
-                    initialMomentText={pendingDmMomentText}
-                    onClearInitialMoment={() => setPendingDmMomentText(null)}
-                    onPlayTrack={(t) => void player.playTrack(t)}
-                    onOpenAuthSettings={() => setProfileOpen(true)}
-                    onOpenWrappedStory={() => setWrappedStoryOpen(true)}
-                    onOpenStudio={() => setStudioOpen(true)}
-                    onOpenCam={() => setCamOpen(true)}
-                    stories={klyxStories}
-                    onOpenStoryComposer={(t) =>
-                      setStoryComposerState({
-                        open: true,
-                        track: t || player.currentTrack || recentlyPlayed[0] || null,
-                        wrappedBadge: null,
-                      })
-                    }
-                    onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            </div>
-          )}
+                  {(hasVisitedSearch || activeTab === 'search') && (
+                    <Suspense fallback={<XKilatLoader variant="inline" label="Memuat Eksplorasi..." />}>
+                      <SearchView
+                        query={searchInput}
+                        onQueryChange={setSearchInput}
+                        filterMode={searchFilterMode}
+                        onFilterModeChange={handleFilterModeChange}
+                        results={searchResults}
+                        isLoading={searchLoading}
+                        isLoadingMore={searchLoadingMore}
+                        hasMore={Boolean(searchNextPageToken)}
+                        allSourcesFailed={searchAllFailed}
+                        fromCache={searchFromCache}
+                        isOnline={isOnline}
+                        extraDataSaver={extraDataSaver}
+                        audioQuality={preferences.audioQuality}
+                        currentTrack={player.currentTrack}
+                        isPlaying={player.isPlaying}
+                        offlineIds={offlineIds}
+                        likedIds={likedIds}
+                        downloads={downloads}
+                        searchHistory={searchHistory}
+                        language={preferences.language}
+                        inputRef={searchInputRef}
+                        onSelectHistory={(term) => {
+                          setSearchInput(term);
+                          setDebouncedQuery(term);
+                        }}
+                        onRemoveHistory={(term) => setSearchHistory(removeSearchHistoryItem(term))}
+                        onClearHistory={handleClearSearchHistory}
+                        onLoadMore={handleLoadMoreSearch}
+                        onRetrySearch={() => setSearchRetryNonce((n) => n + 1)}
+                        onOpenDiagnostics={() => {
+                          setSettingsFocusSection('diagnostics');
+                          setSettingsOpen(true);
+                        }}
+                        onOpenListen={() => setListenOpen(true)}
+                        onPlayTrack={player.playTrack}
+                        onShufflePlay={handleShufflePlayTracks}
+                        onAddToQueue={(t) => {
+                          player.addToQueue(t);
+                          showToast(`"${t.title}" ditambahkan ke antrean.`);
+                        }}
+                        onToggleLike={handleToggleLike}
+                        onTogglePlayPause={player.togglePlayPause}
+                        onDownloadTrack={(t) => handleDownloadTrack(t)}
+                        onOpenContextMenu={setContextTrack}
+                        onQuickExploreMood={handleQuickExploreMood}
+                        onOpenArtist={handleOpenArtist}
+                        sourceTab={activeTopCategory}
+                        onSourceTabChange={setActiveTopCategory}
+                        lyricMode={searchLyricMode}
+                        onLyricModeChange={setSearchLyricMode}
+                        lyricSearchNonce={lyricSubmitNonce}
+                      />
+                    </Suspense>
+                  )}
+                </PrismDeckPanel>
+              </div>
+            );
+          })()}
 
-          {!selectedArtistName && activeTab === 'offline' && (
-            <div className="rfx-tab-enter">
-              <Suspense
-                fallback={<XKilatLoader variant="inline" label="Memuat Offline Deck..." />}
+          {!selectedArtistName &&
+            (activeTab === 'playlists' || (isTabTransitioning && exitingTab === 'playlists')) && (
+              <div
+                aria-hidden={activeTab !== 'playlists'}
+                className={
+                  activeTab !== 'playlists'
+                    ? 'pointer-events-none absolute inset-x-4 sm:inset-x-6 lg:inset-x-8 top-3 lg:top-6 z-0'
+                    : ''
+                }
               >
-                <OfflineDeckView
-                  offlineTracks={offlineTracks}
-                  isOnline={isOnline}
-                  extraDataSaver={extraDataSaver}
-                  dataStats={dataStats}
-                  offlineLimitMb={preferences.offlineLimitMb}
-                  onChangeOfflineLimitMb={(mb) => handleUpdatePreferences({ offlineLimitMb: mb })}
-                  currentTrack={player.currentTrack}
-                  isPlaying={player.isPlaying}
-                  isSavingStarter={isSavingStarter}
-                  downloads={downloads}
-                  downloadTracks={downloadTracks}
-                  downloadsPaused={downloadsPaused}
-                  onTogglePauseDownloads={handleTogglePauseDownloads}
-                  onCancelAllDownloads={handleCancelAllDownloads}
-                  onCancelDownload={handleCancelDownload}
-                  onPlayTrack={player.playTrack}
-                  onTogglePlayPause={player.togglePlayPause}
-                  onDeleteOfflineTrack={handleDeleteOffline}
-                  onClearAllOffline={handleClearAllOffline}
-                  onSaveStarterPack={handleSaveStarterPack}
-                  onClearApiCache={handleClearApiCache}
-                  onOpenContextMenu={setContextTrack}
-                  onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
-                  onRefreshOffline={() => void refreshOfflineVault()}
-                  onAddToQueue={player.addToQueue}
-                  cacheClearedMsg={cacheClearedMsg}
-                />
-              </Suspense>
-            </div>
-          )}
+                <PrismDeckPanel
+                  phase={
+                    activeTab === 'playlists'
+                      ? isTabTransitioning
+                        ? 'entering'
+                        : 'idle'
+                      : 'exiting'
+                  }
+                  direction={tabDirection}
+                  transitionEpoch={tabTransitionEpoch}
+                  accentRgb={player.ambientColor}
+                  onTransitionComplete={activeTab === 'playlists' ? finishTabTransition : undefined}
+                >
+                  <Suspense
+                    fallback={<XKilatLoader variant="inline" label="Memuat Playlist..." />}
+                  >
+                    <PlaylistsView
+                      playlists={playlists}
+                      selectedPlaylistId={selectedPlaylistId}
+                      onSelectPlaylist={setSelectedPlaylistId}
+                      extraDataSaver={extraDataSaver}
+                      currentTrack={player.currentTrack}
+                      isPlaying={player.isPlaying}
+                      offlineIds={offlineIds}
+                      downloads={downloads}
+                      batchProgress={batchProgress}
+                      onCreatePlaylist={handleCreatePlaylist}
+                      onRenamePlaylist={handleRenamePlaylist}
+                      onDeletePlaylist={handleDeletePlaylist}
+                      onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+                      onReorderPlaylistTrack={handleReorderPlaylistTrack}
+                      onUpdatePlaylistTrack={handleUpdatePlaylistTrack}
+                      onUpdatePlaylistMixTransition={handleUpdatePlaylistMixTransition}
+                      onExportPlaylists={handleExportPlaylists}
+                      onImportPlaylistsJson={handleImportPlaylistsJson}
+                      onImportBundles={handleImportBundles}
+                      onImportPublicUrl={handleImportPublicUrl}
+                      onResyncPlaylist={handleResyncPlaylist}
+                      onPlayTrack={(track, contextList) => {
+                        const activePl = selectedPlaylistId
+                          ? playlists.find((p) => p.id === selectedPlaylistId)
+                          : null;
+                        player.setActivePlaylistMixTransition(activePl?.mixTransition ?? null);
+                        void player.playTrack(track, contextList);
+                      }}
+                      onTogglePlayPause={player.togglePlayPause}
+                      onDownloadTrack={(t) => handleDownloadTrack(t)}
+                      onBatchDownloadPlaylist={handleDownloadAllPlaylist}
+                      onOpenContextMenu={setContextTrack}
+                      showCreateModal={showCreatePlaylistModal}
+                      onSetShowCreateModal={setShowCreatePlaylistModal}
+                      onRestoreTrashedPlaylist={handleRestoreTrashedPlaylist}
+                      onOpenArtist={handleOpenArtist}
+                    />
+                  </Suspense>
+                </PrismDeckPanel>
+              </div>
+            )}
+
+          {!selectedArtistName &&
+            (activeTab === 'social' || (isTabTransitioning && exitingTab === 'social')) && (
+              <div
+                aria-hidden={activeTab !== 'social'}
+                className={
+                  activeTab !== 'social'
+                    ? 'pointer-events-none absolute inset-x-4 sm:inset-x-6 lg:inset-x-8 top-3 lg:top-6 z-0'
+                    : ''
+                }
+              >
+                <PrismDeckPanel
+                  phase={
+                    activeTab === 'social' ? (isTabTransitioning ? 'entering' : 'idle') : 'exiting'
+                  }
+                  direction={tabDirection}
+                  transitionEpoch={tabTransitionEpoch}
+                  accentRgb={player.ambientColor}
+                  onTransitionComplete={activeTab === 'social' ? finishTabTransition : undefined}
+                >
+                  <ErrorBoundary
+                    variant="modal"
+                    featureName="ReFourX Sosial"
+                    onClose={() => setActiveTab('home')}
+                  >
+                    <Suspense
+                      fallback={<XKilatLoader variant="inline" label="Memuat ReFourX Sosial..." />}
+                    >
+                      <SocialHubView
+                        player={player}
+                        userProfile={userProfile}
+                        onUserProfileChange={setUserProfile}
+                        recentTracks={recentlyPlayed}
+                        initialMomentText={pendingDmMomentText}
+                        onClearInitialMoment={() => setPendingDmMomentText(null)}
+                        onPlayTrack={(t) => void player.playTrack(t)}
+                        onOpenAuthSettings={() => setProfileOpen(true)}
+                        onOpenWrappedStory={() => setWrappedStoryOpen(true)}
+                        onOpenStudio={() => setStudioOpen(true)}
+                        onOpenCam={() => setCamOpen(true)}
+                        stories={klyxStories}
+                        onOpenStoryComposer={(t) =>
+                          setStoryComposerState({
+                            open: true,
+                            track: t || player.currentTrack || recentlyPlayed[0] || null,
+                            wrappedBadge: null,
+                          })
+                        }
+                        onOpenStoryViewer={(idx) => setStoryViewerState({ open: true, index: idx })}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                </PrismDeckPanel>
+              </div>
+            )}
+
+          {!selectedArtistName &&
+            (activeTab === 'offline' || (isTabTransitioning && exitingTab === 'offline')) && (
+              <div
+                aria-hidden={activeTab !== 'offline'}
+                className={
+                  activeTab !== 'offline'
+                    ? 'pointer-events-none absolute inset-x-4 sm:inset-x-6 lg:inset-x-8 top-3 lg:top-6 z-0'
+                    : ''
+                }
+              >
+                <PrismDeckPanel
+                  phase={
+                    activeTab === 'offline'
+                      ? isTabTransitioning
+                        ? 'entering'
+                        : 'idle'
+                      : 'exiting'
+                  }
+                  direction={tabDirection}
+                  transitionEpoch={tabTransitionEpoch}
+                  accentRgb={player.ambientColor}
+                  onTransitionComplete={activeTab === 'offline' ? finishTabTransition : undefined}
+                >
+                  <Suspense
+                    fallback={<XKilatLoader variant="inline" label="Memuat Offline Deck..." />}
+                  >
+                    <OfflineDeckView
+                      offlineTracks={offlineTracks}
+                      isOnline={isOnline}
+                      extraDataSaver={extraDataSaver}
+                      dataStats={dataStats}
+                      offlineLimitMb={preferences.offlineLimitMb}
+                      onChangeOfflineLimitMb={(mb) =>
+                        handleUpdatePreferences({ offlineLimitMb: mb })
+                      }
+                      currentTrack={player.currentTrack}
+                      isPlaying={player.isPlaying}
+                      isSavingStarter={isSavingStarter}
+                      downloads={downloads}
+                      downloadTracks={downloadTracks}
+                      downloadsPaused={downloadsPaused}
+                      onTogglePauseDownloads={handleTogglePauseDownloads}
+                      onCancelAllDownloads={handleCancelAllDownloads}
+                      onCancelDownload={handleCancelDownload}
+                      onPlayTrack={player.playTrack}
+                      onTogglePlayPause={player.togglePlayPause}
+                      onDeleteOfflineTrack={handleDeleteOffline}
+                      onClearAllOffline={handleClearAllOffline}
+                      onSaveStarterPack={handleSaveStarterPack}
+                      onClearApiCache={handleClearApiCache}
+                      onOpenContextMenu={setContextTrack}
+                      onRetryDownloadTrack={(t) => void handleDownloadTrack(t, false, true)}
+                      onRefreshOffline={() => void refreshOfflineVault()}
+                      onAddToQueue={player.addToQueue}
+                      cacheClearedMsg={cacheClearedMsg}
+                    />
+                  </Suspense>
+                </PrismDeckPanel>
+              </div>
+            )}
         </main>
       </div>
 
@@ -6172,23 +6419,27 @@ export default function App() {
         </div>
       )}
 
-      {!showSplash && entryView === 'app' && onboardingOpen && (
-        <Suspense fallback={null}>
-          <OnboardingMiniModal
-            open={onboardingOpen}
-            onDismiss={() => setOnboardingOpen(false)}
-          />
-        </Suspense>
-      )}
+      {!showLiquidOnboarding && (
+        <>
+          {!showSplash && entryView === 'app' && onboardingOpen && (
+            <Suspense fallback={null}>
+              <OnboardingMiniModal
+                open={onboardingOpen}
+                onDismiss={() => setOnboardingOpen(false)}
+              />
+            </Suspense>
+          )}
 
-      {!showSplash && !onboardingOpen && !demoShowcaseMode && entryView === 'app' && whatsNewOpen && (
-        <Suspense fallback={null}>
-          <WhatsNewV13Modal
-            open={whatsNewOpen}
-            onClose={() => setWhatsNewOpen(false)}
-            onOpenSourceStatus={() => setSourceStatusOpen(true)}
-          />
-        </Suspense>
+          {!showSplash && !onboardingOpen && !demoShowcaseMode && entryView === 'app' && whatsNewOpen && (
+            <Suspense fallback={null}>
+              <WhatsNewV13Modal
+                open={whatsNewOpen}
+                onClose={() => setWhatsNewOpen(false)}
+                onOpenSourceStatus={() => setSourceStatusOpen(true)}
+              />
+            </Suspense>
+          )}
+        </>
       )}
 
       {sourceStatusOpen && (
@@ -6376,6 +6627,7 @@ export default function App() {
         onResetSessionData={handleResetSessionData}
         onClearSearchHistory={handleClearSearchHistory}
         onReplayIntro={handleReplayIntro}
+        onReplayOnboarding={handleReplayOnboarding}
         onOpenWhatsNew={() => setWhatsNewOpen(true)}
         onOpenSourceStatus={() => setSourceStatusOpen(true)}
         onSetPendingDmMomentText={setPendingDmMomentText}

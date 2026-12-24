@@ -58,3 +58,38 @@ Tidak ada `access_token`, `refresh_token`, atau PKCE `code_verifier` yang pernah
 ## 5. Diagnostik Login Tersanitasi (R10)
 
 Di **Pengaturan → Akun → Diagnostik Login**, pengguna dapat melihat dan menyalin status: platform, backend vault aktif, status persistensi penyimpanan, status konfigurasi URL/key (tanpa nilai mentah), status sesi (`restoring`/`signedIn`/`signedOut`), dan galat terakhir. Nol token, nol anon key, dan nol rahasia ditampilkan.
+
+---
+
+## 6. Email/Password & Verifikasi OTP 6 Digit Gmail (ReFourX Sonic Vault)
+
+Pintu Login (`EntryGateScreen.tsx` + `AuthPrompt.tsx`) menyediakan jalur Email & Kata Sandi lengkap (**Masuk**, **Daftar Akun**, **Lupa Sandi**) serta jalur **OTP Gmail 6 Digit** dengan 6 kotak kaca terpisah (`one-time-code`, auto-advance, paste 6 digit, hitung mundur 60 detik) tanpa tooltip validasi bawaan browser (`noValidate`).
+
+### A. Jalur Utama — Supabase Auth (Direkomendasikan untuk Produksi)
+Atur variabel berikut di environment build frontend (`.env` / Vercel):
+- `VITE_SUPABASE_URL` — URL proyek Supabase (`https://<ref>.supabase.co`)
+- `VITE_SUPABASE_ANON_KEY` — Kunci publik anon / publishable Supabase
+
+Agar email OTP Supabase mengirim **kode 6 digit** (bukan hanya magic link):
+1. Buka **Supabase Dashboard → Authentication → Email Templates → Magic Link**.
+2. Pastikan isi template menyertakan token `{{ .Token }}` (mis. `Kode verifikasi ReFourX kamu: <strong>{{ .Token }}</strong>`).
+3. Untuk pengiriman skala produksi ke inbox Gmail tanpa terkena batas bawaan Supabase, hubungkan **Custom SMTP** (Gmail App Password atau Resend SMTP) di **Authentication → SMTP Settings**.
+
+### B. Jalur Server Khusus — Express `/api/auth/otp/request` & `/api/auth/otp/verify`
+Jika `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` tidak diatur, klien otomatis memanggil endpoint backend `server/routes/authRoutes.ts`:
+- `POST /api/auth/otp/request`: validasi Zod, rate limit per IP & per email, cooldown 45 detik, kode 6 digit `crypto.randomInt`, disimpan hanya sebagai hash **HMAC-SHA256** (TTL 5 menit), dikirim langsung melalui **Gmail SMTP (`nodemailer`)** atau **Resend API**.
+- `POST /api/auth/otp/verify`: verifikasi **timing-safe** (`crypto.timingSafeEqual`), batas 5 kali percobaan salah, sekali pakai (*single-use*), lalu mengembalikan sesi bertanda tangan yang disimpan di `tokenVault` terenkripsi (tidak pernah di `localStorage`).
+
+Variabel environment server yang diperlukan (pilih salah satu penyedia email):
+- **Opsi 1 — Gmail SMTP (`nodemailer`)**:
+  - `SMTP_HOST=smtp.gmail.com`
+  - `SMTP_PORT=465`
+  - `SMTP_USER=akun-kamu@gmail.com`
+  - `SMTP_PASS=<16-karakter Gmail App Password>`
+  - `SMTP_FROM="ReFourX <akun-kamu@gmail.com>"`
+- **Opsi 2 — Resend HTTPS API**:
+  - `RESEND_API_KEY=re_...`
+  - `SMTP_FROM="ReFourX <no-reply@domain-terverifikasi.com>"`
+- **Keamanan Penandatanganan (Opsional, direkomendasikan di produksi)**:
+  - `AUTH_OTP_SECRET=<minimal 32 karakter acak>`
+

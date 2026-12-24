@@ -1,19 +1,18 @@
 import type { AuthStatus } from './authState';
 import { BRAND } from '../../brand/brand';
 
-export const DEFAULT_ENTRY_BG_VIDEO_LOCAL = '/media/entry-bg.mp4';
+export const DEFAULT_ENTRY_BG_VIDEO_LOCAL = '/assets/onboarding/login-bg.mp4';
 
 /**
  * Resolves ordered background video sources for EntryGateScreen:
- * 1. Local public media asset (`public/media/entry-bg.mp4` or `brand.json` override)
- * 2. Optional remote fallback URL from `VITE_ENTRY_BG_VIDEO_URL` or `brand.json`
+ * 1. Explicit `brand.json` override (`BRAND.media.entryVideoLocal`) if non-empty
+ * 2. Default local ambient portal video (`/assets/onboarding/login-bg.mp4`)
+ * 3. Optional remote fallback URL from `VITE_ENTRY_BG_VIDEO_URL` or `brand.json`
  */
 export function resolveEntryBackgroundVideoSources(): string[] {
   const sources: string[] = [];
-  const hasExplicitMedia = BRAND.media !== undefined;
-  const local = hasExplicitMedia
-    ? BRAND.media?.entryVideoLocal?.trim() || ''
-    : DEFAULT_ENTRY_BG_VIDEO_LOCAL;
+  const brandLocal = BRAND.media?.entryVideoLocal?.trim() || '';
+  const local = brandLocal || DEFAULT_ENTRY_BG_VIDEO_LOCAL;
   if (local) sources.push(local);
 
   const envFallback =
