@@ -1,5 +1,16 @@
 # Changelog
 
+## [16.0.0] — ReFourX v16: Liquid Swipe Onboarding, Dark-Glass Login & Sonic Vault OTP, Signature Kinetic Transitions, Full-Length Artist Audio & Studio v16 Preset Overhaul
+
+### ReFourX Studio v16 — Preset Sinema & Galeri Visual
+- **Overhaul 10 Preset Canvas Studio (`src/services/studioViralPresets.ts`)**: Peningkatan detail visual 60fps pada seluruh preset (*Vinyl 3D* dengan alur mikro + dual specular sheen + tonearm artikulasi, *VHS 1998* dengan tracking RGB + CRT vignette + timecode SMPTE & indikator baterai, *Chat DM* dengan kartu lagu + waveform live + tanda baca `✓✓`, *Polaroid* berlapis 2 lembar + stempel tanggal analog, *Cyber Wave* dengan matahari terpotong + langit bintang + refleksi spektrum, *Majalah Swiss Issue 16* dengan bingkai hairline + VU meter, *iOS Notes* dengan kartu lagu tersemat, *Y2K CD* dengan engsel jewel case bergerigi + prisma difraksi ganda + LCD VU, *Struk Lagu* bergerigi kertas termal autentik + kolom waktu, dan *Terminal TUI* dengan window chrome + spektrum multi-band).
+- **Galeri Preset Visual & Filter Kategori (`src/components/studio/StudioPresetGallery.tsx`, `src/components/KlyxStudioModal.tsx`)**: Mengganti strip teks polos & ikon generik menjadi kartu preset bertumbnail SVG kustom, swatch palet editorial nyata, filter kategori (`Semua`, `Editorial`, `Analog`, `Sosial`, `Kinetik`), serta pemetaan penuh 4 mode editorial (`Swiss Minimal`, `Film 35mm`, `Matte Dark`, `Alabaster Light`).
+
+### Pintu Depan, Autentikasi, Pemutaran & Transisi Kinetik
+- **First-Time Liquid Swipe Onboarding & Dark-Glass Login Portal (`LiquidOnboarding.tsx`, `EntryGateScreen.tsx`, `AuthPrompt.tsx`, `server/routes/authRoutes.ts`)**: Onboarding gelombang cair 4 slide dengan *seamless edge blend*, halaman login *smoked-glass monolith* full-bleed video ambient, serta verifikasi **Sonic Vault Gmail OTP 6-digit** (HMAC-SHA256 + `timingSafeEqual`).
+- **Fix Bug Profil Artis 30 Detik & Zero-Lag Streaming (`previewStreamGuard.ts`, `artistHandler.ts`, `resolveCache.ts`, `playbackClockStore.ts`)**: Memprioritaskan stream penuh berdurasi asli pada lagu Profil Artis (`previewUrl` mutlak fallback terakhir), LRU cache `<1ms`, prefetch cerdas, serta isolasi clock pemutar agar UI mobile bebas kedip.
+- **ReFourX Signature Kinetic Transitions (`RefourxPageTransition.tsx`, `src/index.css`)**: Transisi GPU-only lintas layar (*Optical Aperture Wipe*, *Login Shutter Reveal*, *Sonic Horizon Split*, *3D Perspective Prism Deck Glide*, *Curtain Elevation*, dan *Elastic Spring Morph*) dengan fallback `prefers-reduced-motion`.
+
 ## [15.1.0] — ReFourX v15.1: Leo AI Super Cerdas (Qwen2.5 Lokal + Direct Wake "Leo" + No Sleep), Lockscreen Lirik & Player Lengkap, Editorial Wrapped & Tema Festival Kalender Otomatis
 
 ### Leo AI v15.1 — Otak Lokal-Pertama, Mic Responsif & Mode No Sleep

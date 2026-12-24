@@ -163,6 +163,6 @@ describe('ReFourX v13.2 — All-Platform Lockscreen Synced Lyrics & Media Player
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
       version: string;
     };
-    expect(pkg.version).toBe('15.1.0');
+    expect(pkg.version).toBe('16.0.0');
   });
 });

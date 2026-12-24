@@ -1535,12 +1535,22 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         return;
       }
       setAestheticVideoMode(false);
-      if (presetId === 'film-35mm') {
-        setFilmLut('warm-film');
-        setReelsTemplate('poster-3d');
-      } else if (presetId === 'swiss-minimal') {
+      if (presetId === 'swiss-minimal') {
         setFilmLut('noir-bw');
+        setMotionLyricStyle('blur-focus');
+        setReelsTemplate('editorial-magazine');
+      } else if (presetId === 'film-35mm') {
+        setFilmLut('warm-film');
+        setMotionLyricStyle('karaoke-sweep');
+        setReelsTemplate('vinyl-turntable');
+      } else if (presetId === 'matte-dark') {
+        setFilmLut('matte-editorial');
+        setMotionLyricStyle('blur-focus');
         setReelsTemplate('lockscreen-lyrics');
+      } else if (presetId === 'alabaster-light') {
+        setFilmLut('faded-vintage');
+        setMotionLyricStyle('kinetic-typewriter');
+        setReelsTemplate('receipt-spotify-top');
       } else {
         setReelsTemplate('poster-3d');
       }
@@ -3218,7 +3228,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Studio Mode / Editorial Preset Gallery + Aesthetic User Video Inspector */}
+          {/* 3. Studio Mode / Editorial Preset Gallery + Visual Preset Shelf */}
           <StudioPresetGallery
             aestheticVideoActive={aestheticVideoMode}
             activeEditorialPresetId={activeEditorialPresetId}
@@ -3226,8 +3236,32 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               setAestheticVideoMode(true);
               setActiveEditorialPresetId('aesthetic-user-video');
             }}
-            onSelectEditorialPreset={handleSelectEditorialPreset}
+            onSelectEditorialPreset={(presetId) => {
+              const targetTpl: ReelsTemplateId | null =
+                presetId === 'swiss-minimal'
+                  ? 'editorial-magazine'
+                  : presetId === 'film-35mm'
+                    ? 'vinyl-turntable'
+                    : presetId === 'matte-dark'
+                      ? 'lockscreen-lyrics'
+                      : presetId === 'alabaster-light'
+                        ? 'receipt-spotify-top'
+                        : null;
+              if (targetTpl) {
+                drawImmediatePreviewFrame({ nextTemplate: targetTpl });
+              }
+              handleSelectEditorialPreset(presetId);
+            }}
             onOpenMultiSongPoster={() => setMultiSongPosterOpen(true)}
+            templates={ALL_REELS_TEMPLATES}
+            activeTemplateId={reelsTemplate}
+            onSelectTemplate={(tplId) => {
+              setAestheticVideoMode(false);
+              setActiveEditorialPresetId(null);
+              // Synchronous immediate first-frame draw on preset switch (zero black flash)
+              drawImmediatePreviewFrame({ nextTemplate: tplId });
+              setReelsTemplate(tplId);
+            }}
           />
 
           {aestheticVideoMode && (
@@ -3244,69 +3278,27 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             />
           )}
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
-                Mode Studio &amp; Preset
-              </p>
-              <span className="font-mono text-[10px] font-bold text-[#C4F135]">
-                {ALL_REELS_TEMPLATES.length} Preset
-              </span>
+          {!aestheticVideoMode && reelsTemplate === 'poster-3d' && (
+            <div className="pt-0.5 flex items-center gap-1.5">
+              <input
+                type="text"
+                value={nameplateText}
+                onChange={(e) => setNameplateText(e.target.value)}
+                maxLength={24}
+                placeholder={`Nameplate (${activeStudioArtist.slice(0, 14)})`}
+                className="flex-1 min-w-0 h-8 rounded-lg bg-[#0B0F0C] border border-white/[0.08] px-2.5 text-[11px] text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+              />
+              {photoImg && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoImg(null)}
+                  className="h-8 px-2.5 rounded-lg bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[10.5px] font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
+                >
+                  Avatar Default
+                </button>
+              )}
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {ALL_REELS_TEMPLATES.map((tpl) => {
-                const active = !aestheticVideoMode && reelsTemplate === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(5);
-                      setAestheticVideoMode(false);
-                      // Synchronous immediate first-frame draw on preset switch (zero black flash)
-                      drawImmediatePreviewFrame({ nextTemplate: tpl.id });
-                      setReelsTemplate(tpl.id);
-                    }}
-                    className={`rounded-xl px-3 py-2 border text-left shrink-0 min-w-[116px] transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                        : 'bg-[#121713] text-[#F4F7F4] border-white/[0.08] hover:border-white/[0.16]'
-                    }`}
-                  >
-                    <p className="text-[11px] font-extrabold truncate">{tpl.label}</p>
-                    <p
-                      className={`text-[9.5px] truncate ${
-                        active ? 'text-[#0B0F0C]/75' : 'text-[#8E9690]'
-                      }`}
-                    >
-                      {tpl.subtitle}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-            {reelsTemplate === 'poster-3d' && (
-              <div className="pt-1.5 flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={nameplateText}
-                  onChange={(e) => setNameplateText(e.target.value)}
-                  maxLength={24}
-                  placeholder={`Nameplate (${activeStudioArtist.slice(0, 14)})`}
-                  className="flex-1 min-w-0 h-8 rounded-lg bg-[#0B0F0C] border border-white/[0.08] px-2.5 text-[11px] text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
-                />
-                {photoImg && (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoImg(null)}
-                    className="h-8 px-2.5 rounded-lg bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[10.5px] font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
-                  >
-                    Avatar Default
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          )}
 
           {/* 4. Shared Audio Trimmer (Snap ke Awal Baris Lirik + Fade-In/Out 0.5-2.0s) */}
           <StudioAudioTrimmerBar
