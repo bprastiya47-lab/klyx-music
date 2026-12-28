@@ -51,12 +51,12 @@ describe('ReFourX v13 Sprint 6A & Patch 1 — Sculptural Folded-Ribbon X Brand S
     const markSvg = fs.readFileSync(path.join(ROOT, 'public/brand/mark.svg'), 'utf8');
     expect(markSvg).toContain('viewBox="0 0 240 240"');
     expect(markSvg).toContain('<linearGradient');
-    expect(markSvg).toContain('#0B0F0C');
-    expect(markSvg).toContain('#F4F7F4');
+    expect(markSvg).toContain('#080D18');
+    expect(markSvg).toContain('#F4F7FA');
     expect(markSvg).toContain('#C8D0CA');
     expect(markSvg).toContain('#6D7771');
     expect(markSvg).toContain('#2A322D');
-    expect(markSvg).toContain('#C4F135');
+    expect(markSvg).toContain('#2563EB');
     expect(markSvg).toContain('data-ribbon-part="left-wing"');
     expect(markSvg).toContain('data-ribbon-part="right-wing"');
     expect(markSvg).toContain('data-ribbon-part="center-knot"');
@@ -100,7 +100,7 @@ describe('ReFourX v13 Sprint 6A & Patch 1 — Sculptural Folded-Ribbon X Brand S
       path.join(ROOT, 'native/android/res/drawable/ic_launcher_foreground.xml'),
       'utf8'
     );
-    expect(fgXml).toContain('#C4F135');
+    expect(fgXml).toContain('#2563EB');
     expect(fgXml).toContain('#C8D0CA');
     expect(fgXml).toContain('#F4F7F4');
     expect(fgXml).toContain('#2A322D');

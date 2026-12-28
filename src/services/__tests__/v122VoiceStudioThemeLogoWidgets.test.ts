@@ -119,9 +119,9 @@ describe('v12.2 Voice X strict wake-word, silent VAD, smart music intent, Studio
       const adaptiveFg = readText('native/android/res/drawable/ic_launcher_foreground.xml');
       expect(markSvg).toContain('folded-ribbon-rx');
       expect(markSvg).toContain('#C8D0CA');
-      expect(markSvg).toContain('#F4F7F4');
-      expect(markSvg).toContain('#C4F135');
-      expect(adaptiveFg).toContain('#C4F135');
+      expect(markSvg).toContain('#F4F7FA');
+      expect(markSvg).toContain('#2563EB');
+      expect(adaptiveFg).toContain('#2563EB');
       expect(adaptiveFg).toContain('#F4F7F4');
     });
 

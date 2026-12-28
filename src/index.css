@@ -2461,12 +2461,10 @@ html {
   0% {
     opacity: 0;
     transform: translate3d(0, 10px, 0);
-    filter: blur(2px);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
@@ -2477,6 +2475,5 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .rfx-karaoke-line-enter {
     animation: none !important;
-    filter: none !important;
   }
 }

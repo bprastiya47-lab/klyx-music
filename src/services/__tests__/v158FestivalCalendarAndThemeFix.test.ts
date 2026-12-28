@@ -155,7 +155,7 @@ describe('ReFourX v15.8 — Full Festival CSS Palettes & Live Auto-Calendar Engi
     expect(backdropSrc).toContain('data-festival-motion={active ? \'live\' : \'static\'}');
 
     const settingsModalSrc = readRepoFile('src/components/SettingsModal.tsx');
-    expect(settingsModalSrc).toContain('bg-[var(--klyx-bg-base,#0B0F0C)]');
+    expect(settingsModalSrc).toContain('bg-[var(--klyx-bg-base,#080D18)]');
 
     const tabSrc = readRepoFile('src/components/settings/AppearancePrivacyTab.tsx');
     expect(tabSrc).toContain('data-festival-calendar-status="true"');
