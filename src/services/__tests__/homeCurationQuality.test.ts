@@ -471,4 +471,18 @@ describe('Home Curation Quality & Non-Music Broadcast Filtering', () => {
     );
     expect(filtered.map((t) => t.id)).toEqual(['u2']);
   });
+
+  it('caps repetitive tracks from the same artist to max 1 per Home shelf so fallback indie catalogs never flood Beranda', async () => {
+    const { capTracksPerArtist } = await import('../../utils/homeCuration');
+    const flooded: Track[] = [
+      makeTrack({ id: 'tz-1', title: 'Drop it', artist: 'Tameez Abramjee' }),
+      makeTrack({ id: 'tz-2', title: 'The beginning', artist: 'Tameez Abramjee' }),
+      makeTrack({ id: 'tz-3', title: 'Danger Girl', artist: 'Tameez Abramjee' }),
+      makeTrack({ id: 'art-2', title: 'Good Days', artist: 'SZA' }),
+      makeTrack({ id: 'art-3', title: 'Hati-Hati di Jalan', artist: 'Tulus' }),
+      makeTrack({ id: 'art-4', title: 'Satu Bulan', artist: 'Bernadya' }),
+    ];
+    const capped = capTracksPerArtist(flooded, 1);
+    expect(capped.map((t) => t.id)).toEqual(['tz-1', 'art-2', 'art-3', 'art-4']);
+  });
 });

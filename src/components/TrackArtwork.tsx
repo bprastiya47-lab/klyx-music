@@ -269,7 +269,7 @@ export const TrackArtwork: React.FC<TrackArtworkProps> = ({
     <div
       className={`relative aspect-square overflow-hidden shrink-0 ${className}`}
       style={{
-        backgroundColor: track.dominantColor || '#161B17',
+        backgroundColor: track.dominantColor || '#141E33',
         contain: 'layout paint',
       }}
     >

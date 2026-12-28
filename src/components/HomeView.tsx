@@ -142,7 +142,7 @@ const MOOD_ACTIVITIES: {
     id: 'focus',
     label: 'Fokus',
     tagline: 'Deep flow',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['focus', 'chill', 'lo-fi', 'lofi', 'piano', 'acoustic', 'instrumental'],
     query: 'chill pop rnb instrumental focus',
     mode: 'all',
@@ -151,7 +151,7 @@ const MOOD_ACTIVITIES: {
     id: 'chill',
     label: 'Santai',
     tagline: 'Indie & R&B',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['chill', 'indie', 'r&b', 'rnb', 'santai', 'pop', 'soul'],
     query: 'chill pop indie rnb vibes',
     mode: 'all',
@@ -160,7 +160,7 @@ const MOOD_ACTIVITIES: {
     id: 'galau',
     label: 'Galau',
     tagline: 'Healing sendu',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['galau', 'sedih', 'rindu', 'cinta', 'hati', 'ballad', 'indonesia', 'sad'],
     query: 'lagu galau sedih pop indonesia populer',
     mode: 'all',
@@ -169,7 +169,7 @@ const MOOD_ACTIVITIES: {
     id: 'workout',
     label: 'Semangat',
     tagline: 'High BPM',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['remix', 'gym', 'workout', 'hip', 'rap', 'dance', 'party', 'club', 'dj'],
     query: 'workout gym high energy electronic hip hop mix',
     mode: 'remix',
@@ -178,7 +178,7 @@ const MOOD_ACTIVITIES: {
     id: 'drive',
     label: 'Perjalanan',
     tagline: 'Night drive',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['night', 'drive', 'synth', 'road', 'malam', 'pop', 'rock'],
     query: 'road trip night drive synthwave pop hits',
     mode: 'all',
@@ -187,7 +187,7 @@ const MOOD_ACTIVITIES: {
     id: 'sleep',
     label: 'Tidur',
     tagline: 'Tenang malam',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['sleep', 'calm', 'ballad', 'soft', 'malam', 'acoustic', 'slow'],
     query: 'soft calm pop ballad relaxing night music',
     mode: 'all',
@@ -196,7 +196,7 @@ const MOOD_ACTIVITIES: {
     id: 'party',
     label: 'Pesta',
     tagline: 'Drop & vibe',
-    accent: '#C4F135',
+    accent: '#38BDF8',
     keywords: ['party', 'dance', 'remix', 'club', 'hits', 'electronic', 'house'],
     query: 'dance club party remix hits 2025',
     mode: 'remix',
@@ -395,8 +395,8 @@ const ShelfTrackCard: React.FC<{
             else onPlayTrack(track, contextList);
           }
         }}
-        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#121713] border transition-colors ${
-          isCurrent ? 'border-[#C4F135] ring-1 ring-[#C4F135]/60' : 'border-white/[0.08] group-hover:border-white/[0.14]'
+        className={`relative aspect-square w-full rounded-xl overflow-hidden cursor-pointer bg-[#0F172A] border transition-colors ${
+          isCurrent ? 'border-[#38BDF8] ring-1 ring-[#38BDF8]/60' : 'border-white/[0.08] group-hover:border-white/[0.14]'
         }`}
       >
         <TrackArtwork
@@ -409,7 +409,7 @@ const ShelfTrackCard: React.FC<{
         />
 
         <div
-          className={`absolute bottom-2.5 right-2.5 w-10 h-10 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center transition-all duration-150 shadow-lg ${
+          className={`absolute bottom-2.5 right-2.5 w-10 h-10 rounded-full bg-[#2563EB] text-white flex items-center justify-center transition-all duration-150 shadow-lg ${
             isCurrent
               ? 'opacity-100 scale-100'
               : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
@@ -448,7 +448,7 @@ const ShelfTrackCard: React.FC<{
                   onOpenArtist(extractPrimaryArtistName(track.artist));
                 }}
                 title={`Buka profil artis ${extractPrimaryArtistName(track.artist)}`}
-                className="text-xs text-white/60 hover:text-[#C4F135] hover:underline truncate text-left cursor-pointer transition-colors"
+                className="text-xs text-white/60 hover:text-[#38BDF8] hover:underline truncate text-left cursor-pointer transition-colors"
               >
                 {track.artist}
               </button>
@@ -559,7 +559,7 @@ const ShelfRow: React.FC<{
               type="button"
               onClick={() => scrollShelf(-1)}
               aria-label={`Geser kiri ${title}`}
-              className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#0F172A] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -567,7 +567,7 @@ const ShelfRow: React.FC<{
               type="button"
               onClick={() => scrollShelf(1)}
               aria-label={`Geser kanan ${title}`}
-              className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#0F172A] border border-white/[0.06] hover:border-white/20 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -917,7 +917,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* 2. HANYA 1 BARIS PIL MOOD: Solid #C4F135 active, Matte #121713 hairline inactive */}
+          {/* 2. HANYA 1 BARIS PIL MOOD: Solid #38BDF8 active, Matte #0F172A hairline inactive */}
           {onSelectMoodActivity && (
             <div
               role="tablist"
@@ -935,8 +935,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 }}
                 className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                   selectedQuickMood === null
-                    ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent font-bold'
-                    : 'bg-[#121713] text-[#8E9690] border-white/[0.08] hover:bg-[#171D19] hover:text-[#F4F7F4]'
+                    ? 'bg-[#2563EB] text-white border-transparent font-bold'
+                    : 'bg-[#0F172A] text-[#8E9690] border-white/[0.08] hover:bg-[#141E33] hover:text-[#F4F7F4]'
                 }`}
               >
                 Semua
@@ -956,8 +956,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     }}
                     className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#C4F135] text-[#0B0F0C] border-transparent font-bold'
-                        : 'bg-[#121713] text-[#8E9690] border-white/[0.08] hover:bg-[#171D19] hover:text-[#F4F7F4]'
+                        ? 'bg-[#2563EB] text-white border-transparent font-bold'
+                        : 'bg-[#0F172A] text-[#8E9690] border-white/[0.08] hover:bg-[#141E33] hover:text-[#F4F7F4]'
                     }`}
                   >
                     {mood.label}
@@ -993,7 +993,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 triggerHaptic(5);
                 onGoExplore();
               }}
-              className="text-xs font-medium text-[#8E9690] hover:text-[#C4F135] transition-colors cursor-pointer"
+              className="text-xs font-medium text-[#8E9690] hover:text-[#38BDF8] transition-colors cursor-pointer"
             >
               {t.seeAll}
             </button>
@@ -1006,9 +1006,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={`editorial-skeleton-${idx}`}
                   className="space-y-3 animate-pulse"
                 >
-                  <div className="aspect-square w-full rounded-2xl bg-[#121713]" />
-                  <div className="h-3.5 w-3/4 rounded bg-[#121713]" />
-                  <div className="h-2.5 w-1/2 rounded bg-[#121713]" />
+                  <div className="aspect-square w-full rounded-2xl bg-[#0F172A]" />
+                  <div className="h-3.5 w-3/4 rounded bg-[#0F172A]" />
+                  <div className="h-2.5 w-1/2 rounded bg-[#0F172A]" />
                 </div>
               ))}
             </div>
@@ -1040,9 +1040,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         else onPlayTrack(track, editorialGridTracks);
                       }
                     }}
-                    className={`relative aspect-square w-full rounded-2xl overflow-hidden bg-[#121713] cursor-pointer transition-all duration-200 ${
+                    className={`relative aspect-square w-full rounded-2xl overflow-hidden bg-[#0F172A] cursor-pointer transition-all duration-200 ${
                       active
-                        ? 'ring-2 ring-[#C4F135]'
+                        ? 'ring-2 ring-[#38BDF8]'
                         : 'ring-1 ring-white/[0.08] group-hover:ring-white/[0.20]'
                     }`}
                   >
@@ -1056,7 +1056,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     />
                     <span
                       aria-hidden="true"
-                      className={`absolute bottom-3 right-3 w-10 h-10 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center shadow-xl transition-all duration-150 ${
+                      className={`absolute bottom-3 right-3 w-10 h-10 rounded-full bg-[#2563EB] text-white flex items-center justify-center shadow-xl transition-all duration-150 ${
                         active
                           ? 'opacity-100 scale-100'
                           : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
@@ -1079,7 +1079,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         else onPlayTrack(track, editorialGridTracks);
                       }}
                       className={`block w-full text-left text-[14px] font-semibold tracking-tight truncate cursor-pointer ${
-                        active ? 'text-[#C4F135]' : 'text-[#F4F7F4]'
+                        active ? 'text-[#38BDF8]' : 'text-[#F4F7F4]'
                       }`}
                     >
                       {cleanDisplayTitle(track.title)}
@@ -1092,7 +1092,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             triggerHaptic(5);
                             onOpenArtist(extractPrimaryArtistName(track.artist));
                           }}
-                          className="hover:text-[#C4F135] hover:underline truncate text-left cursor-pointer transition-colors"
+                          className="hover:text-[#38BDF8] hover:underline truncate text-left cursor-pointer transition-colors"
                         >
                           {track.artist}
                         </button>
@@ -1116,7 +1116,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* 5. SEKUNDER DI BAWAH GRID EDITORIAL (Lanjutkan, Status Online, Strip Musiman Minimalis, Cuaca & Kenangan, Speed Dial + Radio Tuner) */}
       <div className="space-y-2.5">
         {savedSession && !currentTrack && onResumeSavedSession && (
-          <div className="rounded-2xl bg-[#121713] border border-[#C4F135]/30 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-[#38BDF8]/30 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <TrackArtwork
                 track={savedSession.track}
@@ -1125,7 +1125,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 className="w-9 h-9 rounded-lg shrink-0"
               />
               <div className="min-w-0">
-                <p className="text-[10px] font-mono tabular-nums text-[#C4F135] uppercase tracking-wider leading-tight">
+                <p className="text-[10px] font-mono tabular-nums text-[#38BDF8] uppercase tracking-wider leading-tight">
                   Lanjutkan · {formatDuration(savedSession.positionSec)}
                 </p>
                 <p className="text-xs font-semibold text-[#F4F7F4] truncate leading-tight mt-0.5">
@@ -1141,7 +1141,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   triggerHaptic(8);
                   onResumeSavedSession();
                 }}
-                className="h-8 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="h-8 px-3.5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>Lanjutkan</span>
@@ -1185,7 +1185,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   window.dispatchEvent(new Event('refourx:recheck-online'));
                   onRefresh();
                 }}
-                className="h-9 px-3.5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-full bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Coba lagi</span>
@@ -1195,7 +1195,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={() => onOpenSettings?.('diagnostics')}
                 className="h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Activity className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Activity className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>Diagnostik</span>
               </button>
             </div>
@@ -1205,7 +1205,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* STRIP MUSIMAN MINIMALIS (Glass Obsidian beraksen tema aktif, full-width di bawah Grid Editorial) */}
         {activeFestival && dismissedFestivalId !== activeFestival.id && (
           <div
-            className="w-full rounded-2xl bg-[#121713]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+            className="w-full rounded-2xl bg-[#0F172A]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center justify-between gap-2.5"
             style={{
               borderColor: `${activeFestival.accentHex}44`,
               boxShadow: `0 0 24px ${activeFestival.accentHex}14`,
@@ -1233,7 +1233,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     triggerHaptic(8);
                     onOpenBirthdayCard();
                   }}
-                  className="h-7 px-2.5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 rounded-full bg-[#2563EB] text-white text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
                 >
                   Kartu Ultah
                 </button>
@@ -1245,7 +1245,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     triggerHaptic(6);
                     onSelectMoodActivity(activeFestival.shelfSeeds[0] || activeFestival.shelfTitle, 'all');
                   }}
-                  className="h-7 px-2.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer whitespace-nowrap"
                 >
                   Jelajahi
                 </button>
@@ -1371,12 +1371,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="space-y-6">
           {[0, 1].map((row) => (
             <div key={row} className="space-y-3">
-              <div className="h-6 w-44 rounded-full bg-[#121713] animate-pulse" />
+              <div className="h-6 w-44 rounded-full bg-[#0F172A] animate-pulse" />
               <div className="flex gap-3.5 overflow-hidden">
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="w-[166px] h-[220px] shrink-0 rounded-[24px] bg-[#121713] border border-white/[0.06] animate-pulse"
+                    className="w-[166px] h-[220px] shrink-0 rounded-[24px] bg-[#0F172A] border border-white/[0.06] animate-pulse"
                   />
                 ))}
               </div>

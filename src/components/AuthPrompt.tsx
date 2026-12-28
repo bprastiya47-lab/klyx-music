@@ -1141,7 +1141,7 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
               disabled={busyProvider !== null}
               aria-label="Masuk dengan Google"
               onClick={() => void handleOAuth('google')}
-              className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-white/90 disabled:opacity-60 text-[#060606] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4F135]"
+              className="w-full min-h-[44px] h-11 sm:h-12 px-4 rounded-2xl bg-[#FFFFFF] hover:bg-white/90 disabled:opacity-60 text-[#060606] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
             >
               <GoogleIcon className="w-[18px] h-[18px] shrink-0" />
               <span>
@@ -1166,9 +1166,9 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                 setNotice(null);
                 setEmailStep('password');
               }}
-              className="w-full min-h-[44px] h-11 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/10 text-xs sm:text-sm font-semibold text-white/90 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4F135]"
+              className="w-full min-h-[44px] h-11 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] disabled:opacity-60 border border-white/10 text-xs sm:text-sm font-semibold text-white/90 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
             >
-              <Mail className="w-4 h-4 text-[#C4F135]" aria-hidden="true" />
+              <Mail className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
               <span>Masuk dengan Email</span>
             </button>
           )}
@@ -1195,11 +1195,11 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
                 placeholder="takt://auth?code=... atau kode"
-                className="flex-1 min-h-[44px] h-11 px-3 rounded-xl bg-[#0B0F0C] border border-white/15 text-xs text-white"
+                className="flex-1 min-h-[44px] h-11 px-3 rounded-xl bg-[#080D18] border border-white/15 text-xs text-white"
               />
               <button
                 type="submit"
-                className="min-h-[44px] h-11 px-3.5 rounded-xl bg-[#F4F7F4] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                className="min-h-[44px] h-11 px-3.5 rounded-xl bg-[#F4F7F4] text-[#080D18] text-xs font-bold cursor-pointer"
               >
                 Selesaikan
               </button>
@@ -1209,7 +1209,7 @@ export const AuthPrompt: React.FC<AuthPromptProps> = ({
       )}
 
       {!activeError && (notice || authState.reason) && (
-        <p className="text-xs text-[#C4F135] leading-relaxed">{notice || authState.reason}</p>
+        <p className="text-xs text-[#38BDF8] leading-relaxed">{notice || authState.reason}</p>
       )}
     </div>
   );

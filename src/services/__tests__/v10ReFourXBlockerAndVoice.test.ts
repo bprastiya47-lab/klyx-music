@@ -69,8 +69,8 @@ describe('ReFourX v10 — Rebranding, Minimal Geometric X & Continuity Invariant
     expect(BRAND.features.connect).toBe('ReFourX Connect');
     expect(BRAND.features.wrapped).toBe('ReFourX Wrapped');
     expect(BRAND.features.voice).toBe('Leo');
-    expect(BRAND.colors.accent).toBe('#C4F135');
-    expect(BRAND.colors.background).toBe('#0B0F0C');
+    expect(BRAND.colors.accent).toBe('#2563EB');
+    expect(BRAND.colors.background).toBe('#080D18');
 
     // Technical invariants MUST remain frozen
     expect(BRAND.internal.appId).toBe('id.my.ohternyatapedia.takt');
@@ -87,8 +87,8 @@ describe('ReFourX v10 — Rebranding, Minimal Geometric X & Continuity Invariant
   it('generates minimal geometric X brand SVGs with crisp electric lime and zero blurry glow', () => {
     const markSvg = fs.readFileSync(path.resolve(process.cwd(), 'public/brand/mark.svg'), 'utf8');
     const lockupSvg = fs.readFileSync(path.resolve(process.cwd(), 'public/brand/lockup.svg'), 'utf8');
-    expect(markSvg).toContain('#C4F135');
-    expect(markSvg).toContain('#0B0F0C');
+    expect(markSvg).toContain('#2563EB');
+    expect(markSvg).toContain('#080D18');
     expect(markSvg).not.toMatch(/feGaussianBlur|drop-shadow/i);
     expect(lockupSvg).toContain('ReFour');
     expect(lockupSvg).not.toMatch(/feGaussianBlur|drop-shadow/i);

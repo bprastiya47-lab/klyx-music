@@ -79,7 +79,7 @@ export const AdaptiveAmbientBackdrop: React.FC<AdaptiveAmbientBackdropProps> = (
     <div
       aria-hidden="true"
       data-ambient-mode={shouldAnimate ? 'animated' : 'static'}
-      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#060807] ${className}`}
+      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#050912] ${className}`}
     >
       {/* Ultra-soft blurred cover aura (disabled in batterySaver for GPU economy) */}
       {coverUrl && !batterySaver && (

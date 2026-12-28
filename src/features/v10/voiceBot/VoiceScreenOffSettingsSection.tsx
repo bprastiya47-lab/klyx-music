@@ -154,7 +154,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
         <h3 className="text-sm font-semibold text-white/90">
           Asisten Suara Leo · Layar Mati &amp; Bebas Genggam
         </h3>
-        <span className="font-mono text-[11px] text-[#C4F135]">
+        <span className="font-mono text-[11px] text-[#38BDF8]">
           &ldquo;Halo Leo&rdquo; / &ldquo;Hey Leo&rdquo;
         </span>
       </div>
@@ -163,7 +163,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
         {/* Toggle: Android Native Screen-Off Zero-Touch "Halo Leo" Standby */}
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            <Mic className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+            <Mic className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium text-white">
                 Siaga Tanpa Sentuh Saat Layar Mati (Android Native)
@@ -174,7 +174,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
                   : 'Fitur layar terkunci berjalan melalui Android Native Foreground Service pada APK ReFourX. Di browser web/iOS, sistem operasi menghentikan mikrofon saat layar dikunci.'}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-white/50">
-                <span className="inline-flex items-center gap-1 text-[#C4F135]">
+                <span className="inline-flex items-center gap-1 text-[#38BDF8]">
                   <RouteIcon className="w-3.5 h-3.5" />
                   <span>{androidNative ? routeInfo.label : 'Mode Browser / Desktop'}</span>
                 </span>
@@ -199,14 +199,14 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
             onClick={() => void handleToggleScreenOff()}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
               androidNative && (status.standbyRunning || status.standbyEnabled)
-                ? 'bg-[#C4F135] border-[#C4F135]'
+                ? 'bg-[#2563EB] border-[#38BDF8]'
                 : 'bg-white/10 border-white/15'
             }`}
           >
             <span
               className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
                 androidNative && (status.standbyRunning || status.standbyEnabled)
-                  ? 'translate-x-6 bg-[#0B0F0C]'
+                  ? 'translate-x-6 bg-[#080D18]'
                   : 'translate-x-1 bg-white/80'
               }`}
             />
@@ -217,7 +217,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
         {androidNative && (
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <BatteryCharging className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <BatteryCharging className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-0.5">
                 <p className="text-xs font-medium text-white">
                   Izin Bebas Optimasi Baterai (Mode Sleep / Doze)
@@ -234,7 +234,7 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
               onClick={() => void handleRequestBatteryExemption()}
               className={`h-8 px-3 rounded-lg text-[11px] font-semibold shrink-0 cursor-pointer border transition-colors ${
                 status.ignoringBatteryOptimizations
-                  ? 'bg-[#C4F135]/15 text-[#C4F135] border-[#C4F135]/35'
+                  ? 'bg-[#2563EB]/15 text-[#38BDF8] border-[#38BDF8]/35'
                   : 'bg-white/[0.08] text-white border-white/15 hover:bg-white/15'
               }`}
             >
@@ -247,12 +247,12 @@ export const VoiceScreenOffSettingsSection: React.FC<VoiceScreenOffSettingsSecti
         <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#131513]">
           <p className="text-[11px] text-white/55 leading-relaxed">
             <strong className="text-white/85">Pemicu Ganda TWS &amp; Headset:</strong> Selain ucapan langsung{' '}
-            <strong className="text-[#C4F135]">&ldquo;Halo Leo&rdquo; / &ldquo;Hey Leo&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan Leo meski layar mati.
+            <strong className="text-[#38BDF8]">&ldquo;Halo Leo&rdquo; / &ldquo;Hey Leo&rdquo;</strong>, tombol Voice/Assistant pada TWS atau tahan tombol headset kabel juga langsung membangunkan Leo meski layar mati.
           </p>
           <button
             type="button"
             onClick={() => void handleTestSummon()}
-            className="h-9 px-3.5 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105"
+            className="h-9 px-3.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105"
           >
             <Mic className="w-3.5 h-3.5" />
             <span>Uji Asisten Leo</span>

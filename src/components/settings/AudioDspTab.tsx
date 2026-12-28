@@ -90,9 +90,9 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
         {/* LEFT COLUMN */}
         <div className="space-y-4">
           {/* Kualitas Audio Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-start gap-3 min-w-0">
-              <Volume2 className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <Volume2 className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-[#F4F7F4]">Kualitas Audio</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
@@ -100,7 +100,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07]">
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.07]">
               {QUALITY_OPTIONS.map((q) => (
                 <button
                   key={q.id}
@@ -108,7 +108,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                   onClick={() => onUpdatePreferences({ audioQuality: q.id })}
                   className={`min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     preferences.audioQuality === q.id
-                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] text-white'
                       : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -131,7 +131,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                 onClose();
                 onOpenEq();
               }}
-              className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+              className="w-full rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <Sliders className="w-4 h-4 text-[#A1A8A3] shrink-0" />
@@ -166,7 +166,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                 onClose();
                 onOpenBooster();
               }}
-              className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+              className="w-full rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <Volume2 className="w-4 h-4 text-[#A1A8A3] shrink-0" />
@@ -197,7 +197,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
           )}
 
           {/* Crossfade Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 space-y-3">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <Clock className="w-4 h-4 text-[#A1A8A3] shrink-0" />
@@ -231,7 +231,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                     onUpdatePreferences({ crossfadeSec: Number(e.target.value) })
                   }
                   aria-label="Durasi Crossfade"
-                  className="hidden sm:block w-16 accent-[#C4F135] cursor-pointer"
+                  className="hidden sm:block w-16 accent-[#38BDF8] cursor-pointer"
                 />
               </div>
             </div>
@@ -247,7 +247,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                     onUpdatePreferences({ crossfadeSec: Number(e.target.value) })
                   }
                   aria-label="Durasi Crossfade Mobile"
-                  className="flex-1 accent-[#C4F135]"
+                  className="flex-1 accent-[#38BDF8]"
                 />
                 <span className="font-mono tabular-nums text-xs text-white/65 w-11 text-right">
                   {preferences.crossfadeSec} dtk
@@ -260,7 +260,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
         {/* RIGHT COLUMN */}
         <div className="space-y-4">
           {/* Mode Audio / Video Bawaan Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-start gap-3 min-w-0">
               <Film className="w-4 h-4 text-[#A1A8A3] mt-0.5 shrink-0" />
               <div>
@@ -270,7 +270,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07]">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.07]">
               {VIDEO_MODE_OPTIONS.map((vm) => (
                 <button
                   key={vm.id}
@@ -278,7 +278,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
                   onClick={() => onUpdatePreferences({ videoMode: vm.id })}
                   className={`min-h-[38px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     preferences.videoMode === vm.id
-                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] text-white'
                       : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -289,7 +289,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
           </div>
 
           {/* Putar Otomatis Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Radio className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -309,9 +309,9 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
           </div>
 
           {/* Normalisasi Volume Cerdas Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Volume2 className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <Volume2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">
                   Normalisasi Volume Cerdas (Smart Leveling -14 LUFS)
@@ -333,7 +333,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
           </div>
 
           {/* Lewati Bagian Senyap Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <FastForward className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -353,7 +353,7 @@ export const AudioDspTab: React.FC<AudioDspTabProps> = ({
           </div>
 
           {/* USB-DAC Direct Output Card */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Headphones className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">

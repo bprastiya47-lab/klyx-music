@@ -154,9 +154,9 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
         {/* LEFT COLUMN: Sources, Bridge & APK Standalone */}
         <div className="space-y-4">
           {/* Wilayah & Bahasa */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Globe className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <Globe className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-[#F4F7F4]">Wilayah &amp; Bahasa</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
@@ -173,7 +173,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                   applyDocumentLanguage(nextLang);
                   onUpdatePreferences({ language: nextLang });
                 }}
-                className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
+                className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {APP_LANGUAGE_OPTIONS.map((langOpt) => (
                   <option key={langOpt.code} value={langOpt.code}>
@@ -187,7 +187,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 onChange={(e) =>
                   onUpdatePreferences({ regionCode: e.target.value as RegionCode })
                 }
-                className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
+                className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {REGION_OPTIONS.map((r) => (
                   <option key={r.code} value={r.code}>
@@ -199,7 +199,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Ekstraktor di Perangkat */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Cpu className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -221,7 +221,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Multi-Cloud & Self-Hosted Bridge (Navidrome / Subsonic / Jellyfin / WebDAV) */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <Server className="w-4 h-4 text-[#A1A8A3] shrink-0" />
@@ -239,7 +239,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    bridgeCfg.enabled || privateSrc.enabled ? 'text-[#C4F135]' : 'text-[#8E9690]'
+                    bridgeCfg.enabled || privateSrc.enabled ? 'text-[#38BDF8]' : 'text-[#8E9690]'
                   }`}
                 >
                   {bridgeCfg.enabled || privateSrc.enabled ? 'Aktif' : 'Bawaan'}
@@ -255,7 +255,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
             </div>
 
             {bridgeExpanded && (
-              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-xl bg-[#080D18] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-white/80">
                     Aktifkan Server Musik Pribadi
@@ -346,7 +346,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveBridge}
-                    className="h-9 px-3.5 rounded-lg bg-[#C4F135] text-[#090909] text-xs font-bold cursor-pointer"
+                    className="h-9 px-3.5 rounded-lg bg-[#2563EB] text-[#090909] text-xs font-bold cursor-pointer"
                   >
                     Simpan Konfigurasi
                   </button>
@@ -359,7 +359,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                     {bridgeTesting ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Plug className="w-3.5 h-3.5 text-[#C4F135]" />
+                      <Plug className="w-3.5 h-3.5 text-[#38BDF8]" />
                     )}
                     <span>{bridgeTesting ? 'Menguji...' : 'Tes Koneksi'}</span>
                   </button>
@@ -371,7 +371,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 {bridgeTestResult && (
                   <p
                     className={`text-[11.5px] flex items-center gap-1.5 ${
-                      bridgeTestResult.ok ? 'text-[#C4F135]' : 'text-[#F59E0B]'
+                      bridgeTestResult.ok ? 'text-[#38BDF8]' : 'text-[#F59E0B]'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -386,10 +386,10 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Mode Mandiri APK (On-Device) */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3.5 min-w-0">
-                <Cpu className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+                <Cpu className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
                 <div className="min-w-0 space-y-1">
                   <p className="text-sm font-semibold text-[#F4F7F4]">
                     Mode Mandiri APK (On-Device)
@@ -404,7 +404,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               <span
                 className={`font-mono text-[10.5px] font-bold shrink-0 px-2.5 py-1 rounded-full border ${
                   isStandaloneNativeApk() || isNativeAndroid
-                    ? 'bg-[#172213] border-[#C4F135]/35 text-[#C4F135]'
+                    ? 'bg-[#172213] border-[#38BDF8]/35 text-[#38BDF8]'
                     : 'bg-white/[0.04] border-white/[0.08] text-[#8E9690]'
                 }`}
               >
@@ -412,11 +412,11 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 text-[11px] text-[#8E9690]">
-              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-xl bg-[#080D18] border border-white/[0.06] px-3.5 py-2.5">
                 <span className="block font-semibold text-[#F4F7F4]">Pencarian &amp; Stream</span>
                 <span>NewPipe + Piped On-Device</span>
               </div>
-              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-xl bg-[#080D18] border border-white/[0.06] px-3.5 py-2.5">
                 <span className="block font-semibold text-[#F4F7F4]">Lirik &amp; Update</span>
                 <span>LRCLIB Native · GitHub Releases</span>
               </div>
@@ -427,10 +427,10 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
         {/* RIGHT COLUMN: Offline Storage, Whisper & Cache */}
         <div className="space-y-4">
           {/* Unduhan Offline Quota */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <HardDrive className="w-4 h-4 text-[#C4F135] shrink-0" />
+                <HardDrive className="w-4 h-4 text-[#38BDF8] shrink-0" />
                 <span className="text-sm font-semibold text-[#F4F7F4]">Unduhan Offline</span>
               </div>
               <span className="font-mono tabular-nums text-xs font-bold text-[#F4F7F4]">
@@ -438,9 +438,9 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 {preferences.offlineLimitMb <= 0 ? 'Tak Terbatas' : `${preferences.offlineLimitMb} MB`}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
+            <div className="h-2 rounded-full bg-[#080D18] border border-white/[0.06] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#C4F135] transition-[width] duration-200"
+                className="h-full rounded-full bg-[#2563EB] transition-[width] duration-200"
                 style={{
                   width: `${preferences.offlineLimitMb <= 0 ? 18 : offlineUsagePct}%`,
                 }}
@@ -452,7 +452,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
                 aria-label="Batas kuota offline"
                 value={preferences.offlineLimitMb}
                 onChange={(e) => handleCacheLimitSelect(Number(e.target.value))}
-                className="h-8 px-2.5 rounded-lg bg-[#0B0F0C] border border-white/[0.10] text-xs text-[#F4F7F4]"
+                className="h-8 px-2.5 rounded-lg bg-[#080D18] border border-white/[0.10] text-xs text-[#F4F7F4]"
               >
                 {![
                   DYNAMIC_CACHE_LIMIT_MB['1gb'],
@@ -473,7 +473,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Auto Online/Offline Switch */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Wifi className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -497,7 +497,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Hanya Unduh via Wi-Fi */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Download className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -521,7 +521,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </div>
 
           {/* Model Transkripsi Whisper */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#F4F7F4]">Model Transkripsi Whisper</p>
               <p className="text-xs text-[#8E9690] mt-0.5">
@@ -552,7 +552,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           <button
             type="button"
             onClick={() => void onQuickEncryptedBackup()}
-            className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+            className="w-full rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.14] px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <Download className="w-4 h-4 text-[#A1A8A3] shrink-0" />
@@ -568,9 +568,9 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
           </button>
 
           {/* Penyimpanan & Cache Aman */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="flex items-start gap-3.5 min-w-0">
-              <Trash2 className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <Trash2 className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-0.5">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Penyimpanan &amp; Cache</p>
                 <p className="text-xs text-[#8E9690]">
@@ -612,7 +612,7 @@ export const SourcesOfflineTab: React.FC<SourcesOfflineTabProps> = ({
               onClick={() => void onClearTempCacheNow()}
               className="min-h-[40px] px-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.10] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <Trash2 className="w-3.5 h-3.5 text-[#C4F135]" />
+              <Trash2 className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{clearingCache ? 'Membersihkan...' : 'Bersihkan Cache'}</span>
             </button>
           </div>

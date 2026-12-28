@@ -61,7 +61,7 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
 
   const ruleBorderClass = palette.isLight ? 'border-[#141413]/20' : 'border-white/[0.14]';
   const subtleTextClass = palette.isLight ? 'text-[#141413]/65' : 'text-white/60';
-  const accentInk = isZine ? '#F4EFE4' : '#0B0F0C';
+  const accentInk = isZine ? '#F4EFE4' : '#080D18';
 
   // Restrained surface backdrop (zero glowing neon halos or floating blurry blobs)
   const surfaceStyle: React.CSSProperties =
@@ -131,7 +131,7 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
               className="w-14 h-14 border flex items-center justify-center shrink-0"
               style={{
                 borderColor: palette.isLight ? '#141413' : 'rgba(255,255,255,0.2)',
-                backgroundColor: palette.isLight ? '#141413' : '#0B0F0C',
+                backgroundColor: palette.isLight ? '#141413' : '#080D18',
               }}
             >
               <ReFourXMark size={32} withTile={false} />
@@ -253,7 +253,7 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
             className={
               isStudio
                 ? 'w-[126px] h-[126px] rounded-full p-1.5 border border-white/15 shrink-0 flex items-center justify-center bg-[#090B0A]'
-                : 'w-[126px] h-[126px] shrink-0 overflow-hidden border bg-[#121713] flex items-center justify-center'
+                : 'w-[126px] h-[126px] shrink-0 overflow-hidden border bg-[#0F172A] flex items-center justify-center'
             }
             style={
               isStudio
@@ -264,7 +264,7 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
             <div
               className={
                 isStudio
-                  ? 'rfx-vinyl-spin w-full h-full rounded-full overflow-hidden border-2 border-[#0B0F0C] flex items-center justify-center'
+                  ? 'rfx-vinyl-spin w-full h-full rounded-full overflow-hidden border-2 border-[#080D18] flex items-center justify-center'
                   : 'w-full h-full overflow-hidden flex items-center justify-center'
               }
             >
@@ -608,7 +608,7 @@ export const Wrapped2026AltModels: React.FC<WrappedAltModelProps> = ({
               triggerHaptic(8);
               onSharePoster();
             }}
-            className="h-11 px-3 rounded-xl bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="h-11 px-3 rounded-xl bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#080D18] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Share2 className="w-4 h-4 shrink-0" />
             <span>{sharingMedia ? 'Menyiapkan...' : 'Bagikan Story'}</span>

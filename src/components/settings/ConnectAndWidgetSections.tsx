@@ -55,10 +55,10 @@ export const KlyxConnectSettingsSection: React.FC = () => {
       <h3 className="px-1 text-sm font-semibold text-white/90">
         ReFourX Connect &amp; QR Quick Login
       </h3>
-      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
+      <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] divide-y divide-white/[0.08]">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Smartphone className="w-4 h-4 text-[#C4F135] shrink-0" />
+            <Smartphone className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-medium text-white">
                 Perangkat Aktif: {getDefaultConnectDeviceName()}
@@ -73,13 +73,13 @@ export const KlyxConnectSettingsSection: React.FC = () => {
             onClick={handleOpenOrRefreshQr}
             className="h-9 px-3.5 rounded-lg bg-[#242424] hover:bg-[#2E2E2E] border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <QrCode className="w-3.5 h-3.5 text-[#C4F135]" />
+            <QrCode className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>{qrOpen ? 'Perbarui QR' : 'Tampilkan QR'}</span>
           </button>
         </div>
 
         {qrOpen && session && matrix && (
-          <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#0F1410]">
+          <div className="px-5 py-4 flex flex-col sm:flex-row items-center gap-4 bg-[#0C1322]">
             <div
               className="p-2.5 rounded-xl bg-white shrink-0"
               aria-label={`Kode QR ReFourX Connect ${session.pairingCode}`}
@@ -103,7 +103,7 @@ export const KlyxConnectSettingsSection: React.FC = () => {
               <p className="text-[11px] uppercase tracking-wider font-semibold text-white/50">
                 Kode Pemasangan Cepat (3 menit)
               </p>
-              <p className="font-mono text-2xl font-extrabold tracking-[0.22em] text-[#C4F135]">
+              <p className="font-mono text-2xl font-extrabold tracking-[0.22em] text-[#38BDF8]">
                 {session.pairingCode}
               </p>
               <p className="text-xs text-white/55 leading-relaxed">
@@ -260,10 +260,10 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
         </span>
       </div>
 
-      <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
+      <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] divide-y divide-white/[0.08]">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Monitor className="w-4 h-4 text-[#C4F135] shrink-0" />
+            <Monitor className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-medium text-white">
                 {isDesktop
@@ -324,7 +324,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
           <div className="pt-1 space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-white/75">Opasitas Mini-Widget</span>
-              <span className="font-mono tabular-nums text-[#C4F135]">
+              <span className="font-mono tabular-nums text-[#38BDF8]">
                 {Math.round(widgetPrefs.desktopMiniWidgetOpacity * 100)}%
               </span>
             </div>
@@ -336,7 +336,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               value={Math.round(widgetPrefs.desktopMiniWidgetOpacity * 100)}
               onChange={(e) => handleOpacityChange(Number(e.target.value) / 100)}
               aria-label="Opasitas Mini-Widget"
-              className="w-full accent-[#C4F135] cursor-pointer"
+              className="w-full accent-[#38BDF8] cursor-pointer"
             />
           </div>
         </div>
@@ -344,7 +344,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
         <div className="px-5 py-4 space-y-3">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <Smartphone className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <Smartphone className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">
                   Floating Dynamic Island Overlay (Android)
@@ -362,7 +362,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pl-7">
-            <div className="inline-flex rounded-lg bg-[#0B0F0C] p-0.5 border border-white/[0.08]">
+            <div className="inline-flex rounded-lg bg-[#080D18] p-0.5 border border-white/[0.08]">
               {(['compact', 'standard'] as const).map((sz) => (
                 <button
                   key={sz}
@@ -370,7 +370,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                   onClick={() => void handleFloatingIslandSize(sz)}
                   className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                     islandCfg.size === sz
-                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] text-white'
                       : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -382,21 +382,21 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               <button
                 type="button"
                 onClick={() => void handleRequestOverlayPermission()}
-                className="h-8 px-3 rounded-lg bg-[#C4F135]/15 border border-[#C4F135]/35 text-[11px] font-semibold text-[#C4F135] hover:bg-[#C4F135]/25 cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-[#2563EB]/15 border border-[#38BDF8]/35 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#3B82F6]/25 cursor-pointer"
               >
                 Berikan Izin Overlay
               </button>
             )}
           </div>
           {islandNotice && (
-            <p className="pl-7 text-[11px] text-[#C4F135]/90">{islandNotice}</p>
+            <p className="pl-7 text-[11px] text-[#38BDF8]/90">{islandNotice}</p>
           )}
         </div>
 
-        <div className="px-5 py-4 space-y-4 bg-[#0F1410]">
+        <div className="px-5 py-4 space-y-4 bg-[#0C1322]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <LayoutGrid className="w-4 h-4 text-[#C4F135]" />
+              <LayoutGrid className="w-4 h-4 text-[#38BDF8]" />
               <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
                 Pratinjau Langsung 3 Widget Layar Beranda
               </p>
@@ -404,7 +404,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
             <button
               type="button"
               onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
-              className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105"
+              className="h-8 px-3 rounded-lg bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105"
             >
               <Mic className="w-3.5 h-3.5" />
               <span>Uji Mic Leo</span>
@@ -415,7 +415,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
             <p className="text-[11px] font-medium text-white/50">
               1. Widget Pemutar + Panggil Leo (4×1 &amp; 4×2)
             </p>
-            <div className="rounded-2xl border border-white/10 bg-[#0B0F0C] p-3 flex items-center gap-3">
+            <div className="rounded-2xl border border-white/10 bg-[#080D18] p-3 flex items-center gap-3">
               {coverSrc ? (
                 <img
                   src={coverSrc}
@@ -424,7 +424,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                 />
               ) : (
                 <div className="w-12 h-12 rounded-xl bg-[#151C17] border border-white/10 flex items-center justify-center shrink-0">
-                  <Music2 className="w-5 h-5 text-[#C4F135]" />
+                  <Music2 className="w-5 h-5 text-[#38BDF8]" />
                 </div>
               )}
               <div className="min-w-0 flex-1">
@@ -465,7 +465,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                 <button
                   type="button"
                   onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
-                  className="w-10 h-10 ml-1 rounded-xl bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center font-bold cursor-pointer hover:brightness-105"
+                  className="w-10 h-10 ml-1 rounded-xl bg-[#2563EB] text-white flex items-center justify-center font-bold cursor-pointer hover:brightness-105"
                   aria-label="Preview Panggil Mic Leo"
                 >
                   <Mic className="w-4 h-4 stroke-[2.4]" />
@@ -482,7 +482,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               <div
                 className="rounded-2xl border border-white/10 p-3.5 min-h-[144px] flex flex-col justify-between"
                 style={{
-                  background: `linear-gradient(145deg, rgba(${snapshot.auraRgb || '196, 241, 53'}, 0.22), #0B0F0C 72%)`,
+                  background: `linear-gradient(145deg, rgba(${snapshot.auraRgb || '196, 241, 53'}, 0.22), #080D18 72%)`,
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -505,7 +505,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                     <button
                       type="button"
                       onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
-                      className="w-7 h-7 rounded-lg bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center cursor-pointer"
                       aria-label="Panggil Mic Leo dari Widget Lirik"
                     >
                       <Mic className="w-3.5 h-3.5 stroke-[2.4]" />
@@ -519,7 +519,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                   )}
                   <p
                     className="text-sm font-bold leading-snug line-clamp-2"
-                    style={{ color: snapshot.accentHex || '#C4F135' }}
+                    style={{ color: snapshot.accentHex || '#38BDF8' }}
                   >
                     {snapshot.activeLyricLine || 'Lirik sinkron tampil otomatis saat tersedia'}
                   </p>
@@ -534,13 +534,13 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
               <p className="text-[11px] font-medium text-white/50">
                 3. Widget Quick Mood (2×2)
               </p>
-              <div className="rounded-2xl border border-white/10 bg-[#0B0F0C] p-2.5 min-h-[144px] grid grid-cols-2 gap-2">
+              <div className="rounded-2xl border border-white/10 bg-[#080D18] p-2.5 min-h-[144px] grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => triggerPreviewAction('ACTION_PLAY_MOOD', 'favorites')}
                   className="rounded-xl bg-[#151C17] border border-white/[0.08] p-2.5 flex flex-col items-center justify-center gap-1 hover:bg-[#1D2720] cursor-pointer"
                 >
-                  <Heart className="w-4 h-4 text-[#C4F135]" />
+                  <Heart className="w-4 h-4 text-[#38BDF8]" />
                   <span className="text-[11px] font-semibold text-white">Favorit</span>
                 </button>
                 <button
@@ -562,7 +562,7 @@ export const WidgetEcosystemSettingsSection: React.FC<{ isDesktop: boolean }> = 
                 <button
                   type="button"
                   onClick={() => triggerPreviewAction('ACTION_SUMMON_X')}
-                  className="rounded-xl bg-[#C4F135] p-2.5 flex flex-col items-center justify-center gap-1 text-[#0B0F0C] hover:brightness-105 cursor-pointer"
+                  className="rounded-xl bg-[#2563EB] p-2.5 flex flex-col items-center justify-center gap-1 text-white hover:brightness-105 cursor-pointer"
                 >
                   <Mic className="w-4 h-4 stroke-[2.4]" />
                   <span className="text-[11px] font-bold">Panggil Leo</span>

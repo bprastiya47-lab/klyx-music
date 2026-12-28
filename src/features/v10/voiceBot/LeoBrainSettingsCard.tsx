@@ -355,7 +355,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         >
           <span
             className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-              noSleepEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+              noSleepEnabled ? 'translate-x-6 bg-[#080D18]' : 'translate-x-1 bg-white/80'
             }`}
           />
         </button>
@@ -387,7 +387,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         >
           <span
             className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-              onlineKnowledgeEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+              onlineKnowledgeEnabled ? 'translate-x-6 bg-[#080D18]' : 'translate-x-1 bg-white/80'
             }`}
           />
         </button>
@@ -418,7 +418,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
         >
           <span
             className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-              radioDjEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+              radioDjEnabled ? 'translate-x-6 bg-[#080D18]' : 'translate-x-1 bg-white/80'
             }`}
           />
         </button>
@@ -516,7 +516,7 @@ export const LeoBrainSettingsCard: React.FC<LeoBrainSettingsCardProps> = ({
           >
             <span
               className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                slmEnabled ? 'translate-x-6 bg-[#0B0F0C]' : 'translate-x-1 bg-white/80'
+                slmEnabled ? 'translate-x-6 bg-[#080D18]' : 'translate-x-1 bg-white/80'
               }`}
             />
           </button>

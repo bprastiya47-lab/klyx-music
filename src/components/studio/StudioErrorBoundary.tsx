@@ -54,7 +54,7 @@ export class StudioErrorBoundary extends React.Component<
 
     return (
       <div className="fixed inset-0 z-[100] bg-[#070A08]/95 backdrop-blur-xl flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl bg-[#111612] border border-[#C4F135]/30 p-5 space-y-4 shadow-2xl">
+        <div className="w-full max-w-md rounded-2xl bg-[#0F172A] border border-[#38BDF8]/30 p-5 space-y-4 shadow-2xl">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5 text-amber-300" />
@@ -78,7 +78,7 @@ export class StudioErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleRecover}
-              className="flex-1 h-10 rounded-xl bg-[#C4F135] hover:bg-[#d2f85a] text-[#070A08] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 h-10 rounded-xl bg-[#2563EB] hover:bg-[#d2f85a] text-[#070A08] font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Pulihkan Mode Hemat RAM</span>

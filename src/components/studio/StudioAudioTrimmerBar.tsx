@@ -67,7 +67,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
 
   return (
     <div
-      className={`rounded-xl bg-[#121713] border border-white/[0.08] ${
+      className={`rounded-xl bg-[#0F172A] border border-white/[0.08] ${
         compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'
       }`}
     >
@@ -80,7 +80,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
             <button
               type="button"
               onClick={handleSnapToLyric}
-              className="h-7 px-2.5 rounded-lg bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-[#2563EB]/15 hover:bg-[#3B82F6]/25 border border-[#38BDF8]/40 text-[#38BDF8] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               title="Paskan awal klip ke awal baris lirik terdekat"
             >
               <Magnet className="w-3 h-3" />
@@ -99,7 +99,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
                   }}
                   className={`h-7 px-2 rounded-lg text-[10.5px] font-bold cursor-pointer ${
                     clipDurationSec === d
-                      ? 'bg-[#C4F135] text-[#090C0A]'
+                      ? 'bg-[#2563EB] text-[#090C0A]'
                       : 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
                   }`}
                 >
@@ -137,7 +137,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
         value={safeStart}
         onChange={(e) => onChangeStartSec(Number(e.target.value))}
         aria-label="Geser awal potongan lagu"
-        className="w-full accent-[#C4F135] cursor-pointer"
+        className="w-full accent-[#38BDF8] cursor-pointer"
       />
 
       {/* Audio Fade-In / Fade-Out (0.5 - 2.0s) */}
@@ -145,7 +145,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
         <label className="space-y-1 block">
           <div className="flex items-center justify-between text-[10px] text-white/60">
             <span className="inline-flex items-center gap-1">
-              <Volume2 className="w-3 h-3 text-[#C4F135]" />
+              <Volume2 className="w-3 h-3 text-[#38BDF8]" />
               Fade-in
             </span>
             <span className="font-mono text-white/85">{fadeInSec.toFixed(1)}s</span>
@@ -158,7 +158,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
             value={fadeInSec}
             onChange={(e) => onChangeFadeInSec(Number(e.target.value))}
             aria-label="Durasi fade-in audio"
-            className="w-full accent-[#C4F135] cursor-pointer"
+            className="w-full accent-[#38BDF8] cursor-pointer"
           />
         </label>
         <label className="space-y-1 block">
@@ -174,7 +174,7 @@ export const StudioAudioTrimmerBar: React.FC<StudioAudioTrimmerBarProps> = ({
             value={fadeOutSec}
             onChange={(e) => onChangeFadeOutSec(Number(e.target.value))}
             aria-label="Durasi fade-out audio"
-            className="w-full accent-[#C4F135] cursor-pointer"
+            className="w-full accent-[#38BDF8] cursor-pointer"
           />
         </label>
       </div>

@@ -78,10 +78,10 @@ describe('ReFourX v16.0.0 — Studio Preset Overhaul & Release Version', () => {
       packages?: { ''?: { version?: string } };
     };
 
-    expect(pkg.version).toBe('16.0.0');
-    expect(APP_VERSION).toBe('16.0.0');
-    expect(lock.version).toBe('16.0.0');
-    expect(lock.packages?.['']?.version).toBe('16.0.0');
+    expect(pkg.version).toBe('16.5.0');
+    expect(APP_VERSION).toBe('16.5.0');
+    expect(lock.version).toBe('16.5.0');
+    expect(lock.packages?.['']?.version).toBe('16.5.0');
   });
 
   it('provides visual thumbnail metadata for every single Studio preset and renders all 10 viral presets cleanly in 9:16 and 16:9', () => {

@@ -121,9 +121,9 @@ describe('ReFourX Wrapped 2026 — Kinetic 5-Slide Deck & Dynamic Statistics', (
       path.join(ROOT, 'src/components/wrapped/Wrapped2026KineticDeck.tsx'),
       'utf8'
     );
-    expect(deckSrc).toContain('#C4F135');
+    expect(deckSrc).toContain('#38BDF8');
     expect(deckSrc).toContain('#F3F2EC');
-    expect(deckSrc).toContain('#0B0F0C');
+    expect(deckSrc).toContain('#080D18');
     expect(deckSrc).toContain('#FF4F17');
     expect(deckSrc).toContain('#0F2418');
     expect(deckSrc).toContain("from 'motion/react'");

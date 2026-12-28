@@ -78,15 +78,15 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
   }
 
   // =========================================================================
-  // SLIDE 1 — ELECTRIC LIME (#C4F135): SWISS MONOGRAPH COVER
+  // SLIDE 1 — ELECTRIC LIME (#38BDF8): SWISS MONOGRAPH COVER
   // =========================================================================
   if (slide === 0) {
     return (
-      <div className="relative w-full h-full bg-[#C4F135] text-[#0B0F0C] overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
+      <div className="relative w-full h-full bg-[#2563EB] text-white overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
         <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
 
         {/* Editorial Masthead Rule */}
-        <div className="relative z-10 flex items-center justify-between border-b border-[#0B0F0C]/25 pb-2.5 text-[11px] font-medium">
+        <div className="relative z-10 flex items-center justify-between border-b border-[#080D18]/25 pb-2.5 text-[11px] font-medium">
           <span className="font-mono tracking-[0.08em]">ReFourX · Edisi Tahunan</span>
           <span className="font-mono tabular-nums font-semibold">01 / 05</span>
         </div>
@@ -100,12 +100,12 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
             className="flex items-end justify-between gap-4"
           >
             <div className="space-y-1">
-              <p className="text-xs font-medium text-[#0B0F0C]/70">Kilas Balik Dengar</p>
-              <h2 className="font-display text-[54px] sm:text-[62px] font-black leading-[0.88] tracking-[-0.045em] text-[#0B0F0C]">
+              <p className="text-xs font-medium text-[#080D18]/70">Kilas Balik Dengar</p>
+              <h2 className="font-display text-[54px] sm:text-[62px] font-black leading-[0.88] tracking-[-0.045em] text-[#080D18]">
                 Wrapped
               </h2>
             </div>
-            <div className="w-16 h-16 shrink-0 border border-[#0B0F0C] bg-[#0B0F0C] flex items-center justify-center">
+            <div className="w-16 h-16 shrink-0 border border-[#080D18] bg-[#080D18] flex items-center justify-center">
               <ReFourXMark size={38} withTile={false} />
             </div>
           </motion.div>
@@ -114,7 +114,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
             transition={{ duration: 0.5, delay: 0.1, ease: EASE_SWISS }}
-            className="h-px w-full bg-[#0B0F0C]/30 origin-left"
+            className="h-px w-full bg-[#080D18]/30 origin-left"
           />
 
           <motion.div
@@ -123,11 +123,11 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
             transition={{ duration: 0.45, delay: 0.14, ease: EASE_SWISS }}
             className="flex items-baseline justify-between gap-4"
           >
-            <p className="font-display text-[84px] sm:text-[94px] font-black leading-[0.82] tracking-[-0.06em] tabular-nums text-[#0B0F0C]">
+            <p className="font-display text-[84px] sm:text-[94px] font-black leading-[0.82] tracking-[-0.06em] tabular-nums text-[#080D18]">
               2026
             </p>
-            <div className="text-right space-y-0.5 text-xs text-[#0B0F0C]/80">
-              <p className="font-mono tabular-nums font-semibold text-[#0B0F0C]">
+            <div className="text-right space-y-0.5 text-xs text-[#080D18]/80">
+              <p className="font-mono tabular-nums font-semibold text-[#080D18]">
                 {stats.totalPlays.toLocaleString('id-ID')} putaran
               </p>
               <p className="font-mono tabular-nums">
@@ -142,10 +142,10 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.4, delay: 0.22, ease: EASE_SWISS }}
-          className="relative z-10 border-t border-[#0B0F0C]/25 pt-3 flex items-center justify-between gap-3 text-xs"
+          className="relative z-10 border-t border-[#080D18]/25 pt-3 flex items-center justify-between gap-3 text-xs"
         >
           <span className="font-semibold truncate">{listenerName || 'Pendengar'}</span>
-          <span className="font-mono text-[11px] text-[#0B0F0C]/75 shrink-0">
+          <span className="font-mono text-[11px] text-[#080D18]/75 shrink-0">
             {stats.topGenre}
           </span>
         </motion.div>
@@ -158,12 +158,12 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
   // =========================================================================
   if (slide === 1) {
     return (
-      <div className="relative w-full h-full bg-[#F3F2EC] text-[#0B0F0C] overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
+      <div className="relative w-full h-full bg-[#F3F2EC] text-[#080D18] overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
         <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-45" aria-hidden="true" />
 
         {/* Header Rule */}
-        <div className="relative z-10 flex items-center justify-between border-b border-[#0B0F0C]/15 pb-2.5 text-[11px]">
-          <span className="font-medium text-[#0B0F0C]/65">Total Waktu Dengar</span>
+        <div className="relative z-10 flex items-center justify-between border-b border-[#080D18]/15 pb-2.5 text-[11px]">
+          <span className="font-medium text-[#080D18]/65">Total Waktu Dengar</span>
           <span className="font-mono tabular-nums font-semibold">02 / 05</span>
         </div>
 
@@ -175,14 +175,14 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
             transition={{ duration: 0.45, ease: EASE_SWISS }}
             className="space-y-2"
           >
-            <p className="font-display text-[76px] sm:text-[88px] font-black leading-[0.86] tracking-[-0.06em] text-[#0B0F0C] tabular-nums">
+            <p className="font-display text-[76px] sm:text-[88px] font-black leading-[0.86] tracking-[-0.06em] text-[#080D18] tabular-nums">
               {animatedMinutes.toLocaleString('id-ID')}
             </p>
             <div className="flex items-baseline justify-between gap-3 pt-1">
-              <p className="font-display text-2xl font-bold tracking-tight text-[#0B0F0C]">
+              <p className="font-display text-2xl font-bold tracking-tight text-[#080D18]">
                 menit bersama musik
               </p>
-              <span className="font-mono text-xs font-semibold text-[#0B0F0C]/60 tabular-nums shrink-0">
+              <span className="font-mono text-xs font-semibold text-[#080D18]/60 tabular-nums shrink-0">
                 {hoursTotal.toLocaleString('id-ID')} jam
               </span>
             </div>
@@ -190,18 +190,18 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
 
           {/* Architectural Accent Index Strip */}
           <div className="space-y-2">
-            <div className="h-2 w-full bg-[#0B0F0C]/10 overflow-hidden">
+            <div className="h-2 w-full bg-[#080D18]/10 overflow-hidden">
               <motion.div
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ duration: 0.7, delay: 0.15, ease: EASE_SWISS }}
-                className="h-full bg-[#0B0F0C] origin-left"
+                className="h-full bg-[#080D18] origin-left"
                 style={{ width: `${Math.min(100, Math.max(18, stats.streakDays * 2))}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-xs text-[#0B0F0C]/70">
+            <div className="flex items-center justify-between text-xs text-[#080D18]/70">
               <span>Peringkat pendengar</span>
-              <span className="font-mono font-bold text-[#0B0F0C] tabular-nums">
+              <span className="font-mono font-bold text-[#080D18] tabular-nums">
                 {stats.percentile} · {stats.totalPlays.toLocaleString('id-ID')} putaran
               </span>
             </div>
@@ -213,17 +213,17 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
           initial={{ y: 12, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.4, delay: 0.2, ease: EASE_SWISS }}
-          className="relative z-10 grid grid-cols-2 border-t border-[#0B0F0C]/20 pt-3.5"
+          className="relative z-10 grid grid-cols-2 border-t border-[#080D18]/20 pt-3.5"
         >
           <div className="pr-3">
-            <p className="text-[11px] text-[#0B0F0C]/60">Streak terpanjang</p>
-            <p className="font-display text-2xl font-bold tabular-nums mt-0.5 text-[#0B0F0C]">
+            <p className="text-[11px] text-[#080D18]/60">Streak terpanjang</p>
+            <p className="font-display text-2xl font-bold tabular-nums mt-0.5 text-[#080D18]">
               {stats.streakDays} hari
             </p>
           </div>
-          <div className="pl-3.5 border-l border-[#0B0F0C]/15">
-            <p className="text-[11px] text-[#0B0F0C]/60">Jam puncak dengar</p>
-            <p className="font-display text-base font-bold truncate mt-1.5 text-[#0B0F0C]">
+          <div className="pl-3.5 border-l border-[#080D18]/15">
+            <p className="text-[11px] text-[#080D18]/60">Jam puncak dengar</p>
+            <p className="font-display text-base font-bold truncate mt-1.5 text-[#080D18]">
               {stats.peakHour}
             </p>
           </div>
@@ -233,12 +233,12 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
   }
 
   // =========================================================================
-  // SLIDE 3 — PITCH OBSIDIAN (#0B0F0C): RECORD SLEEVE & TOP 5 CHART
+  // SLIDE 3 — PITCH OBSIDIAN (#080D18): RECORD SLEEVE & TOP 5 CHART
   // =========================================================================
   if (slide === 2) {
     const heroImg = topTrack?.coverUrl || topArtist?.avatarUrl || null;
     return (
-      <div className="relative w-full h-full bg-[#0B0F0C] text-[#F3F2EC] overflow-hidden flex flex-col justify-between px-6 pt-[90px] pb-5 select-none">
+      <div className="relative w-full h-full bg-[#080D18] text-[#F3F2EC] overflow-hidden flex flex-col justify-between px-6 pt-[90px] pb-5 select-none">
         <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
         {/* Header Rule */}
@@ -262,8 +262,8 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
               }}
             >
               <div className="rfx-vinyl-spin w-full h-full rounded-full flex items-center justify-center">
-                <div className="w-10 h-10 rounded-full bg-[#C4F135] border-2 border-[#0B0F0C] flex items-center justify-center">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#0B0F0C]" />
+                <div className="w-10 h-10 rounded-full bg-[#2563EB] border-2 border-[#080D18] flex items-center justify-center">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#080D18]" />
                 </div>
               </div>
             </motion.div>
@@ -284,7 +284,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-3 text-center">
-                  <Disc3 className="w-9 h-9 text-[#C4F135]" />
+                  <Disc3 className="w-9 h-9 text-[#38BDF8]" />
                   <span className="font-display text-xs font-bold text-[#F3F2EC] line-clamp-2">
                     {topArtist?.name}
                   </span>
@@ -294,7 +294,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
           </div>
 
           <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="font-mono text-[11px] text-[#C4F135] tabular-nums">
+            <p className="font-mono text-[11px] text-[#38BDF8] tabular-nums">
               01 · {topTrack?.plays ?? topArtist?.plays ?? 1}× putar
             </p>
             <h2 className="font-display text-xl font-bold leading-snug text-[#F3F2EC] line-clamp-2">
@@ -310,7 +310,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                   onPlayTopTrack();
                 }}
                 aria-label="Putar Lagu Teratas"
-                className="mt-1 h-8 px-3 rounded-lg bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="mt-1 h-8 px-3 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>Putar</span>
@@ -330,7 +330,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                 type="button"
                 onClick={() => setSlide3Tab('tracks')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  slide3Tab === 'tracks' ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/65 hover:text-white'
+                  slide3Tab === 'tracks' ? 'bg-[#2563EB] text-white' : 'text-white/65 hover:text-white'
                 }`}
               >
                 Top 5 Lagu
@@ -339,7 +339,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                 type="button"
                 onClick={() => setSlide3Tab('artists')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  slide3Tab === 'artists' ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/65 hover:text-white'
+                  slide3Tab === 'artists' ? 'bg-[#2563EB] text-white' : 'text-white/65 hover:text-white'
                 }`}
               >
                 Top 5 Artis
@@ -355,7 +355,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`font-mono text-[11px] tabular-nums w-5 shrink-0 ${
-                          i === 0 ? 'text-[#C4F135] font-bold' : 'text-white/40'
+                          i === 0 ? 'text-[#38BDF8] font-bold' : 'text-white/40'
                         }`}
                       >
                         0{i + 1}
@@ -406,21 +406,21 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
     const maxMood = Math.max(...moodRows.map((m) => m.value), 1);
 
     return (
-      <div className="relative w-full h-full bg-[#FF4F17] text-[#0B0F0C] overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
+      <div className="relative w-full h-full bg-[#FF4F17] text-[#080D18] overflow-hidden flex flex-col justify-between px-6 pt-[92px] pb-6 select-none">
         <div className="rfx-riso-grain pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
 
         {/* Header Rule */}
-        <div className="relative z-10 flex items-center justify-between border-b border-[#0B0F0C]/25 pb-2.5 text-[11px]">
-          <span className="font-medium text-[#0B0F0C]/80">Profil Suasana &amp; Genre</span>
+        <div className="relative z-10 flex items-center justify-between border-b border-[#080D18]/25 pb-2.5 text-[11px]">
+          <span className="font-medium text-[#080D18]/80">Profil Suasana &amp; Genre</span>
           <span className="font-mono tabular-nums font-semibold">04 / 05</span>
         </div>
 
         {/* Dominant Mood Headline */}
         <div className="relative z-10 space-y-1.5 pt-2">
-          <h2 className="font-display text-[34px] sm:text-[40px] font-black leading-[0.95] tracking-[-0.03em] text-[#0B0F0C]">
+          <h2 className="font-display text-[34px] sm:text-[40px] font-black leading-[0.95] tracking-[-0.03em] text-[#080D18]">
             {stats.moodProfile.title}
           </h2>
-          <p className="text-xs leading-relaxed text-[#0B0F0C]/80 line-clamp-2">
+          <p className="text-xs leading-relaxed text-[#080D18]/80 line-clamp-2">
             {stats.moodProfile.description}
           </p>
         </div>
@@ -432,17 +432,17 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
             return (
               <div key={row.label} className="space-y-1.5">
                 <div className="flex items-baseline justify-between text-xs">
-                  <span className={isTop ? 'font-bold text-[#0B0F0C]' : 'font-medium text-[#0B0F0C]/80'}>
+                  <span className={isTop ? 'font-bold text-[#080D18]' : 'font-medium text-[#080D18]/80'}>
                     {row.label}
                   </span>
-                  <span className="font-mono font-bold tabular-nums text-[#0B0F0C]">{row.value}%</span>
+                  <span className="font-mono font-bold tabular-nums text-[#080D18]">{row.value}%</span>
                 </div>
-                <div className="h-2.5 w-full bg-[#0B0F0C]/15 overflow-hidden">
+                <div className="h-2.5 w-full bg-[#080D18]/15 overflow-hidden">
                   <motion.div
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
                     transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE_SWISS }}
-                    className={`h-full origin-left ${isTop ? 'bg-[#F3F2EC]' : 'bg-[#0B0F0C]'}`}
+                    className={`h-full origin-left ${isTop ? 'bg-[#F3F2EC]' : 'bg-[#080D18]'}`}
                     style={{ width: `${Math.max(4, row.value)}%` }}
                   />
                 </div>
@@ -452,11 +452,11 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
         </div>
 
         {/* Unboxed Genre Breakdown Footer */}
-        <div className="relative z-10 border-t border-[#0B0F0C]/25 pt-3 space-y-1.5">
-          <p className="text-[11px] font-semibold text-[#0B0F0C]/75">
+        <div className="relative z-10 border-t border-[#080D18]/25 pt-3 space-y-1.5">
+          <p className="text-[11px] font-semibold text-[#080D18]/75">
             Genre dominan · {stats.topGenre}
           </p>
-          <p className="font-mono text-[11px] text-[#0B0F0C] tabular-nums leading-relaxed">
+          <p className="font-mono text-[11px] text-[#080D18] tabular-nums leading-relaxed">
             {stats.genreDistribution
               .slice(0, 4)
               .map((g) => `${g.name} ${g.percent}%`)
@@ -477,7 +477,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
       {/* Header Rule */}
       <div className="relative z-10 flex items-center justify-between border-b border-white/[0.14] pb-2 text-[11px] text-white/65">
         <span>Persona Pendengar</span>
-        <span className="font-mono tabular-nums text-[#C4F135]">05 / 05</span>
+        <span className="font-mono tabular-nums text-[#38BDF8]">05 / 05</span>
       </div>
 
       {/* Upright Editorial Persona Lockup */}
@@ -487,7 +487,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
         transition={{ duration: 0.45, ease: EASE_SWISS }}
         className="relative z-10 space-y-1 pt-2"
       >
-        <h2 className="font-display text-[32px] sm:text-[38px] font-black leading-[0.94] tracking-[-0.03em] text-[#C4F135]">
+        <h2 className="font-display text-[32px] sm:text-[38px] font-black leading-[0.94] tracking-[-0.03em] text-[#38BDF8]">
           {stats.sonicPersona.badge}
         </h2>
         <p className="text-xs text-[#F3F2EC]/75">
@@ -500,54 +500,54 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
         initial={{ y: 16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.45, delay: 0.1, ease: EASE_SWISS }}
-        className="relative z-10 my-auto bg-[#E8E5D8] text-[#0B0F0C] p-4 space-y-3 border border-[#0B0F0C]/20"
+        className="relative z-10 my-auto bg-[#E8E5D8] text-[#080D18] p-4 space-y-3 border border-[#080D18]/20"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B0F0C]/15 pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[#080D18]/15 pb-2.5">
           <div className="min-w-0">
             <p className="font-display text-sm font-bold truncate">{listenerName || 'Pendengar'}</p>
-            <p className="font-mono text-[10.5px] text-[#0B0F0C]/60 tabular-nums">
+            <p className="font-mono text-[10.5px] text-[#080D18]/60 tabular-nums">
               Arsip Dengar 2026
             </p>
           </div>
-          <div className="w-9 h-9 bg-[#0B0F0C] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 bg-[#080D18] flex items-center justify-center shrink-0">
             <ReFourXMark size={22} withTile={false} />
           </div>
         </div>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
           <div>
-            <dt className="text-[#0B0F0C]/55">Total waktu</dt>
+            <dt className="text-[#080D18]/55">Total waktu</dt>
             <dd className="font-mono font-bold tabular-nums">
               {stats.totalMinutes.toLocaleString('id-ID')} menit
             </dd>
           </div>
           <div>
-            <dt className="text-[#0B0F0C]/55">Streak &amp; puncak</dt>
+            <dt className="text-[#080D18]/55">Streak &amp; puncak</dt>
             <dd className="font-mono font-bold tabular-nums">
               {stats.streakDays} hari · {stats.peakHour.slice(0, 5)}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[#0B0F0C]/55">Artis utama</dt>
+            <dt className="text-[#080D18]/55">Artis utama</dt>
             <dd className="font-semibold truncate">{topArtist?.name || '—'}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[#0B0F0C]/55">Lagu utama</dt>
+            <dt className="text-[#080D18]/55">Lagu utama</dt>
             <dd className="font-semibold truncate">{topTrack?.title || '—'}</dd>
           </div>
         </dl>
 
-        <div className="pt-2 border-t border-dashed border-[#0B0F0C]/25 flex items-center justify-between gap-3">
+        <div className="pt-2 border-t border-dashed border-[#080D18]/25 flex items-center justify-between gap-3">
           <div className="h-6 flex items-stretch gap-[1.5px] overflow-hidden" aria-hidden="true">
             {barcodeBars.map((w, idx) => (
               <span
                 key={idx}
                 style={{ width: `${w * 1.2}px` }}
-                className="bg-[#0B0F0C] h-full block shrink-0"
+                className="bg-[#080D18] h-full block shrink-0"
               />
             ))}
           </div>
-          <span className="font-mono text-[9.5px] text-[#0B0F0C]/65 tabular-nums shrink-0">
+          <span className="font-mono text-[9.5px] text-[#080D18]/65 tabular-nums shrink-0">
             RFX-2026
           </span>
         </div>
@@ -567,7 +567,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
                 }}
                 className={`h-7 px-1.5 rounded-md text-[10px] font-semibold truncate cursor-pointer transition-colors ${
                   modelId === m.id
-                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    ? 'bg-[#2563EB] text-white'
                     : 'text-white/70 hover:text-white'
                 }`}
               >
@@ -578,7 +578,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
         )}
 
         {exportMsg && (
-          <p className="text-center font-mono text-[10.5px] text-[#C4F135]">{exportMsg}</p>
+          <p className="text-center font-mono text-[10.5px] text-[#38BDF8]">{exportMsg}</p>
         )}
 
         <div className="grid grid-cols-2 gap-2">
@@ -588,7 +588,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
               triggerHaptic(8);
               onDownloadPoster();
             }}
-            className="h-11 px-3 rounded-xl bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="h-11 px-3 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Simpan Poster</span>
@@ -600,7 +600,7 @@ export const Wrapped2026KineticDeck: React.FC<Wrapped2026KineticDeckProps> = ({
               triggerHaptic(8);
               onSharePoster();
             }}
-            className="h-11 px-3 rounded-xl bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="h-11 px-3 rounded-xl bg-[#F3F2EC] hover:bg-white disabled:opacity-60 text-[#080D18] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Share2 className="w-4 h-4 shrink-0" />
             <span>{sharingMedia ? 'Menyiapkan...' : 'Bagikan Story'}</span>

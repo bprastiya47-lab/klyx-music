@@ -20,7 +20,7 @@ const DEFAULT_SIZES: Record<XKilatLoaderVariant, number> = {
 /**
  * Universal GPU-accelerated ReFourX Sculptural Folded-Ribbon X Loader:
  * Uses the canonical ReFourXMark (without tile) paired with a high-velocity diagonal light sweep
- * (`x-kilat-sweep`) and subtle scale pulse over matte obsidian (#0B0F0C).
+ * (`x-kilat-sweep`) and subtle scale pulse over matte obsidian (#080D18).
  */
 export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
   variant = 'inline',
@@ -68,7 +68,7 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
         role="status"
         aria-live="polite"
         aria-label={label || 'Memuat ReFourX'}
-        className={`fixed inset-0 z-[110] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center gap-3.5 select-none ${className}`}
+        className={`fixed inset-0 z-[110] bg-[#080D18] text-[#F4F7F4] flex flex-col items-center justify-center gap-3.5 select-none ${className}`}
       >
         {glyph}
         {label ? <p className="text-xs font-mono text-white/60 tracking-wide">{label}</p> : null}
@@ -82,7 +82,7 @@ export const XKilatLoader: React.FC<XKilatLoaderProps> = ({
         role="status"
         aria-live="polite"
         aria-label={label || 'Memuat'}
-        className={`absolute inset-0 z-20 bg-[#0B0F0C]/75 backdrop-blur-md flex flex-col items-center justify-center gap-3 select-none ${className}`}
+        className={`absolute inset-0 z-20 bg-[#080D18]/75 backdrop-blur-md flex flex-col items-center justify-center gap-3 select-none ${className}`}
       >
         {glyph}
         {label ? <p className="text-xs font-mono text-white/70">{label}</p> : null}

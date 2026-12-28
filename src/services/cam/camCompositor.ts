@@ -862,7 +862,7 @@ export function renderCamFrame(
 
   // 1. Background obsidian-green base
   ctx.save();
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, width, height);
 
   // 2. Camera frame with 9:16 cover crop, optional mirror, & WebGL 1080p LUT shader (if available)

@@ -630,7 +630,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
             exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)] overflow-hidden"
+            className="w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#0C1322] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)] overflow-hidden"
           >
             <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
               <div className="w-10 h-1 rounded-full bg-white/15" />
@@ -640,7 +640,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
             <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#C4F135]" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-full bg-[#2563EB]" aria-hidden="true" />
                   <h2 className="font-display text-xl font-bold tracking-tight text-[#F4F7F4]">
                     ReFourX Listen
                   </h2>
@@ -654,7 +654,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup pendeteksi lagu"
-                className="w-10 h-10 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -669,9 +669,9 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                   <div className="flex items-center justify-between font-mono text-[11px] tabular-nums">
                     <div className="flex items-center gap-2 text-[#F4F7F4]">
                       {phase === 'analyzing' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C4F135]" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" />
                       ) : (
-                        <span className="inline-block w-2 h-2 rounded-full bg-[#C4F135] animate-pulse" />
+                        <span className="inline-block w-2 h-2 rounded-full bg-[#2563EB] animate-pulse" />
                       )}
                       <span>
                         {phase === 'analyzing'
@@ -685,7 +685,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                   </div>
 
                   {/* Concentric Acoustic Radar + Live Oscilloscope Well */}
-                  <div className="relative rounded-2xl border border-white/[0.08] bg-[#0B0F0C] overflow-hidden">
+                  <div className="relative rounded-2xl border border-white/[0.08] bg-[#080D18] overflow-hidden">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -706,7 +706,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                   {/* Precision Horizontal VU-Meter with dB Scale */}
                   <div className="space-y-1.5">
                     <div
-                      className="grid gap-[2px] h-4 bg-[#0B0F0C] p-1 border border-white/[0.08] rounded-full overflow-hidden"
+                      className="grid gap-[2px] h-4 bg-[#080D18] p-1 border border-white/[0.08] rounded-full overflow-hidden"
                       style={{ gridTemplateColumns: `repeat(${VU_SEGMENTS}, minmax(0, 1fr))` }}
                       aria-label="VU-meter level input mikrofon"
                     >
@@ -720,7 +720,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                         if (isPeak) {
                           bg = '#F59E0B';
                         } else if (isLit) {
-                          bg = isHotZone ? '#F59E0B' : isMidZone ? '#C4F135' : '#6D7771';
+                          bg = isHotZone ? '#F59E0B' : isMidZone ? '#38BDF8' : '#6D7771';
                         }
 
                         return (
@@ -738,7 +738,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                       <span>-24</span>
                       <span>-12</span>
                       <span>-6</span>
-                      <span className="text-[#C4F135]">0 dB</span>
+                      <span className="text-[#38BDF8]">0 dB</span>
                     </div>
                   </div>
 
@@ -761,7 +761,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                       <button
                         type="button"
                         onClick={stopEarlyAndAnalyze}
-                        className="min-h-[42px] px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold transition-colors cursor-pointer"
+                        className="min-h-[42px] px-5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold transition-colors cursor-pointer"
                       >
                         Analisis Sekarang
                       </button>
@@ -775,7 +775,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                 <div className="space-y-5">
                   <div className="border-b border-white/[0.08] pb-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-[#C4F135]">
+                      <span className="font-mono text-[11px] text-[#38BDF8]">
                         {matchResult.confidenceLabel}
                       </span>
                       <button
@@ -816,7 +816,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                         return (
                           <div
                             key={track.id}
-                            className="p-2.5 rounded-2xl bg-[#121713] border border-white/[0.08] flex items-center gap-3"
+                            className="p-2.5 rounded-2xl bg-[#0F172A] border border-white/[0.08] flex items-center gap-3"
                           >
                             <TrackArtwork
                               track={track}
@@ -845,7 +845,7 @@ export const KlyxListenModal: React.FC<KlyxListenModalProps> = ({
                                   if (active) onTogglePlayPause();
                                   else onPlayTrack(track, matchResult.tracks);
                                 }}
-                                className="min-h-[38px] px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                                className="min-h-[38px] px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                               >
                                 {active && isPlaying ? (
                                   <>

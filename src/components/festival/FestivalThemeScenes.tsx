@@ -37,7 +37,7 @@ export const FestivalAuraLayer: React.FC<ThemeAuraProps> = React.memo(({ themeId
           className="rfx-aurora-drift absolute -top-20 inset-x-[-10%] h-[360px]"
           style={{
             background:
-              'radial-gradient(ellipse 55% 52% at 25% 15%, rgba(245,196,81,0.20), transparent 68%), radial-gradient(ellipse 52% 48% at 76% 18%, rgba(196,241,53,0.14), transparent 70%), radial-gradient(ellipse 44% 40% at 50% 10%, rgba(56,189,248,0.12), transparent 66%)',
+              'radial-gradient(ellipse 55% 52% at 25% 15%, rgba(245,196,81,0.20), transparent 68%), radial-gradient(ellipse 52% 48% at 76% 18%, rgba(37, 99, 235,0.14), transparent 70%), radial-gradient(ellipse 44% 40% at 50% 10%, rgba(56,189,248,0.12), transparent 66%)',
           }}
         />
       );
@@ -87,7 +87,7 @@ export const FestivalAuraLayer: React.FC<ThemeAuraProps> = React.memo(({ themeId
           className="rfx-aurora-drift absolute -top-20 inset-x-[-8%] h-[360px]"
           style={{
             background:
-              'radial-gradient(ellipse 54% 50% at 20% 14%, rgba(196,241,53,0.18), transparent 66%), radial-gradient(ellipse 54% 50% at 80% 14%, rgba(245,196,81,0.18), transparent 68%), radial-gradient(ellipse 44% 40% at 50% 12%, rgba(244,114,182,0.12), transparent 64%)',
+              'radial-gradient(ellipse 54% 50% at 20% 14%, rgba(37, 99, 235,0.18), transparent 66%), radial-gradient(ellipse 54% 50% at 80% 14%, rgba(245,196,81,0.18), transparent 68%), radial-gradient(ellipse 44% 40% at 50% 12%, rgba(244,114,182,0.12), transparent 64%)',
           }}
         />
       );
@@ -105,10 +105,10 @@ interface SceneProps {
 /** Tahun Baru — Multi-ring peony & willow fireworks + champagne bokeh + golden star ribbon */
 export const NewYearScene: React.FC<SceneProps> = React.memo(({ compact }) => {
   const bursts = [
-    { pos: 'left-[7%] top-[9%]', size: 'w-32 h-32 sm:w-44 sm:h-44', delay: '-0.8s', c1: '#F5C451', c2: '#FFF3C4', c3: '#C4F135' },
-    { pos: 'right-[6%] top-[7%]', size: 'w-36 h-36 sm:w-48 sm:h-48', delay: '-3.4s', c1: '#C4F135', c2: '#FDE68A', c3: '#38BDF8' },
+    { pos: 'left-[7%] top-[9%]', size: 'w-32 h-32 sm:w-44 sm:h-44', delay: '-0.8s', c1: '#F5C451', c2: '#FFF3C4', c3: '#38BDF8' },
+    { pos: 'right-[6%] top-[7%]', size: 'w-36 h-36 sm:w-48 sm:h-48', delay: '-3.4s', c1: '#38BDF8', c2: '#FDE68A', c3: '#38BDF8' },
     { pos: 'left-[42%] top-[5%]', size: 'w-28 h-28 sm:w-36 sm:h-36', delay: '-5.9s', c1: '#38BDF8', c2: '#F5C451', c3: '#F472B6' },
-    { pos: 'right-[24%] top-[16%]', size: 'w-28 h-28 sm:w-36 sm:h-36', delay: '-7.6s', c1: '#F472B6', c2: '#FDE68A', c3: '#C4F135' },
+    { pos: 'right-[24%] top-[16%]', size: 'w-28 h-28 sm:w-36 sm:h-36', delay: '-7.6s', c1: '#F472B6', c2: '#FDE68A', c3: '#38BDF8' },
   ];
 
   return (
@@ -124,7 +124,7 @@ export const NewYearScene: React.FC<SceneProps> = React.memo(({ compact }) => {
           <g key={`ny-pin-${x}`} transform={`translate(${x}, ${idx % 2 === 0 ? 15 : 22})`}>
             <polygon
               points="0,-5 1.4,-1.4 5,0 1.4,1.4 0,5 -1.4,1.4 -5,0 -1.4,-1.4"
-              fill={idx % 2 === 0 ? '#F5C451' : '#C4F135'}
+              fill={idx % 2 === 0 ? '#F5C451' : '#38BDF8'}
               className="rfx-twinkle"
               style={{ animationDelay: `${idx * 0.45}s` }}
             />
@@ -205,11 +205,11 @@ export const NewYearScene: React.FC<SceneProps> = React.memo(({ compact }) => {
                 left: `${edgeLeft}%`,
                 width: `${2.5 + (i % 3) * 1.5}px`,
                 height: `${2.5 + (i % 3) * 1.5}px`,
-                background: i % 3 === 0 ? '#F5C451' : i % 3 === 1 ? '#C4F135' : '#FFF7DB',
+                background: i % 3 === 0 ? '#F5C451' : i % 3 === 1 ? '#38BDF8' : '#FFF7DB',
                 boxShadow:
                   i % 3 === 0
                     ? '0 0 10px rgba(245,196,81,0.7)'
-                    : '0 0 8px rgba(196,241,53,0.6)',
+                    : '0 0 8px rgba(37, 99, 235,0.6)',
                 '--rfx-dur': `${9 + (i % 6) * 1.8}s`,
                 '--rfx-delay': `${-(i * 1.1)}s`,
               } as React.CSSProperties
@@ -690,7 +690,7 @@ NyepiWaisakScene.displayName = 'NyepiWaisakScene';
 /** Ulang Tahun — Festive Lime & Gold Top Bunting + Glossy 3D Metallic Balloons + Multi-Shape Confetti */
 export const BirthdayScene: React.FC<SceneProps> = React.memo(({ compact }) => {
   const balloons = [
-    { left: '4%', fill: '#C4F135', rim: '#ECFCCB', dur: '16s', delay: '-2s', dx: '16px', size: 38 },
+    { left: '4%', fill: '#38BDF8', rim: '#ECFCCB', dur: '16s', delay: '-2s', dx: '16px', size: 38 },
     { left: '13%', fill: '#F5C451', rim: '#FEF3C7', dur: '19s', delay: '-7.5s', dx: '-14px', size: 32 },
     { left: '83%', fill: '#F472B6', rim: '#FCE7F3', dur: '17.5s', delay: '-4.2s', dx: '14px', size: 34 },
     { left: '91%', fill: '#38BDF8', rim: '#E0F2FE', dur: '20s', delay: '-11s', dx: '-18px', size: 36 },
@@ -712,7 +712,7 @@ export const BirthdayScene: React.FC<SceneProps> = React.memo(({ compact }) => {
         />
         {Array.from({ length: 20 }).map((_, i) => {
           const x = i * 60 + 10;
-          const colors = ['#C4F135', '#F5C451', '#F472B6', '#38BDF8'];
+          const colors = ['#38BDF8', '#F5C451', '#F472B6', '#38BDF8'];
           const yOff = Math.sin(((i % 7) / 7) * Math.PI) * 16;
           return (
             <polygon
@@ -776,7 +776,7 @@ export const BirthdayScene: React.FC<SceneProps> = React.memo(({ compact }) => {
               height: i % 3 === 0 ? '6px' : '4px',
               background:
                 i % 4 === 0
-                  ? '#C4F135'
+                  ? '#38BDF8'
                   : i % 4 === 1
                     ? '#F5C451'
                     : i % 4 === 2

@@ -109,7 +109,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
               <span
                 key={idx}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === step ? 'w-6 bg-[#C4F135]' : 'w-2 bg-white/20'
+                  idx === step ? 'w-6 bg-[#2563EB]' : 'w-2 bg-white/20'
                 }`}
               />
             ))}
@@ -126,7 +126,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
         </div>
 
         <div className="text-center space-y-2.5">
-          <div className="w-14 h-14 rounded-2xl bg-[#161C18] border border-white/10 flex items-center justify-center text-[#C4F135] mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-[#141E33] border border-white/10 flex items-center justify-center text-[#38BDF8] mx-auto">
             <Icon className="w-7 h-7" />
           </div>
           <h2 className="font-display text-xl font-bold text-[#FFFFFF]">{current.title}</h2>
@@ -147,17 +147,17 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
                   onClick={() => handleSelectPreset(preset.id)}
                   className={`min-h-[76px] p-3 rounded-2xl border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
                     isSelected
-                      ? 'bg-[#C4F135]/12 border-[#C4F135]/55 text-white'
+                      ? 'bg-[#2563EB]/12 border-[#38BDF8]/55 text-white'
                       : 'bg-[#141916] border-white/[0.08] text-white/80 hover:border-white/20'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <PresetIcon
                       className={`w-4 h-4 shrink-0 ${
-                        isSelected ? 'text-[#C4F135]' : 'text-white/60'
+                        isSelected ? 'text-[#38BDF8]' : 'text-white/60'
                       }`}
                     />
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[#C4F135]" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[#38BDF8]" />}
                   </div>
                   <div>
                     <p className="text-xs font-bold leading-tight">{preset.label}</p>
@@ -186,7 +186,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
                 triggerHaptic(6);
                 setStep((s) => s + 1);
               }}
-              className="flex-1 min-h-[44px] rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+              className="flex-1 min-h-[44px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold cursor-pointer"
             >
               Lanjut ({step + 1}/{STEPS.length})
             </button>
@@ -195,7 +195,7 @@ export const OnboardingMiniModal: React.FC<OnboardingMiniModalProps> = ({
           <button
             type="button"
             onClick={finishOnboarding}
-            className="w-full min-h-[44px] rounded-full bg-[#C4F135] hover:bg-[#D2F754] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+            className="w-full min-h-[44px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold cursor-pointer"
           >
             Mulai Mendengarkan
           </button>

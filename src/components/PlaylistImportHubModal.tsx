@@ -246,12 +246,12 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-2xl max-h-[90vh] rounded-t-[28px] md:rounded-[28px] bg-[#0F1410] border border-white/[0.08] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+        className="w-full md:max-w-2xl max-h-[90vh] rounded-t-[28px] md:rounded-[28px] bg-[#0C1322] border border-white/[0.08] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
       >
         {/* Header */}
         <div className="shrink-0 px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10.5px] font-mono uppercase tracking-[0.18em] text-[#C4F135]">
+            <p className="text-[10.5px] font-mono uppercase tracking-[0.18em] text-[#38BDF8]">
               REFOURX HUB · IMPOR PLAYLIST
             </p>
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#F4F7F4]">
@@ -262,7 +262,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup Hub Impor"
-            className="w-10 h-10 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
+            className="w-10 h-10 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -290,14 +290,14 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 }}
                 className={`rounded-2xl p-3 text-left border transition-colors cursor-pointer space-y-1 ${
                   active
-                    ? 'bg-[#C4F135]/10 border-[#C4F135]/55 text-[#F4F7F4]'
-                    : 'bg-[#121713] border-white/[0.08] hover:bg-[#171D19] hover:border-white/[0.14] text-[#8E9690]'
+                    ? 'bg-[#2563EB]/10 border-[#38BDF8]/55 text-[#F4F7F4]'
+                    : 'bg-[#0F172A] border-white/[0.08] hover:bg-[#141E33] hover:border-white/[0.14] text-[#8E9690]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <Icon className={`w-4 h-4 ${active ? 'text-[#C4F135]' : 'text-[#8E9690]'}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#38BDF8]' : 'text-[#8E9690]'}`} />
                   {card.badge && (
-                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#C4F135]">
+                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#38BDF8]">
                       Utama
                     </span>
                   )}
@@ -325,8 +325,8 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 }}
               />
 
-              <div className="rounded-2xl bg-[#121713] border border-dashed border-white/[0.16] p-5 text-center space-y-3">
-                <Upload className="w-7 h-7 text-[#C4F135] mx-auto" />
+              <div className="rounded-2xl bg-[#0F172A] border border-dashed border-white/[0.16] p-5 text-center space-y-3">
+                <Upload className="w-7 h-7 text-[#38BDF8] mx-auto" />
                 <div>
                   <p className="text-sm font-bold text-[#F4F7F4]">
                     Pilih berkas CSV (Exportify), JSON (Spotify Data), M3U8, atau TXT
@@ -339,7 +339,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                   type="button"
                   disabled={fileBusy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-11 px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                  className="h-11 px-5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
                 >
                   {fileBusy ? (
                     <>
@@ -365,9 +365,9 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               )}
 
               {parsedBundles && (
-                <div className="rounded-2xl bg-[#121713] border border-[#C4F135]/35 p-4 space-y-3">
+                <div className="rounded-2xl bg-[#0F172A] border border-[#38BDF8]/35 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#C4F135]">
+                    <p className="text-xs font-bold text-[#38BDF8]">
                       Siap diimpor ({parsedBundles.length} playlist terbaca)
                     </p>
                     <span className="text-[11px] font-mono text-white/60">
@@ -394,7 +394,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                                     : [...prev, idx]
                                 )
                               }
-                              className="accent-[#C4F135]"
+                              className="accent-[#38BDF8]"
                             />
                             <div className="min-w-0">
                               <p className="text-xs font-semibold text-white truncate">
@@ -405,7 +405,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                               </p>
                             </div>
                           </div>
-                          <span className="font-mono text-[11px] text-[#C4F135] shrink-0">
+                          <span className="font-mono text-[11px] text-[#38BDF8] shrink-0">
                             {bundle.entries.length} lagu
                           </span>
                         </label>
@@ -425,7 +425,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                     type="button"
                     disabled={selectedBundleIndexes.length === 0}
                     onClick={handleConfirmFileImport}
-                    className="w-full h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-50 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full h-11 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Check className="w-4 h-4" />
                     <span>
@@ -461,7 +461,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                   value={textName}
                   onChange={(e) => setTextName(e.target.value)}
                   placeholder="Mis. Favorit Malam Minggu"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#121713] border border-white/12 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#0F172A] border border-white/12 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#38BDF8]"
                 />
               </div>
               <div>
@@ -477,7 +477,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                   placeholder={
                     'Tulus - Hati-Hati di Jalan\nNadin Amizah - Bertaut\n1. Sheila On 7 — Dan\n# Baris diawali # diabaikan'
                   }
-                  className="w-full p-3.5 rounded-xl bg-[#121713] border border-white/12 text-xs font-mono text-white placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
+                  className="w-full p-3.5 rounded-xl bg-[#0F172A] border border-white/12 text-xs font-mono text-white placeholder:text-white/35 focus:outline-none focus:border-[#38BDF8]"
                 />
               </div>
               {textError && (
@@ -488,7 +488,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               <button
                 type="submit"
                 disabled={!textBody.trim()}
-                className="w-full h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-50 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-11 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Buat Playlist Sekarang</span>
@@ -499,8 +499,8 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
           {/* 1. TEMPEL LINK PLAYLIST SPOTIFY (TANPA LOGIN) */}
           {activeTab === 'link' && (
             <form onSubmit={(e) => void handleLinkSubmit(e)} className="space-y-3.5">
-              <div className="rounded-2xl bg-[#C4F135]/[0.07] border border-[#C4F135]/25 p-3.5 space-y-2">
-                <p className="text-xs font-bold text-[#C4F135] flex items-center gap-1.5">
+              <div className="rounded-2xl bg-[#2563EB]/[0.07] border border-[#38BDF8]/25 p-3.5 space-y-2">
+                <p className="text-xs font-bold text-[#38BDF8] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Impor Instan Playlist / Album Publik Spotify (Tanpa Login)</span>
                 </p>
@@ -512,7 +512,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                     Ketuk <strong className="text-white">Bagikan → Salin Link</strong> (<code>open.spotify.com/playlist/...</code> atau <code>/album/...</code>)
                   </li>
                   <li>
-                    <strong className="text-white">Tempel di bawah</strong> — tautan tersimpan untuk tombol <strong className="text-[#C4F135]">Sinkronkan Ulang</strong> 1-klik kapan saja!
+                    <strong className="text-white">Tempel di bawah</strong> — tautan tersimpan untuk tombol <strong className="text-[#38BDF8]">Sinkronkan Ulang</strong> 1-klik kapan saja!
                   </li>
                 </ol>
               </div>
@@ -522,7 +522,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 placeholder="https://open.spotify.com/playlist/... atau https://open.spotify.com/album/..."
-                className="w-full h-11 px-4 rounded-xl bg-[#121713] border border-white/12 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#C4F135]"
+                className="w-full h-11 px-4 rounded-xl bg-[#0F172A] border border-white/12 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#38BDF8]"
               />
 
               {linkResult && (
@@ -546,7 +546,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveTab('file')}
-                      className="h-9 px-3.5 rounded-full bg-white text-[#0B0F0C] text-[11.5px] font-bold cursor-pointer"
+                      className="h-9 px-3.5 rounded-full bg-white text-[#080D18] text-[11.5px] font-bold cursor-pointer"
                     >
                       Impor lengkap lewat berkas (CSV / JSON)
                     </button>
@@ -557,7 +557,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               <button
                 type="submit"
                 disabled={linkLoading || !linkUrl.trim() || !onImportPublicUrl}
-                className="w-full h-11 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-50 text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-11 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {linkLoading ? (
                   <>
@@ -598,7 +598,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
               </div>
 
               {spotifyAccess.showSkeleton ? (
-                <div className="rounded-2xl bg-[#121713] p-5 space-y-3 animate-pulse">
+                <div className="rounded-2xl bg-[#0F172A] p-5 space-y-3 animate-pulse">
                   <div className="h-4 w-40 rounded bg-white/10" />
                   <div className="h-10 rounded-xl bg-white/[0.06]" />
                   <p className="text-xs text-white/50">Memulihkan sesi tersimpan...</p>
@@ -608,7 +608,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 <AuthPrompt feature="spotifyImport" showEmailButton={false} />
               ) : spotifyAccess.reason === 'PROVIDER_LINK_NEEDED' ? (
                 /* Signed-in Google/Email user -> 1-tap Link Spotify, NOT re-login (I20) */
-                <div className="rounded-2xl bg-[#121713] border border-white/10 p-5 space-y-3 text-center">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 space-y-3 text-center">
                   <p className="text-sm font-bold text-white">Tautkan Akun Spotify (1 Ketukan)</p>
                   <p className="text-xs text-white/65 leading-relaxed">
                     {spotifyAccess.explanation}
@@ -617,7 +617,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                     type="button"
                     disabled={spotifyLinking}
                     onClick={() => void handleLinkSpotifyAccount()}
-                    className="h-11 px-5 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                    className="h-11 px-5 rounded-full bg-[#38BDF8] hover:bg-[#1ed760] text-[#080D18] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
                     {spotifyLinking ? (
                       <>
@@ -635,7 +635,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                 </div>
               ) : !spotifyAccess.allowed ? (
                 /* Signed in but NOT_CONFIGURED / OFFLINE / TOKEN_REFRESHING (I19) */
-                <div className="rounded-2xl bg-[#121713] border border-white/10 p-5 space-y-3 text-center">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 space-y-3 text-center">
                   <p className="text-sm font-bold text-white">
                     {spotifyAccess.reason === 'OFFLINE'
                       ? 'Sedang Offline'
@@ -649,7 +649,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('file')}
-                    className="h-10 px-4 rounded-full bg-white text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                    className="h-10 px-4 rounded-full bg-white text-[#080D18] text-xs font-bold cursor-pointer"
                   >
                     Gunakan Impor Berkas (CSV / JSON)
                   </button>
@@ -665,7 +665,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                       type="button"
                       disabled={spotifyLoading}
                       onClick={() => void handleLoadSpotifyPlaylists()}
-                      className="h-9 px-3.5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3.5 rounded-full bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${spotifyLoading ? 'animate-spin' : ''}`} />
                       <span>{spotifyPlaylists ? 'Muat Ulang' : 'Muat Playlist Saya'}</span>
@@ -681,7 +681,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTab('file')}
-                        className="h-8 px-3 rounded-full bg-white text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+                        className="h-8 px-3 rounded-full bg-white text-[#080D18] text-[11px] font-bold cursor-pointer"
                       >
                         Pindah ke Impor Berkas (CSV/JSON)
                       </button>
@@ -698,7 +698,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                         spotifyPlaylists.map((pl) => (
                           <div
                             key={pl.id}
-                            className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 flex items-center justify-between gap-3"
+                            className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3 flex items-center justify-between gap-3"
                           >
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-white truncate">{pl.name}</p>
@@ -727,7 +727,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
                                 type="button"
                                 disabled={!pl.ownedOrCollaborative || importingSpotifyId !== null}
                                 onClick={() => void handleImportSpotifyPlaylist(pl, false)}
-                                className="h-9 px-3.5 rounded-full bg-white/10 hover:bg-[#C4F135] hover:text-[#0B0F0C] disabled:opacity-35 text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+                                className="h-9 px-3.5 rounded-full bg-white/10 hover:bg-[#2563EB] hover:text-white disabled:opacity-35 text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 {importingSpotifyId === pl.id ? (
                                   <>
@@ -762,7 +762,7 @@ export const PlaylistImportHubModal: React.FC<PlaylistImportHubModalProps> = ({
 
         {/* Footer Privacy / Copyright Note (I12) */}
         <div className="shrink-0 px-5 py-3 border-t border-white/[0.06] bg-black/30 flex items-center gap-2 text-[11px] text-white/50">
-          <ShieldCheck className="w-4 h-4 text-[#C4F135] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#38BDF8] shrink-0" />
           <span>
             Hanya metadata (judul, artis, album, durasi, ISRC). ReFourX tidak mengunduh atau menyimpan audio Spotify.
           </span>

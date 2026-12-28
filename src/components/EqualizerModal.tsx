@@ -207,7 +207,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-none max-h-[94vh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#0F1410] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
+        className="w-full max-w-none max-h-[94vh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] bg-[#0C1322] border-t sm:border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
@@ -215,7 +215,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
         </div>
 
         {/* Sticky Header */}
-        <div className="sticky top-0 z-10 px-4 sm:px-6 pt-4 pb-3 bg-[#0F1410]/95 backdrop-blur-xl border-b border-white/[0.08] space-y-3">
+        <div className="sticky top-0 z-10 px-4 sm:px-6 pt-4 pb-3 bg-[#0C1322]/95 backdrop-blur-xl border-b border-white/[0.08] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="min-w-0">
               <h2 className="font-display text-lg sm:text-2xl font-bold text-[#F4F7F4] truncate">
@@ -234,9 +234,9 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   setSignalInspectorOpen(true);
                 }}
                 aria-label="Buka Inspektur Jalur Sinyal Audio"
-                className="h-9 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Activity className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Activity className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span className="hidden sm:inline">Signal Path</span>
               </button>
 
@@ -251,7 +251,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 className={`h-9 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
                   dspPro.abBypassEnabled
                     ? 'bg-[#F59E0B]/15 border-[#F59E0B]/45 text-[#F59E0B]'
-                    : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                    : 'bg-[#0F172A] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 <span>{dspPro.abBypassEnabled ? 'A/B: Dry (Asli)' : 'A/B: Wet (DSP)'}</span>
@@ -265,8 +265,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 }}
                 className={`h-9 px-3.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
                   player.eqEnabled
-                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                    : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                    ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                    : 'bg-[#0F172A] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 <Power className="w-3.5 h-3.5" />
@@ -277,7 +277,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup Studio Suara"
-                className="w-9 h-9 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -285,7 +285,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
           </div>
 
           {/* 4 Clean Tabs (scrollable on narrow mobile, 4-col grid on sm+) */}
-          <div className="flex sm:grid sm:grid-cols-4 gap-1.5 bg-[#0B0F0C] p-1 rounded-2xl border border-white/[0.08] overflow-x-auto no-scrollbar">
+          <div className="flex sm:grid sm:grid-cols-4 gap-1.5 bg-[#080D18] p-1 rounded-2xl border border-white/[0.08] overflow-x-auto no-scrollbar">
             {(
               [
                 ['eq', 'Equalizer 10-Band', 'EQ 10-Band', Sliders],
@@ -305,7 +305,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   }}
                   className={`h-9 px-3 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] text-white'
                       : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -327,7 +327,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
             <div className="space-y-4">
               {/* 10-Band Graphic vs Parametric EQ Mode Switch + Curve FIRST (matches mockup) */}
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-1 gap-1">
+                <div className="inline-flex rounded-xl bg-[#080D18] border border-white/[0.08] p-1 gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -336,7 +336,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className={`h-8 px-3 rounded-lg text-xs font-bold cursor-pointer ${
                       !dspPro.parametricEnabled
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        ? 'bg-[#2563EB] text-white'
                         : 'text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
@@ -350,7 +350,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className={`h-8 px-3 rounded-lg text-xs font-bold cursor-pointer ${
                       dspPro.parametricEnabled
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        ? 'bg-[#2563EB] text-white'
                         : 'text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
@@ -364,7 +364,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       triggerHaptic(6);
                       player.resetParametricEq();
                     }}
-                    className="h-8 px-3 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[11px] font-semibold text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
+                    className="h-8 px-3 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] text-[11px] font-semibold text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Reset Band</span>
@@ -372,13 +372,13 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 )}
               </div>
 
-              {/* 10-Point Responsive Frequency Curve & Vertical Stem Visualizer (#C4F135 — matches 07-equalizer mockup 1:1) */}
-              <div className="rounded-2xl bg-[#0B0F0C] border border-white/[0.08] p-3.5 space-y-1.5">
+              {/* 10-Point Responsive Frequency Curve & Vertical Stem Visualizer (#38BDF8 — matches 07-equalizer mockup 1:1) */}
+              <div className="rounded-2xl bg-[#080D18] border border-white/[0.08] p-3.5 space-y-1.5">
                 <svg viewBox="0 0 560 128" className="w-full h-32 sm:h-36 block">
                   <defs>
                     <linearGradient id="rfx-eq-stem" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={player.eqEnabled ? '#C4F135' : '#636C66'} stopOpacity="0.95" />
-                      <stop offset="100%" stopColor={player.eqEnabled ? '#C4F135' : '#636C66'} stopOpacity="0.18" />
+                      <stop offset="0%" stopColor={player.eqEnabled ? '#38BDF8' : '#636C66'} stopOpacity="0.95" />
+                      <stop offset="100%" stopColor={player.eqEnabled ? '#38BDF8' : '#636C66'} stopOpacity="0.18" />
                     </linearGradient>
                   </defs>
                   <line x1="0" y1="26" x2="560" y2="26" stroke="rgba(255,255,255,0.05)" />
@@ -404,7 +404,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   <path
                     d={curvePath}
                     fill="none"
-                    stroke={player.eqEnabled ? '#C4F135' : '#636C66'}
+                    stroke={player.eqEnabled ? '#38BDF8' : '#636C66'}
                     strokeWidth="2.6"
                   />
                   {gains10.map((g, i) => {
@@ -416,8 +416,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                           cx={cx}
                           cy={cy}
                           r="5"
-                          fill={player.eqEnabled ? '#C4F135' : '#636C66'}
-                          stroke="#0B0F0C"
+                          fill={player.eqEnabled ? '#38BDF8' : '#636C66'}
+                          stroke="#080D18"
                           strokeWidth="1.8"
                         />
                         <text
@@ -438,10 +438,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
 
               {/* Mockup 2-Column Hardware Dashboard Cards: Smart Loudness (-14 LUFS) + Volume Booster Dial */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <p className="font-display text-sm font-bold text-[#F4F7F4]">Smart Loudness</p>
-                    <p className="font-mono text-lg sm:text-xl font-extrabold text-[#C4F135] tabular-nums mt-0.5">
+                    <p className="font-mono text-lg sm:text-xl font-extrabold text-[#38BDF8] tabular-nums mt-0.5">
                       -14 LUFS
                     </p>
                   </div>
@@ -455,12 +455,12 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       player.setSmartLevelingEnabled(!player.smartLevelingEnabled);
                     }}
                     className={`w-14 h-8 rounded-full p-1 transition-colors flex items-center cursor-pointer ${
-                      player.smartLevelingEnabled ? 'bg-[#C4F135] justify-end' : 'bg-[#0B0F0C] border border-white/[0.12] justify-start'
+                      player.smartLevelingEnabled ? 'bg-[#2563EB] justify-end' : 'bg-[#080D18] border border-white/[0.12] justify-start'
                     }`}
                   >
                     <span
                       className={`w-6 h-6 rounded-full shadow transition-colors ${
-                        player.smartLevelingEnabled ? 'bg-[#0B0F0C]' : 'bg-[#8E9690]'
+                        player.smartLevelingEnabled ? 'bg-[#080D18]' : 'bg-[#8E9690]'
                       }`}
                     />
                   </button>
@@ -475,7 +475,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     player.setBoostPercent(next);
                   }}
                   aria-label="Atur Volume Booster"
-                  className="rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-2 text-center cursor-pointer transition-colors"
+                  className="rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-2 text-center cursor-pointer transition-colors"
                 >
                   <p className="font-display text-sm font-bold text-[#F4F7F4] self-start">Volume Booster</p>
                   <div className="relative w-16 h-14 flex items-center justify-center">
@@ -490,7 +490,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       <path
                         d="M 12 46 A 24 24 0 1 1 52 46"
                         fill="none"
-                        stroke={(player.boostPercent ?? 100) > 200 ? '#F59E0B' : '#C4F135'}
+                        stroke={(player.boostPercent ?? 100) > 200 ? '#F59E0B' : '#38BDF8'}
                         strokeWidth="5"
                         strokeLinecap="round"
                         strokeDasharray="113"
@@ -499,7 +499,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                           113 - Math.min(1, ((player.boostPercent ?? 100) - 100) / 300) * 113
                         )}
                       />
-                      <circle cx="32" cy="30" r="14" fill="#171D19" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+                      <circle cx="32" cy="30" r="14" fill="#141E33" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
                       <line x1="32" y1="30" x2="38" y2="21" stroke="#F4F7F4" strokeWidth="2" strokeLinecap="round" />
                     </svg>
                   </div>
@@ -510,14 +510,14 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               </div>
 
               {/* Compact Ambience Sounds Inline Row (Matches 07-equalizer mockup 1:1) */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 space-y-2.5">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <p className="font-display text-sm font-bold text-[#F4F7F4]">Ambience Sounds</p>
                   {activeAmbienceCount > 0 && (
                     <button
                       type="button"
                       onClick={handleStopAllAmbience}
-                      className="text-[11px] font-mono text-[#C4F135] hover:underline cursor-pointer"
+                      className="text-[11px] font-mono text-[#38BDF8] hover:underline cursor-pointer"
                     >
                       Matikan ({activeAmbienceCount})
                     </button>
@@ -537,8 +537,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         }}
                         className={`h-9 px-2 rounded-full text-xs font-semibold border truncate transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#C4F135]/15 border-[#C4F135] text-[#C4F135]'
-                            : 'bg-[#0B0F0C] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                            ? 'bg-[#2563EB]/15 border-[#38BDF8] text-[#38BDF8]'
+                            : 'bg-[#080D18] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                         }`}
                       >
                         {ch.label === 'Ombak Laut' ? 'Pantai' : ch.label}
@@ -554,7 +554,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   {(dspPro.parametricBands ?? DEFAULT_PARAMETRIC_EQ_BANDS).map((band, idx) => (
                     <div
                       key={band.id}
-                      className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 space-y-2.5"
+                      className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3.5 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -569,7 +569,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                                 type: e.target.value as ParametricFilterType,
                               })
                             }
-                            className="h-7 px-2 rounded-lg bg-[#0B0F0C] border border-white/[0.08] text-[11px] text-[#F4F7F4]"
+                            className="h-7 px-2 rounded-lg bg-[#080D18] border border-white/[0.08] text-[11px] text-[#F4F7F4]"
                           >
                             <option value="lowshelf">Low Shelf</option>
                             <option value="peaking">Peaking</option>
@@ -583,8 +583,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                           }
                           className={`h-7 px-2.5 rounded-full text-[11px] font-bold cursor-pointer ${
                             band.enabled
-                              ? 'bg-[#C4F135] text-[#0B0F0C]'
-                              : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                              ? 'bg-[#2563EB] text-white'
+                              : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                           }`}
                         >
                           {band.enabled ? 'Aktif' : 'Bypass'}
@@ -640,7 +640,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         <div className="space-y-1">
                           <div className="flex justify-between text-[11px]">
                             <span className="text-[#8E9690]">Gain</span>
-                            <span className="font-mono text-[#C4F135] tabular-nums">
+                            <span className="font-mono text-[#38BDF8] tabular-nums">
                               {band.gainDb > 0 ? `+${band.gainDb.toFixed(1)}` : band.gainDb.toFixed(1)} dB
                             </span>
                           </div>
@@ -670,11 +670,11 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     return (
                       <div
                         key={label}
-                        className="rounded-xl bg-[#121713] border border-white/[0.08] py-2.5 px-1 flex flex-col items-center"
+                        className="rounded-xl bg-[#0F172A] border border-white/[0.08] py-2.5 px-1 flex flex-col items-center"
                       >
                         <span
                           className={`font-mono text-[10px] tabular-nums font-bold ${
-                            gain !== 0 && player.eqEnabled ? 'text-[#C4F135]' : 'text-[#8E9690]'
+                            gain !== 0 && player.eqEnabled ? 'text-[#38BDF8]' : 'text-[#8E9690]'
                           }`}
                         >
                           {gain > 0 ? `+${gain.toFixed(0)}` : gain.toFixed(0)}
@@ -704,7 +704,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               {/* Compact AutoEQ Headphone Presets Strip (1 scrollable row instead of 3-row wall) */}
               <div className="space-y-2">
                 <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#8E9690] inline-flex items-center gap-1.5">
-                  <Headphones className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <Headphones className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Profil Headphone &amp; Earphone</span>
                 </p>
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -717,8 +717,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         onClick={() => handleSelectHeadphone(hp.id)}
                         className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
                           selected
-                            ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
-                            : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                            ? 'bg-[#2563EB] border-[#38BDF8] text-white font-bold'
+                            : 'bg-[#0F172A] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                         }`}
                       >
                         {hp.brand === 'Flat' ? 'Flat' : `${hp.brand} ${hp.model}`}
@@ -729,13 +729,13 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               </div>
 
               {/* Per-Device Output Auto-EQ + Smart LUFS & Night Comfort Bar */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-xs font-bold text-[#F4F7F4] truncate">
                       Output: {player.activeAudioDeviceLabel}
                     </p>
-                    <span className="px-2 py-0.5 rounded-md bg-[#0B0F0C] border border-white/[0.08] text-[10px] font-mono text-[#C4F135]">
+                    <span className="px-2 py-0.5 rounded-md bg-[#080D18] border border-white/[0.08] text-[10px] font-mono text-[#38BDF8]">
                       {AUDIO_OUTPUT_CATEGORY_LABELS[player.activeAudioDeviceCategory]}
                     </span>
                   </div>
@@ -752,8 +752,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
                       player.autoDeviceEqEnabled
-                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                        ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                        : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     Auto-EQ: {player.autoDeviceEqEnabled ? 'Aktif' : 'Mati'}
@@ -766,8 +766,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className={`h-8 px-3 rounded-full font-mono text-[11px] font-semibold border cursor-pointer ${
                       player.smartLevelingEnabled
-                        ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                        ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                        : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     Smart Loudness -14 LUFS: {player.smartLevelingEnabled ? 'ON' : 'OFF'}
@@ -781,7 +781,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     className={`h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
                       player.nightComfortActive
                         ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#F59E0B]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                        : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     Night Comfort: {player.nightComfortActive ? 'Aktif' : 'Mati'}
@@ -800,7 +800,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         setBtSavedNotice(null);
                       }, 3500);
                     }}
-                    className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-extrabold cursor-pointer"
+                    className="h-8 px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[11px] font-extrabold cursor-pointer"
                   >
                     Simpan Profil Output
                   </button>
@@ -814,10 +814,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   triggerHaptic(5);
                   setSignalInspectorOpen(true);
                 }}
-                className="w-full rounded-xl bg-[#0B0F0C] border border-white/[0.08] hover:border-[#C4F135]/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                className="w-full rounded-xl bg-[#080D18] border border-white/[0.08] hover:border-[#38BDF8]/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left transition-colors cursor-pointer"
               >
                 <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8E9690] inline-flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <Activity className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>SIGNAL PATH</span>
                 </span>
                 <span className="font-mono text-[10.5px] tabular-nums text-[#F4F7F4]">
@@ -846,7 +846,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
           {activeTab === 'fx' && (
             <div className="space-y-5">
               {/* 1-Tap Audio Vibe Lab (Normal, Slowed+Reverb, Nightcore, 8D Orbit, Concert Hall) */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-[#F4F7F4]">Audio Vibe Lab</p>
@@ -854,7 +854,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       Ubah karakter lagu secara real-time dalam satu ketukan
                     </p>
                   </div>
-                  <span className="font-mono text-xs text-[#C4F135] tabular-nums font-bold">
+                  <span className="font-mono text-xs text-[#38BDF8] tabular-nums font-bold">
                     {dspPro.playbackRate.toFixed(2)}×
                   </span>
                 </div>
@@ -869,15 +869,15 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         onClick={() => handleSelectVibe(vibe.id)}
                         className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                            : 'bg-[#0F1410] border-white/[0.08] text-[#F4F7F4] hover:border-white/[0.16]'
+                            ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                            : 'bg-[#0C1322] border-white/[0.08] text-[#F4F7F4] hover:border-white/[0.16]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold whitespace-nowrap">{vibe.label}</span>
                           <span
                             className={`font-mono text-[10px] tabular-nums ${
-                              isSelected ? 'text-[#0B0F0C]/80 font-bold' : 'text-[#8E9690]'
+                              isSelected ? 'text-[#080D18]/80 font-bold' : 'text-[#8E9690]'
                             }`}
                           >
                             {vibe.playbackRate.toFixed(2)}×
@@ -885,7 +885,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         </div>
                         <p
                           className={`text-[11px] mt-0.5 truncate ${
-                            isSelected ? 'text-[#0B0F0C]/80' : 'text-[#8E9690]'
+                            isSelected ? 'text-[#080D18]/80' : 'text-[#8E9690]'
                           }`}
                         >
                           {vibe.shortDesc}
@@ -919,8 +919,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       onClick={() => handleSelectFx(id)}
                       className={`min-h-[40px] px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap border ${
                         activeFx === id
-                          ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                          : 'bg-[#121713] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                          ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                          : 'bg-[#0F172A] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                       }`}
                     >
                       {label}
@@ -932,10 +932,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               {/* Real-time FX Sliders */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Bass Boost */}
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#F4F7F4]">Bass Boost</span>
-                    <span className="font-mono tabular-nums text-[#C4F135]">+{dspPro.bassBoostDb.toFixed(1)} dB</span>
+                    <span className="font-mono tabular-nums text-[#38BDF8]">+{dspPro.bassBoostDb.toFixed(1)} dB</span>
                   </div>
                   <input
                     type="range"
@@ -950,10 +950,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 </div>
 
                 {/* Speed / Tempo */}
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#F4F7F4]">Kecepatan Putar</span>
-                    <span className="font-mono tabular-nums text-[#C4F135]">{dspPro.playbackRate.toFixed(2)}×</span>
+                    <span className="font-mono tabular-nums text-[#38BDF8]">{dspPro.playbackRate.toFixed(2)}×</span>
                   </div>
                   <input
                     type="range"
@@ -968,10 +968,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 </div>
 
                 {/* Reverb */}
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#F4F7F4]">Gema Ruang (Reverb)</span>
-                    <span className="font-mono tabular-nums text-[#C4F135]">{dspPro.reverbMix}%</span>
+                    <span className="font-mono tabular-nums text-[#38BDF8]">{dspPro.reverbMix}%</span>
                   </div>
                   <input
                     type="range"
@@ -998,8 +998,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         onClick={() => player.updateDspPro({ reverbRoom: rm })}
                         className={`flex-1 h-7 rounded-full text-[11px] font-bold cursor-pointer ${
                           dspPro.reverbRoom === rm
-                            ? 'bg-[#C4F135] text-[#0B0F0C]'
-                            : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                         }`}
                       >
                         {lbl}
@@ -1009,7 +1009,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 </div>
 
                 {/* 8D Spatial Audio */}
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-xs font-semibold text-[#F4F7F4]">8D Audio Spasial</p>
@@ -1029,8 +1029,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       }
                       className={`h-8 px-4 rounded-full text-xs font-extrabold shrink-0 cursor-pointer transition-colors ${
                         dspPro.eightDEnabled
-                          ? 'bg-[#C4F135] text-[#0B0F0C]'
-                          : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                          ? 'bg-[#2563EB] text-white'
+                          : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                       }`}
                     >
                       {dspPro.eightDEnabled ? 'Aktif' : 'Mati'}
@@ -1040,10 +1040,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               </div>
 
               {/* Karaoke Vocal Remover */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <MicOff className="w-4 h-4 text-[#C4F135]" />
+                    <MicOff className="w-4 h-4 text-[#38BDF8]" />
                     <div>
                       <p className="text-xs font-bold text-[#F4F7F4]">Mode Karaoke (Kurangi Vokal)</p>
                       <p className="text-[11px] text-[#8E9690]">
@@ -1051,7 +1051,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono tabular-nums text-sm font-bold text-[#C4F135]">
+                  <span className="font-mono tabular-nums text-sm font-bold text-[#38BDF8]">
                     {dspPro.vocalDucking}%
                   </span>
                 </div>
@@ -1085,9 +1085,9 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   <button
                     type="button"
                     onClick={handleStopAllAmbience}
-                    className="h-8 px-3 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="h-8 px-3 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <VolumeX className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <VolumeX className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>Matikan Semua</span>
                   </button>
                 )}
@@ -1102,8 +1102,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       key={ch.id}
                       className={`rounded-2xl p-4 space-y-2 border transition-colors ${
                         active
-                          ? 'bg-[#171D19] border-[#C4F135]/45'
-                          : 'bg-[#121713] border-white/[0.08]'
+                          ? 'bg-[#141E33] border-[#38BDF8]/45'
+                          : 'bg-[#0F172A] border-white/[0.08]'
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -1113,7 +1113,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         </div>
                         <span
                           className={`font-mono tabular-nums text-xs font-bold ${
-                            active ? 'text-[#C4F135]' : 'text-[#636C66]'
+                            active ? 'text-[#38BDF8]' : 'text-[#636C66]'
                           }`}
                         >
                           {val}%
@@ -1142,10 +1142,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
           {activeTab === 'timer' && (
             <div className="space-y-5">
               {/* Real A-B Loop */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Repeat className="w-4 h-4 text-[#C4F135]" />
+                    <Repeat className="w-4 h-4 text-[#38BDF8]" />
                     <div>
                       <p className="text-sm font-bold text-[#F4F7F4]">Ulang Bagian Lagu (A–B Loop)</p>
                       <p className="text-[11px] text-[#8E9690]">
@@ -1162,7 +1162,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       triggerHaptic(6);
                       player.setAbPointA(Math.floor(player.currentTime));
                     }}
-                    className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-semibold text-[#F4F7F4] cursor-pointer"
+                    className="h-9 px-4 rounded-full bg-[#0C1322] border border-white/[0.08] hover:border-[#38BDF8]/40 text-xs font-semibold text-[#F4F7F4] cursor-pointer"
                   >
                     Tandai A {abLoop.pointASec !== null ? `(${formatDuration(abLoop.pointASec)})` : ''}
                   </button>
@@ -1172,7 +1172,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       triggerHaptic(6);
                       player.setAbPointB(Math.floor(player.currentTime));
                     }}
-                    className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-semibold text-[#F4F7F4] cursor-pointer"
+                    className="h-9 px-4 rounded-full bg-[#0C1322] border border-white/[0.08] hover:border-[#38BDF8]/40 text-xs font-semibold text-[#F4F7F4] cursor-pointer"
                   >
                     Tandai B {abLoop.pointBSec !== null ? `(${formatDuration(abLoop.pointBSec)})` : ''}
                   </button>
@@ -1191,17 +1191,17 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                 </div>
 
                 {abLoop.enabled && abLoop.pointASec !== null && abLoop.pointBSec !== null && (
-                  <p className="text-xs font-mono font-semibold text-[#C4F135]">
+                  <p className="text-xs font-mono font-semibold text-[#38BDF8]">
                     Aktif: mengulang {formatDuration(abLoop.pointASec)} – {formatDuration(abLoop.pointBSec)}
                   </p>
                 )}
               </div>
 
               {/* AutoMix Pro (Adaptive Equal-Power Crossfade + BPM/Energy Matching) */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#C4F135]" />
+                    <Sparkles className="w-4 h-4 text-[#38BDF8]" />
                     <div>
                       <p className="text-sm font-bold text-[#F4F7F4]">AutoMix Adaptif Pro</p>
                       <p className="text-[11px] text-[#8E9690]">
@@ -1219,8 +1219,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }}
                     className={`h-8 px-3.5 rounded-full text-xs font-extrabold shrink-0 cursor-pointer ${
                       player.autoMixConfig.enabled
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
-                        : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     {player.autoMixConfig.enabled ? 'Aktif' : 'Mati'}
@@ -1231,7 +1231,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[#8E9690]">Durasi Transisi AutoMix</span>
-                      <span className="font-mono font-bold text-[#C4F135] tabular-nums">
+                      <span className="font-mono font-bold text-[#38BDF8] tabular-nums">
                         {player.autoMixConfig.durationSec} dtk
                       </span>
                     </div>
@@ -1257,8 +1257,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         }
                         className={`h-7 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
                           player.autoMixConfig.tempoMatchEnabled
-                            ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                            : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                            ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                            : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                         }`}
                       >
                         Cocokkan BPM/Tempo: {player.autoMixConfig.tempoMatchEnabled ? 'Aktif' : 'Mati'}
@@ -1272,8 +1272,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         }
                         className={`h-7 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
                           player.autoMixConfig.energyMatchEnabled
-                            ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
-                            : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                            ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                            : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                         }`}
                       >
                         Adaptasi Energi: {player.autoMixConfig.energyMatchEnabled ? 'Aktif' : 'Mati'}
@@ -1285,10 +1285,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
 
               {/* Smart Crossfade (0–12 detik) */}
               {onChangeCrossfade && (
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Waves className="w-4 h-4 text-[#C4F135]" />
+                      <Waves className="w-4 h-4 text-[#38BDF8]" />
                       <div>
                         <p className="text-sm font-bold text-[#F4F7F4]">Smart Crossfade</p>
                         <p className="text-[11px] text-[#8E9690]">
@@ -1296,7 +1296,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-sm font-bold text-[#C4F135] tabular-nums">
+                    <span className="font-mono text-sm font-bold text-[#38BDF8] tabular-nums">
                       {crossfadeSec === 0 ? 'Mati' : `${crossfadeSec} dtk`}
                     </span>
                   </div>
@@ -1320,10 +1320,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               )}
 
               {/* Real Smart Sleep Timer with 15s Gentle Fade-Out + Accelerometer Motion Wake */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Moon className="w-4 h-4 text-[#C4F135]" />
+                    <Moon className="w-4 h-4 text-[#38BDF8]" />
                     <div>
                       <p className="text-sm font-bold text-[#F4F7F4]">Smart Sleep Timer</p>
                       <p className="text-[11px] text-[#8E9690]">
@@ -1332,12 +1332,12 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     </div>
                   </div>
                   {player.sleepRemainingSec !== null && (
-                    <span className="font-mono text-sm font-bold text-[#C4F135] tabular-nums">
+                    <span className="font-mono text-sm font-bold text-[#38BDF8] tabular-nums">
                       {formatDuration(player.sleepRemainingSec)}
                     </span>
                   )}
                   {player.sleepTimerMinutes === 'end-of-track' && (
-                    <span className="text-xs font-semibold text-[#C4F135]">Akhir Lagu</span>
+                    <span className="text-xs font-semibold text-[#38BDF8]">Akhir Lagu</span>
                   )}
                 </div>
 
@@ -1354,8 +1354,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         }}
                         className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors cursor-pointer border ${
                           selected
-                            ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                            : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                            ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                            : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                         }`}
                       >
                         {opt.label}
@@ -1377,8 +1377,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     }
                     className={`h-7 px-3 rounded-full text-[11px] font-extrabold cursor-pointer ${
                       player.sleepMotionExtendEnabled
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
-                        : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     {player.sleepMotionExtendEnabled ? 'Aktif' : 'Mati'}
@@ -1388,10 +1388,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
 
               {/* Long-Track (>15m) Auto-Resume & Chapter Bookmarks */}
               {player.currentTrack && (
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Bookmark className="w-4 h-4 text-[#C4F135]" />
+                      <Bookmark className="w-4 h-4 text-[#38BDF8]" />
                       <div>
                         <p className="text-sm font-bold text-[#F4F7F4]">
                           Chapter Bookmark {isLongFormTrack(player.duration) ? '(Trek Panjang >15m · Auto-Resume Aktif)' : ''}
@@ -1408,7 +1408,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       value={chapterLabelDraft}
                       onChange={(e) => setChapterLabelDraft(e.target.value)}
                       placeholder={`Nama bab di ${formatDuration(player.currentTime)}...`}
-                      className="flex-1 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+                      className="flex-1 h-9 px-3 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#38BDF8]"
                     />
                     <button
                       type="button"
@@ -1423,7 +1423,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                         setChapterBookmarks(updated);
                         setChapterLabelDraft('');
                       }}
-                      className="h-9 px-3.5 rounded-xl bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer shrink-0"
+                      className="h-9 px-3.5 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold cursor-pointer shrink-0"
                     >
                       + Bab
                     </button>
@@ -1433,14 +1433,14 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                       {chapterBookmarks.map((bm) => (
                         <div
                           key={bm.id}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F1410] border border-white/[0.08] pl-3 pr-2 py-1 text-xs"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0C1322] border border-white/[0.08] pl-3 pr-2 py-1 text-xs"
                         >
                           <button
                             type="button"
                             onClick={() => player.seekTo(bm.positionSec)}
-                            className="text-[#F4F7F4] hover:text-[#C4F135] font-medium cursor-pointer"
+                            className="text-[#F4F7F4] hover:text-[#38BDF8] font-medium cursor-pointer"
                           >
-                            <span className="font-mono font-bold mr-1 text-[#C4F135]">
+                            <span className="font-mono font-bold mr-1 text-[#38BDF8]">
                               {formatDuration(bm.positionSec)}
                             </span>
                             {bm.label}
@@ -1466,10 +1466,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
               )}
 
               {/* Compact Data Usage & PWA */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#F4F7F4]">Pemakaian Data Sesi Ini</span>
-                  <span className="font-mono tabular-nums text-xs font-bold text-[#C4F135]">
+                  <span className="font-mono tabular-nums text-xs font-bold text-[#38BDF8]">
                     {formatBytes(totalSession)}
                   </span>
                 </div>
@@ -1481,8 +1481,8 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     onClick={onToggleExtraDataSaver}
                     className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
                       extraDataSaver
-                        ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                        : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690]'
+                        ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                        : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     <EyeOff className="w-3.5 h-3.5" />
@@ -1492,7 +1492,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     <button
                       type="button"
                       onClick={onClearApiCache}
-                      className="h-8 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] text-xs text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-3 rounded-full bg-[#0C1322] border border-white/[0.08] text-xs text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Bersihkan Cache</span>
@@ -1500,7 +1500,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                     <button
                       type="button"
                       onClick={onResetSessionData}
-                      className="h-8 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] text-xs text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-3 rounded-full bg-[#0C1322] border border-white/[0.08] text-xs text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Reset</span>
@@ -1508,7 +1508,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({
                   </div>
                 </div>
                 {cacheClearedMsg && (
-                  <p className="text-[11px] text-[#C4F135]">{cacheClearedMsg}</p>
+                  <p className="text-[11px] text-[#38BDF8]">{cacheClearedMsg}</p>
                 )}
                 <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between">
                   <span className="text-xs text-[#8E9690]">Pasang aplikasi ke HP / Desktop</span>

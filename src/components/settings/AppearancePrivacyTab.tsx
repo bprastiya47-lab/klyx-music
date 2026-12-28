@@ -32,7 +32,7 @@ const THEME_OPTIONS: Array<{ id: NonNullable<AppPreferences['surfaceTheme']>; la
 ];
 
 const ACCENT_OPTIONS: Array<{ id: AccentTheme; label: string; dot: string }> = [
-  { id: 'lime', label: 'ReFourX Lime', dot: '#C4F135' },
+  { id: 'lime', label: 'ReFourX Lime', dot: '#38BDF8' },
   { id: 'white', label: 'Bone White', dot: '#FFFFFF' },
 ];
 
@@ -139,9 +139,9 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
         <button
           type="button"
           onClick={handleResetAppearance}
-          className="min-h-[36px] px-3.5 rounded-full bg-[#121613] hover:bg-[#171C18] border border-white/[0.10] hover:border-[#C4F135]/45 text-xs font-semibold text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          className="min-h-[36px] px-3.5 rounded-full bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.10] hover:border-[#38BDF8]/45 text-xs font-semibold text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
-          <RotateCcw className="w-3.5 h-3.5 text-[#C4F135]" aria-hidden="true" />
+          <RotateCcw className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
           <span>Reset tampilan ke default</span>
         </button>
       </div>
@@ -151,10 +151,10 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
         {/* LEFT COLUMN: Surface, Language, Intro & Accessibility Toggles */}
         <div className="space-y-4">
           {/* Permukaan & Aksen */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <Palette className="w-4 h-4 text-[#C4F135] shrink-0" />
+                <Palette className="w-4 h-4 text-[#38BDF8] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#F4F7F4] tracking-tight">Permukaan &amp; Aksen</p>
                   <p className="text-xs text-[#8E9690] mt-0.5">Dasar gelap obsidian dan sorotan kontrol aktif</p>
@@ -172,7 +172,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     aria-label={`Aksen ${ac.label}`}
                     className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
                       preferences.accentTheme === ac.id
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#121613] scale-105'
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0F172A] scale-105'
                         : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: ac.dot }}
@@ -186,7 +186,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                 const isSelected = (preferences.surfaceTheme || 'warm') === tm.id;
                 const swatchBg =
                   tm.id === 'warm'
-                    ? '#0B0F0C'
+                    ? '#080D18'
                     : tm.id === 'amoled'
                       ? '#000000'
                       : tm.id === 'light'
@@ -202,8 +202,8 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     }}
                     className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-[#171C19] border-[#C4F135]/70 text-[#F4F7F4]'
-                        : 'bg-[#0B0F0C] border-white/[0.07] text-[#A1A8A3] hover:text-[#F4F7F4] hover:border-white/20'
+                        ? 'bg-[#171C19] border-[#38BDF8]/70 text-[#F4F7F4]'
+                        : 'bg-[#080D18] border-white/[0.07] text-[#A1A8A3] hover:text-[#F4F7F4] hover:border-white/20'
                     }`}
                   >
                     <span
@@ -220,16 +220,16 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Bahasa Aplikasi (Indonesia / English) */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <Globe className="w-4 h-4 text-[#C4F135] shrink-0" aria-hidden="true" />
+              <Globe className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">{t('settings.language')}</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">{t('settings.languageDesc')}</p>
               </div>
             </div>
             <div
-              className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07] shrink-0"
+              className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.07] shrink-0"
               role="radiogroup"
               aria-label={t('settings.language')}
             >
@@ -249,7 +249,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     onClick={() => handleLocaleChange(opt.id)}
                     className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        ? 'bg-[#2563EB] text-white'
                         : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
                     }`}
                   >
@@ -261,7 +261,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Animasi Pembuka ReFourX */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Animasi Pembuka ReFourX</p>
@@ -281,7 +281,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                       }}
                       className="shrink-0 min-h-[36px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Play className="w-3 h-3 text-[#C4F135]" aria-hidden="true" />
+                      <Play className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
                       <span>Putar Ulang Intro</span>
                     </button>
                   )}
@@ -303,7 +303,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             </div>
 
             <div
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.07]"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.07]"
               role="radiogroup"
               aria-label="Mode Animasi Pembuka ReFourX"
             >
@@ -332,7 +332,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     }}
                     className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
+                        ? 'bg-[#2563EB] text-white'
                         : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
                     }`}
                   >
@@ -344,7 +344,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Kurangi Silau */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Eye className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -362,7 +362,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Mode Anak */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Shield className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -385,7 +385,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
         {/* RIGHT COLUMN: Festival Live Themes + Lockscreen Controls */}
         <div className="space-y-4">
           {/* Studio Tema Perayaan & Figuran Hidup */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-white tracking-tight">
@@ -468,7 +468,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
             >
               <div className="min-w-0 flex items-start gap-2.5">
                 <CalendarDays
-                  className="w-4 h-4 mt-0.5 shrink-0 text-[var(--klyx-accent-primary,#C4F135)]"
+                  className="w-4 h-4 mt-0.5 shrink-0 text-[var(--klyx-accent-primary,#38BDF8)]"
                   aria-hidden="true"
                 />
                 <div className="min-w-0 space-y-0.5">
@@ -544,7 +544,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     bg: '#0A0D12',
                     surface: '#141B24',
                     accent: '#F5C451',
-                    secondary: '#C4F135',
+                    secondary: '#38BDF8',
                   },
                   {
                     id: 'islamic' as FestivalPreviewMode,
@@ -588,16 +588,16 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     figure: 'Balon & Konfeti',
                     bg: '#0C100B',
                     surface: '#171E15',
-                    accent: '#C4F135',
+                    accent: '#38BDF8',
                     secondary: '#F5C451',
                   },
                   {
                     id: 'auto' as FestivalPreviewMode,
                     name: 'Kalender Auto',
                     figure: 'Ikuti Tanggal',
-                    bg: '#0B0F0C',
+                    bg: '#080D18',
                     surface: '#151C17',
-                    accent: '#C4F135',
+                    accent: '#38BDF8',
                     secondary: '#9BA89E',
                   },
                 ]
@@ -627,7 +627,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                     }}
                     className={`group rounded-xl overflow-hidden border text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#C4F135] ring-1 ring-[#C4F135]/40 bg-[#141A16]'
+                        ? 'border-[#38BDF8] ring-1 ring-[#38BDF8]/40 bg-[#141A16]'
                         : 'border-white/[0.08] hover:border-white/25 bg-[#0F1310]'
                     }`}
                   >
@@ -677,7 +677,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                             <line x1="38" y1="18" x2="26" y2="11" stroke={swatch.secondary} />
                             <circle cx="38" cy="18" r="2.6" fill="#FFFBEB" stroke="none" />
                             <circle cx="16" cy="12" r="1.4" fill="#F5C451" stroke="none" />
-                            <circle cx="54" cy="27" r="1.3" fill="#C4F135" stroke="none" />
+                            <circle cx="54" cy="27" r="1.3" fill="#38BDF8" stroke="none" />
                           </g>
                         )}
                         {swatch.id === 'islamic' && (
@@ -725,22 +725,22 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
                             <path d="M4,5 Q32,11 60,5" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
                             <polygon points="10,6 17,7 13.5,13" fill="#F472B6" />
                             <polygon points="20,7 27,8 23.5,14" fill="#38BDF8" />
-                            <ellipse cx="36" cy="15" rx="5.8" ry="7.4" fill="rgba(196,241,53,0.65)" stroke="#C4F135" strokeWidth="1.1" />
+                            <ellipse cx="36" cy="15" rx="5.8" ry="7.4" fill="rgba(37, 99, 235,0.65)" stroke="#38BDF8" strokeWidth="1.1" />
                             <ellipse cx="48" cy="18" rx="5.2" ry="6.8" fill="rgba(245,196,81,0.65)" stroke="#F5C451" strokeWidth="1.1" />
                             <path d="M36,22.5 L35,32 M48,25 L49,33" stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
                           </g>
                         )}
                         {swatch.id === 'auto' && (
-                          <g stroke="#C4F135" strokeWidth="1.3" fill="none">
+                          <g stroke="#38BDF8" strokeWidth="1.3" fill="none">
                             <rect x="33" y="8" width="18" height="18" rx="4" opacity="0.85" />
                             <line x1="33" y1="14" x2="51" y2="14" opacity="0.55" />
-                            <circle cx="42" cy="20" r="2" fill="#C4F135" stroke="none" />
+                            <circle cx="42" cy="20" r="2" fill="#38BDF8" stroke="none" />
                           </g>
                         )}
                       </svg>
 
                       {isSelected && (
-                        <span className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center">
+                        <span className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-[#2563EB] text-white flex items-center justify-center">
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
                         </span>
                       )}
@@ -757,9 +757,9 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Lirik & Pemutar Media di Semua Layar Kunci */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <Music2 className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <Music2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Lirik &amp; Pemutar Media di Semua Layar Kunci</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
@@ -779,7 +779,7 @@ export const AppearancePrivacyTab: React.FC<AppearancePrivacyTabProps> = ({
           </div>
 
           {/* Layar Kunci Penuh Android */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Lock className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">

@@ -1,5 +1,11 @@
 # Changelog
 
+## [16.5.0] — ReFourX Signature Blue Brand Overhaul, Anti-AI-Slop Modals & Immersive Deep-Blue Music Player
+
+- **ReFourX Signature Blue System**: Migrasi menyeluruh identitas warna dari hijau/lime ke Cobalt Electric Blue (`#2563EB`), Sky Cyan (`#38BDF8` / `#60A5FA`), dan Midnight Blue (`#080D18` / `#0F172A`) di seluruh 106 file UI/CSS + regenerasi 24 aset ikon, favicon, PWA, Splash, dan Android Adaptive Icon.
+- **Anti-AI-Slop Modals (`EntryGateScreen`, `WhatsNewV13Modal`)**: Menghapus kotak stiker logo FX/RX tempelan, beralih ke header tipografi editorial, permukaan kaca berlapis `rgba(12, 18, 30, 0.88)`, scroll-mask fade halus anti-terpotong, dan tombol aksi proporsional biru.
+- **Immersive Full-Bleed Deep-Blue Music Player & Karaoke Strip**: Full-bleed artwork dengan multi-stop dissolve, floating `♪ Best Part` pill, strip lirik karaoke 1-baris sinkron kata-per-kata dengan cross-fade vertikal 60fps, scrubber gradien biru + toggle sisa waktu (`-3:09`), tombol Play biru bercahaya, serta batas maks. 1 lagu per artis per rak Beranda (`capTracksPerArtist`).
+
 ## [16.0.0] — ReFourX v16: Liquid Swipe Onboarding, Dark-Glass Login & Sonic Vault OTP, Signature Kinetic Transitions, Full-Length Artist Audio & Studio v16 Preset Overhaul
 
 ### ReFourX Studio v16 — Preset Sinema & Galeri Visual

@@ -35,7 +35,7 @@ export const BlockTrackChoiceMenu: React.FC<BlockTrackChoiceMenuProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[36px] px-2.5 text-xs font-medium text-[#C4F135] hover:underline cursor-pointer whitespace-nowrap"
+            className="min-h-[36px] px-2.5 text-xs font-medium text-[#38BDF8] hover:underline cursor-pointer whitespace-nowrap"
           >
             Kembali
           </button>
@@ -60,9 +60,9 @@ export const BlockTrackChoiceMenu: React.FC<BlockTrackChoiceMenuProps> = ({
         <button
           type="button"
           onClick={() => onSelectMode('track_and_duplicates')}
-          className="w-full min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-[#C4F135]/12 hover:bg-[#C4F135]/20 border border-[#C4F135]/35 text-left flex items-center gap-3 transition-colors cursor-pointer"
+          className="w-full min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-[#2563EB]/12 hover:bg-[#3B82F6]/20 border border-[#38BDF8]/35 text-left flex items-center gap-3 transition-colors cursor-pointer"
         >
-          <ShieldBan className="w-4 h-4 text-[#C4F135] shrink-0" />
+          <ShieldBan className="w-4 h-4 text-[#38BDF8] shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-[#F4F7F4]">
               Blokir Lagu &amp; Semua Duplikat

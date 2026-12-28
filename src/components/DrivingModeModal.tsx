@@ -123,12 +123,12 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Mode Berkendara ReFourX"
-      className="fixed inset-0 z-[95] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col justify-between p-4 sm:p-10 select-none overflow-x-hidden"
+      className="fixed inset-0 z-[95] bg-[#080D18] text-[#F4F7F4] flex flex-col justify-between p-4 sm:p-10 select-none overflow-x-hidden"
     >
       <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-[#121713] border border-white/[0.08] min-w-0 shrink">
-          <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" />
-          <Car className="w-4 h-4 sm:w-5 sm:h-5 text-[#C4F135] shrink-0" />
+        <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-[#0F172A] border border-white/[0.08] min-w-0 shrink">
+          <span className="w-2 h-2 rounded-full bg-[#2563EB] shrink-0" />
+          <Car className="w-4 h-4 sm:w-5 sm:h-5 text-[#38BDF8] shrink-0" />
           <span className="font-mono text-[10.5px] sm:text-xs font-bold tracking-[0.12em] uppercase text-[#F4F7F4] truncate">
             BERKENDARA
           </span>
@@ -142,8 +142,8 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
               aria-label={handsFreeXEnabled ? 'Matikan siaga Halo Leo' : 'Aktifkan siaga Halo Leo'}
               className={`h-11 sm:h-16 px-3 sm:px-4 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
                 handsFreeXEnabled
-                  ? 'bg-[#C4F135]/15 text-[#C4F135] border-[#C4F135]/50'
-                  : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#8E9690]'
+                  ? 'bg-[#2563EB]/15 text-[#38BDF8] border-[#38BDF8]/50'
+                  : 'bg-[#0F172A] hover:bg-[#141E33] border-white/[0.08] text-[#8E9690]'
               }`}
             >
               <span className="font-display text-xs sm:text-base font-extrabold">Leo</span>
@@ -163,8 +163,8 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             }
             className={`h-11 sm:h-16 px-3 sm:px-5 rounded-full font-extrabold inline-flex items-center gap-2 cursor-pointer border transition-colors ${
               effectiveVoiceActive
-                ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.08] text-[#F4F7F4]'
+                ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                : 'bg-[#0F172A] hover:bg-[#141E33] border-white/[0.08] text-[#F4F7F4]'
             }`}
           >
             {effectiveVoiceActive ? <Mic className="w-5 h-5 sm:w-6 sm:h-6" /> : <MicOff className="w-5 h-5 sm:w-6 sm:h-6" />}
@@ -182,7 +182,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Keluar dari Mode Berkendara"
-            className="h-11 sm:h-16 px-3 sm:px-5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-11 sm:h-16 px-3 sm:px-5 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-[#F4F7F4] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <X className="w-5 h-5 sm:w-6 sm:h-6" />
             <span className="hidden sm:inline">Tutup</span>
@@ -191,12 +191,12 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
       </div>
 
       {effectiveVoiceFeedback && (
-        <div className="mx-auto px-4 py-1.5 rounded-full bg-[#121713] border border-[#C4F135]/35 text-xs font-mono text-[#C4F135] text-center max-w-xl truncate">
+        <div className="mx-auto px-4 py-1.5 rounded-full bg-[#0F172A] border border-[#38BDF8]/35 text-xs font-mono text-[#38BDF8] text-center max-w-xl truncate">
           {effectiveVoiceFeedback}
         </div>
       )}
 
-      <div className="my-auto rounded-3xl bg-[#121713] border border-white/[0.08] p-6 sm:p-10 text-center space-y-4 w-full">
+      <div className="my-auto rounded-3xl bg-[#0F172A] border border-white/[0.08] p-6 sm:p-10 text-center space-y-4 w-full">
         <h2 className="font-display text-3xl sm:text-5xl font-bold leading-tight line-clamp-2 text-[#F4F7F4]">
           {track?.title || 'Belum ada lagu diputar'}
         </h2>
@@ -205,9 +205,9 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
         </p>
 
         <div className="pt-4 space-y-2">
-          <div className="h-3 w-full rounded-full bg-[#0B0F0C] border border-white/[0.06] overflow-hidden">
+          <div className="h-3 w-full rounded-full bg-[#080D18] border border-white/[0.06] overflow-hidden">
             <div
-              className="h-full bg-[#C4F135] transition-all duration-300"
+              className="h-full bg-[#2563EB] transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -223,7 +223,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           type="button"
           onClick={onPrev}
           aria-label="Lagu sebelumnya"
-          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.10] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
+          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.10] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
         >
           <SkipBack className="w-10 h-10" />
         </button>
@@ -232,7 +232,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Jeda' : 'Putar'}
-          className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] flex items-center justify-center cursor-pointer transition-colors"
+          className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white flex items-center justify-center cursor-pointer transition-colors"
         >
           {isPlaying ? <Pause className="w-14 h-14 fill-current" /> : <Play className="w-14 h-14 fill-current ml-1" />}
         </button>
@@ -241,7 +241,7 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
           type="button"
           onClick={onNext}
           aria-label="Lagu berikutnya"
-          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.10] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
+          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.10] text-[#F4F7F4] flex items-center justify-center cursor-pointer transition-colors"
         >
           <SkipForward className="w-10 h-10" />
         </button>
@@ -253,8 +253,8 @@ export const DrivingModeModal: React.FC<DrivingModeModalProps> = ({
             aria-label={isLiked ? 'Hapus suka' : 'Sukai lagu'}
             className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
               isLiked
-                ? 'bg-[#C4F135]/15 border-[#C4F135] text-[#C4F135]'
-                : 'bg-[#121713] border-white/[0.10] text-[#8E9690] hover:text-[#F4F7F4]'
+                ? 'bg-[#2563EB]/15 border-[#38BDF8] text-[#38BDF8]'
+                : 'bg-[#0F172A] border-white/[0.10] text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <Heart className={`w-8 h-8 ${isLiked ? 'fill-current' : ''}`} />

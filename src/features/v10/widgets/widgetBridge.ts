@@ -110,7 +110,7 @@ export const INITIAL_WIDGET_SNAPSHOT: WidgetSnapshot = {
   activeLyricLine: 'Ucapkan "Halo Leo" untuk mulai memutar lagu',
   prevLyricLine: '',
   nextLyricLine: 'Lirik sinkron tampil otomatis saat lagu diputar',
-  accentHex: '#C4F135',
+  accentHex: '#38BDF8',
   auraRgb: '196, 241, 53',
   moodPresets: DEFAULT_WIDGET_MOODS,
   voiceListening: false,

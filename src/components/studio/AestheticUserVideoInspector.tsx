@@ -84,7 +84,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
       <div className="rounded-2xl bg-[#101411] border border-white/10 p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-white/85">Klip Video / Foto Galeri</span>
-          <label className="h-7 px-2.5 rounded-lg bg-[#C4F135] hover:bg-[#d2f958] text-[#090C0A] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer">
+          <label className="h-7 px-2.5 rounded-lg bg-[#2563EB] hover:bg-[#d2f958] text-[#090C0A] text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer">
             <Upload className="w-3 h-3" />
             <span>Impor Klip</span>
             <input
@@ -116,7 +116,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {clip.kind === 'video' ? (
-                    <Film className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                    <Film className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                   ) : (
                     <ImageIcon className="w-3.5 h-3.5 text-white/70 shrink-0" />
                   )}
@@ -149,7 +149,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
               }}
               className={`h-7 rounded-lg text-[10px] font-bold cursor-pointer ${
                 config.aspect === opt.id
-                  ? 'bg-[#C4F135] text-[#090C0A]'
+                  ? 'bg-[#2563EB] text-[#090C0A]'
                   : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
               }`}
             >
@@ -160,7 +160,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
 
         <label className="flex items-center justify-between gap-2 pt-1 text-[11px] text-white/75 cursor-pointer">
           <span className="inline-flex items-center gap-1.5">
-            <VolumeX className="w-3.5 h-3.5 text-[#C4F135]" />
+            <VolumeX className="w-3.5 h-3.5 text-[#38BDF8]" />
             Bisukan audio asli video otomatis
           </span>
           <input
@@ -172,7 +172,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                 grade: { ...prev.grade, muteOriginalAudio: e.target.checked },
               }))
             }
-            className="accent-[#C4F135]"
+            className="accent-[#38BDF8]"
           />
         </label>
       </div>
@@ -204,7 +204,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                 }}
                 className={`rounded-xl px-2.5 py-2 border text-left transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#C4F135]/70 bg-[#C4F135]/12 text-white'
+                    ? 'border-[#38BDF8]/70 bg-[#2563EB]/12 text-white'
                     : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/22'
                 }`}
               >
@@ -234,7 +234,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   grade: { ...prev.grade, intensity: Number(e.target.value) / 100 },
                 }))
               }
-              className="w-full accent-[#C4F135]"
+              className="w-full accent-[#38BDF8]"
             />
           </label>
           <label className="space-y-0.5 block">
@@ -255,7 +255,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   grade: { ...prev.grade, filmGrain: Number(e.target.value) / 100 },
                 }))
               }
-              className="w-full accent-[#C4F135]"
+              className="w-full accent-[#38BDF8]"
             />
           </label>
           <label className="space-y-0.5 block">
@@ -278,7 +278,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   grade: { ...prev.grade, exposure: Number(e.target.value) / 100 },
                 }))
               }
-              className="w-full accent-[#C4F135]"
+              className="w-full accent-[#38BDF8]"
             />
           </label>
           <label className="space-y-0.5 block">
@@ -299,7 +299,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   grade: { ...prev.grade, vignette: Number(e.target.value) / 100 },
                 }))
               }
-              className="w-full accent-[#C4F135]"
+              className="w-full accent-[#38BDF8]"
             />
           </label>
         </div>
@@ -324,7 +324,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                 }}
                 className={`w-full px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
                   active
-                    ? 'border-[#C4F135]/70 bg-[#C4F135]/12 text-white'
+                    ? 'border-[#38BDF8]/70 bg-[#2563EB]/12 text-white'
                     : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/22'
                 }`}
               >
@@ -339,7 +339,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[10px] text-white/55">
             <span className="inline-flex items-center gap-1">
-              <Crosshair className="w-3 h-3 text-[#C4F135]" />
+              <Crosshair className="w-3 h-3 text-[#38BDF8]" />
               Geser posisi lirik (auto snap tengah)
             </span>
             <button
@@ -350,7 +350,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   overlay: { ...prev.overlay, posX: 0.5, posY: 0.72 },
                 }))
               }
-              className="text-[#C4F135] hover:underline cursor-pointer"
+              className="text-[#38BDF8] hover:underline cursor-pointer"
             >
               Reset Tengah
             </button>
@@ -371,7 +371,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
             <div className="absolute inset-y-0 left-1/2 w-px bg-white/15 pointer-events-none" />
             <div className="absolute inset-x-0 top-1/2 h-px bg-white/15 pointer-events-none" />
             <div
-              className="absolute w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-full bg-[#C4F135] ring-4 ring-[#C4F135]/25 pointer-events-none"
+              className="absolute w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-full bg-[#2563EB] ring-4 ring-[#38BDF8]/25 pointer-events-none"
               style={{
                 left: `${config.overlay.posX * 100}%`,
                 top: `${config.overlay.posY * 100}%`,
@@ -392,7 +392,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   overlay: { ...prev.overlay, showMiniTrackCard: e.target.checked },
                 }))
               }
-              className="accent-[#C4F135]"
+              className="accent-[#38BDF8]"
             />
             <span>Kartu Mini Lagu</span>
           </label>
@@ -406,7 +406,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                   overlay: { ...prev.overlay, showReFourXWatermark: e.target.checked },
                 }))
               }
-              className="accent-[#C4F135]"
+              className="accent-[#38BDF8]"
             />
             <span>Watermark Tipis</span>
           </label>
@@ -417,7 +417,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
       <div className="rounded-2xl bg-[#101411] border border-white/10 p-3 space-y-2.5">
         <div className="space-y-1.5">
           <span className="text-[11px] font-bold text-white/85 inline-flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-[#C4F135]" />
+            <Shield className="w-3.5 h-3.5 text-[#38BDF8]" />
             Panduan Safe Zone Sosial
           </span>
           <div className="grid grid-cols-4 gap-1">
@@ -433,7 +433,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                 }
                 className={`h-7 rounded-lg text-[10px] font-bold cursor-pointer ${
                   config.overlay.safeZonePlatform === opt.id
-                    ? 'bg-[#C4F135] text-[#090C0A]'
+                    ? 'bg-[#2563EB] text-[#090C0A]'
                     : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
                 }`}
               >
@@ -458,7 +458,7 @@ export const AestheticUserVideoInspector: React.FC<AestheticUserVideoInspectorPr
                 }}
                 className={`h-7 rounded-lg text-[10.5px] font-bold cursor-pointer ${
                   beatIntensityLevel === opt.id
-                    ? 'bg-[#C4F135] text-[#090C0A]'
+                    ? 'bg-[#2563EB] text-[#090C0A]'
                     : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
                 }`}
               >

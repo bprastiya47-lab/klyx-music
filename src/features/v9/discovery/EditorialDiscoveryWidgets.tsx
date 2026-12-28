@@ -84,22 +84,22 @@ export const MoodWeatherGreetingStrip: React.FC<{
   return (
     <section
       aria-label="Sapaan Mood dan Cuaca"
-      className="rounded-2xl border border-white/[0.08] bg-[#111512]/80 backdrop-blur-md px-3.5 py-2.5 flex flex-col gap-2"
+      className="rounded-2xl border border-white/[0.08] bg-[#0F172A]/80 backdrop-blur-md px-3.5 py-2.5 flex flex-col gap-2"
     >
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#C4F135]/12 border border-[#C4F135]/25 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-[#2563EB]/12 border border-[#38BDF8]/25 flex items-center justify-center shrink-0">
             {activePreset.id === 'hujan-sore' ? (
-              <CloudRain className="w-4 h-4 text-[#C4F135]" />
+              <CloudRain className="w-4 h-4 text-[#38BDF8]" />
             ) : (
-              <Sun className="w-4 h-4 text-[#C4F135]" />
+              <Sun className="w-4 h-4 text-[#38BDF8]" />
             )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#A1A8A3]">
               <span className="truncate">{activePreset.weatherLabel}</span>
               <span aria-hidden="true">·</span>
-              <span className="text-[#C4F135] shrink-0">Kurasi 1-Ketuk</span>
+              <span className="text-[#38BDF8] shrink-0">Kurasi 1-Ketuk</span>
             </div>
             <p className="text-[13px] font-semibold text-[#F4F7F4] truncate leading-tight">
               {activePreset.title}
@@ -113,7 +113,7 @@ export const MoodWeatherGreetingStrip: React.FC<{
           onClick={() => void handleToggleWifiCache()}
           className={`h-8 px-3 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             wifiOptIn
-              ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
+              ? 'bg-[#2563EB] text-white border-[#38BDF8]'
               : 'bg-white/[0.04] text-[#F4F7F4] border-white/[0.12] hover:border-white/[0.25]'
           }`}
         >
@@ -139,7 +139,7 @@ export const MoodWeatherGreetingStrip: React.FC<{
               onClick={() => handleSelectMood(preset)}
               className={`h-7 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                 selected
-                  ? 'bg-[#1E2620] text-[#C4F135] border-[#C4F135]/50'
+                  ? 'bg-[#1E2620] text-[#38BDF8] border-[#38BDF8]/50'
                   : 'bg-transparent text-[#A1A8A3] border-white/[0.07] hover:text-[#F4F7F4] hover:border-white/[0.18]'
               }`}
             >
@@ -170,19 +170,19 @@ export const AcousticSeedRadioPanel: React.FC<{
   return (
     <section
       aria-label="Infinite Acoustic Seed Radio"
-      className="border border-white/[0.09] bg-[#151B16] rounded-xl p-5 space-y-4"
+      className="border border-white/[0.09] bg-[#141E33] rounded-xl p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 text-xs text-[#A1A8A3]">
-            <Radio className="w-3.5 h-3.5 text-[#C4F135]" />
+            <Radio className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Infinite Acoustic Seed Radio</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-[#F4F7F4]">
               {radio.seedSignature.bpm} BPM
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-[#C4F135]">
+            <span className="font-mono tabular-nums text-[#38BDF8]">
               {radio.seedSignature.camelotCode} ({radio.seedSignature.musicalKey})
             </span>
           </div>
@@ -194,7 +194,7 @@ export const AcousticSeedRadioPanel: React.FC<{
           type="button"
           disabled={radio.tracks.length === 0}
           onClick={() => onPlayRadio([seedTrack, ...radio.tracks])}
-          className="min-h-[44px] px-4 py-2 rounded-lg bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-40 text-[#0B0F0C] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>Putar Radio Harmonis ({radio.tracks.length})</span>
@@ -220,7 +220,7 @@ export const AcousticSeedRadioPanel: React.FC<{
                   {m.track.artist} · {m.reasonLabel}
                 </p>
               </div>
-              <span className="font-mono tabular-nums text-xs text-[#C4F135] shrink-0">
+              <span className="font-mono tabular-nums text-xs text-[#38BDF8] shrink-0">
                 {m.compatibilityScore}%
               </span>
             </button>
@@ -274,13 +274,13 @@ export const SongMemoryPinInlineBar: React.FC<{
   };
 
   return (
-    <div className="border border-white/[0.08] bg-[#111512]/80 backdrop-blur-md rounded-2xl px-3 py-2 flex flex-col gap-2">
+    <div className="border border-white/[0.08] bg-[#0F172A]/80 backdrop-blur-md rounded-2xl px-3 py-2 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="relative w-8 h-8 rounded-lg overflow-hidden bg-[#090909] border border-white/[0.1] shrink-0">
             <TrackArtwork track={track} extraDataSaver={false} size="sm" className="w-full h-full object-cover" />
-            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#0B0F0C] flex items-center justify-center">
-              <Bookmark className="w-2.5 h-2.5 text-[#C4F135]" />
+            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#080D18] flex items-center justify-center">
+              <Bookmark className="w-2.5 h-2.5 text-[#38BDF8]" />
             </span>
           </div>
           <div className="min-w-0">
@@ -300,7 +300,7 @@ export const SongMemoryPinInlineBar: React.FC<{
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="h-8 px-2.5 rounded-lg border border-white/[0.12] bg-white/[0.04] text-[11px] font-semibold text-[#F4F7F4] hover:border-[#C4F135]/60 cursor-pointer whitespace-nowrap"
+            className="h-8 px-2.5 rounded-lg border border-white/[0.12] bg-white/[0.04] text-[11px] font-semibold text-[#F4F7F4] hover:border-[#38BDF8]/60 cursor-pointer whitespace-nowrap"
           >
             {editing ? 'Batal' : savedPin ? 'Ubah' : 'Sematkan'}
           </button>
@@ -325,12 +325,12 @@ export const SongMemoryPinInlineBar: React.FC<{
             onChange={(e) => setNote(e.target.value)}
             maxLength={240}
             placeholder="Tulis kenangan pribadi untuk lagu ini..."
-            className="flex-1 h-9 px-3 rounded-lg bg-[#0B0F0C] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#717A74] focus:outline-none focus:border-[#C4F135]"
+            className="flex-1 h-9 px-3 rounded-lg bg-[#080D18] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#717A74] focus:outline-none focus:border-[#38BDF8]"
           />
           <button
             type="submit"
             disabled={!note.trim()}
-            className="h-9 px-3.5 rounded-lg bg-[#C4F135] disabled:opacity-40 text-[#0B0F0C] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="h-9 px-3.5 rounded-lg bg-[#2563EB] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             Simpan Pin
           </button>

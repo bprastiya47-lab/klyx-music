@@ -67,9 +67,9 @@ const SLIDE_DURATION_MS = 7800;
 /**
  * ReFourX Wrapped 2026 — Kinetic Motion Graphics & Full-Bleed 9:16 Story Experience
  * 5 distinct high-contrast kinetic poster slides:
- *   1. Electric Lime (#C4F135) — Monogram Explosion & Title Intro
+ *   1. Electric Lime (#38BDF8) — Monogram Explosion & Title Intro
  *   2. Warm Off-White (#F3F2EC) — Kinetic Numbers & Listening Milestone
- *   3. Pitch Obsidian (#0B0F0C) — Portrait Motion & Top Artist/Tracks Vinyl
+ *   3. Pitch Obsidian (#080D18) — Portrait Motion & Top Artist/Tracks Vinyl
  *   4. Signal Tangerine (#FF4F17) — Mood Radar & Genre DNA Liquid Orb
  *   5. Deep Forest (#0F2418) — Sonic Persona Ticket & Shareable 9:16 Poster Card
  */
@@ -361,7 +361,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     WRAPPED_VISUAL_MODELS.find((m) => m.id === activeModelId) ?? WRAPPED_VISUAL_MODELS[0];
 
   const chromeBtnClass = isLightStorySlide
-    ? 'bg-[#0B0F0C]/10 hover:bg-[#0B0F0C]/20 border-[#0B0F0C]/20 text-[#0B0F0C]'
+    ? 'bg-[#080D18]/10 hover:bg-[#080D18]/20 border-[#080D18]/20 text-[#080D18]'
     : 'bg-black/45 hover:bg-black/65 border-white/15 text-[#F3F2EC]';
 
   return (
@@ -369,13 +369,13 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ReFourX Wrapped 2026 Editorial Story"
-      className="fixed inset-0 z-[95] bg-[#060807]/92 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 select-none"
+      className="fixed inset-0 z-[95] bg-[#050912]/92 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 select-none"
     >
       {/* Full-Bleed 9:16 Editorial Story Frame */}
       <div
         className="relative w-full max-w-[430px] h-[92vh] max-h-[840px] rounded-[24px] overflow-hidden border border-white/[0.12] shadow-[0_28px_96px_rgba(0,0,0,0.88)] flex flex-col transition-colors duration-300"
         style={{
-          backgroundColor: viewMode === 'story' ? activeSlidePalette.bg : '#0B0F0C',
+          backgroundColor: viewMode === 'story' ? activeSlidePalette.bg : '#080D18',
         }}
       >
         {/* Top Controls + Mode Switcher */}
@@ -399,12 +399,12 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     setProgress(0);
                   }}
                   className={`h-[3px] overflow-hidden cursor-pointer ${
-                    isLightStorySlide ? 'bg-[#0B0F0C]/20' : 'bg-white/25'
+                    isLightStorySlide ? 'bg-[#080D18]/20' : 'bg-white/25'
                   }`}
                 >
                   <div
                     className={`h-full transition-[width] duration-75 ${
-                      isLightStorySlide ? 'bg-[#0B0F0C]' : 'bg-[#C4F135]'
+                      isLightStorySlide ? 'bg-[#080D18]' : 'bg-[#2563EB]'
                     }`}
                     style={{
                       width:
@@ -422,8 +422,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               aria-label="Mode Statistik dan Wrapped"
               className={`inline-flex items-center p-0.5 rounded-lg border ${
                 isLightStorySlide
-                  ? 'bg-[#0B0F0C]/10 border-[#0B0F0C]/15'
-                  : 'bg-[#0B0F0C]/75 border-white/[0.14]'
+                  ? 'bg-[#080D18]/10 border-[#080D18]/15'
+                  : 'bg-[#080D18]/75 border-white/[0.14]'
               }`}
             >
               <button
@@ -437,10 +437,10 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'story'
                     ? isLightStorySlide
-                      ? 'bg-[#0B0F0C] text-[#F3F2EC]'
-                      : 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#080D18] text-[#F3F2EC]'
+                      : 'bg-[#2563EB] text-white'
                     : isLightStorySlide
-                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      ? 'text-[#080D18]/70 hover:text-[#080D18]'
                       : 'text-white/70 hover:text-white'
                 }`}
               >
@@ -456,9 +456,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 }}
                 className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'insights'
-                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    ? 'bg-[#2563EB] text-white'
                     : isLightStorySlide
-                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      ? 'text-[#080D18]/70 hover:text-[#080D18]'
                       : 'text-white/70 hover:text-white'
                 }`}
               >
@@ -474,9 +474,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 }}
                 className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   viewMode === 'weekly'
-                    ? 'bg-[#C4F135] text-[#0B0F0C]'
+                    ? 'bg-[#2563EB] text-white'
                     : isLightStorySlide
-                      ? 'text-[#0B0F0C]/70 hover:text-[#0B0F0C]'
+                      ? 'text-[#080D18]/70 hover:text-[#080D18]'
                       : 'text-white/70 hover:text-white'
                 }`}
               >
@@ -532,7 +532,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           <div className="relative z-10 flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4 space-y-5">
               <div className="pt-1 space-y-1">
-                <p className="rfx-numeric-mono text-[10.5px] uppercase tracking-[0.16em] text-[#C4F135]">
+                <p className="rfx-numeric-mono text-[10.5px] uppercase tracking-[0.16em] text-[#38BDF8]">
                   Weekly Snapshot · {weeklySnapshot.weekRangeLabel}
                 </p>
                 <h3 className="font-display text-2xl font-bold text-white leading-tight">
@@ -553,7 +553,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       <div
                         className={`w-full rounded-md transition-all ${
                           bar.isPeak
-                            ? 'bg-[#C4F135]'
+                            ? 'bg-[#2563EB]'
                             : bar.plays > 0
                               ? 'bg-white/45'
                               : 'bg-white/10'
@@ -563,7 +563,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       />
                       <span
                         className={`rfx-numeric-mono text-[10px] ${
-                          bar.isPeak ? 'text-[#C4F135] font-bold' : 'text-white/55'
+                          bar.isPeak ? 'text-[#38BDF8] font-bold' : 'text-white/55'
                         }`}
                       >
                         {bar.dayLabel}
@@ -574,8 +574,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </div>
 
               {/* Top Weekly Anthem */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-1">
-                <p className="font-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#C4F135]">Anthem Pekan Ini</p>
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-1">
+                <p className="font-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#38BDF8]">Anthem Pekan Ini</p>
                 <p className="font-display text-lg font-bold text-[#F4F7F4] truncate">
                   {weeklySnapshot.topTrack?.title || 'Belum ada lagu pekan ini'}
                 </p>
@@ -598,14 +598,14 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       key={badge.id}
                       className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3 ${
                         badge.unlocked
-                          ? 'bg-[#C4F135]/[0.08] border-[#C4F135]/30'
+                          ? 'bg-[#2563EB]/[0.08] border-[#38BDF8]/30'
                           : 'bg-white/[0.03] border-white/[0.07]'
                       }`}
                     >
                       <div className="min-w-0">
                         <p
                           className={`text-xs font-semibold truncate ${
-                            badge.unlocked ? 'text-[#C4F135]' : 'text-white/80'
+                            badge.unlocked ? 'text-[#38BDF8]' : 'text-white/80'
                           }`}
                         >
                           {badge.title}
@@ -622,7 +622,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             </div>
 
             {/* Export 9:16 Editorial Weekly Magazine Card */}
-            <div className="px-5 py-3.5 border-t border-white/10 bg-[#0B0F0C]/90 shrink-0 space-y-2">
+            <div className="px-5 py-3.5 border-t border-white/10 bg-[#080D18]/90 shrink-0 space-y-2">
               <button
                 type="button"
                 onClick={async () => {
@@ -635,13 +635,13 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   const ok = await downloadInsightsCardPng(canvas, `${listenerName}-pekan-ini`);
                   setExportMsg(ok ? 'Kartu Weekly Snapshot 9:16 tersimpan!' : 'Gagal menyimpan kartu.');
                 }}
-                className="w-full min-h-[44px] rounded-xl bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Unduh Kartu Pekan Ini (9:16 PNG)</span>
               </button>
               {exportMsg && (
-                <p className="text-center text-[11px] text-[#C4F135]">{exportMsg}</p>
+                <p className="text-center text-[11px] text-[#38BDF8]">{exportMsg}</p>
               )}
             </div>
           </div>
@@ -683,7 +683,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
               {/* Hero: Total Menit Dengar */}
               <section className="space-y-1.5">
-                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C4F135]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#38BDF8]">
                   Total Menit Dengar
                 </p>
                 <div className="flex items-baseline gap-2">
@@ -698,9 +698,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </section>
 
               {/* Top 5 Lagu */}
-              <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
+              <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#38BDF8]">
                     Top 5 Lagu
                   </h3>
                   <span className="text-[11px] text-white/45 font-mono">
@@ -732,13 +732,13 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                           >
                             <span
                               className={`w-5 font-mono text-xs font-bold takt-tabular shrink-0 ${
-                                idx === 0 ? 'text-[#C4F135]' : 'text-white/45'
+                                idx === 0 ? 'text-[#38BDF8]' : 'text-white/45'
                               }`}
                             >
                               {String(idx + 1).padStart(2, '0')}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="text-[13px] font-semibold text-white truncate group-hover:text-[#C4F135] transition-colors">
+                              <p className="text-[13px] font-semibold text-white truncate group-hover:text-[#38BDF8] transition-colors">
                                 {item.title}
                               </p>
                               <p className="text-[11px] text-white/55 truncate">{item.artist}</p>
@@ -755,9 +755,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </section>
 
               {/* Top 5 Artis */}
-              <section className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-2.5">
+              <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4F135]">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#38BDF8]">
                     Top 5 Artis
                   </h3>
                   <span className="text-[11px] text-white/45 font-mono">
@@ -777,7 +777,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
                                 className={`w-5 font-mono text-xs font-bold takt-tabular shrink-0 ${
-                                  idx === 0 ? 'text-[#C4F135]' : 'text-white/45'
+                                  idx === 0 ? 'text-[#38BDF8]' : 'text-white/45'
                                 }`}
                               >
                                 {String(idx + 1).padStart(2, '0')}
@@ -793,7 +793,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                           <div className="h-1 rounded-full bg-white/[0.07] overflow-hidden ml-7">
                             <div
                               className={`h-full rounded-full ${
-                                idx === 0 ? 'bg-[#C4F135]' : 'bg-white/40'
+                                idx === 0 ? 'bg-[#2563EB]' : 'bg-white/40'
                               }`}
                               style={{ width: `${widthPct}%` }}
                             />
@@ -809,8 +809,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               <section className="rounded-2xl bg-[#0D120F]/90 border border-white/[0.09] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#C4F135]" />
-                    <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C4F135]">
+                    <Clock className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#38BDF8]">
                       Jam Dengar Paling Aktif
                     </h3>
                   </div>
@@ -835,7 +835,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                         <div
                           className={`w-full rounded-t-[3px] transition-[height] duration-300 ${
                             bar.isPeak
-                              ? 'bg-[#C4F135]'
+                              ? 'bg-[#2563EB]'
                               : bar.count > 0
                                 ? 'bg-white/45'
                                 : 'bg-white/10'
@@ -858,7 +858,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             </div>
 
             {/* Footer Action: Simpan Kartu Statistik (PNG) 9:16 Story */}
-            <div className="px-5 pt-3 pb-4 border-t border-white/[0.08] bg-[#0B0F0C]/95 space-y-2 shrink-0">
+            <div className="px-5 pt-3 pb-4 border-t border-white/[0.08] bg-[#080D18]/95 space-y-2 shrink-0">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -867,7 +867,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     triggerHaptic(8);
                     void handleSaveInsightsPng();
                   }}
-                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#d2f85b] disabled:opacity-50 text-[#0B0F0C] text-[13px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2563EB] hover:bg-[#d2f85b] disabled:opacity-50 text-white text-[13px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>Simpan Kartu Statistik (PNG)</span>
@@ -882,12 +882,12 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   aria-label="Bagikan Kartu Statistik 9:16 ke Story atau WhatsApp"
                   className="min-h-[44px] px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-50 border border-white/12 text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
-                  <Share2 className="w-4 h-4 text-[#C4F135]" />
+                  <Share2 className="w-4 h-4 text-[#38BDF8]" />
                   <span>Story</span>
                 </button>
               </div>
               {exportMsg && (
-                <p className="text-center text-[11px] font-semibold text-[#C4F135]">
+                <p className="text-center text-[11px] font-semibold text-[#38BDF8]">
                   {exportMsg}
                 </p>
               )}
@@ -947,7 +947,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 goPrev();
               }}
               aria-label="Slide sebelumnya"
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-[#0B0F0C]/55 hover:bg-[#0B0F0C]/80 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-[#080D18]/55 hover:bg-[#080D18]/80 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -960,7 +960,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 goNext();
               }}
               aria-label="Slide berikutnya"
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-[#0B0F0C]/55 hover:bg-[#0B0F0C]/80 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-8 h-8 rounded-full bg-[#080D18]/55 hover:bg-[#080D18]/80 border border-white/15 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

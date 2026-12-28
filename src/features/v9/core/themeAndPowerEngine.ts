@@ -148,7 +148,7 @@ export function computeDynamicAlbumThemeTokens(
   }
 
   // Obsidian Dark Editorial: quiet tonal layering softly infused (6%..12%) with muted album hue
-  const bgBase = mixHex('#0B0F0C', mutedHue, 0.93);
+  const bgBase = mixHex('#080D18', mutedHue, 0.93);
   const bgElevated = mixHex('#131815', mutedHue, 0.90);
   const surfaceCard = mixHex('#181E1A', mutedHue, 0.88);
 
@@ -164,9 +164,9 @@ export function computeDynamicAlbumThemeTokens(
   });
   const textOnBg = ensureAccessibleColor('#F4F7F4', bgBase, '#FFFFFF', 7.0);
   const textOnAccent =
-    contrastRatio('#0B0F0C', accentPrimary) >= 4.5
-      ? '#0B0F0C'
-      : ensureAccessibleColor('#FFFFFF', accentPrimary, '#0B0F0C', 4.5);
+    contrastRatio('#080D18', accentPrimary) >= 4.5
+      ? '#080D18'
+      : ensureAccessibleColor('#FFFFFF', accentPrimary, '#080D18', 4.5);
 
   const accRgb = parseHexRgb(accentPrimary) ?? [196, 241, 53];
 

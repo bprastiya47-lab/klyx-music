@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
   <g transform="translate(6, 6) scale(0.216667)">
-    <rect width="240" height="240" rx="56" fill="#0B0F0C" />
+    <rect width="240" height="240" rx="56" fill="#080D18" />
     <rect x="3" y="3" width="234" height="234" rx="53" stroke="#1E2721" stroke-width="2.5" />
   <defs>
     <linearGradient id="rfxl-hi" x1="28" y1="30" x2="96" y2="206" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F4F7F4" />
+      <stop offset="0%" stop-color="#F4F7FA" />
       <stop offset="56%" stop-color="#C8D0CA" />
       <stop offset="100%" stop-color="#8E9992" />
     </linearGradient>
     <linearGradient id="rfxl-cap" x1="28" y1="30" x2="140" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F4F7F4" />
+      <stop offset="0%" stop-color="#F4F7FA" />
       <stop offset="55%" stop-color="#D6DDD8" />
       <stop offset="100%" stop-color="#B8C2BC" />
     </linearGradient>
@@ -24,7 +24,7 @@
       <stop offset="100%" stop-color="#2A322D" />
     </linearGradient>
     <linearGradient id="rfxl-kt" x1="104" y1="30" x2="170" y2="124" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F4F7F4" />
+      <stop offset="0%" stop-color="#F4F7FA" />
       <stop offset="58%" stop-color="#C8D0CA" />
       <stop offset="100%" stop-color="#6D7771" />
     </linearGradient>
@@ -37,23 +37,23 @@
     <polygon points="58,30 118,30 104,58 58,58" fill="url(#rfxl-cap)" />
     <polygon points="104,58 122,82 96,124 70,124" fill="url(#rfxl-mid)" />
     <polygon points="70,124 96,124 128,174 116,206" fill="url(#rfxl-shd)" />
-    <path d="M 28 60 L 58 30 L 118 30 M 28 60 L 28 206" stroke="#F4F7F4" stroke-width="1.2" opacity="0.65" />
+    <path d="M 28 60 L 58 30 L 118 30 M 28 60 L 28 206" stroke="#F4F7FA" stroke-width="1.2" opacity="0.65" />
   </g>
   <!-- Right Wing: Interlocking 45° Titanium X Chevron -->
   <g data-ribbon-part="right-wing">
     <polygon points="184,30 212,30 170,120 142,120" fill="url(#rfxl-hi)" />
     <polygon points="142,120 170,120 212,206 184,206" fill="url(#rfxl-mid)" />
     <polygon points="142,120 166,120 140,206 116,206" fill="url(#rfxl-shd)" />
-    <path d="M 184 30 L 212 30 L 170 120" stroke="#F4F7F4" stroke-width="1.2" opacity="0.55" />
+    <path d="M 184 30 L 212 30 L 170 120" stroke="#F4F7FA" stroke-width="1.2" opacity="0.55" />
   </g>
   <!-- Center Knot + Electric Lime Core Cavity -->
   <g data-ribbon-part="center-knot">
     <polygon points="118,30 170,120 146,120 104,58" fill="url(#rfxl-kt)" />
-    <path d="M 146 120 L 170 120 M 104 58 L 118 30" stroke="#0B0F0C" stroke-width="2.2" />
+    <path d="M 146 120 L 170 120 M 104 58 L 118 30" stroke="#080D18" stroke-width="2.2" />
     <g data-ribbon-part="core-diamond">
-      <polygon points="116,86 142,122 116,158 90,122" fill="#0B0F0C" stroke="#C4F135" stroke-width="4.6" stroke-linejoin="miter" />
+      <polygon points="116,86 142,122 116,158 90,122" fill="#080D18" stroke="#2563EB" stroke-width="4.6" stroke-linejoin="miter" />
     </g>
   </g>
   </g>
-  <text x="72" y="44" fill="#F4F7F4" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.03em">ReFourX</text>
+  <text x="72" y="44" fill="#F4F7FA" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.03em">ReFourX</text>
 </svg>

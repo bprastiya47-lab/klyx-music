@@ -4266,7 +4266,7 @@ export default function App() {
                 category: 'casual_chat',
                 language: subIntent.language,
                 moodLabel: `Info Artis · ${info.artistName}`,
-                accentHex: '#C4F135',
+                accentHex: '#38BDF8',
                 replyText: info.replyText,
                 ttsText: info.replyText,
                 therapyQueries: [info.artistName],
@@ -5174,7 +5174,7 @@ export default function App() {
     ? cleanMediaDisplayArtist(player.currentTrack.artist)
     : 'Ketuk Putar atau panggil Leo';
   const currentTrackLiked = Boolean(currentTrackId && likedIds.has(currentTrackId));
-  const widgetAccentHex = activeFestival?.accentHex || '#C4F135';
+  const widgetAccentHex = activeFestival?.accentHex || '#38BDF8';
   const widgetAuraRgb = player.ambientColor || '196, 241, 53';
   const widgetVoiceListening = voiceStatus === 'listening';
   const widgetThumbReady =
@@ -5553,7 +5553,7 @@ export default function App() {
       )}
 
       {entryView === 'splash_skeleton' ? (
-        <div className="min-h-screen bg-[#0B0F0C] text-[#F4F7F4] flex flex-col items-center justify-center">
+        <div className="min-h-screen bg-[#080D18] text-[#F4F7F4] flex flex-col items-center justify-center">
           {!showSplash && (
             <XKilatLoader variant="fullscreen" label="Memulihkan sesi ReFourX..." />
           )}
@@ -5569,7 +5569,7 @@ export default function App() {
           style={{
             willChange: horizonSplitActive ? 'transform' : 'auto',
           }}
-          className={`relative min-h-[100dvh] w-full max-w-[100vw] bg-[var(--klyx-bg-base,#0B0F0C)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-clip ${
+          className={`relative min-h-[100dvh] w-full max-w-[100vw] bg-[var(--klyx-bg-base,#080D18)] text-[var(--takt-text,#F4F7F4)] flex flex-col overflow-x-clip ${
             horizonSplitActive ? 'rfx-horizon-workspace-land' : ''
           } ${
             entryView === 'front_door'
@@ -6414,7 +6414,7 @@ export default function App() {
               undoToast.onUndo();
               setUndoToast(null);
             }}
-            className="h-7 px-3 rounded-full bg-[var(--klyx-accent-primary,#C4F135)] text-[var(--takt-accent-fg,#0B0F0C)] text-[11px] font-extrabold shrink-0 cursor-pointer"
+            className="h-7 px-3 rounded-full bg-[var(--klyx-accent-primary,#38BDF8)] text-[var(--takt-accent-fg,#080D18)] text-[11px] font-extrabold shrink-0 cursor-pointer"
           >
             Urungkan
           </button>
@@ -6454,9 +6454,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-[88] max-w-[92vw] rounded-2xl bg-[#121713]/95 backdrop-blur-xl border border-[#C4F135]/40 px-3.5 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 text-xs text-white"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-[88] max-w-[92vw] rounded-2xl bg-[#0F172A]/95 backdrop-blur-xl border border-[#38BDF8]/40 px-3.5 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 text-xs text-white"
         >
-          <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" aria-hidden="true" />
+          <span className="w-2 h-2 rounded-full bg-[#2563EB] shrink-0" aria-hidden="true" />
           <span className="truncate font-medium">
             Mode Demo Showcase · Katalog Studio Bebas Royalti
           </span>
@@ -6469,7 +6469,7 @@ export default function App() {
                 showToast(`Memutar katalog demo (${catalog.length} trek bebas royalti).`);
               }
             }}
-            className="min-h-[32px] px-2.5 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-[11px] font-extrabold shrink-0 cursor-pointer"
+            className="min-h-[32px] px-2.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
           >
             Putar Demo
           </button>
@@ -6492,7 +6492,7 @@ export default function App() {
           aria-labelledby="klyx-guest-backup-title"
           className="fixed inset-0 z-[92] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-sm rounded-3xl bg-[#151B16] border border-[#C4F135]/30 p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#141E33] border border-[#38BDF8]/30 p-5 space-y-4">
             <h3 id="klyx-guest-backup-title" className="font-display text-base font-bold text-white">
               Cadangkan data lokal ke akun?
             </h3>
@@ -6509,7 +6509,7 @@ export default function App() {
                   setGuestBackupDialogOpen(false);
                   showToast('Data lokal tetap tersimpan di perangkat ini.');
                 }}
-                className="flex-1 min-h-[44px] rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-full bg-[#2563EB] text-white text-xs font-bold cursor-pointer"
               >
                 Nanti saja
               </button>

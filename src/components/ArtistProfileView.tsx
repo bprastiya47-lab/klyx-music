@@ -101,7 +101,7 @@ const ResilientArtwork: React.FC<{
       <div
         className={`${className} ${
           circular ? 'rounded-full' : ''
-        } bg-gradient-to-br from-[#1C241E] to-[#0F1410] flex items-center justify-center text-white/35 select-none`}
+        } bg-gradient-to-br from-[#1C241E] to-[#0C1322] flex items-center justify-center text-white/35 select-none`}
         aria-hidden="true"
       >
         {fallbackLabel ? (
@@ -393,17 +393,17 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               triggerHaptic(5);
               setSelectedAlbumSummary(null);
             }}
-            className="h-10 px-4 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-[#C4F135]" />
+            <ArrowLeft className="w-4 h-4 text-[#38BDF8]" />
             <span>Kembali ke Profil Artis</span>
           </button>
         </div>
 
         {/* Album Editorial Header */}
-        <section className="rounded-3xl bg-[#121713] border border-white/[0.08] p-5 sm:p-8">
+        <section className="rounded-3xl bg-[#0F172A] border border-white/[0.08] p-5 sm:p-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6">
-            <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden bg-[#0B0F0C] border border-white/[0.08] shadow-2xl shrink-0">
+            <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden bg-[#080D18] border border-white/[0.08] shadow-2xl shrink-0">
               <ResilientArtwork
                 src={activeAlbumArt}
                 alt={activeAlbumTitle}
@@ -412,7 +412,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">
-              <p className="text-xs font-semibold text-[#C4F135]">
+              <p className="text-xs font-semibold text-[#38BDF8]">
                 {formatRecordTypeLabel(activeRecordType)}
               </p>
               <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#F4F7F4] leading-tight [text-wrap:balance]">
@@ -425,7 +425,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                     triggerHaptic(5);
                     setSelectedAlbumSummary(null);
                   }}
-                  className="font-semibold text-[#F4F7F4] hover:text-[#C4F135] hover:underline transition-colors cursor-pointer"
+                  className="font-semibold text-[#F4F7F4] hover:text-[#38BDF8] hover:underline transition-colors cursor-pointer"
                 >
                   {activeAlbumArtist}
                 </button>
@@ -449,7 +449,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                   type="button"
                   onClick={handlePlayAlbum}
                   disabled={detailTracks.length === 0}
-                  className="h-12 px-6 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-45 text-[#0B0F0C] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors active:scale-95 cursor-pointer shrink-0"
+                  className="h-12 px-6 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-45 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors active:scale-95 cursor-pointer shrink-0"
                 >
                   {isPlayingThisAlbum ? (
                     <Pause className="w-4 h-4 fill-current" />
@@ -463,9 +463,9 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                   type="button"
                   onClick={handleShuffleAlbum}
                   disabled={detailTracks.length === 0}
-                  className="h-11 px-4 rounded-full bg-[#121713] hover:bg-[#171D19] disabled:opacity-45 border border-white/[0.09] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                  className="h-11 px-4 rounded-full bg-[#0F172A] hover:bg-[#141E33] disabled:opacity-45 border border-white/[0.09] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
                 >
-                  <Shuffle className="w-4 h-4 text-[#C4F135]" />
+                  <Shuffle className="w-4 h-4 text-[#38BDF8]" />
                   <span>Acak</span>
                 </button>
 
@@ -480,7 +480,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                     )
                   }
                   aria-label="Bagikan album"
-                  className="h-11 px-4 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.09] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                  className="h-11 px-4 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.09] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
                 >
                   <Share2 className="w-4 h-4" />
                   <span>Bagikan</span>
@@ -506,7 +506,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               {Array.from({ length: Math.min(8, Math.max(4, activeTotalTracks)) }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-16 rounded-2xl bg-[#121713] border border-white/[0.05] px-4 flex items-center gap-3.5 animate-pulse"
+                  className="h-16 rounded-2xl bg-[#0F172A] border border-white/[0.05] px-4 flex items-center gap-3.5 animate-pulse"
                 >
                   <div className="w-5 h-3 rounded bg-white/[0.08]" />
                   <div className="flex-1 space-y-2">
@@ -518,7 +518,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               ))}
             </div>
           ) : detailTracks.length === 0 ? (
-            <div className="rounded-2xl bg-[#121713] border border-white/[0.06] p-6 text-center space-y-3">
+            <div className="rounded-2xl bg-[#0F172A] border border-white/[0.06] p-6 text-center space-y-3">
               <p className="text-sm text-[#8E9690]">
                 Daftar lagu untuk album ini belum dapat dimuat dari katalog saat ini.
               </p>
@@ -529,14 +529,14 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                     onClose();
                     onSearchAlbum(`${activeAlbumArtist} ${activeAlbumTitle}`);
                   }}
-                  className="h-10 px-5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                  className="h-10 px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold cursor-pointer"
                 >
                   Cari lagu album di Pencarian
                 </button>
               )}
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05] rounded-2xl bg-[#121713] border border-white/[0.06] overflow-hidden">
+            <div className="divide-y divide-white/[0.05] rounded-2xl bg-[#0F172A] border border-white/[0.06] overflow-hidden">
               {detailTracks.map((tr) => {
                 const isActive = currentTrack?.id === tr.id;
                 const isLiked = likedIds.has(tr.id);
@@ -565,13 +565,13 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       }
                     }}
                     className={`group px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                      isActive ? 'bg-[#C4F135]/[0.08]' : 'hover:bg-white/[0.04]'
+                      isActive ? 'bg-[#2563EB]/[0.08]' : 'hover:bg-white/[0.04]'
                     }`}
                   >
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       <span
                         className={`font-mono text-xs tabular-nums w-6 text-right shrink-0 ${
-                          isActive ? 'text-[#C4F135] font-bold' : 'text-[#8E9690]'
+                          isActive ? 'text-[#38BDF8] font-bold' : 'text-[#8E9690]'
                         }`}
                       >
                         {isActive && isPlaying ? (
@@ -583,7 +583,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <p
                           className={`text-sm font-semibold truncate ${
-                            isActive ? 'text-[#C4F135]' : 'text-[#F4F7F4]'
+                            isActive ? 'text-[#38BDF8]' : 'text-[#F4F7F4]'
                           }`}
                         >
                           {tr.title}
@@ -606,7 +606,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                           aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
                           className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                             isLiked
-                              ? 'text-[#C4F135]'
+                              ? 'text-[#38BDF8]'
                               : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
@@ -625,7 +625,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                           aria-label={isSaved ? 'Tersimpan offline' : 'Simpan offline'}
                           className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 ${
                             isSaved
-                              ? 'text-[#C4F135] bg-[#C4F135]/10'
+                              ? 'text-[#38BDF8] bg-[#2563EB]/10'
                               : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
@@ -667,7 +667,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
       className="rfx-elevation-push w-full min-w-0 space-y-7 pb-12 lg:pb-10"
     >
       {/* Editorial Hero Header: Curtain Elevation Reveal (clip-path inset 300ms) + Ambient Backdrop */}
-      <section className="rfx-artist-curtain-hero relative w-full overflow-hidden rounded-3xl bg-[#0F1410] px-5 pt-4 pb-7 sm:px-8 sm:pt-6 sm:pb-8">
+      <section className="rfx-artist-curtain-hero relative w-full overflow-hidden rounded-3xl bg-[#0C1322] px-5 pt-4 pb-7 sm:px-8 sm:pt-6 sm:pb-8">
         {data?.bannerUrl && !bannerFailed ? (
           <img
             src={data.bannerUrl}
@@ -680,14 +680,14 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
         ) : (
           <div
             aria-hidden="true"
-            className="absolute inset-0 w-full h-full bg-[#0F1410]"
+            className="absolute inset-0 w-full h-full bg-[#0C1322]"
           />
         )}
 
-        {/* Smooth obsidian gradient melting cleanly into #0B0F0C */}
+        {/* Smooth obsidian gradient melting cleanly into #080D18 */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-[#0B0F0C]/35 via-[#0B0F0C]/75 to-[#0B0F0C]"
+          className="absolute inset-0 bg-gradient-to-b from-[#080D18]/35 via-[#080D18]/75 to-[#080D18]"
         />
 
         {/* Top Header Row (Never clipped!) */}
@@ -699,9 +699,9 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               onClose();
             }}
             aria-label="Kembali"
-            className="h-9 px-3 rounded-full bg-[#0B0F0C]/70 hover:bg-[#171D19] border border-white/[0.10] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 backdrop-blur-md transition-colors cursor-pointer"
+            className="h-9 px-3 rounded-full bg-[#080D18]/70 hover:bg-[#141E33] border border-white/[0.10] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 backdrop-blur-md transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-[#C4F135]" />
+            <ArrowLeft className="w-4 h-4 text-[#38BDF8]" />
             <span>Kembali</span>
           </button>
 
@@ -715,7 +715,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               )
             }
             aria-label="Bagikan profil artis"
-            className="w-9 h-9 rounded-full bg-[#0B0F0C]/70 hover:bg-[#171D19] border border-white/[0.10] text-[#F4F7F4] hover:text-[#C4F135] inline-flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#080D18]/70 hover:bg-[#141E33] border border-white/[0.10] text-[#F4F7F4] hover:text-[#38BDF8] inline-flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
           </button>
@@ -729,14 +729,14 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               alt={displayName}
               referrerPolicy="no-referrer"
               onError={() => setBannerFailed(true)}
-              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover object-top ring-2 ring-[#C4F135] shadow-[0_18px_48px_rgba(0,0,0,0.72)] shrink-0 bg-[#0B0F0C]"
+              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover object-top ring-2 ring-[#38BDF8] shadow-[0_18px_48px_rgba(0,0,0,0.72)] shrink-0 bg-[#080D18]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full ring-2 ring-[#C4F135] shadow-[0_18px_48px_rgba(0,0,0,0.72)] shrink-0 bg-[#121713] flex items-center justify-center select-none"
+              className="w-28 h-28 sm:w-40 sm:h-40 rounded-full ring-2 ring-[#38BDF8] shadow-[0_18px_48px_rgba(0,0,0,0.72)] shrink-0 bg-[#0F172A] flex items-center justify-center select-none"
             >
-              <span className="font-display text-3xl sm:text-4xl font-extrabold text-[#C4F135]">
+              <span className="font-display text-3xl sm:text-4xl font-extrabold text-[#38BDF8]">
                 {getArtistInitials(displayName)}
               </span>
             </div>
@@ -748,7 +748,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
             </h1>
 
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1 text-xs sm:text-sm text-[#8E9690]">
-              <span className="inline-flex items-center gap-1 text-[#C4F135] font-medium">
+              <span className="inline-flex items-center gap-1 text-[#38BDF8] font-medium">
                 <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{data?.verified ? 'Artis Terverifikasi' : 'Profil Katalog'}</span>
               </span>
@@ -770,7 +770,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
               <p className="text-xs sm:text-sm text-[#8E9690] max-w-2xl line-clamp-2">{data?.bio}</p>
             )}
 
-            {/* Integrated Hero Action Pills: Ikuti + #C4F135 Putar + Acak (matches 04-profil-artis mockup) */}
+            {/* Integrated Hero Action Pills: Ikuti + #38BDF8 Putar + Acak (matches 04-profil-artis mockup) */}
             {!loading && data && (
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-2">
                 <button
@@ -779,8 +779,8 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                   aria-pressed={followed}
                   className={`h-11 px-5 rounded-full border text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
                     followed
-                      ? 'border-[#C4F135]/55 bg-[#C4F135]/15 text-[#C4F135]'
-                      : 'border-white/[0.14] bg-[#121713]/90 hover:bg-[#171D19] text-[#F4F7F4]'
+                      ? 'border-[#38BDF8]/55 bg-[#2563EB]/15 text-[#38BDF8]'
+                      : 'border-white/[0.14] bg-[#0F172A]/90 hover:bg-[#141E33] text-[#F4F7F4]'
                   }`}
                 >
                   {followed ? (
@@ -801,7 +801,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                   onClick={handlePrimaryPlayArtist}
                   disabled={data.popularTracks.length === 0}
                   aria-label={isPlayingCurrentArtist ? 'Jeda lagu artis' : 'Putar lagu populer artis'}
-                  className="h-11 px-6 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-45 text-[#0B0F0C] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-all active:scale-95 cursor-pointer shrink-0"
+                  className="h-11 px-6 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-45 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-all active:scale-95 cursor-pointer shrink-0"
                 >
                   {isPlayingCurrentArtist ? (
                     <Pause className="w-4 h-4 fill-current" />
@@ -816,9 +816,9 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                   onClick={handleShuffleArtist}
                   disabled={data.popularTracks.length === 0}
                   aria-label="Acak lagu artis"
-                  className="h-11 px-4 rounded-full bg-[#121713]/90 hover:bg-[#171D19] disabled:opacity-45 border border-white/[0.12] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="h-11 px-4 rounded-full bg-[#0F172A]/90 hover:bg-[#141E33] disabled:opacity-45 border border-white/[0.12] text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                 >
-                  <Shuffle className="w-4 h-4 text-[#C4F135]" />
+                  <Shuffle className="w-4 h-4 text-[#38BDF8]" />
                   <span>Acak</span>
                 </button>
               </div>
@@ -832,7 +832,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
           {Array.from({ length: 5 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-16 rounded-2xl bg-[#121713] border border-white/[0.05] px-4 flex items-center gap-3.5 animate-pulse"
+              className="h-16 rounded-2xl bg-[#0F172A] border border-white/[0.05] px-4 flex items-center gap-3.5 animate-pulse"
             >
               <div className="w-5 h-3 rounded bg-white/[0.08]" />
               <div className="w-10 h-10 rounded-lg bg-white/[0.08]" />
@@ -858,7 +858,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
             </div>
 
             {data.popularTracks.length === 0 ? (
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.06] p-6 text-sm text-[#8E9690]">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.06] p-6 text-sm text-[#8E9690]">
                 Belum ada lagu ditemukan untuk artis ini.
               </div>
             ) : (
@@ -895,14 +895,14 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       style={idx < 6 ? ({ '--stagger-i': idx } as React.CSSProperties) : undefined}
                       className={`${idx < 6 ? 'rfx-stagger-item ' : ''}group rounded-2xl border px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#C4F135]/[0.09] border-[#C4F135]/35'
-                          : 'bg-[#121713] hover:bg-[#171D19] border-white/[0.05]'
+                          ? 'bg-[#2563EB]/[0.09] border-[#38BDF8]/35'
+                          : 'bg-[#0F172A] hover:bg-[#141E33] border-white/[0.05]'
                       }`}
                     >
                       <div className="flex items-center gap-3.5 min-w-0 flex-1">
                         <span
                           className={`font-mono text-xs tabular-nums w-5 text-right shrink-0 ${
-                            isActive ? 'text-[#C4F135] font-bold' : 'text-[#8E9690]'
+                            isActive ? 'text-[#38BDF8] font-bold' : 'text-[#8E9690]'
                           }`}
                         >
                           {isActive && isPlaying ? (
@@ -912,7 +912,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                           )}
                         </span>
 
-                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#0B0F0C] shrink-0">
+                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#080D18] shrink-0">
                           <ResilientArtwork
                             src={tr.artworkUrl || tr.artworkHdUrl}
                             alt={tr.title}
@@ -923,7 +923,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                         <div className="min-w-0 flex-1">
                           <p
                             className={`text-sm font-semibold truncate ${
-                              isActive ? 'text-[#C4F135]' : 'text-[#F4F7F4]'
+                              isActive ? 'text-[#38BDF8]' : 'text-[#F4F7F4]'
                             }`}
                           >
                             {tr.title}
@@ -953,7 +953,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                             aria-label={isLiked ? 'Hapus dari Disukai' : 'Sukai lagu'}
                             className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                               isLiked
-                                ? 'text-[#C4F135]'
+                                ? 'text-[#38BDF8]'
                                 : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
                             }`}
                           >
@@ -972,7 +972,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                             aria-label={isSaved ? 'Tersimpan offline' : 'Simpan offline'}
                             className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 ${
                               isSaved
-                                ? 'text-[#C4F135] bg-[#C4F135]/10'
+                                ? 'text-[#38BDF8] bg-[#2563EB]/10'
                                 : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
                             }`}
                           >
@@ -1033,7 +1033,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                 <div
                   role="tablist"
                   aria-label="Filter diskografi"
-                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#121713] border border-white/[0.06]"
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F172A] border border-white/[0.06]"
                 >
                   {(
                     [
@@ -1055,7 +1055,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                         }}
                         className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#C4F135] text-[#0B0F0C]'
+                            ? 'bg-[#2563EB] text-white'
                             : 'text-[#8E9690] hover:text-[#F4F7F4]'
                         }`}
                       >
@@ -1080,20 +1080,20 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                         triggerHaptic(6);
                         setSelectedAlbumSummary(alb);
                       }}
-                      className="group rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.06] p-3 text-left space-y-2.5 transition-colors cursor-pointer"
+                      className="group rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.06] p-3 text-left space-y-2.5 transition-colors cursor-pointer"
                     >
-                      <div className="relative aspect-square rounded-xl overflow-hidden bg-[#0B0F0C]">
+                      <div className="relative aspect-square rounded-xl overflow-hidden bg-[#080D18]">
                         <ResilientArtwork
                           src={alb.artworkUrl}
                           alt={alb.title}
                           className="w-full h-full group-hover:scale-[1.03] transition-transform duration-200"
                         />
-                        <div className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#C4F135] text-[#0B0F0C] flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all shadow-lg">
+                        <div className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#2563EB] text-white flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all shadow-lg">
                           <Play className="w-4 h-4 fill-current ml-0.5" />
                         </div>
                       </div>
                       <div className="space-y-0.5">
-                        <p className="text-sm font-semibold text-[#F4F7F4] line-clamp-1 group-hover:text-[#C4F135] transition-colors">
+                        <p className="text-sm font-semibold text-[#F4F7F4] line-clamp-1 group-hover:text-[#38BDF8] transition-colors">
                           {alb.title}
                         </p>
                         <p className="text-xs text-[#8E9690] font-mono tabular-nums">
@@ -1111,7 +1111,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
           {data.similarArtists.length > 0 && (
             <section className="space-y-4" aria-label="Penggemar Juga Menyukai">
               <div className="flex items-center gap-2 px-1">
-                <Users className="w-4 h-4 text-[#C4F135]" />
+                <Users className="w-4 h-4 text-[#38BDF8]" />
                 <h2 className="font-display text-xl font-bold text-[#F4F7F4]">
                   Penggemar Juga Menyukai
                 </h2>
@@ -1126,9 +1126,9 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       triggerHaptic(6);
                       onSelectArtist(sim.name);
                     }}
-                    className="group rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.06] p-3.5 text-center space-y-3 transition-colors cursor-pointer"
+                    className="group rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.06] p-3.5 text-center space-y-3 transition-colors cursor-pointer"
                   >
-                    <div className="aspect-square w-full max-w-[132px] mx-auto rounded-full overflow-hidden bg-[#0B0F0C] border border-white/[0.08] shadow-md">
+                    <div className="aspect-square w-full max-w-[132px] mx-auto rounded-full overflow-hidden bg-[#080D18] border border-white/[0.08] shadow-md">
                       <ResilientArtwork
                         src={sim.imageUrl}
                         alt={sim.name}
@@ -1138,7 +1138,7 @@ export const ArtistProfileView: React.FC<ArtistProfileViewProps> = ({
                       />
                     </div>
                     <div className="space-y-0.5 min-w-0">
-                      <p className="text-sm font-semibold text-[#F4F7F4] truncate group-hover:text-[#C4F135] transition-colors">
+                      <p className="text-sm font-semibold text-[#F4F7F4] truncate group-hover:text-[#38BDF8] transition-colors">
                         {sim.name}
                       </p>
                       <p className="text-[11px] text-[#8E9690] truncate font-mono tabular-nums">

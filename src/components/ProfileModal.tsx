@@ -329,14 +329,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[86] bg-[#0B0F0C] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[86] bg-[#080D18] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Profil & Akun ReFourX"
         >
           {/* Sticky Header — Full-Width Edge-to-Edge Canvas */}
           <header
-            className="shrink-0 border-b border-white/[0.08] bg-[#0B0F0C]/95 backdrop-blur-xl"
+            className="shrink-0 border-b border-white/[0.08] bg-[#080D18]/95 backdrop-blur-xl"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="w-full px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between gap-3">
@@ -361,7 +361,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onClose();
                     onOpenSettings();
                   }}
-                  className="h-9 px-4 rounded-full bg-[#121713] border border-white/[0.12] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer transition-colors"
+                  className="h-9 px-4 rounded-full bg-[#0F172A] border border-white/[0.12] hover:bg-[#141E33] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer transition-colors"
                 >
                   Pengaturan Aplikasi
                 </button>
@@ -375,7 +375,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               {/* LEFT SIDEBAR COLUMN (4 cols): Identity + Quick Privacy + Session Auth */}
               <div className="lg:col-span-4 space-y-4 min-w-0">
                 {/* 1. USER IDENTITY HERO CARD */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     {/* SonicAuraAvatar + Photo Upload */}
                     <label
@@ -387,7 +387,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <img
                           src={displayAvatar}
                           alt={displayName}
-                          className="absolute w-[56px] h-[56px] rounded-full object-cover object-top border-2 border-[#C4F135]/70"
+                          className="absolute w-[56px] h-[56px] rounded-full object-cover object-top border-2 border-[#38BDF8]/70"
                           referrerPolicy="no-referrer"
                         />
                       )}
@@ -420,8 +420,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <h3 className="font-display text-xl font-bold text-[#F4F7F4] truncate">
                         {displayName}
                       </h3>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#162213] border border-[#C4F135]/30 text-[11px] font-mono font-bold text-[#C4F135]">
-                        <Globe2 className="w-3 h-3 text-[#C4F135]" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#162213] border border-[#38BDF8]/30 text-[11px] font-mono font-bold text-[#38BDF8]">
+                        <Globe2 className="w-3 h-3 text-[#38BDF8]" />
                         <span>{activeRegion.code}</span>
                       </span>
                     </div>
@@ -434,14 +434,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     </p>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#161B17] border border-white/[0.08] text-[11px] text-[#F4F7F4]">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#141E33] border border-white/[0.08] text-[11px] text-[#F4F7F4]">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: activeAura.primaryHex }}
                         />
                         <span>{activeAura.label}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#161B17] border border-white/[0.08] text-[11px] text-[#A1A8A3]">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#141E33] border border-white/[0.08] text-[11px] text-[#A1A8A3]">
                         {visibilityInfo.icon}
                         <span>{visibilityInfo.label}</span>
                       </span>
@@ -449,7 +449,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </div>
 
                   {profileSavedMsg && (
-                    <p className="text-xs text-[#C4F135] font-medium">{profileSavedMsg}</p>
+                    <p className="text-xs text-[#38BDF8] font-medium">{profileSavedMsg}</p>
                   )}
 
                   {/* Quick Edit Profile Form */}
@@ -472,7 +472,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             value={draftName}
                             onChange={(e) => setDraftName(e.target.value.slice(0, 32))}
                             placeholder="Nama pendengar..."
-                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                            className="w-full h-10 px-3 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
                           />
                         </div>
 
@@ -489,7 +489,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             value={draftBio}
                             onChange={(e) => setDraftBio(e.target.value.slice(0, 120))}
                             placeholder="Lagi suka dengerin indie malam..."
-                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                            className="w-full h-10 px-3 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
                           />
                         </div>
 
@@ -499,7 +499,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             className="text-xs font-medium text-[#8E9690] flex flex-wrap items-center justify-between gap-1"
                           >
                             <span className="inline-flex items-center gap-1.5">
-                              <Cake className="w-3.5 h-3.5 text-[#C4F135]" />
+                              <Cake className="w-3.5 h-3.5 text-[#38BDF8]" />
                               <span>Tanggal Lahir (Opsional)</span>
                             </span>
                             {onSimulateBirthday && (
@@ -510,7 +510,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                   onClose();
                                   onSimulateBirthday();
                                 }}
-                                className="text-[11px] font-semibold text-[#C4F135] hover:underline cursor-pointer"
+                                className="text-[11px] font-semibold text-[#38BDF8] hover:underline cursor-pointer"
                               >
                                 Simulasikan Ulang Tahun
                               </button>
@@ -521,7 +521,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             type="date"
                             value={draftBirthDate}
                             onChange={(e) => setDraftBirthDate(e.target.value)}
-                            className="w-full h-10 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                            className="w-full h-10 px-3 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
                           />
                         </div>
                       </div>
@@ -541,8 +541,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                 onClick={() => setDraftAura(opt.id)}
                                 className={`h-8 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
                                   active
-                                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] font-bold'
-                                    : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                                    ? 'bg-[#2563EB] border-[#38BDF8] text-white font-bold'
+                                    : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                                 }`}
                               >
                                 <span
@@ -573,8 +573,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                 onClick={() => setDraftVisibility(opt.id)}
                                 className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
                                   active
-                                    ? 'bg-[#171D19] border-[#C4F135] text-[#F4F7F4]'
-                                    : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:border-white/[0.16]'
+                                    ? 'bg-[#141E33] border-[#38BDF8] text-[#F4F7F4]'
+                                    : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690] hover:border-white/[0.16]'
                                 }`}
                               >
                                 <div className="flex items-center justify-center gap-1 text-xs font-semibold">
@@ -591,13 +591,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditOpen(false)}
-                          className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-xs font-medium text-[#8E9690] cursor-pointer"
+                          className="h-9 px-4 rounded-full bg-[#0C1322] border border-white/[0.08] hover:bg-[#141E33] text-xs font-medium text-[#8E9690] cursor-pointer"
                         >
                           Batal
                         </button>
                         <button
                           type="submit"
-                          className="h-9 px-5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
+                          className="h-9 px-5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold cursor-pointer"
                         >
                           Simpan Profil
                         </button>
@@ -607,7 +607,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </section>
 
                 {/* 1b. DIRECT 1-TAP ACCOUNT PRIVACY SWITCHER */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-4 space-y-3">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#F4F7F4]">
                       Privasi Akun &amp; Aktivitas
@@ -616,7 +616,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       {visibilityInfo.label}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.06]">
+                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#080D18] border border-white/[0.06]">
                     {VISIBILITY_OPTIONS.map((opt) => {
                       const active = (preferences.profileVisibility || 'friends') === opt.id;
                       return (
@@ -629,7 +629,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           }}
                           className={`h-9 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             active
-                              ? 'bg-[#C4F135] text-[#0B0F0C]'
+                              ? 'bg-[#2563EB] text-white'
                               : 'text-[#8E9690] hover:text-[#F4F7F4]'
                           }`}
                         >
@@ -642,7 +642,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </section>
 
                 {/* 1c. SESI & AUTENTIKASI AKUN */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
                   <h3 className="font-mono text-[10.5px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
                     Sesi &amp; Autentikasi Akun
                   </h3>
@@ -661,7 +661,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   ) : authState.status === 'signedIn' ? (
                     <div className="space-y-3.5">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-[#C4F135]/15 border border-[#C4F135]/35 text-[#C4F135] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-[#2563EB]/15 border border-[#38BDF8]/35 text-[#38BDF8] flex items-center justify-center shrink-0">
                           <ShieldCheck className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
@@ -680,7 +680,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           type="button"
                           onClick={handleSyncNow}
                           disabled={syncing}
-                          className="flex-1 h-9 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 h-9 px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                           <span>{syncing ? 'Menyinkronkan' : 'Sinkronkan'}</span>
@@ -699,7 +699,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-[#161B17] border border-white/[0.08] flex items-center justify-center text-[#A1A8A3] shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-[#141E33] border border-white/[0.08] flex items-center justify-center text-[#A1A8A3] shrink-0">
                             <User className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
@@ -752,7 +752,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               {/* RIGHT MAIN COLUMN (8 cols): Stats & Badges + Wrapped/Capsule + Connect + Account Links */}
               <div className="lg:col-span-8 space-y-4 min-w-0">
                 {/* 2. PERSONAL LISTENING STATS & ACHIEVEMENT BADGES FRAME */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
                   <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
                     Statistik Dengar Pribadi
                   </h3>
@@ -775,7 +775,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           <Clock className="w-3.5 h-3.5 text-[#A1A8A3] shrink-0" />
                           <span className="truncate">Waktu Dengar</span>
                         </span>
-                        <span className="w-2 h-2 rounded-full bg-[#C4F135] shrink-0" title="Real-time" />
+                        <span className="w-2 h-2 rounded-full bg-[#2563EB] shrink-0" title="Real-time" />
                       </div>
                       <p className="font-mono text-2xl font-bold text-[#F4F7F4] tabular-nums">
                         {wrappedSummary.totalMinutes + liveSessionMins} mnt
@@ -793,7 +793,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <p className="font-display text-xl font-bold text-[#F4F7F4] truncate">
                         {activeAura.dominantMood}
                       </p>
-                      <p className="text-xs text-[#C4F135] font-mono tabular-nums">
+                      <p className="text-xs text-[#38BDF8] font-mono tabular-nums">
                         ~{activeAura.avgBpm} BPM
                       </p>
                     </div>
@@ -806,19 +806,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         key={b.id}
                         className={`rounded-2xl border p-3.5 space-y-2 transition-colors ${
                           b.unlocked
-                            ? 'bg-[#172114] border-[#C4F135]/50'
+                            ? 'bg-[#172114] border-[#38BDF8]/50'
                             : 'bg-[#141815] border-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           {b.unlocked ? (
-                            <Award className="w-4 h-4 text-[#C4F135] shrink-0" />
+                            <Award className="w-4 h-4 text-[#38BDF8] shrink-0" />
                           ) : (
                             <Lock className="w-3.5 h-3.5 text-[#636C66] shrink-0" />
                           )}
                           <span
                             className={`font-mono text-[9.5px] font-bold uppercase tracking-wider ${
-                              b.unlocked ? 'text-[#C4F135]' : 'text-[#636C66]'
+                              b.unlocked ? 'text-[#38BDF8]' : 'text-[#636C66]'
                             }`}
                           >
                             {b.unlocked ? 'AKTIF' : 'TERKUNCI'}
@@ -850,10 +850,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           onClose();
                           onOpenWrappedStory();
                         }}
-                        className="rounded-2xl bg-[#111512] hover:bg-[#171C18] border border-white/[0.08] hover:border-[#C4F135]/35 p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
+                        className="rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.08] hover:border-[#38BDF8]/35 p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
-                          <div className="w-11 h-11 rounded-xl bg-[#1C2617] border border-[#C4F135]/35 text-[#C4F135] flex items-center justify-center shrink-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#1C2617] border border-[#38BDF8]/35 text-[#38BDF8] flex items-center justify-center shrink-0">
                             <Sparkles className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
@@ -877,7 +877,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           onClose();
                           onOpenTimeCapsule();
                         }}
-                        className="rounded-2xl bg-[#111512] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.15] p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
+                        className="rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-white/[0.08] hover:border-white/[0.15] p-5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
                           <div className="w-11 h-11 rounded-xl bg-[#171C18] border border-white/[0.08] text-[#A1A8A3] flex items-center justify-center shrink-0">
@@ -899,7 +899,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 )}
 
                 {/* 2c. REFOURX CONNECT — PERANGKAT TERHUBUNG */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-sm font-bold text-[#F4F7F4]">
                       ReFourX Connect · Perangkat Terhubung
@@ -910,7 +910,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         triggerHaptic(6);
                         setConnectQrSession((prev) => (prev ? null : createQrLoginSession()));
                       }}
-                      className="h-8 px-3.5 rounded-full bg-[#161B17] hover:bg-[#1D231E] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer transition-colors"
+                      className="h-8 px-3.5 rounded-full bg-[#141E33] hover:bg-[#1D231E] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer transition-colors"
                     >
                       {connectQrSession ? 'Tutup Kode' : 'Tautkan Perangkat'}
                     </button>
@@ -933,7 +933,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                   <rect width={matrix.length} height={matrix.length} fill="#F4F7F4" />
                                   {matrix.map((row, r) =>
                                     row.map((on, c) =>
-                                      on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0B0F0C" /> : null
+                                      on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#080D18" /> : null
                                     )
                                   )}
                                 </svg>
@@ -953,7 +953,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                 value={connectPairingCodeInput}
                                 onChange={(e) => setConnectPairingCodeInput(e.target.value)}
                                 placeholder="Kode 6 digit..."
-                                className="h-8 w-32 px-2.5 rounded-lg bg-[#0B0F0C] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-[#C4F135]"
+                                className="h-8 w-32 px-2.5 rounded-lg bg-[#080D18] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-[#38BDF8]"
                               />
                               <button
                                 type="button"
@@ -972,17 +972,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                   setConnectedDevices(loadConnectedDevices());
                                   setConnectPairingStatus('Perangkat berhasil ditautkan instan!');
                                 }}
-                                className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-[11px] font-bold cursor-pointer"
+                                className="h-8 px-3 rounded-lg bg-[#2563EB] text-white text-[11px] font-bold cursor-pointer"
                               >
                                 Setujui
                               </button>
                             </div>
                             {connectPairingStatus && (
-                              <p className="text-[11px] text-[#C4F135] font-medium">{connectPairingStatus}</p>
+                              <p className="text-[11px] text-[#38BDF8] font-medium">{connectPairingStatus}</p>
                             )}
                           </div>
                         </div>
-                        <span className="px-3.5 py-1.5 rounded-xl bg-[#0B0F0C] border border-[#C4F135]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#C4F135] shrink-0 text-center">
+                        <span className="px-3.5 py-1.5 rounded-xl bg-[#080D18] border border-[#38BDF8]/40 font-mono text-base font-extrabold tracking-[0.22em] text-[#38BDF8] shrink-0 text-center">
                           {connectQrSession.pairingCode}
                         </span>
                       </div>
@@ -1007,7 +1007,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                 {dev.deviceName}
                               </p>
                               {dev.isCurrent && (
-                                <span className="px-2 py-0.5 rounded-full bg-[#1C2617] border border-[#C4F135]/30 font-mono text-[10px] font-bold text-[#C4F135] shrink-0">
+                                <span className="px-2 py-0.5 rounded-full bg-[#1C2617] border border-[#38BDF8]/30 font-mono text-[10px] font-bold text-[#38BDF8] shrink-0">
                                   Perangkat ini
                                 </span>
                               )}
@@ -1037,7 +1037,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </section>
 
                 {/* 3. ACCOUNT LINKING (DISCORD & GOOGLE DRIVE) */}
-                <section className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-3">
+                <section className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3">
                   <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] font-bold text-[#8E9690]">
                     Tautan Akun &amp; Layanan
                   </h3>
@@ -1045,7 +1045,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     {/* Discord Account Linking */}
                     <div className="px-4 py-4 flex items-center justify-between gap-4">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-9 h-9 rounded-xl bg-[#0C1322] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center shrink-0 mt-0.5">
                           <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" aria-hidden="true">
                             <path
                               fill="currentColor"
@@ -1057,8 +1057,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-semibold text-[#F4F7F4]">Discord</p>
                             {hasDiscord && (
-                              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-[#C4F135]">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-[#38BDF8]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
                                 <span>Terhubung</span>
                               </span>
                             )}
@@ -1080,12 +1080,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               }
                             }}
                             title="Salin OAuth Callback URL"
-                            className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0B0F0C] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-mono text-[#8E9690] hover:text-[#F4F7F4] transition-colors cursor-pointer max-w-full"
+                            className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#080D18] hover:bg-[#141E33] border border-white/[0.08] text-[10.5px] font-mono text-[#8E9690] hover:text-[#F4F7F4] transition-colors cursor-pointer max-w-full"
                           >
                             <span className="truncate">
                               Redirect URI: {spotifyRedirectUri}
                             </span>
-                            <span className="text-[#C4F135] font-sans font-semibold shrink-0">
+                            <span className="text-[#38BDF8] font-sans font-semibold shrink-0">
                               {copiedRedirectUri ? 'Disalin!' : 'Salin'}
                             </span>
                           </button>
@@ -1096,8 +1096,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         onClick={() => void startLinkProvider('discord')}
                         className={`h-9 px-4 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
                           hasDiscord
-                            ? 'bg-[#0F1410] border-[#C4F135]/40 text-[#C4F135] hover:bg-[#171D19]'
-                            : 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C] hover:bg-[#D4FA5E]'
+                            ? 'bg-[#0C1322] border-[#38BDF8]/40 text-[#38BDF8] hover:bg-[#141E33]'
+                            : 'bg-[#2563EB] border-[#38BDF8] text-white hover:bg-[#3B82F6]'
                         }`}
                       >
                         {hasDiscord ? 'Terhubung' : 'Hubungkan'}
@@ -1107,14 +1107,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     {/* Google Drive / Cloud Locker */}
                     <div className="px-4 py-4 flex items-center justify-between gap-4">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#0F1410] border border-white/[0.08] text-[#C4F135] flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-9 h-9 rounded-xl bg-[#0C1322] border border-white/[0.08] text-[#38BDF8] flex items-center justify-center shrink-0 mt-0.5">
                           <Cloud className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-semibold text-[#F4F7F4]">Google Drive Cloud Locker</p>
                             {hasGoogle && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
                             )}
                           </div>
                           <p className="text-xs text-[#8E9690] mt-0.5">
@@ -1127,7 +1127,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void startLinkProvider('google', { googleExtraScope: 'locker' })}
-                        className="h-9 px-4 rounded-full bg-[#0F1410] border border-white/[0.10] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
+                        className="h-9 px-4 rounded-full bg-[#0C1322] border border-white/[0.10] hover:bg-[#141E33] text-xs font-semibold text-[#F4F7F4] whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {hasGoogle ? 'Kelola' : 'Tautkan'}
                       </button>

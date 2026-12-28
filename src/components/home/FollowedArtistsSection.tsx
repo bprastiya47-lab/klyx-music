@@ -108,7 +108,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                 onClick={() => onOpenArtist?.(artist.name)}
                 className="group flex flex-col items-center gap-2 w-[78px] sm:w-[92px] shrink-0 cursor-pointer text-center"
               >
-                <div className="relative w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full overflow-hidden bg-[#121713] ring-1 ring-white/[0.10] group-hover:ring-[#C4F135]/70 transition-all flex items-center justify-center">
+                <div className="relative w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full overflow-hidden bg-[#0F172A] ring-1 ring-white/[0.10] group-hover:ring-[#38BDF8]/70 transition-all flex items-center justify-center">
                   {artist.avatarUrl ? (
                     <img
                       src={artist.avatarUrl}
@@ -117,7 +117,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                       className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <span className="font-display text-base font-bold text-[#C4F135]">
+                    <span className="font-display text-base font-bold text-[#38BDF8]">
                       {initials || '♪'}
                     </span>
                   )}
@@ -135,7 +135,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
               aria-label="Jelajahi dan ikuti artis lainnya"
               className="group flex flex-col items-center gap-2 w-[78px] sm:w-[92px] shrink-0 cursor-pointer text-center"
             >
-              <div className="w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full bg-[#121713] hover:bg-[#171D19] ring-1 ring-white/[0.10] group-hover:ring-[#C4F135]/50 text-[#8E9690] group-hover:text-[#C4F135] flex items-center justify-center transition-all">
+              <div className="w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-full bg-[#0F172A] hover:bg-[#141E33] ring-1 ring-white/[0.10] group-hover:ring-[#38BDF8]/50 text-[#8E9690] group-hover:text-[#38BDF8] flex items-center justify-center transition-all">
                 <Plus className="w-7 h-7 stroke-[1.5]" />
               </div>
               <span className="text-[11.5px] font-medium text-[#8E9690] group-hover:text-[#F4F7F4] line-clamp-1 w-full transition-colors">
@@ -150,7 +150,7 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
       {releases.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center gap-2 px-0.5">
-            <Sparkles className="w-4 h-4 text-[#C4F135]" />
+            <Sparkles className="w-4 h-4 text-[#38BDF8]" />
             <h3 className="font-display text-sm sm:text-base font-bold text-[#F4F7F4]">
               Rilis Terbaru dari Artismu
             </h3>
@@ -161,9 +161,9 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                 key={rel.id}
                 type="button"
                 onClick={() => onOpenArtist?.(rel.artist, rel.id)}
-                className="group flex items-center gap-3 p-2.5 rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-white/[0.14] transition-colors text-left cursor-pointer"
+                className="group flex items-center gap-3 p-2.5 rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] hover:border-white/[0.14] transition-colors text-left cursor-pointer"
               >
-                <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#0B0F0C] border border-white/[0.08] shrink-0 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#080D18] border border-white/[0.08] shrink-0 flex items-center justify-center">
                   {rel.coverUrl ? (
                     <img
                       src={rel.coverUrl}
@@ -172,13 +172,13 @@ export const FollowedArtistsSection: React.FC<FollowedArtistsSectionProps> = ({
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <Disc3 className="w-5 h-5 text-[#C4F135]" />
+                    <Disc3 className="w-5 h-5 text-[#38BDF8]" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] font-semibold text-[#F4F7F4] truncate">{rel.title}</p>
                   <p className="text-[11px] text-[#8E9690] truncate">{rel.artist}</p>
-                  <p className="text-[10px] font-mono tabular-nums text-[#C4F135] uppercase mt-0.5">
+                  <p className="text-[10px] font-mono tabular-nums text-[#38BDF8] uppercase mt-0.5">
                     {rel.recordType}
                     {rel.year ? ` · ${rel.year}` : ''}
                   </p>

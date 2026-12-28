@@ -299,10 +299,15 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
             }
           }}
           style={{
-            willChange: cardAnimating || exitingToApp ? 'transform, opacity, clip-path' : 'auto',
+            willChange: cardAnimating || exitingToApp ? 'transform, opacity' : 'auto',
+            backgroundColor: 'rgba(12, 18, 30, 0.88)',
+            backdropFilter: 'blur(24px) saturate(160%)',
+            WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+            boxShadow:
+              '0 32px 96px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
           }}
           aria-labelledby="refourx-login-heading"
-          className={`rfx-login-card relative z-[120] w-full max-w-[420px] rounded-[28px] bg-[rgba(12,14,18,0.72)] border border-white/[0.09] backdrop-blur-2xl p-[clamp(1.25rem,3vh,2rem)] shadow-[0_32px_96px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden ${
+          className={`rfx-login-card relative z-[120] w-full max-w-[420px] rounded-[28px] border border-white/[0.08] p-[clamp(1.375rem,3vh,2rem)] overflow-hidden ${
             exitingToApp
               ? 'rfx-login-card-exit rfx-sonic-card-collapse backdrop-blur-none'
               : 'rfx-login-card-enter rfx-shutter-card-enter rfx-portal-enter'
@@ -322,18 +327,21 @@ export const EntryGateScreen: React.FC<EntryGateScreenProps> = ({
           />
 
           <div className="relative z-10 flex flex-col items-center text-center">
-            {/* Compact Identity Emblem */}
+            {/* Typographic-First Editorial Header (zero pasted-on logo box) */}
             <div
-              className="rfx-login-emblem rfx-login-stagger mb-[clamp(0.75rem,2vh,1.25rem)] w-11 h-11 rounded-[13px] bg-white/[0.05] border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_24px_rgba(0,0,0,0.38)] flex items-center justify-center"
+              className="rfx-login-stagger inline-flex items-center gap-2 mb-3"
               style={{ '--rfx-stagger': 0 } as React.CSSProperties}
             >
-              <ReFourXMark size={24} withTile={false} />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" aria-hidden="true" />
+              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#60A5FA]">
+                REFOURX ACCOUNT
+              </span>
             </div>
 
             {/* Editorial Headline */}
             <h1
               id="refourx-login-heading"
-              className="rfx-login-stagger font-sans text-[clamp(1.375rem,2.6vw,1.65rem)] font-semibold tracking-[-0.03em] text-[#F5F7FA] leading-[1.12] [text-wrap:balance]"
+              className="rfx-login-stagger font-sans text-[clamp(1.45rem,2.6vw,1.7rem)] font-bold tracking-tight text-[#F8FAFC] leading-[1.12] [text-wrap:balance]"
               style={{ '--rfx-stagger': 1 } as React.CSSProperties}
             >
               Masuk ke ruang ReFourX.

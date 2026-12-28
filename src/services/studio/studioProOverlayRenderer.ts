@@ -178,7 +178,7 @@ function renderAudioVisualizerLayer(
   lowPowerPreview?: boolean
 ): void {
   if (config.visualizerStyle === 'off') return;
-  const accent = config.visualizerAccent || '#C4F135';
+  const accent = config.visualizerAccent || '#38BDF8';
   const count = config.visualizerStyle === 'circular-halo' ? 32 : 24;
   const bars = readNormalizedSpectrumBars(count, elapsedMs, bpm, beatEnergy, analyser);
 
@@ -267,7 +267,7 @@ function renderProgressBarLayer(
 ): void {
   if (config.progressBarStyle === 'off') return;
   const pct = Math.max(0, Math.min(1, progress01));
-  const accent = config.visualizerAccent || '#C4F135';
+  const accent = config.visualizerAccent || '#38BDF8';
 
   ctx.save();
   if (config.progressBarStyle === 'top-thin') {
@@ -337,7 +337,7 @@ function renderDualSubtitleLayer(
   ctx.fill();
 
   if (config.lyricGlow) {
-    ctx.shadowColor = 'rgba(196, 241, 53, 0.45)';
+    ctx.shadowColor = 'rgba(37, 99, 235, 0.45)';
     ctx.shadowBlur = 10;
   }
   ctx.fillStyle = '#F4F4F5';
@@ -415,7 +415,7 @@ function renderWatermarkLayer(
     ctx.fill();
     ctx.stroke();
   } else if (config.watermarkStyle === 'editorial') {
-    ctx.fillStyle = 'rgba(196, 241, 53, 0.92)';
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.92)';
     ctx.fillRect(x, y + pillH * 0.2, 4, pillH * 0.6);
   }
 
@@ -465,7 +465,7 @@ function renderFadeAndOutroCreditLayer(
     const subSize = Math.round(Math.min(w, h) * 0.025);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#C4F135';
+    ctx.fillStyle = '#38BDF8';
     ctx.font = `800 ${subSize}px ${getFontFamilyForPairing(config.fontPairing)}`;
     ctx.fillText('LISTEN ON REFOURX', w / 2, h * 0.44);
     ctx.fillStyle = '#FFFFFF';
@@ -501,7 +501,7 @@ function renderSafeZoneGuideOverlay(
   ctx.fillRect(0, safeY + safeH, w, h - (safeY + safeH));
   ctx.fillRect(safeX + safeW, safeY, w - (safeX + safeW), safeH);
 
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.82)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.82)';
   ctx.lineWidth = Math.max(2, w * 0.003);
   ctx.setLineDash([10, 8]);
   ctx.strokeRect(safeX, safeY, safeW, safeH);
@@ -509,7 +509,7 @@ function renderSafeZoneGuideOverlay(
 
   const fontSize = Math.max(12, Math.round(w * 0.022));
   ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.textAlign = 'left';
   ctx.fillText(`SAFE ZONE · ${platform.toUpperCase()} (tidak ikut terekspor)`, safeX + 8, safeY + fontSize + 6);
   ctx.restore();

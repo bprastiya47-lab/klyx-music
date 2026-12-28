@@ -73,11 +73,11 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
           triggerHaptic(5);
           setExpanded(true);
         }}
-        className="h-8 px-3 rounded-full bg-[#121713] border border-white/[0.08] hover:border-[#C4F135]/40 hover:bg-[#171D19] text-[11px] font-medium text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+        className="h-8 px-3 rounded-full bg-[#0F172A] border border-white/[0.08] hover:border-[#38BDF8]/40 hover:bg-[#141E33] text-[11px] font-medium text-[#8E9690] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
       >
-        <Timer className="w-3.5 h-3.5 text-[#C4F135]" />
+        <Timer className="w-3.5 h-3.5 text-[#38BDF8]" />
         <span>Pomodoro</span>
-        <span className="font-mono tabular-nums text-[#C4F135] font-semibold">25:00</span>
+        <span className="font-mono tabular-nums text-[#38BDF8] font-semibold">25:00</span>
       </button>
     );
   }
@@ -85,13 +85,13 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
   return (
     <div
       data-testid="smart-study-pomodoro"
-      className="w-full mt-2 rounded-2xl bg-[#121713] border border-white/[0.08] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+      className="w-full mt-2 rounded-2xl bg-[#0F172A] border border-white/[0.08] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
     >
       <div className="flex items-center gap-2 min-w-0">
         {status.phase === 'break' ? (
-          <Coffee className="w-4 h-4 text-[#C4F135] shrink-0" />
+          <Coffee className="w-4 h-4 text-[#38BDF8] shrink-0" />
         ) : (
-          <Timer className="w-4 h-4 text-[#C4F135] shrink-0" />
+          <Timer className="w-4 h-4 text-[#38BDF8] shrink-0" />
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -102,7 +102,7 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
                   : 'Istirahat Singkat'
                 : 'Pomodoro Fokus'}
             </span>
-            <span className="font-mono tabular-nums text-xs font-bold text-[#C4F135]">
+            <span className="font-mono tabular-nums text-xs font-bold text-[#38BDF8]">
               {formatClock(status.remainingSec)}
             </span>
           </div>
@@ -122,8 +122,8 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
           aria-label="Suara hujan latar fokus"
           className={`min-h-[32px] px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors cursor-pointer ${
             rainEnabled
-              ? 'bg-[#C4F135]/12 border-[#C4F135]/40 text-[#C4F135]'
-              : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+              ? 'bg-[#2563EB]/12 border-[#38BDF8]/40 text-[#38BDF8]'
+              : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
           }`}
         >
           <CloudRain className="w-3.5 h-3.5" />
@@ -135,7 +135,7 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
             <button
               type="button"
               onClick={() => handleStart(25)}
-              className="min-h-[32px] px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+              className="min-h-[32px] px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>25m</span>
@@ -143,7 +143,7 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
             <button
               type="button"
               onClick={() => handleStart(50)}
-              className="min-h-[32px] px-3 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-semibold cursor-pointer transition-colors"
+              className="min-h-[32px] px-3 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-semibold cursor-pointer transition-colors"
             >
               50m
             </button>
@@ -159,7 +159,7 @@ export const SmartStudyPomodoroBar: React.FC<SmartStudyPomodoroBarProps> = ({
           <button
             type="button"
             onClick={handleStop}
-            className="min-h-[32px] px-3 rounded-full bg-[#0F1410] hover:bg-red-500/20 border border-white/[0.08] text-[#F4F7F4] hover:text-red-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="min-h-[32px] px-3 rounded-full bg-[#0C1322] hover:bg-red-500/20 border border-white/[0.08] text-[#F4F7F4] hover:text-red-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
             <Square className="w-3 h-3 fill-current" />
             <span>Hentikan</span>

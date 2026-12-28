@@ -197,15 +197,15 @@ export const AURA_PRESET_OPTIONS: Array<{
   {
     id: 'auto',
     label: 'Otomatis (Dari Musik)',
-    primaryHex: '#C4F135',
+    primaryHex: '#38BDF8',
     secondaryHex: '#22C55E',
     glowHex: '#D9F99D',
   },
   {
     id: 'kinetic-lime',
     label: 'Kinetic Lime',
-    primaryHex: '#C4F135',
-    secondaryHex: '#1DB954',
+    primaryHex: '#38BDF8',
+    secondaryHex: '#38BDF8',
     glowHex: '#E5FF80',
   },
   {

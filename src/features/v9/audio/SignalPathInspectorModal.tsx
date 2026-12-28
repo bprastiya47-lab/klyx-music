@@ -28,12 +28,12 @@ export const SignalPathInspectorModal: React.FC<SignalPathInspectorModalProps> =
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-[var(--klyx-bg-base,#0B0F0C)] border-t sm:border border-[var(--klyx-border-subtle,rgba(255,255,255,0.12))] p-5 sm:p-6 shadow-2xl space-y-4"
+        className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-[var(--klyx-bg-base,#080D18)] border-t sm:border border-[var(--klyx-border-subtle,rgba(255,255,255,0.12))] p-5 sm:p-6 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3.5">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--klyx-surface-card,#151B16)] border border-white/10 text-[10px] font-mono uppercase tracking-wider text-[var(--klyx-accent-primary,#C4F135)]">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--klyx-surface-card,#141E33)] border border-white/10 text-[10px] font-mono uppercase tracking-wider text-[var(--klyx-accent-primary,#38BDF8)]">
               <Activity className="w-3 h-3" />
               <span>Signal Path Inspector</span>
             </div>
@@ -54,19 +54,19 @@ export const SignalPathInspectorModal: React.FC<SignalPathInspectorModalProps> =
 
         {/* Top Telemetry Summary Grid */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-xl bg-[var(--klyx-surface-card,#151B16)] border border-white/[0.08] p-2.5">
+          <div className="rounded-xl bg-[var(--klyx-surface-card,#141E33)] border border-white/[0.08] p-2.5">
             <span className="block text-[10px] font-mono uppercase text-white/50">Codec</span>
             <span className="block text-xs font-bold text-[#F4F7F4] mt-0.5 truncate">
               {report.codecLabel}
             </span>
           </div>
-          <div className="rounded-xl bg-[var(--klyx-surface-card,#151B16)] border border-white/[0.08] p-2.5">
+          <div className="rounded-xl bg-[var(--klyx-surface-card,#141E33)] border border-white/[0.08] p-2.5">
             <span className="block text-[10px] font-mono uppercase text-white/50">Sample Rate</span>
             <span className="block text-xs font-bold font-mono text-[#F4F7F4] mt-0.5">
               {(report.sampleRateHz / 1000).toFixed(1)} kHz
             </span>
           </div>
-          <div className="rounded-xl bg-[var(--klyx-surface-card,#151B16)] border border-white/[0.08] p-2.5">
+          <div className="rounded-xl bg-[var(--klyx-surface-card,#141E33)] border border-white/[0.08] p-2.5">
             <span className="block text-[10px] font-mono uppercase text-white/50">Presisi DSP</span>
             <span className="block text-xs font-bold text-[#F4F7F4] mt-0.5 truncate">
               {report.processingBitDepth}
@@ -82,17 +82,17 @@ export const SignalPathInspectorModal: React.FC<SignalPathInspectorModalProps> =
               className={`relative rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
                 stage.bypassed
                   ? 'bg-white/[0.02] border-white/[0.06] opacity-70'
-                  : 'bg-[var(--klyx-surface-card,#151B16)] border-white/[0.10]'
+                  : 'bg-[var(--klyx-surface-card,#141E33)] border-white/[0.10]'
               }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   {idx === report.stages.length - 1 ? (
-                    <Headphones className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#C4F135)] shrink-0" />
+                    <Headphones className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#38BDF8)] shrink-0" />
                   ) : stage.bypassed ? (
                     <Cpu className="w-3.5 h-3.5 text-white/40 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#C4F135)] shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#38BDF8)] shrink-0" />
                   )}
                   <p className="text-xs font-bold text-[#F4F7F4] truncate">{stage.title}</p>
                 </div>
@@ -102,7 +102,7 @@ export const SignalPathInspectorModal: React.FC<SignalPathInspectorModalProps> =
                 className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold ${
                   stage.bypassed
                     ? 'bg-white/[0.06] text-white/50'
-                    : 'bg-[var(--klyx-accent-primary,#C4F135)]/15 text-[var(--klyx-accent-primary,#C4F135)] border border-[var(--klyx-accent-primary,#C4F135)]/30'
+                    : 'bg-[var(--klyx-accent-primary,#38BDF8)]/15 text-[var(--klyx-accent-primary,#38BDF8)] border border-[var(--klyx-accent-primary,#38BDF8)]/30'
                 }`}
               >
                 {stage.badge}

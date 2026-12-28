@@ -618,7 +618,7 @@ export function drawAestheticLyricOverlay(
         const wordW = ctx.measureText(`${w} `).width;
         ctx.fillStyle =
           i === activeWordIdx
-            ? '#C4F135'
+            ? '#38BDF8'
             : i < activeWordIdx
               ? '#FFFFFF'
               : 'rgba(255,255,255,0.52)';

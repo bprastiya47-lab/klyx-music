@@ -1228,7 +1228,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ReFourX Cam — Kamera Lirik Mengambang"
-      className="fixed inset-0 z-[90] w-full max-w-[100vw] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col overflow-hidden overflow-x-hidden"
+      className="fixed inset-0 z-[90] w-full max-w-[100vw] bg-[#080D18] text-[#F4F7F4] flex flex-col overflow-hidden overflow-x-hidden"
     >
       {/* Always-mounted raw camera video source fed into unified renderCamFrame compositor */}
       <video
@@ -1240,7 +1240,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       />
 
       {/* Top HUD */}
-      <div className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 bg-[#0F1410]/95 border-b border-white/[0.08]">
+      <div className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 bg-[#0C1322]/95 border-b border-white/[0.08]">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -1249,19 +1249,19 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               onClose();
             }}
             aria-label="Tutup ReFourX Cam"
-            className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] flex items-center justify-center text-[#F4F7F4] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-extrabold tracking-tight text-[#F4F7F4]">ReFourX Cam</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#121713] border border-white/[0.08] font-mono tabular-nums text-[10px] text-[#C4F135]">
+              <span className="px-2 py-0.5 rounded-full bg-[#0F172A] border border-white/[0.08] font-mono tabular-nums text-[10px] text-[#38BDF8]">
                 {qualityLabel}
               </span>
             </div>
             <p className="text-[11px] font-mono text-[#8E9690] truncate flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3 text-[#C4F135] shrink-0" />
+              <ShieldCheck className="w-3 h-3 text-[#38BDF8] shrink-0" />
               <span>100% lokal · {btLatencyMs}ms sync</span>
             </p>
           </div>
@@ -1279,7 +1279,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             aria-label="Ubah frame rate 1080p 60fps atau 30fps"
             className={`h-10 px-2.5 rounded-full border font-mono text-[10.5px] font-bold flex items-center justify-center cursor-pointer disabled:opacity-40 ${
               prefer60Fps
-                ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                ? 'bg-[#2563EB] border-[#38BDF8] text-white'
                 : 'bg-black/55 border-white/15 text-white'
             }`}
           >
@@ -1300,7 +1300,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               aria-label={torchOn ? 'Matikan lampu kilat' : 'Nyalakan lampu kilat'}
               className={`w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer ${
                 torchOn
-                  ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                  ? 'bg-[#2563EB] border-[#38BDF8] text-white'
                   : 'bg-black/55 border-white/15 text-white'
               }`}
             >
@@ -1313,7 +1313,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             aria-label="Tampilkan garis bantu 3x3"
             className={`w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer ${
               showGrid
-                ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
+                ? 'bg-[#2563EB] border-[#38BDF8] text-white'
                 : 'bg-black/55 border-white/15 text-white'
             }`}
           >
@@ -1327,7 +1327,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       {/* Center Stage: Live Multi-Aspect Unified Canvas OR Recorded Preview Video */}
       <div className="relative flex-1 min-h-[38dvh] lg:min-h-0 lg:col-span-7 flex items-center justify-center p-3 sm:p-4 overflow-hidden">
         <div
-          className={`relative w-full max-w-[360px] sm:max-w-[440px] lg:max-w-[520px] max-h-full rounded-3xl overflow-hidden bg-[#0B0F0C] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
+          className={`relative w-full max-w-[360px] sm:max-w-[440px] lg:max-w-[520px] max-h-full rounded-3xl overflow-hidden bg-[#080D18] border border-white/10 shadow-2xl transition-all ${currentAspectMeta.cssClass}`}
         >
           {livePhotoPreview ? (
             <div className="relative w-full h-full">
@@ -1348,7 +1348,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   className="w-full h-full object-cover"
                 />
               )}
-              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-400/95 text-[#0B0F0C] font-mono text-[10px] font-extrabold tracking-wider shadow-lg">
+              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-400/95 text-[#080D18] font-mono text-[10px] font-extrabold tracking-wider shadow-lg">
                 LIVE PHOTO HD · {((livePhotoPreview.preDurationMs + livePhotoPreview.postDurationMs) / 1000).toFixed(1)}s
               </div>
             </div>
@@ -1384,15 +1384,15 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <Music2 className="w-3.5 h-3.5 shrink-0 text-[#C4F135] ml-1" />
+                <Music2 className="w-3.5 h-3.5 shrink-0 text-[#38BDF8] ml-1" />
               )}
               <span className="truncate">
                 {activeTrack ? `${activeTrack.title}` : 'Pilih Lagu'}
               </span>
-              <span className="text-[9.5px] font-bold text-[#C4F135] shrink-0">Ganti Lagu</span>
+              <span className="text-[9.5px] font-bold text-[#38BDF8] shrink-0">Ganti Lagu</span>
             </button>
 
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#0F1410]/85 backdrop-blur-xl border border-white/[0.10] px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
+            <div className="inline-flex items-center gap-1 rounded-full bg-[#0C1322]/85 backdrop-blur-xl border border-white/[0.10] px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
               <button
                 type="button"
                 onClick={() => {
@@ -1411,7 +1411,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   player.resetLyricOffset();
                 }}
                 className={`px-1.5 py-0.5 rounded-full font-bold cursor-pointer ${
-                  player.lyricOffsetMs !== 0 ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-[#8E9690]'
+                  player.lyricOffsetMs !== 0 ? 'bg-[#2563EB] text-white' : 'text-[#8E9690]'
                 }`}
               >
                 {formatOffsetLabel(player.lyricOffsetMs)}
@@ -1438,7 +1438,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
                 title="Balik Kamera"
                 aria-label="Balik kamera"
-                className="w-9 h-9 rounded-full bg-[#0F1410]/80 hover:bg-[#171D19] backdrop-blur-xl border border-white/[0.12] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0C1322]/80 hover:bg-[#141E33] backdrop-blur-xl border border-white/[0.12] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
               >
                 <FlipHorizontal2 className="w-4 h-4" />
               </button>
@@ -1453,8 +1453,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 aria-label="Ubah timer hitung mundur"
                 className={`w-9 h-9 rounded-full backdrop-blur-xl border text-[10px] font-mono font-bold flex items-center justify-center cursor-pointer ${
                   timerSeconds > 0
-                    ? 'bg-[#C4F135]/20 border-[#C4F135]/50 text-[#C4F135]'
-                    : 'bg-[#0F1410]/80 border-white/[0.12] text-[#8E9690]'
+                    ? 'bg-[#2563EB]/20 border-[#38BDF8]/50 text-[#38BDF8]'
+                    : 'bg-[#0C1322]/80 border-white/[0.12] text-[#8E9690]'
                 }`}
               >
                 {timerSeconds === 0 ? 'OFF' : `${timerSeconds}s`}
@@ -1472,8 +1472,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 aria-label="Ganti preset warna LUT"
                 className={`w-9 h-9 rounded-full backdrop-blur-xl border flex items-center justify-center cursor-pointer ${
                   colorPreset !== 'natural' || viralIphoneFilter
-                    ? 'bg-[#C4F135]/20 border-[#C4F135]/50 text-[#C4F135]'
-                    : 'bg-[#0F1410]/80 border-white/[0.12] text-[#F4F7F4]'
+                    ? 'bg-[#2563EB]/20 border-[#38BDF8]/50 text-[#38BDF8]'
+                    : 'bg-[#0C1322]/80 border-white/[0.12] text-[#F4F7F4]'
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
@@ -1483,7 +1483,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 onClick={() => triggerHandPose('palm')}
                 title="Efek Gestur Tangan & Partikel Lirik"
                 aria-label="Picu efek gestur tangan"
-                className="w-9 h-9 rounded-full bg-[#0F1410]/80 hover:bg-[#C4F135]/20 backdrop-blur-xl border border-white/[0.12] text-[#F4F7F4] hover:text-[#C4F135] text-xs font-bold flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0C1322]/80 hover:bg-[#3B82F6]/20 backdrop-blur-xl border border-white/[0.12] text-[#F4F7F4] hover:text-[#38BDF8] text-xs font-bold flex items-center justify-center cursor-pointer"
               >
                 ✋
               </button>
@@ -1494,8 +1494,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 aria-label="Toggle mikrofon"
                 className={`w-9 h-9 rounded-full backdrop-blur-xl border flex items-center justify-center cursor-pointer ${
                   includeMic
-                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                    : 'bg-[#0F1410]/80 border-white/[0.12] text-[#F4F7F4]'
+                    ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                    : 'bg-[#0C1322]/80 border-white/[0.12] text-[#F4F7F4]'
                 }`}
               >
                 {includeMic ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -1510,19 +1510,19 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
           {/* Integrated Song Picker Overlay */}
           {songPickerOpen && (
-            <div className="absolute inset-x-3 top-12 z-30 rounded-2xl bg-[#0F1410]/95 backdrop-blur-xl border border-white/[0.10] p-3 space-y-2 shadow-2xl">
+            <div className="absolute inset-x-3 top-12 z-30 rounded-2xl bg-[#0C1322]/95 backdrop-blur-xl border border-white/[0.10] p-3 space-y-2 shadow-2xl">
               <div className="flex items-center gap-2">
                 <input
                   type="search"
                   value={songSearchQuery}
                   onChange={(e) => void handleCamSongSearch(e.target.value)}
                   placeholder="Cari lagu untuk ReFourX Cam..."
-                  className="flex-1 h-9 px-3 rounded-xl bg-[#121713] border border-white/[0.08] focus:border-[#C4F135] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none"
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#0F172A] border border-white/[0.08] focus:border-[#38BDF8] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setSongPickerOpen(false)}
-                  className="w-8 h-8 rounded-full bg-[#121713] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-[#0F172A] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1540,13 +1540,13 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                         setSongPickerOpen(false);
                         void player.playTrack(tr);
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-[#121713] hover:bg-[#171D19] text-left flex items-center justify-between gap-2 cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-[#0F172A] hover:bg-[#141E33] text-left flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-[#F4F7F4] truncate">{tr.title}</p>
                         <p className="text-[10px] text-[#8E9690] truncate">{tr.artist}</p>
                       </div>
-                      <span className="text-[10px] font-mono text-[#C4F135] shrink-0">Pilih</span>
+                      <span className="text-[10px] font-mono text-[#38BDF8] shrink-0">Pilih</span>
                     </button>
                   )
                 )}
@@ -1558,15 +1558,15 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           )}
 
           {poseFeedback && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[10.5px] font-bold shadow-lg whitespace-nowrap">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#2563EB] text-white text-[10.5px] font-bold shadow-lg whitespace-nowrap">
               {poseFeedback}
             </div>
           )}
 
           {/* Live Photo 1.5s post-shutter capture indicator */}
           {livePhotoCapturing && (
-            <div className="absolute top-12 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-400 text-[#0B0F0C] font-mono text-xs font-extrabold flex items-center gap-2 shadow-lg">
-              <span className="w-2 h-2 rounded-full bg-[#0B0F0C] animate-ping" />
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-400 text-[#080D18] font-mono text-xs font-extrabold flex items-center gap-2 shadow-lg">
+              <span className="w-2 h-2 rounded-full bg-[#080D18] animate-ping" />
               <span>LIVE · 3.0s HD</span>
             </div>
           )}
@@ -1586,7 +1586,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
           {/* Countdown 3-2-1 overlay */}
           {recordState === 'countdown' && countdownVal > 0 && (
             <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
-              <span className="font-display text-7xl font-black text-[#C4F135] drop-shadow-xl">
+              <span className="font-display text-7xl font-black text-[#38BDF8] drop-shadow-xl">
                 {countdownVal}
               </span>
             </div>
@@ -1594,7 +1594,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
 
           {/* Classified Camera Error Overlay (K29) */}
           {cameraError && (
-            <div className="absolute inset-0 bg-[#0B0F0C]/95 p-6 flex flex-col items-center justify-center text-center space-y-4">
+            <div className="absolute inset-0 bg-[#080D18]/95 p-6 flex flex-col items-center justify-center text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-400/30 flex items-center justify-center text-red-300">
                 <Camera className="w-6 h-6" />
               </div>
@@ -1607,7 +1607,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               <button
                 type="button"
                 onClick={() => void startCamera(facingMode)}
-                className="min-h-[44px] px-5 rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>{cameraError.actionLabel}</span>
@@ -1628,7 +1628,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     setLyricEditorMode('transcribe');
                     setLyricEditorOpen(true);
                   }}
-                  className="min-h-[38px] px-2 rounded-xl bg-[#C4F135] text-[#0B0F0C] text-[10.5px] font-bold cursor-pointer"
+                  className="min-h-[38px] px-2 rounded-xl bg-[#2563EB] text-white text-[10.5px] font-bold cursor-pointer"
                 >
                   Transkrip Otomatis
                 </button>
@@ -1666,7 +1666,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       </div>
 
       {/* Right Inspector (Desktop) / Scrollable Bottom Dock (Mobile) */}
-      <div className="relative z-20 lg:col-span-5 block max-h-[46dvh] lg:max-h-none lg:h-full bg-[#0F1410] border-t lg:border-t-0 lg:border-l border-white/[0.08] overflow-y-auto overflow-x-hidden px-4 pt-3 pb-4 pb-safe space-y-2.5">
+      <div className="relative z-20 lg:col-span-5 block max-h-[46dvh] lg:max-h-none lg:h-full bg-[#0C1322] border-t lg:border-t-0 lg:border-l border-white/[0.08] overflow-y-auto overflow-x-hidden px-4 pt-3 pb-4 pb-safe space-y-2.5">
       {/* Warning / Status strip */}
       {(statusBanner || perfWarning) && (
         <div className="rounded-xl px-3 py-1.5 text-center text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/20">
@@ -1701,7 +1701,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               }}
               className="flex-1 min-h-[44px] px-4 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Camera className="w-3.5 h-3.5 text-[#C4F135]" />
+              <Camera className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>Simpan Foto HD (PNG)</span>
             </button>
             {livePhotoPreview.videoUrl && (
@@ -1717,7 +1717,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   a.click();
                   a.remove();
                 }}
-                className="flex-1 min-h-[44px] px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Simpan Live Loop (3d)</span>
@@ -1743,7 +1743,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
             <button
               type="button"
               onClick={handleDownloadRecorded}
-              className="flex-1 min-h-[48px] rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 min-h-[48px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Simpan Video</span>
@@ -1775,8 +1775,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     className={`px-3 py-1 rounded-full text-[10.5px] font-bold cursor-pointer transition-colors ${
                       captureMode === m.id
                         ? m.id === 'livephoto'
-                          ? 'bg-amber-400 text-[#0B0F0C]'
-                          : 'bg-[#C4F135] text-[#0B0F0C]'
+                          ? 'bg-amber-400 text-[#080D18]'
+                          : 'bg-[#2563EB] text-white'
                         : 'text-white/70 hover:text-white'
                     }`}
                   >
@@ -1799,7 +1799,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                           setLipSyncSpeed(spd);
                         }}
                         className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold cursor-pointer ${
-                          lipSyncSpeed === spd ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/75'
+                          lipSyncSpeed === spd ? 'bg-[#2563EB] text-white' : 'text-white/75'
                         }`}
                       >
                         {spd}x
@@ -1811,7 +1811,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       type="button"
                       onClick={() => setBtLatencyMs((v) => Math.max(0, v - 25))}
                       aria-label="Kurangi kompensasi latensi 25ms"
-                      className="px-1 hover:text-[#C4F135] cursor-pointer"
+                      className="px-1 hover:text-[#38BDF8] cursor-pointer"
                     >
                       -
                     </button>
@@ -1822,7 +1822,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       type="button"
                       onClick={() => setBtLatencyMs((v) => Math.min(450, v + 25))}
                       aria-label="Tambah kompensasi latensi 25ms"
-                      className="px-1 hover:text-[#C4F135] cursor-pointer"
+                      className="px-1 hover:text-[#38BDF8] cursor-pointer"
                     >
                       +
                     </button>
@@ -1849,7 +1849,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     }}
                     className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-semibold border cursor-pointer transition-colors ${
                       active
-                        ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135] font-bold'
+                        ? 'bg-[#2563EB] text-white border-[#38BDF8] font-bold'
                         : 'bg-white/[0.06] text-white/80 border-white/10 hover:bg-white/[0.12]'
                     }`}
                   >
@@ -1880,7 +1880,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     }}
                     className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-semibold border cursor-pointer transition-colors ${
                       active
-                        ? 'bg-emerald-400/20 text-[#C4F135] border-[#C4F135]/60 font-bold'
+                        ? 'bg-emerald-400/20 text-[#38BDF8] border-[#38BDF8]/60 font-bold'
                         : 'bg-white/[0.05] text-white/75 border-white/10 hover:bg-white/[0.11]'
                     }`}
                   >
@@ -1901,8 +1901,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   }}
                   className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer transition-colors ${
                     aspectRatio === ar.id
-                      ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                      : 'bg-[#121713] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
+                      ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                      : 'bg-[#0F172A] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
                   }`}
                 >
                   {ar.label}
@@ -1912,14 +1912,14 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
               <button
                 type="button"
                 onClick={() => triggerHandPose('palm')}
-                className="shrink-0 h-7 px-2.5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer"
+                className="shrink-0 h-7 px-2.5 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer"
               >
                 Buka Tangan
               </button>
               <button
                 type="button"
                 onClick={() => triggerHandPose('point')}
-                className="shrink-0 h-7 px-2.5 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer"
+                className="shrink-0 h-7 px-2.5 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-[10.5px] font-semibold text-[#F4F7F4] cursor-pointer"
               >
                 Menunjuk
               </button>
@@ -1932,8 +1932,8 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 }}
                 className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer transition-colors ${
                   viralIphoneFilter
-                    ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                    : 'bg-[#121713] text-[#8E9690] border-white/[0.08]'
+                    ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                    : 'bg-[#0F172A] text-[#8E9690] border-white/[0.08]'
                 }`}
               >
                 Filter iPhone Viral
@@ -1955,7 +1955,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     }}
                     className={`shrink-0 min-h-[36px] px-3.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
+                        ? 'bg-[#2563EB] text-white border-[#38BDF8]'
                         : avail.available
                           ? 'bg-white/[0.06] text-white/80 border-white/10 hover:bg-white/[0.12]'
                           : 'bg-white/[0.03] text-white/40 border-white/10'
@@ -1978,7 +1978,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                     disabled={recordState === 'recording'}
                     onClick={() => setClipSec(d)}
                     className={`px-2.5 py-1 rounded-full font-mono font-bold cursor-pointer ${
-                      clipSec === d ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-white/70'
+                      clipSec === d ? 'bg-[#2563EB] text-white' : 'text-white/70'
                     }`}
                   >
                     {d}d
@@ -1997,7 +1997,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 }
                 className={`shrink-0 min-h-[32px] px-3 rounded-full font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
                   exportAudioMode === 'with-audio'
-                    ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                    ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
                     : 'bg-white/[0.06] border-white/10 text-white/75'
                 }`}
               >
@@ -2045,7 +2045,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   onClick={() => setMirrorExport((m) => !m)}
                   className={`shrink-0 min-h-[32px] px-3 rounded-full font-semibold border cursor-pointer ${
                     mirrorExport
-                      ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                      ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
                       : 'bg-white/[0.06] border-white/10 text-white/70'
                   }`}
                 >
@@ -2065,7 +2065,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 }}
                 className={`shrink-0 min-h-[32px] px-3 rounded-full font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
                   faceTrackingEnabled
-                    ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                    ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
                     : 'bg-white/[0.06] border-white/10 text-white/70'
                 }`}
               >
@@ -2083,7 +2083,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 }}
                 className="shrink-0 min-h-[32px] px-3 rounded-full bg-white/[0.06] border border-white/10 text-white/80 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>
                   {CAM_COLOR_PRESETS.find((p) => p.id === colorPreset)?.label || 'Asli'}
                 </span>
@@ -2210,7 +2210,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                 aria-label="Ambil Foto PNG"
                 className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Camera className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Camera className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>Foto</span>
               </button>
 
@@ -2226,7 +2226,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       : 'bg-amber-400 hover:bg-amber-300 border-white/95'
                   }`}
                 >
-                  <span className="font-mono text-[11px] font-black text-[#0B0F0C]">LIVE</span>
+                  <span className="font-mono text-[11px] font-black text-[#080D18]">LIVE</span>
                 </button>
               ) : recordState === 'recording' ? (
                 <button
@@ -2249,7 +2249,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                       cy="36"
                       r="32"
                       fill="none"
-                      stroke="#C4F135"
+                      stroke="#38BDF8"
                       strokeWidth="4"
                       strokeLinecap="round"
                       strokeDasharray={2 * Math.PI * 32}
@@ -2279,9 +2279,9 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   disabled={recordState !== 'ready' || Boolean(cameraError)}
                   onClick={() => handleStartCountdown()}
                   aria-label="Mulai rekam ReFourX Cam"
-                  className="w-[72px] h-[72px] rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
+                  className="w-[72px] h-[72px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-40 border-4 border-white/90 flex items-center justify-center shadow-xl transition-transform active:scale-95 cursor-pointer"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#0B0F0C]" />
+                  <span className="w-6 h-6 rounded-full bg-[#080D18]" />
                 </button>
               )}
 
@@ -2294,7 +2294,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   setClipSec(durs[(durs.indexOf(clipSec) + 1) % durs.length]);
                 }}
                 aria-label="Ubah durasi klip"
-                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 font-mono text-xs font-bold text-[#C4F135] cursor-pointer"
+                className="h-10 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] disabled:opacity-40 border border-white/15 font-mono text-xs font-bold text-[#38BDF8] cursor-pointer"
               >
                 {clipSec}d
               </button>
@@ -2307,7 +2307,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
       {/* Strategy C Explicit Audio Failure Modal (NEVER silent fallback!) */}
       {audioFailureModal && (
         <div className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#121713] border border-amber-400/35 p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#0F172A] border border-amber-400/35 p-5 space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
               <div>
@@ -2326,7 +2326,7 @@ export const KlyxCamModal: React.FC<KlyxCamModalProps> = ({
                   setAudioFailureModal(null);
                   handleStartCountdown('with-audio');
                 }}
-                className="w-full min-h-[44px] rounded-full bg-[#C4F135] text-[#0B0F0C] text-xs font-bold cursor-pointer"
+                className="w-full min-h-[44px] rounded-full bg-[#2563EB] text-white text-xs font-bold cursor-pointer"
               >
                 {!Capacitor.isNativePlatform()
                   ? 'Lanjutkan dengan Audio Web'

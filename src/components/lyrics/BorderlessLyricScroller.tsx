@@ -201,14 +201,14 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                 }}
                 className={`group flex flex-col ${alignClass} transition-all duration-300 ease-out cursor-pointer select-none rounded-2xl ${
                   isSelectedForCard
-                    ? 'bg-[#C4F135]/12 px-4 py-3 -mx-4 ring-1 ring-[#C4F135]/45'
+                    ? 'bg-[#2563EB]/12 px-4 py-3 -mx-4 ring-1 ring-[#38BDF8]/45'
                     : 'py-0.5'
                 } ${depthClass}`}
               >
                 {selectingForCard && (
                   <span
                     className={`mb-1.5 inline-flex items-center gap-1 text-[10.5px] font-mono uppercase tracking-wider ${
-                      isSelectedForCard ? 'text-[#C4F135]' : 'text-white/45'
+                      isSelectedForCard ? 'text-[#38BDF8]' : 'text-white/45'
                     }`}
                   >
                     <Check className="w-3 h-3" />
@@ -261,7 +261,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                               }
                               className={`inline-block mr-[0.26em] transition-all duration-150 ${
                                 singing
-                                  ? 'text-[#C4F135] scale-[1.02]'
+                                  ? 'text-[#38BDF8] scale-[1.02]'
                                   : sung
                                     ? 'text-[#F4F7F4]'
                                     : 'text-[#8E9690]'
@@ -282,7 +282,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                                 e.stopPropagation();
                                 onTapWord(token, line.text);
                               }}
-                              className="hover:text-[#C4F135] underline decoration-dotted decoration-white/25 underline-offset-4 transition-colors"
+                              className="hover:text-[#38BDF8] underline decoration-dotted decoration-white/25 underline-offset-4 transition-colors"
                             >
                               {token}
                             </span>
@@ -296,7 +296,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
                     {showPronunciation && pronunciationText && (
                       <p
                         className={`mt-1.5 font-mono text-[12.5px] sm:text-[13.5px] tracking-wide ${
-                          isActive ? 'text-[#C4F135]/90' : 'text-white/50'
+                          isActive ? 'text-[#38BDF8]/90' : 'text-white/50'
                         }`}
                       >
                         {pronunciationText}
@@ -336,7 +336,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
           <button
             type="button"
             onClick={handleReturnToActive}
-            className="pointer-events-auto h-9 px-4 rounded-full bg-[#111513]/92 hover:bg-[#19201C] border border-[#C4F135]/45 text-[#C4F135] text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-transform active:scale-95 cursor-pointer"
+            className="pointer-events-auto h-9 px-4 rounded-full bg-[#111513]/92 hover:bg-[#19201C] border border-[#38BDF8]/45 text-[#38BDF8] text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-transform active:scale-95 cursor-pointer"
           >
             <ArrowDown className="w-3.5 h-3.5" />
             <span>Kembali ke Baris Aktif</span>
@@ -348,7 +348,7 @@ export const BorderlessLyricScroller: React.FC<BorderlessLyricScrollerProps> = (
       {languageLearnMode && !userScrolling && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <span className="px-3 py-1 rounded-full bg-black/55 backdrop-blur-md text-[11px] text-white/70 inline-flex items-center gap-1.5">
-            <Sparkles className="w-3 h-3 text-[#C4F135]" />
+            <Sparkles className="w-3 h-3 text-[#38BDF8]" />
             <span>Ketuk kata pada lirik untuk arti &amp; kartu kosakata</span>
           </span>
         </div>

@@ -112,7 +112,7 @@ function getPosterPalette(template: LyricCardTemplateId): PosterPalette {
         cardBorder: 'rgba(255, 255, 255, 0.14)',
         ink: '#F6F8F6',
         muted: 'rgba(246, 248, 246, 0.64)',
-        accent: '#C4F135',
+        accent: '#38BDF8',
         scrimTop: 'rgba(8, 11, 9, 0.35)',
         scrimBottom: 'rgba(8, 11, 9, 0.86)',
       };

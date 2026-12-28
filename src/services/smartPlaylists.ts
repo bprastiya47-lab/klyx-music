@@ -100,7 +100,7 @@ export const BUILTIN_SMART_PLAYLIST_PRESETS: readonly SmartPlaylistDefinition[] 
     id: 'smart-weekly-favorites',
     name: 'Favorit Minggu Ini',
     description: 'Trek yang paling sering kamu putar ulang selama 7 hari terakhir.',
-    accentColor: '#C4F135',
+    accentColor: '#38BDF8',
     isPreset: true,
     createdAt: 0,
     rules: {
@@ -357,7 +357,7 @@ export function saveCustomSmartPlaylist(
     id: input.id || `smart-custom-${Date.now().toString(36)}`,
     name: cleanName,
     description: (input.description || '').trim().slice(0, 160) || 'Aturan dinamis kustom',
-    accentColor: input.accentColor || '#C4F135',
+    accentColor: input.accentColor || '#38BDF8',
     isPreset: false,
     rules: input.rules,
     createdAt: Date.now(),

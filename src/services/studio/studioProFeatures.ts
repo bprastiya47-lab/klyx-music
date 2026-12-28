@@ -147,7 +147,7 @@ export const STUDIO_CINEMATIC_GRADE_PRESETS: readonly StudioCinematicGradePreset
   {
     id: 'cyber-mint',
     label: 'Cyber Mint',
-    swatch: '#C4F135',
+    swatch: '#38BDF8',
     grade: { exposure: 0, contrast: 18, saturation: 12, warmth: -18, fade: 3 },
   },
   {
@@ -247,7 +247,7 @@ export const STUDIO_VIRAL_STICKERS: readonly {
   accent: string;
 }[] = [
   { id: 'none', label: 'Tanpa Stiker', badgeText: '', accent: '#FFFFFF' },
-  { id: 'now-playing', label: 'NOW PLAYING', badgeText: '● NOW PLAYING', accent: '#C4F135' },
+  { id: 'now-playing', label: 'NOW PLAYING', badgeText: '● NOW PLAYING', accent: '#38BDF8' },
   { id: 'vibe-check', label: 'VIBE CHECK', badgeText: '✦ VIBE CHECK', accent: '#38BDF8' },
   { id: 'favorit', label: 'FAVORIT', badgeText: '♥ FAVORIT TRACK', accent: '#FB7185' },
   { id: 'repeat-247', label: 'REPEAT 24/7', badgeText: '↻ ON REPEAT 24/7', accent: '#FBBF24' },
@@ -260,7 +260,7 @@ export function createDefaultStudioProConfig(): StudioProConfig {
     performanceMode: 'auto',
     safeZonePlatform: 'off',
     visualizerStyle: 'off',
-    visualizerAccent: '#C4F135',
+    visualizerAccent: '#38BDF8',
     watermarkText: '',
     watermarkPosition: 'top-right',
     watermarkStyle: 'pill-glass',

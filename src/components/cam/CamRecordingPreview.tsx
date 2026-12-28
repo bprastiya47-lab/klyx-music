@@ -30,12 +30,12 @@ export const CamRecordingPreview: React.FC<CamRecordingPreviewProps> = ({
   if (!capturedPhotoUrl && multiClipSegments.length === 0) return null;
 
   return (
-    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-3">
+    <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3 space-y-3">
       {capturedPhotoUrl && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-white inline-flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5 text-[#C4F135]" />
+              <ImageIcon className="w-3.5 h-3.5 text-[#38BDF8]" />
               Foto + Overlay Lirik Siap
             </span>
             <button
@@ -59,7 +59,7 @@ export const CamRecordingPreview: React.FC<CamRecordingPreviewProps> = ({
                   triggerHaptic(6);
                   onSharePhoto();
                 }}
-                className="h-9 px-3 rounded-xl bg-[#C4F135] hover:bg-[#d3fa5c] text-[#090C0A] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#d3fa5c] text-[#090C0A] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Bagikan Foto</span>
@@ -84,7 +84,7 @@ export const CamRecordingPreview: React.FC<CamRecordingPreviewProps> = ({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-white inline-flex items-center gap-1.5">
-              <Film className="w-3.5 h-3.5 text-[#C4F135]" />
+              <Film className="w-3.5 h-3.5 text-[#38BDF8]" />
               Segmen Multi-Klip ({multiClipSegments.length})
             </span>
             <button

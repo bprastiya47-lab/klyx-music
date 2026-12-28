@@ -219,7 +219,7 @@ export const BeatMicroAura: React.FC<BeatMicroAuraProps> = React.memo(
     getAnalyserNode,
     isPlaying,
     extraDataSaver = false,
-    accentColor = 'var(--klyx-accent-primary, #C4F135)',
+    accentColor = 'var(--klyx-accent-primary, #38BDF8)',
     className = '',
   }) => {
     const { active, bass } = useBeatEnergy({
@@ -265,7 +265,7 @@ export const LiveMiniWaveform: React.FC<LiveMiniWaveformProps> = React.memo(
     getAnalyserNode,
     isPlaying,
     extraDataSaver = false,
-    accentColor = 'var(--klyx-accent-primary, #C4F135)',
+    accentColor = 'var(--klyx-accent-primary, #38BDF8)',
     className = '',
   }) => {
     const { active, bars } = useBeatEnergy({

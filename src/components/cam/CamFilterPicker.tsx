@@ -20,10 +20,10 @@ export const CamFilterPicker: React.FC<CamFilterPickerProps> = ({
   onSelectFilmFilter,
 }) => {
   return (
-    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-2">
+    <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3 space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-bold text-white/85 inline-flex items-center gap-1.5">
-          <Film className="w-3.5 h-3.5 text-[#C4F135]" />
+          <Film className="w-3.5 h-3.5 text-[#38BDF8]" />
           Filter Warna Film Alami (6)
         </span>
       </div>
@@ -40,7 +40,7 @@ export const CamFilterPicker: React.FC<CamFilterPickerProps> = ({
               }}
               className={`px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                 active
-                  ? 'border-[#C4F135]/70 bg-[#C4F135]/14 text-white'
+                  ? 'border-[#38BDF8]/70 bg-[#2563EB]/14 text-white'
                   : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/25'
               }`}
             >

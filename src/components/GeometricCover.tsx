@@ -21,12 +21,12 @@ function hashSeed(str: string): number {
 }
 
 const COVER_PALETTES: readonly [string, string, string][] = [
-  ['#0B0F0C', '#121713', '#C4F135'], // Obsidian Lime
-  ['#0B0F0C', '#141A16', '#8E9690'], // Matte Titanium
-  ['#0F1410', '#171D19', '#C4F135'], // Deep Graphite Lime
-  ['#0B0F0C', '#151B17', '#C8D0CA'], // Editorial Ash
+  ['#080D18', '#0F172A', '#38BDF8'], // Obsidian Lime
+  ['#080D18', '#141A16', '#8E9690'], // Matte Titanium
+  ['#0C1322', '#141E33', '#38BDF8'], // Deep Graphite Lime
+  ['#080D18', '#151B17', '#C8D0CA'], // Editorial Ash
   ['#0E130F', '#181F1A', '#A3C82C'], // Brushed Industrial
-  ['#0B0F0C', '#161C18', '#636C66'], // Carbon Matte
+  ['#080D18', '#141E33', '#636C66'], // Carbon Matte
 ];
 
 function extractInitials(label?: string, artist?: string): string {
@@ -81,8 +81,8 @@ export const GeometricCover: React.FC<GeometricCoverProps> = ({
       <div
         className={`relative z-10 rounded-full flex items-center justify-center backdrop-blur-sm border ${
           isActive
-            ? 'bg-[#C4F135]/20 border-[#C4F135]/60 text-[#C4F135]'
-            : 'bg-[#0B0F0C]/75 border-white/12 text-[#F4F7F4]'
+            ? 'bg-[#2563EB]/20 border-[#38BDF8]/60 text-[#38BDF8]'
+            : 'bg-[#080D18]/75 border-white/12 text-[#F4F7F4]'
         } ${
           size === 'lg'
             ? 'w-16 h-16'

@@ -67,9 +67,9 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
         {/* LEFT COLUMN: Power & Performance Controls */}
         <div className="space-y-4">
           {/* Mode Ultra Hemat Baterai (1-Klik) */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
-              <Zap className="w-4 h-4 text-[#C4F135] mt-0.5 shrink-0" />
+              <Zap className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-semibold text-[#F4F7F4]">
                   Mode Ultra Hemat Baterai
@@ -89,7 +89,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Toggle Visualizer manual */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <Activity className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
@@ -111,9 +111,9 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Hemat Baterai & Jaringan Pintar */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <BatteryCharging className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Hemat Baterai &amp; Jaringan Pintar</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
@@ -133,14 +133,14 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
           </div>
 
           {/* Penghemat Data */}
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <EyeOff className="w-4 h-4 text-[#A1A8A3] shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Penghemat Data Ekstra</p>
                 <p className="text-xs text-[#8E9690] mt-0.5">
                   Kurangi pemakaian kuota sampul &amp; audio ·{' '}
-                  <span className="font-mono tabular-nums text-[#C4F135]">{formatBytes(sessionBytes)}</span>{' '}
+                  <span className="font-mono tabular-nums text-[#38BDF8]">{formatBytes(sessionBytes)}</span>{' '}
                   sesi ini
                 </p>
               </div>
@@ -159,10 +159,10 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
             <button
               type="button"
               onClick={() => void requestAndroidBatteryOptimizationExemption()}
-              className="w-full rounded-2xl bg-[#121613] hover:bg-[#171C18] border border-[#C4F135]/35 px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+              className="w-full rounded-2xl bg-[#0F172A] hover:bg-[#171C18] border border-[#38BDF8]/35 px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0" />
+                <BatteryCharging className="w-4 h-4 text-[#38BDF8] shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-[#F4F7F4]">
                     Izinkan Pemutaran Latar Belakang
@@ -175,8 +175,8 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
               <ChevronRight className="w-4 h-4 text-[#636C66] shrink-0" />
             </button>
           ) : (
-            <div className="rounded-2xl bg-[#121613] border border-white/[0.08] px-5 py-4 flex items-start gap-3.5">
-              <BatteryCharging className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
+            <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] px-5 py-4 flex items-start gap-3.5">
+              <BatteryCharging className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#F4F7F4]">Status Optimasi Baterai (Android OEM)</p>
                 <p className="text-xs text-[#8E9690] leading-relaxed mt-0.5">
@@ -194,7 +194,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
               return (
                 <div
                   key={guide.id}
-                  className="rounded-2xl bg-[#121613] border border-white/[0.08] overflow-hidden"
+                  className="rounded-2xl bg-[#0F172A] border border-white/[0.08] overflow-hidden"
                 >
                   <button
                     type="button"
@@ -207,7 +207,7 @@ export const BatteryPerfTab: React.FC<BatteryPerfTabProps> = ({
                     </div>
                     <ChevronDown
                       className={`w-4 h-4 text-[#636C66] shrink-0 transition-transform duration-150 ${
-                        isOpen ? 'rotate-180 text-[#C4F135]' : ''
+                        isOpen ? 'rotate-180 text-[#38BDF8]' : ''
                       }`}
                     />
                   </button>

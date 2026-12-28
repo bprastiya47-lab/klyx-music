@@ -96,7 +96,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 h-[96px] z-[35]"
         style={{
           background:
-            'linear-gradient(to top, var(--klyx-bg-base, #0B0F0C) 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
+            'linear-gradient(to top, var(--klyx-bg-base, #080D18) 0%, rgba(11, 15, 12, 0.92) 48%, rgba(11, 15, 12, 0.55) 76%, transparent 100%)',
         }}
       />
 
@@ -123,7 +123,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label={t.navHome}
             aria-current={activeTab === 'home' ? 'page' : undefined}
             className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
-              activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+              activeTab === 'home' ? 'text-[var(--klyx-accent-primary,#38BDF8)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <Home className="w-[20px] h-[20px]" strokeWidth={activeTab === 'home' ? 2.4 : 1.9} />
@@ -139,7 +139,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label="Eksplorasi"
             aria-current={activeTab === 'search' ? 'page' : undefined}
             className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
-              activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+              activeTab === 'search' ? 'text-[var(--klyx-accent-primary,#38BDF8)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <Compass className="w-[20px] h-[20px]" strokeWidth={activeTab === 'search' ? 2.4 : 1.9} />
@@ -159,7 +159,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onOpenListen();
               }}
               aria-label="ReFourX Listen — Deteksi Lagu"
-              className="relative min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#8E9690] hover:text-[#C4F135] active:scale-95 transition-colors cursor-pointer touch-manipulation select-none"
+              className="relative min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#8E9690] hover:text-[#38BDF8] active:scale-95 transition-colors cursor-pointer touch-manipulation select-none"
             >
               <AudioLines className="w-[20px] h-[20px]" strokeWidth={2.1} />
             </button>
@@ -172,7 +172,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label={t.navPlaylists}
             aria-current={activeTab === 'playlists' ? 'page' : undefined}
             className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
-              activeTab === 'playlists' ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+              activeTab === 'playlists' ? 'text-[var(--klyx-accent-primary,#38BDF8)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <ListMusic
@@ -194,7 +194,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             aria-label="Buka menu Fitur"
             aria-expanded={featuresOpen}
             className={`relative z-10 min-h-[46px] min-w-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 cursor-pointer touch-manipulation select-none ${
-              featuresOpen || isFeatureTabActive ? 'text-[var(--klyx-accent-primary,#C4F135)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
+              featuresOpen || isFeatureTabActive ? 'text-[var(--klyx-accent-primary,#38BDF8)] font-semibold' : 'text-[#8E9690] hover:text-[#F4F7F4]'
             }`}
           >
             <div className="relative">
@@ -203,7 +203,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 strokeWidth={featuresOpen || isFeatureTabActive ? 2.4 : 1.9}
               />
               {offlineCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 px-1 min-w-[15px] h-[15px] rounded-full bg-[#C4F135] text-[#0B0F0C] font-mono text-[8.5px] font-bold tabular-nums flex items-center justify-center">
+                <span className="absolute -top-1.5 -right-2.5 px-1 min-w-[15px] h-[15px] rounded-full bg-[#2563EB] text-white font-mono text-[8.5px] font-bold tabular-nums flex items-center justify-center">
                   {offlineCount > 99 ? '99+' : offlineCount}
                 </span>
               )}
@@ -226,7 +226,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl bg-[#0F1410] border-t border-white/[0.08] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] space-y-4 shadow-2xl"
+            className="w-full rounded-t-3xl bg-[#0C1322] border-t border-white/[0.08] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -237,7 +237,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 type="button"
                 onClick={() => setFeaturesOpen(false)}
                 aria-label="Tutup menu Fitur"
-                className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] text-[#8E9690] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -249,11 +249,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onClick={() => handleSelect('social')}
                 className={`p-3 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
                   activeTab === 'social'
-                    ? 'bg-[#C4F135]/12 border-[#C4F135]/45 text-[#F4F7F4]'
-                    : 'bg-[#121713] border-white/[0.08] text-[#F4F7F4] hover:bg-[#171D19]'
+                    ? 'bg-[#2563EB]/12 border-[#38BDF8]/45 text-[#F4F7F4]'
+                    : 'bg-[#0F172A] border-white/[0.08] text-[#F4F7F4] hover:bg-[#141E33]'
                 }`}
               >
-                <Flame className="w-5 h-5 text-[#C4F135] shrink-0" />
+                <Flame className="w-5 h-5 text-[#38BDF8] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold truncate">Sosial &amp; DM</p>
                   <p className="text-[10px] text-[#8E9690] truncate">Streak &amp; Lingkar</p>
@@ -265,11 +265,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 onClick={() => handleSelect('offline')}
                 className={`p-3 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
                   activeTab === 'offline'
-                    ? 'bg-[#C4F135]/12 border-[#C4F135]/45 text-[#F4F7F4]'
-                    : 'bg-[#121713] border-white/[0.08] text-[#F4F7F4] hover:bg-[#171D19]'
+                    ? 'bg-[#2563EB]/12 border-[#38BDF8]/45 text-[#F4F7F4]'
+                    : 'bg-[#0F172A] border-white/[0.08] text-[#F4F7F4] hover:bg-[#141E33]'
                 }`}
               >
-                <HardDrive className="w-5 h-5 text-[#C4F135] shrink-0" />
+                <HardDrive className="w-5 h-5 text-[#38BDF8] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold truncate">Offline Deck</p>
                   <p className="font-mono text-[10px] tabular-nums text-[#8E9690] truncate">{offlineCount} lagu lokal</p>
@@ -284,9 +284,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     setFeaturesOpen(false);
                     onOpenStudio();
                   }}
-                  className="p-3 rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
+                  className="p-3 rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
                 >
-                  <Sparkles className="w-5 h-5 text-[#C4F135] shrink-0" />
+                  <Sparkles className="w-5 h-5 text-[#38BDF8] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">ReFourX Studio</p>
                     <p className="text-[10px] text-[#8E9690] truncate">Reels &amp; Poster 9:16</p>
@@ -302,9 +302,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     setFeaturesOpen(false);
                     onOpenCam();
                   }}
-                  className="p-3 rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
+                  className="p-3 rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
                 >
-                  <Camera className="w-5 h-5 text-[#C4F135] shrink-0" />
+                  <Camera className="w-5 h-5 text-[#38BDF8] shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">ReFourX Cam</p>
                     <p className="text-[10px] text-[#8E9690] truncate">Filter Kamera HD</p>
@@ -320,10 +320,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     setFeaturesOpen(false);
                     onOpenEq();
                   }}
-                  className="p-3 rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
+                  className="p-3 rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
                 >
                   <Sliders
-                    className={`w-5 h-5 shrink-0 ${eqEnabled ? 'text-[#C4F135]' : 'text-[#8E9690]'}`}
+                    className={`w-5 h-5 shrink-0 ${eqEnabled ? 'text-[#38BDF8]' : 'text-[#8E9690]'}`}
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">Equalizer 10-Band</p>
@@ -340,7 +340,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     setFeaturesOpen(false);
                     onOpenDriving();
                   }}
-                  className="p-3 rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
+                  className="p-3 rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-left flex items-center gap-3 text-[#F4F7F4] cursor-pointer transition-colors"
                 >
                   <Car className="w-5 h-5 text-[#8E9690] shrink-0" />
                   <div className="min-w-0">
@@ -361,13 +361,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 }}
                 className={`w-full h-12 px-4 rounded-2xl border flex items-center justify-between text-xs font-semibold cursor-pointer transition-colors ${
                   extraDataSaver
-                    ? 'bg-[#C4F135]/12 border-[#C4F135]/45 text-[#F4F7F4]'
-                    : 'bg-[#121713] border-white/[0.08] text-[#F4F7F4]'
+                    ? 'bg-[#2563EB]/12 border-[#38BDF8]/45 text-[#F4F7F4]'
+                    : 'bg-[#0F172A] border-white/[0.08] text-[#F4F7F4]'
                 }`}
               >
                 <span className="inline-flex items-center gap-2.5">
                   {extraDataSaver ? (
-                    <EyeOff className="w-4 h-4 text-[#C4F135]" />
+                    <EyeOff className="w-4 h-4 text-[#38BDF8]" />
                   ) : (
                     <ImageIcon className="w-4 h-4 text-[#8E9690]" />
                   )}
@@ -376,8 +376,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 <span
                   className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
                     extraDataSaver
-                      ? 'bg-[#C4F135] text-[#0B0F0C] font-bold'
-                      : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                      ? 'bg-[#2563EB] text-white font-bold'
+                      : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                   }`}
                 >
                   {extraDataSaver ? 'AKTIF' : 'OFF'}

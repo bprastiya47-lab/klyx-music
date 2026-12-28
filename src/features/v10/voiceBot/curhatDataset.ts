@@ -328,7 +328,7 @@ export const CURHAT_PROFILES: readonly CurhatCategoryProfile[] = [
   {
     id: 'motivation',
     weight: 2.8,
-    accentHex: '#C4F135',
+    accentHex: '#38BDF8',
     moodLabelId: 'Bakar Semangat',
     moodLabelEn: 'Boost & Motivation',
     therapyQueueTitleId: '5 Lagu Pembangkit Semangat Pilihan Leo',
@@ -443,7 +443,7 @@ export const CURHAT_PROFILES: readonly CurhatCategoryProfile[] = [
   {
     id: 'greeting',
     weight: 3.2,
-    accentHex: '#C4F135',
+    accentHex: '#38BDF8',
     moodLabelId: 'Sapaan Hangat',
     moodLabelEn: 'Friendly Hello',
     therapyQueueTitleId: '5 Lagu Asik Buat Mulai Hari',

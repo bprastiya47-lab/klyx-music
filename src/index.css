@@ -4,71 +4,80 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #060807;
-  --color-obsidian: #0B0F0C;
-  --color-obsidian-soft: #0F1410;
-  --color-surface: #121713;
-  --color-surface-elevated: #171D19;
-  --color-well: #060807;
-  --color-lime-accent: #C4F135;
-  --color-lime-hover: #D4FA5E;
+  --color-canvas: #050912;
+  --color-obsidian: #080D18;
+  --color-obsidian-soft: #0C1322;
+  --color-surface: #0F172A;
+  --color-surface-elevated: #141E33;
+  --color-well: #050912;
+  --color-lime-accent: #2563EB;
+  --color-lime-hover: #3B82F6;
+  --color-brand-primary: #2563EB;
+  --color-brand-accent: #38BDF8;
   --color-amber-warn: #F59E0B;
-  --color-titanium: #C8D0CA;
-  --color-ash: #8E9690;
-  --color-ash-muted: #636C66;
-  --color-ivory: #F4F7F4;
+  --color-titanium: #CBD5E1;
+  --color-ash: #94A3B8;
+  --color-ash-muted: #64748B;
+  --color-ivory: #F4F7FA;
 }
 
 :root {
-  /* ReFourX v14 Dark Editorial Industrial Surface Tokens (Overridden dynamically by festivalThemes.ts) */
-  --klyx-bg-base: #0B0F0C;
-  --klyx-bg-panel: #0F1410;
-  --klyx-bg-elevated: #171D19;
-  --klyx-surface-card: #121713;
-  --klyx-surface-hover: #171D19;
+  /* ReFourX Signature Blue System (Deep Midnight Blue + Cobalt Electric Blue + Sky Cyan) */
+  --brand-primary: #2563EB;
+  --brand-accent: #38BDF8;
+  --brand-accent-soft: #60A5FA;
+  --brand-glow: rgba(37, 99, 235, 0.35);
+  --surface-midnight: #080D18;
+  --surface-midnight-card: #0F172A;
+
+  --klyx-bg-base: #080D18;
+  --klyx-bg-panel: #0C1322;
+  --klyx-bg-elevated: #141E33;
+  --klyx-surface-card: #0F172A;
+  --klyx-surface-hover: #162038;
   --klyx-border-subtle: rgba(255, 255, 255, 0.08);
   --klyx-border-hover: rgba(255, 255, 255, 0.14);
-  --klyx-accent-primary: #C4F135;
-  --klyx-accent-secondary: #D4FA5E;
+  --klyx-accent-primary: #2563EB;
+  --klyx-accent-secondary: #38BDF8;
   --klyx-warn-amber: #F59E0B;
-  --klyx-glow: none;
+  --klyx-glow: rgba(37, 99, 235, 0.35);
   --klyx-pattern-opacity: 0;
 
-  /* Dark Editorial Industrial Semantic Aliases */
+  /* Semantic Aliases */
   --ink: var(--klyx-bg-base);
   --panel: var(--klyx-surface-card);
   --panel-elevated: var(--klyx-bg-elevated);
-  --bone: #F4F7F4;
+  --bone: #F4F7FA;
   --lime: var(--klyx-accent-primary);
   --amber: #F59E0B;
   --danger: #EF4444;
-  --ok: var(--klyx-accent-primary);
+  --ok: var(--klyx-accent-secondary);
   --line: var(--klyx-border-subtle);
 
   --takt-bg: var(--klyx-bg-base);
   --takt-bg-grad: var(--klyx-bg-base);
   --takt-surface: var(--klyx-surface-card);
   --takt-surface-elevated: var(--klyx-bg-elevated);
-  --takt-well: #060807;
+  --takt-well: #050912;
   --takt-border: var(--klyx-border-subtle);
   --takt-accent: var(--klyx-accent-primary);
-  --takt-accent-hover: #D4FA5E;
-  --takt-accent-fg: #0B0F0C;
-  --takt-accent-glow: none;
-  --takt-accent-rgb: 196, 241, 53;
-  --takt-text: #F4F7F4;
-  --takt-text-muted: #8E9690;
-  --takt-text-dim: #636C66;
+  --takt-accent-hover: #3B82F6;
+  --takt-accent-fg: #FFFFFF;
+  --takt-accent-glow: rgba(37, 99, 235, 0.35);
+  --takt-accent-rgb: 37, 99, 235;
+  --takt-text: #F4F7FA;
+  --takt-text-muted: #94A3B8;
+  --takt-text-dim: #64748B;
 }
 
 :root[data-theme="amoled"] {
   --klyx-bg-base: #000000;
-  --klyx-bg-panel: #060807;
-  --klyx-surface-card: #0C100D;
-  --klyx-bg-elevated: #121713;
+  --klyx-bg-panel: #050912;
+  --klyx-surface-card: #0A101D;
+  --klyx-bg-elevated: #0F172A;
   --ink: #000000;
-  --panel: #0C100D;
-  --panel-elevated: #121713;
+  --panel: #0A101D;
+  --panel-elevated: #0F172A;
   --takt-bg: #000000;
   --takt-bg-grad: #000000;
   --takt-well: #000000;
@@ -76,48 +85,48 @@
 
 :root[data-theme="high-contrast"] {
   --klyx-bg-base: #000000;
-  --klyx-bg-panel: #0A0D0B;
-  --klyx-surface-card: #121713;
+  --klyx-bg-panel: #070C16;
+  --klyx-surface-card: #0F172A;
   --klyx-border-subtle: rgba(255, 255, 255, 0.32);
   --ink: #000000;
-  --panel: #121713;
+  --panel: #0F172A;
   --bone: #FFFFFF;
-  --lime: #C4F135;
+  --lime: #38BDF8;
   --line: rgba(255, 255, 255, 0.32);
   --takt-text: #FFFFFF;
-  --takt-text-muted: #D4D4D8;
+  --takt-text-muted: #CBD5E1;
   --takt-border: rgba(255, 255, 255, 0.32);
 }
 
-/* ReFourX v13 Light Editorial Matte — Warm Alabaster (#F6F5F2), Stone Surface (#ECEAE4), Charcoal Ink (#18181B) */
+/* ReFourX Light Editorial Matte — Cool Alabaster + Cobalt Blue */
 :root[data-theme="light"],
 :root[data-theme="light-editorial"] {
-  --klyx-bg-base: #F6F5F2;
-  --klyx-bg-elevated: #E4E1D8;
-  --klyx-surface-card: #ECEAE4;
-  --klyx-border-subtle: rgba(24, 24, 27, 0.08);
-  --klyx-accent-primary: #3F6212;
-  --klyx-accent-secondary: #365314;
+  --klyx-bg-base: #F6F7FA;
+  --klyx-bg-elevated: #E4E8F1;
+  --klyx-surface-card: #ECEFF6;
+  --klyx-border-subtle: rgba(15, 23, 42, 0.09);
+  --klyx-accent-primary: #1D4ED8;
+  --klyx-accent-secondary: #2563EB;
   --klyx-glow: none;
 
-  --ink: #F6F5F2;
-  --panel: #ECEAE4;
-  --panel-elevated: #E4E1D8;
-  --bone: #18181B;
-  --lime: #3F6212;
-  --line: rgba(24, 24, 27, 0.08);
+  --ink: #F6F7FA;
+  --panel: #ECEFF6;
+  --panel-elevated: #E4E8F1;
+  --bone: #0F172A;
+  --lime: #1D4ED8;
+  --line: rgba(15, 23, 42, 0.09);
 
-  --takt-bg: #F6F5F2;
-  --takt-bg-grad: #F6F5F2;
-  --takt-surface: #ECEAE4;
-  --takt-surface-elevated: #E4E1D8;
-  --takt-well: #E4E1D8;
-  --takt-border: rgba(24, 24, 27, 0.08);
-  --takt-accent: #3F6212;
-  --takt-accent-hover: #365314;
-  --takt-accent-fg: #F6F5F2;
+  --takt-bg: #F6F7FA;
+  --takt-bg-grad: #F6F7FA;
+  --takt-surface: #ECEFF6;
+  --takt-surface-elevated: #E4E8F1;
+  --takt-well: #E4E8F1;
+  --takt-border: rgba(15, 23, 42, 0.09);
+  --takt-accent: #1D4ED8;
+  --takt-accent-hover: #2563EB;
+  --takt-accent-fg: #FFFFFF;
   --takt-accent-glow: none;
-  --takt-accent-rgb: 63, 98, 18;
+  --takt-accent-rgb: 29, 78, 216;
   --takt-text: #18181B;
   --takt-text-muted: #52525B;
   --takt-text-dim: #71717A;
@@ -235,7 +244,7 @@
   --klyx-surface-hover: #20202F;
   --klyx-border-subtle: rgba(245, 196, 81, 0.22);
   --klyx-accent-primary: #F5C451;
-  --klyx-accent-secondary: #C4F135;
+  --klyx-accent-secondary: #38BDF8;
   --klyx-glow: 0 0 22px rgba(245, 196, 81, 0.28);
   --takt-bg: var(--klyx-bg-base);
   --takt-bg-grad: var(--klyx-bg-base);
@@ -254,17 +263,17 @@
   --klyx-bg-elevated: #131C11;
   --klyx-surface-card: #1A2518;
   --klyx-surface-hover: #21301E;
-  --klyx-border-subtle: rgba(196, 241, 53, 0.22);
-  --klyx-accent-primary: #C4F135;
+  --klyx-border-subtle: rgba(37, 99, 235, 0.22);
+  --klyx-accent-primary: #38BDF8;
   --klyx-accent-secondary: #F5C451;
-  --klyx-glow: 0 0 20px rgba(196, 241, 53, 0.26);
+  --klyx-glow: 0 0 20px rgba(37, 99, 235, 0.26);
   --takt-bg: var(--klyx-bg-base);
   --takt-bg-grad: var(--klyx-bg-base);
   --takt-surface: var(--klyx-surface-card);
   --takt-surface-elevated: var(--klyx-bg-elevated);
   --takt-border: var(--klyx-border-subtle);
   --takt-accent: var(--klyx-accent-primary);
-  --takt-accent-hover: #D4FA5E;
+  --takt-accent-hover: #3B82F6;
   --takt-accent-fg: #0B100A;
   --takt-accent-rgb: 196, 241, 53;
 }
@@ -487,12 +496,12 @@
   will-change: transform, opacity;
   background: linear-gradient(
     135deg,
-    rgba(196, 241, 53, 0.16) 0%,
-    rgba(196, 241, 53, 0.08) 100%
+    rgba(37, 99, 235, 0.16) 0%,
+    rgba(37, 99, 235, 0.08) 100%
   );
   backdrop-filter: blur(6px) saturate(2.2) brightness(1.18) contrast(1.06);
   -webkit-backdrop-filter: blur(6px) saturate(2.2) brightness(1.18) contrast(1.06);
-  border: 1px solid rgba(196, 241, 53, 0.24);
+  border: 1px solid rgba(37, 99, 235, 0.24);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 4px 14px rgba(0, 0, 0, 0.28);
@@ -563,18 +572,18 @@
 
 /* Dark Editorial Industrial Surface & Liquid Glass Utilities */
 .rfx-panel {
-  background-color: var(--klyx-bg-panel, #0F1410);
+  background-color: var(--klyx-bg-panel, #0C1322);
   border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.08));
 }
 
 .rfx-card {
-  background-color: var(--klyx-surface-card, #121713);
+  background-color: var(--klyx-surface-card, #0F172A);
   border: 1px solid var(--klyx-border-subtle, rgba(255, 255, 255, 0.08));
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .rfx-card:hover {
-  background-color: var(--klyx-surface-hover, #171D19);
+  background-color: var(--klyx-surface-hover, #141E33);
   border-color: var(--klyx-border-hover, rgba(255, 255, 255, 0.14));
 }
 
@@ -2032,7 +2041,7 @@ html {
     90deg,
     transparent 0%,
     rgba(245, 247, 250, 0.65) 18%,
-    rgba(196, 241, 53, 0.98) 50%,
+    rgba(37, 99, 235, 0.98) 50%,
     rgba(245, 247, 250, 0.65) 82%,
     transparent 100%
   );
@@ -2427,3 +2436,47 @@ html {
 }
 
 
+
+/* ============================================================================
+ * ReFourX Signature Blue — Release Notes Scroll Fade & Karaoke Lyric Strip
+ * ============================================================================ */
+.rfx-scroll-fade-mask {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 16px,
+    black calc(100% - 36px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 16px,
+    black calc(100% - 36px),
+    transparent 100%
+  );
+}
+
+@keyframes rfx-karaoke-line-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+.rfx-karaoke-line-enter {
+  animation: rfx-karaoke-line-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rfx-karaoke-line-enter {
+    animation: none !important;
+    filter: none !important;
+  }
+}

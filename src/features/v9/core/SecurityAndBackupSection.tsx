@@ -237,13 +237,13 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
   return (
     <div className="space-y-4">
       {/* 1. PIN & Biometric Privacy Vault */}
-      <div className="rounded-2xl bg-[var(--klyx-surface-card,#151B16)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-3">
+      <div className="rounded-2xl bg-[var(--klyx-surface-card,#141E33)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {vaultCfg && !unlocked ? (
-              <Lock className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+              <Lock className="w-4 h-4 text-[var(--klyx-accent-primary,#38BDF8)]" />
             ) : (
-              <LockOpen className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+              <LockOpen className="w-4 h-4 text-[var(--klyx-accent-primary,#38BDF8)]" />
             )}
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#F4F7F4]">
@@ -271,12 +271,12 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
               placeholder={vaultCfg ? 'Masukkan PIN Brankas' : 'Buat PIN baru (4–8 angka)'}
               aria-label="PIN Brankas Privasi"
-              className="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs font-mono text-[#F4F7F4] placeholder:text-white/40 focus:outline-none focus:border-[var(--klyx-accent-primary,#C4F135)]"
+              className="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs font-mono text-[#F4F7F4] placeholder:text-white/40 focus:outline-none focus:border-[var(--klyx-accent-primary,#38BDF8)]"
             />
             <button
               type="button"
               onClick={() => void handleSetupOrUnlockPin()}
-              className="h-9 px-3.5 rounded-xl bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-[var(--klyx-accent-primary,#38BDF8)] text-[#080D18] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
               <span>{vaultCfg ? 'Buka PIN' : 'Aktifkan PIN'}</span>
@@ -287,7 +287,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
                 onClick={() => void handleBiometricAction()}
                 className="h-9 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Fingerprint className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#C4F135)]" />
+                <Fingerprint className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#38BDF8)]" />
                 <span>Biometrik</span>
               </button>
             )}
@@ -316,7 +316,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
               }}
               className={`h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
                 vaultCfg.lockPrivateChats
-                  ? 'bg-[var(--klyx-accent-primary,#C4F135)]/15 border-[var(--klyx-accent-primary,#C4F135)]/40 text-[var(--klyx-accent-primary,#C4F135)]'
+                  ? 'bg-[var(--klyx-accent-primary,#38BDF8)]/15 border-[var(--klyx-accent-primary,#38BDF8)]/40 text-[var(--klyx-accent-primary,#38BDF8)]'
                   : 'bg-white/[0.05] border-white/10 text-white/70'
               }`}
             >
@@ -328,7 +328,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
                 onClick={() => void handleBiometricAction()}
                 className="h-8 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Fingerprint className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#C4F135)]" />
+                <Fingerprint className="w-3.5 h-3.5 text-[var(--klyx-accent-primary,#38BDF8)]" />
                 <span>Tautkan Biometrik</span>
               </button>
             )}
@@ -351,10 +351,10 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
       </div>
 
       {/* 2. Active Session & Device Manager */}
-      <div className="rounded-2xl bg-[var(--klyx-surface-card,#151B16)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-2.5">
+      <div className="rounded-2xl bg-[var(--klyx-surface-card,#141E33)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+            <Smartphone className="w-4 h-4 text-[var(--klyx-accent-primary,#38BDF8)]" />
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#F4F7F4]">
                 Sesi &amp; Perangkat Aktif ({sessions.length})
@@ -380,13 +380,13 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
           {sessions.map((sess) => (
             <div
               key={sess.sessionId}
-              className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0F0C] border border-white/[0.07] px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-xl bg-[#080D18] border border-white/[0.07] px-3 py-2"
             >
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#F4F7F4] truncate">
                   {sess.deviceName}{' '}
                   {sess.isCurrentDevice && (
-                    <span className="ml-1 text-[10px] font-mono text-[var(--klyx-accent-primary,#C4F135)]">
+                    <span className="ml-1 text-[10px] font-mono text-[var(--klyx-accent-primary,#38BDF8)]">
                       · Perangkat Ini
                     </span>
                   )}
@@ -410,9 +410,9 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
       </div>
 
       {/* 3. Encrypted `.klyx` Single-File Backup & Restore */}
-      <div className="rounded-2xl bg-[var(--klyx-surface-card,#151B16)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-3">
+      <div className="rounded-2xl bg-[var(--klyx-surface-card,#141E33)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 space-y-3">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[var(--klyx-accent-primary,#C4F135)]" />
+          <ShieldCheck className="w-4 h-4 text-[var(--klyx-accent-primary,#38BDF8)]" />
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#F4F7F4]">
               Cadangan Terenkripsi 1-Berkas (.klyx)
@@ -429,7 +429,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
           onChange={(e) => setBackupPassphrase(e.target.value)}
           placeholder="Kata sandi enkripsi .klyx (min. 8 karakter)"
           aria-label="Kata sandi cadangan .klyx"
-          className="w-full h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-[#F4F7F4] placeholder:text-white/40 focus:outline-none focus:border-[var(--klyx-accent-primary,#C4F135)]"
+          className="w-full h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-[#F4F7F4] placeholder:text-white/40 focus:outline-none focus:border-[var(--klyx-accent-primary,#38BDF8)]"
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -437,7 +437,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
             type="button"
             disabled={backupBusy || backupPassphrase.trim().length < 8}
             onClick={() => void handleExportKlyx()}
-            className="h-9 px-3.5 rounded-xl bg-[var(--klyx-accent-primary,#C4F135)] disabled:opacity-45 text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[var(--klyx-accent-primary,#38BDF8)] disabled:opacity-45 text-[#080D18] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Ekspor .klyx</span>
@@ -480,9 +480,9 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
       </div>
 
       {/* 4. Incognito Listening (Sesi Privat) */}
-      <div className="rounded-2xl bg-[var(--klyx-surface-card,#151B16)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 flex items-center justify-between gap-3">
+      <div className="rounded-2xl bg-[var(--klyx-surface-card,#141E33)] border border-[var(--klyx-border-subtle,rgba(255,255,255,0.09))] p-4 flex items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <EyeOff className="w-4 h-4 mt-0.5 text-[var(--klyx-accent-primary,#C4F135)] shrink-0" />
+          <EyeOff className="w-4 h-4 mt-0.5 text-[var(--klyx-accent-primary,#38BDF8)] shrink-0" />
           <div className="min-w-0">
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#F4F7F4]">
               Sesi Privat (Incognito Listening)
@@ -499,7 +499,7 @@ export const SecurityAndBackupSection: React.FC<SecurityAndBackupSectionProps> =
           onClick={handleToggleIncognito}
           className={`h-8 px-3 rounded-xl text-xs font-bold border shrink-0 cursor-pointer ${
             incognitoEnabled
-              ? 'bg-[var(--klyx-accent-primary,#C4F135)] text-[#0B0F0C] border-transparent'
+              ? 'bg-[var(--klyx-accent-primary,#38BDF8)] text-[#080D18] border-transparent'
               : 'bg-white/[0.06] text-white/75 border-white/12'
           }`}
         >

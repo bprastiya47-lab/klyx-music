@@ -10,20 +10,20 @@ export interface WrappedSlidePalette {
 }
 
 const KINETIC_SWISS_PALETTES: ReadonlyArray<WrappedSlidePalette> = [
-  { bg: '#C4F135', fg: '#0B0F0C', accent: '#0B0F0C', secondary: '#F3F2EC', isLight: true, name: 'Electric Lime' },
-  { bg: '#F3F2EC', fg: '#0B0F0C', accent: '#0B0F0C', secondary: '#FF4F17', isLight: true, name: 'Archival Paper' },
-  { bg: '#0B0F0C', fg: '#F3F2EC', accent: '#C4F135', secondary: '#FF4F17', isLight: false, name: 'Pitch Obsidian' },
-  { bg: '#FF4F17', fg: '#0B0F0C', accent: '#F3F2EC', secondary: '#0B0F0C', isLight: false, name: 'Signal Vermilion' },
-  { bg: '#0F2418', fg: '#F3F2EC', accent: '#C4F135', secondary: '#E8E5D8', isLight: false, name: 'Deep Forest' },
+  { bg: '#38BDF8', fg: '#080D18', accent: '#080D18', secondary: '#F3F2EC', isLight: true, name: 'Electric Lime' },
+  { bg: '#F3F2EC', fg: '#080D18', accent: '#080D18', secondary: '#FF4F17', isLight: true, name: 'Archival Paper' },
+  { bg: '#080D18', fg: '#F3F2EC', accent: '#38BDF8', secondary: '#FF4F17', isLight: false, name: 'Pitch Obsidian' },
+  { bg: '#FF4F17', fg: '#080D18', accent: '#F3F2EC', secondary: '#080D18', isLight: false, name: 'Signal Vermilion' },
+  { bg: '#0F2418', fg: '#F3F2EC', accent: '#38BDF8', secondary: '#E8E5D8', isLight: false, name: 'Deep Forest' },
 ];
 
 // Hi-Fi Analog Mastering Studio palette (Matte Graphite × Tungsten Amber × Studio Lime — zero neon cyberpunk glow)
 const CYBER_VINYL_PALETTES: ReadonlyArray<WrappedSlidePalette> = [
-  { bg: '#101211', fg: '#F3F1EB', accent: '#E8A838', secondary: '#C4F135', isLight: false, name: 'Matte Carbon' },
-  { bg: '#151716', fg: '#F3F1EB', accent: '#C4F135', secondary: '#E8A838', isLight: false, name: 'Brushed Slate' },
+  { bg: '#101211', fg: '#F3F1EB', accent: '#E8A838', secondary: '#38BDF8', isLight: false, name: 'Matte Carbon' },
+  { bg: '#151716', fg: '#F3F1EB', accent: '#38BDF8', secondary: '#E8A838', isLight: false, name: 'Brushed Slate' },
   { bg: '#0C0E0D', fg: '#F3F1EB', accent: '#E8A838', secondary: '#D6D2C7', isLight: false, name: 'Turntable Plinth' },
-  { bg: '#181A19', fg: '#F3F1EB', accent: '#C4F135', secondary: '#E8A838', isLight: false, name: 'Console Grey' },
-  { bg: '#0B0D0C', fg: '#F3F1EB', accent: '#E8A838', secondary: '#C4F135', isLight: false, name: 'Master Tape' },
+  { bg: '#181A19', fg: '#F3F1EB', accent: '#38BDF8', secondary: '#E8A838', isLight: false, name: 'Console Grey' },
+  { bg: '#0B0D0C', fg: '#F3F1EB', accent: '#E8A838', secondary: '#38BDF8', isLight: false, name: 'Master Tape' },
 ];
 
 // Archival Broadsheet & Editorial Monograph palette
@@ -48,7 +48,7 @@ export function getWrapped2026SlidePalette(
     return EDITORIAL_ZINE_PALETTES[idx];
   }
   if (modelId === 'aurora-aura') {
-    const primary = stats?.auraPrimaryHex || '#C4F135';
+    const primary = stats?.auraPrimaryHex || '#38BDF8';
     const secondary = stats?.auraSecondaryHex || '#D6D2C7';
     const bgs = ['#0B0D0C', '#0E1110', '#0A0C0B', '#111312', '#0B0E0D'];
     return {

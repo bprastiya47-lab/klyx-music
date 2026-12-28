@@ -76,9 +76,9 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
   };
 
   return (
-    <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-2.5">
+    <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3 space-y-2.5">
       {/* Capture Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.08]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.08]">
         {MODE_LABELS.map((m) => (
           <button
             key={m.id}
@@ -90,7 +90,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
             }}
             className={`h-7 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer disabled:opacity-45 ${
               proMode === m.id
-                ? 'bg-[#C4F135] text-[#090C0A]'
+                ? 'bg-[#2563EB] text-[#090C0A]'
                 : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
@@ -111,7 +111,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
           aria-label="Putar kamera depan atau belakang"
           className="h-8 px-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-45 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-[#C4F135]" />
+          <RefreshCw className="w-3.5 h-3.5 text-[#38BDF8]" />
           <span>{facingMode === 'user' ? 'Depan' : 'Belakang'}</span>
         </button>
 
@@ -125,7 +125,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
             aria-label={torchOn ? 'Matikan flash kamera' : 'Nyalakan flash kamera'}
             className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
               torchOn
-                ? 'bg-[#C4F135] text-[#090C0A]'
+                ? 'bg-[#2563EB] text-[#090C0A]'
                 : 'bg-white/[0.08] hover:bg-white/[0.15] text-white'
             }`}
           >
@@ -141,7 +141,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
           aria-label="Atur timer hitung mundur kamera"
           className="h-8 px-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-45 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
         >
-          <Timer className="w-3.5 h-3.5 text-[#C4F135]" />
+          <Timer className="w-3.5 h-3.5 text-[#38BDF8]" />
           <span>{timerSeconds === 0 ? 'Timer Off' : `${timerSeconds}d`}</span>
         </button>
 
@@ -156,7 +156,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
             title="Cerminkan kamera depan tanpa membalik teks lirik"
             className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
               mirrorPreview
-                ? 'bg-[#C4F135]/20 border border-[#C4F135]/50 text-[#C4F135]'
+                ? 'bg-[#2563EB]/20 border border-[#38BDF8]/50 text-[#38BDF8]'
                 : 'bg-white/[0.08] text-white/75'
             }`}
           >
@@ -173,7 +173,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
               triggerHaptic(8);
               onCaptureSinglePhoto();
             }}
-            className="h-8 px-3 rounded-xl bg-[#C4F135] hover:bg-[#d3fa5c] text-[#090C0A] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer ml-auto"
+            className="h-8 px-3 rounded-xl bg-[#2563EB] hover:bg-[#d3fa5c] text-[#090C0A] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer ml-auto"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Jepret Foto + Lirik</span>
@@ -186,7 +186,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
         <label className="space-y-0.5 block">
           <div className="flex items-center justify-between text-[10px] text-white/60">
             <span className="inline-flex items-center gap-1">
-              <Sun className="w-3 h-3 text-[#C4F135]" />
+              <Sun className="w-3 h-3 text-[#38BDF8]" />
               Exposure EV
             </span>
             <span className="font-mono text-white/85">
@@ -201,7 +201,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
             value={exposureEv}
             onChange={(e) => onChangeExposure(Number(e.target.value))}
             aria-label="Kompensasi pencahayaan kamera"
-            className="w-full accent-[#C4F135]"
+            className="w-full accent-[#38BDF8]"
           />
         </label>
 
@@ -209,7 +209,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
         <div className="space-y-1 flex flex-col justify-center">
           <div className="flex items-center justify-between text-[10px] text-white/60">
             <span className="inline-flex items-center gap-1">
-              <Mic className="w-3 h-3 text-[#C4F135]" />
+              <Mic className="w-3 h-3 text-[#38BDF8]" />
               Level Mikrofon
             </span>
             <span className="font-mono text-white/75">
@@ -225,7 +225,7 @@ export const CamControlsBar: React.FC<CamControlsBarProps> = ({
             className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden"
           >
             <div
-              className="h-full rounded-full bg-[#C4F135] transition-[width] duration-75"
+              className="h-full rounded-full bg-[#2563EB] transition-[width] duration-75"
               style={{ width: `${includeMic ? Math.round(micVuLevel * 100) : 0}%` }}
             />
           </div>

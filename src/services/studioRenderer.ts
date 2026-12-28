@@ -1336,7 +1336,7 @@ function drawPoster3dNameplateAndWatermark(
   ctx.save();
   // Ground pedestal radial spotlight under subject
   const floorGlow = ctx.createRadialGradient(cx, plateY - 12, 12, cx, plateY - 12, plateW * 0.72);
-  floorGlow.addColorStop(0, `rgba(196, 241, 53, ${(0.30 * glowPulse).toFixed(3)})`);
+  floorGlow.addColorStop(0, `rgba(37, 99, 235, ${(0.30 * glowPulse).toFixed(3)})`);
   floorGlow.addColorStop(0.45, `rgba(139, 92, 246, ${(0.28 * glowPulse).toFixed(3)})`);
   floorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = floorGlow;
@@ -1391,12 +1391,12 @@ function drawPoster3dNameplateAndWatermark(
   ctx.arc(-78, 0, badgeR, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(15, 20, 16, 0.85)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.65)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.65)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Crisp X glyph inside badge
-  ctx.strokeStyle = '#C4F135';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 3.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -1471,7 +1471,7 @@ function drawPoster3dCenterFocus(
   jacketGrad.addColorStop(1, '#312E81');
   ctx.fillStyle = jacketGrad;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.72)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.72)';
   ctx.lineWidth = 3;
   ctx.stroke();
 
@@ -1497,11 +1497,11 @@ function drawPoster3dCenterFocus(
   // Headphone band & glowing earcups
   ctx.beginPath();
   ctx.arc(0, headY, headR * 1.18, Math.PI * 1.05, Math.PI * 1.95);
-  ctx.strokeStyle = '#C4F135';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 6;
   ctx.stroke();
   drawRoundedRect(ctx, -headR * 1.32, headY - headR * 0.4, headR * 0.36, headR * 0.82, 8);
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.fill();
   drawRoundedRect(ctx, headR * 0.96, headY - headR * 0.4, headR * 0.36, headR * 0.82, 8);
   ctx.fill();
@@ -1511,7 +1511,7 @@ function drawPoster3dCenterFocus(
   const medR = figW * 0.34;
   const medY = -figH * 0.08;
   ctx.save();
-  ctx.shadowColor = 'rgba(196, 241, 53, 0.55)';
+  ctx.shadowColor = 'rgba(37, 99, 235, 0.55)';
   ctx.shadowBlur = 24;
   ctx.beginPath();
   ctx.arc(0, medY, medR, 0, Math.PI * 2);

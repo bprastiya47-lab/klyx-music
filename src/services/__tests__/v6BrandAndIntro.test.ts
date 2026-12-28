@@ -208,16 +208,16 @@ describe('ReFourX Kinetic Intro State Machine (1.4s X -> ReFourX)', () => {
     expect(indexHtml).toContain('height="132"');
     expect(indexHtml).toContain('viewBox="0 0 240 240"');
     expect(indexHtml).toContain('data-brand-concept="folded-ribbon-rx"');
-    expect(indexHtml).toContain('#C4F135');
-    expect(indexHtml).toContain('#0B0F0C');
+    expect(indexHtml).toContain('#38BDF8');
+    expect(indexHtml).toContain('#080D18');
     expect(indexHtml).not.toContain('viewBox="0 0 46 48"');
 
-    // 2. XKilatLoader uses canonical ReFourXMark (withTile={false}) + light sweep on #0B0F0C
+    // 2. XKilatLoader uses canonical ReFourXMark (withTile={false}) + light sweep on #080D18
     const xKilatLoader = fs.readFileSync(path.join(root, 'src/components/XKilatLoader.tsx'), 'utf8');
     expect(xKilatLoader).toContain('ReFourXMark');
     expect(xKilatLoader).toContain('withTile={false}');
     expect(xKilatLoader).toContain('x-kilat-sweep');
-    expect(xKilatLoader).toContain('#0B0F0C');
+    expect(xKilatLoader).toContain('#080D18');
     expect(xKilatLoader).not.toContain('viewBox="0 0 52 48"');
 
     // 3. App.tsx triggers cold-launch intro (firstVisitOnly: false) & Settings exposes all 3 modes

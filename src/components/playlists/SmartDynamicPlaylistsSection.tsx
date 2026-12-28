@@ -109,7 +109,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
     saveCustomSmartPlaylist({
       name: ruleName.trim(),
       description: summarizeSmartPlaylistRules(rules),
-      accentColor: '#C4F135',
+      accentColor: '#38BDF8',
       rules,
     });
     setDefinitions(getAllSmartPlaylists());
@@ -130,7 +130,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
     <section aria-label="Smart Dynamic Playlists" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[#C4F135]" />
+          <Sparkles className="w-4 h-4 text-[#38BDF8]" />
           <div>
             <h2 className="font-display text-base font-bold text-white leading-tight">
               Smart Dynamic Playlists
@@ -146,7 +146,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
             triggerHaptic(6);
             setBuilderOpen((prev) => !prev);
           }}
-          className="h-8 px-3 rounded-full bg-[#141716] border border-[#C4F135]/40 hover:border-[#C4F135] text-[11.5px] font-semibold text-[#C4F135] inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-8 px-3 rounded-full bg-[#141716] border border-[#38BDF8]/40 hover:border-[#38BDF8] text-[11.5px] font-semibold text-[#38BDF8] inline-flex items-center gap-1.5 cursor-pointer"
         >
           {builderOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
           <span>{builderOpen ? 'Tutup Pembuat' : 'Aturan Kustom'}</span>
@@ -156,10 +156,10 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
       {builderOpen && (
         <form
           onSubmit={handleSaveCustomRule}
-          className="rounded-2xl bg-[#121614] border border-[#C4F135]/25 p-4 space-y-3"
+          className="rounded-2xl bg-[#121614] border border-[#38BDF8]/25 p-4 space-y-3"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-white">
-            <Sliders className="w-3.5 h-3.5 text-[#C4F135]" />
+            <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Buat Smart Playlist Berbasis Aturan</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -169,21 +169,21 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
               placeholder="Nama playlist (mis. Indie 2020-an)"
               value={ruleName}
               onChange={(e) => setRuleName(e.target.value)}
-              className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+              className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
             />
             <input
               type="text"
               placeholder="Genre / mood (pisahkan koma: pop, lofi)"
               value={genresText}
               onChange={(e) => setGenresText(e.target.value)}
-              className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+              className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
             />
             <input
               type="text"
               placeholder="Kecualikan artis (pisahkan koma)"
               value={excludeArtistsText}
               onChange={(e) => setExcludeArtistsText(e.target.value)}
-              className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+              className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
             />
             <input
               type="number"
@@ -192,7 +192,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
               placeholder="Belum diputar > N hari (mis. 30)"
               value={unplayedDays}
               onChange={(e) => setUnplayedDays(e.target.value)}
-              className="h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+              className="h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
             />
             <div className="flex gap-2">
               <input
@@ -202,7 +202,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                 placeholder="Tahun min"
                 value={yearMin}
                 onChange={(e) => setYearMin(e.target.value)}
-                className="w-1/2 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+                className="w-1/2 h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
               />
               <input
                 type="number"
@@ -211,7 +211,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                 placeholder="Tahun maks"
                 value={yearMax}
                 onChange={(e) => setYearMax(e.target.value)}
-                className="w-1/2 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+                className="w-1/2 h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
               />
             </div>
             <div className="flex gap-2">
@@ -222,7 +222,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                 placeholder="Durasi min (mnt)"
                 value={minMin}
                 onChange={(e) => setMinMin(e.target.value)}
-                className="w-1/2 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+                className="w-1/2 h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
               />
               <input
                 type="number"
@@ -231,7 +231,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                 placeholder="Durasi maks (mnt)"
                 value={maxMin}
                 onChange={(e) => setMaxMin(e.target.value)}
-                className="w-1/2 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs text-white placeholder:text-white/35"
+                className="w-1/2 h-9 px-3 rounded-xl bg-[#080D18] border border-white/12 text-xs text-white placeholder:text-white/35"
               />
             </div>
           </div>
@@ -243,7 +243,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                   type="checkbox"
                   checked={offlineOnly}
                   onChange={(e) => setOfflineOnly(e.target.checked)}
-                  className="accent-[#C4F135]"
+                  className="accent-[#38BDF8]"
                 />
                 <span>Hanya tersedia offline</span>
               </label>
@@ -252,14 +252,14 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                   type="checkbox"
                   checked={instrumentalOnly}
                   onChange={(e) => setInstrumentalOnly(e.target.checked)}
-                  className="accent-[#C4F135]"
+                  className="accent-[#38BDF8]"
                 />
                 <span>Fokus tanpa vokal / instrumental</span>
               </label>
             </div>
             <button
               type="submit"
-              className="h-9 px-4 rounded-full bg-[#C4F135] text-[#0B0D0C] text-xs font-bold cursor-pointer"
+              className="h-9 px-4 rounded-full bg-[#2563EB] text-[#0B0D0C] text-xs font-bold cursor-pointer"
             >
               Simpan Smart Playlist
             </button>
@@ -315,7 +315,7 @@ export const SmartDynamicPlaylistsSection: React.FC<SmartDynamicPlaylistsSection
                     onPlayTrack(tracks[0], tracks);
                   }
                 }}
-                className="h-8 px-3 rounded-full bg-[#C4F135]/15 hover:bg-[#C4F135] text-[#C4F135] hover:text-[#0B0D0C] text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-35 transition-colors cursor-pointer"
+                className="h-8 px-3 rounded-full bg-[#2563EB]/15 hover:bg-[#3B82F6] text-[#38BDF8] hover:text-[#0B0D0C] text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-35 transition-colors cursor-pointer"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>Putar</span>

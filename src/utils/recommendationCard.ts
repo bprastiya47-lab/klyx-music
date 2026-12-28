@@ -32,7 +32,7 @@ export function renderTrackRecommendationCard(track: Track): HTMLCanvasElement {
   if (!ctx) return canvas;
 
   // Matte obsidian editorial base
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, W, H);
 
   // Subtle tonal card container
@@ -46,7 +46,7 @@ export function renderTrackRecommendationCard(track: Track): HTMLCanvasElement {
   const contentW = W - padX * 2;
 
   // Header label
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('REKOMENDASI LAGU · ReFourX', padX, 156);
 
@@ -68,7 +68,7 @@ export function renderTrackRecommendationCard(track: Track): HTMLCanvasElement {
   drawPoly([[94, 404], [206, 280], [240, 314], [166, 414]], '#95A098');
   drawPoly([[94, 108], [134, 103], [378, 409], [334, 414]], '#B4BEB7');
   drawPoly([[134, 103], [178, 98], [418, 404], [378, 409]], '#F4F7F4');
-  drawPoly([[129, 104], [145, 102], [383, 408], [367, 410]], '#C4F135');
+  drawPoly([[129, 104], [145, 102], [383, 408], [367, 410]], '#38BDF8');
 
   // Architectural cover block (tonal geometric square)
   const artY = 232;
@@ -81,7 +81,7 @@ export function renderTrackRecommendationCard(track: Track): HTMLCanvasElement {
   ctx.strokeRect(artX, artY, artSize, artSize);
 
   // Subtle folded diagonal motif inside art placeholder
-  ctx.fillStyle = 'rgba(196, 241, 53, 0.10)';
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.10)';
   ctx.beginPath();
   ctx.moveTo(artX + 90, artY + 90);
   ctx.lineTo(artX + 185, artY + 80);

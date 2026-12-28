@@ -1,12 +1,12 @@
 import React, { useId } from 'react';
 import { BRAND } from '../brand/brand';
 
-export const REFOURX_ACCENT_HEX = '#C4F135';
-export const REFOURX_WHITE_HEX = '#F4F7F4';
-export const REFOURX_OBSIDIAN_HEX = '#0B0F0C';
-export const REFOURX_TITANIUM_LIGHT_HEX = '#C8D0CA';
-export const REFOURX_TITANIUM_MID_HEX = '#6D7771';
-export const REFOURX_TITANIUM_DEEP_HEX = '#2A322D';
+export const REFOURX_ACCENT_HEX = '#2563EB';
+export const REFOURX_WHITE_HEX = '#F4F7FA';
+export const REFOURX_OBSIDIAN_HEX = '#080D18';
+export const REFOURX_TITANIUM_LIGHT_HEX = '#CBD5E1';
+export const REFOURX_TITANIUM_MID_HEX = '#64748B';
+export const REFOURX_TITANIUM_DEEP_HEX = '#1E293B';
 
 // Backward-compatible color constant aliases
 export const KLYX_ACCENT_HEX = REFOURX_ACCENT_HEX;
@@ -49,7 +49,7 @@ function clamp01(v: number): number {
  * ReFourX v14 — Canonical "01 // Folded Ribbon RX" Monogram (viewBox="0 0 240 240"):
  * 1. 1:1 optical weight interlocking R + X folded brushed-titanium plates (#F4F7F4, #C8D0CA, #6D7771, #2A322D)
  *    chamfered along 45° rails.
- * 2. Razor-sharp Electric Lime (#C4F135) inner diamond cavity inset over matte obsidian (#0B0F0C) with zero neon blur.
+ * 2. Razor-sharp Electric Lime (#38BDF8) inner diamond cavity inset over matte obsidian (#080D18) with zero neon blur.
  * 3. Separate <g> plates (`left-wing`, `right-wing`, `center-knot`, `core-diamond`) ready for Pure CSS GPU Mecha Interlock intro.
  * 4. Flat crisp "02 // Negative Play RX" silhouette automatically rendered at size <= 18 or monochrome={true}.
  */
@@ -220,7 +220,7 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
         <path d="M 184 30 L 212 30 L 170 120" stroke="#F4F7F4" strokeWidth="1.2" opacity="0.55" />
       </g>
 
-      {/* 3. CENTER KNOT & ELECTRIC LIME CORE — Over-weaving R->X Diagonal Bridge + #C4F135 Diamond */}
+      {/* 3. CENTER KNOT & ELECTRIC LIME CORE — Over-weaving R->X Diagonal Bridge + #38BDF8 Diamond */}
       <g
         data-ribbon-part="center-knot"
         transform={
@@ -235,7 +235,7 @@ export const ReFourXMark: React.FC<ReFourXMarkProps> = ({
         {/* Physical fold seams showing machined over/under weave */}
         <path d="M 146 120 L 170 120 M 104 58 L 118 30" stroke={REFOURX_OBSIDIAN_HEX} strokeWidth="2.2" />
 
-        {/* Central Electric Lime (#C4F135) Beveled Diamond Core Cavity */}
+        {/* Central Electric Lime (#38BDF8) Beveled Diamond Core Cavity */}
         <g data-ribbon-part="core-diamond">
           <polygon
             points="116,86 142,122 116,158 90,122"

@@ -70,12 +70,12 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
   return (
     <section
       aria-label="Daftar Lagu dan Artis Diblokir"
-      className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 space-y-3.5"
+      className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-3.5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldBan className="w-4 h-4 text-[#C4F135] shrink-0" />
+            <ShieldBan className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <h3 className="text-sm font-semibold text-[#F4F7F4]">
               Daftar Lagu, Kata Kunci &amp; Artis Diblokir
             </h3>
@@ -100,10 +100,10 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
       </div>
 
       {/* Quick Keyword Pattern Presets & Extreme Duration Toggle */}
-      <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] p-3 space-y-2.5">
+      <div className="rounded-xl bg-[#080D18] border border-white/[0.06] p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A8A3] inline-flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-[#C4F135]" />
+            <Filter className="w-3.5 h-3.5 text-[#38BDF8]" />
             Filter Cepat Pola Judul &amp; Durasi
           </span>
           <button
@@ -120,7 +120,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
             }}
             className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               extremeDurationActive
-                ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
                 : 'bg-white/[0.04] border-white/[0.08] text-[#A1A8A3] hover:text-[#F4F7F4]'
             }`}
           >
@@ -153,7 +153,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
                 }}
                 className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
                   activeEntry
-                    ? 'bg-[#C4F135]/15 border-[#C4F135]/40 text-[#C4F135]'
+                    ? 'bg-[#2563EB]/15 border-[#38BDF8]/40 text-[#38BDF8]'
                     : 'bg-white/[0.04] border-white/[0.08] text-[#A1A8A3] hover:text-[#F4F7F4]'
                 }`}
               >
@@ -170,7 +170,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
               onClick={() => setRuleType('keyword')}
               className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
                 ruleType === 'keyword'
-                  ? 'bg-[#C4F135] text-[#0B0F0C]'
+                  ? 'bg-[#2563EB] text-white'
                   : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
               }`}
             >
@@ -181,7 +181,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
               onClick={() => setRuleType('channel')}
               className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
                 ruleType === 'channel'
-                  ? 'bg-[#C4F135] text-[#0B0F0C]'
+                  ? 'bg-[#2563EB] text-white'
                   : 'text-[#A1A8A3] hover:text-[#F4F7F4]'
               }`}
             >
@@ -197,12 +197,12 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
                 ? 'Tambah pola judul (mis. karaoke, 8d audio)...'
                 : 'Tambah nama kanal untuk diblokir...'
             }
-            className="flex-1 min-w-[160px] min-h-[38px] px-3 rounded-xl bg-[#121713] border border-white/[0.1] text-xs text-[#F4F7F4] placeholder:text-[#A1A8A3]/70 focus:outline-none focus:border-[#C4F135]"
+            className="flex-1 min-w-[160px] min-h-[38px] px-3 rounded-xl bg-[#0F172A] border border-white/[0.1] text-xs text-[#F4F7F4] placeholder:text-[#A1A8A3]/70 focus:outline-none focus:border-[#38BDF8]"
           />
           <button
             type="submit"
             disabled={!ruleInput.trim()}
-            className="min-h-[38px] px-3 rounded-xl bg-[#C4F135] text-[#0B0F0C] disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+            className="min-h-[38px] px-3 rounded-xl bg-[#2563EB] text-white disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah</span>
@@ -214,18 +214,18 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
       <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A8A3] font-mono tabular-nums">
         <span>{entries.length} aturan &amp; entri aktif</span>
         <span aria-hidden="true">·</span>
-        <span className="text-[#C4F135]">{totalDuplicateHits} duplikat ikut terblokir</span>
+        <span className="text-[#38BDF8]">{totalDuplicateHits} duplikat ikut terblokir</span>
       </div>
 
       {entries.length === 0 ? (
-        <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.06] px-4 py-5 text-center">
+        <div className="rounded-xl bg-[#080D18] border border-white/[0.06] px-4 py-5 text-center">
           <p className="text-xs text-[#A1A8A3]">
             Belum ada lagu, kata kunci, atau artis yang diblokir. Gunakan menu opsi lagu atau ucapkan{' '}
             <span className="text-[#F4F7F4] font-medium">&ldquo;X, blokir lagu ini&rdquo;</span>.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-white/[0.06] rounded-xl bg-[#0B0F0C] border border-white/[0.06] overflow-hidden max-h-72 overflow-y-auto">
+        <div className="divide-y divide-white/[0.06] rounded-xl bg-[#080D18] border border-white/[0.06] overflow-hidden max-h-72 overflow-y-auto">
           {entries.map((entry) => {
             const snoozeDaysLeft = getSnoozeRemainingDays(entry);
             return (
@@ -242,11 +242,11 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
                     ) : entry.mode === 'channel' ? (
                       <Radio className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                     ) : entry.mode === 'keyword' ? (
-                      <Filter className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                      <Filter className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                     ) : entry.mode === 'duration_range' ? (
-                      <Timer className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                      <Timer className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                     ) : (
-                      <ShieldBan className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                      <ShieldBan className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                     )}
                     <p className="text-sm font-medium text-[#F4F7F4] truncate">
                       {entry.mode === 'artist' ? entry.artist : entry.title}
@@ -267,7 +267,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
                       entry.matchedDuplicateCount > 0 && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums text-[#C4F135]">
+                          <span className="font-mono tabular-nums text-[#38BDF8]">
                             {entry.matchedDuplicateCount} duplikat terblokir
                           </span>
                         </>
@@ -285,7 +285,7 @@ export const BlockedTracksSettingsSection: React.FC<BlockedTracksSettingsSection
                       );
                     }
                   }}
-                  className="min-h-[44px] px-3 rounded-xl bg-white/[0.06] hover:bg-[#C4F135] hover:text-[#0B0F0C] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3 rounded-xl bg-white/[0.06] hover:bg-[#2563EB] hover:text-white border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Unlock className="w-3.5 h-3.5" />
                   <span>Buka Blokir</span>

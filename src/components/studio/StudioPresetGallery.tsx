@@ -64,7 +64,7 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
         <svg viewBox="0 0 64 40" className="w-full h-full" aria-hidden="true">
           <rect x="8" y="8" width="28" height="9" rx="4.5" fill="rgba(255,255,255,0.16)" />
           <rect x="24" y="21" width="32" height="10" rx="5" fill={swatchAccent} />
-          <rect x="29" y="25" width="18" height="2" rx="1" fill="#0B0F0C" />
+          <rect x="29" y="25" width="18" height="2" rx="1" fill="#080D18" />
         </svg>
       );
     case 'polaroid':
@@ -127,10 +127,10 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
     case 'terminal':
       return (
         <svg viewBox="0 0 64 40" className="w-full h-full" aria-hidden="true">
-          <rect x="8" y="6" width="48" height="28" rx="4" fill="rgba(8,14,10,0.9)" stroke="rgba(196,241,53,0.42)" strokeWidth="1" />
+          <rect x="8" y="6" width="48" height="28" rx="4" fill="rgba(8,14,10,0.9)" stroke="rgba(37, 99, 235,0.42)" strokeWidth="1" />
           <circle cx="14" cy="11" r="1.4" fill="#F87171" />
           <circle cx="19" cy="11" r="1.4" fill="#FBBF24" />
-          <circle cx="24" cy="11" r="1.4" fill="#C4F135" />
+          <circle cx="24" cy="11" r="1.4" fill="#38BDF8" />
           <rect x="13" y="18" width="22" height="2.5" rx="1" fill={swatchAccent} />
           <rect x="13" y="24" width="32" height="2" rx="1" fill="rgba(244,247,244,0.45)" />
         </svg>
@@ -140,7 +140,7 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
         <svg viewBox="0 0 64 40" className="w-full h-full" aria-hidden="true">
           <rect x="22" y="7" width="20" height="6" rx="1.5" fill="rgba(255,255,255,0.88)" />
           <rect x="12" y="18" width="40" height="14" rx="4" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.9" />
-          <rect x="16" y="22" width="6" height="6" rx="1.5" fill="#C4F135" />
+          <rect x="16" y="22" width="6" height="6" rx="1.5" fill="#38BDF8" />
           <rect x="25" y="23" width="20" height="2" rx="1" fill="rgba(255,255,255,0.78)" />
           <rect x="25" y="27" width="12" height="1.5" rx="0.75" fill="rgba(255,255,255,0.4)" />
         </svg>
@@ -153,7 +153,7 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
             <rect x="15" y="13" width="14" height="2.5" rx="1" fill="#38BDF8" />
             <rect x="32" y="13" width="16" height="2.5" rx="1" fill="#F472B6" />
             <rect x="18" y="19" width="26" height="2.5" rx="1" fill="#E2E8F0" />
-            <rect x="15" y="25" width="18" height="2.5" rx="1" fill="#C4F135" />
+            <rect x="15" y="25" width="18" height="2.5" rx="1" fill="#38BDF8" />
           </g>
         </svg>
       );
@@ -161,7 +161,7 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
       return (
         <svg viewBox="0 0 64 40" className="w-full h-full" aria-hidden="true">
           <rect x="8" y="8" width="14" height="24" rx="2.5" fill="rgba(255,255,255,0.12)" />
-          <rect x="25" y="6" width="14" height="28" rx="2.5" fill="rgba(196,241,53,0.24)" stroke={swatchAccent} strokeWidth="1" />
+          <rect x="25" y="6" width="14" height="28" rx="2.5" fill="rgba(37, 99, 235,0.24)" stroke={swatchAccent} strokeWidth="1" />
           <rect x="42" y="8" width="14" height="24" rx="2.5" fill="rgba(255,255,255,0.12)" />
         </svg>
       );
@@ -171,7 +171,7 @@ const PresetMiniGlyph: React.FC<{ meta: StudioTemplateVisualMeta }> = ({ meta })
         <svg viewBox="0 0 64 40" className="w-full h-full" aria-hidden="true">
           <rect x="10" y="7" width="12" height="10" rx="2" fill="rgba(255,255,255,0.18)" transform="rotate(-7 16 12)" />
           <rect x="42" y="7" width="12" height="10" rx="2" fill="rgba(255,255,255,0.18)" transform="rotate(7 48 12)" />
-          <circle cx="32" cy="19" r="8" fill="rgba(196,241,53,0.28)" stroke={swatchAccent} strokeWidth="1.2" />
+          <circle cx="32" cy="19" r="8" fill="rgba(37, 99, 235,0.28)" stroke={swatchAccent} strokeWidth="1.2" />
           <rect x="20" y="30" width="24" height="4" rx="2" fill="rgba(250,204,21,0.75)" />
         </svg>
       );
@@ -226,7 +226,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
           }}
           className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.10] text-[11px] font-medium text-[#F4F7F4] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
-          <Layers className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+          <Layers className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
           <span>Poster 1–5 Lagu</span>
         </button>
       </div>
@@ -240,8 +240,8 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
         }}
         className={`w-full rounded-2xl p-3 border text-left transition-all duration-150 cursor-pointer ${
           aestheticVideoActive
-            ? 'bg-[#161D18] border-[#C4F135]'
-            : 'bg-[#111512] border-white/[0.09] hover:border-white/[0.20]'
+            ? 'bg-[#161D18] border-[#38BDF8]'
+            : 'bg-[#0F172A] border-white/[0.09] hover:border-white/[0.20]'
         }`}
       >
         <div className="flex items-center gap-3">
@@ -250,10 +250,10 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
             className="w-12 h-12 rounded-xl border border-white/[0.12] shrink-0 flex items-center justify-center relative overflow-hidden"
             style={{
               background:
-                'radial-gradient(circle at 28% 24%, rgba(196,241,53,0.22), transparent 62%), linear-gradient(155deg, #1A221C 0%, #090C0A 100%)',
+                'radial-gradient(circle at 28% 24%, rgba(37, 99, 235,0.22), transparent 62%), linear-gradient(155deg, #1A221C 0%, #090C0A 100%)',
             }}
           >
-            <Film className="w-4 h-4 text-[#C4F135]" />
+            <Film className="w-4 h-4 text-[#38BDF8]" />
             <span className="absolute bottom-1 inset-x-1.5 h-[2px] rounded-full bg-white/30" />
           </div>
 
@@ -264,7 +264,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
               </span>
               <span
                 className={`font-mono text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                  aestheticVideoActive ? 'text-[#C4F135]' : 'text-[#8E9690]'
+                  aestheticVideoActive ? 'text-[#38BDF8]' : 'text-[#8E9690]'
                 }`}
               >
                 {aestheticVideoActive ? 'Aktif' : AESTHETIC_USER_VIDEO_PRESET.badge}
@@ -291,8 +291,8 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
               }}
               className={`group rounded-xl p-2.5 border text-left transition-all duration-150 cursor-pointer ${
                 isActive
-                  ? 'bg-[#171E19] border-[#C4F135] text-[#F4F7F4]'
-                  : 'bg-[#111512] border-white/[0.08] text-[#A2ABA5] hover:border-white/[0.18] hover:text-[#F4F7F4]'
+                  ? 'bg-[#171E19] border-[#38BDF8] text-[#F4F7F4]'
+                  : 'bg-[#0F172A] border-white/[0.08] text-[#A2ABA5] hover:border-white/[0.18] hover:text-[#F4F7F4]'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -312,7 +312,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
                     <span className="text-[11.5px] font-semibold text-[#F4F7F4] truncate">
                       {preset.label}
                     </span>
-                    {isActive && <Check className="w-3 h-3 text-[#C4F135] shrink-0" />}
+                    {isActive && <Check className="w-3 h-3 text-[#38BDF8] shrink-0" />}
                   </div>
                   <p className="text-[10px] text-[#8E9690] truncate">{preset.badge}</p>
                 </div>
@@ -339,7 +339,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
           <div
             role="tablist"
             aria-label="Kategori preset studio"
-            className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.06] overflow-x-auto no-scrollbar"
+            className="flex items-center gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.06] overflow-x-auto no-scrollbar"
           >
             {PRESET_CATEGORIES.map((cat) => {
               const selected = category === cat.id;
@@ -355,7 +355,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
                   }}
                   className={`h-7 px-2.5 rounded-lg text-[10.5px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#1D241F] text-[#C4F135]'
+                      ? 'bg-[#1D241F] text-[#38BDF8]'
                       : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -380,8 +380,8 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
                   }}
                   className={`w-[126px] rounded-xl p-1.5 border text-left shrink-0 transition-all duration-150 cursor-pointer flex flex-col ${
                     active
-                      ? 'bg-[#171E19] border-[#C4F135] shadow-[0_0_0_1px_rgba(196,241,53,0.35)]'
-                      : 'bg-[#111512] border-white/[0.08] hover:border-white/[0.20]'
+                      ? 'bg-[#171E19] border-[#38BDF8] shadow-[0_0_0_1px_rgba(37, 99, 235,0.35)]'
+                      : 'bg-[#0F172A] border-white/[0.08] hover:border-white/[0.20]'
                   }`}
                 >
                   <div
@@ -392,7 +392,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#C4F135] text-[#090C0A] flex items-center justify-center"
+                        className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#2563EB] text-[#090C0A] flex items-center justify-center"
                       >
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
                       </span>
@@ -400,7 +400,7 @@ export const StudioPresetGallery: React.FC<StudioPresetGalleryProps> = ({
                   </div>
                   <p
                     className={`text-[11px] font-bold truncate px-0.5 ${
-                      active ? 'text-[#C4F135]' : 'text-[#F4F7F4]'
+                      active ? 'text-[#38BDF8]' : 'text-[#F4F7F4]'
                     }`}
                   >
                     {tpl.label}

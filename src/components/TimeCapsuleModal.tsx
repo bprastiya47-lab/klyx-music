@@ -85,11 +85,11 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0F1410] border border-white/[0.08] p-5 sm:p-6 space-y-5 shadow-2xl"
+        className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#0C1322] border border-white/[0.08] p-5 sm:p-6 space-y-5 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#121713] border border-[#C4F135]/35 flex items-center justify-center text-[#C4F135]">
+            <div className="w-9 h-9 rounded-xl bg-[#0F172A] border border-[#38BDF8]/35 flex items-center justify-center text-[#38BDF8]">
               <Gift className="w-5 h-5" />
             </div>
             <div>
@@ -103,7 +103,7 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup Time Capsule"
-            className="w-9 h-9 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -111,8 +111,8 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
 
         {/* Celebratory Reveal Banner */}
         {revealedCapsule && (
-          <div className="rounded-2xl bg-[#121713] border border-[#C4F135]/45 p-5 space-y-2">
-            <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#C4F135] inline-flex items-center gap-1.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-[#38BDF8]/45 p-5 space-y-2">
+            <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#38BDF8] inline-flex items-center gap-1.5">
               <Sparkles className="w-4 h-4" />
               <span>Kapsul Waktu Terbuka!</span>
             </p>
@@ -126,7 +126,7 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
         {/* Create New Capsule Form */}
         <form
           onSubmit={handleCreate}
-          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 sm:p-5 space-y-3.5"
+          className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 sm:p-5 space-y-3.5"
         >
           <p className="text-xs font-bold text-[#F4F7F4]">
             {currentTrack
@@ -140,7 +140,7 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
               placeholder="Untuk (Diri Sendiri atau @username)"
-              className="h-10 px-3.5 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+              className="h-10 px-3.5 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
             />
             <div className="relative flex items-center">
               <Calendar className="w-3.5 h-3.5 text-[#8E9690] absolute left-3 pointer-events-none" />
@@ -149,7 +149,7 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
                 value={customDate}
                 onChange={(e) => setCustomDate(e.target.value)}
                 aria-label="Tanggal buka khusus"
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#0B0F0C] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#080D18] border border-white/[0.08] text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
               />
             </div>
           </div>
@@ -169,8 +169,8 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
                 }}
                 className={`h-8 px-3.5 rounded-full text-xs font-bold cursor-pointer border ${
                   !customDate && presetMonths === Number(m)
-                    ? 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                    : 'bg-[#0F1410] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
+                    ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                    : 'bg-[#0C1322] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                 }`}
               >
                 {lbl} Lagi
@@ -184,13 +184,13 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
             onChange={(e) => setNote(e.target.value)}
             placeholder="Tulis pesan untuk masa depan saat lagu ini diputar lagi..."
             maxLength={300}
-            className="w-full rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-3 text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+            className="w-full rounded-xl bg-[#080D18] border border-white/[0.08] p-3 text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#38BDF8]"
           />
 
           <button
             type="submit"
             disabled={!currentTrack}
-            className="w-full h-10 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-45 text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full h-10 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Kunci Kapsul Waktu</span>
@@ -212,14 +212,14 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
               return (
                 <div
                   key={cap.id}
-                  className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3.5 flex items-center justify-between gap-3"
+                  className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#F4F7F4] truncate">
                       {unlocked ? `${cap.track.title} — ${cap.track.artist}` : 'Kapsul Terkunci'}
                     </p>
                     <p className="text-[11px] font-mono tabular-nums text-[#8E9690] inline-flex items-center gap-1.5 mt-0.5">
-                      <Clock className="w-3 h-3 text-[#C4F135]" />
+                      <Clock className="w-3 h-3 text-[#38BDF8]" />
                       <span>
                         Untuk {cap.recipient} · {formatCapsuleCountdown(cap.unlockAtMs)}
                       </span>
@@ -230,13 +230,13 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenCapsule(cap)}
-                        className="h-8 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Play className="w-3 h-3 fill-current" />
                         <span>Buka</span>
                       </button>
                     ) : (
-                      <span className="h-8 px-3 rounded-full bg-[#0F1410] border border-white/[0.08] text-[#8E9690] text-[11px] inline-flex items-center gap-1">
+                      <span className="h-8 px-3 rounded-full bg-[#0C1322] border border-white/[0.08] text-[#8E9690] text-[11px] inline-flex items-center gap-1">
                         <Unlock className="w-3 h-3 opacity-55" />
                         <span>Terkunci</span>
                       </span>

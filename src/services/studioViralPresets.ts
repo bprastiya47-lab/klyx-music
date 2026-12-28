@@ -64,7 +64,7 @@ export const STUDIO_TEMPLATE_VISUAL_META: Record<string, StudioTemplateVisualMet
   'poster-3d': {
     category: 'kinetik',
     swatchBg: 'linear-gradient(135deg, #1E1438 0%, #09090F 100%)',
-    swatchAccent: '#C4F135',
+    swatchAccent: '#38BDF8',
     swatchInk: '#F4F7F4',
     previewKind: 'poster',
   },
@@ -84,8 +84,8 @@ export const STUDIO_TEMPLATE_VISUAL_META: Record<string, StudioTemplateVisualMet
   },
   'multi-scene-reels': {
     category: 'kinetik',
-    swatchBg: 'linear-gradient(135deg, #1F241D 0%, #0B0F0C 100%)',
-    swatchAccent: '#C4F135',
+    swatchBg: 'linear-gradient(135deg, #1F241D 0%, #080D18 100%)',
+    swatchAccent: '#38BDF8',
     swatchInk: '#F4F7F4',
     previewKind: 'reels',
   },
@@ -106,7 +106,7 @@ export const STUDIO_TEMPLATE_VISUAL_META: Record<string, StudioTemplateVisualMet
   'chat-story-dm': {
     category: 'sosial',
     swatchBg: 'linear-gradient(155deg, #121A17 0%, #080B0A 100%)',
-    swatchAccent: '#C4F135',
+    swatchAccent: '#38BDF8',
     swatchInk: '#F4F7F4',
     previewKind: 'chat',
   },
@@ -126,8 +126,8 @@ export const STUDIO_TEMPLATE_VISUAL_META: Record<string, StudioTemplateVisualMet
   },
   'editorial-magazine': {
     category: 'editorial',
-    swatchBg: 'linear-gradient(145deg, #1A1D1B 0%, #0B0F0C 100%)',
-    swatchAccent: '#C4F135',
+    swatchBg: 'linear-gradient(145deg, #1A1D1B 0%, #080D18 100%)',
+    swatchAccent: '#38BDF8',
     swatchInk: '#F4F7F4',
     previewKind: 'magazine',
   },
@@ -155,7 +155,7 @@ export const STUDIO_TEMPLATE_VISUAL_META: Record<string, StudioTemplateVisualMet
   'terminal-matrix-hud': {
     category: 'editorial',
     swatchBg: 'linear-gradient(145deg, #0C150E 0%, #050806 100%)',
-    swatchAccent: '#C4F135',
+    swatchAccent: '#38BDF8',
     swatchInk: '#D9F99D',
     previewKind: 'terminal',
   },
@@ -278,15 +278,15 @@ function drawSafeSquareCover(
   } else {
     const g = ctx.createLinearGradient(x, y, x + size, y + size);
     g.addColorStop(0, '#272927');
-    g.addColorStop(1, '#0B0F0C');
+    g.addColorStop(1, '#080D18');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, size, size);
-    ctx.strokeStyle = 'rgba(196, 241, 53, 0.22)';
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.22)';
     ctx.lineWidth = Math.max(1.5, size * 0.014);
     ctx.beginPath();
     ctx.arc(x + size * 0.5, y + size * 0.5, size * 0.34, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#C4F135';
+    ctx.fillStyle = '#38BDF8';
     ctx.font = `800 ${Math.round(size * 0.26)}px "Outfit", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -446,7 +446,7 @@ function renderVinylTurntable(rc: ViralPresetRenderContext): void {
   sheen.addColorStop(0, 'rgba(255,255,255,0)');
   sheen.addColorStop(0.38, 'rgba(255,255,255,0.03)');
   sheen.addColorStop(0.48, 'rgba(255,248,235,0.16)');
-  sheen.addColorStop(0.52, 'rgba(196,241,53,0.07)');
+  sheen.addColorStop(0.52, 'rgba(37, 99, 235,0.07)');
   sheen.addColorStop(0.62, 'rgba(255,255,255,0.02)');
   sheen.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sheen;
@@ -537,12 +537,12 @@ function renderVinylTurntable(rc: ViralPresetRenderContext): void {
   drawRounded(ctx, -8, -4, 16, 26, 4);
   ctx.fillStyle = '#18181B';
   ctx.fill();
-  ctx.strokeStyle = '#C4F135';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.beginPath();
   ctx.arc(0, 0, 7, 0, Math.PI * 2);
   ctx.fill();
@@ -707,7 +707,7 @@ function renderVhsRetroCam(rc: ViralPresetRenderContext): void {
   ctx.strokeRect(batX, batY, 44, 18);
   ctx.fillStyle = 'rgba(248,250,252,0.65)';
   ctx.fillRect(batX + 44, batY + 5, 4, 8);
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.fillRect(batX + 3, batY + 3, 11, 12);
   ctx.fillRect(batX + 16, batY + 3, 11, 12);
   ctx.fillRect(batX + 29, batY + 3, 11, 12);
@@ -779,7 +779,7 @@ function renderChatStoryDm(rc: ViralPresetRenderContext): void {
   ctx.fillStyle = '#F4F7F4';
   ctx.font = '700 26px "Outfit", sans-serif';
   ctx.fillText(config.artist.slice(0, 26), padX + 82, 54, width - padX * 2 - 120);
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`Sedang memutar · ${config.trackTitle.slice(0, 26)}`, padX + 82, 82, width - padX * 2 - 120);
 
@@ -805,7 +805,7 @@ function renderChatStoryDm(rc: ViralPresetRenderContext): void {
   const wfRight = width - padX - 20;
   for (let b = 0; b < 10; b++) {
     const h = 8 + Math.abs(Math.sin(animTimeMs * 0.008 + b * 0.7)) * (18 + beatEnergy * 18);
-    ctx.fillStyle = b < 6 ? '#C4F135' : 'rgba(255,255,255,0.24)';
+    ctx.fillStyle = b < 6 ? '#38BDF8' : 'rgba(255,255,255,0.24)';
     drawRounded(ctx, wfRight - (10 - b) * 9, cardY + cardH / 2 - h / 2, 4, h, 2);
     ctx.fill();
   }
@@ -849,7 +849,7 @@ function renderChatStoryDm(rc: ViralPresetRenderContext): void {
     ctx.shadowBlur = 20;
     ctx.shadowOffsetY = 8;
     drawRounded(ctx, bx, curY, bw, bh, 24);
-    ctx.fillStyle = isOutgoing ? '#C4F135' : 'rgba(26, 33, 28, 0.94)';
+    ctx.fillStyle = isOutgoing ? '#38BDF8' : 'rgba(26, 33, 28, 0.94)';
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
@@ -860,7 +860,7 @@ function renderChatStoryDm(rc: ViralPresetRenderContext): void {
       ctx.stroke();
     }
 
-    ctx.fillStyle = isOutgoing ? '#0B0F0C' : '#F4F7F4';
+    ctx.fillStyle = isOutgoing ? '#080D18' : '#F4F7F4';
     ctx.textAlign = 'left';
     linesArr.forEach((ln, li) => {
       ctx.fillText(ln, bx + 24, curY + 40 + li * 35, bw - 48);
@@ -886,7 +886,7 @@ function renderChatStoryDm(rc: ViralPresetRenderContext): void {
     ctx.stroke();
     for (let d = 0; d < 3; d++) {
       const bounce = Math.sin(animTimeMs * 0.008 - d * 0.9) * 3.5;
-      ctx.fillStyle = '#C4F135';
+      ctx.fillStyle = '#38BDF8';
       ctx.beginPath();
       ctx.arc(padX + 29 + d * 22, curY + 22 + bounce, 4.5, 0, Math.PI * 2);
       ctx.fill();
@@ -1163,7 +1163,7 @@ function renderNeonCyberWave(rc: ViralPresetRenderContext): void {
 // 6. EDITORIAL MAGAZINE (Swiss Cover Issue 16)
 function renderEditorialMagazine(rc: ViralPresetRenderContext): void {
   const { ctx, width, height, config, animTimeMs, beatEnergy, clipLines, activeIdx, lineProgress } = rc;
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, width, height);
   drawCoverBackground(ctx, width, height, config.backgroundMedia || config.coverImage, 0, 0.86);
 
@@ -1197,7 +1197,7 @@ function renderEditorialMagazine(rc: ViralPresetRenderContext): void {
   ctx.stroke();
 
   ctx.font = '600 17px "JetBrains Mono", monospace';
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.textAlign = 'left';
   ctx.fillText('ISSUE NO. 16 · SOUND ARCHIVE', pad, height * 0.198);
   ctx.textAlign = 'right';
@@ -1208,12 +1208,12 @@ function renderEditorialMagazine(rc: ViralPresetRenderContext): void {
   const vuBaseY = height * 0.23;
   for (let i = 0; i < 12; i++) {
     const active = i / 12 < 0.28 + beatEnergy * 0.72;
-    ctx.fillStyle = active ? '#C4F135' : 'rgba(244,247,244,0.18)';
+    ctx.fillStyle = active ? '#38BDF8' : 'rgba(244,247,244,0.18)';
     ctx.fillRect(pad + i * 11, vuBaseY, 6, 10);
   }
 
   // Lower editorial lyric headline with crisp accent kicker
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.fillRect(pad, height * 0.675, 42, 3);
 
   const activeText = clipLines[activeIdx]?.text || config.trackTitle;
@@ -1411,7 +1411,7 @@ function renderCdY2kPlayer(rc: ViralPresetRenderContext): void {
   cdGrad.addColorStop(0, '#E2E8F0');
   cdGrad.addColorStop(0.24, '#38BDF8');
   cdGrad.addColorStop(0.50, '#F472B6');
-  cdGrad.addColorStop(0.76, '#C4F135');
+  cdGrad.addColorStop(0.76, '#38BDF8');
   cdGrad.addColorStop(1, '#CBD5E1');
   ctx.beginPath();
   ctx.arc(0, 0, discR, 0, Math.PI * 2);
@@ -1464,15 +1464,15 @@ function renderCdY2kPlayer(rc: ViralPresetRenderContext): void {
   drawRounded(ctx, lcdX, lcdY, lcdW, 68, 14);
   ctx.fillStyle = 'rgba(12, 30, 22, 0.94)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.46)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.46)';
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 20px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`CD-DA 01  ${config.trackTitle.slice(0, 18)}`, lcdX + 18, lcdY + 32, lcdW - 120);
-  ctx.fillStyle = 'rgba(196, 241, 53, 0.65)';
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.65)';
   ctx.font = '600 14px "JetBrains Mono", monospace';
   ctx.fillText(
     `${formatMMSS((config.startSec || 0) + animTimeMs / 1000)}  ·  44.1kHz 16-BIT`,
@@ -1484,7 +1484,7 @@ function renderCdY2kPlayer(rc: ViralPresetRenderContext): void {
   // Mini LCD VU equalizer bars on right
   for (let v = 0; v < 7; v++) {
     const h = 6 + Math.abs(Math.sin(animTimeMs * 0.009 + v * 0.8)) * (18 + beatEnergy * 18);
-    ctx.fillStyle = '#C4F135';
+    ctx.fillStyle = '#38BDF8';
     ctx.fillRect(lcdX + lcdW - 76 + v * 9, lcdY + 52 - h, 5, h);
   }
 
@@ -1512,7 +1512,7 @@ function renderCdY2kPlayer(rc: ViralPresetRenderContext): void {
 // 9. AUDIO RECEIPT / TICKET (Serrated Thermal Paper Edition)
 function renderReceiptSpotifyTop(rc: ViralPresetRenderContext): void {
   const { ctx, width, height, config, animTimeMs, beatEnergy, clipLines, activeIdx, lineProgress } = rc;
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, width, height);
   drawCoverBackground(ctx, width, height, config.coverImage, 44, 0.46);
 
@@ -1553,7 +1553,7 @@ function renderReceiptSpotifyTop(rc: ViralPresetRenderContext): void {
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.textAlign = 'center';
   ctx.font = '800 32px "JetBrains Mono", monospace';
   ctx.fillText('ReFourX RECEIPT', width * 0.5, ry + 66);
@@ -1597,15 +1597,15 @@ function renderReceiptSpotifyTop(rc: ViralPresetRenderContext): void {
     const isAct = absIdx === activeIdx;
     if (isAct) {
       drawRounded(ctx, rx + 26, y - 30, rW - 52, 44, 8);
-      ctx.fillStyle = '#0B0F0C';
+      ctx.fillStyle = '#080D18';
       ctx.fill();
     }
-    ctx.fillStyle = isAct ? '#C4F135' : '#27272A';
+    ctx.fillStyle = isAct ? '#38BDF8' : '#27272A';
     ctx.font = `${isAct ? 700 : 500} 19px "JetBrains Mono", monospace`;
     ctx.textAlign = 'left';
     ctx.fillText(`${String(absIdx + 1).padStart(2, '0')}  ${ln.text.slice(0, 24)}`, rx + 38, y, rW - 134);
     ctx.textAlign = 'right';
-    ctx.fillStyle = isAct ? 'rgba(196,241,53,0.8)' : '#71717A';
+    ctx.fillStyle = isAct ? 'rgba(37, 99, 235,0.8)' : '#71717A';
     ctx.fillText(formatMMSS((config.startSec || 0) + ln.t), rx + rW - 38, y);
     y += 54;
   });
@@ -1641,7 +1641,7 @@ function renderReceiptSpotifyTop(rc: ViralPresetRenderContext): void {
   ctx.restore();
 
   // Subtle progress pulse along bottom edge
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.fillRect(rx + 28, ry + rH - 22, (rW - 56) * clamp01(lineProgress), 3.5);
 }
 
@@ -1654,7 +1654,7 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   const pad = Math.round(width * 0.056);
   // Subtle cascading telemetry column backdrop
   ctx.save();
-  ctx.fillStyle = 'rgba(196, 241, 53, 0.075)';
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.075)';
   ctx.font = '600 15px "JetBrains Mono", monospace';
   const cols = 18;
   for (let c = 0; c < cols; c++) {
@@ -1671,23 +1671,23 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   drawRounded(ctx, pad, winY, winW, winH, 18);
   ctx.fillStyle = 'rgba(8, 13, 10, 0.94)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.34)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.34)';
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
   // Top title bar with window chrome dots
   const titleH = 44;
-  ctx.fillStyle = 'rgba(196, 241, 53, 0.06)';
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.06)';
   drawRounded(ctx, pad, winY, winW, titleH, 18);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.18)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.18)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad, winY + titleH);
   ctx.lineTo(pad + winW, winY + titleH);
   ctx.stroke();
 
-  const dotColors = ['#F87171', '#FBBF24', '#C4F135'];
+  const dotColors = ['#F87171', '#FBBF24', '#38BDF8'];
   dotColors.forEach((col, i) => {
     ctx.fillStyle = col;
     ctx.beginPath();
@@ -1700,7 +1700,7 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   ctx.fillText(`refourx-tui — ${config.artist.slice(0, 18)}`, width * 0.5, winY + 27);
 
   // Command prompt header
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 19px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`$ refourx play "${config.trackTitle.slice(0, 20)}" --sync`, pad + 26, winY + 84, winW - 52);
@@ -1713,7 +1713,7 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   for (let i = 0; i < specBars; i++) {
     const lvl = Math.abs(Math.sin(animTimeMs * 0.008 + i * 0.52)) * (0.35 + beatEnergy * 0.65);
     const bh = Math.max(6, lvl * specH);
-    ctx.fillStyle = i % 4 === 0 ? '#38BDF8' : '#C4F135';
+    ctx.fillStyle = i % 4 === 0 ? '#38BDF8' : '#38BDF8';
     ctx.fillRect(pad + 26 + i * specStep, specY + specH - bh, Math.max(4, specStep - 5), bh);
   }
 
@@ -1723,7 +1723,7 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   const nextText = clipLines[activeIdx + 1]?.text || '';
 
   if (prevText) {
-    ctx.fillStyle = 'rgba(196, 241, 53, 0.34)';
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.34)';
     ctx.font = '600 21px "JetBrains Mono", monospace';
     ctx.fillText(`> ${prevText.slice(0, 40)}`, pad + 26, winY + winH * 0.39, winW - 52);
   }
@@ -1754,14 +1754,14 @@ function renderTerminalMatrixHud(rc: ViralPresetRenderContext): void {
   }
 
   // Bottom status rule + timecode
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.18)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.18)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad + 26, winY + winH - 58);
   ctx.lineTo(pad + winW - 26, winY + winH - 58);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(196, 241, 53, 0.78)';
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.78)';
   ctx.font = '600 17px "JetBrains Mono", monospace';
   ctx.fillText(
     `200 OK · ${formatMMSS((config.startSec || 0) + animTimeMs / 1000)} · ${config.bpm || 118} BPM · 60FPS`,
@@ -1803,7 +1803,7 @@ export const AESTHETIC_USER_VIDEO_PRESET: EditorialStudioPresetSpec = {
   defaultGradeId: 'twilight-35mm',
   bgHex: '#0B0E0C',
   inkHex: '#F7F5EE',
-  accentHex: '#C4F135',
+  accentHex: '#38BDF8',
 };
 
 export const EDITORIAL_STUDIO_PRESETS: readonly EditorialStudioPresetSpec[] = [
@@ -1817,7 +1817,7 @@ export const EDITORIAL_STUDIO_PRESETS: readonly EditorialStudioPresetSpec[] = [
     defaultGradeId: 'matte-monochrome',
     bgHex: '#111214',
     inkHex: '#F8F8F6',
-    accentHex: '#C4F135',
+    accentHex: '#38BDF8',
   },
   {
     id: 'film-35mm',
@@ -1839,7 +1839,7 @@ export const EDITORIAL_STUDIO_PRESETS: readonly EditorialStudioPresetSpec[] = [
     defaultGradeId: 'twilight-35mm',
     bgHex: '#090B0A',
     inkHex: '#F4F7F4',
-    accentHex: '#C4F135',
+    accentHex: '#38BDF8',
   },
   {
     id: 'alabaster-light',

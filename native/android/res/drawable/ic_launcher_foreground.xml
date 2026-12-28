@@ -14,6 +14,6 @@
     <path android:fillColor="#46504A" android:pathData="M60.05,54.00 L66.65,54.00 L59.50,77.65 L52.90,77.65 Z" />
     <path android:fillColor="#C8D0CA" android:pathData="M53.45,29.25 L67.75,54.00 L61.15,54.00 L49.60,36.95 Z" />
     <path android:fillColor="#2A322D" android:pathData="M52.90,64.45 L56.20,68.85 L52.90,77.65 Z" />
-    <path android:fillColor="#0B0F0C" android:strokeColor="#C4F135" android:strokeWidth="1.26" android:strokeLineJoin="miter" android:pathData="M52.90,44.65 L60.05,54.55 L52.90,64.45 L45.75,54.55 Z" />
-    <path android:fillColor="#0B0F0C" android:pathData="M52.90,46.30 L58.68,54.55 L52.90,62.80 L47.13,54.55 Z" />
+    <path android:fillColor="#080D18" android:strokeColor="#2563EB" android:strokeWidth="1.26" android:strokeLineJoin="miter" android:pathData="M52.90,44.65 L60.05,54.55 L52.90,64.45 L45.75,54.55 Z" />
+    <path android:fillColor="#080D18" android:pathData="M52.90,46.30 L58.68,54.55 L52.90,62.80 L47.13,54.55 Z" />
 </vector>

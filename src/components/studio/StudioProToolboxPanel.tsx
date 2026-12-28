@@ -111,23 +111,23 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
   const pillBtn = (active: boolean) =>
     `px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
       active
-        ? 'bg-[#C4F135] text-[#070A08] border-[#C4F135]'
+        ? 'bg-[#2563EB] text-[#070A08] border-[#38BDF8]'
         : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.09]'
     }`;
 
   return (
-    <div className="rounded-xl bg-[#0B100D] border border-[#C4F135]/25 overflow-hidden">
+    <div className="rounded-xl bg-[#0B100D] border border-[#38BDF8]/25 overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
           <div className="min-w-0">
             <div className="text-[11.5px] font-bold text-white flex items-center gap-1.5">
               <span>Studio Pro Lab</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-[#C4F135]/15 text-[#C4F135] text-[9.5px] font-mono">
+              <span className="px-1.5 py-0.5 rounded-full bg-[#2563EB]/15 text-[#38BDF8] text-[9.5px] font-mono">
                 15 Fitur
               </span>
             </div>
@@ -162,7 +162,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                 onClick={() => setSubTab(id)}
                 className={`h-7 rounded-md text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                   subTab === id
-                    ? 'bg-[#C4F135] text-[#070A08]'
+                    ? 'bg-[#2563EB] text-[#070A08]'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -221,7 +221,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                     type="button"
                     disabled={disabled}
                     onClick={onSnapToBpmBeat}
-                    className="flex-1 h-8 rounded-lg bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[#C4F135] text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    className="flex-1 h-8 rounded-lg bg-[#2563EB]/15 hover:bg-[#3B82F6]/25 border border-[#38BDF8]/40 text-[#38BDF8] text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <Activity className="w-3.5 h-3.5" />
                     <span>Snap Awal Klip ke Beat BPM</span>
@@ -302,7 +302,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                   <label key={field} className="block space-y-0.5">
                     <div className="flex justify-between text-[10px] text-zinc-300">
                       <span>{label}</span>
-                      <span className="font-mono text-[#C4F135]">{config.colorGrade[field]}</span>
+                      <span className="font-mono text-[#38BDF8]">{config.colorGrade[field]}</span>
                     </div>
                     <input
                       type="range"
@@ -318,7 +318,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                           colorGrade: { ...p.colorGrade, [field]: val },
                         }));
                       }}
-                      className="w-full accent-[#C4F135] h-1.5 cursor-pointer"
+                      className="w-full accent-[#38BDF8] h-1.5 cursor-pointer"
                     />
                   </label>
                 ))}
@@ -429,7 +429,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                   disabled={disabled}
                   onChange={(e) => onChange((p) => ({ ...p, watermarkText: e.target.value }))}
                   placeholder="@namakamu (opsional)"
-                  className="w-full h-8 px-2.5 rounded-lg bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#C4F135]"
+                  className="w-full h-8 px-2.5 rounded-lg bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#38BDF8]"
                 />
                 <div className="flex flex-wrap gap-1">
                   {WATERMARK_POSITIONS.map((pos) => (
@@ -519,7 +519,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                       disabled={disabled}
                       onClick={() => onApplyPlatformPreset(preset)}
                       title={preset.description}
-                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-[#C4F135]/15 border border-white/[0.09] hover:border-[#C4F135]/40 text-left cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-[#3B82F6]/15 border border-white/[0.09] hover:border-[#38BDF8]/40 text-left cursor-pointer"
                     >
                       <div className="text-[10.5px] font-bold text-white">{preset.label}</div>
                       <div className="text-[9.5px] text-zinc-400">
@@ -534,7 +534,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                 type="button"
                 disabled={disabled}
                 onClick={onExportSmartThumbnail}
-                className="w-full h-8 rounded-lg bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/45 text-[#C4F135] text-[10.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-8 rounded-lg bg-[#2563EB]/15 hover:bg-[#3B82F6]/25 border border-[#38BDF8]/45 text-[#38BDF8] text-[10.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>12. Ekspor Cover Thumbnail HD PNG (1-Klik)</span>
@@ -552,7 +552,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                     disabled={disabled}
                     onChange={(e) => setRecipeName(e.target.value)}
                     placeholder="Nama resep (mis. Neon Reels)"
-                    className="flex-1 h-8 px-2.5 rounded-lg bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#C4F135]"
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#38BDF8]"
                   />
                   <button
                     type="button"
@@ -561,7 +561,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                       onSaveRecipe(recipeName);
                       setRecipeName('');
                     }}
-                    className="h-8 px-3 rounded-lg bg-[#C4F135] text-[#070A08] text-[10.5px] font-bold cursor-pointer"
+                    className="h-8 px-3 rounded-lg bg-[#2563EB] text-[#070A08] text-[10.5px] font-bold cursor-pointer"
                   >
                     Simpan
                   </button>
@@ -576,7 +576,7 @@ export const StudioProToolboxPanel: React.FC<StudioProToolboxPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => onLoadRecipe(rec)}
-                          className="text-left text-[10.5px] text-zinc-200 hover:text-[#C4F135] truncate flex-1 cursor-pointer"
+                          className="text-left text-[10.5px] text-zinc-200 hover:text-[#38BDF8] truncate flex-1 cursor-pointer"
                         >
                           {rec.name}
                         </button>

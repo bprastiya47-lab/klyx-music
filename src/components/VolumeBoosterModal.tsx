@@ -151,12 +151,12 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
             exit={{ y: 40, opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0F1410] border border-white/[0.08] text-[#F4F7F4] shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0C1322] border border-white/[0.08] text-[#F4F7F4] shadow-2xl"
           >
             {/* Header */}
-            <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#0F1410]/95 backdrop-blur-md border-b border-white/[0.08]">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#0C1322]/95 backdrop-blur-md border-b border-white/[0.08]">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#121713] border border-[#C4F135]/35 flex items-center justify-center text-[#C4F135]">
+                <div className="w-9 h-9 rounded-xl bg-[#0F172A] border border-[#38BDF8]/35 flex items-center justify-center text-[#38BDF8]">
                   <Volume2 className="w-4 h-4" />
                 </div>
                 <div>
@@ -172,7 +172,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup Volume Booster"
-                className="w-10 h-10 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] flex items-center justify-center text-[#F4F7F4] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -193,7 +193,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                         triggerHaptic(8);
                         onSwitchToBoostableSource();
                       }}
-                      className="w-full min-h-[44px] px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Putar sumber yang bisa di-boost</span>
@@ -203,7 +203,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
               )}
 
               {/* Rotary Hardware Dial + Numeric Readout + Limiter Meter */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-5 text-center space-y-3.5">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 text-center space-y-3.5">
                 <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
                   <svg viewBox="0 0 180 180" className="w-full h-full">
                     <circle
@@ -222,7 +222,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                       cy="90"
                       r={arcRadius}
                       fill="none"
-                      stroke={isHighZone ? '#F59E0B' : '#C4F135'}
+                      stroke={isHighZone ? '#F59E0B' : '#38BDF8'}
                       strokeWidth="10"
                       strokeLinecap="round"
                       strokeDasharray={`${arcSweep} ${arcCircumference}`}
@@ -233,7 +233,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span
                       className={`font-display text-4xl font-extrabold tracking-tight tabular-nums ${
-                        isHighZone ? 'text-[#F59E0B]' : 'text-[#C4F135]'
+                        isHighZone ? 'text-[#F59E0B]' : 'text-[#38BDF8]'
                       }`}
                     >
                       {boostPercent}%
@@ -255,7 +255,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-mono text-[11px] ${
                       limiterActive
                         ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#F59E0B]'
-                        : 'bg-[#0B0F0C] border-white/[0.08] text-[#8E9690]'
+                        : 'bg-[#080D18] border-white/[0.08] text-[#8E9690]'
                     }`}
                   >
                     <Zap className="w-3 h-3" />
@@ -305,9 +305,9 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                         className={`min-h-[44px] rounded-xl font-mono text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 border ${
                           active
                             ? highPreset
-                              ? 'bg-[#F59E0B] border-[#F59E0B] text-[#0B0F0C]'
-                              : 'bg-[#C4F135] border-[#C4F135] text-[#0B0F0C]'
-                            : 'bg-[#0F1410] border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4]'
+                              ? 'bg-[#F59E0B] border-[#F59E0B] text-[#080D18]'
+                              : 'bg-[#2563EB] border-[#38BDF8] text-white'
+                            : 'bg-[#0C1322] border-white/[0.08] hover:bg-[#141E33] text-[#F4F7F4]'
                         }`}
                       >
                         {preset}%
@@ -383,7 +383,7 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                         stopHold();
                         setPendingHighTarget(null);
                       }}
-                      className="min-h-[46px] px-3.5 rounded-full bg-[#121713] border border-white/[0.08] text-xs font-semibold text-[#8E9690] cursor-pointer"
+                      className="min-h-[46px] px-3.5 rounded-full bg-[#0F172A] border border-white/[0.08] text-xs font-semibold text-[#8E9690] cursor-pointer"
                     >
                       Batal
                     </button>
@@ -392,12 +392,12 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
               )}
 
               {/* Per-track memory & preferences (K22 / K21) */}
-              <div className="rounded-2xl bg-[#121713] border border-white/[0.08] divide-y divide-white/[0.08]">
+              <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] divide-y divide-white/[0.08]">
                 {currentTrackId && onToggleSavePerTrack && (
                   <div className="p-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#F4F7F4] flex items-center gap-1.5">
-                        <Bookmark className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                        <Bookmark className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                         <span>Ingat untuk lagu ini</span>
                       </p>
                       <p className="text-[11px] text-[#8E9690] truncate">
@@ -415,8 +415,8 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                       }}
                       className={`min-h-[36px] px-3 rounded-full text-xs font-bold cursor-pointer shrink-0 ${
                         perTrackSavedPercent !== null
-                          ? 'bg-[#C4F135] text-[#0B0F0C]'
-                          : 'bg-[#0F1410] border border-white/[0.08] text-[#8E9690]'
+                          ? 'bg-[#2563EB] text-white'
+                          : 'bg-[#0C1322] border border-white/[0.08] text-[#8E9690]'
                       }`}
                     >
                       {perTrackSavedPercent !== null ? 'Tersimpan' : 'Simpan'}
@@ -442,11 +442,11 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                       onToggleBoostRemember();
                     }}
                     className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-                      boostRemember ? 'bg-[#C4F135]' : 'bg-white/15'
+                      boostRemember ? 'bg-[#2563EB]' : 'bg-white/15'
                     }`}
                   >
                     <span
-                      className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                      className={`block w-5 h-5 rounded-full bg-[#080D18] transition-transform ${
                         boostRemember ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -471,11 +471,11 @@ export const VolumeBoosterModal: React.FC<VolumeBoosterModalProps> = ({
                       onTogglePreferBoostableSource();
                     }}
                     className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-                      preferBoostableSource ? 'bg-[#C4F135]' : 'bg-white/15'
+                      preferBoostableSource ? 'bg-[#2563EB]' : 'bg-white/15'
                     }`}
                   >
                     <span
-                      className={`block w-5 h-5 rounded-full bg-[#0B0F0C] transition-transform ${
+                      className={`block w-5 h-5 rounded-full bg-[#080D18] transition-transform ${
                         preferBoostableSource ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />

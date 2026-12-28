@@ -77,7 +77,7 @@ export const StudioExportPanel: React.FC<StudioExportPanelProps> = ({
           </button>
         </div>
         <div className="inline-flex items-center gap-1 text-[10px] text-white/55">
-          <CheckCircle2 className="w-3 h-3 text-[#C4F135]" />
+          <CheckCircle2 className="w-3 h-3 text-[#38BDF8]" />
           <span>{draftSavedAt ? 'Draf tersimpan' : 'Auto-Save aktif'}</span>
         </div>
       </div>
@@ -86,7 +86,7 @@ export const StudioExportPanel: React.FC<StudioExportPanelProps> = ({
       <div className="rounded-xl bg-[#101411] border border-white/10 p-3 space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
           <span className="font-semibold text-white/85">Estimasi Ekspor Sosial</span>
-          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#C4F135]/15 text-[#C4F135]">
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#2563EB]/15 text-[#38BDF8]">
             MP4 H.264 + AAC
           </span>
         </div>
@@ -114,7 +114,7 @@ export const StudioExportPanel: React.FC<StudioExportPanelProps> = ({
               <button
                 type="button"
                 onClick={onShareLastExport}
-                className="h-6 px-2 rounded-md bg-[#C4F135]/15 hover:bg-[#C4F135]/25 text-[#C4F135] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="h-6 px-2 rounded-md bg-[#2563EB]/15 hover:bg-[#3B82F6]/25 text-[#38BDF8] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Share2 className="w-3 h-3" />
                 <span>Bagikan Lagi</span>

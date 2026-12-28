@@ -352,14 +352,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[85] bg-[var(--klyx-bg-base,#0B0F0C)] transition-colors duration-300 flex flex-col overflow-hidden"
+          className="fixed inset-0 z-[85] bg-[var(--klyx-bg-base,#080D18)] transition-colors duration-300 flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Pengaturan Aplikasi & Audio ReFourX"
         >
           {/* Sticky Header — Full-Width Edge-to-Edge Canvas */}
           <header
-            className="shrink-0 border-b border-white/[0.08] bg-[var(--klyx-bg-base,#0B0F0C)]/95 backdrop-blur-xl transition-colors duration-300"
+            className="shrink-0 border-b border-white/[0.08] bg-[var(--klyx-bg-base,#080D18)]/95 backdrop-blur-xl transition-colors duration-300"
             style={{ paddingTop: 'max(14px, env(safe-area-inset-top, 14px))' }}
           >
             <div className="w-full px-4 sm:px-6 lg:px-8 space-y-3">
@@ -386,7 +386,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClose();
                         onOpenProfile();
                       }}
-                      className="h-9 px-4 rounded-full bg-[#121713] border border-white/[0.12] hover:bg-[#171D19] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+                      className="h-9 px-4 rounded-full bg-[#0F172A] border border-white/[0.12] hover:bg-[#141E33] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
                     >
                       <User className="w-3.5 h-3.5 text-[#A1A8A3]" />
                       <span>Profil &amp; Akun</span>
@@ -396,7 +396,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* 5-Tab Strip with Precision 2px #C4F135 Bottom Underline */}
+              {/* 5-Tab Strip with Precision 2px #38BDF8 Bottom Underline */}
               <nav
                 aria-label="Kategori Pengaturan"
                 className="flex items-center gap-2 overflow-x-auto no-scrollbar"
@@ -417,11 +417,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       className={`relative min-h-[44px] px-3.5 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer border-b-2 ${
                         isSelected
-                          ? 'border-[#C4F135] text-[#F4F7F4]'
+                          ? 'border-[#38BDF8] text-[#F4F7F4]'
                           : 'border-transparent text-[#8E9690] hover:text-[#F4F7F4]'
                       }`}
                     >
-                      <TabIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#C4F135]' : ''}`} />
+                      <TabIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#38BDF8]' : ''}`} />
                       <span>{tab.label}</span>
                     </button>
                   );
@@ -557,7 +557,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <form
                 onSubmit={(e) => void handleConfirmEncryptedBackup(e)}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-md rounded-2xl bg-[#121613] border border-white/[0.12] p-5 space-y-4 shadow-2xl"
+                className="w-full max-w-md rounded-2xl bg-[#0F172A] border border-white/[0.12] p-5 space-y-4 shadow-2xl"
               >
                 <div className="space-y-1">
                   <h3 className="font-display text-base font-bold text-[#F4F7F4]">
@@ -583,7 +583,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       if (backupPassError) setBackupPassError(null);
                     }}
                     placeholder="Masukkan sandi kuat minimal 10 karakter..."
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#0B0F0C] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#080D18] border border-white/[0.12] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#38BDF8]"
                   />
                   {backupPassError && (
                     <p className="text-[11px] font-medium text-[#F59E0B]">{backupPassError}</p>
@@ -604,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold cursor-pointer"
+                    className="h-9 px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold cursor-pointer"
                   >
                     Enkripsi &amp; Unduh
                   </button>

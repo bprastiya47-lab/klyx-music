@@ -344,7 +344,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
         className="grid grid-cols-1 lg:grid-cols-3 gap-3.5"
       >
         {/* Card 1: Speed Dial 3x3 */}
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+        <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight">
               Speed Dial 3×3
@@ -362,9 +362,9 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className="group rounded-xl bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/45 px-2.5 py-2 text-left transition-colors cursor-pointer"
+                className="group rounded-xl bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] hover:border-[#38BDF8]/45 px-2.5 py-2 text-left transition-colors cursor-pointer"
               >
-                <span className="block font-mono text-[9.5px] tabular-nums text-[#636C66] group-hover:text-[#C4F135]">
+                <span className="block font-mono text-[9.5px] tabular-nums text-[#636C66] group-hover:text-[#38BDF8]">
                   {item.code}
                 </span>
                 <span className="block text-[11px] font-semibold text-[#F4F7F4] truncate mt-0.5">
@@ -376,22 +376,22 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
         </div>
 
         {/* Card 2: Radio Live Tuner */}
-        <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
+        <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Radio className="w-4 h-4 text-[#C4F135] shrink-0" />
+              <Radio className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight truncate">
                 Radio Live Tuner
               </h2>
             </div>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C4F135]/12 border border-[#C4F135]/35 font-mono text-[9.5px] font-bold uppercase tracking-wider text-[#C4F135] shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#C4F135]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2563EB]/12 border border-[#38BDF8]/35 font-mono text-[9.5px] font-bold uppercase tracking-wider text-[#38BDF8] shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" aria-hidden="true" />
               LIVE
             </span>
           </div>
 
           {/* Hardware Frequency Scale Dial */}
-          <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] px-3 py-2.5 space-y-2">
+          <div className="rounded-xl bg-[#080D18] border border-white/[0.08] px-3 py-2.5 space-y-2">
             <div className="relative h-8 flex items-center justify-between px-0.5 overflow-hidden">
               {Array.from({ length: 29 }).map((_, idx) => {
                 const needleIdx = Math.round(
@@ -407,7 +407,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                     aria-hidden="true"
                     className={`w-[2px] rounded-full transition-colors ${
                       isNeedle
-                        ? 'h-7 bg-[#C4F135]'
+                        ? 'h-7 bg-[#2563EB]'
                         : isMajor
                           ? 'h-4 bg-white/30'
                           : 'h-2.5 bg-white/12'
@@ -436,7 +436,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                   );
                 }}
                 aria-label="Stasiun radio sebelumnya"
-                className="w-8 h-8 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -447,7 +447,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                   setTunerIdx((prev) => (prev + 1) % CURATED_RADIO_STATIONS.length);
                 }}
                 aria-label="Stasiun radio berikutnya"
-                className="w-8 h-8 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[#C8D0CA] hover:text-[#F4F7F4] flex items-center justify-center cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -458,7 +458,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                     triggerHaptic(5);
                     onOpenRadioTab();
                   }}
-                  className="h-8 px-2.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[10.5px] font-medium text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
+                  className="h-8 px-2.5 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[10.5px] font-medium text-[#8E9690] hover:text-[#F4F7F4] cursor-pointer"
                 >
                   Semua Stasiun
                 </button>
@@ -484,7 +484,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                 }
               }}
               aria-label={`Putar ${activeStation.name}`}
-              className="h-8 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-8 px-3.5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>Dengar</span>
@@ -499,7 +499,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
             triggerHaptic(8);
             onOpenListen?.();
           }}
-          className="group relative overflow-hidden rounded-2xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/45 p-4 text-left flex flex-col justify-between min-h-[178px] transition-colors cursor-pointer"
+          className="group relative overflow-hidden rounded-2xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] hover:border-[#38BDF8]/45 p-4 text-left flex flex-col justify-between min-h-[178px] transition-colors cursor-pointer"
         >
           <svg
             viewBox="0 0 220 140"
@@ -516,15 +516,15 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
             </g>
             <path
               d="M136,78 L190,26 A76,76 0 0,1 210,78 Z"
-              fill="rgba(196,241,53,0.12)"
+              fill="rgba(37, 99, 235,0.12)"
             />
-            <line x1="136" y1="78" x2="190" y2="26" stroke="#C4F135" strokeWidth="1.4" opacity="0.85" />
-            <circle cx="136" cy="78" r="4.5" fill="#C4F135" />
+            <line x1="136" y1="78" x2="190" y2="26" stroke="#38BDF8" strokeWidth="1.4" opacity="0.85" />
+            <circle cx="136" cy="78" r="4.5" fill="#38BDF8" />
           </svg>
 
           <div className="relative z-10 space-y-1">
             <div className="flex items-center gap-1.5">
-              <AudioLines className="w-4 h-4 text-[#C4F135]" />
+              <AudioLines className="w-4 h-4 text-[#38BDF8]" />
               <h2 className="font-display text-sm font-bold text-[#F4F7F4] tracking-tight">
                 ReFourX Listen
               </h2>
@@ -535,10 +535,10 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
           </div>
 
           <div className="relative z-10 flex items-center justify-between pt-4">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4F135]">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
               Ketuk untuk pindai
             </span>
-            <span className="w-8 h-8 rounded-full bg-[#0F1410] group-hover:bg-[#C4F135] border border-white/[0.1] text-[#C4F135] group-hover:text-[#0B0F0C] flex items-center justify-center transition-colors">
+            <span className="w-8 h-8 rounded-full bg-[#0C1322] group-hover:bg-[#2563EB] border border-white/[0.1] text-[#38BDF8] group-hover:text-white flex items-center justify-center transition-colors">
               <AudioLines className="w-4 h-4" />
             </span>
           </div>
@@ -554,7 +554,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
           <button
             type="button"
             onClick={handleSurpriseExplore}
-            className="text-xs font-medium text-[#8E9690] hover:text-[#C4F135] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="text-xs font-medium text-[#8E9690] hover:text-[#38BDF8] inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
             <span>{language === 'en' ? 'Surprise' : 'Lihat Semua'}</span>
             <Shuffle className="w-3 h-3" />
@@ -574,7 +574,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className="group relative aspect-[16/10] overflow-hidden rounded-2xl bg-[#121713] border border-white/[0.08] hover:border-[#C4F135]/45 text-left transition-all cursor-pointer"
+                className="group relative aspect-[16/10] overflow-hidden rounded-2xl bg-[#0F172A] border border-white/[0.08] hover:border-[#38BDF8]/45 text-left transition-all cursor-pointer"
               >
                 {showPhoto ? (
                   <img
@@ -587,19 +587,19 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                 ) : (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-[#171D19] opacity-80"
+                    className="absolute inset-0 bg-[#141E33] opacity-80"
                     style={{
                       backgroundImage: 'radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px)',
                       backgroundSize: '14px 14px',
                     }}
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F0C]/90 via-[#0B0F0C]/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#080D18]/90 via-[#080D18]/40 to-transparent" />
                 <div className="relative z-10 h-full p-3.5 flex flex-col justify-between">
-                  <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#C4F135]/90">
+                  <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#38BDF8]/90">
                     {item.tag}
                   </span>
-                  <p className="font-display text-base sm:text-lg font-bold text-[#F4F7F4] tracking-tight leading-tight line-clamp-1 group-hover:text-[#C4F135] transition-colors">
+                  <p className="font-display text-base sm:text-lg font-bold text-[#F4F7F4] tracking-tight leading-tight line-clamp-1 group-hover:text-[#38BDF8] transition-colors">
                     {item.title}
                   </p>
                 </div>
@@ -618,7 +618,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
           <button
             type="button"
             onClick={() => setShowAllArtists((v) => !v)}
-            className="text-xs font-medium text-[#8E9690] hover:text-[#C4F135] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+            className="text-xs font-medium text-[#8E9690] hover:text-[#38BDF8] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
           >
             <span>{showAllArtists ? 'Ringkas' : `Semua (${EXPLORE_SPOTLIGHT_ARTISTS.length})`}</span>
             {showAllArtists ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -649,7 +649,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                 }}
                 className="group flex flex-col items-center text-center gap-1.5 w-[74px] shrink-0 cursor-pointer"
               >
-                <div className="relative w-16 h-16 rounded-full overflow-hidden bg-[#121713] ring-1 ring-white/[0.1] group-hover:ring-[#C4F135]/65 transition-all shrink-0">
+                <div className="relative w-16 h-16 rounded-full overflow-hidden bg-[#0F172A] ring-1 ring-white/[0.1] group-hover:ring-[#38BDF8]/65 transition-all shrink-0">
                   {showPhoto ? (
                     <img
                       src={photoUrl}
@@ -689,9 +689,9 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                   triggerHaptic(6);
                   onQuickExploreMood(item.query, item.mode);
                 }}
-                className="group h-8 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-medium text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="group h-8 px-3 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] hover:border-[#38BDF8]/40 text-xs font-medium text-[#C8D0CA] hover:text-[#F4F7F4] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                <Icon className="w-3.5 h-3.5 shrink-0 text-[#8E9690] group-hover:text-[#C4F135]" />
+                <Icon className="w-3.5 h-3.5 shrink-0 text-[#8E9690] group-hover:text-[#38BDF8]" />
                 <span>{item.label}</span>
               </button>
             );
@@ -704,7 +704,7 @@ export const ExploreDiscoveryHub: React.FC<ExploreDiscoveryHubProps> = ({
                 triggerHaptic(5);
                 onQuickExploreMood(scene.query, scene.mode);
               }}
-              className="h-8 px-3 rounded-full bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] hover:border-[#C4F135]/40 text-xs font-medium text-[#8E9690] hover:text-[#F4F7F4] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="h-8 px-3 rounded-full bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] hover:border-[#38BDF8]/40 text-xs font-medium text-[#8E9690] hover:text-[#F4F7F4] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               {scene.label}
             </button>

@@ -154,7 +154,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleRecoverSession}
-              className="w-full min-h-[44px] rounded-xl bg-[#C4F135] hover:bg-[#d2f75b] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#d2f75b] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
               <span>Pulihkan Sesi</span>
@@ -166,7 +166,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 onClick={this.handleEnterSafeMode}
                 className="min-h-[44px] px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.10] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4 text-[#C4F135]" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
                 <span>Mode Aman</span>
               </button>
 

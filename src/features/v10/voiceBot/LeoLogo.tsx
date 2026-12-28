@@ -82,9 +82,9 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
 
   if (shouldRenderVideo) {
     const ringClass = active
-      ? 'ring-1 ring-[#C4F135]/70'
+      ? 'ring-1 ring-[#38BDF8]/70'
       : inverted
-        ? 'ring-1 ring-[#0B0F0C]/45'
+        ? 'ring-1 ring-[#080D18]/45'
         : 'ring-1 ring-white/15';
 
     return (
@@ -93,7 +93,7 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
         data-leo-media="video"
         aria-hidden="true"
         style={{ width: size, height: size }}
-        className={`relative inline-flex items-center justify-center rounded-full overflow-hidden bg-[#0B0F0C] shrink-0 select-none ${ringClass} ${className}`}
+        className={`relative inline-flex items-center justify-center rounded-full overflow-hidden bg-[#080D18] shrink-0 select-none ${ringClass} ${className}`}
       >
         {!videoReady && (
           <svg
@@ -132,9 +132,9 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
   }
 
   const ringStroke = active
-    ? '#C4F135'
+    ? '#38BDF8'
     : inverted
-      ? '#0B0F0C'
+      ? '#080D18'
       : 'rgba(255,255,255,0.18)';
 
   return (

@@ -61,8 +61,8 @@ export const PianoChordDiagramSvg: React.FC<{ diagram: PianoChordDiagram }> = ({
                 width={keyW - 1.2}
                 height={keyH}
                 rx={3}
-                fill={isPressed ? '#C4F135' : '#F4F7F4'}
-                stroke="#0B0F0C"
+                fill={isPressed ? '#38BDF8' : '#F4F7F4'}
+                stroke="#080D18"
                 strokeWidth={1.1}
               />
               {isPressed && (
@@ -70,7 +70,7 @@ export const PianoChordDiagramSvg: React.FC<{ diagram: PianoChordDiagram }> = ({
                   cx={x + keyW / 2}
                   cy={keyH - 8}
                   r={3.5}
-                  fill="#0B0F0C"
+                  fill="#080D18"
                 />
               )}
             </g>
@@ -89,7 +89,7 @@ export const PianoChordDiagramSvg: React.FC<{ diagram: PianoChordDiagram }> = ({
                 width={blackW}
                 height={blackH}
                 rx={2.2}
-                fill={isPressed ? '#C4F135' : '#111612'}
+                fill={isPressed ? '#38BDF8' : '#0F172A'}
                 stroke="#060907"
                 strokeWidth={1}
               />
@@ -98,7 +98,7 @@ export const PianoChordDiagramSvg: React.FC<{ diagram: PianoChordDiagram }> = ({
                   cx={x + blackW / 2}
                   cy={blackH - 6}
                   r={2.6}
-                  fill="#0B0F0C"
+                  fill="#080D18"
                 />
               )}
             </g>
@@ -106,7 +106,7 @@ export const PianoChordDiagramSvg: React.FC<{ diagram: PianoChordDiagram }> = ({
         })}
       </svg>
       <p className="text-center font-mono text-[11px] text-white/70">
-        Nada: <span className="font-bold text-[var(--klyx-accent-primary,#C4F135)]">{diagram.noteLabels.join(' · ')}</span>
+        Nada: <span className="font-bold text-[var(--klyx-accent-primary,#38BDF8)]">{diagram.noteLabels.join(' · ')}</span>
       </p>
     </div>
   );
@@ -167,7 +167,7 @@ const FretboardChordSvg: React.FC<FretboardSvgProps> = ({
           <text
             x={padX - 10}
             y={padTop + fretSpacing * 0.72}
-            fill="#C4F135"
+            fill="#38BDF8"
             fontSize={10}
             fontWeight="700"
             textAnchor="end"
@@ -223,7 +223,7 @@ const FretboardChordSvg: React.FC<FretboardSvgProps> = ({
             width={(barre.toString - barre.fromString) * stringSpacing + 10}
             height={10}
             rx={5}
-            fill="#C4F135"
+            fill="#38BDF8"
             opacity={0.92}
           />
         )}
@@ -253,7 +253,7 @@ const FretboardChordSvg: React.FC<FretboardSvgProps> = ({
                 cy={padTop - 11}
                 r={3.2}
                 fill="none"
-                stroke="#C4F135"
+                stroke="#38BDF8"
                 strokeWidth={1.4}
               />
             );
@@ -263,12 +263,12 @@ const FretboardChordSvg: React.FC<FretboardSvgProps> = ({
           const cy = padTop + (relFret - 0.5) * fretSpacing;
           return (
             <g key={`d-${si}`}>
-              <circle cx={x} cy={cy} r={6} fill="#C4F135" />
+              <circle cx={x} cy={cy} r={6} fill="#38BDF8" />
               {fingers[si] > 0 && (
                 <text
                   x={x}
                   y={cy + 3.2}
-                  fill="#0B0F0C"
+                  fill="#080D18"
                   fontSize={8.5}
                   fontWeight="800"
                   textAnchor="middle"

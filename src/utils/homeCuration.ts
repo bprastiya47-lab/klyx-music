@@ -509,6 +509,43 @@ export function buildRegionDiscoverySeeds(
 }
 
 /**
+ * Caps how many tracks from the same primary artist can appear in a single Home shelf
+ * (default: max 1 per artist) so fallback indie catalogs never flood a shelf with repeats.
+ * If capping leaves fewer than `minKeep` tracks, gracefully backfills from overflow.
+ */
+export function capTracksPerArtist(
+  tracks: Track[],
+  maxPerArtist = 1,
+  minKeep = 3
+): Track[] {
+  if (tracks.length <= 1 || maxPerArtist <= 0) return tracks;
+  const counts = new Map<string, number>();
+  const kept: Track[] = [];
+  const deferred: Track[] = [];
+
+  for (const tr of tracks) {
+    const key = (normalizeTrackMetadata(tr.title, tr.artist).cleanArtist || tr.artist || 'unknown')
+      .toLowerCase()
+      .trim();
+    const seen = counts.get(key) ?? 0;
+    if (seen < maxPerArtist) {
+      counts.set(key, seen + 1);
+      kept.push(tr);
+    } else {
+      deferred.push(tr);
+    }
+  }
+
+  if (kept.length < minKeep && deferred.length > 0) {
+    for (const extra of deferred) {
+      if (kept.length >= minKeep) break;
+      kept.push(extra);
+    }
+  }
+  return kept;
+}
+
+/**
  * Prevents repetitive back-to-back artist clustering in a curated track list
  * without dropping any tracks or altering uniqueness.
  */
@@ -573,8 +610,11 @@ export function buildHomeCuratedSections(
     if (sh.isStudioShelf || sh.id === 'studio-builtin') {
       studioShelves.push(sh);
     } else {
-      const cleanTracks = dedupeHomeTracks(sh.tracks).filter(
-        (tr) => !seenAcrossShelves.some((prev) => areTracksSameSong(prev, tr))
+      const cleanTracks = capTracksPerArtist(
+        dedupeHomeTracks(sh.tracks).filter(
+          (tr) => !seenAcrossShelves.some((prev) => areTracksSameSong(prev, tr))
+        ),
+        1
       );
       if (cleanTracks.length > 0) {
         seenAcrossShelves.push(...cleanTracks);

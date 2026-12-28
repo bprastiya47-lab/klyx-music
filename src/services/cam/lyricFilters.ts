@@ -45,31 +45,31 @@ export const LYRIC_FILTERS: readonly LyricFilterMeta[] = [
     id: 'melayang',
     name: 'Melayang',
     tagline: 'Gerak melayang lembut mengikuti irama',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: 'rgba(11,15,12,0.42)' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: 'rgba(11,15,12,0.42)' },
   },
   {
     id: 'orbit',
     name: 'Orbit',
     tagline: 'Lirik mengitari titik fokus dalam lengkung halus',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: 'rgba(11,15,12,0.36)' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: 'rgba(11,15,12,0.36)' },
   },
   {
     id: 'neon',
     name: 'Neon',
     tagline: 'Kilau neon berlapis dengan inti terang kontras tinggi',
-    defaultPalette: { primary: '#FFFFFF', accent: '#C4F135', bg: 'rgba(11,15,12,0.28)' },
+    defaultPalette: { primary: '#FFFFFF', accent: '#38BDF8', bg: 'rgba(11,15,12,0.28)' },
   },
   {
     id: 'gelembung',
     name: 'Gelembung',
     tagline: 'Gelembung kata lembut yang mengapung dinamis',
-    defaultPalette: { primary: '#0B0F0C', accent: '#C4F135', bg: 'rgba(244,247,244,0.92)' },
+    defaultPalette: { primary: '#080D18', accent: '#38BDF8', bg: 'rgba(244,247,244,0.92)' },
   },
   {
     id: 'karaoke-pantul',
     name: 'Karaoke Pantul',
     tagline: 'Kata aktif memantul dan menyala tepat ketukan',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: 'rgba(11,15,12,0.48)' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: 'rgba(11,15,12,0.48)' },
   },
   {
     id: 'glitch-rgb',
@@ -87,32 +87,32 @@ export const LYRIC_FILTERS: readonly LyricFilterMeta[] = [
     id: 'kaca',
     name: 'Kaca',
     tagline: 'Kartu kaca buram bergaya editorial dengan tepi berkilau',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: 'rgba(20,27,22,0.68)' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: 'rgba(20,27,22,0.68)' },
   },
   {
     id: 'bayangan-panjang',
     name: 'Bayangan Panjang',
     tagline: 'Tipografi poster tebal dengan ekstrusi bayangan 45°',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: '#0B0F0C' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: '#080D18' },
   },
   {
     id: 'hujan-huruf',
     name: 'Hujan Huruf',
     tagline: 'Kata berjatuhan berurutan dan mendarat rapi',
-    defaultPalette: { primary: '#F4F7F4', accent: '#C4F135', bg: 'rgba(11,15,12,0.44)' },
+    defaultPalette: { primary: '#F4F7F4', accent: '#38BDF8', bg: 'rgba(11,15,12,0.44)' },
   },
   {
     id: 'dekat-mulut',
     name: 'Dekat Mulut',
     tagline: 'Mengikuti posisi mulut saat pelacakan wajah aktif',
     requiresFace: true,
-    defaultPalette: { primary: '#0B0F0C', accent: '#C4F135', bg: 'rgba(244,247,244,0.94)' },
+    defaultPalette: { primary: '#080D18', accent: '#38BDF8', bg: 'rgba(244,247,244,0.94)' },
   },
   {
     id: 'sorot-satu-kata',
     name: 'Sorot Satu Kata',
     tagline: 'Satu kata aktif berukuran sinematik di pusat perhatian',
-    defaultPalette: { primary: '#FFFFFF', accent: '#C4F135', bg: 'rgba(11,15,12,0.34)' },
+    defaultPalette: { primary: '#FFFFFF', accent: '#38BDF8', bg: 'rgba(11,15,12,0.34)' },
   },
 ];
 
@@ -770,7 +770,7 @@ export function renderLyricFilter(
         ctx.lineWidth = 2;
         ctx.strokeStyle = 'rgba(11,15,12,0.18)';
         ctx.stroke();
-        ctx.fillStyle = '#0B0F0C';
+        ctx.fillStyle = '#080D18';
         ctx.fillText(line, anchor.x + bobX, by + th / 2 + 1);
         ctx.restore();
       });
@@ -991,7 +991,7 @@ export function renderLyricFilter(
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = '#0B0F0C';
+      ctx.fillStyle = '#080D18';
       lines.forEach((line, idx) => {
         ctx.fillText(line, clamped.x, clamped.y + (idx - (lines.length - 1) / 2) * lineH);
       });

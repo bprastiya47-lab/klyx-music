@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="16" height="16" fill="none" role="img" aria-label="ReFourX" data-brand-concept="folded-ribbon-rx">
-  <rect width="240" height="240" rx="56" fill="#0B0F0C" />
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M 28 60 L 58 30 L 118 30 L 156 94 L 184 30 L 212 30 L 170 120 L 212 206 L 184 206 L 154 148 L 138 206 L 116 206 L 70 124 L 104 58 L 58 58 L 58 206 L 28 206 Z M 116 88 L 140 122 L 116 156 L 92 122 Z" fill="#F4F7F4" />
-  <polygon points="116,88 140,122 116,156 92,122" fill="#0B0F0C" stroke="#C4F135" stroke-width="8" stroke-linejoin="miter" />
+  <rect width="240" height="240" rx="56" fill="#080D18" />
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M 28 60 L 58 30 L 118 30 L 156 94 L 184 30 L 212 30 L 170 120 L 212 206 L 184 206 L 154 148 L 138 206 L 116 206 L 70 124 L 104 58 L 58 58 L 58 206 L 28 206 Z M 116 88 L 140 122 L 116 156 L 92 122 Z" fill="#F4F7FA" />
+  <polygon points="116,88 140,122 116,156 92,122" fill="#080D18" stroke="#2563EB" stroke-width="8" stroke-linejoin="miter" />
 </svg>

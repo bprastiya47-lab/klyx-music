@@ -39,8 +39,8 @@ describe('ReFourX Dark-Glass Editorial Login Portal (Pintu Login)', () => {
     // Floating smoked-glass monolith + desktop spotlight border
     expect(entrySrc).toContain('max-w-[420px]');
     expect(entrySrc).toContain('rounded-[28px]');
-    expect(entrySrc).toContain('bg-[rgba(12,14,18,0.72)]');
-    expect(entrySrc).toContain('backdrop-blur-2xl');
+    expect(entrySrc).toContain('rgba(12, 18, 30, 0.88)');
+    expect(entrySrc).toContain('blur(24px)');
     expect(entrySrc).toContain('rfx-login-spotlight-border');
     expect(entrySrc).toContain('--spot-x');
 

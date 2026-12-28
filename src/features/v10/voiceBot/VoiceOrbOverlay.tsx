@@ -289,14 +289,14 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
             }
             className={`relative w-[60px] h-[60px] lg:w-[50px] lg:h-[50px] p-0 rounded-full border transition-transform hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer shadow-[0_14px_40px_rgba(0,0,0,0.72)] ${
               handsFreeEnabled || screenOffStandbyActive
-                ? 'bg-[#0B0F0C] border-[#C4F135] ring-2 ring-[#C4F135]/35'
-                : 'bg-[#0B0F0C]/95 backdrop-blur-2xl border-white/[0.14] hover:border-[#C4F135]/65'
+                ? 'bg-[#080D18] border-[#38BDF8] ring-2 ring-[#38BDF8]/35'
+                : 'bg-[#080D18]/95 backdrop-blur-2xl border-white/[0.14] hover:border-[#38BDF8]/65'
             }`}
           >
             {(handsFreeEnabled || screenOffStandbyActive) && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#C4F135]/40 motion-safe:animate-pulse"
+                className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#38BDF8]/40 motion-safe:animate-pulse"
               />
             )}
             <LeoLogo
@@ -323,7 +323,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
           }`}
         >
           <div
-            className={`relative flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#0B0F0C]/98 backdrop-blur-2xl border-t sm:border border-white/[0.11] shadow-[0_28px_90px_rgba(0,0,0,0.92)] overflow-hidden transition-all duration-200 ${
+            className={`relative flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#080D18]/98 backdrop-blur-2xl border-t sm:border border-white/[0.11] shadow-[0_28px_90px_rgba(0,0,0,0.92)] overflow-hidden transition-all duration-200 ${
               fullscreenMobile
                 ? 'h-[92dvh] max-h-[92dvh] sm:h-[700px] sm:max-h-[86vh]'
                 : 'max-h-[78dvh] sm:max-h-[80vh]'
@@ -332,7 +332,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
             {/* Subtle Ambient Lime Top Rim Glow */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-36 rounded-full bg-[#C4F135]/[0.10] blur-3xl"
+              className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-36 rounded-full bg-[#2563EB]/[0.10] blur-3xl"
             />
 
             {/* Mobile Sheet Handle */}
@@ -357,7 +357,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       else onActivateListening();
                     }}
                     aria-label={status === 'listening' ? 'Hentikan mendengar' : 'Mulai mendengar'}
-                    className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#121518] border border-[#C4F135]/35 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(196,241,53,0.14)] overflow-hidden"
+                    className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#121518] border border-[#38BDF8]/35 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(37, 99, 235,0.14)] overflow-hidden"
                   >
                     <LeoLogo
                       size={40}
@@ -368,7 +368,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     {(status === 'listening' || status === 'speaking') && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#C4F135]/55 motion-safe:animate-pulse"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-[#38BDF8]/55 motion-safe:animate-pulse"
                       />
                     )}
                   </button>
@@ -391,7 +391,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                               : 'Leo'}
                       </span>
                       <span
-                        className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-tight sm:tracking-wider bg-[#162213] text-[#C4F135] border border-[#C4F135]/35 whitespace-nowrap ${
+                        className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-tight sm:tracking-wider bg-[#162213] text-[#38BDF8] border border-[#38BDF8]/35 whitespace-nowrap ${
                           status === 'listening' || status === 'processing' || status === 'speaking'
                             ? 'hidden sm:inline-flex'
                             : 'inline-flex shrink-0'
@@ -402,12 +402,12 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     </div>
 
                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8E9690] truncate">
-                      <RouteIcon className="w-3 h-3 text-[#C4F135]/85 shrink-0" />
+                      <RouteIcon className="w-3 h-3 text-[#38BDF8]/85 shrink-0" />
                       <span className="truncate">{audioRoute.label}</span>
                       {duckingActive && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums text-[#C4F135]">Audio 15%</span>
+                          <span className="font-mono tabular-nums text-[#38BDF8]">Audio 15%</span>
                         </>
                       )}
                     </div>
@@ -434,7 +434,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.06] text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {ttsEnabled ? (
-                      <Volume2 className="w-3.5 h-3.5 text-[#C4F135]" />
+                      <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                     ) : (
                       <VolumeX className="w-3.5 h-3.5 text-[#8E9690]" />
                     )}
@@ -447,7 +447,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.06] text-[#A1A8A3] hover:text-[#F4F7F4] flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {fullscreenMobile ? (
-                      <Minimize2 className="w-3.5 h-3.5 text-[#C4F135]" />
+                      <Minimize2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                     ) : (
                       <Maximize2 className="w-3.5 h-3.5" />
                     )}
@@ -466,7 +466,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               {/* Clean Segmented Persona + Standby Controls (wraps gracefully on narrow mobile screens with zero edge clipping) */}
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                 <div
-                  className="inline-flex items-center p-0.5 rounded-full bg-[#0B0F0C] border border-white/[0.08] shrink-0"
+                  className="inline-flex items-center p-0.5 rounded-full bg-[#080D18] border border-white/[0.08] shrink-0"
                   role="group"
                   aria-label="Gaya bicara Leo"
                 >
@@ -477,7 +477,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       onClick={() => onChangePersonaStyle?.(opt.id)}
                       className={`h-6.5 sm:h-7 px-2.5 sm:px-3 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-colors cursor-pointer ${
                         personaStyle === opt.id
-                          ? 'bg-[#C4F135] text-[#0B0F0C]'
+                          ? 'bg-[#2563EB] text-white'
                           : 'text-[#8E9690] hover:text-[#F4F7F4]'
                       }`}
                     >
@@ -493,13 +493,13 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     aria-pressed={handsFreeEnabled || screenOffStandbyActive}
                     className={`h-6.5 sm:h-7 px-2 sm:px-2.5 rounded-full border text-[10px] sm:text-[10.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       handsFreeEnabled || screenOffStandbyActive
-                        ? 'bg-[#172213] border-[#C4F135]/45 text-[#C4F135]'
+                        ? 'bg-[#172213] border-[#38BDF8]/45 text-[#38BDF8]'
                         : 'bg-[#141A16] border-white/[0.08] text-[#8E9690] hover:text-[#F4F7F4]'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        handsFreeEnabled || screenOffStandbyActive ? 'bg-[#C4F135]' : 'bg-white/30'
+                        handsFreeEnabled || screenOffStandbyActive ? 'bg-[#2563EB]' : 'bg-white/30'
                       }`}
                     />
                     <span>
@@ -536,7 +536,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       title="Auto-Dengar 5 detik setelah balasan"
                       className={`h-6.5 sm:h-7 px-2 sm:px-2.5 rounded-full border text-[10px] sm:text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         autoListenEnabled
-                          ? 'bg-[#171D19] border-white/[0.16] text-[#F4F7F4]'
+                          ? 'bg-[#141E33] border-white/[0.16] text-[#F4F7F4]'
                           : 'bg-transparent border-white/[0.08] text-[#717873] hover:text-[#A1A8A3]'
                       }`}
                     >
@@ -560,7 +560,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     <div className="relative mx-auto w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center">
                       <span
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-full border border-[#C4F135]/20"
+                        className="absolute inset-0 rounded-full border border-[#38BDF8]/20"
                       />
                       <span
                         aria-hidden="true"
@@ -573,7 +573,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           if (recognitionSupported) onActivateListening();
                         }}
                         aria-label="Ketuk Orb Leo untuk bicara"
-                        className="relative z-10 w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#121518] border border-[#C4F135]/45 flex items-center justify-center shadow-[0_0_28px_rgba(196,241,53,0.18)] hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
+                        className="relative z-10 w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#121518] border border-[#38BDF8]/45 flex items-center justify-center shadow-[0_0_28px_rgba(37, 99, 235,0.18)] hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
                       >
                         <LeoLogo size={76} variant="video" active className="w-full h-full" />
                       </button>
@@ -584,7 +584,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       {WAVE_BAR_HEIGHTS.map((h, i) => (
                         <span
                           key={i}
-                          className="w-[3px] rounded-full bg-[#C4F135]/65 motion-safe:animate-pulse"
+                          className="w-[3px] rounded-full bg-[#2563EB]/65 motion-safe:animate-pulse"
                           style={{
                             height: `${Math.round(h * 14)}px`,
                             animationDelay: `${i * 110}ms`,
@@ -616,9 +616,9 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           onCancelAutoListen?.();
                           onSubmitTypedCommand(cmd);
                         }}
-                        className="group rounded-2xl bg-[#131814] hover:bg-[#19211B] border border-white/[0.08] hover:border-[#C4F135]/40 p-3 sm:p-3.5 text-left space-y-1.5 sm:space-y-2 transition-all cursor-pointer active:scale-[0.98]"
+                        className="group rounded-2xl bg-[#131814] hover:bg-[#19211B] border border-white/[0.08] hover:border-[#38BDF8]/40 p-3 sm:p-3.5 text-left space-y-1.5 sm:space-y-2 transition-all cursor-pointer active:scale-[0.98]"
                       >
-                        <div className="w-8 h-8 rounded-xl bg-[#1A2416] border border-[#C4F135]/25 text-[#C4F135] flex items-center justify-center group-hover:bg-[#C4F135] group-hover:text-[#0B0F0C] transition-colors">
+                        <div className="w-8 h-8 rounded-xl bg-[#1A2416] border border-[#38BDF8]/25 text-[#38BDF8] flex items-center justify-center group-hover:bg-[#2563EB] group-hover:text-white transition-colors">
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="space-y-0.5">
@@ -653,14 +653,14 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                         <div
                           className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                             isUser
-                              ? 'bg-[#C4F135] text-[#0B0F0C] font-semibold rounded-br-sm shadow-[0_6px_18px_rgba(196,241,53,0.18)]'
-                              : 'bg-[#141A16] border border-white/[0.09] border-l-2 border-l-[#C4F135]/70 text-[#F4F7F4] rounded-bl-sm'
+                              ? 'bg-[#2563EB] text-white font-semibold rounded-br-sm shadow-[0_6px_18px_rgba(37, 99, 235,0.18)]'
+                              : 'bg-[#141A16] border border-white/[0.09] border-l-2 border-l-[#38BDF8]/70 text-[#F4F7F4] rounded-bl-sm'
                           }`}
                         >
                           {!isUser && (turn.moodLabel || turn.sourceLabel) && (
                             <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
                               {turn.moodLabel ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4F135]">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[#38BDF8]">
                                   <Sparkles className="w-3 h-3" />
                                   <span>{turn.moodLabel}</span>
                                 </span>
@@ -680,7 +680,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                               {turn.actionTraces.map((trace) => (
                                 <span
                                   key={trace}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#C4F135]/12 border border-[#C4F135]/25 text-[10px] font-semibold text-[#DDF984]"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2563EB]/12 border border-[#38BDF8]/25 text-[10px] font-semibold text-[#DDF984]"
                                 >
                                   <span>✓</span>
                                   <span>{trace}</span>
@@ -709,9 +709,9 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                       <div className="w-7 h-7 rounded-full bg-[#121518] border border-[#E5A93C]/35 flex items-center justify-center shrink-0 mb-0.5 overflow-hidden">
                         <LeoLogo size={26} variant="mark" />
                       </div>
-                      <div className="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed bg-[#141A16] border border-[#C4F135]/35 border-l-2 border-l-[#C4F135] text-[#F4F7F4] rounded-bl-sm space-y-1.5">
+                      <div className="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed bg-[#141A16] border border-[#38BDF8]/35 border-l-2 border-l-[#38BDF8] text-[#F4F7F4] rounded-bl-sm space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="px-1.5 py-0.5 rounded bg-[#C4F135]/12 border border-[#C4F135]/25 text-[9.5px] font-mono font-semibold text-[#C4F135]">
+                          <span className="px-1.5 py-0.5 rounded bg-[#2563EB]/12 border border-[#38BDF8]/25 text-[9.5px] font-mono font-semibold text-[#38BDF8]">
                             {streamingSourceLabel}
                           </span>
                           {onStopGenerating && (
@@ -729,7 +729,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           {streamingText}
                           <span
                             aria-hidden="true"
-                            className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[#C4F135] animate-pulse"
+                            className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[#2563EB] animate-pulse"
                           />
                         </p>
                       </div>
@@ -740,15 +740,15 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
 
               {/* Live Active Listening / Processing / Speaking Stage */}
               {(status === 'listening' || status === 'processing' || status === 'speaking' || transcript || (feedbackText && turns.length === 0)) && (
-                <div className="rounded-2xl bg-[#141B16] border border-[#C4F135]/30 px-4 py-3 text-xs space-y-2">
+                <div className="rounded-2xl bg-[#141B16] border border-[#38BDF8]/30 px-4 py-3 text-xs space-y-2">
                   {status === 'listening' && (
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-[#C4F135] font-semibold">
+                      <div className="flex items-center gap-2 text-[#38BDF8] font-semibold">
                         <div className="flex items-end gap-[2.5px] h-4" aria-hidden="true">
                           {WAVE_BAR_HEIGHTS.slice(0, 7).map((h, i) => (
                             <span
                               key={i}
-                              className="w-[2.5px] rounded-full bg-[#C4F135] motion-safe:animate-pulse"
+                              className="w-[2.5px] rounded-full bg-[#2563EB] motion-safe:animate-pulse"
                               style={{
                                 height: `${Math.round(h * 16)}px`,
                                 animationDelay: `${i * 70}ms`,
@@ -774,7 +774,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   )}
 
                   {(status === 'processing' || status === 'speaking') && (
-                    <div className="flex items-center justify-between gap-2 text-[#C4F135]">
+                    <div className="flex items-center justify-between gap-2 text-[#38BDF8]">
                       <div className="flex items-center gap-2 min-w-0">
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         <span className="truncate">
@@ -798,7 +798,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   )}
 
                   {feedbackText && turns.length === 0 && (
-                    <p className="text-[#C4F135] font-medium">{feedbackText}</p>
+                    <p className="text-[#38BDF8] font-medium">{feedbackText}</p>
                   )}
                 </div>
               )}
@@ -821,7 +821,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           onCancelAutoListen?.();
                           onActivateListening();
                         }}
-                        className="h-6 px-2.5 rounded-full bg-[#C4F135]/15 hover:bg-[#C4F135]/25 border border-[#C4F135]/40 text-[10.5px] font-bold text-[#C4F135] cursor-pointer transition-colors"
+                        className="h-6 px-2.5 rounded-full bg-[#2563EB]/15 hover:bg-[#3B82F6]/25 border border-[#38BDF8]/40 text-[10.5px] font-bold text-[#38BDF8] cursor-pointer transition-colors"
                       >
                         Coba Mic Lagi
                       </button>
@@ -869,7 +869,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     {curhatCompanion.reply.supportReferral.resources.map((res) => (
                       <div
                         key={res.name}
-                        className="rounded-xl bg-[#0B0F0C]/75 border border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2"
+                        className="rounded-xl bg-[#080D18]/75 border border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <p className="text-[11.5px] font-semibold text-[#F4F7F4] truncate">
@@ -877,7 +877,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                           </p>
                           <p className="text-[10.5px] text-[#A1A8A3]">{res.note}</p>
                         </div>
-                        <span className="text-[11px] font-mono font-semibold text-[#C4F135] whitespace-nowrap shrink-0">
+                        <span className="text-[11px] font-mono font-semibold text-[#38BDF8] whitespace-nowrap shrink-0">
                           {res.contact}
                         </span>
                       </div>
@@ -888,10 +888,10 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
 
               {/* Mini Track Card with Direct Play/Pause, Skip, and Like */}
               {(curhatCompanion?.isSearchingTherapy || activeCardTrack) && (
-                <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-2.5 flex items-center gap-2.5">
+                <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-2.5 flex items-center gap-2.5">
                   {curhatCompanion?.isSearchingTherapy && !activeCardTrack ? (
                     <div className="flex items-center gap-2.5 px-1 py-1.5 text-xs text-white/75 w-full">
-                      <Loader2 className="w-4 h-4 text-[#C4F135] animate-spin shrink-0" />
+                      <Loader2 className="w-4 h-4 text-[#38BDF8] animate-spin shrink-0" />
                       <span>Menyiapkan antrean lagu bebas duplikat untuk kamu...</span>
                     </div>
                   ) : activeCardTrack ? (
@@ -906,7 +906,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-mono uppercase tracking-wider text-[#C4F135] truncate">
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-[#38BDF8] truncate">
                           {curhatCompanion?.reply?.therapyQueueTitle
                             ? `${curhatCompanion.reply.therapyQueueTitle} (${therapyTracks.length || 1} lagu)`
                             : 'Sedang Diputar'}
@@ -926,7 +926,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                             aria-label={isCardTrackLiked ? 'Hapus dari favorit' : 'Sukai lagu ini'}
                             className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                               isCardTrackLiked
-                                ? 'bg-[#C4F135]/15 text-[#C4F135]'
+                                ? 'bg-[#2563EB]/15 text-[#38BDF8]'
                                 : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]'
                             }`}
                           >
@@ -946,7 +946,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                             }
                           }}
                           aria-label={isActiveCardPlaying ? 'Jeda lagu' : 'Putar lagu'}
-                          className="w-10 h-10 rounded-full bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
+                          className="w-10 h-10 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
                         >
                           {isActiveCardPlaying ? (
                             <Pause className="w-4 h-4 fill-current" />
@@ -972,10 +972,10 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
 
               {/* Auto-Listen Follow-Up 5s Countdown Banner */}
               {typeof autoListenCountdownSec === 'number' && autoListenCountdownSec > 0 && (
-                <div className="rounded-xl bg-[#C4F135]/12 border border-[#C4F135]/35 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <div className="rounded-xl bg-[#2563EB]/12 border border-[#38BDF8]/35 px-3 py-2 flex items-center justify-between gap-2 text-xs">
                   <span className="text-[#F4F7F4]">
                     Leo akan otomatis mendengarkan lagi dalam{' '}
-                    <strong className="font-mono tabular-nums text-[#C4F135]">
+                    <strong className="font-mono tabular-nums text-[#38BDF8]">
                       {autoListenCountdownSec} dtk
                     </strong>
                     ...
@@ -984,7 +984,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     <button
                       type="button"
                       onClick={onCancelAutoListen}
-                      className="text-[11px] font-bold text-[#C4F135] hover:underline cursor-pointer shrink-0"
+                      className="text-[11px] font-bold text-[#38BDF8] hover:underline cursor-pointer shrink-0"
                     >
                       Batal
                     </button>
@@ -994,7 +994,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
             </div>
 
             {/* Streamlined Footer Dock: Contextual Chips (once chatting) + Unified Glass Composer Pill */}
-            <div className="relative z-10 px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:pb-4 border-t border-white/[0.08] bg-[#0B0F0C] space-y-2.5 shrink-0">
+            <div className="relative z-10 px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:pb-4 border-t border-white/[0.08] bg-[#080D18] space-y-2.5 shrink-0">
               {/* Contextual Quick Chips (shown during active conversation or when track context active) */}
               {(turns.length > 0 || hasCompanionCard || currentTrack) && (
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
@@ -1006,7 +1006,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                         onCancelAutoListen?.();
                         onSubmitTypedCommand(chip);
                       }}
-                      className="h-7 px-3 rounded-full bg-[#141A16] hover:bg-[#1B241D] border border-white/[0.09] hover:border-[#C4F135]/40 text-[11px] font-semibold text-[#D4D8D5] hover:text-[#F4F7F4] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      className="h-7 px-3 rounded-full bg-[#141A16] hover:bg-[#1B241D] border border-white/[0.09] hover:border-[#38BDF8]/40 text-[11px] font-semibold text-[#D4D8D5] hover:text-[#F4F7F4] cursor-pointer transition-colors whitespace-nowrap shrink-0"
                     >
                       {chip}
                     </button>
@@ -1017,7 +1017,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
               {/* Unified Floating Composer Pill */}
               <form
                 onSubmit={handleSubmit}
-                className="flex items-center gap-1.5 p-1.5 rounded-full bg-[#141A16] border border-white/[0.11] focus-within:border-[#C4F135]/55 transition-colors"
+                className="flex items-center gap-1.5 p-1.5 rounded-full bg-[#141A16] border border-white/[0.11] focus-within:border-[#38BDF8]/55 transition-colors"
               >
                 {recognitionSupported && (
                   <button
@@ -1031,7 +1031,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95 ${
                       status === 'listening'
                         ? 'bg-rose-500 text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
-                        : 'bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] shadow-[0_0_18px_rgba(196,241,53,0.22)]'
+                        : 'bg-[#2563EB] hover:bg-[#3B82F6] text-white shadow-[0_0_18px_rgba(37, 99, 235,0.22)]'
                     }`}
                   >
                     {status === 'listening' ? (
@@ -1061,7 +1061,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                   aria-label="Kirim curhat atau perintah ke Leo"
                   className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-all active:scale-95 ${
                     typedValue.trim()
-                      ? 'bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] hover:bg-[#3B82F6] text-white'
                       : 'bg-white/[0.08] text-white/40 cursor-not-allowed'
                   }`}
                 >

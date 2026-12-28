@@ -667,7 +667,7 @@ const StudioPreviewCanvas = React.memo<StudioPreviewCanvasProps>(
 StudioPreviewCanvas.displayName = 'StudioPreviewCanvas';
 
 /**
- * TAKT Studio Pro Max v5.3 — Full-Screen Pure Monochrome (#0B0F0C + #FFFFFF)
+ * TAKT Studio Pro Max v5.3 — Full-Screen Pure Monochrome (#080D18 + #FFFFFF)
  * Creative Poster & Video Story Editor.
  */
 export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
@@ -2748,7 +2748,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="ReFourX Studio Pro Max"
-        className="fixed inset-0 z-[92] w-full max-w-[100vw] h-[100dvh] min-h-[100dvh] bg-[#0B0F0C] text-[#F4F7F4] flex flex-col pt-safe overflow-hidden overflow-x-hidden select-none"
+        className="fixed inset-0 z-[92] w-full max-w-[100vw] h-[100dvh] min-h-[100dvh] bg-[#080D18] text-[#F4F7F4] flex flex-col pt-safe overflow-hidden overflow-x-hidden select-none"
       >
       {/* Hidden looping video source for Video Story backgrounds */}
       {videoUrl && (
@@ -2767,14 +2767,14 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         />
       )}
 
-      {/* THIN TOP BAR — Dark Editorial Studio | Cam Switcher + #C4F135 Ekspor */}
-      <header className="h-12 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 border-b border-white/[0.08] bg-[#0F1410]">
+      {/* THIN TOP BAR — Dark Editorial Studio | Cam Switcher + #38BDF8 Ekspor */}
+      <header className="h-12 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 border-b border-white/[0.08] bg-[#0C1322]">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup ReFourX Studio"
-            className="w-8 h-8 rounded-full bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] flex items-center justify-center text-[#F4F7F4] cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] flex items-center justify-center text-[#F4F7F4] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -2788,8 +2788,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {onOpenCam && (
-            <div className="inline-flex items-center rounded-full bg-[#0B0F0C] border border-white/[0.08] p-0.5">
-              <span className="h-7 px-3 rounded-full bg-[#171D19] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center">
+            <div className="inline-flex items-center rounded-full bg-[#080D18] border border-white/[0.08] p-0.5">
+              <span className="h-7 px-3 rounded-full bg-[#141E33] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center">
                 Studio
               </span>
               <button
@@ -2799,7 +2799,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   onClose();
                   onOpenCam();
                 }}
-                className="h-7 px-3 rounded-full text-[#8E9690] hover:text-[#C4F135] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="h-7 px-3 rounded-full text-[#8E9690] hover:text-[#38BDF8] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Camera className="w-3 h-3" />
                 <span>Cam</span>
@@ -2812,7 +2812,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               triggerHaptic(6);
               setDockTab('export');
             }}
-            className="h-8 px-3.5 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-8 px-3.5 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Ekspor</span>
@@ -2824,7 +2824,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
       <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[360px_1fr] overflow-y-auto lg:overflow-hidden">
         {/* RIGHT / TOP: FULL-VIEWPORT PREVIEW STAGE + COMPACT BOTTOM TIMELINE */}
         <section
-          className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-2 sm:p-3 lg:p-5 bg-[#0B0F0C] min-w-0 min-h-[72dvh] lg:min-h-0 lg:h-full lg:overflow-hidden gap-2.5"
+          className="order-1 lg:order-2 flex-1 flex flex-col justify-between p-2 sm:p-3 lg:p-5 bg-[#080D18] min-w-0 min-h-[72dvh] lg:min-h-0 lg:h-full lg:overflow-hidden gap-2.5"
           style={{
             backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)',
             backgroundSize: '20px 20px',
@@ -2837,12 +2837,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           >
             {/* Brush Mode Floating Pill */}
             {brushMode !== 'off' && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#121713]/95 border border-white/[0.12] text-[11px] font-semibold">
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0F172A]/95 border border-white/[0.12] text-[11px] font-semibold">
                 <span>{brushMode === 'add' ? 'Kuas: Tambah Subjek' : 'Kuas: Hapus Area'}</span>
                 <button
                   type="button"
                   onClick={() => setBrushMode('off')}
-                  className="px-2 py-0.5 rounded-full bg-[#C4F135] text-[#0B0F0C] font-bold cursor-pointer"
+                  className="px-2 py-0.5 rounded-full bg-[#2563EB] text-white font-bold cursor-pointer"
                 >
                   Selesai
                 </button>
@@ -2871,14 +2871,14 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           </div>
 
           {/* Clean Compact Bottom Timeline Strip (Waveform + Synced Lyric Preview + Edit Lirik + Primary Ekspor CTA) */}
-          <div className="rounded-2xl bg-[#121713] border border-white/[0.08] p-3 space-y-2.5 shrink-0">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-3 space-y-2.5 shrink-0">
             {/* Mockup-aligned Studio Bottom Sheet Header: Saran Leo + 4-Tab Quick Strip (Preset | Lirik | Potong | Filter) */}
             <div className="flex items-center justify-between gap-2 pb-1">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-display text-sm font-bold text-[#F4F7F4] truncate">
                   ReFourX Studio
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-[#C4F135]/15 border border-[#C4F135]/30 font-mono text-[9.5px] font-bold uppercase text-[#C4F135] shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-[#2563EB]/15 border border-[#38BDF8]/30 font-mono text-[9.5px] font-bold uppercase text-[#38BDF8] shrink-0">
                   {activeSegment === 'chorus' ? 'Reff' : activeSegment}
                 </span>
               </div>
@@ -2894,7 +2894,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   drawImmediatePreviewFrame({ nextTemplate: nextTpl });
                   setReelsTemplate(nextTpl);
                 }}
-                className="h-7 px-3 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-[#C4F135]/35 text-[#C4F135] text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                className="h-7 px-3 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-[#38BDF8]/35 text-[#38BDF8] text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>Saran Leo</span>
@@ -2912,7 +2912,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               </div>
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 {/* Per-track lyric offset calibration right on timeline */}
-                <div className="inline-flex items-center gap-0.5 rounded-full bg-[#0B0F0C] border border-white/[0.08] px-1 py-0.5 text-[10px] font-mono tabular-nums">
+                <div className="inline-flex items-center gap-0.5 rounded-full bg-[#080D18] border border-white/[0.08] px-1 py-0.5 text-[10px] font-mono tabular-nums">
                   <button
                     type="button"
                     onClick={() => {
@@ -2932,7 +2932,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     }}
                     title="Reset offset lirik ke 0.0s"
                     className={`px-1.5 py-0.5 rounded-full font-bold cursor-pointer ${
-                      studioLyricOffsetMs !== 0 ? 'bg-[#C4F135] text-[#0B0F0C]' : 'text-[#8E9690]'
+                      studioLyricOffsetMs !== 0 ? 'bg-[#2563EB] text-white' : 'text-[#8E9690]'
                     }`}
                   >
                     Sync {formatOffsetLabel(studioLyricOffsetMs)}
@@ -2955,9 +2955,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     setLyricsEditorMode(hasTimestampedLyrics ? 'editor' : 'paste');
                     setLyricsEditorOpen(true);
                   }}
-                  className="h-7 px-2.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[11px] font-semibold text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[11px] font-semibold text-[#F4F7F4] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <FileText className="w-3 h-3 text-[#C4F135]" />
+                  <FileText className="w-3 h-3 text-[#38BDF8]" />
                   <span>Edit Lirik</span>
                 </button>
                 <button
@@ -2971,7 +2971,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       setDockTab('export');
                     }
                   }}
-                  className="h-7 px-3 rounded-full bg-[#C4F135] hover:bg-[#D4FA5E] disabled:opacity-50 text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Download className="w-3 h-3" />
                   <span>{recordingVideo ? `${exportProgress}%` : 'Ekspor'}</span>
@@ -2994,7 +2994,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                 if (e.key === 'ArrowLeft') setClipStartSec(Math.max(0, startSec - 1));
                 if (e.key === 'ArrowRight') setClipStartSec(startSec + 1);
               }}
-              className="relative h-11 rounded-lg bg-[#0B0F0C] border border-white/[0.08] overflow-hidden touch-none cursor-ew-resize"
+              className="relative h-11 rounded-lg bg-[#080D18] border border-white/[0.08] overflow-hidden touch-none cursor-ew-resize"
             >
               <div className="absolute inset-0 flex items-center gap-[1.5px] px-1">
                 {waveform.map((v, i) => {
@@ -3004,13 +3004,13 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     <div
                       key={i}
                       style={{ height: `${Math.round(v * 100)}%` }}
-                      className={`flex-1 rounded-full ${inside ? 'bg-[#C4F135]' : 'bg-white/20'}`}
+                      className={`flex-1 rounded-full ${inside ? 'bg-[#2563EB]' : 'bg-white/20'}`}
                     />
                   );
                 })}
               </div>
               <div
-                className="absolute top-0 bottom-0 border-x-2 border-[#C4F135] bg-[#C4F135]/[0.10] pointer-events-none"
+                className="absolute top-0 bottom-0 border-x-2 border-[#38BDF8] bg-[#2563EB]/[0.10] pointer-events-none"
                 style={{
                   left: `${(startSec / songDuration) * 100}%`,
                   width: `${((endSec - startSec) / songDuration) * 100}%`,
@@ -3026,7 +3026,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <p className="text-[#F4F7F4]/80 truncate min-w-0 flex-1">
-                  <span className="font-mono tabular-nums text-[#C4F135] mr-1.5">♪ {formatClipTime(startSec)}</span>
+                  <span className="font-mono tabular-nums text-[#38BDF8] mr-1.5">♪ {formatClipTime(startSec)}</span>
                   {previewLyric ||
                     (studioLyricsResolving
                       ? 'Mencari lirik bertimestamp...'
@@ -3070,7 +3070,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       setLyricsEditorMode('transcribe');
                       setLyricsEditorOpen(true);
                     }}
-                    className="h-7 px-2.5 rounded-lg bg-[#C4F135] text-[#0B0F0C] text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-[#2563EB] text-white text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                   >
                     <Mic className="w-3 h-3" />
                     <span>Transkripsi otomatis</span>
@@ -3081,7 +3081,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       setLyricsEditorMode('paste');
                       setLyricsEditorOpen(true);
                     }}
-                    className="h-7 px-2.5 rounded-lg bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-[#0C1322] border border-white/[0.08] hover:bg-[#141E33] text-[#F4F7F4] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                   >
                     <FileText className="w-3 h-3" />
                     <span>Tempel lirik</span>
@@ -3092,7 +3092,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       setLyricsEditorMode('tap');
                       setLyricsEditorOpen(true);
                     }}
-                    className="h-7 px-2.5 rounded-lg bg-[#0F1410] border border-white/[0.08] hover:bg-[#171D19] text-[#F4F7F4] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    className="h-7 px-2.5 rounded-lg bg-[#0C1322] border border-white/[0.08] hover:bg-[#141E33] text-[#F4F7F4] text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                   >
                     <Play className="w-3 h-3" />
                     <span>Ketuk-sinkron</span>
@@ -3104,7 +3104,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
         </section>
 
         {/* LEFT CONTROL SIDEBAR (Desktop: 360px scrollable column; Mobile: full-width control sheet below stage) */}
-        <aside className="order-2 lg:order-1 w-full lg:w-[360px] border-t lg:border-t-0 lg:border-r border-white/[0.08] bg-[#0F1410] flex flex-col lg:h-full lg:overflow-y-auto px-4 pt-4 pb-[max(env(safe-area-inset-bottom),20px)] space-y-4 no-scrollbar">
+        <aside className="order-2 lg:order-1 w-full lg:w-[360px] border-t lg:border-t-0 lg:border-r border-white/[0.08] bg-[#0C1322] flex flex-col lg:h-full lg:overflow-y-auto px-4 pt-4 pb-[max(env(safe-area-inset-bottom),20px)] space-y-4 no-scrollbar">
           {/* 1. Active Song Picker & Camera Switcher */}
           <div className="space-y-2">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
@@ -3118,9 +3118,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   setStudioSongPickerOpen((v) => !v);
                 }}
                 aria-label="Pilih lagu di ReFourX Studio"
-                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 cursor-pointer"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.08] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-2 cursor-pointer"
               >
-                <ListMusic className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />
+                <ListMusic className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                 <span className="truncate">{pickedStudioTracks[0]?.title || trackTitle || 'Pilih Lagu'}</span>
               </button>
               {onOpenCam && (
@@ -3131,7 +3131,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     onClose();
                     onOpenCam();
                   }}
-                  className="h-9 px-3 rounded-xl bg-[#121713] hover:bg-[#171D19] border border-[#C4F135]/35 text-[#C4F135] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[#0F172A] hover:bg-[#141E33] border border-[#38BDF8]/35 text-[#38BDF8] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Kamera</span>
@@ -3140,19 +3140,19 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
 
             {studioSongPickerOpen && (
-              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.08] p-2.5 space-y-2">
+              <div className="rounded-xl bg-[#080D18] border border-white/[0.08] p-2.5 space-y-2">
                 <div className="flex items-center gap-1.5">
                   <input
                     type="search"
                     value={studioSongQuery}
                     onChange={(e) => handleStudioCatalogSearch(e.target.value)}
                     placeholder="Cari lagu dari seluruh katalog ReFourX..."
-                    className="flex-1 h-8 px-2.5 rounded-lg bg-[#121713] border border-white/[0.08] focus:border-[#C4F135] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none"
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-[#0F172A] border border-white/[0.08] focus:border-[#38BDF8] text-xs text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setStudioSongPickerOpen(false)}
-                    className="w-7 h-7 rounded-lg bg-[#121713] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-7 h-7 rounded-lg bg-[#0F172A] border border-white/[0.08] text-[#F4F7F4] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -3166,7 +3166,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         selectPrimaryStudioTrack(tr);
                         setStudioSongPickerOpen(false);
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#121713] hover:bg-[#171D19] border border-white/[0.06] text-left cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.06] text-left cursor-pointer"
                     >
                       <p className="text-[11px] font-bold text-[#F4F7F4] truncate">{tr.title}</p>
                       <p className="text-[10px] text-[#8E9690] truncate">{tr.artist}</p>
@@ -3185,7 +3185,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
               Rasio Kanvas
             </p>
-            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#0B0F0C] p-1 border border-white/[0.08]">
+            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#080D18] p-1 border border-white/[0.08]">
               {(['9:16', '4:3', '1:1', '16:9'] as StudioVideoAspect[]).map((r) => (
                 <button
                   key={r}
@@ -3218,7 +3218,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   }}
                   className={`h-8 rounded-lg font-mono text-[11px] font-bold transition-colors cursor-pointer ${
                     videoAspect === r
-                      ? 'bg-[#C4F135] text-[#0B0F0C]'
+                      ? 'bg-[#2563EB] text-white'
                       : 'text-[#8E9690] hover:text-[#F4F7F4]'
                   }`}
                 >
@@ -3286,13 +3286,13 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                 onChange={(e) => setNameplateText(e.target.value)}
                 maxLength={24}
                 placeholder={`Nameplate (${activeStudioArtist.slice(0, 14)})`}
-                className="flex-1 min-w-0 h-8 rounded-lg bg-[#0B0F0C] border border-white/[0.08] px-2.5 text-[11px] text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#C4F135]"
+                className="flex-1 min-w-0 h-8 rounded-lg bg-[#080D18] border border-white/[0.08] px-2.5 text-[11px] text-[#F4F7F4] placeholder:text-[#636C66] focus:outline-none focus:border-[#38BDF8]"
               />
               {photoImg && (
                 <button
                   type="button"
                   onClick={() => setPhotoImg(null)}
-                  className="h-8 px-2.5 rounded-lg bg-[#121713] border border-white/[0.08] hover:bg-[#171D19] text-[10.5px] font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
+                  className="h-8 px-2.5 rounded-lg bg-[#0F172A] border border-white/[0.08] hover:bg-[#141E33] text-[10.5px] font-semibold text-[#F4F7F4] whitespace-nowrap cursor-pointer"
                 >
                   Avatar Default
                 </button>
@@ -3327,7 +3327,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
           />
 
           {/* Song Section / Segment Chopper + Duration + Play Part */}
-          <div className="space-y-2 rounded-xl bg-[#121713] border border-white/[0.08] p-3">
+          <div className="space-y-2 rounded-xl bg-[#0F172A] border border-white/[0.08] p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#8E9690]">
                 Potong Bagian Lagu
@@ -3348,8 +3348,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     }}
                     className={`h-6 px-2 rounded-full font-mono text-[10px] font-bold border cursor-pointer disabled:opacity-45 ${
                       clipLength === len
-                        ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                        : 'bg-[#0B0F0C] text-[#8E9690] border-white/[0.08]'
+                        ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                        : 'bg-[#080D18] text-[#8E9690] border-white/[0.08]'
                     }`}
                   >
                     {label}
@@ -3384,8 +3384,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   }}
                   className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border transition-colors cursor-pointer ${
                     activeSegment === segId
-                      ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                      : 'bg-[#0B0F0C] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
+                      ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                      : 'bg-[#080D18] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
                   }`}
                 >
                   {segLabel}
@@ -3412,7 +3412,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   setClipStartSec(suggestion.startSec);
                   playback?.seekTo(suggestion.startSec);
                 }}
-                className="h-7 px-2.5 rounded-full text-[10.5px] font-bold border border-[#C4F135]/40 bg-[#C4F135]/12 text-[#C4F135] hover:bg-[#C4F135]/20 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-45"
+                className="h-7 px-2.5 rounded-full text-[10.5px] font-bold border border-[#38BDF8]/40 bg-[#2563EB]/12 text-[#38BDF8] hover:bg-[#3B82F6]/20 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-45"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>Saran Leo (Momen Terbaik)</span>
@@ -3420,9 +3420,9 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
             </div>
 
             {leoSuggestion && (
-              <div className="rounded-lg bg-[#0F1410] border border-[#C4F135]/25 p-2.5 space-y-2">
+              <div className="rounded-lg bg-[#0C1322] border border-[#38BDF8]/25 p-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10.5px] font-semibold text-[#C4F135] leading-snug">
+                  <p className="text-[10.5px] font-semibold text-[#38BDF8] leading-snug">
                     {leoSuggestion.reason}
                   </p>
                   <button
@@ -3433,7 +3433,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     Tutup
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-md bg-[#121713] border border-white/[0.06] px-2 py-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-md bg-[#0F172A] border border-white/[0.06] px-2 py-1.5">
                   <div className="min-w-0">
                     <p className="text-[10px] font-semibold text-[#F4F7F4] truncate">
                       Preset Visual: {leoSuggestion.recommendedPresetLabel}
@@ -3450,7 +3450,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       setReelsTemplate(leoSuggestion.recommendedTemplateId);
                       setStatusMessage(`Preset ${leoSuggestion.recommendedPresetLabel} diterapkan oleh Leo.`);
                     }}
-                    className="shrink-0 h-6 px-2 rounded-full bg-[#C4F135] text-[#0B0F0C] text-[9.5px] font-bold hover:bg-[#D4FA5E] transition-colors cursor-pointer"
+                    className="shrink-0 h-6 px-2 rounded-full bg-[#2563EB] text-white text-[9.5px] font-bold hover:bg-[#3B82F6] transition-colors cursor-pointer"
                   >
                     Terapkan
                   </button>
@@ -3466,10 +3466,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         }
                         setCopiedLeoCaptionIdx(idx);
                       }}
-                      className="w-full text-left px-2 py-1.5 rounded-md bg-[#121713] hover:bg-[#171D19] border border-white/[0.06] text-[10px] text-[#F4F7F4] flex items-center justify-between gap-2 cursor-pointer"
+                      className="w-full text-left px-2 py-1.5 rounded-md bg-[#0F172A] hover:bg-[#141E33] border border-white/[0.06] text-[10px] text-[#F4F7F4] flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <span className="line-clamp-1">{cap}</span>
-                      <span className="shrink-0 font-mono text-[9.5px] text-[#C4F135]">
+                      <span className="shrink-0 font-mono text-[9.5px] text-[#38BDF8]">
                         {copiedLeoCaptionIdx === idx ? 'Tersalin' : 'Salin'}
                       </span>
                     </button>
@@ -3482,12 +3482,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               type="button"
               onClick={() => void handlePlayPart()}
               disabled={recordingVideo}
-              className="w-full h-8 rounded-lg bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full h-8 rounded-lg bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.08] text-[#F4F7F4] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {partMode && playback?.isPlaying ? (
-                <Pause className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Pause className="w-3.5 h-3.5 text-[#38BDF8]" />
               ) : (
-                <Play className="w-3.5 h-3.5 text-[#C4F135]" />
+                <Play className="w-3.5 h-3.5 text-[#38BDF8]" />
               )}
               <span>{partMode && playback?.isPlaying ? 'Jeda Part Ini' : 'Putar Part Ini'}</span>
             </button>
@@ -3523,7 +3523,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
 
           {/* 5. Tool Tabs & Sub-Controls */}
           <div className="space-y-3 flex-1 min-h-0">
-            <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#0B0F0C] border border-white/[0.08]">
+            <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#080D18] border border-white/[0.08]">
               {(
                 [
                   ['media', 'Media', ImageIcon],
@@ -3545,8 +3545,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     }}
                     className={`h-9 rounded-lg text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#C4F135] text-[#0B0F0C]'
-                        : 'text-[#8E9690] hover:text-[#F4F7F4] hover:bg-[#121713]'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'text-[#8E9690] hover:text-[#F4F7F4] hover:bg-[#0F172A]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -3564,7 +3564,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
 
               {/* Viral Reels Template-Specific Controls */}
               {reelsTemplate === 'lockscreen-lyrics' && (
-                <div className="space-y-2 p-2.5 rounded-xl bg-[#0B0F0C] border border-white/[0.10]">
+                <div className="space-y-2 p-2.5 rounded-xl bg-[#080D18] border border-white/[0.10]">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
@@ -3575,7 +3575,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         )
                       }
                       placeholder="Pengirim notifikasi..."
-                      className="h-8 rounded-lg bg-[#121713] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
+                      className="h-8 rounded-lg bg-[#0F172A] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <input
                       type="text"
@@ -3586,7 +3586,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         )
                       }
                       placeholder="Isi notifikasi custom..."
-                      className="h-8 rounded-lg bg-[#121713] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
+                      className="h-8 rounded-lg bg-[#0F172A] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -3595,19 +3595,19 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       value={customClockText}
                       onChange={(e) => setCustomClockText(e.target.value)}
                       placeholder="Jam (mis. 22:30)"
-                      className="h-8 rounded-lg bg-[#121713] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
+                      className="h-8 rounded-lg bg-[#0F172A] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <input
                       type="text"
                       value={customDateLabel}
                       onChange={(e) => setCustomDateLabel(e.target.value)}
                       placeholder="Tanggal custom..."
-                      className="h-8 rounded-lg bg-[#121713] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
+                      className="h-8 rounded-lg bg-[#0F172A] border border-white/[0.12] px-2.5 text-xs text-[var(--takt-text)]"
                     />
                     <button
                       type="button"
                       onClick={() => setLockscreenIntroSec((v) => (v === 2 ? 4 : 2))}
-                      className="h-8 rounded-lg bg-[#121713] border border-white/[0.14] px-2 text-[11px] font-bold text-white/85 cursor-pointer"
+                      className="h-8 rounded-lg bg-[#0F172A] border border-white/[0.14] px-2 text-[11px] font-bold text-white/85 cursor-pointer"
                     >
                       Intro: {lockscreenIntroSec}d
                     </button>
@@ -3616,12 +3616,12 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               )}
 
               {/* 8 Motion Lyric Styles Picker */}
-              <div className="space-y-1.5 p-2.5 rounded-xl bg-[#121713] border border-white/[0.08]">
+              <div className="space-y-1.5 p-2.5 rounded-xl bg-[#0F172A] border border-white/[0.08]">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#8E9690]">
                     Motion Lyric ({MOTION_LYRIC_STYLES.length} Gaya)
                   </span>
-                  <span className="text-[10px] text-[#C4F135] font-semibold">
+                  <span className="text-[10px] text-[#38BDF8] font-semibold">
                     {MOTION_LYRIC_STYLES.find((m) => m.id === motionLyricStyle)?.label}
                   </span>
                 </div>
@@ -3637,8 +3637,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       title={m.description}
                       className={`h-8 px-2.5 rounded-lg text-[10.5px] font-bold border text-left truncate transition-colors cursor-pointer ${
                         motionLyricStyle === m.id
-                          ? 'bg-[#C4F135] text-[#0B0F0C] border-[#C4F135]'
-                          : 'bg-[#0B0F0C] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
+                          ? 'bg-[#2563EB] text-white border-[#38BDF8]'
+                          : 'bg-[#080D18] text-[#8E9690] border-white/[0.08] hover:text-[#F4F7F4]'
                       }`}
                     >
                       {m.label}
@@ -3658,7 +3658,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                         particleStyle === p.id
                           ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                          : 'bg-[#0B0F0C] text-white/70 border-white/[0.12]'
+                          : 'bg-[#080D18] text-white/70 border-white/[0.12]'
                       }`}
                     >
                       {p.label}
@@ -3668,7 +3668,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               )}
 
               {reelsTemplate === 'multi-scene-reels' && (
-                <div className="space-y-2 p-2.5 rounded-xl bg-[#0B0F0C] border border-white/[0.10]">
+                <div className="space-y-2 p-2.5 rounded-xl bg-[#080D18] border border-white/[0.10]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="h-7 px-3 rounded-full bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                       <span>+ Tambah Foto Klip ({extraScenes.length}/5)</span>
@@ -3689,7 +3689,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                           className={`h-7 px-2.5 rounded-full text-[10px] font-bold border cursor-pointer ${
                             bodyMotionFilter === f.id
                               ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                              : 'bg-[#121713] text-white/70 border-white/[0.10]'
+                              : 'bg-[#0F172A] text-white/70 border-white/[0.10]'
                           }`}
                         >
                           {f.label}
@@ -3706,7 +3706,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         className={`shrink-0 h-7 px-2.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
                           sceneTransition === tr.id
                             ? 'bg-white/20 text-[var(--takt-text)] border-[var(--takt-accent)]'
-                            : 'bg-[#121713] text-white/60 border-white/[0.10]'
+                            : 'bg-[#0F172A] text-white/60 border-white/[0.10]'
                         }`}
                       >
                         {tr.label}
@@ -3735,7 +3735,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                           className={`shrink-0 h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                             beatEffect === fx.id
                               ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                              : 'bg-[#0B0F0C] text-white/70 border-white/[0.12]'
+                              : 'bg-[#080D18] text-white/70 border-white/[0.12]'
                           }`}
                         >
                           {fx.label}
@@ -3758,8 +3758,8 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       onClick={() => setBeatAutoCut((v) => !v)}
                       className={`mt-1 w-full h-8 px-3 rounded-lg border text-[11px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
                         beatAutoCut
-                          ? 'bg-[#C4F135]/15 border-[#C4F135]/60 text-[#F4F7F4]'
-                          : 'bg-[#0B0F0C] border-white/[0.12] text-white/65'
+                          ? 'bg-[#2563EB]/15 border-[#38BDF8]/60 text-[#F4F7F4]'
+                          : 'bg-[#080D18] border-white/[0.12] text-white/65'
                       }`}
                     >
                       <span>Beat-Sync Auto Cut (Puncak Drum)</span>
@@ -3822,7 +3822,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         className={`shrink-0 w-20 rounded-xl p-1.5 border text-center space-y-1 transition-all cursor-pointer ${
                           active
                             ? 'border-[var(--takt-accent)] bg-white/[0.12]'
-                            : 'border-white/[0.10] bg-[#0B0F0C]'
+                            : 'border-white/[0.10] bg-[#080D18]'
                         }`}
                       >
                         <div
@@ -3896,7 +3896,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                   value={studioSongQuery}
                   onChange={(e) => handleStudioCatalogSearch(e.target.value)}
                   placeholder="Cari lagu di seluruh katalog atau filter Beranda / Riwayat / Playlist..."
-                  className="flex-1 h-9 px-3 rounded-xl bg-[#0B0F0C] border border-white/[0.14] focus:border-[#C4F135] text-xs text-white placeholder:text-white/40 focus:outline-none"
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#080D18] border border-white/[0.14] focus:border-[#38BDF8] text-xs text-white placeholder:text-white/40 focus:outline-none"
                 />
                 {studioSongQuery && (
                   <button
@@ -3953,10 +3953,10 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         }
                         className={`shrink-0 w-48 rounded-xl p-2 flex items-center gap-2 text-left border transition-colors cursor-pointer ${
                           isPrimary
-                            ? 'bg-[#C4F135]/15 border-[#C4F135]'
+                            ? 'bg-[#2563EB]/15 border-[#38BDF8]'
                             : picked
                               ? 'bg-white/[0.14] border-[var(--takt-accent)]'
-                              : 'bg-[#0B0F0C] border-white/[0.10] hover:border-white/25'
+                              : 'bg-[#080D18] border-white/[0.10] hover:border-white/25'
                         }`}
                       >
                         <TrackArtwork
@@ -3972,7 +3972,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                             {tr.artist} · {formatDuration(tr.duration)}
                           </p>
                         </div>
-                        {picked && <Check className="w-3.5 h-3.5 text-[#C4F135] shrink-0" />}
+                        {picked && <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />}
                       </button>
                     );
                   });
@@ -3984,7 +3984,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                 value={lyricsText}
                 onChange={(e) => setLyricsText(e.target.value)}
                 placeholder="Kutipan lirik Editorial (aktif saat Lirik Editorial dicentang)..."
-                className="w-full rounded-xl bg-[#0B0F0C] border border-white/[0.12] px-3 py-2 text-xs text-[var(--takt-text)] placeholder:text-white/35 focus:outline-none focus:border-[var(--takt-accent)]"
+                className="w-full rounded-xl bg-[#080D18] border border-white/[0.12] px-3 py-2 text-xs text-[var(--takt-text)] placeholder:text-white/35 focus:outline-none focus:border-[var(--takt-accent)]"
               />
             </div>
           )}
@@ -4007,7 +4007,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                       className={`h-8 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                          : 'bg-[#0B0F0C] text-white/75 border-white/[0.10] hover:border-white/30'
+                          : 'bg-[#080D18] text-white/75 border-white/[0.10] hover:border-white/30'
                       }`}
                     >
                       {fmt.shortLabel}
@@ -4040,7 +4040,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         className={`shrink-0 h-8 px-3 rounded-full text-[11px] font-semibold border cursor-pointer ${
                           active
                             ? 'bg-white/[0.16] text-[var(--takt-text)] border-[var(--takt-accent)]'
-                            : 'bg-[#0B0F0C] text-white/65 border-white/[0.10]'
+                            : 'bg-[#080D18] text-white/65 border-white/[0.10]'
                         }`}
                       >
                         {preset.name}
@@ -4156,7 +4156,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
                       brushMode === 'add'
                         ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                        : 'bg-[#0B0F0C] text-white/80 border-white/[0.12]'
+                        : 'bg-[#080D18] text-white/80 border-white/[0.12]'
                     }`}
                   >
                     <Paintbrush className="w-3 h-3" />
@@ -4168,7 +4168,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border cursor-pointer ${
                       brushMode === 'erase'
                         ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                        : 'bg-[#0B0F0C] text-white/80 border-white/[0.12]'
+                        : 'bg-[#080D18] text-white/80 border-white/[0.12]'
                     }`}
                   >
                     <Eraser className="w-3 h-3" />
@@ -4212,7 +4212,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                         className={`h-7 px-2.5 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                           active
                             ? 'bg-[var(--takt-accent)] text-[var(--takt-accent-fg)] border-[var(--takt-accent)]'
-                            : 'bg-[#0B0F0C] text-white/65 border-white/[0.12]'
+                            : 'bg-[#080D18] text-white/65 border-white/[0.12]'
                         }`}
                       >
                         {label}
@@ -4231,7 +4231,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                           setStamps((prev) => ({ ...prev, locationText: e.target.value }))
                         }
                         placeholder="Kota / Lokasi..."
-                        className="h-8 rounded-lg bg-[#0B0F0C] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
+                        className="h-8 rounded-lg bg-[#080D18] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
                       />
                     )}
                     {stamps.showMoodBpm && (
@@ -4242,7 +4242,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                           setStamps((prev) => ({ ...prev, moodBpmText: e.target.value }))
                         }
                         placeholder="NOIR · 118 BPM"
-                        className="h-8 rounded-lg bg-[#0B0F0C] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
+                        className="h-8 rounded-lg bg-[#080D18] border border-white/[0.14] px-2.5 text-xs text-[var(--takt-text)] focus:outline-none focus:border-[var(--takt-accent)]"
                       />
                     )}
                   </div>
@@ -4287,7 +4287,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
               />
               <StudioFold title="Mode audio">
                 {/* Explicit Audio Mode Toggle (R14) */}
-                <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.10] p-2.5 space-y-2">
+                <div className="rounded-xl bg-[#080D18] border border-white/[0.10] p-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-white/85">Isi audio</span>
                     <div
@@ -4466,7 +4466,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     onClick={() => void handleExportTransparentAlpha('png')}
                     className="h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <Layers className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>Alpha PNG</span>
                   </button>
                   <button
@@ -4475,7 +4475,7 @@ export const KlyxStudioModal: React.FC<KlyxStudioModalProps> = ({
                     onClick={() => void handleExportTransparentAlpha('webm-alpha')}
                     className="h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[var(--takt-text)] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Film className="w-3.5 h-3.5 text-[#C4F135]" />
+                    <Film className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>{exportingAlpha ? 'Merender...' : 'WebM Alpha'}</span>
                   </button>
                 </div>

@@ -240,9 +240,9 @@ describe('ReFourX v13 Sprint 6A — Editorial Theme System, Light Matte & WCAG A
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     expect(css).toContain(':root[data-theme="light-editorial"]');
     expect(css).toContain('--klyx-glow: none;');
-    expect(css).toContain('#F6F5F2');
-    expect(css).toContain('#ECEAE4');
-    expect(css).toContain('#18181B');
+    expect(css).toContain('#F6F7FA');
+    expect(css).toContain('#ECEFF6');
+    expect(css).toContain('#0F172A');
   });
 
   it('clamps neon saturation and guarantees WCAG AA muted album accents on Dark & Light Editorial', () => {

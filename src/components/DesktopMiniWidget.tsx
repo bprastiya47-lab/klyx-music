@@ -40,7 +40,7 @@ const MiniWidgetArtwork: React.FC<{ src: string; title: string }> = ({ src, titl
         <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
           <path
             d="M5 5L19 19M19 5L5 19"
-            stroke="#C4F135"
+            stroke="#38BDF8"
             strokeWidth="2.6"
             strokeLinecap="square"
           />
@@ -184,7 +184,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
       : `data:image/jpeg;base64,${snapshot.artworkThumbnailBase64}`
     : snapshot.artworkUrl || '';
   const showLyricStrip = prefs.desktopMiniWidgetShowLyrics && Boolean(snapshot.activeLyricLine?.trim());
-  const accentColor = snapshot.accentHex || '#C4F135';
+  const accentColor = snapshot.accentHex || '#38BDF8';
   const webOpacity = Math.max(0.65, Math.min(1, prefs.desktopMiniWidgetOpacity || 0.94));
 
   const wrapperClasses =
@@ -193,7 +193,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
       : 'fixed z-[75] w-[356px] max-w-[calc(100vw-24px)] select-none';
 
   const cardClasses =
-    'relative flex flex-col justify-between rounded-2xl border border-white/15 bg-[#0B0F0C]/95 text-[#F4F7F5] shadow-[0_18px_48px_rgba(0,0,0,0.68)] backdrop-blur-xl overflow-hidden';
+    'relative flex flex-col justify-between rounded-2xl border border-white/15 bg-[#080D18]/95 text-[#F4F7F5] shadow-[0_18px_48px_rgba(0,0,0,0.68)] backdrop-blur-xl overflow-hidden';
 
   return (
     <div
@@ -236,7 +236,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
               onClick={handleToggleAlwaysOnTop}
               className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
                 alwaysOnTop
-                  ? 'text-[#C4F135] hover:bg-white/10'
+                  ? 'text-[#38BDF8] hover:bg-white/10'
                   : 'text-zinc-400 hover:bg-white/10 hover:text-white'
               }`}
               title={alwaysOnTop ? 'Selalu di Atas Aktif (Klik untuk lepas)' : 'Sematkan Selalu di Atas'}
@@ -276,7 +276,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
             </p>
             <p
               className={`mt-0.5 truncate text-[11px] leading-tight ${
-                snapshot.voiceListening ? 'font-semibold text-[#C4F135]' : 'text-zinc-400'
+                snapshot.voiceListening ? 'font-semibold text-[#38BDF8]' : 'text-zinc-400'
               }`}
             >
               {snapshot.voiceListening
@@ -292,7 +292,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
               onClick={() => triggerAction('ACTION_LIKE')}
               className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
                 snapshot.isLiked
-                  ? 'text-[#C4F135] hover:bg-white/10'
+                  ? 'text-[#38BDF8] hover:bg-white/10'
                   : 'text-zinc-400 hover:bg-white/10 hover:text-white'
               }`}
               title={snapshot.isLiked ? 'Hapus dari Favorit' : 'Simpan ke Favorit'}
@@ -338,7 +338,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
             <button
               type="button"
               onClick={() => triggerAction('ACTION_SUMMON_X')}
-              className={`ml-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#C4F135] text-[#0B0F0C] font-bold transition-transform active:scale-95 ${
+              className={`ml-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-white font-bold transition-transform active:scale-95 ${
                 snapshot.voiceListening ? 'ring-2 ring-white/80' : 'hover:brightness-105'
               }`}
               title="Panggil Asisten Suara Leo (Ctrl+Shift+X)"
@@ -352,7 +352,7 @@ export const DesktopMiniWidget: React.FC<DesktopMiniWidgetProps> = ({
         {/* Optional Live Synced Lyric Strip */}
         {showLyricStrip && (
           <div className="border-t border-white/10 bg-[#111713] px-3 py-1.5">
-            <p className="truncate text-[11px] font-medium text-[#C4F135]">
+            <p className="truncate text-[11px] font-medium text-[#38BDF8]">
               {snapshot.activeLyricLine}
             </p>
           </div>

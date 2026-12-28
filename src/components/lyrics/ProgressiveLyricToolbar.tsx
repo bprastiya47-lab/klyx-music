@@ -165,7 +165,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
             aria-label="Buka atau tutup Tuner dan Sinkronisasi Lirik"
             className={`h-8 px-3 rounded-xl text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               expanded || hasActiveTuning
-                ? 'bg-[#C4F135]/18 text-[#C4F135] border border-[#C4F135]/40'
+                ? 'bg-[#2563EB]/18 text-[#38BDF8] border border-[#38BDF8]/40'
                 : 'bg-white/[0.06] text-white/85 hover:bg-white/[0.12] border border-white/[0.08]'
             }`}
           >
@@ -212,7 +212,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
             aria-pressed={showChords}
             className={`h-8 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               showChords
-                ? 'bg-[#C4F135]/20 text-[#C4F135]'
+                ? 'bg-[#2563EB]/20 text-[#38BDF8]'
                 : 'bg-white/[0.05] text-white/70 hover:text-white hover:bg-white/[0.1]'
             }`}
           >
@@ -258,7 +258,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-white/75">
                 Tuner &amp; Pengaturan Lirik
               </span>
@@ -278,7 +278,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px] text-white/65">
                 <span>Sinkronisasi Waktu</span>
-                <span className="font-mono text-[#C4F135]">
+                <span className="font-mono text-[#38BDF8]">
                   {formatOffsetSeconds(lyricOffsetMs)}
                 </span>
               </div>
@@ -313,10 +313,10 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px] text-white/65">
                 <span className="inline-flex items-center gap-1.5">
-                  <Mic2 className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <Mic2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Mode Nyanyi (Vokal)</span>
                 </span>
-                <span className="font-mono text-[#C4F135]">
+                <span className="font-mono text-[#38BDF8]">
                   {singVocalReducer > 0 ? `-${singVocalReducer}%` : 'Normal'}
                 </span>
               </div>
@@ -337,7 +337,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
                   aria-pressed={enhanceDialogueActive}
                   className={`w-full h-7 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     enhanceDialogueActive
-                      ? 'bg-[#C4F135]/20 text-[#C4F135] border border-[#C4F135]/40'
+                      ? 'bg-[#2563EB]/20 text-[#38BDF8] border border-[#38BDF8]/40'
                       : 'bg-white/[0.05] text-white/75 hover:bg-white/[0.1]'
                   }`}
                 >
@@ -419,7 +419,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
                   onClick={() => onChangeFontScale(size)}
                   className={`h-7 px-2 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                     fontScale === size
-                      ? 'bg-[#C4F135] text-[#080B09] font-bold'
+                      ? 'bg-[#2563EB] text-[#080B09] font-bold'
                       : 'text-white/70 hover:text-white'
                   }`}
                 >
@@ -506,7 +506,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
               aria-pressed={languageLearnMode}
               className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                 languageLearnMode
-                  ? 'bg-[#C4F135]/20 text-[#C4F135]'
+                  ? 'bg-[#2563EB]/20 text-[#38BDF8]'
                   : 'bg-white/[0.05] text-white/70 hover:text-white'
               }`}
             >
@@ -534,7 +534,7 @@ export const ProgressiveLyricToolbar: React.FC<ProgressiveLyricToolbarProps> = (
                 aria-pressed={bpmAutoScroll}
                 className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                   bpmAutoScroll
-                    ? 'bg-[#C4F135]/20 text-[#C4F135]'
+                    ? 'bg-[#2563EB]/20 text-[#38BDF8]'
                     : 'bg-white/[0.05] text-white/70 hover:text-white'
                 }`}
               >

@@ -231,7 +231,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
               aria-pressed={isLiked}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 isLiked
-                  ? 'text-[#C4F135] bg-[#C4F135]/12'
+                  ? 'text-[#38BDF8] bg-[#2563EB]/12'
                   : 'text-white/65 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
@@ -242,7 +242,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
               onClick={handlePinMoment}
               aria-label="Sematkan momen lagu ini"
               title="Pin Momen"
-              className="w-8 h-8 rounded-full text-white/65 hover:text-[#C4F135] hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full text-white/65 hover:text-[#38BDF8] hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
             >
               <Pin className="w-4 h-4" />
             </button>
@@ -262,7 +262,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
             onClick={() => onChangeTab('lyrics')}
             className={`h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'lyrics'
-                ? 'bg-[#C4F135] text-[#080B09]'
+                ? 'bg-[#2563EB] text-[#080B09]'
                 : 'text-white/70 hover:text-white'
             }`}
           >
@@ -276,7 +276,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
             onClick={() => onChangeTab('queue')}
             className={`h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'queue'
-                ? 'bg-[#C4F135] text-[#080B09]'
+                ? 'bg-[#2563EB] text-[#080B09]'
                 : 'text-white/70 hover:text-white'
             }`}
           >
@@ -323,7 +323,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
               type="button"
               onClick={onOpenFullscreenLyrics}
               title="Buka Lirik Layar Penuh"
-              className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-[11px] font-medium text-[#C4F135] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-7 px-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-[11px] font-medium text-[#38BDF8] inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Penuh</span>
@@ -369,7 +369,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
                       {line.text}
                     </span>
                     {showPronunciation && (bilingual?.pronunciation || bilingual?.romanized) && (
-                      <span className="block mt-0.5 font-mono text-[11px] text-[#C4F135]/85">
+                      <span className="block mt-0.5 font-mono text-[11px] text-[#38BDF8]/85">
                         {bilingual.pronunciation || bilingual.romanized}
                       </span>
                     )}
@@ -418,7 +418,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
           {player.queueSlots.length > 0 && (
             <div className="shrink-0 px-4 py-2.5 border-b border-white/[0.06] space-y-1.5">
               <div className="flex items-center gap-1.5 text-[10.5px] font-mono uppercase tracking-[0.14em] text-white/50">
-                <Layers className="w-3 h-3 text-[#C4F135]" />
+                <Layers className="w-3 h-3 text-[#38BDF8]" />
                 <span>Slot Antrean</span>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -431,7 +431,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
                       onClick={() => void player.switchPlayQueueSlot(slot.id)}
                       className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         active
-                          ? 'bg-[#C4F135]/20 text-[#C4F135] border border-[#C4F135]/40'
+                          ? 'bg-[#2563EB]/20 text-[#38BDF8] border border-[#38BDF8]/40'
                           : 'bg-white/[0.05] text-white/70 hover:text-white hover:bg-white/[0.1]'
                       }`}
                     >
@@ -479,7 +479,7 @@ export const DesktopRightDock: React.FC<DesktopRightDockProps> = ({
                     }}
                     className={`group flex items-center gap-2 rounded-xl px-2 py-2 transition-colors ${
                       isDragTarget
-                        ? 'bg-[#C4F135]/14 ring-1 ring-[#C4F135]/50'
+                        ? 'bg-[#2563EB]/14 ring-1 ring-[#38BDF8]/50'
                         : 'hover:bg-white/[0.06]'
                     }`}
                   >

@@ -81,7 +81,7 @@ export const OHTERNYATA_ECOSYSTEM_APPS: readonly EcosystemAppItem[] = [
       'Pusat pengetahuan ringkas, panduan teknis, dan arsip rilis resmi dari ekosistem OHTERNYATA.',
     domain: 'ohternyatapedia.my.id',
     url: 'https://ohternyatapedia.my.id',
-    accentHex: '#C4F135',
+    accentHex: '#38BDF8',
   },
   {
     id: 'psymetric',

@@ -1,6 +1,6 @@
 /**
  * WCAG 2.1 contrast ratio, saturation clamping & editorial album-accent utilities
- * for both Obsidian Dark (#0B0F0C) and Light Editorial Matte (#F6F5F2) themes.
+ * for both Obsidian Dark (#080D18) and Light Editorial Matte (#F6F5F2) themes.
  */
 
 export function parseHexRgb(hex: string): [number, number, number] | null {
@@ -112,7 +112,7 @@ export function deriveMutedAlbumAccent(
   const maxSaturation = opts?.maxSaturation ?? 0.5;
   const bgLum = relativeLuminance(backgroundHex);
   const isLightBg = bgLum >= 0.45;
-  const fallbackHex = opts?.fallbackHex ?? (isLightBg ? '#3F6212' : '#C4F135');
+  const fallbackHex = opts?.fallbackHex ?? (isLightBg ? '#3F6212' : '#38BDF8');
 
   const rgb = parseHexRgb(rawHex);
   if (!rgb) return fallbackHex;

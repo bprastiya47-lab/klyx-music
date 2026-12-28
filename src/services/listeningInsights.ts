@@ -228,12 +228,12 @@ export function renderListeningInsightsCard916({
   if (!ctx) return canvas;
 
   // 1. Dark Obsidian Base
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, W, H);
 
   // Subtle ambient emerald/lime radial depth (stays well under 10% accent budget)
   const topGlow = ctx.createRadialGradient(220, 180, 40, 220, 180, 760);
-  topGlow.addColorStop(0, 'rgba(196, 241, 53, 0.14)');
+  topGlow.addColorStop(0, 'rgba(37, 99, 235, 0.14)');
   topGlow.addColorStop(0.55, 'rgba(20, 34, 24, 0.25)');
   topGlow.addColorStop(1, 'rgba(11, 15, 12, 0)');
   ctx.fillStyle = topGlow;
@@ -250,7 +250,7 @@ export function renderListeningInsightsCard916({
   const cleanName = (listenerName || 'Pendengar').trim();
 
   // 2. Top Header
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 28px "Inter", system-ui, sans-serif';
   ctx.fillText('ReFourX', padX, 126);
 
@@ -277,7 +277,7 @@ export function renderListeningInsightsCard916({
   ctx.fillText(minsStr, padX, 398);
 
   const minsWidth = ctx.measureText(minsStr).width;
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 40px "Inter", system-ui, sans-serif';
   ctx.fillText('menit', padX + minsWidth + 18, 392);
 
@@ -299,7 +299,7 @@ export function renderListeningInsightsCard916({
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 23px "JetBrains Mono", monospace';
   ctx.fillText('TOP 5 LAGU', padX + 34, curY + 52);
 
@@ -311,7 +311,7 @@ export function renderListeningInsightsCard916({
   } else {
     tracks.forEach((item, idx) => {
       const rowY = curY + 106 + idx * 66;
-      ctx.fillStyle = idx === 0 ? '#C4F135' : 'rgba(255, 255, 255, 0.42)';
+      ctx.fillStyle = idx === 0 ? '#38BDF8' : 'rgba(255, 255, 255, 0.42)';
       ctx.font = '700 26px "JetBrains Mono", monospace';
       ctx.fillText(String(idx + 1).padStart(2, '0'), padX + 34, rowY);
 
@@ -340,7 +340,7 @@ export function renderListeningInsightsCard916({
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 23px "JetBrains Mono", monospace';
   ctx.fillText('TOP 5 ARTIS', padX + 34, curY + 52);
 
@@ -353,7 +353,7 @@ export function renderListeningInsightsCard916({
   } else {
     artists.forEach((item, idx) => {
       const rowY = curY + 106 + idx * 58;
-      ctx.fillStyle = idx === 0 ? '#C4F135' : 'rgba(255, 255, 255, 0.42)';
+      ctx.fillStyle = idx === 0 ? '#38BDF8' : 'rgba(255, 255, 255, 0.42)';
       ctx.font = '700 25px "JetBrains Mono", monospace';
       ctx.fillText(String(idx + 1).padStart(2, '0'), padX + 34, rowY);
 
@@ -369,7 +369,7 @@ export function renderListeningInsightsCard916({
       ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.fill();
       drawRoundedRectPath(ctx, barX, rowY - 14, barW, 10, 5);
-      ctx.fillStyle = idx === 0 ? '#C4F135' : 'rgba(255, 255, 255, 0.45)';
+      ctx.fillStyle = idx === 0 ? '#38BDF8' : 'rgba(255, 255, 255, 0.45)';
       ctx.fill();
 
       const meta = `${item.plays}×`;
@@ -389,7 +389,7 @@ export function renderListeningInsightsCard916({
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 23px "JetBrains Mono", monospace';
   ctx.fillText('JAM DENGAR PALING AKTIF', padX + 34, curY + 52);
 
@@ -412,7 +412,7 @@ export function renderListeningInsightsCard916({
     const by = chartBottom - hPx;
     drawRoundedRectPath(ctx, bx, by, barWidth, hPx, 6);
     ctx.fillStyle = bar.isPeak
-      ? '#C4F135'
+      ? '#38BDF8'
       : bar.count > 0
         ? 'rgba(255, 255, 255, 0.42)'
         : 'rgba(255, 255, 255, 0.10)';
@@ -721,12 +721,12 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   if (!ctx) return canvas;
 
   // Editorial matte obsidian base
-  ctx.fillStyle = '#0B0F0C';
+  ctx.fillStyle = '#080D18';
   ctx.fillRect(0, 0, W, H);
 
   // Subtle top-right wash
   const glow = ctx.createRadialGradient(880, 220, 40, 880, 220, 620);
-  glow.addColorStop(0, 'rgba(196, 241, 53, 0.14)');
+  glow.addColorStop(0, 'rgba(37, 99, 235, 0.14)');
   glow.addColorStop(1, 'rgba(11, 15, 12, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
@@ -740,7 +740,7 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   const contentW = W - padX * 2;
 
   // Issue Masthead
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 24px "JetBrains Mono", monospace';
   ctx.fillText('ReFourX · WEEKLY LISTENING SNAPSHOT', padX, 138);
 
@@ -766,7 +766,7 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   ctx.font = '900 132px system-ui, -apple-system, sans-serif';
   ctx.fillText(snapshot.totalMinutes.toLocaleString('id-ID'), padX, 444);
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 28px "JetBrains Mono", monospace';
   ctx.fillText(
     `MENIT PEKAN INI  ·  ${snapshot.totalPlays} PUTARAN  ·  ${snapshot.activeDays}/7 HARI AKTIF`,
@@ -783,7 +783,7 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 22px "JetBrains Mono", monospace';
   ctx.fillText('RITME 7 HARI TERAKHIR', padX + 36, chartY + 52);
 
@@ -800,13 +800,13 @@ export function renderWeeklySnapshotMagazineCard916(options: {
     const y = barBottom - h;
     drawRoundedRectPath(ctx, x, y, barW, h, 10);
     ctx.fillStyle = bar.isPeak
-      ? '#C4F135'
+      ? '#38BDF8'
       : bar.plays > 0
         ? 'rgba(255,255,255,0.48)'
         : 'rgba(255,255,255,0.12)';
     ctx.fill();
 
-    ctx.fillStyle = bar.isPeak ? '#C4F135' : 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = bar.isPeak ? '#38BDF8' : 'rgba(255,255,255,0.62)';
     ctx.font = '600 22px "JetBrains Mono", monospace';
     const lblW = ctx.measureText(bar.dayLabel).width;
     ctx.fillText(bar.dayLabel, x + (barW - lblW) / 2, barBottom + 40);
@@ -817,11 +817,11 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   drawRoundedRectPath(ctx, padX, featY, contentW, 300, 28);
   ctx.fillStyle = '#131915';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 241, 53, 0.28)';
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.28)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 22px "JetBrains Mono", monospace';
   ctx.fillText('ANTHEM PEKAN INI', padX + 36, featY + 54);
 
@@ -868,13 +868,13 @@ export function renderWeeklySnapshotMagazineCard916(options: {
   shownBadges.forEach((b, idx) => {
     const by = badgeY + 34 + idx * 124;
     drawRoundedRectPath(ctx, padX, by, contentW, 102, 20);
-    ctx.fillStyle = b.unlocked ? 'rgba(196, 241, 53, 0.08)' : 'rgba(255, 255, 255, 0.03)';
+    ctx.fillStyle = b.unlocked ? 'rgba(37, 99, 235, 0.08)' : 'rgba(255, 255, 255, 0.03)';
     ctx.fill();
-    ctx.strokeStyle = b.unlocked ? 'rgba(196, 241, 53, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = b.unlocked ? 'rgba(37, 99, 235, 0.35)' : 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = b.unlocked ? '#C4F135' : 'rgba(255,255,255,0.75)';
+    ctx.fillStyle = b.unlocked ? '#38BDF8' : 'rgba(255,255,255,0.75)';
     ctx.font = '700 28px system-ui, -apple-system, sans-serif';
     ctx.fillText(b.title, padX + 30, by + 44);
 

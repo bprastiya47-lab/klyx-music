@@ -265,10 +265,10 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
       ? '#E2B37B'
       : isSwiss
         ? '#F4F4F0'
-        : ensureAccessibleColor(resolvedHex, '#0B0F0C', '#C4F135', 4.5);
+        : ensureAccessibleColor(resolvedHex, '#080D18', '#38BDF8', 4.5);
 
   // 1. Editorial Base Surface + Subtle Dominant Palette Wash
-  ctx.fillStyle = isLight ? '#F2EDE2' : isFilm ? '#16120E' : isSwiss ? '#0F1012' : '#0B0F0C';
+  ctx.fillStyle = isLight ? '#F2EDE2' : isFilm ? '#16120E' : isSwiss ? '#0F1012' : '#080D18';
   ctx.fillRect(0, 0, width, height);
 
   const topGlow = ctx.createRadialGradient(
@@ -456,7 +456,7 @@ export function renderLyricQuoteCardCanvas(opts: RenderLyricQuoteCardOptions): {
   ctx.fillStyle = isLight ? 'rgba(23, 23, 23, 0.12)' : 'rgba(255, 255, 255, 0.1)';
   ctx.fillRect(contentX, footerY - 22, contentW, 1.5);
 
-  ctx.fillStyle = '#C4F135';
+  ctx.fillStyle = '#38BDF8';
   ctx.beginPath();
   ctx.arc(contentX + 8, footerY + 12, 6, 0, Math.PI * 2);
   ctx.fill();

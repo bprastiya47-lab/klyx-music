@@ -149,7 +149,7 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
         </div>
 
         {cardNotice && (
-          <div className="px-4 py-2 bg-[#C4F135]/12 border-b border-[#C4F135]/25 text-xs font-medium text-[#C4F135]">
+          <div className="px-4 py-2 bg-[#2563EB]/12 border-b border-[#38BDF8]/25 text-xs font-medium text-[#38BDF8]">
             {cardNotice}
           </div>
         )}
@@ -235,7 +235,7 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
               className="w-full min-h-[48px] px-4 rounded-2xl flex items-center justify-between text-sm font-medium text-[#FFFFFF] hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-3.5">
-                <ImageIcon className="w-4 h-4 text-[#C4F135]" />
+                <ImageIcon className="w-4 h-4 text-[#38BDF8]" />
                 <span>Kartu Rekomendasi Lagu ReFourX</span>
               </span>
               <span className="text-[11px] text-white/45">PNG 4:5</span>
@@ -266,9 +266,9 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
                   onShareTrackToStory(track);
                   onClose();
                 }}
-                className="w-full min-h-[48px] px-4 rounded-2xl flex items-center gap-3.5 text-sm font-semibold text-[#C4F135] hover:bg-[#C4F135]/10 transition-colors cursor-pointer"
+                className="w-full min-h-[48px] px-4 rounded-2xl flex items-center gap-3.5 text-sm font-semibold text-[#38BDF8] hover:bg-[#3B82F6]/10 transition-colors cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 text-[#C4F135]" />
+                <Sparkles className="w-4 h-4 text-[#38BDF8]" />
                 <span>Bagikan ke Story (Cuplikan Lagu)</span>
               </button>
             )}

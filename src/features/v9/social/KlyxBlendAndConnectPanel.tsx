@@ -160,7 +160,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
       {showBlend && (
         <section
           aria-label="ReFourX Blend"
-          className="rounded-2xl bg-[#111512] border border-white/[0.08] p-5 space-y-4"
+          className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4"
         >
           <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#8E9690]">
             REFOURX BLEND · TASTE MATCH
@@ -172,10 +172,10 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
             }`}
           >
             <div className="space-y-1 min-w-0">
-              <p className="font-display text-4xl sm:text-[42px] font-black tracking-tighter tabular-nums text-[#C4F135] leading-none">
+              <p className="font-display text-4xl sm:text-[42px] font-black tracking-tighter tabular-nums text-[#38BDF8] leading-none">
                 {blend.tasteMatchPct}%
               </p>
-              <p className="font-mono text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#C4F135]">
+              <p className="font-mono text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#38BDF8]">
                 MATCH
               </p>
               <p className="text-xs text-[#A1A8A3] leading-snug pt-1">
@@ -190,7 +190,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   cx="50"
                   cy="50"
                   r="42"
-                  fill="#0B0F0C"
+                  fill="#080D18"
                   stroke="rgba(255,255,255,0.08)"
                   strokeWidth="5"
                 />
@@ -199,7 +199,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   cy="50"
                   r="42"
                   fill="none"
-                  stroke="#C4F135"
+                  stroke="#38BDF8"
                   strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray={`${Math.round((Math.min(100, Math.max(12, blend.tasteMatchPct)) / 100) * 264)} 264`}
@@ -213,13 +213,13 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                 <path
                   d="M2,18 Q12,6 22,18 T42,16 T62,18 T78,12"
                   fill="none"
-                  stroke="#C4F135"
+                  stroke="#38BDF8"
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
               </svg>
               <div className="relative z-10 w-9 h-9 rounded-full bg-[#1C221E] border border-white/15 flex items-center justify-center shadow-lg">
-                <div className="w-2.5 h-2.5 rounded-full bg-[#0B0F0C] border border-[#C4F135]/70" />
+                <div className="w-2.5 h-2.5 rounded-full bg-[#080D18] border border-[#38BDF8]/70" />
               </div>
             </div>
           </div>
@@ -248,7 +248,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   triggerHaptic(8);
                   onPlayTrack(blend.tracks[0]);
                 }}
-                className="h-9 px-4 rounded-full bg-[#C4F135] hover:bg-[#D2FA52] text-[#0B0F0C] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+                className="h-9 px-4 rounded-full bg-[#2563EB] hover:bg-[#D2FA52] text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Putar Blend ({blend.tracks.length})</span>
@@ -262,11 +262,11 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
       {showConnect && (
         <section
           aria-label="ReFourX Connect QR & Remote"
-          className="rounded-2xl bg-[#121713] border border-white/[0.08] p-4 sm:p-5 space-y-4"
+          className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-4 sm:p-5 space-y-4"
         >
           <div className={`flex flex-wrap items-center justify-between gap-3 ${qrExpanded ? 'border-b border-white/10 pb-3.5' : ''}`}>
             <div className="space-y-0.5 min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4F135] inline-flex items-center gap-1.5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#38BDF8] inline-flex items-center gap-1.5">
                 <QrCode className="w-3.5 h-3.5" />
                 <span>ReFourX CONNECT · QR LOGIN &amp; REMOTE</span>
               </p>
@@ -296,7 +296,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   setQrExpanded((v) => !v);
                 }}
                 aria-expanded={qrExpanded}
-                className="min-h-[36px] px-3.5 rounded-full bg-[#0F1410] hover:bg-[#171D19] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer"
+                className="min-h-[36px] px-3.5 rounded-full bg-[#0C1322] hover:bg-[#141E33] border border-white/[0.12] text-xs font-semibold text-[#F4F7F4] cursor-pointer"
               >
                 {qrExpanded ? 'Tutup QR' : 'Tampilkan QR'}
               </button>
@@ -324,7 +324,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                         y={r}
                         width={1}
                         height={1}
-                        fill="#0B0F0C"
+                        fill="#080D18"
                       />
                     ) : null
                   )
@@ -338,12 +338,12 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   <p className="font-mono text-[10px] uppercase tracking-wider text-white/50">
                     Kode Pairing 3 Menit
                   </p>
-                  <p className="font-mono text-2xl font-black tracking-[0.22em] text-[#C4F135] tabular-nums">
+                  <p className="font-mono text-2xl font-black tracking-[0.22em] text-[#38BDF8] tabular-nums">
                     {qrSession.pairingCode}
                   </p>
                 </div>
                 <span className="text-[11px] font-mono text-white/55 inline-flex items-center gap-1">
-                  <Wifi className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <Wifi className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>{bridgeRef.current?.mode === 'supabase+local' ? 'Realtime Cloud' : 'Sinkron Lokal'}</span>
                 </span>
               </div>
@@ -355,11 +355,11 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                   value={pairingInput}
                   onChange={(e) => setPairingInput(e.target.value)}
                   placeholder="Masukkan kode 6 digit atau tautan QR..."
-                  className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#0B0F0C] border border-white/12 text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#C4F135]"
+                  className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#080D18] border border-white/12 text-xs font-mono text-[#F4F7F4] focus:outline-none focus:border-[#38BDF8]"
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#D2FA52] text-[#0B0F0C] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2563EB] hover:bg-[#D2FA52] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Tautkan</span>
@@ -367,7 +367,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
               </form>
 
               {connectStatus && (
-                <p className="text-xs text-[#C4F135] font-medium">{connectStatus}</p>
+                <p className="text-xs text-[#38BDF8] font-medium">{connectStatus}</p>
               )}
 
               {/* Cross-Device Remote Playback Bar */}
@@ -375,25 +375,25 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                 <button
                   type="button"
                   onClick={() => handleRemoteAction(isPlaying ? 'pause' : 'play')}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#0B0F0C] border border-white/12 hover:border-[#C4F135]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#080D18] border border-white/12 hover:border-[#38BDF8]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#C4F135]" /> : <Play className="w-3.5 h-3.5 text-[#C4F135]" />}
+                  {isPlaying ? <Pause className="w-3.5 h-3.5 text-[#38BDF8]" /> : <Play className="w-3.5 h-3.5 text-[#38BDF8]" />}
                   <span>{isPlaying ? 'Jeda Perangkat' : 'Putar Perangkat'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRemoteAction('next')}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#0B0F0C] border border-white/12 hover:border-[#C4F135]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#080D18] border border-white/12 hover:border-[#38BDF8]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <SkipForward className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <SkipForward className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Lagu Berikutnya</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRemoteAction('handoff')}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#0B0F0C] border border-white/12 hover:border-[#C4F135]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#080D18] border border-white/12 hover:border-[#38BDF8]/50 text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#C4F135]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Handoff Audio</span>
                 </button>
                 {lastRemoteCmd && (
@@ -422,7 +422,7 @@ export const KlyxBlendAndConnectPanel: React.FC<KlyxBlendAndConnectPanelProps> =
                     <p className="text-xs font-semibold text-[#F4F7F4] truncate">
                       {dev.deviceName}
                       {dev.isCurrent && (
-                        <span className="ml-1.5 font-mono text-[10px] text-[#C4F135]">
+                        <span className="ml-1.5 font-mono text-[10px] text-[#38BDF8]">
                           · AKTIF
                         </span>
                       )}

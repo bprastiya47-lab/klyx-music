@@ -209,7 +209,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* LEFT COLUMN: Version + Updates + Advanced/Scrobbling */}
         <div className="space-y-4">
-          <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+          <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Info className="w-4 h-4 text-white/60 shrink-0" />
@@ -234,11 +234,11 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
           </div>
 
           {updateCheckStatus === 'available' && latestUpdateManifest && (
-            <div className="rounded-xl bg-[#111612] border border-[#C4F135]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-xl bg-[#0F172A] border border-[#38BDF8]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0 space-y-0.5">
                 <p className="text-sm font-semibold text-white">
                   Pembaruan Tersedia{' '}
-                  <span className="font-mono tabular-nums text-[#C4F135]">
+                  <span className="font-mono tabular-nums text-[#38BDF8]">
                     v{latestUpdateManifest.version}
                   </span>
                 </p>
@@ -261,7 +261,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                   href={latestUpdateManifest.downloadUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Unduh Pembaruan</span>
@@ -270,7 +270,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void reloadWithFreshBundle()}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#C4F135] hover:bg-[#D5FA62] text-[#0B0F0C] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Muat Ulang Versi Baru</span>
@@ -280,7 +280,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
           )}
 
           {updateCheckStatus === 'up-to-date' && (
-            <p className="text-xs text-[#C4F135] flex items-center gap-1.5">
+            <p className="text-xs text-[#38BDF8] flex items-center gap-1.5">
               <Check className="w-3.5 h-3.5 shrink-0" />
               <span>
                 ReFourX sudah versi terbaru (
@@ -312,7 +312,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                 }}
                 className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <Info className="w-3.5 h-3.5 text-[#C4F135]" aria-hidden="true" />
+                <Info className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
                 <span>Catatan Rilis (v{installedVersion})</span>
               </button>
             )}
@@ -352,7 +352,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
         </div>
 
         {/* Lanjutan & Diagnostik Card */}
-        <div className="rounded-2xl bg-[#121613] border border-white/[0.08] overflow-hidden">
+        <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] overflow-hidden">
           <button
             type="button"
             onClick={onToggleAdvancedOpen}
@@ -369,13 +369,13 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
             </div>
             <ChevronDown
               className={`w-4 h-4 text-[#636C66] transition-transform duration-150 ${
-                advancedOpen ? 'rotate-180 text-[#C4F135]' : ''
+                advancedOpen ? 'rotate-180 text-[#38BDF8]' : ''
               }`}
             />
           </button>
 
           {advancedOpen && (
-            <div className="px-5 pb-5 pt-2 space-y-4 border-t border-white/[0.08] bg-[#0F1410]">
+            <div className="px-5 pb-5 pt-2 space-y-4 border-t border-white/[0.08] bg-[#0C1322]">
               <div className="space-y-2.5 pt-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -610,7 +610,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
                         <span className="text-white/80 truncate">{item.label}</span>
                         <span
                           className={`font-mono tabular-nums text-[11px] ${
-                            item.status === 'ok' ? 'text-[#C4F135]' : 'text-[#F59E0B]'
+                            item.status === 'ok' ? 'text-[#38BDF8]' : 'text-[#F59E0B]'
                           }`}
                         >
                           {item.status === 'ok'
@@ -641,7 +641,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
 
         {/* RIGHT COLUMN: One-Screen Cross-Platform Diagnostics Panel */}
         <div
-          className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-4"
+          className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-4"
           data-testid="cross-platform-diagnostics"
         >
           <div className="flex items-center justify-between gap-2">
@@ -656,14 +656,14 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               onClick={() => void refreshCrossPlatformDiag()}
               className="h-8 px-3 rounded-xl border border-white/[0.10] bg-white/[0.05] hover:bg-white/[0.10] text-xs font-semibold text-[#F4F7F4] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              <RefreshCw className="w-3 h-3 text-[#C4F135]" />
+              <RefreshCw className="w-3 h-3 text-[#38BDF8]" />
               <span>Segarkan</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
-              <Radio className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
+            <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <Radio className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-[#8E9690]">WebAudio DSP</p>
                 <p className="text-xs font-semibold text-[#F4F7F4] mt-0.5">
@@ -672,7 +672,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
               <Cpu className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-[#8E9690]">Bridge Native / Desktop</p>
@@ -688,7 +688,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-[#8E9690]">Service Worker</p>
@@ -704,7 +704,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+            <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
               <HardDrive className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-[#8E9690]">Penyimpanan &amp; Kuota</p>
@@ -716,8 +716,8 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
-              <Wifi className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" />
+            <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <Wifi className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-[11px] text-[#8E9690]">Jaringan &amp; Health-Ping</p>
                 <p className="text-xs font-semibold text-[#F4F7F4] mt-0.5">
@@ -731,7 +731,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
             </div>
 
             {desktopDiag && (
-              <div className="rounded-xl bg-[#0B0F0C] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
+              <div className="rounded-xl bg-[#080D18] border border-white/[0.07] p-3.5 flex items-start gap-2.5">
                 <Activity className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-[11px] text-[#8E9690]">Integrasi Desktop</p>
@@ -749,9 +749,9 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       {/* Bottom 2-Column Community & Ecosystem Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       {/* Ikuti & Subscribe (Non-Intrusif, 0 Iklan, Tanpa Pop-up) */}
-      <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
-          <Heart className="w-4 h-4 text-[#C4F135] shrink-0 mt-0.5" aria-hidden="true" />
+          <Heart className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">
             <h4 className="text-sm font-semibold text-white">Ikuti &amp; Subscribe ReFourX</h4>
             <p className="text-xs text-white/55 leading-relaxed">
@@ -767,14 +767,14 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
               href={ch.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="group rounded-xl bg-[#121513] hover:bg-[#161B17] border border-white/[0.07] hover:border-[#C4F135]/40 p-3.5 flex flex-col justify-between gap-2 transition-colors"
+              className="group rounded-xl bg-[#121513] hover:bg-[#141E33] border border-white/[0.07] hover:border-[#38BDF8]/40 p-3.5 flex flex-col justify-between gap-2 transition-colors"
             >
               <div className="space-y-1">
                 <span className="text-xs font-bold text-white">{ch.label}</span>
                 <p className="text-[11px] font-mono text-white/60">{ch.handle}</p>
                 <p className="text-[11px] text-white/50 leading-snug">{ch.description}</p>
               </div>
-              <span className="text-[11px] font-semibold text-[#C4F135] inline-flex items-center gap-1">
+              <span className="text-[11px] font-semibold text-[#38BDF8] inline-flex items-center gap-1">
                 <span>
                   {ch.action} {ch.label}
                 </span>
@@ -786,7 +786,7 @@ export const AboutDiagnosticsTab: React.FC<AboutDiagnosticsTabProps> = ({
       </div>
 
       {/* OHTERNYATA Ecosystem */}
-      <div className="rounded-2xl bg-[#121613] border border-white/[0.08] p-5 space-y-3.5">
+      <div className="rounded-2xl bg-[#0F172A] border border-white/[0.08] p-5 space-y-3.5">
         <div className="flex items-start gap-3">
           <Layers className="w-4 h-4 text-white/75 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-0.5">
