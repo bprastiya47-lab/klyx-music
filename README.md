@@ -1,4 +1,4 @@
-# ReFourX v16.0.0 — Musik Apa Pun, Gratis, di Semua Perangkat
+# ReFourX v16.5.2 — Musik Apa Pun, Gratis, di Semua Perangkat
 
 **ReFourX** *(identitas internal tetap `id.my.ohternyatapedia.takt` agar pembaruan pengguna lama mulus tanpa kehilangan data)* adalah pemutar musik lokal-pertama lintas platform (**Web/PWA**, **Android APK**, **Windows Desktop**, **Linux AppImage/DEB/RPM**, dan **iOS**) dengan **Mode Tamu** penuh tanpa wajib akun, bebas iklan, dan kontrol audio kelas studio.
 
@@ -16,8 +16,8 @@
 ## Cara Mengunduh & Memasang (Gratis)
 Buka halaman [**GitHub Releases**](../../releases) (lengkap dengan `SHA256SUMS.txt` dan atestasi build):
 - **Web / PWA / iPhone**: Buka `https://refourx.vercel.app` (atau coba instan via `https://refourx.vercel.app/?demo=1`) → tambahkan ke Layar Utama.
-- **Android**: Unduh `ReFourX-16.0.0.apk` (`id.my.ohternyatapedia.takt` menimpa instalasi lama dengan aman).
-- **Windows**: Unduh `ReFourX-Setup-16.0.0.exe` atau berkas `.zip` portabel.
+- **Android**: Unduh `ReFourX-16.5.2.apk` (`id.my.ohternyatapedia.takt` menimpa instalasi lama dengan aman).
+- **Windows**: Unduh `ReFourX-Setup-16.5.2.exe` atau berkas `.zip` portabel.
 - **Linux**: Unduh `.AppImage`, `.deb`, atau `.rpm` (lihat [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)).
 
 ## Ikuti & Subscribe

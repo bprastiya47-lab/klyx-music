@@ -1,5 +1,10 @@
 # Changelog
 
+## [16.5.2] — Cross-Device Resilience & Leo AI Hardening
+
+- **Penguatan Leo AI Lintas Perangkat (`leoLocalSlm.worker.ts`, `leoSlmClient.ts`, `voiceEngine.ts`, `voiceFeedback.ts`, `LeoLogo.tsx`, `VoiceOrbOverlay.tsx`, `leoKnowledgeGrounding.ts`, `App.tsx`)**: Fallback otomatis WebGPU → WASM + pembatasan ONNX WASM `numThreads = 1` saat `!crossOriginIsolated` (anti-crash `SharedArrayBuffer` di Safari/iOS/WebView), pemulihan worker crash tanpa hang, rekomendasi aman `SmolLM2 360M` di iOS, `apiUrl()` untuk `/api/leo/knowledge`, penghapusan deadlock `echoGuardUntilMs = MAX_SAFE_INTEGER`, jaminan un-duck audio 15%, watchdog 30 detik anti-macet, serta proteksi decoder & MediaSession pada `<video>` LeoLogo.
+- **Perbaikan Kompatibilitas Lintas Perangkat (`index.css`, `SourceStatusView.tsx`, `usePWAInstall.ts`, `ProfileModal.tsx`, `ErrorBoundary.tsx`, `BeatReactiveVisuals.tsx`, `EntryGateScreen.tsx`, `LiquidGlassSurface.tsx`, `SearchView.tsx`, `SocialHubView.tsx`)**: Perbaikan `filter` `:root` yang merusak `position: fixed` saat Reduce Glare / Night Comfort, fallback `@supports not (overflow-x: clip)`, `apiUrl('/api/health')`, guard `matchMedia` & `MediaQueryList.addListener` Safari lama, penanganan promise clipboard, kontras tombol ErrorBoundary, serta perbaikan kelas shadow Tailwind.
+
 ## [16.5.0] — ReFourX Signature Blue Brand Overhaul, Anti-AI-Slop Modals & Immersive Deep-Blue Music Player
 
 - **ReFourX Signature Blue System**: Migrasi menyeluruh identitas warna dari hijau/lime ke Cobalt Electric Blue (`#2563EB`), Sky Cyan (`#38BDF8` / `#60A5FA`), dan Midnight Blue (`#080D18` / `#0F172A`) di seluruh 106 file UI/CSS + regenerasi 24 aset ikon, favicon, PWA, Splash, dan Android Adaptive Icon.
