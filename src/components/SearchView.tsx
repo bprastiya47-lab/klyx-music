@@ -1098,7 +1098,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   triggerHaptic(8);
                   onOpenArtist(topArtistMatch.name);
                 }}
-                className="h-9 sm:h-10 px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[12px] sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_8px_22px_rgba(37, 99, 235,0.28)]"
+                className="h-9 sm:h-10 px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-[12px] sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_8px_22px_rgba(37,99,235,0.28)]"
               >
                 <span>Buka Profil</span>
                 <ChevronRight className="w-4 h-4" />

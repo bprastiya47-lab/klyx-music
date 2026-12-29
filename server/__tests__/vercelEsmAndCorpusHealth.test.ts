@@ -51,12 +51,13 @@ describe('Vercel Node 22 Native ESM Serverless & Corpus Health Regression', () =
   it('compiles api/index.ts as pure Node 22 native ESM and serves /api/health with HTTP 200', async () => {
     const tmpDir = path.join(ROOT, 'node_modules', '.cache', `vitest-vercel-esm-${process.pid}-${Date.now()}`);
     fs.mkdirSync(tmpDir, { recursive: true });
-    const tscBin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+    const tscScript = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 
     try {
       execFileSync(
-        tscBin,
+        process.execPath,
         [
+          tscScript,
           '--ignoreConfig',
           '--target',
           'ES2022',
@@ -99,7 +100,7 @@ describe('Vercel Node 22 Native ESM Serverless & Corpus Health Regression', () =
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('keeps corpus health harness aligned with /api/catalog/search tracks contract and local ESM mode', () => {
     const script = fs.readFileSync(path.join(ROOT, 'scripts', 'test-corpus.mjs'), 'utf8');

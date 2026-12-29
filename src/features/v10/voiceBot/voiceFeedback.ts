@@ -616,9 +616,20 @@ export async function speakVoiceFeedback(
     return;
   }
 
+  let started = false;
+  const fireStartOnce = () => {
+    if (started) return;
+    started = true;
+    try {
+      hooks.onStart?.();
+    } catch {
+      /* ignore hook error */
+    }
+  };
+
   // Native Android APK TTS first (WebView speechSynthesis is frequently silent on Android)
   if (isAndroidScreenOffVoiceSupported()) {
-    hooks.onStart?.();
+    fireStartOnce();
     try {
       const spoken = await speakNativeAndroidTts(spokenText, lang, {
         volume: profile.volume,
@@ -631,8 +642,6 @@ export async function speakVoiceFeedback(
       }
     } catch {
       // Fall through to Web SpeechSynthesis fallback if available
-    } finally {
-      // Ensure native TTS focus is never leaked if fallback is triggered
     }
   }
 
@@ -650,7 +659,11 @@ export async function speakVoiceFeedback(
     const done = () => {
       if (settled) return;
       settled = true;
-      hooks.onEnd?.();
+      try {
+        hooks.onEnd?.();
+      } catch {
+        /* ignore hook error */
+      }
       resolve();
     };
 
@@ -669,7 +682,7 @@ export async function speakVoiceFeedback(
       const guard = window.setTimeout(done, maxMs);
 
       utterance.onstart = () => {
-        hooks.onStart?.();
+        fireStartOnce();
       };
       utterance.onend = () => {
         window.clearTimeout(guard);
@@ -680,8 +693,16 @@ export async function speakVoiceFeedback(
         done();
       };
 
-      hooks.onStart?.();
+      fireStartOnce();
       window.speechSynthesis.speak(utterance);
+      // Workaround for Chrome/Chromium paused-speechSynthesis deadlock after cancel()
+      try {
+        if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        /* ignore */
+      }
     } catch {
       done();
     }

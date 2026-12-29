@@ -325,8 +325,8 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
           <div
             className={`relative flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#080D18]/98 backdrop-blur-2xl border-t sm:border border-white/[0.11] shadow-[0_28px_90px_rgba(0,0,0,0.92)] overflow-hidden transition-all duration-200 ${
               fullscreenMobile
-                ? 'h-[92dvh] max-h-[92dvh] sm:h-[700px] sm:max-h-[86vh]'
-                : 'max-h-[78dvh] sm:max-h-[80vh]'
+                ? 'h-[92vh] max-h-[92vh] supports-[height:1dvh]:h-[92dvh] supports-[height:1dvh]:max-h-[92dvh] sm:h-[700px] sm:max-h-[86vh]'
+                : 'max-h-[78vh] supports-[height:1dvh]:max-h-[78dvh] sm:max-h-[80vh]'
             }`}
           >
             {/* Subtle Ambient Lime Top Rim Glow */}
@@ -353,11 +353,22 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     type="button"
                     onClick={() => {
                       onCancelAutoListen?.();
+                      if (!recognitionSupported) {
+                        const inputEl = document.getElementById('leo-voice-composer-input');
+                        if (inputEl instanceof HTMLInputElement) inputEl.focus();
+                        return;
+                      }
                       if (status === 'listening') onCancelListening();
                       else onActivateListening();
                     }}
-                    aria-label={status === 'listening' ? 'Hentikan mendengar' : 'Mulai mendengar'}
-                    className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#121518] border border-[#38BDF8]/35 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(37, 99, 235,0.14)] overflow-hidden"
+                    aria-label={
+                      !recognitionSupported
+                        ? 'Ketik perintah ke Leo'
+                        : status === 'listening'
+                          ? 'Hentikan mendengar'
+                          : 'Mulai mendengar'
+                    }
+                    className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#121518] border border-[#38BDF8]/35 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(37,99,235,0.18)] overflow-hidden"
                   >
                     <LeoLogo
                       size={40}
@@ -570,10 +581,15 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                         type="button"
                         onClick={() => {
                           onCancelAutoListen?.();
-                          if (recognitionSupported) onActivateListening();
+                          if (recognitionSupported) {
+                            onActivateListening();
+                          } else {
+                            const inputEl = document.getElementById('leo-voice-composer-input');
+                            if (inputEl instanceof HTMLInputElement) inputEl.focus();
+                          }
                         }}
-                        aria-label="Ketuk Orb Leo untuk bicara"
-                        className="relative z-10 w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#121518] border border-[#38BDF8]/45 flex items-center justify-center shadow-[0_0_28px_rgba(37, 99, 235,0.18)] hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
+                        aria-label={recognitionSupported ? 'Ketuk Orb Leo untuk bicara' : 'Ketuk Orb Leo untuk mengetik perintah'}
+                        className="relative z-10 w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#121518] border border-[#38BDF8]/45 flex items-center justify-center shadow-[0_0_28px_rgba(37,99,235,0.22)] hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
                       >
                         <LeoLogo size={76} variant="video" active className="w-full h-full" />
                       </button>
@@ -653,7 +669,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                         <div
                           className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                             isUser
-                              ? 'bg-[#2563EB] text-white font-semibold rounded-br-sm shadow-[0_6px_18px_rgba(37, 99, 235,0.18)]'
+                              ? 'bg-[#2563EB] text-white font-semibold rounded-br-sm shadow-[0_6px_18px_rgba(37,99,235,0.22)]'
                               : 'bg-[#141A16] border border-white/[0.09] border-l-2 border-l-[#38BDF8]/70 text-[#F4F7F4] rounded-bl-sm'
                           }`}
                         >
@@ -1031,7 +1047,7 @@ export const VoiceOrbOverlay: React.FC<VoiceOrbOverlayProps> = ({
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95 ${
                       status === 'listening'
                         ? 'bg-rose-500 text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
-                        : 'bg-[#2563EB] hover:bg-[#3B82F6] text-white shadow-[0_0_18px_rgba(37, 99, 235,0.22)]'
+                        : 'bg-[#2563EB] hover:bg-[#3B82F6] text-white shadow-[0_0_18px_rgba(37,99,235,0.28)]'
                     }`}
                   >
                     {status === 'listening' ? (

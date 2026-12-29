@@ -3178,6 +3178,7 @@ export default function App() {
             onEnd: () => player.setVoiceAudioDucking(false),
           });
         } finally {
+          player.setVoiceAudioDucking(false);
           voiceControllerRef.current?.notifyTtsSpeaking(false);
         }
       } else {
@@ -4903,6 +4904,9 @@ export default function App() {
     void startVoiceListeningForSource('orb_tap');
   }, [startVoiceListeningForSource]);
 
+  const setVoiceAudioDuckingRef = useRef(player.setVoiceAudioDucking);
+  setVoiceAudioDuckingRef.current = player.setVoiceAudioDucking;
+
   // 15s JS safety timeout: guarantees UI never gets stuck forever in 'listening' dead-state
   useEffect(() => {
     if (voiceStatus !== 'listening') return;
@@ -4912,6 +4916,7 @@ export default function App() {
       } else {
         voiceControllerRef.current?.cancelListening();
       }
+      setVoiceAudioDuckingRef.current(false);
       setVoiceStatus('error');
       setVoiceErrorNeedsSettings(false);
       setVoiceErrorText(
@@ -4920,6 +4925,20 @@ export default function App() {
     }, 15_000);
     return () => window.clearTimeout(timer);
   }, [voiceStatus, voiceTranscript]);
+
+  // 30s safety watchdog: guarantees Leo never freezes in 'processing' or 'speaking' on slow/quirky devices
+  useEffect(() => {
+    if (voiceStatus !== 'processing' && voiceStatus !== 'speaking') return;
+    const timer = window.setTimeout(() => {
+      cancelOnDeviceSlmGeneration();
+      stopVoiceFeedback();
+      voiceControllerRef.current?.notifyTtsSpeaking(false);
+      setVoiceAudioDuckingRef.current(false);
+      setVoiceStreamingText('');
+      setVoiceStatus((prev) => (prev === 'processing' || prev === 'speaking' ? 'idle' : prev));
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [voiceStatus]);
 
   const handleCancelVoiceX = useCallback(() => {
     cancelAutoListenCountdown();
@@ -4931,6 +4950,7 @@ export default function App() {
     if (isAndroidScreenOffVoiceSupported()) {
       void cancelNativeVoiceListening();
     }
+    setVoiceAudioDuckingRef.current(false);
     setVoiceStatus((prev) => (prev === 'standby' ? 'standby' : 'idle'));
     setVoiceErrorText(null);
     setVoiceErrorNeedsSettings(false);

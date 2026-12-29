@@ -154,7 +154,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleRecoverSession}
-              className="w-full min-h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#d2f75b] text-[#090909] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
               <span>Pulihkan Sesi</span>

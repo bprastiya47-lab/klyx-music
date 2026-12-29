@@ -361,6 +361,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     callbacks.onStatusChange('processing');
     try {
       await callbacks.onIntent(intent);
+    } catch {
+      callbacks.onDuckAudio(false);
     } finally {
       finishActiveSession(myGen);
     }
@@ -371,6 +373,9 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       if (mode === 'active') {
+        activeSession = false;
+        clearTimers();
+        callbacks.onDuckAudio(false);
         callbacks.onStatusChange('error');
         callbacks.onError(
           'Browser ini belum mendukung pengenalan suara. Gunakan kotak ketik perintah Leo di bawah.'
@@ -380,12 +385,30 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     }
 
     stopRecognitionSafe();
-    const rec = new Ctor();
+    let rec: SpeechRecognitionLike;
+    try {
+      rec = new Ctor();
+    } catch {
+      if (mode === 'active') {
+        activeSession = false;
+        clearTimers();
+        callbacks.onDuckAudio(false);
+        callbacks.onStatusChange('error');
+        callbacks.onError(
+          'Pengenalan suara gagal dibuka di perangkat ini. Gunakan Chat Ketik Leo di bawah.'
+        );
+      }
+      return;
+    }
     recognition = rec;
-    rec.lang = lang;
-    rec.continuous = mode === 'standby';
-    rec.interimResults = true;
-    rec.maxAlternatives = MAX_VOICE_STT_ALTERNATIVES;
+    try {
+      rec.lang = lang;
+      rec.continuous = mode === 'standby';
+      rec.interimResults = true;
+      rec.maxAlternatives = MAX_VOICE_STT_ALTERNATIVES;
+    } catch {
+      // Some strict mobile WebKit / WebView engines reject maxAlternatives or continuous overrides
+    }
 
     rec.onstart = () => {
       consecutiveErrors = 0;
@@ -694,6 +717,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (disposed) return;
       clearTimers();
       stopRecognitionSafe();
+      echoGuardUntilMs = 0;
       sessionGen += 1;
       const myGen = sessionGen;
       activeSession = true;
@@ -744,6 +768,7 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
 
     cancelListening() {
       sessionGen += 1;
+      echoGuardUntilMs = 0;
       clearTimers();
       stopRecognitionSafe();
       activeSession = false;
@@ -760,7 +785,8 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
     },
 
     notifyTtsSpeaking(speaking: boolean) {
-      echoGuardUntilMs = speaking ? Number.MAX_SAFE_INTEGER : Date.now() + 450;
+      // Hard 18s ceiling prevents permanent wake-word deafness if browser/WebView drops TTS onend
+      echoGuardUntilMs = speaking ? Date.now() + 18_000 : Date.now() + 450;
     },
 
     async submitTextCommand(text: string) {
@@ -768,13 +794,20 @@ export function createVoiceXController(callbacks: VoiceXControllerCallbacks): Vo
       if (!clean || disposed) return;
       clearTimers();
       stopRecognitionSafe();
+      echoGuardUntilMs = 0;
       sessionGen += 1;
       const myGen = sessionGen;
       activeSession = true;
       callbacks.onDuckAudio(true);
       callbacks.onTranscript(clean, true);
       const parsed = parseVoiceIntent(clean);
-      await handleParsedIntent(parsed, myGen);
+      try {
+        await handleParsedIntent(parsed, myGen);
+      } finally {
+        if (myGen === sessionGen) {
+          callbacks.onDuckAudio(false);
+        }
+      }
     },
 
     dispose() {

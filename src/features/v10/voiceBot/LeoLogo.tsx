@@ -78,6 +78,15 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
         setVideoFailed(true);
       });
     }
+    // Cross-device decoder guard: if iOS Low Power Mode / Android WebView stalls decoding,
+    // cleanly release the <video> element and show the crisp SVG monogram instead.
+    const stallTimer = window.setTimeout(() => {
+      const current = videoRef.current;
+      if (current && current.readyState < 2) {
+        setVideoFailed(true);
+      }
+    }, 2600);
+    return () => window.clearTimeout(stallTimer);
   }, [playbackRate, shouldRenderVideo]);
 
   if (shouldRenderVideo) {
@@ -116,7 +125,9 @@ export const LeoLogo: React.FC<LeoLogoProps> = ({
           loop
           muted
           playsInline
-          preload="auto"
+          disablePictureInPicture
+          disableRemotePlayback
+          preload="metadata"
           onPlaying={() => setVideoReady(true)}
           onError={() => setVideoFailed(true)}
           style={{

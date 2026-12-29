@@ -1,3 +1,4 @@
+import { apiUrl } from '../../../lib/api';
 import type { SyncedLyricLine, Track } from '../../../types/music';
 import { readSafeStorage, writeSafeStorage } from '../../../utils/safeStorage';
 import { detectSevereDistress } from './curhatEngine';
@@ -150,7 +151,7 @@ export async function resolveLeoKnowledgeAnswer(
 
   try {
     const wikiLang = lang === 'en-US' ? 'en' : 'id';
-    const url = `/api/leo/knowledge?q=${encodeURIComponent(q.slice(0, 160))}&lang=${wikiLang}`;
+    const url = apiUrl(`/api/leo/knowledge?q=${encodeURIComponent(q.slice(0, 160))}&lang=${wikiLang}`);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4_000);
     try {

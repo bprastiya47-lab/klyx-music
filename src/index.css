@@ -144,11 +144,29 @@
 
 :root[data-reduce-glare="true"] {
   --takt-accent-glow: none;
-  filter: contrast(0.96) brightness(0.96);
 }
 
-:root[data-night-comfort="true"] {
-  filter: brightness(0.9) saturate(0.92) sepia(0.08);
+/* Use a non-interactive fixed comfort veil instead of CSS filter on :root
+   (applying filter to :root creates a containing block that breaks position: fixed across browsers). */
+:root[data-reduce-glare="true"] body::after,
+:root[data-night-comfort="true"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+}
+
+:root[data-reduce-glare="true"] body::after {
+  background: rgba(8, 13, 24, 0.08);
+}
+
+:root[data-night-comfort="true"] body::after {
+  background: rgba(24, 16, 6, 0.16);
+}
+
+:root[data-reduce-glare="true"][data-night-comfort="true"] body::after {
+  background: rgba(18, 14, 10, 0.22);
 }
 
 /* ReFourX Full-App Festival Palette Tokens (CSS-native so inline :root tokens stay clean & live-editable) */
@@ -413,6 +431,14 @@
     overflow-x: clip;
     max-width: 100vw;
     overscroll-behavior-x: none;
+  }
+
+  @supports not (overflow-x: clip) {
+    html,
+    body,
+    #root {
+      overflow-x: hidden;
+    }
   }
 
   h1,

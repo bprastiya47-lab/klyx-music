@@ -77,13 +77,26 @@ export function detectDeviceMemoryGb(): number | null {
     : null;
 }
 
+function isConstrainedIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPod/i.test(ua)) return true;
+  if (/iPad/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
+    return true;
+  }
+  return false;
+}
+
 export function recommendLeoSlmModelTier(opts?: {
   deviceMemoryGb?: number | null;
   hasWebGpu?: boolean;
+  isIos?: boolean;
 }): LeoSlmDeviceRecommendation {
   const deviceMemoryGb =
     opts && 'deviceMemoryGb' in opts ? (opts.deviceMemoryGb ?? null) : detectDeviceMemoryGb();
   const hasWebGpu = opts?.hasWebGpu ?? detectWebGpuAvailable();
+  const isIos = opts && 'isIos' in opts ? Boolean(opts.isIos) : isConstrainedIosDevice();
 
   if (deviceMemoryGb !== null && deviceMemoryGb < 4) {
     return {
@@ -91,6 +104,14 @@ export function recommendLeoSlmModelTier(opts?: {
       deviceMemoryGb,
       hasWebGpu,
       reason: `RAM ${deviceMemoryGb} GB terdeteksi — SmolLM2 360M paling stabil & hemat memori (${hasWebGpu ? 'WebGPU' : 'WASM'}).`,
+    };
+  }
+  if (deviceMemoryGb === null && isIos) {
+    return {
+      recommendedTier: 'smollm2-360m',
+      deviceMemoryGb,
+      hasWebGpu,
+      reason: `Perangkat iOS/Safari terdeteksi — SmolLM2 360M direkomendasikan agar aman dari batas memori tab (${hasWebGpu ? 'WebGPU' : 'WASM'}).`,
     };
   }
   if ((deviceMemoryGb !== null && deviceMemoryGb >= 6 && hasWebGpu) || (deviceMemoryGb !== null && deviceMemoryGb >= 8)) {
@@ -150,11 +171,32 @@ export function subscribeLeoLocalModelState(
   };
 }
 
+function resetCrashedWorker(target?: Worker | null): void {
+  if (target && slmWorker && target !== slmWorker) return;
+  const current = slmWorker;
+  slmWorker = null;
+  if (current) {
+    try {
+      current.terminate();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 function ensureSlmWorker(): Worker {
+  if (typeof Worker === 'undefined') {
+    throw new Error('LEO_WORKER_UNAVAILABLE');
+  }
   if (!slmWorker) {
-    slmWorker = new Worker(new URL('../../../workers/leoLocalSlm.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    try {
+      slmWorker = new Worker(new URL('../../../workers/leoLocalSlm.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      slmWorker = null;
+      throw new Error('LEO_WORKER_INIT_FAILED');
+    }
   }
   return slmWorker;
 }
@@ -220,16 +262,36 @@ function sendWorkerRequest(
   onToken?: (chunk: string, accumulated: string) => void
 ): Promise<LeoLocalSlmResponse> {
   return new Promise((resolve, reject) => {
-    const worker = ensureSlmWorker();
+    let worker: Worker;
+    try {
+      worker = ensureSlmWorker();
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('LEO_WORKER_UNAVAILABLE'));
+      return;
+    }
     let settled = false;
 
     const cleanup = () => {
       clearTimeout(timer);
       worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onWorkerError);
+      worker.removeEventListener('messageerror', onWorkerMessageError);
       if (activeGenerateRequestId === payload.requestId) {
         activeGenerateRequestId = null;
         activeGenerateAbort = null;
       }
+    };
+
+    const failWithWorkerCrash = (code: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resetCrashedWorker(worker);
+      emitLocalModelState({
+        loading: false,
+        error: 'Worker AI lokal mengalami gangguan di perangkat ini — otomatis beralih ke mode Pintar Lokal.',
+      });
+      reject(new Error(code));
     };
 
     const timer = setTimeout(() => {
@@ -238,6 +300,9 @@ function sendWorkerRequest(
       cleanup();
       reject(new Error('LEO_WORKER_TIMEOUT'));
     }, timeoutMs);
+
+    const onWorkerError = () => failWithWorkerCrash('LEO_WORKER_CRASHED');
+    const onWorkerMessageError = () => failWithWorkerCrash('LEO_WORKER_MESSAGE_ERROR');
 
     const onMessage = (ev: MessageEvent<LeoLocalSlmResponse>) => {
       const msg = ev.data;
@@ -282,7 +347,13 @@ function sendWorkerRequest(
     }
 
     worker.addEventListener('message', onMessage);
-    worker.postMessage(payload);
+    worker.addEventListener('error', onWorkerError);
+    worker.addEventListener('messageerror', onWorkerMessageError);
+    try {
+      worker.postMessage(payload);
+    } catch {
+      failWithWorkerCrash('LEO_WORKER_POST_FAILED');
+    }
   });
 }
 
@@ -368,6 +439,9 @@ export async function runOnDeviceSlm(
   lang: VoiceCommandLanguage,
   options?: LeoOnDeviceSlmRunOptions
 ): Promise<string> {
+  if (typeof Worker === 'undefined') {
+    throw new Error('LEO_WORKER_UNAVAILABLE');
+  }
   const modelTier = options?.modelTier ?? loadLeoSlmModelTier();
   const topArtists =
     options?.topArtists && options.topArtists.length > 0

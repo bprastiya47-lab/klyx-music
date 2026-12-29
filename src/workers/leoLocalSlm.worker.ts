@@ -151,6 +151,7 @@ interface ActiveInterruption {
 let cachedPipeline: TextGenCallable | null = null;
 let cachedTier: LeoLocalSlmModelTier | null = null;
 let cachedDevice: 'webgpu' | 'wasm' = 'wasm';
+let webgpuRuntimeFailed = false;
 let loadPromise: Promise<TextGenCallable> | null = null;
 const abortedRequestIds = new Set<string>();
 const activeInterruptions = new Map<string, ActiveInterruption>();
@@ -163,6 +164,7 @@ function resolveModelSpec(tier?: LeoLocalSlmModelTier): LeoLocalSlmModelSpec {
 }
 
 async function hasWebGpuSupport(): Promise<boolean> {
+  if (webgpuRuntimeFailed) return false;
   try {
     const nav = self.navigator as Navigator & {
       gpu?: { requestAdapter: () => Promise<unknown> };
@@ -172,6 +174,25 @@ async function hasWebGpuSupport(): Promise<boolean> {
     return Boolean(adapter);
   } catch {
     return false;
+  }
+}
+
+function configureSafeOnnxRuntime(env: Record<string, unknown>): void {
+  try {
+    const backends = env.backends as
+      | { onnx?: { wasm?: { numThreads?: number; proxy?: boolean } } }
+      | undefined;
+    const wasmCfg = backends?.onnx?.wasm;
+    if (wasmCfg) {
+      // Prevent SharedArrayBuffer crashes on Safari/iOS, Android WebView, and non-COOP/COEP origins
+      const isIsolated = typeof self !== 'undefined' && Boolean((self as unknown as { crossOriginIsolated?: boolean }).crossOriginIsolated);
+      if (!isIsolated) {
+        wasmCfg.numThreads = 1;
+        wasmCfg.proxy = false;
+      }
+    }
+  } catch {
+    // Ignore backend config differences across transformers.js versions
   }
 }
 
@@ -324,13 +345,11 @@ async function ensureModelLoaded(
     const { env, pipeline } = await import('@huggingface/transformers');
     env.allowLocalModels = false;
     env.useBrowserCache = true;
+    configureSafeOnnxRuntime(env as unknown as Record<string, unknown>);
 
-    const progressMap = new Map<string, number>();
-
-    const pipe = await pipeline('text-generation', spec.modelId, {
-      device: cachedDevice,
-      dtype: spec.dtype,
-      progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
+    const buildProgressCallback = (deviceLabel: 'webgpu' | 'wasm') => {
+      const progressMap = new Map<string, number>();
+      return (info: { status?: string; progress?: number; file?: string }) => {
         const key = info.file || 'model';
         if (typeof info.progress === 'number' && Number.isFinite(info.progress)) {
           progressMap.set(key, Math.max(0, Math.min(100, info.progress)));
@@ -349,14 +368,43 @@ async function ensureModelLoaded(
           percent: info.status === 'ready' ? 100 : avg,
           stage:
             info.status === 'ready'
-              ? `${spec.label} siap (${cachedDevice.toUpperCase()})`
+              ? `${spec.label} siap (${deviceLabel.toUpperCase()})`
               : `Mengunduh ${spec.label} (${info.file || `${spec.dtype}`})`,
         } satisfies LeoLocalSlmResponse);
-      },
-    });
+      };
+    };
 
-    cachedPipeline = pipe as unknown as TextGenCallable;
-    return cachedPipeline;
+    try {
+      const pipe = await pipeline('text-generation', spec.modelId, {
+        device: cachedDevice,
+        dtype: spec.dtype,
+        progress_callback: buildProgressCallback(cachedDevice),
+      });
+      cachedPipeline = pipe as unknown as TextGenCallable;
+      return cachedPipeline;
+    } catch (firstErr) {
+      // Automatic cross-device fallback: if WebGPU fails (missing shader-f16, driver crash, GPU OOM),
+      // switch cleanly to single-thread-safe WASM without failing the user.
+      if (cachedDevice === 'webgpu') {
+        webgpuRuntimeFailed = true;
+        cachedDevice = 'wasm';
+        self.postMessage({
+          type: 'progress',
+          requestId,
+          modelTier: spec.tier,
+          percent: 15,
+          stage: `WebGPU tidak stabil di perangkat ini — beralih ke mode WASM (${spec.label})...`,
+        } satisfies LeoLocalSlmResponse);
+        const wasmPipe = await pipeline('text-generation', spec.modelId, {
+          device: 'wasm',
+          dtype: spec.dtype,
+          progress_callback: buildProgressCallback('wasm'),
+        });
+        cachedPipeline = wasmPipe as unknown as TextGenCallable;
+        return cachedPipeline;
+      }
+      throw firstErr;
+    }
   })();
 
   try {
@@ -499,16 +547,45 @@ if (typeof self !== 'undefined') {
       }
 
       let timer: ReturnType<typeof setTimeout> | null = null;
-      const genPromise = pipe(messages, genOptions);
-      const timeoutPromise = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          activeInterruptions.get(msg.requestId)?.interrupt?.();
-          reject(new Error('LEO_SLM_TIMEOUT'));
-        }, timeoutMs);
-      });
+      const runInference = async (activePipe: TextGenCallable) => {
+        const genPromise = activePipe(messages, genOptions);
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            activeInterruptions.get(msg.requestId)?.interrupt?.();
+            reject(new Error('LEO_SLM_TIMEOUT'));
+          }, timeoutMs);
+        });
+        try {
+          return await Promise.race([genPromise, timeoutPromise]);
+        } finally {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        }
+      };
 
-      const rawOutput = await Promise.race([genPromise, timeoutPromise]);
-      if (timer) clearTimeout(timer);
+      let rawOutput: unknown;
+      try {
+        rawOutput = await runInference(pipe);
+      } catch (genErr) {
+        const errMsg = genErr instanceof Error ? genErr.message : '';
+        if (
+          cachedDevice === 'webgpu' &&
+          errMsg !== 'LEO_SLM_TIMEOUT' &&
+          !abortedRequestIds.has(msg.requestId)
+        ) {
+          // GPU driver crashed mid-inference -> dispose, lock to WASM, and retry once cleanly
+          webgpuRuntimeFailed = true;
+          await disposeCachedPipeline();
+          const { pipe: wasmPipe } = await ensureModelLoaded(msg.requestId, msg.modelTier);
+          streamedRaw = '';
+          delete genOptions.streamer;
+          rawOutput = await runInference(wasmPipe);
+        } else {
+          throw genErr;
+        }
+      }
       activeInterruptions.delete(msg.requestId);
 
       if (abortedRequestIds.has(msg.requestId)) {

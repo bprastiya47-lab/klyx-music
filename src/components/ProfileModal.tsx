@@ -1072,7 +1072,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             type="button"
                             onClick={() => {
                               try {
-                                void navigator.clipboard?.writeText(spotifyRedirectUri);
+                                void navigator.clipboard?.writeText(spotifyRedirectUri)?.catch(() => {});
                                 setCopiedRedirectUri(true);
                                 window.setTimeout(() => setCopiedRedirectUri(false), 1800);
                               } catch {

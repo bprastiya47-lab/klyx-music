@@ -886,7 +886,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
             <button
               type="button"
               onClick={onOpenWrappedStory}
-              className="hidden xl:inline-flex h-9 px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold items-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-[0_0_24px_rgba(37, 99, 235,0.22)]"
+              className="hidden xl:inline-flex h-9 px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-extrabold items-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-[0_0_24px_rgba(37,99,235,0.22)]"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Wrapped Story</span>

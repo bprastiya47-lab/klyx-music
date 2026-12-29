@@ -12,6 +12,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { APP_VERSION } from '../brand/brand';
+import { apiUrl } from '../lib/api';
 import {
   getInstanceHealthSnapshot,
   getRankedInvidiousInstances,
@@ -83,7 +84,7 @@ export const SourceStatusView: React.FC<SourceStatusViewProps> = ({
     setRows(collectInstanceRows());
     const start = performance.now();
     try {
-      const res = await fetch('/api/health', { cache: 'no-store' });
+      const res = await fetch(apiUrl('/api/health'), { cache: 'no-store' });
       const latencyMs = Math.max(1, Math.round(performance.now() - start));
       setApiHealth({
         ok: res.ok,
